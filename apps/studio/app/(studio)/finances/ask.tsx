@@ -65,6 +65,7 @@ export function AskedPanel({
   confirmed,
   nothingToAsk,
   sentAgain,
+  goesOn = false,
   children,
 }: {
   readonly reply: Reply;
@@ -77,6 +78,8 @@ export function AskedPanel({
   /** It never had the instruction: the server sends the same one again by itself (T41). Null when the page
    * says so already. */
   readonly sentAgain: string | null;
+  /** The server goes on asking by itself, and what's next waits for that: nobody is told to press again. */
+  readonly goesOn?: boolean;
   readonly children?: ReactNode;
 }) {
   const words = {
@@ -84,8 +87,11 @@ export function AskedPanel({
       said === null ? t("payments.check.answered") : t("payments.check.answeredSaid", { said: partnerWords(said) }),
       said === "not_received" ? sentAgain : null,
     ],
-    unreachable: [t("payments.check.unreachable"), t("payments.check.unreachableBody")],
-    asked_recently: [t("payments.check.asked_recently"), t("payments.check.askedRecentlyBody")],
+    unreachable: [
+      t("payments.check.unreachable"),
+      t(goesOn ? "payments.page.stillAsking" : "payments.check.unreachableBody"),
+    ],
+    asked_recently: [t("payments.check.asked_recently"), goesOn ? null : t("payments.check.askedRecentlyBody")],
     nothing_to_ask: [t("payments.check.nothing_to_ask"), nothingToAsk],
   } as const satisfies Record<Reply, readonly [string, string | null]>;
   const [title, line] = words[reply];

@@ -388,19 +388,19 @@ test("S12 / Vérifier le statut: its answer settles the difference, or each othe
   });
   await page.goto(PAYOUT);
   await expect(standing(page)).toHaveText(
-    /^Chez nous seulement\s*Versement à une boutique\s: 45\s+000\s+F\s+CFA\. Le relevé du partenaire n’a pas ce mouvement\.$/u,
+    /^Montants différents\s*Versement à une boutique\s: 45\s+000\s+F\s+CFA demandés, 44\s+500\s+F\s+CFA chez le partenaire\.$/u,
   );
-  await expect(rows(page, "Les deux côtés").nth(1)).toHaveText(/^Chez le partenaire\s*Rien\s*$/su);
+  await expect(rows(page, "Les deux côtés").nth(1)).toHaveText(/^Chez le partenaire\s*44\s+500\s+F\s+CFA/su);
   await reason(page).fill(REASON);
   await button(page, "Vérifier le statut").click();
   await expect(panel(page)).toHaveText("Le partenaire a répondu");
   await expect(page.locator(".status.confirmed")).toHaveText(/Sa réponse règle cette différence\.$/u);
   await expect(badge(page)).toHaveText("Réglée");
   await expect(standing(page)).toHaveText(
-    /^Différence réglée\s*Le partenaire et nos comptes disent maintenant la même chose\.\s*25\s+novembre à/u,
+    /^Différence réglée\s*Le partenaire et nos comptes disent maintenant la même chose\.\s*25\s+novembre à 08:01$/u,
   );
   // The two sides are what was compared, said to be past.
-  await expect(section(page, "Ce que disaient les deux côtés")).toContainText("Rien");
+  await expect(section(page, "Ce que disaient les deux côtés")).toContainText(/44\s+500\s+F\s+CFA/u);
   await expect(section(page, "Les deux côtés")).toHaveCount(0);
   // Settled: nothing more to ask or to follow.
   await expect(page.locator(".record-actions form")).toHaveCount(0);
@@ -419,7 +419,7 @@ test("S12 / Vérifier le statut: its answer settles the difference, or each othe
   // Its statement lacks it, whatever it answers: the next one may have it.
   await ask("example=web-difference-check-still-missing", [PAYOUT, "missing_payout"]);
   await expect(said).toHaveText(
-    /^Le partenaire a répondu.*Elle ne règle pas cette différence\.\s*Un prochain relevé peut encore la régler\.$/su,
+    /^Le partenaire a répondu.*Elle ne règle pas cette différence\.\s*Un prochain relevé peut encore avoir ce mouvement\.$/su,
   );
   await ask("example=unreachable");
   await expect(panel(page)).toHaveText("Le partenaire ne répond pas");
@@ -505,6 +505,48 @@ test("S12 / Différence: twice at the partner, money nobody asked for, a payout 
   );
   await expect(button(page, "Vérifier le statut")).toHaveCount(0);
   await expect(follow(page)).toBeVisible();
+  // What a shop gave back, left out by its statement: a later one may have it.
+  await mock(context, { getStudioDifference: "example=web-difference-shop-return-missing" });
+  await page.reload();
+  await expect(standing(page)).toContainText(
+    /^Chez nous seulement\s*Argent rendu par une boutique\s: 45\s+000\s+F\s+CFA\. Le relevé du partenaire n’a pas ce mouvement\.\s*Le partenaire ne peut pas être interrogé d’ici sur ce mouvement\. Si vous avez sa réponse écrite, joignez-la dans «\sPreuves\s»\.\s*Un prochain relevé peut encore avoir ce mouvement\.$/u,
+  );
+});
+
+test("S12 / Vérifier le statut: money to give back isn't for some minutes after the question, and the page says so", async ({
+  page,
+  context,
+}) => {
+  const soon =
+    /Mon Bro vient d’interroger le partenaire\. «\sRendre cet argent\s» peut s’afficher ici dans quelques minutes\s: actualisez la page\.$/u;
+  await signedIn(context, {
+    getStudioDifference: "example=web-difference-then-asked",
+    reconcileStudioDifference: "example=web-difference-check-other-sum",
+  });
+  await page.goto(RICE);
+  await expect(link(page, "Rendre cet argent")).toBeVisible();
+  await expect(standing(page)).not.toHaveText(soon);
+  await reason(page).fill(REASON);
+  await button(page, "Vérifier le statut").click();
+  await expect(panel(page)).toHaveText("Le partenaire a répondu");
+  await expect(link(page, "Rendre cet argent")).toHaveCount(0);
+  await expect(standing(page)).toHaveText(soon);
+  await accessible(page);
+  await shoot(page, "S12-difference-argent-a-rendre-bientot", ["390", "1280"]);
+  // The next one to open it reads why too, and a question without an answer says no less.
+  await mock(context, {
+    getStudioDifference: "example=web-difference-just-asked",
+    reconcileStudioDifference: "example=unreachable",
+  });
+  await page.reload();
+  await expect(standing(page)).toHaveText(soon);
+  await reason(page).fill(REASON);
+  await button(page, "Vérifier le statut").click();
+  // Mon Bro goes on asking by itself: nobody is told that nothing changed, or to press again.
+  await expect(page.locator(".record-actions .status").last()).toHaveText(
+    /^Le partenaire ne répond pas\s*Mon Bro continue de lui demander\.$/u,
+  );
+  await expect(standing(page)).toHaveText(soon);
 });
 
 test("S12 / Différence: a correction proposed, refused, out of date or approved, under the sums it never changes (T40)", async ({

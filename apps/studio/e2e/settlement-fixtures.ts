@@ -48,12 +48,7 @@ const without = (value: Readonly<Record<string, unknown>>, ...fields: readonly s
   Object.fromEntries(Object.entries(value).filter(([name]) => !fields.includes(name)));
 
 const difference = (name: string) => contractExample("getStudioDifference", name);
-const [fan, rice, missingPayout, foundByPartner] = [
-  difference("amount"),
-  difference("wrong_amount"),
-  difference("missing_payout"),
-  difference("settled_by_partner"),
-];
+const [fan, rice] = [difference("amount"), difference("wrong_amount")];
 const open = contractExample("listStudioDifferences", "open");
 const [, , , payoutRow] = contractExample("listStudioDifferences", "all")["items"] as [object, object, object, object];
 const [, , fanRow] = open["items"] as [object, object, object];
@@ -73,8 +68,59 @@ const followed = {
     },
   ],
 };
+/** Asked about and answered, at `at`: the steps that says, after the first ones. */
+const askedAt = (value: Record<string, unknown>, at: string, amountXof: number) => ({
+  version: Number(value["version"]) + 2,
+  updated_at: at,
+  server_time: at,
+  history: [
+    ...(value["history"] as object[]),
+    { kind: "asked", at, by: { user_id: "usr_ben", display_name: "Ben" }, note: "À vérifier." },
+    { kind: "answered", at, amount_xof: amountXof, times: 1 },
+  ],
+});
+/** The rice's, whose partner says the same: its money isn't to give back until its record has caught up. */
+const justAsked = { ...without(rice, "give_back_xof"), ...askedAt(rice, "2026-12-08T10:01:00Z", 2500) };
+/** A payout that a message of the partner gave another sum, before any statement; then, asked, it has the sum asked. */
+const otherSum = (() => {
+  const payout = without(difference("missing_payout"), "statement_id");
+  const own = difference("missing_payout")["ours"] as Record<string, unknown>;
+  return {
+    ...payout,
+    kind: "amount",
+    ours: { ...without(own, "reference"), recorded: false },
+    partner: { ...without(own, "recorded"), amount_xof: 44_500 },
+    gap_xof: 500,
+  };
+})();
+const found = (() => {
+  const at = "2026-11-25T08:01:00Z";
+  const asked = askedAt(difference("missing_payout"), at, 45_000);
+  return {
+    ...otherSum,
+    ...asked,
+    version: asked.version + 1,
+    state: "settled",
+    settled_by: "partner",
+    settled_at: at,
+    can_check: false,
+    history: [...asked.history, { kind: "settled", at }],
+  };
+})();
 /** Nobody here asked for it, so the partner can't be asked about it. */
 const neverAsked = { ...without(difference("not_asked"), "payment"), can_check: false };
+/** What a shop gave back, which its statement leaves out: the partner can't be asked about it, a later one may have it. */
+const shopReturnMissing = (() => {
+  const { ours, ...missing } = difference("missing_payout");
+  return {
+    ...without(missing, "payout"),
+    movement: "shop_return",
+    ours: { ...(ours as object), reference: "SIM-RBT-000012", direction: "in" },
+    gap_xof: -45_000,
+    payment: { id: "pay_repris", reference: "W4KT-8HNB" },
+    can_check: false,
+  };
+})();
 /** The first correction taken back and another proposed, both by somebody else. */
 const otherCorrection = (() => {
   const waiting = difference("to_decide");
@@ -238,23 +284,32 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: error("INVALID_REQUEST", "req_web_differences_cursor", "cursor"),
   },
   // One difference, and the same read again once something was done.
-  "web-difference-then-settled": { ...read, body: foundByPartner, inTurn: [missingPayout, foundByPartner] },
+  "web-difference-then-settled": { ...read, body: found, inTurn: [otherSum, found] },
+  // Asked about, it isn't to give back for some minutes: its record has to catch up.
+  "web-difference-just-asked": { ...read, body: justAsked },
+  "web-difference-then-asked": { ...read, body: justAsked, inTurn: [rice, justAsked] },
   "web-difference-then-followed": { ...read, body: followed, inTurn: [rice, followed] },
   "web-difference-followed-now": { ...read, body: followed },
   "web-difference-correction-taken-back": { ...read, body: takenBack },
   "web-difference-other-correction": { ...read, body: otherCorrection },
   "web-difference-never-asked": { ...read, body: neverAsked },
+  "web-difference-shop-return-missing": { ...read, body: shopReturnMissing },
   "web-difference-proved": { ...read, body: withProof },
   "web-difference-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_difference_missing") },
   "web-difference-check-explained": {
     ...reconcile,
     status: 200,
-    body: { reply: "answered", difference: foundByPartner },
+    body: { reply: "answered", difference: found },
   },
   "web-difference-check-still-missing": {
     ...reconcile,
     status: 200,
     body: { reply: "answered", difference: difference("missing_payout") },
+  },
+  "web-difference-check-other-sum": {
+    ...reconcile,
+    status: 200,
+    body: { reply: "answered", difference: justAsked },
   },
   "web-difference-check-asked-recently": {
     ...reconcile,
@@ -264,7 +319,7 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-difference-check-nothing-to-ask": {
     ...reconcile,
     status: 200,
-    body: { reply: "nothing_to_ask", difference: foundByPartner },
+    body: { reply: "nothing_to_ask", difference: found },
   },
   "web-difference-check-gone": { ...reconcile, status: 404, body: error("NOT_FOUND", "req_web_difference_gone") },
   "web-difference-check-forbidden": {

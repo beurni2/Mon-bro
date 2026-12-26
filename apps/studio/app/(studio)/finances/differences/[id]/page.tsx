@@ -18,6 +18,7 @@ import {
   differenceReturnHref,
   differenceStepWords,
   listOf,
+  mayGiveBackSoon,
   meaningWords,
   movementWords,
   pickDifference,
@@ -190,6 +191,8 @@ function Standing({ difference, when }: { readonly difference: Difference; reado
       <StatusPanel tone="critical" title={t(`differences.kind.${kind}`)} titleId="standing-title">
         <p>{meaningWords(difference)}</p>
         {canCheck ? null : <p>{t("differences.check.cannot")}</p>}
+        {canCheck || kind !== "ours_only" ? null : <p>{t("differences.check.nextStatement")}</p>}
+        {mayGiveBackSoon(difference) ? <p>{t("differences.check.giveBackSoon")}</p> : null}
       </StatusPanel>
     );
   }

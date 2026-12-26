@@ -20,6 +20,7 @@ import {
   differencesQuery,
   differenceStepWords,
   listOf,
+  mayGiveBackSoon,
   meaningWords,
   MOVEMENTS,
   movementWords,
@@ -247,6 +248,54 @@ describe("one difference", () => {
     ]) {
       expect(difference("amount", more), JSON.stringify(more)).toBeNull();
     }
+  });
+});
+
+describe("money to give back, just after the partner was asked", () => {
+  const later = (minutes: number, more: object = {}) =>
+    difference("wrong_amount", {
+      give_back_xof: undefined,
+      server_time: `2026-12-08T10:${String(minutes).padStart(2, "0")}:00Z`,
+      history: [
+        { kind: "found", at: "2026-12-05T09:31:00Z" },
+        { kind: "asked", at: "2026-12-08T10:00:00Z" },
+      ],
+      ...more,
+    });
+  const soon = (value: ReturnType<typeof later>) => {
+    if (value === null) throw new Error("wrong_amount");
+    return mayGiveBackSoon(value);
+  };
+
+  it("may come some minutes after the question, whatever the partner answered, and not for good", () => {
+    expect(soon(later(0))).toBe(true);
+    expect(soon(later(9))).toBe(true);
+    for (const said of [{ kind: "answered", amount_xof: 2500, times: 1 }, { kind: "no_answer" }]) {
+      const at = "2026-12-08T10:00:00Z";
+      expect(
+        soon(
+          later(1, {
+            history: [
+              { kind: "asked", at },
+              { ...said, at },
+            ],
+          }),
+        ),
+        said.kind,
+      ).toBe(true);
+    }
+    expect(soon(later(10))).toBe(false);
+  });
+
+  it("isn't announced when it's there, when nobody asked, or for anything but a payment of another sum", () => {
+    expect(soon(later(0, { give_back_xof: 2500 }))).toBe(false);
+    expect(soon(later(0, { history: [{ kind: "found", at: "2026-12-08T10:00:00Z" }] }))).toBe(false);
+    expect(soon(later(0, { state: "settled" }))).toBe(false);
+    expect(soon(later(0, { movement: "refund" }))).toBe(false);
+    const { ours: own, partner } = example("getStudioDifference", "wrong_amount");
+    expect(soon(later(0, { ours: { ...(own as object), recorded: true } }))).toBe(false);
+    // Twice at the partner: it isn't one debit to give back.
+    expect(soon(later(0, { partner: { ...(partner as object), times: 2 } }))).toBe(false);
   });
 });
 
