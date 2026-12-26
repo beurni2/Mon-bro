@@ -21,6 +21,8 @@ import {
 import { Directory, File, Paths } from "expo-file-system";
 import { useMemo, useRef } from "react";
 
+import { stopwatch } from "../signin/clock.ts";
+
 /** The recorder's folders in the app's cache: Android's, then iOS's. */
 const FOLDERS = ["Audio", "ExpoAudio"] as const;
 
@@ -157,17 +159,17 @@ export function useRecorder(onStatus: (status: RecordingStatus) => void): Record
         if (uri) given.add(uri);
         current.current = { uri, began: null };
         recorder.record({ forDuration: RECORDER_LIMIT_MS / 1000 });
-        current.current = { uri, began: Date.now() };
+        current.current = { uri, began: stopwatch() };
       },
       stop: async () => {
         const { uri, began } = forget();
         const measured = measureOf(() => recorder.getStatus().durationMillis);
-        const stoppedAt = Date.now();
+        const stoppedAt = stopwatch();
         await stopQuietly(() => recorder.stop());
         await release();
         if (!uri) return null;
         // The recorder's own measure, or, once it stopped by itself (it then reads 0), the time
-        // from its start to this stop on the phone's clock, never past its limit.
+        // from its start to this stop on the stopwatch, never past its limit.
         const native = Math.max(
           measured,
           measureOf(() => recorder.getStatus().durationMillis),

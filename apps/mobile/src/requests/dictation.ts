@@ -37,6 +37,7 @@ import {
   type VoicePlace,
 } from "../api/voice.ts";
 import { tb } from "../copy/index.ts";
+import { stopwatch } from "../signin/clock.ts";
 import { forgetRecording, LONGEST_MS, micPermission, useRecorder, type Take } from "./recorder.ts";
 
 /** What B05 draws of the voice. */
@@ -309,7 +310,7 @@ export function useVoice<S extends VoiceSession>({
       await interrupt();
       return;
     }
-    startedAt.current = Date.now();
+    startedAt.current = stopwatch();
     show({ kind: "recording", left: SECONDS, starting: false });
   };
 
@@ -441,7 +442,7 @@ export function useVoice<S extends VoiceSession>({
     const timer = setInterval(() => {
       const from = startedAt.current;
       if (from === null) return;
-      const elapsed = Date.now() - from;
+      const elapsed = stopwatch() - from;
       if (elapsed >= LONGEST_MS) {
         void latest.current.finish();
         return;
