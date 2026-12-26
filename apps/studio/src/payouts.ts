@@ -456,6 +456,7 @@ export const totalWords = (totalXof: number, payouts: number): string =>
 export function payoutStepWords(step: Step): string {
   switch (step.kind) {
     case "created":
+    case "confirmed":
     case "failed":
     case "reversed":
       return t(`payouts.step.${step.kind}`);

@@ -3741,7 +3741,7 @@
       "answered": "Réponse du partenaire",
       "answeredSaid": "Réponse du partenaire : {said}",
       "no_answer": "Pas de réponse du partenaire",
-      "confirmed": "Confirmation du partenaire reçue",
+      "confirmed": "Paiement confirmé",
       "failed": "Paiement non abouti",
       "reversed": "Paiement repris par le partenaire",
       "cancelled": "Fermé",
@@ -3881,6 +3881,9 @@
     },
     "step": {
       "created": "Remboursement créé",
+      "refund": {
+        "confirmed": "Remboursement confirmé"
+      },
       "failed": "Remboursement refusé par le partenaire",
       "reversed": "Remboursement repris par le partenaire",
       "cancelled": "Fermé, rien n’a été rendu",
@@ -4055,6 +4058,7 @@
     },
     "step": {
       "created": "Versement préparé",
+      "confirmed": "Versement confirmé",
       "failed": "Versement refusé par le partenaire",
       "reversed": "Versement repris par le partenaire"
     },
@@ -4240,13 +4244,15 @@
       "twice": "En double chez le partenaire",
       "amount": "Montants différents"
     },
+    "inParts": "En plusieurs fois chez le partenaire",
     "meaning": {
       "ours_only": "{movement} : {amount}. Le partenaire n’a pas ce mouvement.",
       "ours_not_in_statement": "{movement} : {amount}. Le relevé du partenaire n’a pas ce mouvement.",
       "partner_only": "{movement} : {amount}. Selon nos comptes, cet argent n’a pas bougé.",
       "partner_only_in": "{movement} : {amount}. Mon Bro n’avait rien noté pour cet argent.",
       "both": "{movement} : {ours} chez nous, {partner} chez le partenaire.",
-      "asked": "{movement} : {ours} demandés, {partner} chez le partenaire."
+      "asked": "{movement} : {ours} demandés, {partner} chez le partenaire.",
+      "inParts": "{movement} : {amount} demandés. Le partenaire a la même somme, en plusieurs fois."
     },
     "movement": {
       "payment": "Paiement d’un acheteur",
@@ -4350,7 +4356,7 @@
         "approved": "Approuvée",
         "refused": "Refusée",
         "withdrawn": "Annulée",
-        "outdated": "Annulée : la situation a changé"
+        "outdated": "Sans effet"
       }
     },
     "step": {
@@ -4367,7 +4373,7 @@
       "approved": "Correction approuvée",
       "refused": "Correction refusée",
       "withdrawn": "Correction annulée",
-      "outdated": "Correction annulée : la situation a changé",
+      "outdated": "La correction n’est plus valable : la situation a changé",
       "given_back": "Argent à rendre à la personne qui l’a payé",
       "settled": "Différence réglée"
     },
@@ -4377,7 +4383,11 @@
       "explained": "Sa réponse règle cette différence.",
       "notExplained": "Sa réponse est dans « Ce qui s’est passé ». Elle ne règle pas cette différence.",
       "nextStatement": "Un prochain relevé peut encore avoir ce mouvement.",
-      "giveBackSoon": "Mon Bro vient d’interroger le partenaire. « Rendre cet argent » peut s’afficher ici dans quelques minutes : actualisez la page.",
+      "choices": {
+        "soon": "Mon Bro vient d’interroger le partenaire. Les choix pour régler cette différence peuvent s’afficher ici dans quelques minutes : actualisez la page.",
+        "later": "Les choix pour régler cette différence peuvent s’afficher ici après un prochain relevé ou une réponse du partenaire.",
+        "others": "D’autres choix peuvent s’ajouter après un prochain relevé ou une réponse du partenaire."
+      },
       "nothingToAskBody": "Cette différence est déjà réglée.",
       "failed": "Le service ne répond pas. On ne sait pas encore ce que dit le partenaire."
     },
@@ -4398,10 +4408,11 @@
     "effect": {
       "title": "Ce qui change",
       "proposed": "Ce qui était proposé",
-      "keep_ours": "Rien ne change chez nous : c’est au partenaire de corriger son côté.",
+      "keep_ours": "Nos comptes ne changent pas : c’est au partenaire de corriger son côté.",
+      "confirms": "{amount} comptent comme envoyés.",
       "partner_fee": "Mon Bro paie {amount} de frais.",
-      "match_payment": "Les {amount} reçus comptent pour l’achat {order}.",
-      "matchNoOrder": "Les {amount} reçus comptent pour leur achat.",
+      "match_payment": "Ce paiement de {amount} compte pour l’achat {order}.",
+      "matchNoOrder": "Ce paiement de {amount} compte pour son achat.",
       "refund": "{amount} de trop sont à rendre à l’acheteur.",
       "shopLoses": "{amount} en moins sur l’argent à verser à la boutique.",
       "shopOwes": "La boutique a déjà été payée : elle devra rendre {amount}.",
@@ -4447,8 +4458,8 @@
       "refusedTitle": "Envoi non enregistré",
       "changed": "Rien n’a été enregistré. Relisez ce qui suit avant de continuer.",
       "changedMaybe": "Votre envoi précédent a peut-être été enregistré. Relisez ce qui suit avant de continuer.",
-      "staleTitle": "Cette correction n’est plus possible",
-      "stale": "Ce qu’elle devait changer n’est plus pareil. Rien n’a été enregistré."
+      "staleTitle": "La situation a changé",
+      "stale": "Cette correction ne peut pas être approuvée maintenant. Rien n’a été enregistré."
     },
     "none": {
       "title": "Rien à corriger pour le moment",
@@ -4458,6 +4469,7 @@
       "waits": "Une correction attend votre accord.",
       "decide": "Lire et décider",
       "own": "Voir ma proposition",
+      "read": "Lire la correction",
       "waitsRefund": "Avant de corriger nos comptes, il faut la réponse du partenaire sur le remboursement {reference}.",
       "waitsPayout": "Avant de corriger nos comptes, il faut la réponse du partenaire sur le versement {reference}.",
       "title": "Régler cette différence"

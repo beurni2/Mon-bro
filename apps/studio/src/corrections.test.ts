@@ -37,6 +37,7 @@ const NOTHING: Effect = {
   shopOwesXof: 0,
   lostXof: 0,
   leftXof: 0,
+  confirmsXof: null,
   order: null,
   frees: [],
 };
@@ -47,16 +48,22 @@ const enumOf = (schema: unknown): readonly string[] =>
 describe("what a correction would do", () => {
   it("is said for each kind, and never empty", () => {
     const said = (kind: CorrectionKind, effect: Partial<Effect>) => plain(effectLines(kind, { ...NOTHING, ...effect }));
-    expect(said("keep_ours", {})).toEqual(["Rien ne change chez nous : c’est au partenaire de corriger son côté."]);
+    expect(said("keep_ours", {})).toEqual(["Nos comptes ne changent pas : c’est au partenaire de corriger son côté."]);
+    // A refund or a payout that still waited for the partner's word is then confirmed, at our sum: something changes.
+    expect(said("keep_ours", { confirmsXof: 45_000 })).toEqual(["45 000 F CFA comptent comme envoyés."]);
+    expect(said("partner_fee", { amountXof: 500, confirmsXof: 45_000 })).toEqual([
+      "45 000 F CFA comptent comme envoyés.",
+      "Mon Bro paie 500 F CFA de frais.",
+    ]);
     expect(said("partner_fee", { amountXof: 500 })).toEqual(["Mon Bro paie 500 F CFA de frais."]);
     expect(said("loss", { amountXof: 500, lostXof: 500 })).toEqual([
       "Mon Bro perd 500 F CFA. Ni l’acheteur ni la boutique ne les paient.",
     ]);
     expect(said("match_payment", { amountXof: 3_500, refundXof: 500, order: "W4BZ-9KPS" })).toEqual([
-      "Les 3 500 F CFA reçus comptent pour l’achat W4BZ-9KPS.",
+      "Ce paiement de 3 500 F CFA compte pour l’achat W4BZ-9KPS.",
       "500 F CFA de trop sont à rendre à l’acheteur.",
     ]);
-    expect(said("match_payment", { amountXof: 3_500 })).toEqual(["Les 3 500 F CFA reçus comptent pour leur achat."]);
+    expect(said("match_payment", { amountXof: 3_500 })).toEqual(["Ce paiement de 3 500 F CFA compte pour son achat."]);
     expect(said("shop_bears", { amountXof: 3_000, shopLosesXof: 1_000, shopOwesXof: 1_500, leftXof: 500 })).toEqual([
       "1 000 F CFA en moins sur l’argent à verser à la boutique.",
       "La boutique a déjà été payée : elle devra rendre 1 500 F CFA.",
@@ -72,8 +79,16 @@ describe("what a correction would do", () => {
         seen += 1;
         const said = [...effectLines(kind, effect), ...freedLines(effect)].join("\n");
         expect(said, `${name} ${kind}`).not.toBe("");
-        const { amountXof, refundXof, shopLosesXof, shopOwesXof, lostXof, leftXof, frees } = effect;
-        const sums = [refundXof, shopLosesXof, shopOwesXof, lostXof, leftXof, ...frees.map((one) => one.shareXof)];
+        const { amountXof, refundXof, shopLosesXof, shopOwesXof, lostXof, leftXof, confirmsXof, frees } = effect;
+        const sums = [
+          refundXof,
+          shopLosesXof,
+          shopOwesXof,
+          lostXof,
+          leftXof,
+          confirmsXof ?? 0,
+          ...frees.map((one) => one.shareXof),
+        ];
         for (const sum of [amountXof, ...sums].filter((xof) => xof !== 0)) expect(said).toContain(formatAmount(sum));
         for (const { reference, place } of frees) expect(said).toMatch(new RegExp(`${reference}.*${place.shop}`, "u"));
       }
@@ -122,7 +137,15 @@ describe("what's open now", () => {
     });
     expect(correctionJob(correcting, { ...AT, proofs: true })).toMatchObject({ proofs: true });
     // Whoever proposed it can't approve it (FQ127).
-    expect(correctionJob(difference("proposed"), AT)).toMatchObject({ act: "decide", canApprove: false });
+    expect(correctionJob(difference("proposed"), AT)).toMatchObject({
+      act: "decide",
+      canApprove: false,
+      waitsFor: null,
+    });
+    // Nor can anyone while the partner has to answer first: what's waited for is said, not whose it is.
+    const waits = { ...difference("proposed"), waitsFor: difference("waits").waitsFor };
+    expect(correctionJob(waits, AT)).toMatchObject({ act: "decide", canApprove: false, waitsFor: waitsFor(waits) });
+    expect(waitsFor(waits)).not.toBeNull();
     for (const over of ["settled", "refused", "outdated"]) expect(proposedIn(difference(over)), over).toBeNull();
   });
 

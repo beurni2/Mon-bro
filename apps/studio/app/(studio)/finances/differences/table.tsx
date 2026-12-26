@@ -2,7 +2,13 @@
 // two sides differ and what moved, each side's sum, the day, and who follows it.
 import Link from "next/link";
 
-import { differenceHref, movementWords, sideWords, type DifferenceRow } from "../../../../src/differences.ts";
+import {
+  differenceHref,
+  kindWords,
+  movementWords,
+  sideWords,
+  type DifferenceRow,
+} from "../../../../src/differences.ts";
 import { t } from "../../../../src/strings.ts";
 import { dayWords } from "../../../../src/usage.ts";
 
@@ -41,7 +47,7 @@ export function DifferencesTable({
         {items.map((item) => (
           <tr key={item.id}>
             <th scope="row">
-              <span className="strong">{t(`differences.kind.${item.kind}`)}</span>
+              <span className="strong">{kindWords(item)}</span>
               <span className="cell-line secondary">{movementWords(item)}</span>
             </th>
             <td data-label={t("differences.list.colReference")}>

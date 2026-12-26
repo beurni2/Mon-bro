@@ -376,7 +376,7 @@ test("S09 / Paiement / Ce qui s’est passé: a sum and a time are said once, an
     /^Réponse du partenaire\s:\sen attente\s*2\s+décembre à 16:20\s*1\s+000\s+F\s+CFA$/u,
     // The partner's time reads as ours: it isn't said twice.
     /^Message du partenaire\s:\sconfirmé\s*2\s+décembre à 16:21\s*1\s+000\s+F\s+CFA$/u,
-    /^Confirmation du partenaire reçue\s*2\s+décembre à 16:21$/u,
+    /^Paiement confirmé\s*2\s+décembre à 16:21$/u,
     /^Message du partenaire\s:\srepris\s*5\s+décembre à 8\s+h\s*1\s+000\s+F\s+CFA\s*Selon le partenaire\s:\s5\s+décembre à 07:58$/u,
     /^Paiement repris par le partenaire\s*5\s+décembre à 8\s+h$/u,
   ]);

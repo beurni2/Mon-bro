@@ -12,13 +12,14 @@ import { redirect } from "next/navigation";
 import { call, type DifferenceBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import {
+  choicesToCome,
   differenceCorrectHref,
   differenceHref,
   differenceProofHref,
   differenceReturnHref,
   differenceStepWords,
+  kindWords,
   listOf,
-  mayGiveBackSoon,
   meaningWords,
   movementWords,
   pickDifference,
@@ -187,12 +188,16 @@ export default async function DifferencePage({
 function Standing({ difference, when }: { readonly difference: Difference; readonly when: When }) {
   const { kind, state, settledBy, settledAt, canCheck } = difference;
   if (state !== "settled") {
+    const toCome = choicesToCome(difference);
     return (
-      <StatusPanel tone="critical" title={t(`differences.kind.${kind}`)} titleId="standing-title">
+      <StatusPanel tone="critical" title={kindWords(difference)} titleId="standing-title">
         <p>{meaningWords(difference)}</p>
         {canCheck ? null : <p>{t("differences.check.cannot")}</p>}
-        {canCheck || kind !== "ours_only" ? null : <p>{t("differences.check.nextStatement")}</p>}
-        {mayGiveBackSoon(difference) ? <p>{t("differences.check.giveBackSoon")}</p> : null}
+        {toCome !== null ? (
+          <p>{t(`differences.check.choices.${toCome}`)}</p>
+        ) : canCheck || kind !== "ours_only" ? null : (
+          <p>{t("differences.check.nextStatement")}</p>
+        )}
       </StatusPanel>
     );
   }
@@ -212,10 +217,10 @@ function TwoSides({ difference, when }: { readonly difference: Difference; reado
     ...(state === "settled"
       ? [
           { label: t("differences.page.movement"), value: movementWords(difference) },
-          { label: t("differences.page.kind"), value: t(`differences.kind.${kind}`) },
+          { label: t("differences.page.kind"), value: kindWords(difference) },
         ]
       : []),
-    ...(kind === "amount" || kind === "twice"
+    ...(gapXof !== 0 && (kind === "amount" || kind === "twice")
       ? [{ label: t("differences.page.gap"), value: gapWords(gapXof), figure: true }]
       : []),
   ];

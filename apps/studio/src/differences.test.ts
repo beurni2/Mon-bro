@@ -11,6 +11,7 @@ import strings from "../strings/studio.json";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import { CORRECTION_KINDS, CORRECTION_STATES } from "./corrections.ts";
 import {
+  choicesToCome,
   DIFFERENCE_EVENTS,
   DIFFERENCE_KINDS,
   DIFFERENCE_STATES,
@@ -19,8 +20,8 @@ import {
   differencesHref,
   differencesQuery,
   differenceStepWords,
+  kindWords,
   listOf,
-  mayGiveBackSoon,
   meaningWords,
   MOVEMENTS,
   movementWords,
@@ -125,6 +126,25 @@ describe("the contract's words", () => {
     );
     // Money that came in is in our accounts, as it came.
     expect(meaning("not_asked")).toMatch(/ : 4 000 F CFA\. Mon Bro n’avait rien noté pour cet argent\.$/u);
+  });
+
+  it("say so when the partner has it all, but in parts: no sum differs, and it still waits", () => {
+    const { ours: own, ...missing } = example("getStudioDifference", "missing_payout");
+    const parts = pickDifference({
+      ...missing,
+      kind: "amount",
+      ours: { ...(own as object), recorded: false },
+      partner: { ...(own as object), recorded: undefined },
+      gap_xof: 0,
+    });
+    const other = difference("amount");
+    if (parts === null || other === null) throw new Error("missing_payout");
+    expect(kindWords(parts)).toBe("En plusieurs fois chez le partenaire");
+    expect(meaningWords(parts).replaceAll(/\s/gu, " ")).toBe(
+      "Versement à une boutique : 45 000 F CFA demandés. Le partenaire a la même somme, en plusieurs fois.",
+    );
+    expect(kindWords(other)).toBe("Montants différents");
+    expect(kindWords({ kind: "ours_only", ours: null, partner: null })).toBe("Chez nous seulement");
   });
 
   it("say what each side has, each time", () => {
@@ -251,7 +271,7 @@ describe("one difference", () => {
   });
 });
 
-describe("money to give back, just after the partner was asked", () => {
+describe("what may be done later, when nothing may be now", () => {
   const later = (minutes: number, more: object = {}) =>
     difference("wrong_amount", {
       give_back_xof: undefined,
@@ -264,7 +284,7 @@ describe("money to give back, just after the partner was asked", () => {
     });
   const soon = (value: ReturnType<typeof later>) => {
     if (value === null) throw new Error("wrong_amount");
-    return mayGiveBackSoon(value);
+    return choicesToCome(value) === "soon";
   };
 
   it("may come some minutes after the question, whatever the partner answered, and not for good", () => {
@@ -296,6 +316,67 @@ describe("money to give back, just after the partner was asked", () => {
     expect(soon(later(0, { ours: { ...(own as object), recorded: true } }))).toBe(false);
     // Twice at the partner: it isn't one debit to give back.
     expect(soon(later(0, { partner: { ...(partner as object), times: 2 } }))).toBe(false);
+  });
+
+  it("may come with a statement or an answer, for money sent, and for money the partner has less of", () => {
+    const { ours: own, ...missing } = example("getStudioDifference", "missing_payout");
+    const heard = {
+      ...missing,
+      kind: "amount",
+      ours: { ...(own as object), recorded: false },
+      partner: { ...(own as object), recorded: undefined, amount_xof: 44_500 },
+      gap_xof: 500,
+      statement_id: undefined,
+      options: [],
+    };
+    const toCome = (more: object) => {
+      const value = pickDifference({ ...heard, ...more });
+      if (value === null) throw new Error("missing_payout");
+      return choicesToCome(value);
+    };
+    expect(toCome({})).toBe("later");
+    expect(toCome({ movement: "refund" })).toBe("later");
+    // Its statement is there, but something else of it is in doubt; and money that left for nothing of ours.
+    expect(toCome({ statement_id: "stm_24" })).toBe("later");
+    expect(toCome({ movement: "fee", kind: "partner_only", ours: undefined })).toBe("later");
+    // There's something to choose already, or something else comes first.
+    expect(toCome({ options: missing["options"] })).toBeNull();
+    const { options_wait_for: refund } = example("getStudioDifference", "waits");
+    expect(toCome({ options_wait_for: refund })).toBeNull();
+    expect(toCome({ state: "settled" })).toBeNull();
+    // Money that came in, with more at the partner: it's given back, or only the partner explains it.
+    const received = { ours: { ...(own as object), direction: "in", recorded: true }, gap_xof: 500 };
+    const more = { ...received, partner: { ...(own as object), recorded: undefined, amount_xof: 45_500 } };
+    expect(toCome({ ...more, movement: "payment" })).toBeNull();
+    expect(toCome({ ...more, movement: "shop_return" })).toBeNull();
+    // With less, or nothing, our side may stand once its statement has come; what we only asked for never arrived.
+    const less = { ...received, gap_xof: -500 };
+    expect(toCome({ ...less, movement: "payment" })).toBe("later");
+    expect(toCome({ ...less, movement: "shop_return" })).toBe("later");
+    expect(toCome({ ...less, movement: "shop_return", kind: "ours_only", partner: undefined })).toBe("later");
+    const asked = { ...less, ours: { ...less.ours, recorded: false } };
+    expect(toCome({ ...asked, movement: "payment" })).toBeNull();
+  });
+
+  it("may be a fee or a loss later, for more sent than asked: only our side may stand until the statements have it all", () => {
+    const toCome = (name: string, more: object) => {
+      const value = difference(name, { movement: "refund", ...more });
+      if (value === null) throw new Error(name);
+      return choicesToCome(value);
+    };
+    const [option] = example("getStudioDifference", "missing_payout")["options"] as readonly [object];
+    const keeps = { options: [option] };
+    // Its statement has one of the two, or none has what a message alone says of another sum.
+    expect(toCome("twice", { ...keeps, statement_id: "stm_24" })).toBe("others");
+    expect(toCome("amount", { ...keeps, statement_id: undefined })).toBe("others");
+    expect(toCome("amount", { ...keeps, movement: "payout" })).toBe("others");
+    expect(toCome("amount", { options: [option, { ...option, kind: "loss" }] })).toBeNull();
+    expect(toCome("amount", { ...keeps, state: "correction_proposed" })).toBeNull();
+    // Less sent, or nothing: our side is all there is to choose. More received is never a fee nor a loss.
+    expect(toCome("missing_payout", { ...keeps, movement: "payout" })).toBeNull();
+    expect(toCome("twice", { ...keeps, movement: "payment" })).toBeNull();
+    // Refused, then made: never a loss, as our accounts don't have it.
+    expect(toCome("paid_after_refusal", { movement: "payout" })).toBeNull();
   });
 });
 

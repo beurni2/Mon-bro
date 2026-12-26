@@ -415,9 +415,10 @@ test("S07 / Joindre une preuve: a page left while the file is checked attaches n
   await fill(page);
   await send(page).click();
   await expect(page.getByRole("button", { name: "Vérification du fichier…" })).toBeVisible();
-  await mock(context, ALL);
   await wayBack(page).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Problème sur un paiement");
+  // Only now would its next question find the file ready: before, the page was still there, and rightly attached it.
+  await mock(context, ALL);
   await page.waitForTimeout(2_500);
   expect(await sent(API)).toHaveLength(0);
 });

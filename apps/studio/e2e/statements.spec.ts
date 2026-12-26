@@ -388,7 +388,7 @@ test("S12 / Vérifier le statut: its answer settles the difference, or each othe
   });
   await page.goto(PAYOUT);
   await expect(standing(page)).toHaveText(
-    /^Montants différents\s*Versement à une boutique\s: 45\s+000\s+F\s+CFA demandés, 44\s+500\s+F\s+CFA chez le partenaire\.$/u,
+    /^Montants différents\s*Versement à une boutique\s: 45\s+000\s+F\s+CFA demandés, 44\s+500\s+F\s+CFA chez le partenaire\.\s*Les choix pour régler cette différence peuvent s’afficher ici après un prochain relevé ou une réponse du partenaire\.$/u,
   );
   await expect(rows(page, "Les deux côtés").nth(1)).toHaveText(/^Chez le partenaire\s*44\s+500\s+F\s+CFA/su);
   await reason(page).fill(REASON);
@@ -482,6 +482,7 @@ test("S12 / Différence: twice at the partner, money nobody asked for, a payout 
   await mock(context, { getStudioDifference: "example=paid_after_refusal" });
   await page.reload();
   await expect(standing(page)).toContainText(/^Chez le partenaire seulement\s*Versement à une boutique\s: 40/u);
+  await expect(standing(page)).not.toContainText("D’autres choix");
   // The partner may have paid it: never said that the shop has nothing (T34, F13).
   await expect(section(page, "Argent bloqué")).toContainText(
     "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
@@ -513,12 +514,12 @@ test("S12 / Différence: twice at the partner, money nobody asked for, a payout 
   );
 });
 
-test("S12 / Vérifier le statut: money to give back isn't for some minutes after the question, and the page says so", async ({
+test("S12 / Vérifier le statut: what may be done isn't there for some minutes after the question, and the page says so", async ({
   page,
   context,
 }) => {
   const soon =
-    /Mon Bro vient d’interroger le partenaire\. «\sRendre cet argent\s» peut s’afficher ici dans quelques minutes\s: actualisez la page\.$/u;
+    /Mon Bro vient d’interroger le partenaire\. Les choix pour régler cette différence peuvent s’afficher ici dans quelques minutes\s: actualisez la page\.$/u;
   await signedIn(context, {
     getStudioDifference: "example=web-difference-then-asked",
     reconcileStudioDifference: "example=web-difference-check-other-sum",
@@ -579,7 +580,21 @@ test("S12 / Différence: a correction proposed, refused, out of date or approved
   await shoot(page, "S12-difference-correction-refusee", ["390"]);
   await mock(context, { getStudioDifference: "example=outdated" });
   await page.reload();
-  await expect(corrections.locator(".badge")).toHaveText(/^Annulée\s: la situation a changé$/u);
+  await expect(corrections.locator(".badge")).toHaveText("Sans effet");
+  await expect(section(page, "Ce qui s’est passé")).toContainText(
+    /La correction n’est plus valable\s: la situation a changé/u,
+  );
+  await shoot(page, "S12-difference-correction-perimee", ["390", "1280"]);
+  // While the partner is asked, one may still stand again: its history doesn't say that it ended.
+  await mock(context, { getStudioDifference: "example=web-difference-correction-paused" });
+  await page.goto(`${LIST}/dif_trop`);
+  await expect(standing(page)).toContainText("peuvent s’afficher ici dans quelques minutes");
+  await expect(corrections.locator(".badge")).toHaveText("Sans effet");
+  await expect(page.locator("main")).not.toContainText("la situation a changé");
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S12-difference-correction-en-attente", ["390", "1280"]);
+  await page.goto(FAN);
   await mock(context, { getStudioDifference: "example=settled" });
   await page.reload();
   await expect(standing(page)).toContainText("Une correction de nos comptes a été approuvée.");

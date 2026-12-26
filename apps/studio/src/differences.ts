@@ -229,9 +229,10 @@ export const pickDifference = (value: unknown): Difference | null =>
 
 /** How long the server may take, once it has asked the partner, to say again what may go back. */
 const ASKED_LATELY_MS = 10 * 60 * 1000;
-/** Whether « Rendre cet argent » may come some minutes from now: a payment took another sum than asked, and its partner was
- * asked about it lately, by someone or by the server. Until its record has caught up, nothing is offered to give back. */
-export const mayGiveBackSoon = (difference: Difference): boolean =>
+/** Whether what may be done about it may come some minutes from now: a payment took another sum than asked, and its partner
+ * was asked about it lately, by someone or by the server. Until its record has caught up, nothing is offered: neither to
+ * give the money back nor to count it for its order. */
+const choicesSoon = (difference: Difference): boolean =>
   difference.state === "open" &&
   difference.movement === "payment" &&
   difference.kind === "amount" &&
@@ -241,6 +242,23 @@ export const mayGiveBackSoon = (difference: Difference): boolean =>
   difference.history.some(
     ({ kind, at }) => kind === "asked" && Date.parse(difference.serverTime) - Date.parse(at) < ASKED_LATELY_MS,
   );
+/** When more may be done about a difference than its page offers now; null when nothing says so.
+ * - `later`: nothing may be done yet about money sent, nor about money the partner has less of than we do: the statement of
+ *   its day hasn't been compared, or something else of it is in doubt.
+ * - `others`: what the partner says it sent more of may be a fee or a loss only once its statements have it all and nothing
+ *   else is in doubt. Until then, only our side may stand. */
+export function choicesToCome(difference: Difference): "soon" | "later" | "others" | null {
+  if (choicesSoon(difference)) return "soon";
+  const { state, movement, ours: own, partner, options, waitsFor } = difference;
+  if (state !== "open" || waitsFor !== null) return null;
+  const more = totalOf(partner) - totalOf(own);
+  if (options.length > 0) {
+    const sent = movement === "refund" || movement === "payout";
+    return sent && own !== null && more > 0 && options.every(({ kind }) => kind === "keep_ours") ? "others" : null;
+  }
+  const out = (own ?? partner)?.direction === "out" && movement !== "taken_back";
+  return out || (own?.onlyAsked === false && more < 0) ? "later" : null;
+}
 
 /** What came of asking the partner (StudioDifferenceCheck): its reply, whether that settled the difference, and whether
  * the partner's side of it is still empty: a statement to come may have the movement. */
@@ -325,6 +343,14 @@ export function movementWords({ movement, partner, ours: own }: Pick<DifferenceR
   if (movement !== "other") return t(`differences.movement.${movement}`);
   return t((partner ?? own)?.direction === "out" ? "differences.movement.otherOut" : "differences.movement.otherIn");
 }
+const totalOf = (side: DifferenceSide | null): number => (side === null ? 0 : side.amountXof * side.times);
+/** Whether the partner has all of what we asked for, but in parts: the sums don't differ, and it isn't confirmed. */
+const inParts = ({ kind, ours: own, partner }: Pick<Difference, "kind" | "ours" | "partner">): boolean =>
+  kind === "amount" && totalOf(own) === totalOf(partner);
+/** What kind of difference it is, in a few words. */
+export const kindWords = (difference: Pick<Difference, "kind" | "ours" | "partner">): string =>
+  t(inParts(difference) ? "differences.inParts" : `differences.kind.${difference.kind}`);
+
 /** How the two sides differ, in one sentence: what moved, and each one's sum. */
 export function meaningWords(
   difference: Pick<Difference, "kind" | "movement" | "ours" | "partner" | "statementId">,
@@ -341,6 +367,7 @@ export function meaningWords(
     const key = partner?.direction === "in" ? "partner_only_in" : "partner_only";
     return t(`differences.meaning.${key}`, { movement, amount: sideWords(partner) });
   }
+  if (inParts(difference)) return t("differences.meaning.inParts", { movement, amount: sideWords(own) });
   return t(own?.onlyAsked === true ? "differences.meaning.asked" : "differences.meaning.both", {
     movement,
     ours: sideWords(own),
