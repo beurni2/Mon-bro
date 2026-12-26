@@ -186,6 +186,7 @@ describe("the payouts' examples", () => {
         num(money.ready_xof) + num(money.on_its_way_xof) + num(money.waiting_xof) + num(money.blocked_xof),
         `${where} branch_money`,
       ).toBe(money.at_partner_xof);
+      expect(money.simulated, where).toBe(value.simulated);
       const onItsWay = value.state === "sent" || value.state === "to_verify";
       if (onItsWay) expect(num(money.on_its_way_xof), where).toBeGreaterThanOrEqual(num(value.amount_xof));
     }
@@ -283,6 +284,7 @@ describe("the sales not payable yet", () => {
       const money = value.branch_money as JsonObject;
       const items = list(value.items);
       expect(new Set(items.map((one) => (one.branch as JsonObject).id)).size, where).toBe(1);
+      expect(new Set([money.simulated, ...items.map((one) => one.simulated)]).size, where).toBe(1);
       const gone = (one: JsonObject) => list(one.holds).some((hold) => hold.reason === "payment_reversed");
       const of = (state: string) =>
         sum(

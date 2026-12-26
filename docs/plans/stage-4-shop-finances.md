@@ -62,7 +62,7 @@ One statement at one moment gives them all, so no sale is in two.
 - **About one that was sent.** One still being prepared answers STATE_CONFLICT: its sales may still change or all leave it, and then nobody could read what the case is about. The question then is about a sale.
 - **One case not resolved for a payout:** another is refused with STATE_CONFLICT, as for a sale; the shop adds to the first.
 - **It holds nothing and moves nothing.** The sales of a payout sent are settled (F14).
-- **In Studio** it's a `shop_payout`, one of the cases about money: finance, support and administration read it, with the payout's reference, state and sum. An administrator resolves it, as any case that decides nothing about money.
+- **In Studio** it's a `shop_payout`, one of the cases about money: finance, support and administration read it, with the payout's reference, state and sum. The payout's own page (S11) names it, resolved or not (`StudioPayout.case`). An administrator resolves it, as any case that decides nothing about money.
 - **The lock:** the payout's row, then the uploads, as a case about a sale takes its order (T24).
 
 ## 6. Tests first

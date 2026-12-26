@@ -60220,6 +60220,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 0,
@@ -60266,6 +60267,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 0,
                         "ready_xof": 0,
                         "on_its_way_xof": 0,
@@ -60379,6 +60381,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 98500,
                         "ready_xof": 0,
                         "on_its_way_xof": 0,
@@ -66353,6 +66356,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 0,
@@ -66407,6 +66411,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 0,
                         "on_its_way_xof": 40000,
@@ -66474,6 +66479,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 220000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 40000,
@@ -66577,6 +66583,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 0,
@@ -66661,6 +66668,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 220000,
                         "ready_xof": 80000,
                         "on_its_way_xof": 0,
@@ -66894,6 +66902,7 @@
                           }
                         ],
                         "branch_money": {
+                          "simulated": true,
                           "at_partner_xof": 180000,
                           "ready_xof": 40000,
                           "on_its_way_xof": 0,
@@ -67003,6 +67012,7 @@
                           }
                         ],
                         "branch_money": {
+                          "simulated": true,
                           "at_partner_xof": 220000,
                           "ready_xof": 40000,
                           "on_its_way_xof": 40000,
@@ -98368,6 +98378,7 @@
         "description": "What the partner holds for the branch now, as its shop reads it (`getBranchFinances`): the four sums after the first add up to it. A payment the partner took back is in none, unless a payout had left with its share: that money is no longer there.",
         "type": "object",
         "required": [
+          "simulated",
           "at_partner_xof",
           "ready_xof",
           "on_its_way_xof",
@@ -98375,6 +98386,10 @@
           "blocked_xof"
         ],
         "properties": {
+          "simulated": {
+            "type": "boolean",
+            "description": "The simulated partner's money: shown with « Simulation — aucun argent réel » wherever it appears (T44; ADR-009). The screens take that label from this field alone."
+          },
           "at_partner_xof": {
             "type": "integer",
             "minimum": 0,

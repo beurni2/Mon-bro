@@ -5316,7 +5316,7 @@ export const MATRIX: readonly Row[] = [
     // account's number, nor who bought. One with nothing left to pay reads as one that never was.
     operationId: "getStudioPayout",
     states: [
-      ...(["kept", "sent", "doubtful", "refused", "paid"] as const).map((which) => ({
+      ...(["kept", "sent", "doubtful", "refused", "paid", "received"] as const).map((which) => ({
         name: `the payout: ${which}`,
         database: "answers" as const,
         params: payoutAt(which),
@@ -5409,7 +5409,7 @@ export const MATRIX: readonly Row[] = [
     // « Vérifier le statut » (S11; T41; F16), with a reason, under the operator's name in the history. It sends nothing.
     operationId: "reconcileStudioPayout",
     states: [
-      ...(["kept", "sent", "doubtful", "paid"] as const).map((which) => ({
+      ...(["kept", "sent", "doubtful", "paid", "received"] as const).map((which) => ({
         name: `the payout: ${which}`,
         database: "answers" as const,
         params: payoutAt(which),

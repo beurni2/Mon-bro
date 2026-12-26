@@ -2348,6 +2348,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     "StudioPayment.case": ["id", "reference", "resolved"],
     "StudioPayment.recovery_case": ["id", "reference", "resolved"],
     "StudioRefund.case": ["id", "reference", "resolved"],
+    "StudioPayout.case": ["id", "reference", "resolved"],
     StudioPaymentToCheckPage: ["items:StudioPaymentToCheck[]", "next_cursor", "server_time"],
     StudioPaymentToCheck: [
       "id",
@@ -2520,13 +2521,14 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "provider_reference",
       "lines:StudioPayoutSale[]",
       "branch_money:StudioBranchMoney",
+      "case:StudioPayout.case",
       "history:MoneyEvent[]",
       "can_send",
       "can_check",
       "server_time",
     ],
     StudioPayoutSale: ["sale_id", "reference", "payment_id", "product_title", "amount_xof", "collected_at"],
-    StudioBranchMoney: ["at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
+    StudioBranchMoney: ["simulated", "at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
     StudioPayoutCheck: ["reply", "payout:StudioPayout"],
     StudioHeldSalePage: ["items:StudioHeldSale[]", "branch_money:StudioBranchMoney", "next_cursor", "server_time"],
     StudioHeldSale: [

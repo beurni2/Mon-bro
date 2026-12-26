@@ -15,22 +15,26 @@ import {
 import { balances, type Account, type Line } from "@monbro/domain/money";
 import type { Sql, TransactionSql } from "postgres";
 import { removeCategories, removeMerchants, removePaidOrders, unkept } from "../accounts.ts";
-import { AT, branch, variant } from "../db/pack-rows.ts";
+import { AT, branch, made, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
 
 /** The time a test's clock starts at. */
 export const OPENED = "2027-01-04T08:00:00Z";
 
-/** What a buyer accepted: the spec's fan, 15 000 F at most, with a deposit of 3 000 or paid in full (spec §13). */
+/**
+ * What a buyer accepted: the spec's fan, 15 000 F at most, with a deposit of 3 000 or paid in full (spec §13). Its buyer,
+ * its branch and its product are made only when `over` names none.
+ */
 export async function terms(tx: TransactionSql, over: Partial<OrderTerms> = {}): Promise<OrderTerms> {
-  const buyerId = randomId("usr");
-  await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${buyerId}, 1, ${AT}, ${AT})`;
+  const buyerId = over.buyerId ?? randomId("usr");
+  if (over.buyerId === undefined)
+    await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${buyerId}, 1, ${AT}, ${AT})`;
   const paymentModel = over.paymentModel ?? "full";
   return {
     source: "simulation",
     buyerId,
-    branchId: (await branch(tx)).id,
-    variantId: await variant(tx),
+    branchId: over.branchId ?? (await branch(tx)).id,
+    variantId: over.variantId ?? (await variant(tx)),
     catalogVersion: 1,
     condition: "new",
     paymentModel,
@@ -110,17 +114,13 @@ export async function entriesOf(tx: TransactionSql, debit: string) {
 }
 
 /**
- * Takes away every order, payment and entry of the database, with the buyers, shops and products made for them
- * (`terms`) and the accounts `others`: a test that commits leaves nothing behind for the next file, whose searches would
- * find its products.
+ * Takes away every order, payment and entry of the database, with their buyers, the accounts `others`, and the shops and
+ * products this file made (../db/pack-rows.ts), with a sale or without: a test that commits leaves nothing behind for the
+ * next file, whose searches would find its products.
  */
 export async function removeOrders(sql: Sql, others: readonly string[] = []): Promise<void> {
   await sql.begin(async (tx) => {
-    const made = await tx<{ buyer: string; merchant: string; locality: string; category: string }[]>`
-      SELECT o.user_id AS buyer, b.merchant_id AS merchant, b.locality_id AS locality, p.category_id AS category
-      FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id
-      JOIN app.variant v ON v.id = o.variant_id JOIN app.product p ON p.id = v.product_id`;
-    const all = (one: (row: (typeof made)[number]) => string) => [...new Set(made.map(one))];
+    const buyers = await tx<{ id: string }[]>`SELECT DISTINCT user_id AS id FROM app.paid_order`;
     await removePaidOrders(
       tx,
       tx`SELECT id FROM app.paid_order`,
@@ -130,17 +130,10 @@ export async function removeOrders(sql: Sql, others: readonly string[] = []): Pr
       await tx`DELETE FROM app.partner_message`;
       await tx`DELETE FROM app.partner_answer`;
     });
-    const people = [...all(({ buyer }) => buyer), ...others];
-    await removeMerchants(
-      tx,
-      all(({ merchant }) => merchant),
-      people,
-    );
-    await removeCategories(
-      tx,
-      all(({ category }) => category),
-    );
-    const localities = all(({ locality }) => locality);
+    const people = [...buyers.map(({ id }) => id), ...others];
+    await removeMerchants(tx, [...made.merchants], people);
+    await removeCategories(tx, [...made.categories]);
+    const localities = [...made.localities];
     await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
     await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;
     await tx`DELETE FROM app.session_token WHERE session_id IN (SELECT id FROM app.session WHERE user_id = ANY(${people}))`;

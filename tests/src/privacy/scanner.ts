@@ -198,10 +198,12 @@ const PAYOUTS = {
   StudioPayoutSummary: PAYOUT,
   StudioPayout: [
     ...PAYOUT,
-    ...["currency", "provider_reference", "lines", "branch_money", "history", "can_send", "can_check", "server_time"],
+    ...["currency", "provider_reference", "lines", "branch_money", "case", "history", "can_send", "can_check"],
+    "server_time",
   ],
+  "StudioPayout.case": ["id", "reference", "resolved"],
   StudioPayoutSale: ["sale_id", "reference", "payment_id", "product_title", "amount_xof", "collected_at"],
-  StudioBranchMoney: ["at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
+  StudioBranchMoney: ["simulated", "at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
   StudioPayoutCheck: ["reply", "payout"],
   StudioHeldSalePage: ["items", "branch_money", "next_cursor", "server_time"],
   StudioHeldSale: [

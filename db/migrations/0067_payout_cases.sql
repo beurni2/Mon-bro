@@ -29,6 +29,8 @@ CREATE INDEX branch_case_by_order ON app.branch_case (order_id) WHERE order_id I
 -- One not resolved for a payout: the shop adds to it.
 CREATE UNIQUE INDEX branch_case_one_open_per_payout ON app.branch_case (payout_id)
   WHERE payout_id IS NOT NULL AND state <> 'resolved';
+-- A payout's page names the shop's case about it, resolved or not.
+CREATE INDEX branch_case_by_payout ON app.branch_case (payout_id) WHERE payout_id IS NOT NULL;
 
 -- As 0064, and a payout asked about was sent: until then its sales may still leave it, and it with them.
 CREATE OR REPLACE FUNCTION app.keep_branch_case() RETURNS trigger

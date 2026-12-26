@@ -215,6 +215,10 @@ describe("in Studio (S07; FQ71)", () => {
         const seen = await ask(world, clerk, "GET", "/v1/studio/overview");
         return (readAs("getStudioOverview", seen)["finance"] as Json)["money_cases"];
       };
+      // Finance reaches it from the payout's own page (S11).
+      const onPayout = async () =>
+        readAs("getStudioPayout", await ask(world, clerk, "GET", `/v1/studio/payouts/${id}`))["case"];
+      expect(await onPayout()).toBeUndefined();
       const before = (await work()) as number;
       const side = readAs("createBranchCase", await open(world, finance, shop, id))["id"] as string;
       expect(await work()).toBe(before + 1);
@@ -229,6 +233,8 @@ describe("in Studio (S07; FQ71)", () => {
         for (const none of ["account", "money", "problem"]) expect(read).not.toHaveProperty(none);
         expect(read["shop"]).not.toHaveProperty("sale");
       }
+      const { reference: named } = await studioCase(world, clerk, caseId);
+      expect(await onPayout()).toEqual({ id: caseId, reference: named, resolved: false });
       const queue = await ask(world, clerk, "GET", `${studioPath}?limit=100`);
       expect(readAs("listStudioSupportCases", queue)["items"]).toMatchObject([
         { id: caseId, kind: "shop_payout", simulated: true },
@@ -268,8 +274,15 @@ describe("in Studio (S07; FQ71)", () => {
       });
       expect(ended["decision"]).not.toHaveProperty("not_paid_xof");
       expect(await payoutsPage(world, finance, shop, id)).not.toHaveProperty("case_id");
-      // Something new about the same payout is another case.
+      expect(await onPayout()).toEqual({ id: caseId, reference: named, resolved: true });
+      // Something new about the same payout is another case, and the one its page names.
       expect((await open(world, owner, shop, id)).statusCode).toBe(201);
+      const [next] = await world.sql<{ id: string }[]>`
+        SELECT case_id AS id FROM app.branch_case WHERE payout_id = ${id} AND case_id <> ${caseId}`;
+      expect(await onPayout()).toMatchObject({ id: next?.id, resolved: false });
+      const checking = { reason: "Le partenaire a-t-il répondu ?" };
+      const checked = await ask(world, clerk, "POST", `/v1/studio/payouts/${id}/reconcile`, checking);
+      expect(readAs("reconcileStudioPayout", checked)).toMatchObject({ payout: { case: { id: next?.id } } });
     }),
   );
 });

@@ -6708,7 +6708,12 @@ export async function plantWorld(
       sale: await known("the shop's case about its sale", sale, { shops: SHOP_CASES, beside: BLOCKED_CASES }),
       recovering,
       recovered,
-      payout: await known("the shop's case about its payout", payout, { shops: PAYOUT_CASES, beside: SHOPS_PAYOUT }),
+      payout: await known(
+        "the shop's case about its payout",
+        payout,
+        { shops: PAYOUT_CASES, beside: SHOPS_PAYOUT },
+        ONE_PAYOUT,
+      ),
     };
   }
 
