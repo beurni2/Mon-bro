@@ -165,6 +165,20 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...read,
     body: { ...late, trouble: "mismatch", partner: { status: "confirmed", heard_at: "2026-12-05T09:58:00Z" } },
   },
+  // Confirmed, then said to be refused (F13).
+  "web-refund-denied": {
+    ...read,
+    body: {
+      ...confirmed,
+      trouble: "mismatch",
+      partner: { status: "failed", heard_at: "2026-12-05T10:30:00Z" },
+      history: [...(confirmed["history"] as object[]), { kind: "heard", at: "2026-12-05T10:30:00Z", said: "failed" }],
+      can_check: true,
+      version: 5,
+      updated_at: "2026-12-05T10:31:00Z",
+      server_time: "2026-12-05T11:00:00Z",
+    },
+  },
   "web-refund-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_refund_missing") },
   // The partner never had the instruction: the server sends the same one again (T41).
   "web-refund-check-not-received": {

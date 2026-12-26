@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 
 import { call, type PayoutBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { partnerWords, paymentHref } from "../../../../../src/payments.ts";
+import { endedAs, partnerWords, paymentHref } from "../../../../../src/payments.ts";
 import {
   accountLines,
   heldHref,
@@ -20,6 +20,7 @@ import {
   payoutStepWords,
   payoutWords,
   pickPayout,
+  refusalInDoubt,
   sendingHref,
   shopName,
   type Payout,
@@ -168,32 +169,52 @@ export default async function PayoutPage({
   );
 }
 
-/** What's wrong, and what it means for the shop: an answer still to come or to be read, or the partner's refusal; and
- * once refused, the partner's statement that shows it paid all the same, a difference that holds its sales until it's
- * settled (S12; F13). */
-function troubleOf({ trouble, refusal, difference }: Payout): ReactNode {
+/** What's wrong, and what it means for the shop: an answer still to come or to be read, after how the partner had ended
+ * the payout if it had; or its refusal. Once refused, another answer of the partner, or its statement (S12), may show
+ * that it paid all the same: its sales then wait until that's settled (F13). */
+function troubleOf(payout: Payout): ReactNode {
+  const { trouble, refusal, difference, history, canCheck } = payout;
   if (trouble !== null) {
+    const ended = endedAs(history);
     return (
       <StatusPanel tone="critical" title={t(`payouts.trouble.${trouble}`)} titleId="trouble-title">
-        <p>{t(`payouts.meaning.${trouble}`)}</p>
+        {ended === null ? null : (
+          <p>{t(ended === "confirmed" ? "payouts.page.hadConfirmed" : "payouts.page.hadRefused")}</p>
+        )}
+        <p>
+          {t(
+            // Refused, its sales may have left since in another payout.
+            trouble === "no_answer" && ended === "failed" ? "payouts.page.maybeReceived" : `payouts.meaning.${trouble}`,
+          )}
+        </p>
       </StatusPanel>
     );
   }
   if (refusal === null) return null;
+  const otherAnswer = refusalInDoubt(payout);
   const paidAfterAll = difference !== null && !difference.resolved;
   return (
     <StatusPanel
       tone="critical"
       title={t(
-        paidAfterAll
+        paidAfterAll || otherAnswer
           ? "payouts.page.paidAfterAllTitle"
-          : refusal === "other"
+          : // While its record is still to be asked, no other payout takes its sales.
+            refusal === "other" && !canCheck
             ? "payouts.page.paidLaterTitle"
             : `payouts.refusal.${refusal}`,
       )}
       titleId="trouble-title"
     >
-      <p>{t(paidAfterAll ? "payouts.page.paidAfterAll" : `payouts.meaning.${refusal}`)}</p>
+      <p>
+        {t(
+          paidAfterAll
+            ? "payouts.page.paidAfterAll"
+            : otherAnswer
+              ? "payouts.page.otherAnswer"
+              : `payouts.meaning.${refusal}`,
+        )}
+      </p>
     </StatusPanel>
   );
 }

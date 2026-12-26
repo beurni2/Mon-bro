@@ -345,6 +345,12 @@ export function pickStep(value: unknown): Step {
   };
 }
 
+/** How the partner had ended one, by its history, whatever it has said since (F13); null for one it never ended. */
+export const endedAs = (steps: readonly Pick<Step, "kind">[]): "confirmed" | "failed" | null => {
+  const last = steps.findLast(({ kind }) => kind === "confirmed" || kind === "failed")?.kind;
+  return last === "confirmed" || last === "failed" ? last : null;
+};
+
 /** A case about a payment or a refund (S07): the one not resolved, else the last. */
 export interface CaseAbout {
   readonly id: string;

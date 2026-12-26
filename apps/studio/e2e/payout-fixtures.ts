@@ -35,6 +35,36 @@ const without = (value: Readonly<Record<string, unknown>>, ...fields: readonly s
 
 const payout = (name: string) => contractExample("getStudioPayout", name);
 const [sent, toVerify, paid, refused] = [payout("sent"), payout("to_verify"), payout("paid"), payout("refused")];
+/** One the partner had ended, then a message that says otherwise: until its record settles it, it reads as it ended. */
+const heardSince = (
+  ended: Record<string, unknown>,
+  word: { readonly status: string; readonly heard_at: string; readonly effective_at?: string },
+) => {
+  const { status: said, heard_at: at, ...when } = word;
+  return {
+    ...ended,
+    partner: word,
+    history: [
+      ...(ended["history"] as object[]),
+      { kind: "heard", at, said, ...when, ...(said === "confirmed" ? { amount_xof: ended["amount_xof"] } : {}) },
+    ],
+    can_check: true,
+  };
+};
+/** Refused, then said to have been paid: its sales are held, not ready. */
+const refusedThenPaid = {
+  ...heardSince(refused, {
+    status: "confirmed",
+    heard_at: "2026-12-08T09:40:00Z",
+    effective_at: "2026-12-08T09:10:00Z",
+  }),
+  branch_money: {
+    ...(refused["branch_money"] as object),
+    ready_xof: 40_000,
+    blocked_xof: 60_000,
+  },
+};
+const paidThenDenied = heardSince(paid, { status: "failed", heard_at: "2026-12-07T09:30:00Z" });
 const toSend = contractExample("listStudioPayouts", "to_send");
 const trouble = contractExample("listStudioPayouts", "trouble");
 const [, awaRow] = toSend["items"] as [object, object];
@@ -83,6 +113,12 @@ const refundOpen = {
     { reason: "refund_open", since: poloHeld.since, followed_in: { id: "ref_ben_kit", reference: "V3PC-7HYD" } },
     { reason: "shop_restricted", since: poloHeld.since },
   ],
+};
+/** One shop's only sale, whose money the partner took back: the list shows it, the sums no longer hold it. */
+const takenBack = {
+  ...contractExample("listStudioHeldSales", "held"),
+  items: [poloHeld],
+  branch_money: { at_partner_xof: 0, ready_xof: 0, on_its_way_xof: 0, waiting_xof: 0, blocked_xof: 0 },
 };
 /** Held because the partner has verified no account of the shop's: no date ends it. */
 const noAccount = {
@@ -151,6 +187,42 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...read,
     body: { ...refused, difference: { id: "dif_versement_refuse", reference: "V9XK-4BTD", resolved: false } },
   },
+  "web-payout-refused-then-confirmed": { ...read, body: refusedThenPaid },
+  // Its record still says it refused, too soon to be sure.
+  "web-payout-refused-again": {
+    ...read,
+    body: {
+      ...refusedThenPaid,
+      partner: { status: "failed", heard_at: "2026-12-08T09:41:00Z" },
+      history: [...refusedThenPaid.history, { kind: "answered", at: "2026-12-08T09:41:00Z", said: "failed" }],
+    },
+  },
+  // Refused by a message, its record still to be asked.
+  "web-payout-refused-to-confirm": { ...read, body: { ...refused, can_check: true } },
+  // Its record says it paid: someone looks (F13).
+  "web-payout-refused-and-confirmed": {
+    ...read,
+    body: { ...without(refusedThenPaid, "refusal"), state: "to_verify", trouble: "mismatch" },
+  },
+  // Asked for a day which of its two words is right, without an answer.
+  "web-payout-refused-no-answer": {
+    ...read,
+    body: {
+      ...without(refusedThenPaid, "refusal"),
+      state: "to_verify",
+      trouble: "no_answer",
+      server_time: "2026-12-09T10:00:00Z",
+    },
+  },
+  "web-payout-paid-then-denied": {
+    ...read,
+    body: {
+      ...without(paidThenDenied, "paid_at"),
+      state: "to_verify",
+      trouble: "no_answer",
+      history: [...paidThenDenied.history, { kind: "no_answer", at: "2026-12-07T09:31:00Z" }],
+    },
+  },
   "web-payout-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_payout_missing") },
   "web-payout-check-not-received": {
     ...reconcile,
@@ -201,6 +273,7 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-held-whole-branch": { ...held, body: onlyHeld(wholeBranch) },
   "web-held-whole-branch-waiting": { ...held, body: waiting(wholeBranch) },
   "web-held-refund-open": { ...held, body: { ...allHeld, items: [refundOpen, noAccount] } },
+  "web-held-taken-back": { ...held, body: takenBack },
   "web-held-bad-cursor": {
     ...held,
     status: 422,

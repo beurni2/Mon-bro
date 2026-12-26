@@ -36,6 +36,7 @@ import {
   pickPayoutPage,
   pickSending,
   pickSendingPreview,
+  refusalInDoubt,
   sendingHref,
   totalWords,
 } from "./payouts.ts";
@@ -89,6 +90,24 @@ describe("the contract's words", () => {
     for (const kind of EVENT_KINDS.filter((one) => one !== "confirmed")) {
       expect(payoutStepWords({ kind, said: null } as Step), kind).not.toMatch(/réglé|versé(?!\p{L})|reçu/iu);
     }
+  });
+});
+
+describe("a refusal in doubt", () => {
+  const doubt = (canCheck: boolean, ...said: readonly (Step["said"] | "refusal")[]) =>
+    refusalInDoubt({
+      canCheck,
+      history: said.map(
+        (word) => (word === "refusal" ? { kind: "failed", said: null } : { kind: "answered", said: word }) as Step,
+      ),
+    });
+  it("is one the partner has said otherwise of since, while it's still to say which is right (F13)", () => {
+    expect(doubt(true, "pending", "failed", "refusal")).toBe(false);
+    expect(doubt(true, "failed", "refusal", "confirmed")).toBe(true);
+    // Its record repeats the refusal too soon to be sure; then it's sure.
+    expect(doubt(true, "failed", "refusal", "confirmed", "failed")).toBe(true);
+    expect(doubt(false, "failed", "refusal", "confirmed", "failed")).toBe(false);
+    expect(doubt(true, "failed", "refusal", "failed", "not_received")).toBe(false);
   });
 });
 

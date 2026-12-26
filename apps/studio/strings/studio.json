@@ -3870,7 +3870,7 @@
       "late": "L’acheteur a peut-être déjà reçu son argent.",
       "refused": "L’acheteur n’a rien reçu de ce remboursement.",
       "unknown_status": "L’acheteur a peut-être reçu son argent. Mon Bro doit demander au partenaire ce que sa réponse veut dire.",
-      "mismatch": "Le montant, la monnaie ou la référence n’est pas celle de la demande. L’acheteur a peut-être reçu son argent. Mon Bro doit voir avec le partenaire d’où vient la différence."
+      "mismatch": "L’acheteur a peut-être reçu son argent. Mon Bro doit voir avec le partenaire d’où vient la différence."
     },
     "step": {
       "created": "Remboursement créé",
@@ -3896,6 +3896,8 @@
       "replacedTitle": "Remplacé par un autre remboursement",
       "replacedBy": "Ouvrir le nouveau remboursement",
       "replaces": "Ouvrir le remboursement qu’il remplace",
+      "hadConfirmed": "Le partenaire a déjà confirmé ce remboursement.",
+      "hadRefused": "Le partenaire a déjà refusé ce remboursement.",
       "notNow": "On ne peut pas le relancer pour le moment : une réponse du partenaire reste à vérifier. Revenez dans quelques minutes. Si rien n’a changé, regardez le paiement et ses remboursements.",
       "refundTitle": "Ce remboursement",
       "amount": "Montant",
@@ -4032,8 +4034,8 @@
     "meaning": {
       "no_answer": "La boutique a peut-être déjà reçu l’argent. Mon Bro ne lui verse rien une deuxième fois.",
       "unknown_status": "La boutique a peut-être reçu l’argent. Mon Bro doit demander au partenaire ce que sa réponse veut dire.",
-      "mismatch": "Le montant, le compte ou la référence n’est pas celui du versement. La boutique a peut-être reçu l’argent. Mon Bro doit voir avec le partenaire d’où vient la différence.",
-      "account": "Le partenaire dit n’avoir rien versé. Les versements de la boutique attendent qu’il vérifie de nouveau ce compte, ou qu’elle en donne un autre.",
+      "mismatch": "La boutique a peut-être reçu l’argent. Mon Bro doit voir avec le partenaire d’où vient la différence.",
+      "account": "Le partenaire dit n’avoir rien versé : il ne pouvait pas payer ce compte. Mon Bro n’y verse plus rien, sauf si le propriétaire de la boutique le donne à nouveau dans Espace Pro. Il peut aussi en donner un autre.",
       "other": "Le partenaire dit n’avoir rien versé."
     },
     "holder": {
@@ -4078,8 +4080,12 @@
       "ours": "Versement",
       "caseOpen": "Dossier de la boutique en cours : {reference}",
       "caseOver": "Dossier de la boutique résolu : {reference}",
+      "hadConfirmed": "Le partenaire a déjà confirmé ce versement.",
+      "hadRefused": "Le partenaire a déjà refusé ce versement.",
+      "maybeReceived": "La boutique a peut-être déjà reçu l’argent.",
       "paidAfterAllTitle": "Versement peut-être payé malgré le refus",
       "paidAfterAll": "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
+      "otherAnswer": "Le partenaire a donné une autre réponse depuis son refus. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats.",
       "paidLaterTitle": "Ces achats peuvent partir dans un autre versement"
     },
     "check": {
@@ -4141,6 +4147,7 @@
       "openRefund": "Ouvrir le remboursement {reference}",
       "openDifference": "Ouvrir la différence {reference}",
       "openPayment": "Ouvrir le paiement",
+      "takenBackApart": "Ces montants ne comptent pas l’argent que le partenaire a repris.",
       "allShops": "Voir toutes les boutiques",
       "emptyHeldTitle": "Aucun argent bloqué",
       "emptyHeld": "Un achat dont l’argent est bloqué apparaît ici, avec la raison.",

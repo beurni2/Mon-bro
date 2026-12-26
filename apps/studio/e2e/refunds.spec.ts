@@ -311,9 +311,19 @@ test("S10 / Remboursement: an answer nobody can read, or for another sum: the bu
     await expect(section(page, name)).toContainText("L’acheteur a peut-être reçu son argent.");
     await expect(badge(page)).toHaveText("À vérifier");
     await expect(page.getByText("Relancer le remboursement")).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText(/a déjà (confirmé|refusé)/u);
     await accessible(page);
     await shoot(page, state, ["390"]);
   }
+  // Confirmed, then denied: how it had ended is said first, since « Remboursé » still stands above (F13).
+  await mock(context, { getStudioRefund: "example=web-refund-denied" });
+  await page.goto(HUILE);
+  await expect(section(page, "Réponse qui ne correspond pas à la demande")).toHaveText(
+    /Le partenaire a déjà confirmé ce remboursement\.\s*L’acheteur a peut-être reçu son argent\./u,
+  );
+  await expect(page.getByText("Relancer le remboursement")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S10-remboursement-contredit", ["390", "1280"]);
 });
 
 test("S10 / Relancer: refused by the partner, another shown for a check, then made once though its answer was lost (F16, T41, T54)", async ({
@@ -325,6 +335,7 @@ test("S10 / Relancer: refused by the partner, another shown for a check, then ma
   await expect(section(page, "Refusé par le partenaire")).toContainText(
     "L’acheteur n’a rien reçu de ce remboursement.",
   );
+  await expect(page.locator("main")).not.toContainText(/a déjà (confirmé|refusé)/u);
   await expect(button(page, "Vérifier le statut")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S10-remboursement-refuse");
