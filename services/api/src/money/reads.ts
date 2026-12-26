@@ -1,5 +1,5 @@
-// What a payment's and a refund's answers share (./payment-reads.ts, ./refund-reads.ts, ../studio-payments.ts,
-// ../studio-refunds.ts): their instants, the partner's last word and their history, each beside what we hold (ux §19).
+// What a payment's, a refund's and a payout's answers share (./payment-reads.ts, ./refund-reads.ts, ./payout-reads.ts,
+// ../studio-payments.ts, ../studio-refunds.ts, ../studio-payouts.ts): their instants, the partner's last word and their history, each beside what we hold (ux §19).
 
 import type postgres from "postgres";
 import { operatorOf } from "../operators.ts";
@@ -57,8 +57,12 @@ export const wordOf = (row: {
         },
       };
 
-/** The steps of a payment or a refund, the oldest first (the contract's MoneyEvent): what the partner said, never its message (T56). */
-export async function historyOf(tx: Tx, of: "payment" | "refund", id: string): Promise<Record<string, unknown>[]> {
+/** The steps of a payment, a refund or a payout, the oldest first (the contract's MoneyEvent): what the partner said, never its message (T56). */
+export async function historyOf(
+  tx: Tx,
+  of: "payment" | "refund" | "payout",
+  id: string,
+): Promise<Record<string, unknown>[]> {
   const rows = await tx<
     {
       kind: string;
@@ -73,7 +77,7 @@ export async function historyOf(tx: Tx, of: "payment" | "refund", id: string): P
   >`
     SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.said, ${us(tx, tx`e.effective_at`)} AS effective_us,
            e.amount_xof::float8 AS amount_xof, e.by_operator, u.display_name AS operator_name,
-           ${of === "refund" ? tx`e.note` : tx`NULL`} AS note
+           ${of === "payment" ? tx`NULL` : tx`e.note`} AS note
     FROM app.${tx(`${of}_event`)} e LEFT JOIN app.app_user u ON u.id = e.by_operator
     WHERE e.${tx(`${of}_id`)} = ${id} ORDER BY e.seq
   `;

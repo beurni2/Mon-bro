@@ -60,6 +60,8 @@ export const CODES = {
   unmapped: "X-417",
   /** An instruction turned down, with no movement made of it. */
   declined: "NOT_ACCEPTED",
+  /** A payout turned down because its account can't be paid. */
+  accountDeclined: "ACCOUNT_CLOSED",
 } as const;
 
 /** What every record made from its word carries (T44). */
@@ -251,7 +253,8 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
       } else {
         const { outcome, calls } = await played(tx, kind, reference, subjects);
         if (calls <= (outcome.lostCalls ?? 0)) return "lost";
-        if (!isMade(outcome)) return "declined";
+        if (!isMade(outcome))
+          return { declined: outcome.becauseOf === "account" ? CODES.accountDeclined : CODES.declined };
         const debit = collection === null ? undefined : await lockDebit(tx, collection);
         const now = (await clock.sample(tx)).epochMicroseconds;
         const moves = outcome.wrongAmount ? wrong(amount) : amount;
@@ -275,7 +278,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
       return { rows: await held(tx, kind, reference), now: (await clock.sample(tx)).epochMicroseconds };
     });
     if (heard === "lost") throw new PartnerUnreachable(what);
-    if (heard === "declined") return JSON.stringify({ simulation: true, transactions: [], declined: CODES.declined });
+    if ("declined" in heard) return JSON.stringify({ simulation: true, transactions: [], declined: heard.declined });
     return answer(heard.rows, heard.now, what);
   }
 

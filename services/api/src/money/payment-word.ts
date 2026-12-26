@@ -159,7 +159,7 @@ async function hear(hearing: Hearing, movement: Movement): Promise<boolean> {
 /** Keeps an answer that names no movement: the partner holds none, turned the instruction down, or can't be read. */
 async function hearNone(hearing: Hearing, { movements, declined, latest }: Answer): Promise<void> {
   const [first] = hearing.held.payments;
-  const status = movements === null ? "unknown" : declined ? "failed" : "not_received";
+  const status = movements === null ? "unknown" : declined !== null ? "failed" : "not_received";
   const words = await says(hearing, first, status, null);
   if (latest) await write(hearing, first, words);
 }
@@ -189,7 +189,12 @@ async function conclude(hearing: Hearing, answer: Answer): Promise<void> {
   for (const payment of held.payments) {
     const columns: Columns = payment === first && first.askSince !== null && caughtUp ? { ask_since: null } : {};
     if (payment.debitId === null) {
-      const stands = standing(held, { movements, declined, caughtUp, named: await namedFor(tx, payment) });
+      const stands = standing(held, {
+        movements,
+        declined: declined !== null,
+        caughtUp,
+        named: await namedFor(tx, payment),
+      });
       await write(hearing, payment, { ...columns, ...stands });
       if (stands["state"] === "failed") await addStep(tx, payment.id, { kind: "failed" }, now);
       continue;

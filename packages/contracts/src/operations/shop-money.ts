@@ -1,7 +1,7 @@
 // A branch's money, its payouts, the account that receives them, and the shop's cases (spec §12, §16 to §18,
 // §32; ux §15; M18, M19; T6, T7, T9, T13, T14, T20, T34, T42, T43; FQ125, FQ128, FQ129). Declared in Stage 4's
 // contract, part 2 (`docs/plans/stage-4-contract.md`), built in `api/st4-disputes`, `api/st4-payout-account`
-// and `api/st4-settlements`. Every call names its branch, and answers that branch's alone (T20). No
+// and `api/st4-shop-finances`. Every call names its branch, and answers that branch's alone (T20). No
 // operation here pays out, gives back or releases a sum (T43), and none takes an amount (T32).
 import Type from "typebox";
 

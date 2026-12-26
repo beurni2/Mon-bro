@@ -1,0 +1,318 @@
+// What the partner's word does to an instruction of ours, a refund or a payout (spec §15, §16, §17; T34, T41, T56; F12,
+// F16; docs/plans/stage-4-refunds.md section 4). Each says what's its own (`InstructionKind`): how it's posted once the
+// money moved, and how it ends when the partner refused it for good.
+//
+// - The money leaving is recorded at once, whoever says so: a signed message, or the partner's record.
+// - The rest is its record's to say. Another instruction for the same money can only follow its own « failed for good »,
+//   so a message that says one failed has the record asked, and changes nothing by itself.
+// - Nothing is posted by guess: another sum, or a second one, waits for a person, and for the partner's statement.
+
+import type postgres from "postgres";
+import { newId } from "../ids.ts";
+import { jobDue } from "../jobs.ts";
+import type { ServerNow } from "../time/clock.ts";
+import { later, pgInstant } from "../time/instants.ts";
+import {
+  addInstructionStep,
+  type HeldInstruction,
+  type InstructionTable,
+  type InstructionTrouble,
+} from "./instructions.ts";
+import { RECORD_LAG_MS, type Answer, type Word } from "./partner-talk.ts";
+import type { Movement } from "./partner.ts";
+import type { Columns, PartnerStatus } from "./payments.ts";
+
+type Tx = postgres.TransactionSql;
+
+/** What decides about an instruction, locked. */
+export interface InstructionCase {
+  readonly its: HeldInstruction & { readonly amountXof: number };
+  /** The shop it names to the partner. */
+  readonly merchant: string;
+  readonly now: ServerNow;
+}
+
+/** What's its own of a refund, or of a payout. */
+export interface InstructionKind<Case extends InstructionCase> {
+  readonly table: InstructionTable;
+  /** Whether the partner may still say how it ends: it neither moved the money nor is closed. */
+  isOpen(its: Case["its"]): boolean;
+  /** Writes what changes on it, with its event. */
+  change(tx: Tx, its: Case["its"], now: ServerNow, columns: Columns): Promise<void>;
+  /** The case after what was just done: every lock is held, so nobody else changed it. */
+  again(tx: Tx, held: Case): Promise<Case>;
+  /** Posts the money that left, at the partner's own moment. */
+  post(tx: Tx, held: Case, movedAt: bigint): Promise<void>;
+  /** The partner's record says it failed for good, by its own `code`: what it then becomes, with `columns`. */
+  refuse(tx: Tx, held: Case, columns: Columns, code: string | null): Promise<void>;
+  /** Once its record was heard to the end. */
+  concluded?(tx: Tx, held: Case): Promise<void>;
+}
+
+/** Whether a movement is the one we asked for. */
+const asAsked = (table: InstructionTable, { its, merchant }: InstructionCase, movement: Movement): boolean =>
+  movement.kind === table &&
+  movement.currency === "XOF" &&
+  movement.merchant === merchant &&
+  movement.reference === its.reference &&
+  movement.amount === its.amountXof;
+/** Whether it's the movement that paid it. */
+const paid = (table: InstructionTable, held: InstructionCase, movement: Movement): boolean =>
+  held.its.state === "confirmed" &&
+  held.its.providerReference === movement.providerReference &&
+  movement.status === "confirmed" &&
+  asAsked(table, held, movement);
+
+/** Applies the partner's word to an instruction we sent. */
+export async function applyInstructionWord<Case extends InstructionCase>(
+  tx: Tx,
+  kind: InstructionKind<Case>,
+  first: Case,
+  word: Word,
+): Promise<void> {
+  const { table } = kind;
+  let held = first;
+  let ask = false;
+  for (const movement of word.from === "message" ? [word.movement] : (word.movements ?? [])) {
+    const before = await lastSaid(tx, table, held.its, movement, true);
+    const words = await says(tx, kind, held, word, movement.status, movement);
+    if (kind.isOpen(held.its) && movement.status === "confirmed" && asAsked(table, held, movement)) {
+      await confirm(tx, kind, held, movement, words);
+      // It had said something else: its record says what's true.
+      if (held.its.trouble !== null) ask = true;
+    } else {
+      await write(tx, kind, held, words);
+      if (!settles(kind, held, movement, before)) ask = true;
+    }
+    held = await kind.again(tx, held);
+  }
+  if (word.from === "record") {
+    if (word.movements === null || word.movements.length === 0) {
+      const status = word.movements === null ? "unknown" : word.declined !== null ? "failed" : "not_received";
+      const words = await says(tx, kind, held, word, status, null);
+      if (word.latest) await write(tx, kind, held, words);
+      held = await kind.again(tx, held);
+    }
+    if (word.latest) {
+      await conclude(tx, kind, held, word);
+      await kind.concluded?.(tx, await kind.again(tx, held));
+      return;
+    }
+  }
+  if (ask) await askItsRecord(tx, kind, held.its, held.now);
+}
+
+/**
+ * Has the partner's record asked about one, as soon as it may be (as `askRecord` of ./payment-word.ts). One it said it
+ * never had waits for that answer too, before it goes again.
+ */
+export async function askItsRecord<Case extends InstructionCase>(
+  tx: Tx,
+  kind: InstructionKind<Case>,
+  its: Case["its"],
+  now: ServerNow,
+): Promise<void> {
+  await kind.change(tx, its, now, { ask_since: pgInstant(now.epochMicroseconds), to_send: false });
+  await jobDue(tx, `${kind.table}.follow`, its.id, newId("job"), now);
+}
+
+/** The money left, on the partner's word (T34): posted once, whole, at its own moment. */
+async function confirm<Case extends InstructionCase>(
+  tx: Tx,
+  kind: InstructionKind<Case>,
+  held: Case,
+  movement: Movement,
+  words: Columns,
+): Promise<void> {
+  const { its, now } = held;
+  const { effectiveAt, amount, providerReference } = movement;
+  if (effectiveAt === null) throw new Error("instruction-word: money that moved did so at some moment");
+  await kind.post(tx, held, effectiveAt);
+  await kind.change(tx, its, now, {
+    ...words,
+    state: "confirmed",
+    // Another movement that wasn't what we asked is still there: its record says when it no longer is.
+    trouble: its.trouble === "mismatch" ? "mismatch" : null,
+    to_send: false,
+    provider_reference: providerReference,
+    confirmed_at: pgInstant(effectiveAt),
+  });
+  await addInstructionStep(tx, kind.table, its.id, { kind: "confirmed", effectiveAt, amountXof: amount }, now);
+}
+
+/** Whether a message leaves nothing for its record to settle: it says what we hold, or an older word (F04). */
+function settles<Case extends InstructionCase>(
+  kind: InstructionKind<Case>,
+  held: Case,
+  movement: Movement,
+  before: string | undefined,
+): boolean {
+  const { its } = held;
+  if (paid(kind.table, held, movement)) return true;
+  if (movement.status === "failed")
+    return its.trouble === "refused" || (!kind.isOpen(its) && its.state !== "confirmed" && its.trouble === null);
+  if (movement.status !== "pending") return false;
+  if (its.state === "confirmed") return its.providerReference === movement.providerReference;
+  // In progress, said of one that had failed: an older word if it's that same movement's.
+  return (kind.isOpen(its) && its.trouble !== "refused") || before === "failed";
+}
+
+/** How one stands by what the partner's record says of it as a whole, once the money it moved is recorded. */
+async function conclude<Case extends InstructionCase>(
+  tx: Tx,
+  kind: InstructionKind<Case>,
+  held: Case,
+  answer: Answer,
+): Promise<void> {
+  const { its, now } = held;
+  const { movements, declined, askedAt } = answer;
+  if (movements === null) {
+    // A person looks. It says no more than no answer would, so it's still asked about.
+    if (its.state === "submitted") await write(tx, kind, held, doubtful(its, "unknown_status"));
+    return;
+  }
+  // What it lacks, or says against what we hold, proves nothing before its record had the time to catch up.
+  const caughtUp = [its.sentAt, its.askSince].every(
+    (since) => since === null || askedAt >= later(since, RECORD_LAG_MS),
+  );
+  const columns: Columns = its.askSince !== null && caughtUp ? { ask_since: null } : {};
+  if (!kind.isOpen(its)) {
+    const own = movements.filter((movement) => paid(kind.table, held, movement)).length;
+    // One that didn't move the money, of which it said since that it did, or named a movement it has no trace of, may
+    // have moved it.
+    const agreed =
+      own === (its.state === "confirmed" ? 1 : 0) &&
+      movements.every((movement) => movement.status === "failed" || paid(kind.table, held, movement)) &&
+      (its.state === "confirmed" || !(await toldOtherwise(tx, kind.table, its, movements)));
+    // What it lacks may still come. Money that moved besides the one that paid, or may, it says already.
+    const besides = movements.some(
+      ({ status, providerReference }) =>
+        its.state === "confirmed" && status !== "failed" && providerReference !== its.providerReference,
+    );
+    // How it ended stays, and a person looks.
+    const trouble = agreed ? null : caughtUp || besides ? "mismatch" : its.trouble;
+    return write(tx, kind, held, { ...columns, ...(trouble === its.trouble ? {} : { trouble }) });
+  }
+
+  const stands = await standing(tx, kind.table, held, movements, declined !== null, caughtUp);
+  if (stands === "refused") {
+    if (its.trouble === "refused") return write(tx, kind, held, columns);
+    const failed = movements.findLast(({ status }) => status === "failed");
+    await kind.refuse(tx, held, columns, declined ?? failed?.code ?? null);
+    return addInstructionStep(tx, kind.table, its.id, { kind: "failed" }, now);
+  }
+  await write(tx, kind, held, { ...columns, ...stands });
+  // Sent again now, the same instruction under the same reference (T41).
+  if (stands["to_send"] === true) await jobDue(tx, `${kind.table}.follow`, its.id, newId("job"), now);
+}
+
+/** How one still open then stands; nothing when it stands so already. */
+async function standing(
+  tx: Tx,
+  table: InstructionTable,
+  held: InstructionCase,
+  movements: readonly Movement[],
+  declined: boolean,
+  caughtUp: boolean,
+): Promise<Columns | "refused"> {
+  const { its } = held;
+  const some = (status: Movement["status"]) => movements.some((movement) => movement.status === status);
+  // Money that moved, or is to, and isn't what we asked: what was asked and moved is confirmed already.
+  if (
+    some("confirmed") ||
+    some("reversed") ||
+    movements.some((movement) => movement.status !== "failed" && !asAsked(table, held, movement))
+  )
+    return doubtful(its, "mismatch");
+  if (some("unknown")) return doubtful(its, "unknown_status");
+  if (some("pending")) return its.state === "submitted" ? {} : { state: "submitted", trouble: null };
+  if (await toldOtherwise(tx, table, its, movements)) return caughtUp ? doubtful(its, "mismatch") : {};
+  if (declined || movements.length > 0) return "refused";
+  // It never had it, unless it's the one it turned down as it was asked, of which it holds nothing either.
+  return its.trouble === "refused" || !caughtUp ? {} : { state: "submitted", trouble: null, to_send: true };
+}
+
+/**
+ * Whether nothing its record holds moved the money, and it may have moved all the same: by a movement it told us of and
+ * has no trace of, or by one it had said was done.
+ */
+async function toldOtherwise(
+  tx: Tx,
+  table: InstructionTable,
+  its: HeldInstruction,
+  movements: readonly Movement[],
+): Promise<boolean> {
+  const told = await tx<{ named: string | null; moved: boolean }[]>`
+    SELECT provider_reference AS named, bool_or(said IN ('confirmed', 'reversed')) AS moved
+    FROM app.${tx(`${table}_event`)}
+    WHERE ${tx(`${table}_id`)} = ${its.id} AND said IS NOT NULL GROUP BY provider_reference
+  `;
+  const known = new Set(movements.map(({ providerReference }) => providerReference));
+  return told.some(({ named, moved }) => moved || (named !== null && !known.has(named)));
+}
+
+const write = async <Case extends InstructionCase>(
+  tx: Tx,
+  kind: InstructionKind<Case>,
+  { its, now }: Case,
+  columns: Columns,
+): Promise<void> => {
+  if (Object.keys(columns).length > 0) await kind.change(tx, its, now, columns);
+};
+const doubtful = (its: HeldInstruction, trouble: InstructionTrouble): Columns =>
+  its.trouble === trouble ? {} : { state: "exception", trouble, to_send: false };
+
+/**
+ * Keeps what the partner says of one: a step of its history, unless it's an answer that says the same again. Gives the
+ * columns that say it was the last word.
+ */
+async function says<Case extends InstructionCase>(
+  tx: Tx,
+  kind: InstructionKind<Case>,
+  { its, now }: Case,
+  word: Word,
+  status: PartnerStatus,
+  movement: Movement | null,
+): Promise<Columns> {
+  const step = {
+    said: status,
+    effectiveAt: movement?.effectiveAt ?? null,
+    ...(movement === null ? {} : { amountXof: movement.amount, providerReference: movement.providerReference }),
+  };
+  if (word.from === "message")
+    await addInstructionStep(tx, kind.table, its.id, { kind: "heard", messageId: word.messageId, ...step }, now);
+  else if (word.byPerson || (await lastSaid(tx, kind.table, its, movement)) !== status)
+    await addInstructionStep(tx, kind.table, its.id, { kind: "answered", answerId: word.answerId, ...step }, now);
+  // In progress, said by a message after how it ended, is an older word that arrives late (F04).
+  if (word.from === "message" && status === "pending" && (!kind.isOpen(its) || its.trouble === "refused")) return {};
+  return {
+    partner_status: status,
+    partner_heard_at: pgInstant(now.epochMicroseconds),
+    partner_effective_at: movement?.effectiveAt == null ? null : pgInstant(movement.effectiveAt),
+    // What it names, it has: nothing is sent again.
+    ...(movement === null || its.state === "confirmed"
+      ? {}
+      : { provider_reference: movement.providerReference, to_send: false }),
+  };
+}
+
+/**
+ * What the partner last said of a movement, in its history; of the instruction itself, for an answer without one. What
+ * it said of the instruction as a whole counts too, unless it's of `itself` alone.
+ */
+async function lastSaid(
+  tx: Tx,
+  table: InstructionTable,
+  its: HeldInstruction,
+  movement: Movement | null,
+  itself = false,
+): Promise<string | undefined> {
+  const named = movement?.providerReference ?? null;
+  const [last] = await tx<{ said: string }[]>`
+    SELECT said FROM app.${tx(`${table}_event`)}
+    WHERE ${tx(`${table}_id`)} = ${its.id} AND said IS NOT NULL
+      AND (${named}::text IS NULL OR (provider_reference IS NULL AND ${!itself}) OR provider_reference = ${named}::text)
+    ORDER BY seq DESC LIMIT 1
+  `;
+  return last?.said;
+}

@@ -52,11 +52,14 @@ async function world(tx: TransactionSql) {
   await tx`SET CONSTRAINTS ALL DEFERRED`;
   const [row] = await tx<{ id: string }[]>`SELECT id FROM app.refund WHERE debit_id = ${debit}`;
   if (row === undefined) throw new Error("no refund");
-  /** Moves it on, one version, a moment later. */
+  /** Moves it on, one version, a moment later: a doubt says since when, unless `over` does. */
   const change =
     (over: Row, of = row.id): Body =>
-    (sp) =>
-      sp`UPDATE app.refund SET ${sp({ updated_at: LATER, ...over })}, version = version + 1 WHERE id = ${of}`;
+    (sp) => {
+      const since = "trouble" in over ? { trouble_since: over["trouble"] === null ? null : LATER } : {};
+      return sp`
+        UPDATE app.refund SET ${sp({ updated_at: LATER, ...since, ...over })}, version = version + 1 WHERE id = ${of}`;
+    };
   /** The partner gave it back: posted, and said. */
   const confirm: Body = async (sp) => {
     const source = { id: row.id, happenedAt: now.epochMicroseconds };
@@ -157,6 +160,8 @@ describe("a refund", () => {
         [{ state: "exception", updated_at: third }, CHECK],
         [{ ...FAILED, to_send: true }, CHECK],
         [{ ...FAILED, trouble: "late" }, CHECK],
+        [{ ...FAILED, trouble_since: null }, CHECK],
+        [{ trouble_since: LATER }, CHECK],
         [{ state: "confirmed", updated_at: second }, CHECK],
         [{ state: "resolved_unpaid", updated_at: second }, REFUSED],
         [{ state: "due", updated_at: second }, REFUSED],

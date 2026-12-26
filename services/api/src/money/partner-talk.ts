@@ -1,12 +1,13 @@
 // Asking the partner about one instruction, whatever it moves (spec §15; T24, T35, T41, T56; docs/plans/stage-4-payments.md
 // section 4): the call, made with no transaction open; its answer, kept before anything is done with it; and when to ask
-// again. ./payment-jobs.ts and ./refund-jobs.ts say what's asked, and their words' modules what an answer does.
+// again. ./payment-jobs.ts and ./instruction-jobs.ts say what's asked, and their words' modules what an answer does.
 
 import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import { pgInstant } from "../time/instants.ts";
+import type { InstructionTable } from "./instructions.ts";
 import {
   PartnerReferenceReused,
   PartnerUnreachable,
@@ -31,8 +32,8 @@ export interface Kept {
   readonly answerId: string;
   /** None: it holds nothing. Null: its answer can't be read. */
   readonly movements: readonly Movement[] | null;
-  /** It turned the instruction down as it was asked. */
-  readonly declined: boolean;
+  /** Its own code when it turned the instruction down as it was asked. */
+  readonly declined: string | null;
 }
 
 /** An answer to apply. */
@@ -92,7 +93,7 @@ export async function hearPartner(
       })}
     `;
   });
-  return { answerId, movements: read?.movements ?? null, declined: read !== null && read.declined !== null };
+  return { answerId, movements: read?.movements ?? null, declined: read?.declined ?? null };
 }
 
 /** An answer that comes in time. One that comes later is let go. */
@@ -133,17 +134,17 @@ const GAPS: readonly (readonly [until: number, everyMs: number])[] = [
 /** The wait before the next question about an instruction that waits since `sinceMs` ago. */
 export const gapMs = (sinceMs: number): number => GAPS.find(([until]) => sinceMs < until)?.[1] ?? 6 * HOUR;
 
-/** How long it waits for its partner's adapter, where the worker has another one or none; and a refund for what holds it. */
+/** How long it waits for its partner's adapter, where the worker has another one or none; and for what holds a refund. */
 const WAITS_MS = 10 * MINUTE;
 
 /** What a worker's turn came to: an answer or none, no adapter for its partner, or something that holds a refund. */
 export type Turn = PartnerReply | "no_partner" | "held";
 
-/** Ends the worker's turn about a payment or a refund: done when there's nothing to ask, else due again in its time. */
+/** Ends the worker's turn about an instruction: done when there's nothing to ask, else due again in its time. */
 export async function askAgain(
   deps: WorkerDeps,
   job: ClaimedJob,
-  table: "payment" | "refund",
+  table: "payment" | InstructionTable,
   turn: Turn,
 ): Promise<string> {
   return deps.sql.begin(async (tx) => {

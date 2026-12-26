@@ -48,7 +48,7 @@ export async function paymentOfCase(tx: Tx, about: About, now: ServerNow) {
       branch: branchOf(row.order),
       simulated: row.simulated,
       ...(about.decision === null ? {} : { decision: about.decision }),
-      // Nothing waits for a shop's money before a payout can have been sent (`api/st4-settlements`).
+      // Nothing waits for a shop's money until a case can be decided once its payout has left (`api/st4-paid-decisions`).
       awaiting_recovery: false,
     },
     money: {

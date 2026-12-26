@@ -1,22 +1,13 @@
 // Sending a refund to the partner, and asking about it (spec §15, §17, §25; T24, T41, T56; F12, F16;
-// docs/plans/stage-4-refunds.md section 4). `askRefund` is the one place that does, for the worker's `refund.follow` and
-// for Studio's « Vérifier »: it writes down what it does, calls the partner with no transaction open, then has its answer
-// applied (./refund-word.ts).
-//
-// Only the worker sends. A call without an answer is asked about, never sent as another; and when the partner says it
-// never had the instruction, the very same one goes again, under the same reference.
+// docs/plans/stage-4-refunds.md section 4), as every instruction is (./instruction-jobs.ts): here's what's its own.
 
 import type { Deps } from "../deps.ts";
-import { newId } from "../ids.ts";
-import { jobAt, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
-import { later, pgInstant } from "../time/instants.ts";
-import { ASKED_RECENTLY_MS, askAgain, hearPartner, PATIENCE_MS, unheard, type PartnerReply } from "./partner-talk.ts";
+import type { ClaimedJob, WorkerDeps } from "../jobs.ts";
+import { askInstruction, followInstruction, waitsForPartner, type AskedKind, type Asker } from "./instruction-jobs.ts";
+import type { PartnerReply } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
-import { applyRefundWord, lockRefund, type RefundCase } from "./refund-word.ts";
-import { addRefundStep, changeRefund, mayHaveLeft, waitsForPartner, type StoredRefundState } from "./refunds.ts";
-
-/** Who asks: the worker, which alone sends the instruction, or an operator, with their reason. */
-export type RefundAsker = "worker" | { readonly operatorId: string; readonly reason: string };
+import { lockRefund, REFUND, type RefundCase } from "./refund-word.ts";
+import { addRefundStep, mayHaveLeft, type StoredRefundState } from "./refunds.ts";
 
 /** What says how one stands. */
 export interface Stands {
@@ -41,10 +32,36 @@ export const canMakeAgain = ({ state, trouble, doubted }: MayMakeAgain): boolean
 
 /**
  * Whether money may leave the payment. Not while it's in doubt, since what the partner may never have taken isn't given
- * back; nor while more may have left it than we count, since what's left may then not be there.
+ * back; nor while more may have left it than we count, for the buyer or for the shop, since what's left may then not be
+ * there.
  */
-export const mayLeave = ({ paymentDoubted, refunds }: Pick<RefundCase, "paymentDoubted" | "refunds">): boolean =>
-  !paymentDoubted && !refunds.some(mayHaveLeft);
+export const mayLeave = ({
+  paymentDoubted,
+  paidOut,
+  refunds,
+}: Pick<RefundCase, "paymentDoubted" | "paidOut" | "refunds">): boolean =>
+  !paymentDoubted && !paidOut && !refunds.some(mayHaveLeft);
+
+const ASKED_REFUND: AskedKind<RefundCase> = {
+  ...REFUND,
+  lock: lockRefund,
+  waits: (refund) => refund.state === "due" || waitsForPartner(refund),
+  canAsk: canAskAbout,
+  leaves: async (tx, held) => {
+    if (!mayLeave(held)) return false;
+    await addRefundStep(tx, held.its.id, { kind: "sent" }, held.now);
+    return true;
+  },
+  sending: ({ sentAt }, at) => ({
+    state: "submitted",
+    to_send: false,
+    sent_at: at,
+    ...(sentAt === null ? { first_sent_at: at } : {}),
+  }),
+  send: (partner, { its: { reference, amountXof: amount }, merchant, collection }) =>
+    partner.requestRefund({ reference, amount, merchant, collection }),
+  lookup: (partner, reference) => partner.lookupRefund(reference),
+};
 
 /**
  * Sends a refund's instruction, or asks the partner what became of it, and applies what it answers. Only the worker's
@@ -60,81 +77,19 @@ export async function askRefund(
   deps: Pick<Deps, "sql" | "clock">,
   partner: PartnerAdapter,
   refundId: string,
-  asker: Exclude<RefundAsker, "worker">,
+  asker: Exclude<Asker, "worker">,
   patienceMs?: number,
 ): Promise<PartnerReply>;
-export async function askRefund(
+export function askRefund(
   deps: Pick<Deps, "sql" | "clock">,
   partner: PartnerAdapter,
   refundId: string,
-  asker: RefundAsker,
-  patienceMs = PATIENCE_MS,
+  asker: Asker,
+  patienceMs?: number,
 ): Promise<PartnerReply | "held"> {
-  const question = await deps.sql.begin(async (tx) => {
-    const held = await lockRefund(tx, deps.clock, partner, refundId);
-    const { refund, now, merchant, collection } = held;
-    const { reference, amountXof: amount, askedAt } = refund;
-    if (asker === "worker" ? !waitsForPartner(refund) : !canAskAbout(refund)) return "nothing_to_ask";
-    const send = asker === "worker" && refund.toSend;
-    if (send && !mayLeave(held)) return "held";
-    if (!send && askedAt !== null && now.epochMicroseconds < later(askedAt, ASKED_RECENTLY_MS)) return "asked_recently";
-    const at = pgInstant(now.epochMicroseconds);
-    if (send) await addRefundStep(tx, refund.id, { kind: "sent" }, now);
-    else if (asker !== "worker")
-      await addRefundStep(tx, refund.id, { kind: "asked", byOperator: asker.operatorId, note: asker.reason }, now);
-    await changeRefund(tx, refund, now, {
-      asked_at: at,
-      ...(send ? { state: "submitted", to_send: false, sent_at: at } : {}),
-      ...(send && refund.sentAt === null ? { first_sent_at: at } : {}),
-    });
-    return {
-      instruction: { reference, amount, merchant, collection },
-      send,
-      askedAt: now.epochMicroseconds,
-      version: refund.version + 1,
-    };
-  });
-  if (typeof question === "string") return question;
-
-  const { instruction, send, askedAt, version } = question;
-  const { reference } = instruction;
-  const heard = await hearPartner(
-    deps,
-    partner,
-    { kind: "refund", reference },
-    () => (send ? partner.requestRefund(instruction) : partner.lookupRefund(reference)),
-    asker === "worker" ? null : patienceMs,
-  );
-  return deps.sql.begin(async (tx) => {
-    const held = await lockRefund(tx, deps.clock, partner, refundId);
-    if (heard === null) {
-      const [last] = await tx<{ kind: string }[]>`
-        SELECT kind FROM app.refund_event WHERE refund_id = ${refundId} ORDER BY seq DESC LIMIT 1
-      `;
-      if (last?.kind !== "no_answer") await addRefundStep(tx, refundId, { kind: "no_answer" }, held.now);
-      // The worker's own turn may be hours away, and it waits longer than a person does.
-      if (asker !== "worker")
-        await jobAt(tx, "refund.follow", refundId, newId("job"), later(askedAt, ASKED_RECENTLY_MS), held.now);
-      return "unreachable";
-    }
-    await applyRefundWord(tx, held, {
-      from: "record",
-      ...heard,
-      askedAt,
-      latest: held.refund.version === version && !(await unheard(tx, partner, reference)),
-      byPerson: asker !== "worker",
-    });
-    return "answered";
-  });
+  return askInstruction(deps, ASKED_REFUND, partner, refundId, asker, patienceMs);
 }
 
 /** The worker's `refund.follow`: sends a refund, then asks until its outcome is known (T41). */
-export async function followRefund(deps: WorkerDeps, job: ClaimedJob): Promise<string> {
-  const [refund] = await deps.sql<{ provider: string; environment: string }[]>`
-    SELECT provider, environment FROM app.refund WHERE id = ${job.subjectId}
-  `;
-  const { partner } = deps;
-  const ours = refund?.provider === partner?.provider && refund?.environment === partner?.environment;
-  const turn = partner !== undefined && ours ? await askRefund(deps, partner, job.subjectId, "worker") : "no_partner";
-  return askAgain(deps, job, "refund", turn);
-}
+export const followRefund = (deps: WorkerDeps, job: ClaimedJob): Promise<string> =>
+  followInstruction(deps, ASKED_REFUND, job);

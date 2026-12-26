@@ -101,7 +101,9 @@ export function partnerSuite(name: string, prepare: () => Promise<PartnerBench>)
         const reference = newReference();
         await bench.act(kind, reference, "refuse");
         const instruction = { reference, amount: 4_000, merchant };
-        await (kind === "collection" ? adapter.startCollection(instruction) : adapter.submitPayout(instruction));
+        await (kind === "collection"
+          ? adapter.startCollection(instruction)
+          : adapter.submitPayout({ ...instruction, account: newReference() }));
         await bench.settle();
         const found = await look[kind](reference);
         expect(found.movements, kind).toMatchObject([{ kind, status: "failed" }]);
@@ -110,13 +112,14 @@ export function partnerSuite(name: string, prepare: () => Promise<PartnerBench>)
 
     it("moves money once, however often it's asked with one reference (T41)", async () => {
       const debit = await paid(20_000);
+      const account = newReference();
       const ask = {
         collection: (reference: string, amount: number, to: string) =>
           adapter.startCollection({ reference, amount, merchant: to }),
         refund: (reference: string, amount: number, to: string) =>
           adapter.requestRefund({ reference, amount, merchant: to, collection: debit.providerReference }),
         payout: (reference: string, amount: number, to: string) =>
-          adapter.submitPayout({ reference, amount, merchant: to }),
+          adapter.submitPayout({ reference, amount, merchant: to, account }),
       };
       for (const kind of ["collection", "refund", "payout"] as const) {
         const reference = newReference();
@@ -251,7 +254,7 @@ export function partnerSuite(name: string, prepare: () => Promise<PartnerBench>)
       const give = newReference();
       await adapter.requestRefund({ reference: give, amount: 2_000, merchant, collection: debit.providerReference });
       const pay = newReference();
-      await adapter.submitPayout({ reference: pay, amount: 1_500, merchant });
+      await adapter.submitPayout({ reference: pay, amount: 1_500, merchant, account: newReference() });
       const refused = newReference();
       await bench.act("collection", refused, "refuse");
       await adapter.startCollection({ reference: refused, amount: 8_000, merchant });

@@ -699,7 +699,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 4. The partner's contract may set it (FQ21).
 - **FQ126. When a refund is late.**
     - Spec §17: "Surface the promised date to the buyer once available." No partner has promised one yet. Raised by the api lane's Stage 4 plan.
-    - **Default:** after 24 hours without the partner's confirmation, the refund joins Studio's list of refunds to check and the buyer reads « Remboursement à vérifier ». One that waits for a shop to give money back (FQ128) isn't late: it says what it waits for. The buyer is told no date until the partner's contract gives one.
+    - **Default:** after 24 hours without the partner's confirmation, the refund joins Studio's list of refunds to check and the buyer reads « Remboursement à vérifier ». One that waits for a shop to give money back (FQ128) isn't late: it says what it waits for. The buyer is told no date until the partner's contract gives one. A shop's payout is late the same way: after 24 hours without the partner's confirmation or refusal, it joins Studio's payouts to check.
     - The other readings: 48 hours; or a date of Mon Bro's own, which nothing would back.
     - Needed by: Stage 4.
 - **FQ127. Who approves a correction of the accounts.**
@@ -720,7 +720,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 4; the terms of the pilot (FQ22).
 - **FQ129. Who can change the account a shop is paid on.**
     - Spec §32: "Sensitive beneficiary changes require step-up verification and approved partner workflow." A stolen phone must not be enough to take a shop's money. Raised by the api lane's Stage 4 plan.
-    - **Default:** the owner alone, with a fresh code by SMS, to an account in the verified owner's or shop's name. Payouts wait until the partner has verified it, and 72 hours at least, since the code arrives on that same phone. Every owner of the shop sees the change in the app, and Studio too. An account in a name Mon Bro has corrected since is paid no more: the owner gives it again.
+    - **Default:** the owner alone, with a fresh code by SMS, to an account in the verified owner's or shop's name. Payouts wait until the partner has verified it, and 72 hours at least, since the code arrives on that same phone. Every owner of the shop sees the change in the app, and Studio too. An account in a name Mon Bro has corrected since is paid no more, nor is one the partner couldn't pay: the owner gives it again.
     - The other readings: no 72 hours; or Studio's approval of each change.
     - Needed by: Stage 4.
 - **FQ130. A problem with the shop, when a case about something else on the same payment is open.**

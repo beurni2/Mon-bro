@@ -9,6 +9,7 @@ import { operatorOf } from "../operators.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
 import type { PartnerStatus } from "./payments.ts";
+import { paidAfterAll } from "./payouts.ts";
 import { caseAboutForStudio, caseShown, historyOf, instantOf, us, wordOf, type CaseAbout, type Sql } from "./reads.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
@@ -66,7 +67,7 @@ export const buyersRefund = (refund: BuyersRefund) => ({
   reason: refund.reason,
   state: refund.state,
   late: refund.late,
-  // No refund waits for a shop's money before a payout can have been sent (`api/st4-settlements`).
+  // No refund waits for a shop's money until a case can be decided once its payout has left (`api/st4-paid-decisions`).
   awaiting_recovery: false,
   owed_since: instantOf(refund.owed_us),
   ...sentAt(refund),
@@ -143,7 +144,8 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            r.state AS stored_state,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
-                          AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL)) AS doubted,
+                          AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL))
+             OR (o.paid_by = d.id AND EXISTS (SELECT 1 FROM ${paidAfterAll(tx, tx`o.id`)})) AS doubted,
            r.assignee_id, u.display_name AS assignee_name, ${us(tx, tx`r.next_check_at`)} AS next_check_us,
            ${us(tx, tx`r.owed_since`)} AS owed_us, ${us(tx, tx`r.first_sent_at`)} AS sent_us,
            ${us(tx, tx`r.confirmed_at`)} AS confirmed_us, r.provider_reference, r.partner_status,

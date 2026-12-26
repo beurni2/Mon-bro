@@ -50,8 +50,8 @@ Twenty operations. The other half of what was part 2, Studio's payouts and state
 
 | Operation | Method and path | Who | Built by |
 |---|---|---|---|
-| `getBranchFinances`, `listBranchBlockedSales` | `GET /v1/branches/{branch_id}/finances`, `/blocked-sales` | owner, finance role | `api/st4-settlements` |
-| `listBranchPayouts`, `getBranchPayout` | `GET /v1/branches/{branch_id}/payouts?state=…`, `…/{payout_id}` | owner, finance role | `api/st4-settlements` |
+| `getBranchFinances`, `listBranchBlockedSales` | `GET /v1/branches/{branch_id}/finances`, `/blocked-sales` | owner, finance role | `api/st4-shop-finances` |
+| `listBranchPayouts`, `getBranchPayout` | `GET /v1/branches/{branch_id}/payouts?state=…`, `…/{payout_id}` | owner, finance role | `api/st4-shop-finances` |
 | `getPayoutAccount` | `GET /v1/merchants/{merchant_id}/payout-account` | owner, finance role | `api/st4-payout-account` |
 | `requestPayoutAccountCode`, `changePayoutAccount` | `POST …/payout-account/codes`, `/changes` | owner | `api/st4-payout-account` |
 | `listBranchCases`, `getBranchCase`, `createBranchCase`, `addBranchCaseMessage`, `appealBranchCase` | `/v1/branches/{branch_id}/support-cases…` | owner; manager (sales, restrictions); finance role (payouts) | `api/st4-disputes`; the appeal `api/st4-decisions` |
@@ -125,7 +125,7 @@ Eighteen operations, all Studio's, for finance and administration alone:
 - **The server prepares, a person sends.** A payout `preparing` follows what's payable: a sale held since leaves it, so its page and its sum are what it would pay now.
 - **Previewed, then sent exactly so,** one or a hundred together, all or none. The preview asks every reason again and says who's left out and why. Anything that moved between the two, a payout sent, a sum, a sale or an account, answers PREVIEW_STALE and sends nothing; the operator reads it again. This is stricter than the api lane's plan said (section 9: a sale blocked meanwhile would have left on its own), so nobody sends a sum they haven't read.
 - **`sent` means settled:** the sales of a payout sent, or about to be, can't be held any more. So part 2's description of the state says « sent to the partner, or about to be ».
-- **One the partner never had is sent again by the server,** the same instruction with the same key (T41): it never ends as refused for that. One `to_verify` says why (`trouble`), and one `refused` too (`refusal`): when it's the account, the branch's payouts wait until it's checked again or changed, so the same sale isn't refused every day.
+- **One the partner never had is sent again by the server,** the same instruction with the same key (T41): it never ends as refused for that. One `to_verify` says why (`trouble`), and one `refused` too (`refusal`): when it's the account, the merchant's payouts wait until the owner gives one again, the same or another, so the same sale isn't refused every day. One the partner contradicts after it ended reads `to_verify` again.
 - **The account** is its network, two digits, whose it is and when the partner checked it, on the list and the preview too. The number is nowhere (T13).
 - **What isn't payable yet** is a list of its own, `listStudioHeldSales`: every reason of each sale, and the page where it's followed. What holds a whole branch, an account not checked or its 72 hours (FQ129), a restriction, counts once the sale's own time has come, as the shop reads it. Nothing there releases one (T43).
 - **The branch's money** stands beside a payout, and beside one branch's held sales, in the four sums its shop reads. A payment taken back is in none: that money has left the partner.

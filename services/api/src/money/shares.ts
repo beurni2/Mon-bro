@@ -1,108 +1,200 @@
-// The shop's share of an order (the contract's ShopShare; spec §13, §16; T36, T42, T43; FQ125;
-// docs/plans/stage-4-payment-reads.md section 3): what the partner holds for the shop, and everything that keeps it from
-// being paid out now. It's worked out at each read, from the order, its payment and the journal; nothing releases it by
-// hand.
+// The shop's share of an order (the contract's ShopShare; spec §13, §16; T36, T40, T42, T43; F14; FQ125;
+// docs/plans/stage-4-settlements.md section 2): what the partner holds for the shop, and everything that keeps it from
+// being paid out now. It's worked out at each read, from the order, its payment, its payout and the journal; nothing
+// releases it by hand. Asked in SQL, of one sale or of many, so a page, the daily preparation and a sending all hear the
+// same answer.
 
 import type postgres from "postgres";
 import { sideHolds } from "../side-state.ts";
 import type { ServerNow } from "../time/clock.ts";
-import { contractInstant, fromMicros, later } from "../time/instants.ts";
+import { pgInstant } from "../time/instants.ts";
 import { heldOf } from "./journal.ts";
-import { accountReady } from "./payout-accounts.ts";
-import { us } from "./reads.ts";
+import { accountHold } from "./payout-accounts.ts";
+import { paidAfterAll } from "./payouts.ts";
+import { instantOf, us, type Sql } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
 
-const HOUR = 3_600_000;
-/** How long a share waits after the handover, for the buyer to say what's wrong, or to contest a decision (FQ125). */
-const WAITS_MS = 48 * HOUR;
+/** How long a share waits after the handover, for the buyer to say what's wrong: a term of each order made now (FQ125). */
+export const SHARE_WAITS_HOURS = 48;
 
-/** The contract's HoldReason. */
-export type HoldReason =
-  "dispute" | "partner_difference" | "account_not_verified" | "shop_restricted" | "refund_open" | "payment_reversed";
+/** The contract's HoldReason, in the order a page that dates none of them says them. */
+const REASONS = [
+  "dispute",
+  "payment_reversed",
+  "partner_difference",
+  "refund_open",
+  "account_not_verified",
+  "shop_restricted",
+] as const;
+export type HoldReason = (typeof REASONS)[number];
 
-/** What of an order says where its shop's share is. */
-export interface ShareOf {
+/** The contract's ShareState. */
+export type ShareState = "undecided" | "none" | "waiting" | "held" | "payable" | "in_payout" | "paid";
+
+/** One reason a sale's money is held, and where it's followed. */
+export interface Hold {
+  readonly reason: HoldReason;
+  readonly since_us: string;
+  /** With an account the partner has verified: when its 72 hours end. */
+  readonly until_us: string | null;
+  /** The case or the refund it's followed in; null for a difference before slice 9, and for the two of the whole shop. */
+  readonly id: string | null;
+  readonly reference: string | null;
+}
+
+/**
+ * Where the money of each order that `which` chooses (a condition on `o`, of `app.paid_order`) is at `now`: one row for
+ * each, whose columns are `SaleMoney`'s. To be read in parentheses, as a table.
+ *
+ * A sale's own reasons hold it from the start. Those of its whole shop count once its own time has come (FQ125), and are
+ * said before too. Nothing is held once a payout has left with it (F14).
+ */
+export const salesMoney = (tx: Tx, which: Sql, now: ServerNow) => {
+  const at = tx`${pgInstant(now.epochMicroseconds)}::timestamptz`;
+  /** The reasons `rows` gives, the oldest first; none before the final price, when nothing was the shop's yet. */
+  const holds = (rows: Sql) => tx`
+    SELECT json_agg(json_build_object(
+             'reason', h.reason, 'since_us', ${us(tx, tx`h.since`)}, 'until_us', ${us(tx, tx`h.until`)},
+             'id', h.id, 'reference', h.reference) ORDER BY h.since, h.reason) AS holds, min(h.since) AS since
+    FROM (SELECT each.reason, greatest(each.since, o.priced_at) AS since, each.until, each.id, each.reference
+          FROM (${rows}) each (reason, since, until, id, reference)) h`;
+  return tx`
+    SELECT o.id AS order_id, o.reference, o.branch_id, b.merchant_id, o.paid_by, d.provider, d.environment, d.simulated,
+           o.priced_at, o.handed_over_at, waits.until AS payable_from, sent.payout_id,
+           coalesce(sent.amount_xof, held.share)::float8 AS amount_xof, held.taken_back::float8 AS taken_back_xof,
+           coalesce(own.holds, '[]'::json) AS own_holds, coalesce(shops.holds, '[]'::json) AS shop_holds,
+           least(own.since, shops.since) AS held_since,
+           CASE WHEN o.state = 'open' THEN 'undecided'
+                WHEN sent.payout_id IS NOT NULL THEN CASE WHEN sent.state = 'confirmed' THEN 'paid' ELSE 'in_payout' END
+                WHEN held.share = 0 THEN 'none'
+                WHEN own.holds IS NOT NULL THEN 'held'
+                WHEN waits.until IS NULL OR ${at} < waits.until THEN 'waiting'
+                WHEN shops.holds IS NOT NULL THEN 'held'
+                ELSE 'payable' END AS state
+    FROM app.paid_order o
+    JOIN app.branch b ON b.id = o.branch_id
+    LEFT JOIN app.debit d ON d.id = o.paid_by
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(l.change) FILTER (WHERE l.account IN ('conditional_merchant_payable', 'merchant_eligible')), 0) AS share,
+             coalesce(sum(l.change) FILTER (WHERE l.account = 'reversals_to_allocate'), 0) AS taken_back
+      FROM (SELECT l.account, app.journal_change(l.account, l.side, l.amount_xof) AS change
+            FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
+            WHERE j.debit_id = o.paid_by AND o.priced_at IS NOT NULL) l
+    ) held
+    LEFT JOIN LATERAL (
+      SELECT p.id AS payout_id, p.state, l.amount_xof FROM app.payout_line l JOIN app.payout p ON p.id = l.payout_id
+      WHERE l.order_id = o.id AND l.pays AND p.state IN ('submitted', 'exception', 'confirmed')
+    ) sent ON true
+    -- From the pickup, or from the day a dispute was found supplied as agreed when it's later (FQ125, FQ128).
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN o.handed_over_at IS NOT NULL THEN
+               greatest(o.handed_over_at, (SELECT max(s.decided_at) FROM app.branch_case s
+                                           WHERE s.order_id = o.id AND s.outcome = 'supplied_as_agreed'))
+               + pg_catalog.make_interval(hours => o.share_waits_hours) END AS until
+    ) waits
+    LEFT JOIN LATERAL (${holds(ownHolds(tx))}) own ON held.share > 0 AND sent.payout_id IS NULL
+    LEFT JOIN LATERAL (${holds(shopHolds(tx, at))}) shops ON held.share > 0 AND sent.payout_id IS NULL
+    WHERE ${which}`;
+};
+
+/** What holds the sale of `o` alone, each once: a reason, since when, until when, and what it's followed in. */
+const ownHolds = (tx: Tx) => tx`
+  -- A buyer's dispute does while it isn't decided, or is looked at again (T42).
+  SELECT 'dispute', CASE WHEN b.decided_at IS NULL THEN b.opened_at ELSE c.appealed_at END, NULL::timestamptz, c.id::text,
+         c.reference
+  FROM app.branch_case b JOIN app.support_case c ON c.id = b.case_id WHERE b.order_id = o.id AND ${sideHolds(tx)}
+  UNION ALL
+  -- Until it's settled who bears what the partner took back (slice 9).
+  SELECT 'payment_reversed',
+         (SELECT max(j.posted_at) FROM app.journal_entry j WHERE j.debit_id = o.paid_by AND j.kind = 'payment_taken_back'),
+         NULL, c.id, c.reference
+  FROM (SELECT) one LEFT JOIN LATERAL (
+    SELECT c.id, c.reference FROM app.payment p JOIN app.support_case c ON c.payment_id = p.id AND c.kind = 'money_recovery'
+    WHERE p.debit_id = o.paid_by ORDER BY c.opened_at DESC, c.id LIMIT 1) c ON true
+  WHERE held.taken_back > 0
+  UNION ALL
+  -- The partner's word and ours differ, or may until its record is asked: about its payment, a refund of it, or a payout
+  -- it had refused.
+  SELECT 'partner_difference', min(differs.since), NULL, NULL, NULL FROM (
+    SELECT coalesce(p.trouble_since, p.ask_since) FROM app.payment p
+    WHERE p.order_id = o.id AND (p.trouble = 'answers_disagree' OR p.ask_since IS NOT NULL)
+    UNION ALL
+    SELECT coalesce(r.trouble_since, r.ask_since) FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
+    WHERE x.order_id = o.id AND (r.trouble = 'mismatch' OR r.ask_since IS NOT NULL)
+    UNION ALL
+    SELECT coalesce(p.trouble_since, p.ask_since) FROM ${paidAfterAll(tx, tx`o.id`)}
+  ) differs (since) HAVING count(*) > 0
+  UNION ALL
+  (SELECT 'refund_open', r.owed_since, NULL, r.id, r.reference FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
+   WHERE x.order_id = o.id AND r.state IN ('due', 'submitted', 'exception') ORDER BY r.owed_since, r.id LIMIT 1)`;
+
+/**
+ * What holds every sale of the shop of `o`. An account is the partner's that holds the money: another's word on it, a
+ * simulated one's above all, is worth nothing here (T44).
+ */
+const shopHolds = (tx: Tx, at: Sql) => tx`
+  ${accountHold(tx, { merchant: tx`b.merchant_id`, provider: tx`d.provider`, environment: tx`d.environment` }, at)}
+  UNION ALL
+  SELECT 'shop_restricted', CASE WHEN v.status = 'restricted' THEN v.decided_at ELSE v.updated_at END, NULL, NULL, NULL
+  FROM (SELECT) one LEFT JOIN app.verification v ON v.merchant_id = b.merchant_id
+  WHERE v.status IS DISTINCT FROM 'approved'`;
+
+/** A row of `salesMoney`, with its instants as they're read. */
+export interface SaleMoney {
   readonly order_id: string;
-  readonly order_state: "open" | "successful" | "failed" | "cancelled";
-  readonly final_price_xof: number | null;
-  /** The debit that pays for it. */
-  readonly paid_by: string | null;
-  readonly merchant_id: string;
-  readonly handed_over_us: string | null;
+  readonly amount_xof: number;
+  readonly state: ShareState;
+  readonly payable_from_us: string | null;
+  readonly own_holds: readonly Hold[];
+  readonly shop_holds: readonly Hold[];
 }
 
-/** What the partner holds of the order's money, and how much of it is for its shop, whatever keeps it there. */
-export async function heldForShop(tx: Tx, order: Pick<ShareOf, "order_state" | "final_price_xof" | "paid_by">) {
-  const priced = order.order_state !== "open" && order.final_price_xof !== null && order.paid_by !== null;
-  const held = priced ? await heldOf(tx, order.paid_by) : {};
-  return { held, amount: (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0) };
+/** The money of one sale at `now`. */
+export async function saleMoney(tx: Tx, orderId: string, now: ServerNow): Promise<SaleMoney> {
+  const [sale] = await tx<SaleMoney[]>`
+    SELECT s.order_id, s.amount_xof, s.state, ${us(tx, tx`s.payable_from`)} AS payable_from_us, s.own_holds, s.shop_holds
+    FROM (${salesMoney(tx, tx`o.id = ${orderId}`, now)}) s
+  `;
+  if (sale === undefined) throw new Error("shares: no such order");
+  return sale;
 }
+
+/** The reasons of `holds`, each said once and always in the same order. */
+export const reasonsOf = (holds: readonly Hold[]): readonly HoldReason[] =>
+  REASONS.filter((reason) => holds.some((hold) => hold.reason === reason));
 
 /** The contract's ShopShare. */
 export interface Share {
   readonly amount_xof: number;
-  readonly state: "undecided" | "none" | "waiting" | "held" | "payable";
+  readonly state: ShareState;
   readonly reasons: readonly HoldReason[];
   readonly payable_from?: string;
 }
 
-/** A shop's share of `order`, as of `now`. */
-export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<Share> {
-  if (order.order_state === "open") return { amount_xof: 0, state: "undecided", reasons: [] };
-  const { held, amount } = await heldForShop(tx, order);
-  if (amount === 0) return { amount_xof: 0, state: "none", reasons: [] };
+/** The shop's share of an order, as of `now`. */
+export async function shareOf(tx: Tx, orderId: string, now: ServerNow): Promise<Share> {
+  const sale = await saleMoney(tx, orderId, now);
+  const { state, payable_from_us: from } = sale;
+  const timeCame = from !== null && now.epochMicroseconds >= BigInt(from);
+  return {
+    amount_xof: sale.amount_xof,
+    state,
+    reasons: state === "held" ? reasonsOf([...sale.own_holds, ...(timeCame ? sale.shop_holds : [])]) : [],
+    ...(state === "waiting" && from !== null ? { payable_from: instantOf(from) } : {}),
+  };
+}
 
-  const [facts] = await tx<
-    (Record<"disputed" | "disagrees" | "owes" | "restricted" | "account_ready", boolean> & {
-      readonly decided_us: string | null;
-    })[]
-  >`
-    SELECT EXISTS (SELECT 1 FROM app.branch_case b WHERE b.order_id = ${order.order_id} AND ${sideHolds(tx)}) AS disputed,
-           (SELECT ${us(tx, tx`max(b.decided_at)`)} FROM app.branch_case b
-            WHERE b.order_id = ${order.order_id} AND b.outcome = 'supplied_as_agreed') AS decided_us,
-           EXISTS (SELECT 1 FROM app.payment p
-                   WHERE p.order_id = ${order.order_id} AND p.trouble = 'answers_disagree')
-             OR EXISTS (SELECT 1 FROM app.debit d JOIN app.refund r ON r.debit_id = d.id
-                        WHERE d.order_id = ${order.order_id} AND r.trouble = 'mismatch') AS disagrees,
-           EXISTS (SELECT 1 FROM app.debit d JOIN app.journal_entry j ON j.debit_id = d.id
-                                             JOIN app.journal_line l ON l.entry_id = j.id
-                   WHERE d.order_id = ${order.order_id} AND l.account = 'buyer_refund_payable'
-                   HAVING sum(app.journal_change(l.account, l.side, l.amount_xof)) > 0) AS owes,
-           NOT EXISTS (SELECT 1 FROM app.verification v
-                       WHERE v.merchant_id = ${order.merchant_id} AND v.status = 'approved') AS restricted,
-           EXISTS (SELECT 1 FROM app.payout_account a JOIN app.debit d
-                     ON d.id = ${order.paid_by} AND (d.provider, d.environment) = (a.provider, a.environment)
-                   WHERE a.merchant_id = ${order.merchant_id} AND ${accountReady(tx, now)}) AS account_ready
-  `;
-  /** What holds this order's share alone. A buyer's dispute does while it isn't decided, or is looked at again (T42). */
-  const own: HoldReason[] = [
-    ...(facts?.disputed === true ? (["dispute"] as const) : []),
-    // Until it's settled who bears what the partner took back (slice 9).
-    ...((held.reversals_to_allocate ?? 0) > 0 ? (["payment_reversed"] as const) : []),
-    ...(facts?.disagrees === true ? (["partner_difference"] as const) : []),
-    ...(facts?.owes === true ? (["refund_open"] as const) : []),
-  ];
-  const handedOver = fromMicros(order.handed_over_us);
-  // From the pickup, or from the day a dispute was found supplied as agreed when it's later (FQ125, FQ128).
-  const decided = fromMicros(facts?.decided_us ?? null) ?? 0n;
-  const waitsUntil = handedOver === null ? null : later(decided > handedOver ? decided : handedOver, WAITS_MS);
-  const waits = waitsUntil === null || now.epochMicroseconds < waitsUntil;
-  if (own.length === 0 && waits)
-    return {
-      amount_xof: amount,
-      state: "waiting",
-      reasons: [],
-      ...(waitsUntil === null ? {} : { payable_from: contractInstant(waitsUntil) }),
-    };
-  // What holds every sale of the shop counts once this one's own time has come. An account is the partner's that holds
-  // the money: another's word on it, a simulated one's above all, is worth nothing here (T44).
-  const shops: HoldReason[] = waits
-    ? []
-    : [
-        ...(facts?.account_ready === true ? [] : (["account_not_verified"] as const)),
-        ...(facts?.restricted === true ? (["shop_restricted"] as const) : []),
-      ];
-  const reasons = [...own, ...shops];
-  return { amount_xof: amount, state: reasons.length === 0 ? "payable" : "held", reasons };
+/** What of an order says how much of its money is its shop's. */
+export interface PricedOrder {
+  readonly order_state: "open" | "successful" | "failed" | "cancelled";
+  readonly final_price_xof: number | null;
+  /** The debit that pays for it. */
+  readonly paid_by: string | null;
+}
+/** What the partner still holds of the order's money for its shop, whatever keeps it there. */
+export async function heldForShop(tx: Tx, order: PricedOrder): Promise<number> {
+  const priced = order.order_state !== "open" && order.final_price_xof !== null && order.paid_by !== null;
+  const held = priced ? await heldOf(tx, order.paid_by) : {};
+  return (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0);
 }

@@ -41,7 +41,9 @@ const orderAt = async (world: PaymentWorld, orderId: string) => {
 describe("every way the partner can answer, to its end", () => {
   type End = readonly [state: string, trouble?: string];
   /** How each ends after three days: hearing its messages and its answers, its answers alone, and its messages alone. */
-  const ENDS: Readonly<Record<OutcomeName, readonly [both: End, answers: End, messages: End]>> = {
+  const ENDS: Readonly<
+    Record<Exclude<OutcomeName, "account_closed">, readonly [both: End, answers: End, messages: End]>
+  > = {
     success: [["confirmed"], ["confirmed"], ["confirmed"]],
     // A message that says anything else than that the money moved isn't believed alone: the server goes on asking.
     refused: [["failed"], ["failed"], ["pending"]],
@@ -76,7 +78,9 @@ describe("every way the partner can answer, to its end", () => {
     { name: "its messages alone", hears: { messages: true, answers: false } },
   ] as const;
 
-  for (const outcome of OUTCOME_NAMES)
+  // A payout alone goes to an account.
+  const PLAYED = OUTCOME_NAMES.filter((outcome) => outcome !== "account_closed");
+  for (const outcome of PLAYED)
     for (const [index, { name, hears }] of WAYS.entries()) {
       const [state, trouble = null] = ENDS[outcome][index] ?? ["?"];
       it(

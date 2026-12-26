@@ -27,6 +27,7 @@ import { endRecovery } from "./money-recovery.ts";
 import { checkAccount } from "./money/account-check.ts";
 import { applyMessage } from "./money/partner-messages.ts";
 import { followPayment } from "./money/payment-jobs.ts";
+import { ensurePayouts, followPayout, preparePayouts } from "./money/payout-jobs.ts";
 import { followRefund } from "./money/refund-jobs.ts";
 import { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 import { drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
@@ -61,6 +62,8 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "refund.follow": followRefund,
   "money_recovery.end": endRecovery,
   "payout_account.check": checkAccount,
+  "payouts.prepare": preparePayouts,
+  "payout.follow": followPayout,
 };
 
 /** The wait between looks when no job is due. */
@@ -70,7 +73,7 @@ export const CLAIM_RETRY_MS = 5_000;
 /**
  * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`,
  * ./ai/purge.ts `ensureAiPurge`, ./catalog-index.ts `ensureCatalogUpkeep`, ./voice-sweep.ts
- * `ensureVoiceSweep`, ./price-check-jobs.ts `ensurePriceChecks`) and
+ * `ensureVoiceSweep`, ./price-check-jobs.ts `ensurePriceChecks`, ./money/payout-jobs.ts `ensurePayouts`) and
  * looks for storefront photos whose public copy is missing or no longer shown
  * (./branch-photo-jobs.ts `ensureBranchPhotoCopies`), in the process's own time: at its start, then
  * hourly, so one that died comes back.
@@ -146,9 +149,9 @@ export function isTransient(kind: string): boolean {
  * The jobs that never die, whatever fails: a revoked photograph's withdrawal (ADR-046, T71) and a
  * storefront photo's no longer shown (ADR-056), whose death would leave it public, the voice sweep
  * (ADR-060), whose death would leave a recording past its day (T70), what follows a payment or a refund (T35, T41,
- * T56), whose death would leave a buyer's money unheard of, and what ends the case of a payment taken back, which nobody
- * can end by hand, and what asks about a payout account, whose shop waits to be paid (FQ129). Each failure waits the longest backoff
- * and tries again, logged each time, until it's done.
+ * T56), whose death would leave a buyer's money unheard of, what ends the case of a payment taken back, which nobody
+ * can end by hand, and what checks a shop's account, prepares its payouts and follows each one, since it waits to be
+ * paid (FQ124, FQ129). Each failure waits the longest backoff and tries again, logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "catalog_image.withdraw",
@@ -159,6 +162,8 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "refund.follow",
   "money_recovery.end",
   "payout_account.check",
+  "payouts.prepare",
+  "payout.follow",
 ]);
 
 /**
@@ -245,6 +250,7 @@ export async function runWorker(
     { name: "catalog_upkeep", run: ensureCatalogUpkeep, at: performance.now() },
     { name: "voice_sweep", run: ensureVoiceSweep, at: performance.now() },
     { name: "price_checks", run: ensurePriceChecks, at: performance.now() },
+    { name: "payouts", run: ensurePayouts, at: performance.now() },
   ];
   while (!signal.aborted) {
     for (const look of looks) {

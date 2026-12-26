@@ -144,6 +144,7 @@ export function matrixPart(
       ...simulatedAdapter(simulatedPartner({ sql: pool, clock, signingKey: PARTNER_KEY }), PARTNER_KEY),
       lookupCollection: () => Promise.reject(new PartnerUnreachable("the matrix's partner")),
       lookupRefund: () => Promise.reject(new PartnerUnreachable("the matrix's partner")),
+      lookupPayout: () => Promise.reject(new PartnerUnreachable("the matrix's partner")),
     };
     const app = buildApp(
       { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding, speech, partner },

@@ -217,7 +217,8 @@ describe("sent once, under one reference, and asked about until its outcome is k
     unmapped_code: ["exception", "unknown_status", 1],
   };
   it("covers every way a refund can go", () => {
-    expect(Object.keys(ENDS).toSorted()).toEqual(OUTCOME_NAMES.filter((name) => name !== "debited_twice").toSorted());
+    const others = ["debited_twice", "account_closed"];
+    expect(Object.keys(ENDS).toSorted()).toEqual(OUTCOME_NAMES.filter((name) => !others.includes(name)).toSorted());
   });
   it.each(Object.entries(ENDS))("%s", (outcome, [state, trouble, sends]) =>
     trial(

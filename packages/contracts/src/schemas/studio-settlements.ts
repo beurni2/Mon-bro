@@ -57,13 +57,13 @@ const record = (description: string) =>
 
 export const PayoutTrouble = named(
   "PayoutTrouble",
-  "Why a payout is `to_verify`: no_answer, the partner said nothing in time; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another sum than ours, which a difference follows (S12), or another account or reference, which only its own answer ends (T34).",
+  "Why a payout is `to_verify`: no_answer, 24 hours without the partner saying that it went through, or that it didn't (FQ126); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another sum than ours, which a difference follows (S12), or another account or reference, or the opposite of how the payout had ended, which only its own answer ends (T34).",
   Type.Enum(["no_answer", "unknown_status", "mismatch"]),
 );
 
 export const PayoutRefusal = named(
   "PayoutRefusal",
-  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the branch's payouts wait until the partner checks it again or the owner gives another (`account_not_verified`); other, anything else, and its sales are payable again.",
+  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else. Either way its sales are free, and the next preparation takes those that are payable.",
   Type.Enum(["account", "other"]),
 );
 
@@ -145,12 +145,13 @@ export const StudioPayout = named(
       "The shop's case about it (S07): the one not resolved, else the last. Absent when the shop opened none.",
     ),
     difference: about(
-      "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none.",
+      "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none, and until `api/st4-reconciliation`.",
     ),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     can_send: Type.Boolean({ description: "It may be sent now, once previewed: it's `preparing`." }),
     can_check: Type.Boolean({
-      description: "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`.",
+      description:
+        "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`, and the partner was told of it, which the server does a moment after the operator sends it.",
     }),
     server_time: serverTime(),
   }),
@@ -180,7 +181,7 @@ export const StudioHold = named(
       ),
     ),
     followed_in: record(
-      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12). Absent for the two that hold the whole branch.",
+      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent until `api/st4-reconciliation`. Absent for the two that hold the whole branch.",
     ),
   }),
 );
