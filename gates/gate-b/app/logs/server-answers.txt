@@ -180,3 +180,1048 @@ Votre réponse · 25 décembre à 19:07
 Oui, elle a marché vingt minutes au comptoir.
 Mon Bro examine ce dossier.
 Ajouter une précision
+
+DECISIONS, APPEALS AND PAYMENTS TAKEN BACK (24 answers of the same server's code, later in Stage 4: api's PRs #408 and #410). All 24 pass the app's checks.
+
+20-AGREED-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier D72H⁠-⁠BJWK
+Résolu
+Paiement JJPZ⁠-⁠KF3M · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+L’article a un défaut
+Ton dossier est clos
+La télé a marché vingt minutes au comptoir, devant vous. La vente est maintenue.
+Décision du 25 décembre à 20:42
+Historique du dossier
+25 décembre à 20:42
+Dossier envoyé
+La télé s'éteint toute seule au bout de dix minutes.
+25 décembre à 20:42
+Pris en charge
+25 décembre à 20:42
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+21-AGREED-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement en cours
+7 500 F CFA
+Différence à te rembourser sur ton moyen de paiement.
+Paiement intégral
+146 500 F CFA
+Prix final
+139 000 F CFA
+À payer au retrait
+0 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Aujourd’hui à 20:42
+Moyen de paiement
+Réseau A
+Référence
+JJPZ⁠-⁠KF3M
+Obtenir de l’aide
+
+23-AGREED-BUYER-CONTESTS
+Assistance
+Simulation — aucun argent réel
+Ton dossier D72H⁠-⁠BJWK
+Recours en cours
+Paiement JJPZ⁠-⁠KF3M · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+L’article a un défaut
+Décision contestée
+Ton dossier est clos
+La télé a marché vingt minutes au comptoir, devant vous. La vente est maintenue.
+Décision du 25 décembre à 20:42
+Ton recours
+Elle s'est encore éteinte ce matin, chez moi.
+Envoyé le 25 décembre à 20:42
+Recours reçu
+L’assistance réexaminera les éléments du dossier.
+Historique du dossier
+25 décembre à 20:42
+Dossier envoyé
+La télé s'éteint toute seule au bout de dix minutes.
+25 décembre à 20:42
+Pris en charge
+25 décembre à 20:42
+Décision enregistrée
+25 décembre à 20:42
+Recours envoyé
+Le dossier précédent et ses preuves sont conservés.
+Ajouter une précision
+Voir le paiement
+
+24-CONTESTED-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement en cours
+7 500 F CFA
+Différence à te rembourser sur ton moyen de paiement.
+Paiement intégral
+146 500 F CFA
+Prix final
+139 000 F CFA
+À payer au retrait
+0 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Aujourd’hui à 20:42
+Moyen de paiement
+Réseau A
+Référence
+JJPZ⁠-⁠KF3M
+Suivre mon dossier
+
+26-ANSWERED-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier D72H⁠-⁠BJWK
+Résolu
+Paiement JJPZ⁠-⁠KF3M · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+L’article a un défaut
+Décision contestée
+Ton dossier est clos
+La télé a marché vingt minutes au comptoir, devant vous. La vente est maintenue.
+Décision du 25 décembre à 20:42
+Ton recours
+Elle s'est encore éteinte ce matin, chez moi.
+Envoyé le 25 décembre à 20:42
+Réponse à ton recours
+Nous avons relu les photos et l'essai : la décision reste la même.
+Réponse du 25 décembre à 20:42
+Historique du dossier
+25 décembre à 20:42
+Dossier envoyé
+La télé s'éteint toute seule au bout de dix minutes.
+25 décembre à 20:42
+Pris en charge
+25 décembre à 20:42
+Décision enregistrée
+25 décembre à 20:42
+Recours envoyé
+Le dossier précédent et ses preuves sont conservés.
+25 décembre à 20:42
+Réponse à ton recours
+Voir le paiement
+
+30-GIVEN-BACK-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier 3SC3⁠-⁠RCLR
+Résolu
+Paiement U66X⁠-⁠QEL2 · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+La boutique ne me donne pas l’article
+Décision de Mon Bro en ta faveur
+La boutique ne peut pas fournir la télé : votre argent vous revient en entier.
+Décision du 25 décembre à 20:43
+Conséquences de la décision
+Payé en ligne
+146 500 F CFA
+Payé au comptoir
+0 F CFA
+Remboursement décidé
+139 000 F CFA
+Historique du dossier
+25 décembre à 20:42
+Dossier envoyé
+La boutique n'avait plus la télé quand je suis venu.
+25 décembre à 20:42
+Pris en charge
+25 décembre à 20:43
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+31-GIVEN-BACK-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement à venir
+139 000 F CFA
+Décision de Mon Bro en ta faveur
+Paiement intégral
+146 500 F CFA
+Prix final
+139 000 F CFA
+Remboursement en cours
+7 500 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Aujourd’hui à 20:42
+Moyen de paiement
+Réseau A
+Référence
+U66X⁠-⁠QEL2
+Obtenir de l’aide
+
+34-SHOP-CONTESTED-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier 3SC3⁠-⁠RCLR
+Résolu
+Paiement U66X⁠-⁠QEL2 · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+La boutique ne me donne pas l’article
+Décision de Mon Bro en ta faveur
+La boutique ne peut pas fournir la télé : votre argent vous revient en entier.
+Décision du 25 décembre à 20:43
+Conséquences de la décision
+Payé en ligne
+146 500 F CFA
+Payé au comptoir
+0 F CFA
+Remboursement décidé
+139 000 F CFA
+Historique du dossier
+25 décembre à 20:42
+Dossier envoyé
+La boutique n'avait plus la télé quand je suis venu.
+25 décembre à 20:42
+Pris en charge
+25 décembre à 20:43
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+36-REFUNDED-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement confirmé
+139 000 F CFA remboursés
+Aujourd’hui à 20:43
+Décision de Mon Bro en ta faveur
+Paiement intégral
+146 500 F CFA
+Prix final
+139 000 F CFA
+Remboursement confirmé
+7 500 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Aujourd’hui à 20:42
+Moyen de paiement
+Réseau A
+Référence
+U66X⁠-⁠QEL2
+Obtenir de l’aide
+
+37-REFUNDED-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier 3SC3⁠-⁠RCLR
+Résolu
+Paiement U66X⁠-⁠QEL2 · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+La boutique ne me donne pas l’article
+Décision de Mon Bro en ta faveur
+La boutique ne peut pas fournir la télé : votre argent vous revient en entier.
+Décision du 25 décembre à 20:43
+Conséquences de la décision
+Payé en ligne
+146 500 F CFA
+Payé au comptoir
+0 F CFA
+Remboursement décidé
+139 000 F CFA
+Historique du dossier
+25 décembre à 20:42
+Dossier envoyé
+La boutique n'avait plus la télé quand je suis venu.
+25 décembre à 20:42
+Pris en charge
+25 décembre à 20:43
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+40-TAKEN-BACK-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Annulé par ton opérateur
+146 500 F CFA
+Ta participation n’est pas confirmée.
+Prix final
+139 000 F CFA
+Remboursement confirmé
+7 500 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Paiement intégral
+Aujourd’hui à 20:42
+Moyen de paiement
+Réseau A
+Référence
+9Y37⁠-⁠ERN4
+Obtenir de l’aide
+
+41-MY-CASES
+Moi
+Ben
+Numéro
++226 •• •• •• 27
+Mes réservations
+À retirer · historique
+Mes préférences
+Mon profil · Mes zones
+Assistance
+Tes dossiers et leurs réponses
+Espace Pro
+Crée ou gère ton activité.
+Accéder à Espace Pro
+Me déconnecter
+Assistance
+Simulation — aucun argent réel
+Mes dossiers
+Résolus
+Résolu
+Dossier 3SC3⁠-⁠RCLR
+Paiement U66X⁠-⁠QEL2 · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+La boutique ne me donne pas l’article
+Ouvert le 25 décembre à 20:42
+Voir mon dossier
+Résolu
+Dossier D72H⁠-⁠BJWK
+Paiement JJPZ⁠-⁠KF3M · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+L’article a un défaut
+Ouvert le 25 décembre à 20:42
+Voir mon dossier
+Contacter l’assistance
+
+42-MY-PAYMENTS
+Bonjour Ben !
+Mes 2 zones
+Simulation — aucun argent réel
+Paiement en vérification
+Paiement intégral · 146 500 F CFA
+Ne paie pas une deuxième fois.
+Suivre ce paiement
+Voir mes paiements
+Les boutiques cherchent pour toi.
+Dis-nous ce que tu veux. Compare leurs offres.
+Trouve-moi ça
+Le Prix du Jour
+Comparer
+Aucun prix récent dans tes zones.
+Bientôt
+Les bons plans
+
+46-TAKEN-BACK-BEFORE-PRICE-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Annulé par ton opérateur
+146 500 F CFA
+Ta participation n’est pas confirmée.
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Paiement intégral
+Aujourd’hui à 20:42
+Moyen de paiement
+Réseau A
+Référence
+29HK⁠-⁠56FC
+Obtenir de l’aide
+
+22-AGREED-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+La vente est conforme
+Dossier TC5T⁠-⁠UCQL
+Hisense 43 pouces Wi-Fi
+Vente 8FBS⁠-⁠8GMV
+Ce dossier ne bloque plus l’argent de cette vente.
+Décision du 25 décembre à 20:42
+La vente est maintenue : le produit a été essayé au comptoir.
+
+25-CONTESTED-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Un client a signalé un problème
+Dossier TC5T⁠-⁠UCQL
+Hisense 43 pouces Wi-Fi
+Vente 8FBS⁠-⁠8GMV
+139 000 F CFA bloqués pendant l’examen
+L’article reçu est abîmé.
+Question de Mon Bro · 25 décembre à 20:42
+La télé a-t-elle été essayée devant le client ?
+Votre réponse · 25 décembre à 20:42
+Oui, elle a marché vingt minutes au comptoir.
+Réponse précédente de Mon Bro · 25 décembre à 20:42
+La vente est maintenue : le produit a été essayé au comptoir.
+Mon Bro examine de nouveau ce dossier.
+Ajouter une précision
+
+27-ANSWERED-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+La vente est conforme
+Dossier TC5T⁠-⁠UCQL
+Hisense 43 pouces Wi-Fi
+Vente 8FBS⁠-⁠8GMV
+Ce dossier ne bloque plus l’argent de cette vente.
+Décision du 25 décembre à 20:42
+La vente est maintenue : le produit a été essayé au comptoir.
+
+32-GIVEN-BACK-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier U6X7⁠-⁠J89A
+Hisense 43 pouces Wi-Fi
+Vente JUYM⁠-⁠WM6U
+139 000 F CFA ne seront pas versés à la boutique.
+Décision du 25 décembre à 20:43
+Le produit n'a pas pu être fourni : le client est remboursé.
+Contester cette décision
+Vous pouvez contester cette décision une seule fois.
+
+33-GIVEN-BACK-SHOP-CONTESTS
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier U6X7⁠-⁠J89A
+Hisense 43 pouces Wi-Fi
+Vente JUYM⁠-⁠WM6U
+139 000 F CFA ne seront pas versés à la boutique.
+Décision du 25 décembre à 20:43
+Le produit n'a pas pu être fourni : le client est remboursé.
+Votre recours · 25 décembre à 20:43
+Une autre télé du même modèle est arrivée ce matin.
+Mon Bro relit votre recours.
+La décision s’applique en attendant.
+Ajouter une précision
+
+35-ANSWERED-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier U6X7⁠-⁠J89A
+Hisense 43 pouces Wi-Fi
+Vente JUYM⁠-⁠WM6U
+139 000 F CFA ne seront pas versés à la boutique.
+Décision du 25 décembre à 20:43
+Le produit n'a pas pu être fourni : le client est remboursé.
+Votre recours · 25 décembre à 20:43
+Une autre télé du même modèle est arrivée ce matin.
+Réponse à votre recours · 25 décembre à 20:43
+La décision reste la même : le client attendait depuis trois jours.
+
+43-SHOP-LIST
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Assistance
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Assistance
+Hisense 43 pouces Wi-Fi
+Vente EUSG⁠-⁠M98G
+Mon Bro va examiner ce dossier.
+Hisense 43 pouces Wi-Fi
+Vente P2HA⁠-⁠LFF9
+Terminé
+Hisense 43 pouces Wi-Fi
+Vente JUYM⁠-⁠WM6U
+Terminé
+Hisense 43 pouces Wi-Fi
+Vente 8FBS⁠-⁠8GMV
+Terminé
+
+44-TAKEN-BACK-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Assistance
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Le prestataire a repris un paiement
+Dossier J5K8⁠-⁠YBWU
+Hisense 43 pouces Wi-Fi
+Vente EUSG⁠-⁠M98G
+Mon Bro va examiner ce dossier.
+Ajouter une précision
+
+45-SHOP-DASHBOARD
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+À faire maintenant
+Rien à faire pour le moment
+Les réservations à remettre, les problèmes à régler et les demandes sans réponse apparaîtront ici.
+Revenir à mes achats
+
+47-TAKEN-BACK-BEFORE-PRICE-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Votre boutique est approuvée
+Vérification de la boutique · Approuvée
+La boutique peut exercer les activités indiquées dans votre dossier.
+Plans d’offre · Non évalués
+Les conditions des Plans d’offre seront examinées séparément.
+Vos activités autorisées
+Aucune activité n’est autorisée pour le moment.
+Fiche de la boutique
+Équipe de la boutique
+Ajouter une boutique
+Mes produits
+Stock de la boutique
+Confirmer mes prix
+Assistance
+Ouvrir Espace Pro
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Dossier terminé
+Dossier CL4U⁠-⁠52WC
+Hisense 43 pouces Wi-Fi
+Vente P2HA⁠-⁠LFF9
+Terminé le 25 décembre à 20:43
+Le prestataire de paiement a repris l’argent de cette vente. La vente est annulée : gardez le produit, vous n’avez rien à rembourser.
+
+THE SHOP'S MONEY (29 answers of the api lane's api/st4-shop-finances, from its payment world). All 29 pass the app's checks. Some pages join answers of two moments, so a day and a total may not match.
+
+NOTHING (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Aucune somme à vous verser pour le moment.
+Compte de versement
+
+WAITING (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+24 000 F CFA
+En attente
+24 000 F CFA
+Peut être versé 48 heures après le retrait.
+Montant réglé
+0 F CFA
+Compte de versement
+
+PREPARING (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+24 000 F CFA
+Prêt à verser
+24 000 F CFA
+Montant réglé
+0 F CFA
+Compte de versement
+
+SENT (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+24 000 F CFA
+En cours de versement
+24 000 F CFA
+Montant réglé
+0 F CFA
+Compte de versement
+
+PAID (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+0 F CFA
+Montant réglé
+24 000 F CFA
+8 janvier
+12 500 F CFA
+Aujourd’hui
+24 000 F CFA
+Compte de versement
+
+EVERYTHING (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+39 000 F CFA
+En attente
+15 000 F CFA
+Peut être versé 48 heures après le retrait.
+Bloqué
+24 000 F CFA
+Montant réglé
+36 500 F CFA
+Aujourd’hui
+12 500 F CFA
+6 janvier
+24 000 F CFA
+Plans d’offre en cours
+15 000 F CFA
+À rembourser aux clients
+6 000 F CFA
+Compte de versement
+
+EVERYTHING, FINANCE ROLE (FINANCE)
+Espace Pro · Finance
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+39 000 F CFA
+En attente
+15 000 F CFA
+Peut être versé 48 heures après le retrait.
+Bloqué
+24 000 F CFA
+Montant réglé
+36 500 F CFA
+Aujourd’hui
+12 500 F CFA
+6 janvier
+24 000 F CFA
+Plans d’offre en cours
+15 000 F CFA
+À rembourser aux clients
+6 000 F CFA
+Compte de versement
+
+BLOCKED, OWNER (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Bloqué
+24 000 F CFA
+Vos autres ventes sont versées normalement.
+Riz parfumé, sac de 25 kg
+15 000 F CFA
+Retiré le 6 janvier à 11:04
+Vente 7U7M⁠-⁠VLBV
+Un client a signalé un problème.
+Voir le dossier
+Riz parfumé, sac de 25 kg
+9 000 F CFA
+Pas encore retiré
+Vente 8LMP⁠-⁠QL3T
+Un remboursement n’est pas encore terminé sur cette vente.
+Contacter l’assistance
+
+BLOCKED, FINANCE (FINANCE)
+Espace Pro · Finance
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Bloqué
+24 000 F CFA
+Vos autres ventes sont versées normalement.
+Riz parfumé, sac de 25 kg
+15 000 F CFA
+Retiré le 6 janvier à 11:04
+Vente 7U7M⁠-⁠VLBV
+Un client a signalé un problème.
+Riz parfumé, sac de 25 kg
+9 000 F CFA
+Pas encore retiré
+Vente 8LMP⁠-⁠QL3T
+Un remboursement n’est pas encore terminé sur cette vente.
+
+CASES, FINANCE (FINANCE)
+Espace Pro · Finance
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Assistance
+Versement de 24 000 F CFA
+Versement RMJH⁠-⁠NJFC
+Mon Bro va examiner ce dossier.
+
+CASES, OWNER (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Assistance
+Versement de 24 000 F CFA
+Versement RMJH⁠-⁠NJFC
+Mon Bro va examiner ce dossier.
+Riz parfumé, sac de 25 kg
+Vente 7U7M⁠-⁠VLBV
+Mon Bro va examiner ce dossier.
+
+CASE ON A PAYOUT (FINANCE)
+Espace Pro · Finance
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Votre question sur un versement
+Dossier 3DC4⁠-⁠CAEW
+Versement de 24 000 F CFA
+Versement RMJH⁠-⁠NJFC
+Votre message · 8 janvier à 12:08
+Nous n'avons rien reçu sur notre compte.
+Mon Bro va examiner ce dossier.
+Ajouter une précision
+
+CONTRADICTED MONEY (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+15 000 F CFA
+Bloqué
+15 000 F CFA
+Montant réglé
+0 F CFA
+Compte de versement
+
+CONTRADICTED BLOCKED (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Bloqué
+15 000 F CFA
+Vos autres ventes sont versées normalement.
+Riz parfumé, sac de 25 kg
+15 000 F CFA
+Retiré le 4 janvier à 08:01
+Vente C78V⁠-⁠J88Z
+Mon Bro vérifie cette vente avec le prestataire.
+Contacter l’assistance
+
+REFUSED MONEY (ITS LIST HAS THE REFUSED PAYOUT) (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Les versements attendent que votre compte de versement soit prêt.
+Fonds confirmés auprès du prestataire
+15 000 F CFA
+Bloqué
+15 000 F CFA
+Montant réglé
+0 F CFA
+Compte de versement
+
+REFUSED BLOCKED (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Bloqué
+15 000 F CFA
+Les versements attendent que votre compte de versement soit prêt.
+Riz parfumé, sac de 25 kg
+15 000 F CFA
+Retiré le 4 janvier à 08:01
+Vente SEZR⁠-⁠LH54
+
+REFUSED ACCOUNT 77 (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 12
+Refusé
+Vos versements attendent, car ce compte ne peut pas les recevoir. Il faut l’enregistrer de nouveau, ou en choisir un autre.
+Enregistré le 24 décembre 2026 à 08:40
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
+Changer de numéro
+
+SUSPENDED MONEY (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Les prochains versements de cette boutique sont suspendus pour le moment.
+Fonds confirmés auprès du prestataire
+15 000 F CFA
+Bloqué
+15 000 F CFA
+Montant réglé
+0 F CFA
+Compte de versement
+
+SUSPENDED BLOCKED (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Bloqué
+15 000 F CFA
+Les prochains versements de cette boutique sont suspendus pour le moment.
+Riz parfumé, sac de 25 kg
+15 000 F CFA
+Retiré le 4 janvier à 08:01
+Vente 9YHK⁠-⁠QTAQ
+
+ACCOUNT 65 (FINANCE)
+Espace Pro · Finance
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 12
+Vérifié
+Enregistré le 24 décembre 2026 à 08:40
+
+80-NO-ACCOUNT (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Aucun numéro pour le moment.
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification de ce numéro, et au moins 72 heures.
+Ajouter un numéro
+
+82-CHANGED (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 12
+Vérification en cours
+Vos versements attendent cette vérification, et au moins jusqu’au 7 janvier à 08:01.
+Enregistré le 4 janvier à 08:01
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
+Changer de numéro
+
+83-CHECKING-ACCOUNT (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 12
+Vérification en cours
+Vos versements attendent cette vérification, et au moins jusqu’au 7 janvier à 08:01.
+Enregistré le 4 janvier à 08:01
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
+Changer de numéro
+
+84-VERIFIED-INSIDE-72-HOURS-ACCOUNT (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 12
+Vérifié
+Aucun versement avant le 7 janvier à 08:01.
+Enregistré le 4 janvier à 08:01
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
+Changer de numéro
+
+85-VERIFIED-AFTER-72-HOURS-ACCOUNT (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 12
+Vérifié
+Enregistré le 4 janvier à 08:01
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
+Changer de numéro
+
+86-REFUSED-ACCOUNT (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 99
+Refusé
+Vos versements attendent, car ce compte ne peut pas les recevoir. Il faut l’enregistrer de nouveau, ou en choisir un autre.
+Enregistré le 7 janvier à 09:02
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
+Changer de numéro
+
+87-NEVER-ANSWERED-ACCOUNT (OWNER)
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Compte de versement
+Réseau A · numéro se terminant par 98
+Vérification en cours
+Vos versements attendent cette vérification.
+Enregistré le 7 janvier à 10:03
+Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
+Changer de numéro
