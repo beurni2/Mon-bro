@@ -1,0 +1,99 @@
+# 2026-12-26 21:56 UTC, Studio of 4509ed1c5
+# Studio: every page route, asked with no session (expected: 303 to /connexion; /connexion itself 200)
+/a-traiter                                                     303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance                                                    303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/comptes                                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/comptes/gate_b_probe                               303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/comptes/gate_b_probe/recuperation                  303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/comptes/gate_b_probe/suppression                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/dossiers                                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/dossiers/gate_b_probe                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/dossiers/gate_b_probe/corriger                     303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/dossiers/gate_b_probe/decider                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/dossiers/gate_b_probe/preuve                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/marche                                             303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/marche/prix-du-jour                                303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/marche/prix-du-jour/gate_b_probe                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/signalements                                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/signalements/avis                                  303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/signalements/avis/gate_b_probe                     303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/signalements/demandes                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/signalements/demandes/gate_b_probe                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/signalements/messages                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/assistance/signalements/messages/gate_b_probe                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/boutiques                                                     303 https://monbro-studio-dev.fly.dev/connexion  ok
+/boutiques/gate_b_probe                                        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/boutiques/gate_b_probe/produits/gate_b_probe                  303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue                                                     303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/demande                                             303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/fusion                                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/gate_b_probe                                        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos                                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos/gate_b_probe                                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos/gate_b_probe/retirer                         303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/photos/nouvelle                                     303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits                                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/gate_b_probe                               303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/gate_b_probe/archiver                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/gate_b_probe/modifier                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/gate_b_probe/prix-du-jour                  303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/nouveau                                    303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/nouvelle-famille                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/produits/nouvelle-variante                          303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/recherche                                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/recherches-sans-resultat                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas                                             303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas/gate_b_probe                                303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas/gate_b_probe/brouillon                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/schemas/nouvelle                                    303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/suggestions/gate_b_probe                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/types                                               303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/types/gate_b_probe                                  303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/types/gate_b_probe/modifier                         303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/types/nouveau                                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/vocabulaire                                         303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/vocabulaire/gate_b_probe                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/vocabulaire/gate_b_probe/modifier                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/catalogue/vocabulaire/nouveau                                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/connexion                                                     200   ok
+/finances                                                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/differences                                          303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/differences/gate_b_probe                             303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/differences/gate_b_probe/corriger                    303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/differences/gate_b_probe/preuve                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/differences/gate_b_probe/rendre                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/paiements                                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/paiements/gate_b_probe                               303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/releves                                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/releves/gate_b_probe                                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/remboursements                                       303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/remboursements/gate_b_probe                          303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/versements                                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/versements/bloques                                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/versements/envoi                                     303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/versements/gate_b_probe                              303 https://monbro-studio-dev.fly.dev/connexion  ok
+/finances/versements/gate_b_probe/envoi                        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages                                                      303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/equipe                                               303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/fonctions                                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/fonctions/historique                                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/fonctions/nouveau                                    303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/ia                                                   303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/ia/budget                                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/ia/indexation                                        303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/ia/indexation/gate_b_probe                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/ia/modeles                                           303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/ia/usage                                             303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/localites                                            303 https://monbro-studio-dev.fly.dev/connexion  ok
+/reglages/localites/historique                                 303 https://monbro-studio-dev.fly.dev/connexion  ok
+Studio: 86 routes, 0 unexpected
+
+# Studio's headers on /connexion
+cache-control: private, no-store
+content-security-policy: default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…'; img-src 'self' https://ysffgnrklsuomorlvqfb.supabase.co/storage/v1/object/public/ https://ysffgnrklsuomorlvqfb.supabase.co/storage/v1/object/sign/; font-src 'self'; connect-src 'self' https://ysffgnrklsuomorlvqfb.supabase.co/storage/v1/object/upload/sign/; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=()
+referrer-policy: same-origin
+strict-transport-security: max-age=63072000; includeSubDomains
+x-content-type-options: nosniff
+x-frame-options: DENY
+x-robots-tag: noindex, nofollow

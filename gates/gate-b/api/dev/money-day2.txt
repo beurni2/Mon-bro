@@ -1,0 +1,15 @@
+2026-12-26T23:14:50.6038222Z money: the simulated partner's books are there
+2026-12-26T23:14:51.9004204Z money: show: RPT2-V537: open
+2026-12-26T23:14:51.9006068Z money: show: RPT2-V537: payment 5ZUM-GETB confirmed, 14500 F CFA taken, pays the order
+2026-12-26T23:14:52.6787149Z money: show: W6D2-47HR: successful, at 125000 F CFA
+2026-12-26T23:14:52.6788440Z money: show: W6D2-47HR: payment 2MCQ-EYM3 confirmed, 140000 F CFA taken, pays the order
+2026-12-26T23:14:52.6789819Z money: show: W6D2-47HR: refund G8CC-5W4K confirmed, 15000 F CFA, price_difference
+2026-12-26T23:14:53.4558520Z money: show: X6DX-YXP4: cancelled, at 72000 F CFA, not_supplied
+2026-12-26T23:14:53.4560063Z money: show: X6DX-YXP4: payment JBAU-2UYG confirmed, 72000 F CFA taken, pays the order, 72000 F CFA owed back
+2026-12-26T23:14:53.4561357Z money: show: X6DX-YXP4: refund 65EG-WNBW submitted, 72000 F CFA, not_supplied
+2026-12-26T23:14:54.2329077Z money: show: LARX-92CW: successful, at 185000 F CFA, handed over
+2026-12-26T23:14:54.2330450Z money: show: LARX-92CW: payment 2SWJ-5YEN confirmed, 185000 F CFA taken, pays the order
+2026-12-26T23:14:55.0096579Z money: show: CUNE-7YM9: successful, at 45000 F CFA, handed over
+2026-12-26T23:14:55.0097868Z money: show: CUNE-7YM9: payment XHY8-67HN confirmed, 45000 F CFA taken, pays the order
+2026-12-26T23:14:55.7882524Z money: show: KFRS-9JWD: successful, at 23000 F CFA, handed over
+2026-12-26T23:14:55.7884476Z money: show: KFRS-9JWD: payment ADW4-NPL8 reversed, taken_back, 23000 F CFA taken, pays the order
