@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-26 19:46 UTC, api/st4-late-evidence
+**Updated:** 2026-12-26 20:11 UTC, api/st4-late-evidence
 
 - **PRs:**
     - `api/st4-late-evidence` (from `main` at `d02dfab`), its PR next: Stage 4's slice 9e: what the partner's books say after a message, or against what a decision needs, and what waits for a real partner's contract (`docs/plans/stage-4-corrections.md` section 6). Migration 0074.
