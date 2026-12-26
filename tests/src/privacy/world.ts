@@ -1586,6 +1586,10 @@ export function drawNumbersFrom(part: number, of: number): void {
 const TAKEN_ENDINGS = new Set<string>();
 const PLANTED_CODES = new Set<string>();
 
+/** Every sum worked out from two planted ones, as an answer writes it: no number or code drawn later is in one. */
+const DRAWN_SUMS: string[] = [];
+const inSums = (digits: string): boolean => DRAWN_SUMS.some((sum) => sum.includes(digits));
+
 /**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
  * operator assigns; T60, the contract's fixtures), in its three written forms, never one taken
@@ -1595,7 +1599,7 @@ export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): S
   let local: string;
   const size = Math.floor(1_000_000 / share.of);
   do local = `00${String(randomInt(share.part * size, (share.part + 1) * size)).padStart(6, "0")}`;
-  while (TAKEN_NUMBERS.has(`+226${local}`) || PLANTED_CODES.has(local.slice(-6)));
+  while (TAKEN_NUMBERS.has(`+226${local}`) || PLANTED_CODES.has(local.slice(-6)) || inSums(local));
   TAKEN_NUMBERS.add(`+226${local}`);
   TAKEN_ENDINGS.add(local.slice(-6));
   return { label, e164: `+226${local}`, forms: [`+226${local}`, `226${local}`, local], visibleTo };
@@ -1664,11 +1668,27 @@ export function amountSentinel(label: string, visibleTo: readonly Role[]): Senti
 }
 
 /**
- * Whether a sum worked out from two planted ones, their total or their difference, could be read as a planted code (two
- * digits of 6 to 9 in a row) or as a planted number, whose shortest form is two zeros and six digits: 611 234 512 less
- * 11 111 111 is 600 123 401, which holds 00123401 (`ci` run 51913470948). It's then drawn again.
+ * An amount drawn so that the `sum` it makes with another planted one, their total or their difference, which an answer
+ * shows too, holds no planted code or number: 611 234 512 less 11 111 111 is 600 123 401, which holds a number's last
+ * eight digits, 00 12 34 01 (`ci` run 51913470948). It looks for those that are planted, not for every one that could
+ * be: some amounts have hardly another beside them that makes a sum with none, and looking for one took what was left of
+ * the part's share, and the run's whole time (`ci` run 51915440814).
  */
-export const readsAsAnother = (sum: number): boolean => /[6-9]{2}|00[0-9]{6}/u.test(String(sum));
+export function drawnBeside<Its extends { readonly amount: number }>(
+  draw: () => Its,
+  sum: (amount: number) => number,
+): Its {
+  for (;;) {
+    const its = draw();
+    const digits = String(sum(its.amount));
+    const held = Array.from(digits, (_, at) => digits.slice(at)).some(
+      (rest) => PLANTED_CODES.has(rest.slice(0, 6)) || TAKEN_NUMBERS.has(`+226${rest.slice(0, 8)}`),
+    );
+    if (held) continue;
+    DRAWN_SUMS.push(digits);
+    return its;
+  }
+}
 
 /**
  * An offer's price in whole F CFA (spec §5; T8, T32), for its branch and its buyer: within any request's
@@ -1730,7 +1750,7 @@ const RESERVED_READS: readonly string[] = ["getReservation", "listMyReservations
 export function plantedCode(): string {
   let code: string;
   do code = `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
-  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code));
+  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code) || inSums(code));
   PLANTED_CODES.add(code);
   return code;
 }
@@ -6182,15 +6202,15 @@ export async function plantWorld(
         readonly branch: string;
         readonly merchant: string;
         readonly clock: Clock;
-        /** What its shop was paid before: read with this one, as a sum that holds no other planted value (`readsAsAnother`). */
+        /** What its shop was paid before: read with this one, as a sum that holds no other planted value (`drawnBeside`). */
         readonly before?: number;
       } = { branch, merchant, clock },
     ) => {
       const theirs = theirsOf(label);
       const readers = buyer === null ? [] : [buyer];
-      let asked = priceSentinel(`what ${label} asked`, [], true);
-      while (at.before !== undefined && readsAsAnother(at.before + asked.amount))
-        asked = priceSentinel(`what ${label} asked`, [], true);
+      const { before } = at;
+      const draw = () => priceSentinel(`what ${label} asked`, [], true);
+      const asked = before === undefined ? draw() : drawnBeside(draw, (amount) => before + amount);
       read(readers, MY_PAYMENTS, PAYMENTS, REFUNDS, ...(more.payment ?? []), ...(more.sum ?? []))(asked);
       const buyerId = { "buyer.owner": owner, "buyer.other": other, nobody }[buyer ?? "nobody"];
       const [order, payment] = await sql.begin(async (tx) => {
@@ -6231,7 +6251,7 @@ export async function plantWorld(
       (movement) => [movement, { ...movement, providerReference: again }],
       disputed,
     );
-    /** Its final price, and so the difference, which goes back: neither holds another planted value (`readsAsAnother`). */
+    /** Its final price, and so the difference, which goes back: neither holds another planted value (`drawnBeside`). */
     const price = async (
       label: string,
       buyer: "buyer.owner" | "buyer.other",
@@ -6239,8 +6259,10 @@ export async function plantWorld(
       more: MoreReadings = {},
     ) => {
       const named = `the final price of what ${label}`;
-      let final = priceSentinel(named, []);
-      while (readsAsAnother(of.asked - final.amount)) final = priceSentinel(named, []);
+      const final = drawnBeside(
+        () => priceSentinel(named, []),
+        (amount) => of.asked - amount,
+      );
       read([buyer], MY_PAYMENT, ONE_PAYMENT, ONE_REFUND, ...(more.sale ?? []), ...(more.share ?? []))(final);
       const difference = shopSentinel(`the difference with ${named}`, [String(of.asked - final.amount)], []);
       read([buyer], MY_PAYMENTS, ONE_PAYMENT, REFUNDS, ...(more.payment ?? []))(difference);
@@ -6504,10 +6526,11 @@ export async function plantWorld(
        */
       repaid: (reference: string, shop: string) => {
         const owed = givenBack.sale.asked;
-        const drawn = () => priceSentinel("what a shop gave back of what it owes, so far", []);
-        let part = drawn();
         // What's left is read too, and holds no other planted value.
-        while (readsAsAnother(owed - part.amount)) part = drawn();
+        const part = drawnBeside(
+          () => priceSentinel("what a shop gave back of what it owes, so far", []),
+          (amount) => owed - amount,
+        );
         const readers = [SHOPS_SUMS, OWNERS_CASES, ONE_MONEY_CASE];
         const left = shopSentinel("what a shop still owes", [String(owed - part.amount)], []);
         const itsOwn = `SIM-${letters(16)}`;
@@ -6910,9 +6933,11 @@ export async function plantWorld(
     const elsewhere = requests.offerShops["seller.offer_holder_lost_eligibility"].branch;
     const theirs = { roles: ["buyer.owner"], onlyIn: ["getMySavings"] } as const;
     const label = "what the owning buyer saved";
-    // Drawn again if the price it makes, a sum, could be read as another planted value.
-    let saved = amountSentinel(label, ["buyer.owner"]);
-    while (readsAsAnother(Number(bought.paid) + saved.amount)) saved = amountSentinel(label, ["buyer.owner"]);
+    // The price it makes, a sum, holds no other planted value.
+    const saved = drawnBeside(
+      () => amountSentinel(label, ["buyer.owner"]),
+      (amount) => Number(bought.paid) + amount,
+    );
     const amount = Number(bought.paid) + saved.amount;
     const name = nameSentinel(`the name kept of the shop ${label} is measured against`, ["buyer.owner"]);
     const [id, person] = [random("prc"), random("usr")];

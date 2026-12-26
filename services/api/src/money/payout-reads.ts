@@ -104,6 +104,11 @@ export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boole
     JOIN app.payout_account a ON a.id = coalesce(p.account_id, (
       SELECT s.id FROM app.payout_account s WHERE s.merchant_id = p.merchant_id AND s.replaced_at IS NULL))
     CROSS JOIN LATERAL (
+      -- Read once: worked out again for each of its two hundred orders, they'd take seconds.
+      WITH paid AS MATERIALIZED (
+        SELECT l.order_id, l.amount_xof FROM app.payout_line l WHERE l.payout_id = p.id AND p.state <> 'preparing'
+        UNION ALL ${payableNow(tx, now)}
+      )
       SELECT count(*)::int4 AS sales, sum(l.amount_xof)::float8 AS amount_xof,
              ${
                whole
@@ -114,8 +119,7 @@ export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boole
                       ) ORDER BY o.handed_over_at, o.id COLLATE "C"), '[]'::json)`
                  : tx`'[]'::json`
              } AS lines
-      FROM (SELECT l.order_id, l.amount_xof FROM app.payout_line l WHERE l.payout_id = p.id AND p.state <> 'preparing'
-            UNION ALL ${payableNow(tx, now)}) l
+      FROM paid l
       JOIN app.paid_order o ON o.id = l.order_id
       JOIN app.catalog_version accepted ON accepted.entry_id = o.variant_id AND accepted.number = o.catalog_version
     ) pays
@@ -310,17 +314,19 @@ export async function heldSaleRows(
 ): Promise<HeldSaleRow[]> {
   const which = tx`${stillThere(tx, now)} AND ${of.branchId === undefined ? tx`true` : tx`o.branch_id = ${of.branchId}`}`;
   return tx<HeldSaleRow[]>`
+    -- Read once, whatever its orders are.
+    WITH sale AS MATERIALIZED (
+      SELECT each.*, ${thereNow(tx)}::float8 AS there_xof,
+             CASE WHEN each.state = 'held' THEN each.held_since ELSE each.priced_at END AS since
+      FROM (${salesMoney(tx, which, now)}) each
+      WHERE each.state = ANY (${of.state === undefined ? ["waiting", "held"] : [of.state]})
+    )
     SELECT s.order_id, s.reference, s.simulated, y.id AS payment_id, o.branch_id, s.merchant_id, o.branch_name,
            o.zone_id, o.zone_name, accepted.title AS product_title, s.amount_xof, s.there_xof, s.state,
            ${us(tx, tx`s.since`)} AS since_us,
            ${us(tx, tx`s.handed_over_at`)} AS collected_us, ${us(tx, tx`s.payable_from`)} AS payable_from_us, s.own_holds,
            s.shop_holds
-    FROM (
-      SELECT each.*, ${thereNow(tx)}::float8 AS there_xof,
-             CASE WHEN each.state = 'held' THEN each.held_since ELSE each.priced_at END AS since
-      FROM (${salesMoney(tx, which, now)}) each
-      WHERE each.state = ANY (${of.state === undefined ? ["waiting", "held"] : [of.state]})
-    ) s
+    FROM sale s
     JOIN app.paid_order o ON o.id = s.order_id
     JOIN app.payment y ON y.debit_id = o.paid_by
     JOIN app.catalog_version accepted ON accepted.entry_id = o.variant_id AND accepted.number = o.catalog_version
