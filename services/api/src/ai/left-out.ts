@@ -93,6 +93,10 @@ const TELLS_NOTHING = new Set(
     ...["plutot", "finalement", "prefere", "celui", "celle", "ceux", "celles", "donc", "alors", "accord", "mets"],
     ...["mettez", "parle", "suffit", "uniquement", "voila", "temps", "quelqu", "connait", "manger", "restaurant"],
     ...["ramadan", "careme", "tabaski", "noel", "mari", "epouse"],
+    // How to reach them: « appelle-moi au 70 12 34 56 ». What they ask of someone alone, never what a product is for:
+    // « montre pour appeler », « imprimante pour envoyer », « téléphone avec WhatsApp ».
+    ...["appelle", "appelez", "appellez", "rappelle", "rappelez", "telephonez", "contacte", "contactez"],
+    ...["ecris", "ecrivez", "reponds", "repondez", "envoie", "envoyez", "joignable", "voici", "veuillez"],
     // What stands for a phone or an address taken out of the words (T68).
     ...wordsOf(REMOVED).map(({ text }) => text),
   ].map(singular),
@@ -141,6 +145,8 @@ export function leftOut(text: string, words: readonly Word[], { called, held, fr
     const [word, before] = [singular(at(place)), beside(place, place - 1)];
     if (held.has(place) || again.has(word) || there.has(place) || aside.has(place)) return true;
     if (word === "mais") return words[place]?.but === true;
+    // « Une montre qui appelle ».
+    if (word === "appelle" && before === "qui") return false;
     if (before === "taille" && !LINKS.has(word)) return false;
     if (VARIANTS.has(word) && !counted(place + 1) && ofModel(place - 1)) return false;
     if (word === "gros" && (before === "en" || before === "de")) return true;
