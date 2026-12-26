@@ -54,9 +54,10 @@ export const BY_ITSELF = {
   firstOfTheCategory: { right: 388, of: 538 },
   firstOfARightReading: { right: 428, of: 538 },
   /** Le Prix du Jour's cases: the product's name alone, or its brand's where the words give no name; and a right reading. */
-  recallOfTheName: { right: 68, of: 68 },
-  firstOfTheName: { right: 52, of: 68 },
-  firstOfARightPrice: { right: 66, of: 68 },
+  recallOfTheName: { right: 50, of: 68 },
+  firstOfTheName: { right: 50, of: 68 },
+  recallOfARightPrice: { right: 67, of: 68 },
+  firstOfARightPrice: { right: 65, of: 68 },
 } as const satisfies Record<string, Share>;
 
 /** What a published score says, field by field (T9): whatever else a case's row holds stays in the database. */
@@ -276,7 +277,7 @@ function linesOf(run: Reported): string[] {
     "",
     ...table(["Figure", "Result", "Target", "Met"], figureRows(figures, run.stopped === undefined && left === 0)),
     "",
-    `\`db/seed/\`'s catalog is small: there, over the cases of the two searches by category, naming the right one and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}. Over Le Prix du Jour's, the product's name or brand alone gives ${counted(BY_ITSELF.recallOfTheName)} and ${counted(BY_ITSELF.firstOfTheName)}, where a right reading gives ${counted(BY_ITSELF.firstOfARightPrice)}.`,
+    `\`db/seed/\`'s catalog is small: there, over the cases of the two searches by category, naming the right one and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}. Over Le Prix du Jour's, the product's name or brand alone gives ${counted(BY_ITSELF.recallOfTheName)} and ${counted(BY_ITSELF.firstOfTheName)}, since a word left out makes the search ask, where a right reading gives ${counted(BY_ITSELF.recallOfARightPrice)} and ${counted(BY_ITSELF.firstOfARightPrice)}.`,
     "",
     "A run of 750 cases, before 25 December 2026, read none of Le Prix du Jour's: compare with one family by family.",
     "",

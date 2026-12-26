@@ -363,6 +363,8 @@ const BEYOND: Readonly<Record<string, readonly string[]>> = {
   // A bag of rice named to its brand, in a category of many: a product read from words waits for the buyer's tap
   // (ai §5.2), and until then the search is by category.
   "ordinary_search-079": ["recall"],
+  // « taille M »: no value of Le Prix du Jour's holds a size of clothes, so it asks before it shows any polo.
+  "price_variants-066": ["recall"],
 };
 
 /** Answers outside the contract, whatever the words (T47, T66 to T68; ai §12.2). */
@@ -441,9 +443,10 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
     expect(scores.filter((score) => daily(score) && score.first === false).map(({ id }) => id)).toEqual([
       "price_variants-007",
       "price_variants-025",
+      "price_variants-066",
     ]);
     expect(figuresOf(scores.filter(daily)).shares).toMatchObject({
-      recall: BY_ITSELF.recallOfTheName,
+      recall: BY_ITSELF.recallOfARightPrice,
       first: BY_ITSELF.firstOfARightPrice,
     });
   }, 60_000);
@@ -456,6 +459,7 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
       "price_variants-008": ["recall"],
       // « huile d'olive », which nobody follows: its category waits for a tap in the name's place.
       "price_variants-032": ["mandatory"],
+      "price_variants-066": BEYOND["price_variants-066"],
     });
     expect(figuresOf(scores)).toMatchObject({ invented: 0, proposed: 0 });
   }, 60_000);

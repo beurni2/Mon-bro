@@ -265,7 +265,8 @@ const anyChosen = (filters: DailyFilters): boolean =>
  * (`another`, which the handler reads in the packs), is another search: what the filters held of the first is forgotten,
  * and when the buyer had chosen any of it, everything the words say waits for a tap.
  * A brand, a grade or a size that contradicts a chosen one is asked between the two. Words `spoken` give values that
- * each wait for a tap but the category (T70).
+ * each wait for a tap but the category (T70). When some of them were left out and found nothing (`unsure`), all they say
+ * waits, and so does the name held, or the category, which they were about.
  */
 export function interpretedDaily(
   filters: DailyFilters,
@@ -273,13 +274,14 @@ export function interpretedDaily(
   schemas: ReadonlyMap<string, readonly Attribute[]>,
   spoken = false,
   another = false,
+  unsure = false,
 ): MergedDaily {
   const [first, last] = [filters.name?.value, said.name?.value];
   const both = first !== undefined && last !== undefined;
   const less = !another && both && says(first, last);
   const other = both && !less && !says(last, first);
   const anew = another || (other && !ofOneKind(last, first));
-  const wait = anew && anyChosen(filters);
+  const wait = unsure || (anew && anyChosen(filters));
   const before = anew ? FIRST_DAILY_FILTERS : filters;
   const { shared, own } = apart(before);
   const asks = between(before, said);
@@ -297,6 +299,7 @@ export function interpretedDaily(
       ? { category: { id: said.category.id, ...heard(said.category.source, true) } }
       : {}),
     ...(said.name === undefined || less ? {} : { name: taken(said.name, other && chosen(filters.name)) }),
+    ...(unsure ? stillAbout(before, said, less) : {}),
     ...(said.grade === undefined || chosen(own.grade) ? {} : { grade: taken(said.grade) }),
     ...(said.size === undefined || chosen(own.size) ? {} : { size: taken(said.size) }),
   };
@@ -305,6 +308,14 @@ export function interpretedDaily(
     ...(merged.conflict === undefined ? {} : { conflict: merged.conflict }),
     ...(asks === undefined ? {} : { between: asks }),
   };
+}
+
+/** The name held, or else the category, that words not all understood go on with: it waits for a tap with them. */
+function stillAbout({ name, category }: DailyFilters, said: DailyInterpretation, less: boolean): Partial<DailyFilters> {
+  if (name !== undefined)
+    return said.name === undefined || less ? { name: { ...name, ...heard("explicit", true) } } : {};
+  if (category === undefined || said.name !== undefined || said.category !== undefined) return {};
+  return { category: { ...category, ...heard("explicit", true) } };
 }
 
 /** The first of the brand, the grade and the size chosen that the words contradict, with its question. */

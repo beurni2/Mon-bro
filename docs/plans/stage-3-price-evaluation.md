@@ -37,14 +37,14 @@ All synthetic, on `db/seed/`'s invented products (FQ93), in `services/api/src/ai
 - **It locks what following a pack locks:** each pack's variant, in the ids' order (T24), for the time of one context or one merge. The founder following the same pack in Studio at that instant waits for its end. If theirs is written first, the case fails, and is read again at the job's next try.
 - **The switch decides** (T69). While `ai_price_guidance` is off, these cases are left out and the others read, as recordings are without `ai_voice`. The month's budget stops every mode at once: spent among the other cases, the run stops; spent among these, it ends without the rest. The report says how many were left out, and holds no figure to its target then.
 - **The prompts of each mode the cases are in are in the run's fingerprint,** so a run never goes on across a change of them.
-- **The report** gains the family. It says what the small catalog gives by itself: here, the name or the brand alone already finds the pack among the first five in 68 of 68, and first in 52. So for this family « Mandatory requirements » and the first candidate tell more than the recall.
+- **The report** gains the family. It says what the small catalog gives by itself: here, the name or the brand alone already finds the pack among the first five in 68 of 68, and first in 52 (50 and 50 since section 7's correction, which asks when a detail was left out). So for this family « Mandatory requirements » and the first candidate tell more than the recall.
 - **A run's overall figures now cover 825 sentences.** Compared with a run of 750, they're read family by family, and the report says so.
 
 ## 4. What a perfect reader gets
 
 Two readers answer from the labels:
 
-- **One names the product as the words do** (« riz brisé »): all 75 are right, the pack is found in 68 of 68 and comes first in 66. « le riz de cinquante kilos » and « un bidon d'huile de cinq litres » say the size in letters, so it waits for the buyer's tap, and until then the name alone finds.
+- **One names the product as the words do** (« riz brisé »): all 75 are right, the pack is found in 68 of 68 and comes first in 66. « le riz de cinquante kilos » and « un bidon d'huile de cinq litres » say the size in letters, so it waits for the buyer's tap, and until then the name alone finds. Since section 7's correction, 67 and 65: « polo en coton taille M » asks, since no value holds a size of clothes.
 - **One answers as the instructions' own examples do** (« riz », its category, the type « Brisé »): nothing is fabricated, and three sentences miss something. The one scented rice followed is in Alimentation, whose schema has no type, so « riz parfumé » read as a value finds none (2). « huile d'olive » gives way to its category, which waits for a tap (1).
 
 Writing the sentences found two faults, corrected here:
@@ -80,4 +80,16 @@ The founder opens `ai_price_guidance` in Studio's Fonctions, once the web lane's
 - **The 750 other sentences** do as well as the day before, or a little better: valid answers 98.9 % (98.5 %), budget 96.4 % (95.9 %), what's asked for 96.2 % (95.9 %), recall at five 98.1 % (98.0 %), clear words read without a question 97.5 % (96.6 %).
 - **Times:** a sentence of this family is read in 1.3 seconds (median) and 2.0 (P95); the target is under 3 at P95.
 
-**Next:** a branch of its own corrects the first two causes, with those sentences as tests, and the 75 are read again. Until then nothing changes for a buyer: the test adapter answers outside the evaluation (FQ22, FQ93).
+**Corrected** in `api/st3-words-left-out`, in the server's reading of the answer, never in the question put to the model (`services/api/src/ai/left-out.ts`; `services/api/src/ai/validate.ts` `heldBy`, `categoryOfKeys`; `services/api/src/price-guidance.ts` `asHeard`):
+
+- **A word nobody understood makes the search ask.** The server looks for the words of the product that no value holds: « olive » of « huile d'olive », « bébé » of « lait pour bébé », « sans fil » of « écouteurs sans fil », « 13 pro max » of « iphone 13 pro max », a size the model left out, whether it forgot them or called them a grade no pack has. Two things ask nothing: several sizes of a pack of which any will do (« riz de 5 à 10 kg »), since each pack shown says its own, and another product here after « et » (« du riz et de l'huile »). When a followed pack or a category is called by all of them, they're the name; a refusal among them is never looked up (« huile, pas de palme »). Otherwise everything waits for the buyer's tap, what an earlier message said of the product included, and no pack is shown before it.
+- **What tells nothing of the product asks nothing:** a list of common words (when, how much, how good, who, where, greetings), prices, counts, and a place's name after « à ». A word missing from the list costs a tap. One wrongly on it would show another product's price, so what may tell a product here stays off it (« sel fin », « lait premier âge »). Known to be passed over: « se » of « iphone se », « 4K », « jour » of « crème de jour », « C » of « vitamine C », « en boîte » of « thon en boîte » and « nokia 1100 », since the same words far more often say « ça se vend », « 4 000 », « le prix du jour », « c'est », how a pack is held, and a price. What follows a comma or « avec » and is named apart stays another product (« huile 5 litres, riz »).
+- **« Maïs » isn't « mais ».** The database's French dictionary drops « mais » as an empty word, so « huile de maïs » found every oil, even read right. It's kept now, in the catalog's search too (`services/api/src/catalog-search.ts` `GRAIN`).
+- **Values without a category** give the one category in play that takes them all, when the words say neither a name nor a category. It's sure when they wrote a brand whose followed packs are all in it, and waits for a tap otherwise.
+- **A brand or a grade is known however it's spelled** (« 25% de brisures » for « 25 % de brisures »), and kept as the catalog spells it.
+
+Read with a name, a brand and a size but the detail left out, every one of the 75 that holds such a detail now asks, or finds it.
+
+The tests hold the sentences that failed, with those people may write instead (`services/api/src/ai/daily.test.ts`, `tests/src/requests/price-guidance.test.ts`).
+
+**Next:** the 75 are read again on `dev`. Until then nothing changes for a buyer: the test adapter answers outside the evaluation (FQ22, FQ93).

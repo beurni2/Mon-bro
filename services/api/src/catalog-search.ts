@@ -70,9 +70,12 @@ const ofShopType = (sql: Sql, shopTypeId: string) => sql`
                                             JOIN app.catalog_search f ON f.entry_id = t.family_id
                                             WHERE t.shop_type_id = ${shopTypeId}))`;
 
+/** « Huile de maïs »: folded, the grain is « mais », which the French dictionary drops as an empty word. */
+const GRAIN = "mais";
+
 /**
  * The conditions on `s` (an `app.catalog_search` row) that `filters` set, and its rank: 0 for an
- * exact identifier, 1 for every word starting a word, 2 for the stems; 0 for all without `q`. With `family`, a
+ * exact identifier, 1 for every word starting a word, 2 for the stems, with « maïs » among them; 0 for all without `q`. With `family`, a
  * word may be the family's too (« smartphone »), for a list of variants alone, where no family is there to be found.
  */
 export function matching(sql: Sql, filters: Filters, query: Query | undefined, family = false) {
@@ -81,18 +84,18 @@ export function matching(sql: Sql, filters: Filters, query: Query | undefined, f
   const words = family
     ? sql`pg_catalog.concat_ws(' ', s.words, (SELECT f.words FROM app.catalog_search f WHERE f.entry_id = s.family_id))`
     : sql`s.words`;
-  const starts =
-    query === undefined
-      ? sql`false`
-      : sql`NOT EXISTS (SELECT 1 FROM pg_catalog.unnest(${query.words as string[]}::text[]) AS w (word)
-                        WHERE NOT app.starts_a_word(${words}, w.word))`;
+  const startsAll = (looked: readonly string[]) =>
+    sql`NOT EXISTS (SELECT 1 FROM pg_catalog.unnest(${looked as string[]}::text[]) AS w (word)
+                    WHERE NOT app.starts_a_word(${words}, w.word))`;
+  const starts = query === undefined ? sql`false` : startsAll(query.words);
   const vector = family
     ? sql`(s.vector OPERATOR(pg_catalog.||) COALESCE((SELECT f.vector FROM app.catalog_search f WHERE f.entry_id = s.family_id), ''::pg_catalog.tsvector))`
     : sql`s.vector`;
   const stems =
     query === undefined
       ? sql`false`
-      : sql`${vector} OPERATOR(pg_catalog.@@) pg_catalog.plainto_tsquery('pg_catalog.french'::pg_catalog.regconfig, ${query.text})`;
+      : sql`${vector} OPERATOR(pg_catalog.@@) pg_catalog.plainto_tsquery('pg_catalog.french'::pg_catalog.regconfig, ${query.text})
+          AND ${startsAll(query.words.filter((word) => word === GRAIN))}`;
   const category = filters.category_id ?? null;
   const familyId = filters.family_id ?? null;
   const brand = filters.brand ?? null;

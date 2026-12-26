@@ -18,7 +18,7 @@ import {
 } from "@monbro/api/testing";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { Catalog, size, word } from "../catalog/published.ts";
+import { ATTRIBUTES, Catalog, size, word } from "../catalog/published.ts";
 import { Counter, idOf, type Seller } from "../counter/counter.ts";
 import { buyer, call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
@@ -309,6 +309,50 @@ describe("from a sentence to the packs (B10; ai §8.1)", () => {
     for (const words of [soda, `bouteille ${soda}`, `bouteilles de ${soda}`]) {
       const session = await saying(await started(), words, factOf(words, "NAME", words));
       expect(entries(session), words).toEqual([drink]);
+    }
+  });
+
+  it("asks before any price, when the words say more than the model kept of them (T67)", async () => {
+    const [kept, five] = [factOf(rice, "NAME", rice), factOf("5 kg", "PACK", null)];
+    // Rice there is, but none from there: what was understood waits for a tap, and nothing is shown for it.
+    const session = await saying(await started(), `${rice} de Bama 5 kg`, kept, five);
+    const waits = { confirmation_required: true };
+    expect(filters(session)).toMatchObject({ name: { value: rice, ...waits }, size: waits });
+    expect([step(session)["component"], entries(session)]).toEqual(["confirm_values", []]);
+    expect(found(await tap(session, { kind: "confirm" })).map(([name]) => name)).toEqual(
+      expect.arrayContaining(["savor5", "dinor5", "dinor5broken"]),
+    );
+    // In a second message too, whether the name held is said again or not.
+    for (const [words, ...facts] of [
+      [`${rice} de Bama`, kept],
+      ["5 kg de Bama", five],
+    ] as const) {
+      const held = await saying(await started(), rice, kept);
+      expect(filters(held)["name"], words).toMatchObject({ value: rice, confirmation_required: false });
+      const more = await saying(held, words, ...facts);
+      expect(filters(more)["name"], words).toMatchObject({ value: rice, ...waits });
+      expect([step(more)["component"], entries(more)], words).toEqual(["confirm_values", []]);
+    }
+    const on = await saying(await saying(await started(), rice, kept), `5 kg ${dinor}`, five);
+    expect(filters(on)["name"]).toMatchObject({ value: `${rice} ${dinor}`, confirmation_required: false });
+    expect(found(on).map(([name]) => name)).toEqual(expect.arrayContaining(["dinor5", "dinor5broken"]));
+    // A pack is called so, by its family's words or its own: they're the name, and nothing waits.
+    const whole = await saying(await started(), `${rice} de ${dinor}`, kept);
+    expect(filters(whole)["name"]).toMatchObject({ value: `${rice} de ${dinor}`, confirmation_required: false });
+    expect(found(whole).map(([name]) => name)).toEqual(expect.arrayContaining(["dinor25", "dinor5", "dinor5broken"]));
+    // Beside a category held alone, one of its products, or nothing sure.
+    const drink = await saying(await started(), "une boisson", factOf("boisson", "CATEGORY", drinks));
+    const other = await saying(drink, `5 kg ${dinor}`, five);
+    expect([categoryIn(other), step(other)["component"], entries(other)]).toEqual([drinks, "confirm_values", []]);
+    // None is called by what was kept either: their own words stay, and nothing is found.
+    const none = await saying(await started(), "attieke de Bouake", factOf("attieke", "NAME", "attieke"));
+    expect(filters(none)["name"]).toMatchObject({ value: "attieke de Bouake", confirmation_required: false });
+    expect([step(none)["component"], entries(none)]).toEqual(["no_match", []]);
+    // Beside a category's words, as beside a name's.
+    for (const fact of [factOf("boisson", "NAME", "boisson"), factOf("boisson", "CATEGORY", drinks)]) {
+      const orange = await saying(await started(), "une boisson d'orange", fact);
+      expect(filters(orange)["category"]).toMatchObject(waits);
+      expect([step(orange)["component"], entries(orange)]).toEqual(["confirm_values", []]);
     }
   });
 
@@ -610,6 +654,69 @@ describe("a category's values (ai §5.2, §8.1)", () => {
     expect(entries(session)).toEqual([small, large]);
     session = await tap(session, { kind: "attribute", value: { type: "number", key: "ecran_pouces", value: 50 } });
     expect(step(session)).toMatchObject({ component: "no_match" });
+  });
+
+  it("finds maize by its name, however it's written, and never what isn't", async () => {
+    admin = await operator(kit, "admin");
+    const flours = await catalog.category(`Farines ${word("c")}`);
+    const flour = `Farine${word("f")}`;
+    const family = idOf(await catalog.family(flours, flour, { attributes: [] }));
+    const maize = await daily.pack({ family_id: family, title: `${flour} de maïs`, brand: `Mais${word("b")}` });
+    const wheat = await daily.pack({ family_id: family, title: `${flour} de blé`, brand: `Ble${word("b")}` });
+    const kept = factOf(flour, "NAME", flour);
+    for (const words of [`${flour} de maïs`, `${flour} de mais`]) {
+      expect(entries(await saying(await started(), words, kept)), words).toEqual([maize]);
+      expect(entries(await saying(await started(), words, factOf(words, "NAME", words))), words).toEqual([maize]);
+    }
+    const refused = await saying(await started(), `${flour} pas de blé`, kept);
+    expect([step(refused)["component"], entries(refused)]).toEqual(["confirm_values", []]);
+    expect(entries(await tap(refused, { kind: "confirm" })).sort()).toEqual([maize, wheat].sort());
+  });
+
+  it("name their category when the words don't, sure when the brand has no pack elsewhere", async () => {
+    const { brand, categoryId, large } = await screens();
+    const facts = [factOf(brand, "BRAND", brand), factOf("43 pouces", "ecran_pouces", 43)];
+    const words = `${brand} 43 pouces`;
+    const [sure, waits] = [{ confirmation_required: false }, { source: "inferred", confirmation_required: true }];
+    const session = await saying(await started(), words, ...facts);
+    expect(filters(session)["category"]).toMatchObject({ source: "explicit", ...sure });
+    expect([categoryIn(session), entries(session)]).toEqual([categoryId, [large]]);
+    // After another product, it starts again with this one.
+    const after = await saying(await saying(await started(), rice, factOf(rice, "NAME", rice)), words, ...facts);
+    expect(filters(after)["name"]).toBeUndefined();
+    expect([categoryIn(after), entries(after)]).toEqual([categoryId, [large]]);
+    // The brand makes something else too: which of them the values are about waits for a tap.
+    const without = await catalog.category(`Rayon ${word("c")}`, undefined, true, ATTRIBUTES.slice(1));
+    const cooler = { attributes: [], required_attribute_keys: [] };
+    const other = idOf(await catalog.family(without, `Glaciere ${word("g")}`, cooler));
+    const model = `M ${word("m")}`;
+    // However its brand is written there.
+    const cold = { family_id: other, title: `${brand} glaciere`, brand: brand.toUpperCase(), model, attributes: [] };
+    const cooled = await daily.pack(cold);
+    const either = await saying(await started(), words, ...facts);
+    expect(filters(either)["category"]).toMatchObject(waits);
+    expect([categoryIn(either), step(either)["component"]]).toEqual([categoryId, "confirm_values"]);
+    // Followed no more, it says nothing.
+    await daily.stop(cooled);
+    const alone = await saying(await started(), words, ...facts);
+    expect(filters(alone)["category"]).toMatchObject({ source: "explicit", ...sure });
+    // Said aloud, the brand itself waits for a tap, and so does what it says (T70).
+    kit.language.script(answerOf(...facts));
+    const spoken = await speak(await started(), words);
+    expect(filters(spoken)).toMatchObject({ brand: { confirmation_required: true }, category: waits });
+    expect(entries(spoken)).toEqual([]);
+  });
+
+  it("take a wider category the model alone says, when the brand's packs are all under it", async () => {
+    admin = await operator(kit, "admin");
+    const [aisle, brand] = [await catalog.category(`Rayon ${word("c")}`), `Nid${word("b")}`];
+    const shelf = await catalog.category(`Etagere ${word("c")}`, aisle);
+    const family = idOf(await catalog.family(shelf, `Modeles ${word("f")}`, { attributes: [] }));
+    const pack = await daily.pack({ family_id: family, title: `${brand} 1`, brand, model: `M ${word("m")}` });
+    const facts = [factOf(brand, "BRAND", brand), factOf("maison", "CATEGORY", aisle)];
+    const session = await saying(await started(), `${brand} pour la maison`, ...facts);
+    expect(filters(session)["category"]).toMatchObject({ source: "explicit", confirmation_required: false });
+    expect([categoryIn(session), entries(session)]).toEqual([aisle, [pack]]);
   });
 
   it("filter nothing while they wait for a tap (T70)", async () => {

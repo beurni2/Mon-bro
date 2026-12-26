@@ -14,6 +14,7 @@ import type { Attribute } from "../category-schema.ts";
 import { inFigures, wholeNumbersIn } from "./amounts.ts";
 import {
   ABOUT,
+  alike,
   carriedAt,
   contentOf,
   factsIn,
@@ -30,6 +31,7 @@ import {
   type Fact,
   type Word,
 } from "./facts.ts";
+import { leftOut, tellsNothing } from "./left-out.ts";
 import { OFFER_TOTAL_MAX, VALID_FOR_MAX_DAYS, VALID_FOR_MAX_HOURS, WARRANTY_MAX_MONTHS } from "./offer.ts";
 import type { Importance, PackSize, Wanted } from "./sessions.ts";
 import { folded } from "./text.ts";
@@ -86,6 +88,7 @@ interface Given {
 
 /** A Studio term as the context gave it (./vocabulary.ts `contextTerm`). */
 interface GivenTerm {
+  readonly phrase: string;
   readonly kind: string;
   readonly category_id?: string;
   readonly key?: string;
@@ -121,11 +124,12 @@ export type Checked<I> = (
   { readonly ok: I; readonly problems?: readonly string[] } | { readonly problems: readonly string[] }
 ) & { readonly invented?: number; readonly quoted?: Quoted };
 
-/** How many things a partial answer holds, its question aside: of two, the fuller is used (../guidance-messages.ts). */
+/** What an answer holds beside the things it says: its question, and the words no fact of it holds. */
+const BESIDE = ["clarification", "whole"];
+/** How many things a partial answer holds, these aside: of two, the fuller is used (../guidance-messages.ts). */
 export const heldIn = (said: unknown): number =>
   Object.entries(said as object).reduce(
-    (sum, [name, each]: [string, unknown]) =>
-      sum + (name === "clarification" ? 0 : Array.isArray(each) ? each.length : 1),
+    (sum, [name, each]: [string, unknown]) => sum + (BESIDE.includes(name) ? 0 : Array.isArray(each) ? each.length : 1),
     0,
   );
 
@@ -771,6 +775,21 @@ interface SelectionGiven extends Omit<Given, "products" | "terms"> {
 const filterOf = ({ type, key, value, source }: Valued) =>
   ({ type, key, value, source }) as ValueInput & { readonly source: SaidSource };
 
+/** The one of `known` that `value` is, whatever its accents, its spaces and the order of its words: « 25% de brisures ». */
+function knownAs(value: Fact["value"], known: readonly string[]): string | undefined {
+  const same = (name: string) =>
+    wordsOf(name)
+      .map(({ text }) => singular(text))
+      .filter((text) => !LINKS.has(text))
+      .sort()
+      .join(" ");
+  if (typeof value !== "string") return undefined;
+  const nearer = [(name: string) => name, folded, same];
+  return nearer
+    .map((as) => (as(value) === "" ? undefined : known.find((each) => as(each) === as(value))))
+    .find((each) => each !== undefined);
+}
+
 /** A brand or a grade, as the context spells it: one of the catalog's (`known`), never a new one; of two, neither. */
 function spelledSaid(
   { named, words, names }: Read,
@@ -780,7 +799,7 @@ function spelledSaid(
 ): { readonly value: string; readonly source: SaidSource } | undefined {
   const found = new Map<string, SaidSource>();
   for (const { at, value } of named.filter((fact) => fact.what === what && wanted(fact))) {
-    const name = known.find((each) => each === value);
+    const name = knownAs(value, known);
     const core = carriedAt(words, at, name ?? "");
     const negation = negationOf(words, core ?? contentOf(words, at), names);
     if (name === undefined) unknown();
@@ -843,6 +862,11 @@ export interface DailyInterpretation extends Omit<SelectionInterpretation, "cond
   readonly name?: { readonly value: string; readonly source: SaidSource };
   readonly grade?: { readonly value: string; readonly source: SaidSource };
   readonly size?: { readonly value: PackSize; readonly source: SaidSource };
+  /**
+   * All the words that may call it, when no fact holds some of them (./left-out.ts): « huile d'olive » of a name or a
+   * category « huile », or those left out alone. Whoever looks for the packs says what comes of it (../price-guidance.ts).
+   */
+  readonly whole?: string;
 }
 
 /** The context as the model was given it in Le Prix du Jour's mode (./prompts.ts `dailyContextOf`). */
@@ -969,17 +993,19 @@ function calledSo(name: string, called: string): string | null {
   return [...new Set(places)].map((place) => writtenAt(called, [place])).join(" ");
 }
 
+/** What a product is called, and where the words say it. */
+interface Called {
+  readonly said: NonNullable<DailyInterpretation["name"]>;
+  readonly at: readonly number[];
+}
+
 /**
  * The product's name the `NAME` facts give, the first of them (one search at a time, which the page shows), with where
  * the words say it: the buyer's own words as they wrote them, `explicit`; or the catalog's for them (`calledSo`), a
  * reading that waits for a tap. Neither is a problem, since nothing says where it came from; the model's own spelling
  * is never kept (T67).
  */
-function nameSaid(
-  { named, words, names }: Read,
-  given: DailyGiven,
-  problems: string[],
-): { readonly said: NonNullable<DailyInterpretation["name"]>; readonly at: readonly number[] } | undefined {
+function nameSaid({ named, words, names }: Read, given: DailyGiven, problems: string[]): Called | undefined {
   for (const { at, value } of named.filter((fact) => fact.what === "NAME" && wanted(fact))) {
     const core = typeof value === "string" ? carriedAt(words, at, value) : null;
     const places = core ?? contentOf(words, at);
@@ -1001,21 +1027,84 @@ function nameSaid(
   return undefined;
 }
 
-/** The words at `core` as the buyer wrote them, with the small ones between them: « huile de palme », « riz parfumé » of « riz blanc parfumé ». */
+/** The words at `core` as the buyer wrote them, with the small ones that lead to one: « huile de palme », « riz parfumé » of « riz blanc parfumé ». */
 function spelledAs(text: string, words: readonly Word[], core: readonly number[]): string {
-  const [first = 0, last = first] = [core[0], core.at(-1)];
+  const [first, last] = [Math.min(...core), Math.max(...core)];
+  // Never the « l » of « 5l ».
+  const small = (place: number) => LINKS.has(words[place]?.text ?? "") && !/^\d/u.test(words[place - 1]?.text ?? "");
+  const leads = (place: number): boolean => small(place) && (core.includes(place + 1) || leads(place + 1));
   const runs: number[][] = [];
   for (let place = first; place <= last; place += 1) {
-    if (!core.includes(place) && !LINKS.has(words[place]?.text ?? "")) continue;
+    if (!core.includes(place) && !leads(place)) continue;
     const run = runs.at(-1);
-    if (run?.at(-1) === place - 1) run.push(place);
+    if (run?.at(-1) === place - 1 && words[place]?.clause === words[place - 1]?.clause) run.push(place);
     else runs.push([place]);
   }
   return runs.map((run) => writtenAt(text, run)).join(" ");
 }
 
+/** Whether `fact` is a grade that no followed pack has: « parfumé », « de bonne qualité ». */
+const isStrange = (fact: Fact, grades: readonly string[]) =>
+  fact.what === "GRADE" && wanted(fact) && knownAs(fact.value, grades) === undefined;
+
+/**
+ * The places each value of `answer` takes: its own words, however much its quote holds (« bidon d'huile d'olive de 5
+ * litres » says 5 litres, « huile d'olive » of the category « Huiles » says « huile »). With them go a key's label
+ * (« écran 43 pouces »), a word Studio lists as unclear, which has a question of its own, and a product they refuse.
+ */
+function heldBy({ words, named, keyed, names }: Read, given: DailyGiven): ReadonlySet<number> {
+  const text = (place: number) => words[place]?.text ?? "";
+  const counted = (place: number) => /^\d/u.test(inFigures(text(place)));
+  const labels = given.schemas.flatMap(({ attributes }) => attributes).map(({ key, label }) => [key, label] as const);
+  const own = (fact: Fact): readonly number[] => {
+    const { what, at, value } = fact;
+    if (what === "NAME") {
+      const name = contentOf(words, at);
+      return !wanted(fact) || refuses(negationOf(words, name, names)) ? name : [];
+    }
+    if (what === "BRAND" || what === "GRADE") {
+      const name = knownAs(value, what === "BRAND" ? given.brands : given.grades);
+      return name === undefined ? [] : (carriedAt(words, at, name) ?? contentOf(words, at));
+    }
+    if (what === "PACK" || typeof value === "number") return at.filter((place) => counted(place) || counted(place - 1));
+    if (what === "CATEGORY") return calledBy(words, at, given.categories.find(({ id }) => id === value)?.name ?? "");
+    return (typeof value === "string" ? carriedAt(words, at, value) : null) ?? contentOf(words, at);
+  };
+  const labelled = labels
+    .filter(([key]) => keyed.some(({ what }) => what === key))
+    .flatMap(([, label]) => placesLike(words, [...words.keys()], label));
+  const unclear = (given.vocabulary ?? [])
+    .filter(({ kind }) => kind === "clarify")
+    .flatMap(({ phrase }) => runOf(words, [...words.keys()], phrase) ?? []);
+  const values = [...named.filter(({ what }) => what !== "OTHER"), ...keyed];
+  return new Set([...values.flatMap(own), ...labelled, ...unclear]);
+}
+
+/** Those of `at` that say one of the words of `name`, small ones aside. */
+const placesLike = (words: readonly Word[], at: readonly number[], name: string) => {
+  const known = wordsOf(name).filter(({ text }) => !LINKS.has(text));
+  return at.filter((place) => known.some(({ text }) => alike(words[place]?.text ?? "", text)));
+};
+/** Those of `at` that say the category called `name`: its own words, or all of them for another word of it. */
+function calledBy(words: readonly Word[], at: readonly number[], name: string): readonly number[] {
+  const own = placesLike(words, at, name);
+  return own.length === 0 ? contentOf(words, at) : own;
+}
+
+/**
+ * The one category in play that takes every value said, when the words say neither a name nor a category: « Hisense 43
+ * pouces avec Wi-Fi », « le Polarix de 200 litres ». The keys are the model's, so it's a reading.
+ */
+function categoryOfKeys({ named, keyed }: Read, schemas: Given["schemas"]): string | undefined {
+  if (named.some(({ what }) => what === "NAME" || what === "CATEGORY")) return undefined;
+  const takes = (schema: Given["schemas"][number], key: string) => schema.attributes.some((each) => each.key === key);
+  const keys = keyed.map(({ what }) => what).filter((key) => schemas.some((schema) => takes(schema, key)));
+  const [only, another] = schemas.filter((schema) => keys.every((key) => takes(schema, key)));
+  return keys.length === 0 || another !== undefined ? undefined : only?.category_id;
+}
+
 /** Words that go from one product to another: « du riz et de l'huile ». */
-const TO_ANOTHER = new Set(["et", "ou", "puis", "plus", "aussi", "ainsi", "avec", "mais"]);
+const TO_ANOTHER = new Set(["et", "ou", "puis", "plus", "aussi", "ainsi", "avec"]);
 /** Signs that do, never one in a number (« 1/2 », « 1,5 »): those that join, and those that end a clause. */
 const JOINING = /(?<!\d)[+/&]|[+/&](?!\d)/gu;
 const ENDING = /(?<!\d)[,;:.!?\n]|[,;:.!?\n](?!\d)/gu;
@@ -1024,16 +1113,20 @@ const ENDING = /(?<!\d)[,;:.!?\n]|[,;:.!?\n](?!\d)/gu;
  * `answer`'s facts about the product named at `name` alone. When the words name another one apart from it, by the last
  * of `TO_ANOTHER` or the sign between the two, what they say on its side of that is the other's: « du riz et 5 litres
  * d'huile Dorée », « de l'huile Dorée de 5 litres et du riz ». A category joined to it is another too (« du riz et de
- * l'huile Dinor »), but one a clause apart may be its own (« une boisson, du Coca »). With nothing between two names that no followed pack has together (« riz huile 5 litres »),
- * nothing says which of them the rest is about (`mixed`).
+ * l'huile Dinor »), but one a clause apart may be its own (« une boisson, du Coca »). With nothing between two names
+ * (« riz huile 5 litres »), the second is one of the words left out (./left-out.ts).
  */
-function aboutIt(answer: Read, name: readonly number[], given: DailyGiven): { its: Read; mixed: boolean } {
+function aboutIt(
+  answer: Read,
+  name: readonly number[],
+  given: DailyGiven,
+): { readonly its: Read; readonly from: number; readonly to: number } {
   const { named, keyed, words } = answer;
   const after = (signs: RegExp) =>
     [...given.words.matchAll(signs)].map(({ index }) => wordsOf(given.words.slice(0, index)).length);
   const [joined, ended] = [after(JOINING), after(ENDING)];
+  const goesToAnother = (place: number) => words[place]?.but === true || TO_ANOTHER.has(words[place]?.text ?? "");
   let [from, to] = [0, words.length];
-  let mixed = false;
   for (const { at, what } of named.filter((fact) => ["NAME", "CATEGORY"].includes(fact.what) && wanted(fact))) {
     const other = contentOf(words, at);
     if (other.some((place) => name.includes(place))) continue;
@@ -1045,33 +1138,51 @@ function aboutIt(answer: Read, name: readonly number[], given: DailyGiven): { it
         place <= start &&
         (joined.includes(place) ||
           (what === "NAME" && ended.includes(place)) ||
-          (place < start && TO_ANOTHER.has(words[place]?.text ?? ""))),
+          (place < start && goesToAnother(place))),
     );
-    if (apart === undefined) {
-      const both = [...one, ...two].map((place) => words[place]?.text ?? "").join(" ");
-      if (what === "NAME" && !given.names.some((each) => calledSo(both, each) !== null)) mixed = true;
-    } else if (two === other) to = Math.min(to, apart);
+    if (apart === undefined) continue;
+    const same = other.some((place) => name.some((each) => words[each]?.text === words[place]?.text));
+    // The same product said again, a clause apart: « du riz, riz parfumé 25 kg ».
+    if (same && !joined.includes(apart) && !goesToAnother(apart)) continue;
+    if (two === other) to = Math.min(to, apart);
     else from = Math.max(from, apart);
   }
   const its = ({ at }: Fact) => at.every((place) => from <= place && place < to);
-  return { its: { ...answer, named: named.filter(its), keyed: keyed.filter(its) }, mixed };
+  return { its: { ...answer, named: named.filter(its), keyed: keyed.filter(its) }, from, to };
 }
 
 /** `text`, the model's raw answer in Le Prix du Jour's mode, against `context`; `before`, when it's a repair (`read`). */
 export function validatedDaily(text: string, context: string, before?: Quoted): Checked<DailyInterpretation> {
   const given = JSON.parse(context) as DailyGiven;
-  const whole = read(text, { ...given, brands: [...given.brands, ...given.grades] }, ABOUT.daily_price_search, before);
-  if ("broken" in whole) return { problems: [whole.broken] };
-  const { problems, invented } = whole;
-  const called = nameSaid(whole, given, problems);
+  const all = read(text, { ...given, brands: [...given.brands, ...given.grades] }, ABOUT.daily_price_search, before);
+  if ("broken" in all) return { problems: [all.broken] };
+  const { problems, invented, words } = all;
+  const called = nameSaid(all, given, problems);
   const name = called?.said;
-  const { its: answer, mixed } = called === undefined ? { its: whole, mixed: false } : aboutIt(whole, called.at, given);
-  const heardOf = <V extends { readonly source: SaidSource }>(each: V): V =>
-    mixed ? { ...each, source: "inferred" } : each;
-  const { ids: categories, doubtful, nowhere } = categoriesSaid(answer, given.categories, problems);
+  const { its, from, to } =
+    called === undefined ? { its: all, from: 0, to: words.length } : aboutIt(all, called.at, given);
+  const { ids: categories, doubtful, nowhere } = categoriesSaid(its, given.categories, problems);
   // A name finds the packs by itself: two categories it may be in ask nothing, and are neither held.
   const between = categories.length > 1;
-  const [first] = between ? [] : categories;
+  const taking = given.filters.category_id === undefined ? categoryOfKeys(its, given.schemas) : undefined;
+  const [first = taking] = between ? [] : categories;
+  // With no name, its category's own words call it.
+  const kind = its.named.find(({ what, value }) => what === "CATEGORY" && value === first);
+  const own =
+    called?.at ??
+    (kind === undefined ? [] : calledBy(words, kind.at, given.categories.find(({ id }) => id === first)?.name ?? ""));
+  const kinds = new Set(
+    [...given.names, ...given.categories.map((each) => each.name)].map((name) =>
+      singular(wordsOf(name)[0]?.text ?? ""),
+    ),
+  );
+  const left = leftOut(given.words, words, { called: own, held: heldBy(its, given), from, to, kinds });
+  // A grade no pack has is one of the words left out, and says nothing when it's « de bonne qualité ».
+  const beside = ({ at, value }: Fact) =>
+    ((typeof value === "string" ? carriedAt(words, at, value) : null) ?? contentOf(words, at)).every(
+      (place) => own.includes(place) || left.includes(place) || tellsNothing(words[place]?.text ?? ""),
+    );
+  const answer = { ...its, named: its.named.filter((fact) => !isStrange(fact, given.grades) || !beside(fact)) };
   const brand = spelledSaid(answer, "BRAND", given.brands, () => problems.push("brand"));
   const grade = spelledSaid(answer, "GRADE", given.grades, () => problems.push("grade"));
   const attributes = attributesSaid(
@@ -1089,17 +1200,20 @@ export function validatedDaily(text: string, context: string, before?: Quoted): 
   return checked(
     {
       ...(name === undefined ? {} : { name }),
-      ...(first === undefined ? {} : { category: { id: first, source: doubtful ? "inferred" : "explicit" } }),
-      ...(brand === undefined ? {} : { brand: heardOf(brand) }),
-      ...(grade === undefined ? {} : { grade: heardOf(grade) }),
-      ...(size === undefined ? {} : { size: heardOf(size) }),
-      attributes: attributes.values.map(filterOf).map(heardOf),
+      ...(first === undefined
+        ? {}
+        : { category: { id: first, source: doubtful || taking === first ? "inferred" : "explicit" } }),
+      ...(brand === undefined ? {} : { brand }),
+      ...(grade === undefined ? {} : { grade }),
+      ...(size === undefined ? {} : { size }),
+      ...(left.length === 0 ? {} : { whole: spelledAs(given.words, words, [...own, ...left]).slice(0, MAX_NAME) }),
+      attributes: attributes.values.map(filterOf),
       unknown_keys: attributes.unknown,
       ...(clarification === undefined ? {} : { clarification }),
     },
     problems,
     invented,
-    quotesOf(whole.known, attributes),
+    quotesOf(all.known, attributes),
     attributes.packs,
   );
 }

@@ -39,6 +39,8 @@ export const MAX_FACTS = 12;
 export interface Word {
   readonly text: string;
   readonly clause: number;
+  /** « Mais », which opens a clause, and not « maïs ». */
+  readonly but?: true;
 }
 
 export interface Fact {
@@ -82,14 +84,20 @@ const tokensOf = (text: string) =>
 /** Small words that say nothing by themselves. */
 export const LINKS = new Set(["de", "d", "du", "des", "le", "la", "les", "l", "un", "une", "en", "et", "avec"]);
 
+/** « Maïs », by its « ï », after a small word, before a figure or alone: « farine de mais », « farine mais 5 kg », « farine, mais ». */
+const MAIZE =
+  /(?<!\p{L})maïs(?!\p{L})|(?<=(?<!\p{L})(?:de|du|le|au|en)\s)mais(?!\p{L})|(?<!\p{L})mais(?=\s+\d)|^\s*mais\s*$/giu;
+
 export function wordsOf(text: string): readonly Word[] {
   const words: Word[] = [];
   let clause = 0;
   for (const part of text.split(/[,;:.!?()\n]+(?=\s|$)|[()]/u)) {
     clause += 1;
+    const read = tokensOf(part.normalize("NFC").replaceAll(MAIZE, "maize"));
     for (const [at, token] of tokensOf(part).entries()) {
-      if (token === "mais" && at > 0) clause += 1;
-      words.push({ text: token, clause });
+      const but = token === "mais" && read[at] !== "maize";
+      if (but && at > 0) clause += 1;
+      words.push({ text: token, clause, ...(but ? { but } : {}) });
     }
   }
   return words;
@@ -320,6 +328,24 @@ export function negationOf(
     }
   }
   return doubtful ? "doubtful" : undefined;
+}
+
+/**
+ * What the words refuse, to the end of the clause or to what they join to it: each place with the negation's own
+ * (« pas » for « huile » and « palme » of « pas d'huile de palme »). « Non, je veux… » answers, and « pas cher » refuses nothing.
+ */
+export function refusals(words: readonly Word[]): ReadonlyMap<number, number> {
+  const refused = new Map<number, number>();
+  for (const [at, { text, clause }] of words.entries()) {
+    const word = (place: number) => (words[place]?.clause === clause ? words[place].text : "");
+    const answers = text === "non" && word(at - 1) === "";
+    if (!NEGATIONS.has(text) || answers || DOUBTING.has(word(at - 1))) continue;
+    let of = at + 1;
+    while (REFUSING.has(word(of))) of += 1;
+    if (IDIOMS.has(word(of))) continue;
+    for (; word(of) !== "" && !["et", "avec"].includes(word(of)); of += 1) if (!refused.has(of)) refused.set(of, at);
+  }
+  return refused;
 }
 
 /** Whether the words say `name` from `place` on. */
