@@ -1775,14 +1775,28 @@ const RESERVING_READS: readonly string[] = [
 const RESERVED_READS: readonly string[] = ["getReservation", "listMyReservations", "getPurchase", "listMyPurchases"];
 
 /**
+ * How the instants an answer may show start when a list's `next_cursor` writes them in microseconds: 1798282343000000 for
+ * 26 December 2026 at 10 h 52. Those of a run share their first eight digits for a hundred seconds, so a code in them is
+ * in every cursor of that moment (`ci` run 51937224601): 798282, or 982823. They're the world's fixed days, and from
+ * three days before the run to eight after it. A cursor's last digits can still hold a code by chance: about one
+ * code and one cursor in 125 000 (docs/LIMITATIONS.md, 26 December 2026).
+ */
+const DATES: readonly string[] = [
+  ...[DAY_BEFORE, AT, PRICED_AT].map((at) => Date.parse(at)),
+  ...Array.from({ length: 11 * 864 }, (_, step) => Date.now() + (step - 3 * 864) * 100_000),
+].map((at) => String(Math.floor(at / 100_000)));
+const inDates = (digits: string): boolean => DATES.some((date) => date.includes(digits));
+
+/**
  * A sign-in code no answer can carry by chance: its first two digits 6 to 9, so it can't sit inside
- * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait;
- * never a number's last six digits; and the world's ids and names hold no digit (`random`).
+ * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait,
+ * nor in the date of one in microseconds (`inDates`); never a number's last six digits; and the
+ * world's ids and names hold no digit (`random`).
  */
 export function plantedCode(): string {
   let code: string;
   do code = `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
-  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code) || inSums(code));
+  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code) || inSums(code) || inDates(code));
   PLANTED_CODES.add(code);
   return code;
 }
