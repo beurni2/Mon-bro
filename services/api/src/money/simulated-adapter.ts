@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { requestedInstant } from "../time/instants.ts";
 import {
   PartnerUnreadable,
+  statementOf,
   type AccountAnswer,
   type Heard,
   type InstructionKind,
@@ -184,7 +185,7 @@ export function simulatedAdapter(
         throw new PartnerUnreadable("a statement", raw);
       const { opening, closing } = answer;
       if (!isBalance(opening) || !isBalance(closing)) throw new PartnerUnreadable("a statement", raw);
-      return { day, opening, closing, lines, raw };
+      return statementOf({ day, opening, closing, lines, raw });
     },
 
     readEvent({ headers, body }, now) {

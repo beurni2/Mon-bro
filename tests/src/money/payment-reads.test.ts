@@ -658,8 +658,13 @@ describe("À vérifier (listStudioPaymentsToCheck)", () => {
         Pick<Seen, "trouble">,
       ];
       expect(stored.trouble).toBe("wrong_amount");
-      expect(await work("finance")).toEqual({ ...before, payments_to_check: payments + 1, simulated: true });
-      expect(await work("admin")).toMatchObject({ payments_to_check: payments + 1 });
+      // The sum the partner took isn't the one asked: that's a difference with it too.
+      const both = {
+        payments_to_check: payments + 1,
+        differences_to_examine: (before?.["differences_to_examine"] as number) + 1,
+      };
+      expect(await work("finance")).toEqual({ ...before, ...both, simulated: true });
+      expect(await work("admin")).toMatchObject(both);
       expect(await work("support")).toBeUndefined();
     }),
   );

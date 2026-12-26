@@ -13,14 +13,18 @@ import { paidAfterAll } from "./payouts.ts";
 import {
   caseAboutForStudio,
   caseShown,
+  differenceAbout,
+  differenceShown,
   historyOf,
   instantOf,
   refundAwaits,
   us,
   wordOf,
   type CaseAbout,
+  type CaseShown,
   type Sql,
 } from "./reads.ts";
+import { lacksFor } from "./differences.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
 
@@ -118,6 +122,8 @@ interface RefundRow {
   readonly awaits: boolean;
   readonly trouble: StoredRefundTrouble | "late" | null;
   readonly stored_state: StoredRefundState;
+  /** Whether its record at the partner is still to be asked. */
+  readonly asking: boolean;
   /** Whether nothing may leave its payment now, as `mayLeave` of ./refund-jobs.ts says. */
   readonly doubted: boolean;
   readonly assignee_id: string | null;
@@ -136,6 +142,7 @@ interface RefundRow {
   readonly version: number;
   /** The buyer's case about that payment. */
   readonly about: CaseAbout | null;
+  readonly difference: CaseShown | null;
   /** What the journal says of that payment's money. */
   readonly taken_xof: number;
   readonly fees_xof: number;
@@ -159,11 +166,12 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
     SELECT r.id, r.reference, p.id AS payment_id, p.reference AS payment_reference, r.simulated,
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
            ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
-           r.state AS stored_state,
+           r.state AS stored_state, r.ask_since IS NOT NULL AS asking,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
                           AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL))
              OR (o.paid_by = d.id AND EXISTS (SELECT 1 FROM ${paidAfterAll(tx, tx`o.id`)}))
+             OR EXISTS (SELECT 1 FROM app.difference f WHERE ${lacksFor(tx)})
              OR coalesce(app.debt_left(r.waits_for) > 0, false) AS doubted,
            r.assignee_id, u.display_name AS assignee_name, ${us(tx, tx`r.next_check_at`)} AS next_check_us,
            ${us(tx, tx`r.owed_since`)} AS owed_us, ${us(tx, tx`r.first_sent_at`)} AS sent_us,
@@ -173,6 +181,10 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            (SELECT again.id FROM app.refund again WHERE again.replaces = r.id) AS replaced_by,
            ${us(tx, tx`r.updated_at`)} AS updated_us, r.version,
            ${caseAboutForStudio(tx, tx`p.id`)} AS about,
+           ${differenceAbout(
+             tx,
+             tx`f.refund_id = r.id OR (r.state IN ('due', 'submitted', 'exception') AND ${lacksFor(tx)})`,
+           )} AS difference,
            d.taken_xof::float8 AS taken_xof, held.fees AS fees_xof, held.back AS back_xof, held.owed AS owed_xof,
            held.taken_back AS taken_back_xof, o.final_price_xof::float8 AS final_price_xof,
            accepted.title AS product_title, o.branch_id, b.merchant_id, o.branch_name, o.zone_id, o.zone_name
@@ -249,13 +261,14 @@ export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Pr
     taken_back_xof: row.taken_back_xof,
     still_refundable_xof: refundable({ captured: row.taken_xof - row.fees_xof, reversed: row.taken_back_xof }, kept),
     ...caseShown(row.about),
+    ...differenceShown(row.difference),
     ...sentAt(row),
     ...(row.confirmed_us === null ? {} : { confirmed_at: instantOf(row.confirmed_us) }),
     history: await historyOf(tx, "refund", row.id),
     ...(row.replaces === null ? {} : { replaces: row.replaces }),
     ...(row.replaced_by === null ? {} : { replaced_by: row.replaced_by }),
     // The one next step: another is made, or this one is asked about.
-    can_check: !canResend && canAskAbout({ state: row.stored_state, trouble: row.trouble }),
+    can_check: !canResend && canAskAbout({ state: row.stored_state, trouble: row.trouble, asking: row.asking }),
     can_resend: canResend,
     version: row.version,
     server_time: contractInstant(now.epochMicroseconds),

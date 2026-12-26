@@ -1,11 +1,13 @@
 // Studio's proofs (the contract's createStudioProofUpload and getStudioProofUpload, and StudioProof; S07; spec §17, §32;
 // ADR-010; T6, T7, T14, T24, T54; FQ37, FQ40; docs/plans/stage-4-disputes.md): a photo or a PDF an operator attaches to a
-// case about money, such as the partner's written answer (./studio-cases.ts `addStudioCaseProofs`). An upload as any
-// other (./uploads.ts), its operator's alone until it's attached; then on its case's page for good, its file for finance
-// and administration alone, since it may name the partner's references or the payer.
+// case about money, such as the partner's written answer (./studio-cases.ts `addStudioCaseProofs`), or to a difference
+// with the partner (./studio-differences.ts `addStudioDifferenceProofs`). An upload as any other (./uploads.ts), its
+// operator's alone until it's attached; then on that page for good, its file for finance and administration alone, since
+// it may name the partner's references or the payer.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
+import type { PendingQuery, Row } from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
@@ -93,8 +95,8 @@ export async function getStudioProofUpload(
 const NAMED = { param: "proof_upload_ids" };
 
 /**
- * Whether `ids` may be attached to a case: each the operator's own proof, on no case yet and not discarded (FQ40), else
- * NOT_FOUND (T7); and each ready, else MEDIA_NOT_READY. Read after the uploads' lock.
+ * Whether `ids` may be attached to a case or a difference: each the operator's own proof, on none yet and not discarded
+ * (FQ40), else NOT_FOUND (T7); and each ready, else MEDIA_NOT_READY. Read after the uploads' lock.
  */
 export async function proofsRefused(
   tx: Tx,
@@ -104,7 +106,8 @@ export async function proofsRefused(
 ): Promise<Refused | undefined> {
   const rows = await tx<{ uploader_id: string; purpose: string; status: string; attached: boolean }[]>`
     SELECT u.uploader_id, u.purpose, u.status,
-           EXISTS (SELECT 1 FROM app.support_case_proof s WHERE s.upload_id = u.id) AS attached
+           EXISTS (SELECT 1 FROM app.support_case_proof s WHERE s.upload_id = u.id)
+             OR EXISTS (SELECT 1 FROM app.difference_proof f WHERE f.upload_id = u.id) AS attached
     FROM app.upload u WHERE u.id = ANY (${[...ids]})
   `;
   const attachable = rows.filter(
@@ -139,15 +142,40 @@ export async function attachProofs(
   }
 }
 
+/** The same for a difference, with the step `eventSeq` of its history that holds the note. */
+export async function attachDifferenceProofs(
+  tx: Tx,
+  differenceId: string,
+  ids: readonly string[],
+  { eventSeq, operatorId }: { readonly eventSeq: string; readonly operatorId: string },
+  now: ServerNow,
+): Promise<void> {
+  const [last] = await tx<{ position: number }[]>`
+    SELECT COALESCE(MAX(position), 0)::int4 AS position FROM app.difference_proof WHERE difference_id = ${differenceId}
+  `;
+  const first = (last?.position ?? 0) + 1;
+  for (const [index, id] of ids.entries()) {
+    await tx`
+      INSERT INTO app.difference_proof (upload_id, difference_id, position, event_seq, operator_id, attached_at)
+      VALUES (${id}, ${differenceId}, ${first + index}, ${eventSeq}, ${operatorId}, ${pgInstant(now.epochMicroseconds)})
+    `;
+  }
+}
+
 /** The case's proofs, the oldest first (the contract's StudioProof): their URLs are signed after the commit (`signProofs`). */
-export async function proofsOf(tx: Tx, caseId: string): Promise<Record<string, unknown>[]> {
+export const proofsOf = (tx: Tx, caseId: string) =>
+  proofsKept(tx, tx`app.support_case_proof p WHERE p.case_id = ${caseId}`);
+/** A difference's, the same way. */
+export const differenceProofsOf = (tx: Tx, differenceId: string) =>
+  proofsKept(tx, tx`app.difference_proof p WHERE p.difference_id = ${differenceId}`);
+async function proofsKept(tx: Tx, which: PendingQuery<Row[]>): Promise<Record<string, unknown>[]> {
   const rows = await tx<{ id: string; content_type: string; at_us: string; by: string; name: string | null }[]>`
     SELECT p.upload_id AS id, u.content_type, (EXTRACT(EPOCH FROM p.attached_at) * 1000000)::int8::text AS at_us,
            p.operator_id AS by, o.display_name AS name
-    FROM app.support_case_proof p
+    FROM (SELECT p.* FROM ${which}) p
     JOIN app.upload u ON u.id = p.upload_id
     JOIN app.app_user o ON o.id = p.operator_id
-    WHERE p.case_id = ${caseId} ORDER BY p.position
+    ORDER BY p.position
   `;
   return rows.map((row) => ({
     id: row.id,

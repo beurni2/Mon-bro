@@ -498,7 +498,9 @@ export interface AuditEvent {
     | "refund"
     | "payout_account"
     | "payout"
-    /** None only for a search of accounts or of payments, and finance's lists: who and when, never what (0033, 0060, 0061, 0066; T13). */
+    | "statement"
+    | "difference"
+    /** None only for a search of accounts or of payments, and finance's lists: who and when, never what (0033, 0060, 0061, 0066, 0070; T13). */
     | null;
   readonly targetId: string | null;
   /**
@@ -583,6 +585,8 @@ export interface OutboxEvent {
     | "payout.paid"
     | "payout.to_verify"
     | "payout.refused"
+    | "difference.opened"
+    | "difference.settled"
     | "review.hidden"
     | "thread.message_hidden"
     | "intent.removed"
@@ -624,6 +628,7 @@ export interface OutboxEvent {
     | "branch_case"
     | "payout_account"
     | "payout"
+    | "difference"
     | "daily_pack"
     | "retail_quote"
     | "price_inquiry"

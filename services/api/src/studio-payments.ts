@@ -22,7 +22,8 @@ import {
   toSettle,
   type PaymentRow,
 } from "./money/payment-reads.ts";
-import { caseShown, historyOf, instantOf, wordOf } from "./money/reads.ts";
+import { differencesOpen } from "./money/difference-reads.ts";
+import { caseShown, differenceShown, historyOf, instantOf, wordOf } from "./money/reads.ts";
 import { payoutsWaiting } from "./money/payout-reads.ts";
 import { refundRows, refundStateOf, refundSummary, refundToCheck } from "./money/refund-reads.ts";
 import { takeRead } from "./read-limits.ts";
@@ -101,6 +102,7 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
     ...(check === null ? {} : { check }),
     ...caseShown(row.about_for_studio),
     ...(row.recovery === null ? {} : { recovery_case: row.recovery }),
+    ...differenceShown(row.difference),
     history: await historyOf(tx, "payment", row.id),
     can_check: canCheck(row),
     ...confirmedAt(row),
@@ -245,6 +247,7 @@ export async function financeWork(
     payments_to_check: counted?.payments ?? 0,
     refunds_to_check: counted?.refunds ?? 0,
     ...(await payoutsWaiting(tx, now)),
+    differences_to_examine: await differencesOpen(tx),
     ...(cases ? { money_cases: counted?.cases ?? 0 } : {}),
     simulated: deps.partner.simulated,
   };

@@ -27,8 +27,9 @@ export function installationId(): string {
   return randomUUID();
 }
 
-/** What 0058, 0059, 0061 and 0066 keep of an order, its payments and its money. */
+/** What 0058, 0059, 0061, 0066 and 0070 keep of an order, its payments and its money. */
 export const KEPT_MONEY = [
+  "account_day_entry",
   "payout_event",
   "payout_line",
   "payout",
@@ -52,7 +53,7 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
 }
 
 /**
- * Removes the paid orders `which` selects and the payments `unasked` (debits nobody asked for), with the cases about
+ * Removes the paid orders `which` selects and the payments and debits `unasked` (nobody asked for), with the cases about
  * them, their debits and refunds, the payouts they're in, the journal's entries about them, and what the partner said of
  * them.
  */
@@ -64,21 +65,18 @@ export async function removePaidOrders(
   const orders = (await tx<{ id: string }[]>`SELECT id FROM app.paid_order WHERE id IN (${which})`).map(({ id }) => id);
   const payments = await tx<{ id: string; debit_id: string | null; reference: string }[]>`
     SELECT id, debit_id, reference FROM app.payment WHERE order_id = ANY(${orders}) OR id = ANY(${unasked as string[]})`;
-  if (orders.length === 0 && payments.length === 0) return;
+  if (orders.length === 0 && payments.length === 0 && unasked.length === 0) return;
   const payouts = await tx<{ id: string; reference: string }[]>`
     SELECT id, reference FROM app.payout WHERE id IN (SELECT payout_id FROM app.payout_line WHERE order_id = ANY(${orders}))`;
   // What their shops owe goes with the cases that decided it.
   const debts = await tx<{ id: string; reference: string }[]>`
     SELECT s.id, s.reference FROM app.shop_debt s JOIN app.debit d ON d.id = s.debit_id WHERE d.order_id = ANY(${orders})`;
-  await removeCases(
-    tx,
-    tx`SELECT id FROM app.support_case WHERE payment_id = ANY(${payments.map(({ id }) => id)})
-       UNION SELECT case_id FROM app.branch_case
-       WHERE order_id = ANY(${orders}) OR payout_id = ANY(${payouts.map(({ id }) => id)})`,
-  );
   const debits = [
     ...payments.flatMap(({ debit_id: debit }) => (debit === null ? [] : [debit])),
-    ...(await tx<{ id: string }[]>`SELECT id FROM app.debit WHERE order_id = ANY(${orders})`).map(({ id }) => id),
+    ...(
+      await tx<{ id: string }[]>`
+        SELECT id FROM app.debit WHERE order_id = ANY(${orders}) OR id = ANY(${unasked as string[]})`
+    ).map(({ id }) => id),
   ];
   const refunds = await tx<{ id: string; reference: string }[]>`
     SELECT id, reference FROM app.refund WHERE debit_id = ANY(${debits})`;
@@ -87,12 +85,29 @@ export async function removePaidOrders(
   await tx`
     DELETE FROM app.job WHERE subject_id = ANY(${ids})
       OR subject_id IN (SELECT id FROM app.partner_message WHERE about_reference = ANY(${references}))`;
+  const differences = tx`
+    SELECT id FROM app.difference
+    WHERE payment_id = ANY(${ids}) OR refund_id = ANY(${ids}) OR payout_id = ANY(${ids})
+      OR debt_id = ANY(${debts.map(({ id }) => id)})`;
+  const aboutThem = ["difference_proof", "difference_event", "statement_difference"] as const;
+  await unkept(tx, [...aboutThem, "difference"], async () => {
+    for (const table of aboutThem) await tx`DELETE FROM app.${tx(table)} WHERE difference_id IN (${differences})`;
+    await tx`DELETE FROM app.difference WHERE id IN (${differences})`;
+  });
+  await removeCases(
+    tx,
+    tx`SELECT id FROM app.support_case WHERE payment_id = ANY(${payments.map(({ id }) => id)})
+       UNION SELECT case_id FROM app.branch_case
+       WHERE order_id = ANY(${orders}) OR payout_id = ANY(${payouts.map(({ id }) => id)})`,
+  );
   // One statement: an order names the debit that pays it, and that debit names it back.
   await unkept(
     tx,
     KEPT_MONEY,
     () => tx`
-      WITH left_with AS (DELETE FROM app.payout_event WHERE payout_id = ANY(${ids})),
+      WITH counted AS (DELETE FROM app.account_day_entry
+                       WHERE entry_id IN (SELECT id FROM app.journal_entry WHERE debit_id = ANY(${debits}))),
+           left_with AS (DELETE FROM app.payout_event WHERE payout_id = ANY(${ids})),
            shares AS (DELETE FROM app.payout_line WHERE payout_id = ANY(${ids})),
            leaving AS (DELETE FROM app.payout WHERE id = ANY(${ids})),
            back AS (DELETE FROM app.refund_event WHERE refund_id = ANY(${ids})),

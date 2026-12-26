@@ -7,6 +7,7 @@ import { newId } from "../ids.ts";
 import { jobDue } from "../jobs.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
+import { examineDebt } from "./differences.ts";
 import { post } from "./journal.ts";
 import { lockOrder } from "./paid-orders.ts";
 import type { Movement } from "./partner.ts";
@@ -22,38 +23,53 @@ interface Debt {
 }
 
 /**
- * Counts what the partner says came back of a debt, once for each of its movements; whether it was read. It isn't when
- * nothing here is what it's about, or when it can't be right: another shop's money, more than what's still owed, or a
- * movement it said otherwise of, before or after we counted it, which then isn't back any more (0068 `app.debt_left`). A
- * person looks into it, with the partner's statement (slice 9).
+ * Counts what the partner says came back of a debt, once for each of its movements; whether it was read. It isn't when it
+ * can't be right: another shop's money, more than what's still owed, or a movement it said otherwise of, before or after we
+ * counted it, which then isn't back any more (0068 `app.debt_left`). A person looks into it, as a difference.
  */
 export async function hearRepayment(
   tx: Tx,
   clock: Clock,
   partner: Partner,
+  debtId: string,
   movement: Movement,
   messageId: string,
 ): Promise<boolean> {
-  const { provider, environment } = partner;
-  const { status, amount, currency, merchant, effectiveAt, providerReference } = movement;
   // On its way, or still so when it was told, for one counted since: it moves nothing.
-  if (status === "pending") return true;
-  const [about] = await tx<{ id: string; order_id: string }[]>`
-    SELECT s.id, d.order_id FROM app.shop_debt s JOIN app.debit d ON d.id = s.debit_id
-    WHERE s.reference = ${movement.reference} AND s.provider = ${provider} AND s.environment = ${environment}
+  if (movement.status === "pending") return true;
+  const now = await lockDebt(tx, clock, debtId);
+  const read = await count(tx, partner, debtId, movement, messageId, now);
+  await examineDebt(tx, partner, debtId, now);
+  return read;
+}
+
+/** Locks what decides about a shop's debt, the order whose money it is (ADR-077), and reads the clock (T1). */
+export async function lockDebt(tx: Tx, clock: Clock, debtId: string): Promise<ServerNow> {
+  const [of] = await tx<{ order_id: string }[]>`
+    SELECT d.order_id FROM app.shop_debt s JOIN app.debit d ON d.id = s.debit_id WHERE s.id = ${debtId}
   `;
-  if (about === undefined) return false;
-  await lockOrder(tx, about.order_id);
+  if (of === undefined) throw new Error("repayments: a debt went missing");
+  await lockOrder(tx, of.order_id);
+  return clock.sample(tx);
+}
+
+async function count(
+  tx: Tx,
+  { provider, environment }: Partner,
+  debtId: string,
+  { status, amount, currency, merchant, effectiveAt, providerReference }: Movement,
+  messageId: string,
+  now: ServerNow,
+): Promise<boolean> {
   const [debt] = await tx<Debt[]>`
     SELECT s.debit_id, b.merchant_id,
            (s.owed_xof - coalesce((SELECT sum(r.returned_xof) FROM app.shop_debt_return r WHERE r.debt_id = s.id), 0))::float8
              AS left_xof
     FROM app.shop_debt s JOIN app.debit d ON d.id = s.debit_id JOIN app.paid_order o ON o.id = d.order_id
     JOIN app.branch b ON b.id = o.branch_id
-    WHERE s.id = ${about.id}
+    WHERE s.id = ${debtId}
   `;
   if (debt === undefined) throw new Error("repayments: a debt went missing");
-  const now = await clock.sample(tx);
 
   // Another message says otherwise of it, heard before or after, or still waiting for its turn (T34).
   const [denied] = await tx`SELECT 1 WHERE app.repayment_denied(${messageId})`;
@@ -73,7 +89,7 @@ export async function hearRepayment(
   await tx`
     INSERT INTO app.shop_debt_return ${tx({
       id,
-      debt_id: about.id,
+      debt_id: debtId,
       provider,
       environment,
       provider_reference: providerReference,
@@ -85,7 +101,7 @@ export async function hearRepayment(
     })}
   `;
   await post(tx, debt.debit_id, { kind: "debt_returned", amount }, { id, happenedAt: effectiveAt }, now);
-  if (amount === debt.left_xof) await allBack(tx, about.id, now);
+  if (amount === debt.left_xof) await allBack(tx, debtId, now);
   return true;
 }
 

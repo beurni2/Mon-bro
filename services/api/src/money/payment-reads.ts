@@ -24,6 +24,7 @@ import { partnerIsAskedOf, type PartnerStatus, type PaymentState, type StoredTro
 import {
   caseAbout,
   caseAboutForStudio,
+  differenceAbout,
   instantOf,
   recoveryAbout,
   us,
@@ -118,6 +119,8 @@ export interface PaymentRow {
   readonly about_for_studio: CaseAbout | null;
   /** The case about its money to get back, Studio's alone (T9). */
   readonly recovery: CaseShown | null;
+  /** The difference with the partner about it, or a refund of it, Studio's alone. */
+  readonly difference: CaseShown | null;
   readonly updated_us: string;
   readonly order: OrderRow | null;
 }
@@ -149,6 +152,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
                 THEN greatest(o.final_price_xof - o.due_now_xof, 0) END::float8 AS at_counter_xof,
            ${caseAbout(tx, tx`p.id`)} AS about, ${caseAboutForStudio(tx, tx`p.id`)} AS about_for_studio,
            ${recoveryAbout(tx, tx`p.id`)} AS recovery,
+           ${differenceAbout(tx, tx`f.payment_id = p.id`)} AS difference,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state, o.payment_model,
            o.maximum_xof::int4 AS maximum_xof, o.due_now_xof::int4 AS due_now_xof,
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,

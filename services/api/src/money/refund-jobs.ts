@@ -14,9 +14,12 @@ export interface Stands {
   readonly state: StoredRefundState;
   readonly trouble: string | null;
 }
-/** Whether a person may ask about it: it was sent, and isn't settled, or the partner says otherwise than how it ended. */
-export const canAskAbout = ({ state, trouble }: Stands): boolean =>
-  state === "submitted" || state === "exception" || trouble === "mismatch";
+/**
+ * Whether a person may ask about it: it was sent, and isn't settled, or the partner says otherwise than how it ended, or
+ * its record is still to be asked.
+ */
+export const canAskAbout = ({ state, trouble, asking }: Stands & { readonly asking: boolean }): boolean =>
+  state === "submitted" || state === "exception" || trouble === "mismatch" || asking;
 
 /** What says whether another may be made in its place. */
 export interface MayMakeAgain extends Stands {
@@ -33,21 +36,23 @@ export const canMakeAgain = ({ state, trouble, doubted }: MayMakeAgain): boolean
 /**
  * Whether money may leave the payment for this refund. Not while it's in doubt, since what the partner may never have
  * taken isn't given back; nor while more may have left it than we count, for the buyer or for the shop, since what's left
- * may then not be there; nor before the money its shop had been paid is all back (FQ128): another buyer's would pay it.
+ * may then not be there; nor while a difference says so, whatever the partner's record answers (F13); nor before the money
+ * its shop had been paid is all back (FQ128): another buyer's would pay it.
  */
 export const mayLeave = ({
   its,
   paymentDoubted,
   paidOut,
+  lacking,
   refunds,
-}: Pick<RefundCase, "its" | "paymentDoubted" | "paidOut" | "refunds">): boolean =>
-  !its.awaitsRecovery && !paymentDoubted && !paidOut && !refunds.some(mayHaveLeft);
+}: Pick<RefundCase, "its" | "paymentDoubted" | "paidOut" | "lacking" | "refunds">): boolean =>
+  !its.awaitsRecovery && !paymentDoubted && !paidOut && !lacking && !refunds.some(mayHaveLeft);
 
 const ASKED_REFUND: AskedKind<RefundCase> = {
   ...REFUND,
   lock: lockRefund,
   waits: (refund) => refund.state === "due" || waitsForPartner(refund),
-  canAsk: canAskAbout,
+  canAsk: (refund) => canAskAbout({ ...refund, asking: refund.askSince !== null }),
   leaves: async (tx, held) => {
     if (!mayLeave(held)) return false;
     await addRefundStep(tx, held.its.id, { kind: "sent" }, held.now);

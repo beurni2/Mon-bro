@@ -9,9 +9,10 @@
 
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
-import { jobDue } from "../jobs.ts";
+import { jobAt, jobDue } from "../jobs.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
+import { examineInstruction } from "./differences.ts";
 import {
   addInstructionStep,
   type HeldInstruction,
@@ -20,12 +21,13 @@ import {
 } from "./instructions.ts";
 import { RECORD_LAG_MS, type Answer, type Word } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
-import type { Columns, PartnerStatus } from "./payments.ts";
+import type { Columns, Partner, PartnerStatus } from "./payments.ts";
 
 type Tx = postgres.TransactionSql;
 
 /** What decides about an instruction, locked. */
 export interface InstructionCase {
+  readonly partner: Partner;
   readonly its: HeldInstruction & { readonly amountXof: number };
   /** The shop it names to the partner. */
   readonly merchant: string;
@@ -65,7 +67,10 @@ const paid = (table: InstructionTable, held: InstructionCase, movement: Movement
   movement.status === "confirmed" &&
   asAsked(table, held, movement);
 
-/** Applies the partner's word to an instruction we sent, then has what waited for it look. */
+/**
+ * Applies the partner's word to an instruction we sent. What then differs between the two is a difference (F13), and what
+ * waited for that word looks.
+ */
 export async function applyInstructionWord<Case extends InstructionCase>(
   tx: Tx,
   kind: InstructionKind<Case>,
@@ -73,6 +78,7 @@ export async function applyInstructionWord<Case extends InstructionCase>(
   word: Word,
 ): Promise<void> {
   await applyWord(tx, kind, held, word);
+  await examineInstruction(tx, held.partner, kind.table, held.its.id, held.now, word);
   await kind.heard?.(tx, held);
 }
 async function applyWord<Case extends InstructionCase>(
@@ -114,17 +120,18 @@ async function applyWord<Case extends InstructionCase>(
 }
 
 /**
- * Has the partner's record asked about one, as soon as it may be (as `askRecord` of ./payment-word.ts). One it said it
- * never had waits for that answer too, before it goes again.
+ * Has the partner's record asked about one, as soon as it may be, or in `afterMs` (as `askRecord` of ./payment-word.ts).
+ * One it said it never had waits for that answer too, before it goes again.
  */
 export async function askItsRecord<Case extends InstructionCase>(
   tx: Tx,
   kind: InstructionKind<Case>,
   its: Case["its"],
   now: ServerNow,
+  afterMs = 0,
 ): Promise<void> {
   await kind.change(tx, its, now, { ask_since: pgInstant(now.epochMicroseconds), to_send: false });
-  await jobDue(tx, `${kind.table}.follow`, its.id, newId("job"), now);
+  await jobAt(tx, `${kind.table}.follow`, its.id, newId("job"), later(now, afterMs), now);
 }
 
 /** The money left, on the partner's word (T34): posted once, whole, at its own moment. */

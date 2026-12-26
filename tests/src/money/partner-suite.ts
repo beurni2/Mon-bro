@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import {
   PartnerReferenceReused,
   PartnerUnreachable,
+  statementOf,
   type Delivery,
   type AccountQuestion,
   type PartnerAdapter,
@@ -269,11 +270,9 @@ export function partnerSuite(name: string, prepare: () => Promise<PartnerBench>)
       expect(lineOf(give)).toMatchObject([{ kind: "refund", direction: "out", amount: 2_000 }]);
       expect(lineOf(pay)).toMatchObject([{ kind: "payout", direction: "out", amount: 1_500, merchant }]);
       expect(lineOf(refused)).toEqual([]);
-      const moved = statement.lines.reduce(
-        (sum, line) => sum + (line.direction === "in" ? line.amount : -line.amount),
-        0,
-      );
-      expect(statement.closing).toBe(statement.opening + moved);
+      expect(statement.day).toBe(day);
+      // Whole: each line on its day and going its kind's way, and the balances made of them (`statementOf`).
+      expect(statementOf(statement)).toBe(statement);
       expect(statement.raw).toContain(debit.providerReference);
       // The day after isn't over.
       const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);

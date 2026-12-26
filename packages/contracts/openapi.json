@@ -54368,7 +54368,7 @@
                           "gap_xof": 45000,
                           "blocks": [],
                           "opened_at": "2026-11-25T06:00:00Z",
-                          "updated_at": "2026-11-25T09:00:00Z"
+                          "updated_at": "2026-11-26T06:05:00Z"
                         }
                       ],
                       "server_time": "2026-12-08T10:00:00Z"
@@ -55813,7 +55813,7 @@
                       "proofs": [],
                       "corrections": [],
                       "options": [],
-                      "can_check": true,
+                      "can_check": false,
                       "version": 1,
                       "server_time": "2026-12-08T10:00:00Z",
                       "payment": {
@@ -56299,7 +56299,7 @@
                     }
                   },
                   "settled_by_partner": {
-                    "summary": "Its statement had left out a payout: its answer settled it",
+                    "summary": "A statement had left out a payout: the next day's has it, so the two agree",
                     "value": {
                       "id": "dif_versement",
                       "reference": "G5MF-2WZP",
@@ -56320,20 +56320,20 @@
                       "gap_xof": 45000,
                       "blocks": [],
                       "opened_at": "2026-11-25T06:00:00Z",
-                      "updated_at": "2026-11-25T09:00:00Z",
+                      "updated_at": "2026-11-26T06:05:00Z",
                       "currency": "XOF",
                       "proofs": [],
                       "corrections": [],
                       "options": [],
                       "can_check": false,
-                      "version": 2,
+                      "version": 4,
                       "server_time": "2026-12-08T10:00:00Z",
                       "payout": {
                         "id": "pyo_a_1124",
                         "reference": "T9CD-3WXK"
                       },
                       "settled_by": "partner",
-                      "settled_at": "2026-11-25T09:00:00Z",
+                      "settled_at": "2026-11-26T06:05:00Z",
                       "history": [
                         {
                           "kind": "found",
@@ -56341,7 +56341,11 @@
                         },
                         {
                           "kind": "asked",
-                          "at": "2026-11-25T09:00:00Z"
+                          "at": "2026-11-25T09:00:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "note": "Absent du relevé du 24."
                         },
                         {
                           "kind": "answered",
@@ -56351,7 +56355,7 @@
                         },
                         {
                           "kind": "settled",
-                          "at": "2026-11-25T09:00:00Z"
+                          "at": "2026-11-26T06:05:00Z"
                         }
                       ]
                     }
@@ -57555,7 +57559,7 @@
       "post": {
         "operationId": "reconcileStudioDifference",
         "summary": "Ask the partner about a difference",
-        "description": "S12: asks the partner about that very movement, with the reason, and waits a few seconds at most. If its answer explains it, our accounts take it (T34), the difference is settled and stops holding what it held; the money leaves only with a later payout (T43). At most once every 15 seconds; one settled answers `nothing_to_ask`. Studio roles: finance, admin.",
+        "description": "S12: asks the partner's record about that very movement, with the reason, and waits a few seconds at most. If its answer explains it, our accounts take it (T34), the difference is settled and stops holding what it held; the money leaves only with a later payout (T43). What a statement shows, that record alone doesn't settle: a later statement does. At most once every 15 seconds; one settled, or without `can_check`, answers `nothing_to_ask`. Studio roles: finance, admin.",
         "x-studio-roles": [
           "finance",
           "admin"
@@ -88403,7 +88407,7 @@
         }
       },
       "DifferenceEvent": {
-        "description": "One step in a difference's history: found; asked, we asked the partner; answered; no_answer, it said nothing in time; followed, someone follows it; proof_added; then a correction: proposed, approved, refused, or outdated, something else came first; given_back, its money goes back to whoever paid it; settled.",
+        "description": "One step in a difference's history: found; asked, we asked the partner; answered; no_answer, it said nothing in time, or nothing that can be read; followed, someone follows it; proof_added; then a correction: proposed, approved, refused, or outdated, something else came first; given_back, its money goes back to whoever paid it; settled.",
         "type": "object",
         "required": [
           "kind",
@@ -88436,7 +88440,7 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "With answered: the sum the partner named, each time. With given_back: what goes back. In whole F CFA."
           },
           "times": {
@@ -88497,7 +88501,7 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Its sum, each time. In whole F CFA."
           },
           "times": {
@@ -88545,7 +88549,7 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Its sum, each time. In whole F CFA."
           },
           "times": {
@@ -96801,7 +96805,7 @@
         ]
       },
       "StatementSide": {
-        "description": "A day of the account at the partner, as one side has it: `opening_xof` and `in_xof`, less `out_xof`, more `corrections_xof`, are `closing_xof` (spec §16). A movement counts on the day the partner gives it; on our side, one we learned of once that day was compared counts on the day we learned it (T40).",
+        "description": "A day of the account at the partner, as one side has it: `opening_xof` and `in_xof`, less `out_xof`, more `corrections_xof`, are `closing_xof` (spec §16). A movement counts on the day the partner gives it; on our side, one we learned of once that day was compared counts on the first day that wasn't yet (T40).",
         "type": "object",
         "required": [
           "opening_xof",
@@ -100213,7 +100217,7 @@
           "statement_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The statement that shows it. Found by the partner's own message or answer, it has none until that day's statement comes: one movement has one difference not settled at a time."
+            "description": "The first statement that shows it. Found by the partner's own message or answer, it has none until that day's statement comes: one movement has one difference not settled at a time."
           },
           "day": {
             "type": "string",
@@ -100407,7 +100411,7 @@
           },
           "can_check": {
             "type": "boolean",
-            "description": "Asking the partner about that movement is allowed now: it isn't settled, and one side names it."
+            "description": "Asking the partner about that movement is allowed now: it isn't settled, and it's a payment, a refund or a payout of ours that the partner was asked for. Only a statement says more of any other."
           },
           "version": {
             "type": "integer",
@@ -100423,7 +100427,7 @@
         }
       },
       "StudioDifferenceCheck": {
-        "description": "What the partner answered about that movement, and the difference as it is now: `settled` if the two agree.",
+        "description": "Whether the partner answered about that movement, and the difference as it is now: its `history` says what the answer was, and it's `settled` if the two agree.",
         "type": "object",
         "required": [
           "reply",
@@ -100602,7 +100606,7 @@
           "statement_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The statement that shows it. Found by the partner's own message or answer, it has none until that day's statement comes: one movement has one difference not settled at a time."
+            "description": "The first statement that shows it. Found by the partner's own message or answer, it has none until that day's statement comes: one movement has one difference not settled at a time."
           },
           "day": {
             "type": "string",
@@ -100713,7 +100717,7 @@
           "differences_to_examine": {
             "type": "integer",
             "minimum": 0,
-            "description": "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent until `api/st4-reconciliation`."
+            "description": "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent only from an older server."
           },
           "money_cases": {
             "type": "integer",
@@ -100881,7 +100885,7 @@
                 "description": "Its reference. Random: it names nothing else and is never a secret (T13)."
               }
             },
-            "description": "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent until `api/st4-reconciliation`. Absent for the two that hold the whole branch."
+            "description": "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch."
           }
         }
       },
@@ -102670,7 +102674,7 @@
                 "type": "boolean"
               }
             },
-            "description": "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none, and until `api/st4-reconciliation`."
+            "description": "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none."
           },
           "history": {
             "type": "array",
@@ -103624,7 +103628,7 @@
                 "type": "boolean"
               }
             },
-            "description": "The difference with the partner about it (S12), where it's settled: the one not settled, else the last. Absent when there was none."
+            "description": "The difference with the partner about it, or one that makes it wait because the partner may hold less of its payment than we count (S12), where it's settled: the one not settled, else the last. Absent when there was none."
           },
           "sent_at": {
             "type": "string",
@@ -104717,7 +104721,7 @@
           "to_cover_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "The fees the partner kept and the losses, approved up to that day: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes. In whole F CFA."
           },
           "server_time": {
@@ -104752,7 +104756,7 @@
             },
             "maxItems": 366,
             "uniqueItems": true,
-            "description": "Every day since the first statement whose own should be here and isn't, the last first, on every page. The server keeps asking, and a day stays until its statement comes."
+            "description": "Every day over, since the first payment was asked for or taken, whose statement isn't here, the last first, on every page. The server keeps asking, and a day stays until its statement comes."
           },
           "next_cursor": {
             "type": "string",
