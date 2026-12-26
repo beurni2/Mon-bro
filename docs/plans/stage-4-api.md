@@ -113,7 +113,7 @@ One branch and one pull request each, from `main`, through `CLAUDE.md`'s loop. E
 | 9d | `api/st4-case-corrections` | Who bears a payment the partner took back, its shop or Mon Bro, settled on its case by two people (`stage-4-corrections.md`, section 5) | 0073 | F10, F14, T43; S07 on `dev` |
 | 9e | `api/st4-late-evidence` | A statement settles what a message had said before it of money a shop gives back; a decision waits for a payout's difference; what the partner's contract has to say first (`stage-4-corrections.md`, section 6) | 0074 | F13, F14 |
 | 10 | `api/st4-money-health` | The incident dashboard's measures (`getStudioMoneyHealth`). No migration. The daily jobs and the races came with the slices that needed them (`money/payout-races`, and the random weeks of `money/statement-random` and `money/debt-random`); the load rehearsal is Stage 8's (`docs/MILESTONES.md`) | | Spec §33's measures in Studio |
-| 11 | `api/st4-gate-b` | Gate B's money checks, played from end to end, then its report, both stages, with the other lanes' parts | | The founder's answer |
+| 11 | `api/st4-gate-b` | Gate B's money checks, played from end to end, then its report, both stages, with the other lanes' parts (`stage-4-gate-b.md`) | | The founder's answer |
 
 3 and 4a need no contract and start while the app and web lanes read 2a and 2b. 2c was 2b's second half: some forty operations were too many for one review, and only the web lane's last two pages wait for it. 7 is three pull requests, since one would be too much for a review. 7c and 8a can change places.
 

@@ -21,20 +21,23 @@ import {
   simulatedPartnerPresent,
 } from "@monbro/api/testing";
 import { runScript } from "@monbro/ops";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql, databaseUrl, DEV_CLOCK_SQL, ROOT } from "../database.ts";
 import { AT, branch, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
 import { removeOrders } from "./orders.ts";
 import { HOUR, paymentWorld, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
+import { nextDay, onlyDifference } from "./statement-world.ts";
 
 const sql = appSql(8);
-beforeAll(() => newBooks(sql));
-afterAll(async () => {
+beforeEach(() => newBooks(sql));
+afterEach(async () => {
   await sql`DELETE FROM app.job`;
   await sql`DELETE FROM app.user_phone WHERE user_id IN (SELECT user_id FROM app.paid_order)`;
   await removeOrders(sql);
+});
+afterAll(async () => {
   await dropBooks(sql);
   await sql.end({ timeout: 5 });
 });
@@ -123,6 +126,7 @@ const everything = async () => {
       'said', (SELECT jsonb_agg(m ORDER BY m.id) FROM app.simulated_message m),
       'theirs', (SELECT jsonb_agg(m ORDER BY m.provider_reference) FROM app.simulated_movement m),
       'plays', (SELECT jsonb_agg(m ORDER BY m::text) FROM app.simulated_play m),
+      'wrong', (SELECT jsonb_agg(m ORDER BY m::text) FROM app.simulated_misstatement m),
       'jobs', (SELECT jsonb_agg(j ORDER BY j.id) FROM app.job j)) AS all`;
   return row.all;
 };
@@ -232,6 +236,37 @@ describe("what it plays, on made-up money", () => {
         `show: ${reference}: payment ${paid} reversed, taken_back, 15000 F CFA taken, pays the order`,
         `show: ${reference}: refund ${await refund()} confirmed, 3000 F CFA, price_difference`,
       ]);
+    }),
+  );
+
+  it(
+    "has the partner's statement give a payment another sum, until that statement comes (F13)",
+    trial(async (world) => {
+      const at = await stage(world);
+      await at.play(`${at.open} | pay`);
+      const { id } = await at.order();
+      const { reference: paid } = await world.payment(id);
+      await expect(at.play(`misstate; payment=${paid}; amount=14000`)).rejects.toThrow(
+        /^misstate: the partner knows no payment of that reference$/u,
+      );
+      await world.pass(20 * SECOND);
+      at.said.length = 0;
+      const refuses = async (payment: string, amount: number, why: string) => {
+        const before = await everything();
+        await expect(at.play(`misstate; payment=${payment}; amount=${String(amount)}`)).rejects.toThrow(
+          new MoneyScriptError(`misstate: ${why}`),
+        );
+        expect(await everything()).toEqual(before);
+      };
+      await refuses(paid, 15_000, "that's the sum it took: give another");
+      await at.play(`misstate; payment=${paid.toLowerCase()}; amount=14000`);
+      expect(at.said).toEqual([`misstate: the partner's statement will have 14000 F CFA for ${paid}`]);
+      await refuses(paid, 13_000, "its statement already has a wrong sum for it");
+      await at.play(`${at.open} | pay`);
+      const { reference: next } = await world.payment((await at.order()).id);
+      await nextDay(world);
+      expect(await onlyDifference(world)).toMatchObject({ kind: "amount", ours: 15_000, theirs: 14_000 });
+      await refuses(next, 13_000, "only on the day of the payment, before its statement");
     }),
   );
 

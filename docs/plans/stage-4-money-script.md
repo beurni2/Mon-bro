@@ -37,6 +37,7 @@ The workflow `ops` offers the script in the next pull request, a CI one of its o
 | `end` | `because` | Ends it without a sale: `minimum_not_met`, `seller_cancelled`, `buyer_cancelled`, `no_place` or `not_supplied` |
 | `hand-over` | | The goods are handed over |
 | `take-back` | `payment` (our reference) | The partner takes a payment back |
+| `misstate` | `payment` (our reference), `amount` | The partner's statement of that payment's day will have another sum for it (F13); refused once that day is over |
 | `debit` | `branch`, `amount` | The partner debits money nobody asked for |
 | `show` | | Says where the order, its payments and their refunds stand |
 
