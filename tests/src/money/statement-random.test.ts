@@ -1,18 +1,20 @@
 // The partner's statements over days when some of what it says is lost, late or wrong (spec §16; F13; T34, T40, T42, T55;
 // docs/plans/stage-4-reconciliation.md sections 2 to 5). Shops sell, buyers get their money back, payments are taken back,
-// finance sends payouts, and the partner takes fees and debits nobody asked for. Its messages are lost for hours, its
-// record is silent for others, and its statements come late, some without a line or with another sum in it.
+// finance sends payouts, the partner takes fees and debits nobody asked for, and finance gives back what may go back of
+// those. Its messages are lost for hours, its record is silent for others, and its statements come late, some without a
+// line or with another sum in it.
 //
 // In the end, whatever was lost was told by a statement: our books have every movement of its books, once. And what the
 // last statement's balance has more or less than ours is exactly what the differences still open say, to the franc: none
 // of them explains nothing, and nothing goes unexplained.
 //
 // Each run is drawn from its number, so one that fails is played again by it: `STATEMENT_RUNS=17-17`.
+import { randomUUID } from "node:crypto";
 import { ensurePayouts } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { operator } from "../support/money-cases.ts";
-import { people, refusal } from "./asks.ts";
+import { answered, people, refusal, type Json } from "./asks.ts";
 import { drawn, type Draw } from "./drawn.ts";
 import { removeOrders } from "./orders.ts";
 import { acts, HOUR, MINUTE, trialOn, type PaymentWorld } from "./payment-world.ts";
@@ -65,7 +67,7 @@ describe("made-up days, each with its statement", () => {
     if (process.env["STATEMENT_RUNS"] !== undefined) return;
     for (const what of [
       ...["a payment told by a statement", "a refund", "a payout", "taken back", "late", "left out", "misstated"],
-      ...["ours_only", "partner_only", "amount"],
+      ...["ours_only", "partner_only", "amount", "given back"],
     ])
       expect(met.get(what) ?? 0, what).toBeGreaterThan(0);
   });
@@ -129,6 +131,9 @@ const KINDS = [
   "hand over",
   "take back",
   "unasked",
+  "unasked",
+  "give back",
+  "give back",
   "fee",
   "send",
 ] as const;
@@ -163,6 +168,7 @@ async function act(
     await world.plays.takeBack(draw.one(rows).ref);
     meet("taken back");
   } else if (kind === "unasked") await world.plays.debitUnasked(null, 1_000 * (1 + draw.upTo(9)));
+  else if (kind === "give back") await giveBack(world, its.admin);
   else if (kind === "fee")
     await (draw.chance(0.5)
       ? world.plays.charge(100 * (1 + draw.upTo(9)))
@@ -182,6 +188,28 @@ async function act(
       expect(await refusal(Promise.resolve(answer))).toEqual([409, "STATE_CONFLICT"]);
       expect(read["total_xof"]).toBe(0);
     }
+  }
+}
+/** Gives back the first money that may go back, as its difference offers it. */
+async function giveBack(world: PaymentWorld, admin: string): Promise<void> {
+  const path = "/v1/studio/differences";
+  const page = await answered(world, admin, "listStudioDifferences", `${path}?state=open&limit=100`);
+  for (const { id } of page["items"] as Json[]) {
+    const its = await answered(world, admin, "getStudioDifference", `${path}/${String(id)}`);
+    if (its["give_back_xof"] === undefined) continue;
+    const headers = { "idempotency-key": randomUUID(), "if-match": `"${String(its["version"])}"` };
+    const body = { reason: "Personne ne connaît ce paiement." };
+    const back = await answered(
+      world,
+      admin,
+      "giveBackStudioDifference",
+      `${path}/${String(id)}/returns`,
+      body,
+      headers,
+    );
+    expect(back).toMatchObject({ state: "settled", settled_by: "given_back" });
+    meet("given back");
+    return;
   }
 }
 const micros = (world: PaymentWorld) => new Date(Number(world.now().epochMicroseconds / 1000n)).toISOString();

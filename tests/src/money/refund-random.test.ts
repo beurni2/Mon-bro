@@ -96,7 +96,7 @@ function aPartner(world: PaymentWorld, debit: string, { upTo, chance, one }: Dra
     if (!isHeld && (kind || chance(0.85))) {
       const at = chance(0.7) ? ({ status: "pending", effectiveAt: null } as const) : {};
       const providerReference = `T-${reference}`;
-      becomes(reference, world.refundMovement({ reference, amount }, merchant, { providerReference, ...at }));
+      becomes(reference, world.refundMovement({ reference, amount }, merchant ?? "", { providerReference, ...at }));
     }
     if (!kind && chance(0.3)) throw new PartnerUnreachable("a lost answer");
     return answer(reference, 0);

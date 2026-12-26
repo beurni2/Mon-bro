@@ -444,6 +444,53 @@ describe("what a statement alone tells is the partner's word (T34, T42, T55)", (
 
 describe("what a statement shows that we don't have, or that it lacks (spec §16, F13)", () => {
   it(
+    "what a shop gave back of its debt, though a message told of it: a later statement that has it settles it",
+    trial(async (world) => {
+      await ensureStatements(world);
+      const { debt, payment, shop } = await owing(world);
+      await nextDay(world);
+      await world.plays.repay(debt.reference, shop.merchant, 15_000);
+      await world.pass(HOUR);
+      expect(await debtOf(world, payment.debit)).toMatchObject({ back: 15_000, over: true });
+      const day = today(world);
+      let left: StatementLine | undefined;
+      amend(world, day, (lines) => {
+        left = lines.find(({ kind }) => kind === "repayment");
+        return lines.filter((line) => line !== left);
+      });
+      await nextDay(world);
+      const found = await onlyDifference(world);
+      expect(found).toMatchObject({ movement: "shop_return", kind: "ours_only", settled: false, shown: day });
+      expect(found).toMatchObject({ ours: 15_000, recorded: true, theirs: null });
+      if (left === undefined) throw new Error("no line of it");
+      const line = { ...left, effectiveAt: world.now().epochMicroseconds };
+      amend(world, today(world), (lines) => [...lines, line]);
+      await nextDay(world);
+      expect(await onlyDifference(world)).toMatchObject({ id: found.id, settled: true });
+    }),
+  );
+  it(
+    "what a shop gave back that nobody could count, more than it owed: found once it's told, and its statement joins it",
+    trialOn(sql)(
+      async (world) => {
+        await ensureStatements(world);
+        const { debt, payment, shop } = await owing(world);
+        await nextDay(world);
+        await world.plays.repay(debt.reference, shop.merchant, 15_500);
+        await world.pass(HOUR);
+        expect(await debtOf(world, payment.debit)).toMatchObject({ back: 0, over: false });
+        const day = today(world);
+        const found = await onlyDifference(world);
+        expect(found).toMatchObject({ movement: "shop_return", kind: "partner_only", settled: false, shown: null });
+        expect(found).toMatchObject({ ours: null, theirs: 15_500 });
+        await nextDay(world);
+        expect(await onlyDifference(world)).toEqual({ ...found, shown: day });
+      },
+      undefined,
+      false,
+    ),
+  );
+  it(
     "a payment it leaves out: its record is asked, which doesn't settle it, and a later statement that has it does",
     trial(async (world) => {
       const first = today(world);
@@ -464,6 +511,7 @@ describe("what a statement shows that we don't have, or that it lacks (spec §16
         times: null,
         settled: false,
         shown: first,
+        about: payment.id,
       });
       // The partner says that the money moved: its own statement says otherwise.
       expect(new Set(world.asked.slice(calls))).toEqual(new Set([`lookup ${payment.reference}`]));

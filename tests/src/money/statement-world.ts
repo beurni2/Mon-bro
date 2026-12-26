@@ -78,13 +78,16 @@ export interface SeenDifference {
   readonly settled: boolean;
   /** The day of the first statement that showed it. */
   readonly shown: string | null;
+  /** The payment it's about, its refund's too. */
+  readonly about: string | null;
 }
 /** The differences found so far, the first found first. */
 export async function differencesOf({ sql }: PaymentWorld): Promise<SeenDifference[]> {
   return [
     ...(await sql<SeenDifference[]>`
       SELECT f.id, f.movement, f.kind, f.ours_xof::int AS ours, f.ours_recorded AS recorded, f.partner_xof::int AS theirs,
-             f.partner_times AS times, f.settled_at IS NOT NULL AS settled, s.day::text AS shown
+             f.partner_times AS times, f.settled_at IS NOT NULL AS settled, s.day::text AS shown,
+             f.payment_id AS about
       FROM app.difference f LEFT JOIN app.partner_statement s ON s.id = f.statement_id
       ORDER BY (SELECT min(e.seq) FROM app.difference_event e WHERE e.difference_id = f.id)`),
   ];

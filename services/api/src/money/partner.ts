@@ -73,7 +73,9 @@ interface Instruction {
   readonly merchant: string;
 }
 export type CollectionInstruction = Instruction;
-export interface RefundInstruction extends Instruction {
+export interface RefundInstruction extends Omit<Instruction, "merchant"> {
+  /** Null for a debit nobody asked for: no shop was named for it. */
+  readonly merchant: string | null;
   /** The debit it gives back from, by the partner's own reference. */
   readonly collection: string;
 }

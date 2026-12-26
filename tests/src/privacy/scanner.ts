@@ -249,7 +249,8 @@ const DIFFERENCES = {
   StudioDifference: [
     ...DIFFERENCE,
     ...["currency", "payment", "refund", "payout", "settled_by", "settled_at", "proofs", "corrections", "options"],
-    ...["history", "can_check", "version", "server_time"],
+    // What of its debit may go back to whoever paid it: a sum, of nobody's order.
+    ...["give_back_xof", "history", "can_check", "version", "server_time"],
   ],
   "StudioDifference.blocks": ["sale_id", "reference", "branch", "share_xof"],
   "StudioDifference.payment": ["id", "reference"],
@@ -2700,6 +2701,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getStudioDifference: [PROOFS],
   followStudioDifference: [PROOFS],
   addStudioDifferenceProofs: [PROOFS],
+  giveBackStudioDifference: [PROOFS],
   reconcileStudioDifference: [{ ...PROOFS, path: ["difference", ...PROOFS.path] }],
   getStudioPayment: [squares("studio", "order", "for", "variant", "image")],
   checkStudioPayment: [squares("studio", "payment", "order", "for", "variant", "image")],

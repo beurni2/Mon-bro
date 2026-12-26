@@ -16,12 +16,14 @@ export interface Named {
 
 /**
  * The payment asked for that has this debit; else the one of our reference; else the debit nobody asked for; else the one
- * it once named this movement for.
+ * it once named this movement for. For a `line` of its statement, the debit it is comes before our reference: that's where
+ * the two sides are compared.
  */
 export async function paymentAbout(
   tx: Tx,
   { provider, environment }: Partner,
   { theirs, ours }: Named,
+  line = false,
 ): Promise<{ readonly id: string; readonly asked: boolean } | undefined> {
   const [found] = await tx<{ id: string; asked: boolean }[]>`
     SELECT coalesce(p.repeats, p.id) AS id, p.order_id IS NOT NULL AS asked
@@ -33,7 +35,7 @@ export async function paymentAbout(
       UNION ALL SELECT payment_id FROM app.payment_event WHERE provider_reference = ${theirs}::text
     )
     ORDER BY CASE
-      WHEN has.debited AND p.order_id IS NOT NULL THEN 1
+      WHEN has.debited AND (${line} OR p.order_id IS NOT NULL) THEN 1
       WHEN p.reference = ${ours}::text THEN 2
       WHEN has.debited THEN 3
       ELSE 4

@@ -25,6 +25,7 @@ interface PaidLine {
 /** What decides about a payout sent, locked: its sales, the account it goes to, and itself. */
 export interface PayoutCase extends InstructionCase {
   readonly its: HeldPayout;
+  readonly merchant: string;
   readonly partner: Partner & Partial<Pick<PartnerAdapter, "refusesAccount">>;
   readonly lines: readonly PaidLine[];
   /** Our reference for the account, which the partner checked it under. */

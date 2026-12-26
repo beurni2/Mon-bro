@@ -307,7 +307,7 @@ const cursorOf = ({ id, on_hold: held, studio_state: state, resolved_us: resolve
 async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
   // One that follows what a shop owes has that shop's side from the case decided, and waits for it while it goes on.
   const rows = await tx<
-    { id: string; title: string | null; branch_id: string; simulated: boolean | null; waits: boolean | null }[]
+    { id: string; title: string | null; branch_id: string | null; simulated: boolean | null; waits: boolean | null }[]
   >`
     SELECT c.id, accepted.title, coalesce(b.branch_id, o.branch_id) AS branch_id,
            CASE WHEN b.id IS NOT NULL
@@ -321,7 +321,8 @@ async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
     LEFT JOIN app.payment p ON p.id = c.payment_id
     LEFT JOIN app.paid_order o ON o.id = coalesce(b.order_id, p.order_id)
     LEFT JOIN app.catalog_version accepted ON accepted.entry_id = o.variant_id AND accepted.number = o.catalog_version
-    WHERE c.id = ANY (${[...ids]}) AND coalesce(b.branch_id, o.branch_id) IS NOT NULL
+    -- One about a debit nobody asked for has a payment, and no branch.
+    WHERE c.id = ANY (${[...ids]}) AND (coalesce(b.branch_id, o.branch_id) IS NOT NULL OR p.id IS NOT NULL)
   `;
   return new Map(rows.map((row) => [row.id, row]));
 }
@@ -380,7 +381,7 @@ export async function listStudioSupportCases(
         state: row.studio_state,
         opened_by: row.opened_by,
         ...accountOf(row),
-        ...(line === undefined ? {} : { branch: await readBranchRef(tx, line.branch_id) }),
+        ...(line?.branch_id == null ? {} : { branch: await readBranchRef(tx, line.branch_id) }),
         ...(title === null ? {} : { subject_title: title }),
         ...(line === undefined || line.simulated === null ? {} : { simulated: line.simulated }),
         ...(line === undefined || line.waits === null ? {} : { waits_for_shop: line.waits }),

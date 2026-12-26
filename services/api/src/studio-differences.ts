@@ -1,11 +1,11 @@
 // The partner's statements and the differences with it (the contract's listStudioStatements, getStudioStatement,
-// listStudioDifferences, getStudioDifference, reconcileStudioDifference, followStudioDifference and
-// addStudioDifferenceProofs; S12; spec §16, §19, §32; F13; T1, T7, T9, T14, T24, T34, T54, T56;
-// docs/plans/stage-4-reconciliation.md sections 3 to 6). For finance and administration alone. Every read, question and
-// step is in the audit trail: who, when and, but for the lists, about which one.
+// listStudioDifferences, getStudioDifference, reconcileStudioDifference, followStudioDifference, addStudioDifferenceProofs
+// and giveBackStudioDifference; S12; spec §16, §17, §19, §32; F13; T1, T7, T9, T14, T24, T34, T39, T54, T56;
+// docs/plans/stage-4-reconciliation.md sections 3 to 6, stage-4-corrections.md section 2). For finance and administration
+// alone. Every read, question and step is in the audit trail: who, when and, but for the lists, about which one.
 //
 // Nobody uploads a statement, writes what the partner says, or says that a difference is settled: they ask the partner
-// about it, follow it and attach what it wrote.
+// about it, follow it and attach what it wrote, or give back money that nobody asked for.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -38,6 +38,7 @@ import {
   studioStatement,
 } from "./money/difference-reads.ts";
 import { addDifferenceStep, changeDifference } from "./money/differences.ts";
+import { giveBack } from "./money/give-back.ts";
 import { ASKED_RECENTLY_MS, type PartnerReply } from "./money/partner-talk.ts";
 import { askPartner } from "./money/payment-jobs.ts";
 import type { Partner } from "./money/payments.ts";
@@ -69,6 +70,7 @@ const record = (
     | "difference.check"
     | "difference.follow"
     | "difference.add_proofs"
+    | "difference.give_back"
     | "difference.proof_read",
   targetId: string | null,
   reason: string | null,
@@ -373,7 +375,63 @@ export async function addStudioDifferenceProofs(
     readonly proof_upload_ids: readonly string[];
     readonly note: string;
   };
-  const operationId = "addStudioDifferenceProofs";
+  return keyedStep(deps, request, reply, {
+    operationId: "addStudioDifferenceProofs",
+    uploads,
+    run: async (tx, held, operatorId, now) => {
+      const refused = await proofsRefused(tx, request, uploads, now);
+      if (refused !== undefined) return refused;
+      const eventSeq = await addDifferenceStep(
+        tx,
+        id,
+        { kind: "proof_added", proofs: uploads.length, byOperator: operatorId, note },
+        now,
+      );
+      await attachDifferenceProofs(tx, id, uploads, { eventSeq, operatorId }, now);
+      await changeDifference(tx, held, now, {});
+      await record(tx, request, operatorId, "difference.add_proofs", id, null, now);
+      return undefined;
+    },
+  });
+}
+
+/**
+ * « Rendre cet argent » (giveBackStudioDifference; spec §17; F13; T35, T39, T43): once someone has looked into it, all that
+ * a debit nobody asked for took, or one of another sum than asked, goes back to whoever paid it. The sum is the server's
+ * (`give_back_xof`), and so one person starts it; the refund follows its own way.
+ */
+export async function giveBackStudioDifference(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { difference_id: id } = request.params as { difference_id: string };
+  const { reason } = request.body as { reason: string };
+  return keyedStep(deps, request, reply, {
+    operationId: "giveBackStudioDifference",
+    movesMoney: true,
+    run: async (tx, held, operatorId, now) => {
+      if (!(await giveBack(tx, held, { operatorId, reason }, now))) return { refusal: "STATE_CONFLICT" };
+      await record(tx, request, operatorId, "difference.give_back", id, reason, now);
+      return undefined;
+    },
+  });
+}
+
+/** What a step on a difference is. */
+interface Step {
+  readonly operationId: string;
+  /** The operator's own uploads it attaches: the last of its locks (T24). */
+  readonly uploads?: readonly string[];
+  /** Whether it moves the money of what the difference is about: that's then locked first, as its own words do (ADR-077). */
+  readonly movesMoney?: boolean;
+  readonly run: (tx: Tx, held: HeldDifference, operatorId: string, now: ServerNow) => Promise<Refused | undefined>;
+}
+
+/** A step under the caller's own key (T54): sent again, it answers what it did, to whoever still has the role. */
+async function keyedStep(deps: Deps, request: FastifyRequest, reply: FastifyReply, its: Step): Promise<FastifyReply> {
+  const { difference_id: id } = request.params as { difference_id: string };
+  const { operationId } = its;
   const mayReplay = async (tx: Tx): Promise<Refusing> => {
     const operator = studioActor(request, operationId, await deps.clock.sample(tx));
     if ("refusal" in operator) return operator;
@@ -388,47 +446,22 @@ export async function addStudioDifferenceProofs(
   const actor = request.authenticated?.actor;
   const callerId = actor?.kind === "studio" ? actor.userId : "";
   const hash = requestHash(request.method, request.url, request.body);
-  return step(
-    deps,
-    request,
-    reply,
-    { callerId, operationId, key, hash, mayReplay },
-    {
-      operationId,
-      uploads,
-      run: async (tx, held, operatorId, now) => {
-        const refused = await proofsRefused(tx, request, uploads, now);
-        if (refused !== undefined) return refused;
-        const eventSeq = await addDifferenceStep(
-          tx,
-          id,
-          { kind: "proof_added", proofs: uploads.length, byOperator: operatorId, note },
-          now,
-        );
-        await attachDifferenceProofs(tx, id, uploads, { eventSeq, operatorId }, now);
-        await changeDifference(tx, held, now, {});
-        await record(tx, request, operatorId, "difference.add_proofs", id, null, now);
-        return undefined;
-      },
-    },
-  );
+  return step(deps, request, reply, { callerId, operationId, key, hash, mayReplay }, its);
 }
 
-/** A step on one, as one command (T54): its lock, the operator's uploads', then the clock, the policy again and `If-Match`. */
+/**
+ * A step on one, as one command (T54): the locks of what it's about when that moves, its own, the operator's uploads', then
+ * the clock, the policy again and `If-Match`.
+ */
 async function step(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
   receipt: Receipt | undefined,
-  its: {
-    readonly operationId: string;
-    /** The operator's own uploads it attaches: the last of its locks (T24). */
-    readonly uploads?: readonly string[];
-    readonly run: (tx: Tx, held: HeldDifference, operatorId: string, now: ServerNow) => Promise<Refused | undefined>;
-  },
+  its: Step,
 ): Promise<FastifyReply> {
   const { difference_id: id } = request.params as { difference_id: string };
-  const { operationId, uploads, run } = its;
+  const { operationId, uploads, movesMoney, run } = its;
   return runCommand(
     deps,
     reply,
@@ -436,6 +469,8 @@ async function step(
     async (tx): Promise<Outcome> => {
       const first = studioActor(request, operationId, await deps.clock.sample(tx));
       if ("refusal" in first) return first;
+      const before = movesMoney === true ? await differenceKept(tx, id) : undefined;
+      if (before !== undefined) await lockSubject(tx, deps.clock, before, await subjectOfDifference(tx, before));
       const held = await lockDifference(tx, id);
       if (held === undefined) return { refusal: "NOT_FOUND" };
       await lockMyUploads(tx, first.userId, uploads);

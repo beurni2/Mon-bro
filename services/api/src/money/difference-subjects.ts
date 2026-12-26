@@ -44,7 +44,7 @@ export async function subjectOf(tx: Tx, partner: Partner, movement: MovementName
   const { kind, providerReference: theirs, reference: ours } = movement;
   const named = { theirs, ours };
   if (kind === "collection" || kind === "reversal") {
-    const payment = await paymentAbout(tx, partner, named);
+    const payment = await paymentAbout(tx, partner, named, true);
     if (payment !== undefined) return { kind: "payment", ...payment };
   } else if (kind === "refund" || kind === "payout") {
     const id = await instructionAbout(tx, kind, partner, named);

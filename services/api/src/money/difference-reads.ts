@@ -7,7 +7,8 @@ import { operatorOf } from "../operators.ts";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant } from "../time/instants.ts";
-import type { DifferenceKind, DifferenceMovement } from "./differences.ts";
+import type { DifferenceKind, DifferenceMovement, SettledBy } from "./differences.ts";
+import { givesBackXof } from "./give-back.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
 import { salesMoney } from "./shares.ts";
 
@@ -146,13 +147,15 @@ interface DifferenceRow {
   readonly opened_us: string;
   readonly updated_us: string;
   readonly settled_us: string | null;
-  readonly settled_by: "partner" | null;
+  readonly settled_by: SettledBy | null;
   readonly version: number;
   readonly payment: Named | null;
   readonly refund: Named | null;
   readonly payout: Named | null;
   /** Whether it's about an instruction of ours that the partner had: only that is asked about. */
   readonly asked_for: boolean;
+  /** What may go back now to whoever paid it. */
+  readonly give_back_xof: number | null;
 }
 interface Named {
   readonly id: string;
@@ -181,10 +184,15 @@ export async function differenceRows(tx: Tx, rest: Sql, now: ServerNow): Promise
            ${us(tx, tx`f.next_check_at`)} AS next_check_us, ${us(tx, tx`f.opened_at`)} AS opened_us,
            ${us(tx, tx`f.updated_at`)} AS updated_us, ${us(tx, tx`f.settled_at`)} AS settled_us, f.settled_by, f.version,
            CASE WHEN p.id IS NOT NULL THEN ${named(tx`p`)} END AS payment,
-           CASE WHEN r.id IS NOT NULL THEN ${named(tx`r`)} END AS refund,
+           CASE WHEN r.id IS NOT NULL THEN ${named(tx`r`)}
+                -- The first of its debit's: nothing went back of it before.
+                WHEN f.settled_by = 'given_back'
+                  THEN (SELECT ${named(tx`x`)} FROM app.refund x WHERE x.debit_id = p.debit_id ORDER BY x.created_at, x.id LIMIT 1)
+           END AS refund,
            CASE WHEN o.id IS NOT NULL THEN ${named(tx`o`)} END AS payout,
            CASE WHEN f.movement IN ('payment', 'taken_back') THEN first.order_id IS NOT NULL AND first.sent_at IS NOT NULL
-                ELSE f.refund_id IS NOT NULL OR f.payout_id IS NOT NULL END AS asked_for
+                ELSE f.refund_id IS NOT NULL OR f.payout_id IS NOT NULL END AS asked_for,
+           ${givesBackXof(tx)} AS give_back_xof
     FROM app.difference f
     LEFT JOIN app.payment p ON p.id = f.payment_id
     LEFT JOIN app.payment first ON first.id = coalesce(p.repeats, p.id)
@@ -314,7 +322,8 @@ export async function studioDifference(
       ? {}
       : { settled_by: row.settled_by, settled_at: instantOf(row.settled_us) }),
     proofs,
-    // What a person may do about it, and what goes back, come with slices 9b and 9c.
+    ...(row.give_back_xof === null ? {} : { give_back_xof: row.give_back_xof }),
+    // What two people may correct comes next (docs/plans/stage-4-corrections.md section 3).
     corrections: [],
     options: [],
     history: await stepsOf(tx, id),
