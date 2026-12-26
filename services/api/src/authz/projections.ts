@@ -1190,9 +1190,11 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "undecided_xof",
       "to_give_back_xof",
       "to_return_xof",
-      "debts[]",
+      "debts:BranchDebt[]",
       "server_time",
     ],
+    // What it owes the partner, never why a customer was given their money back, nor that their refund waits.
+    BranchDebt: ["reference", "sale_reference", "owed_xof", "returned_xof", "returned_at"],
     BranchBlockedSalePage: ["items:BranchBlockedSale[]", "next_cursor", "server_time"],
     BranchBlockedSale: [
       "sale_id",
@@ -1224,6 +1226,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "sale:BranchCaseSale",
       "payout:BranchCasePayout",
       "held_xof",
+      "debt:BranchDebt",
       "question:BranchCaseQuestion",
       "opened_at",
       "updated_at",
@@ -1243,6 +1246,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "sale:BranchCaseSale",
       "payout:BranchCasePayout",
       "held_xof",
+      "debt:BranchDebt",
       "question:BranchCaseQuestion",
       "opened_at",
       "updated_at",
@@ -2205,7 +2209,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "at_counter_xof",
       "order:StudioPaidOrder",
       "decision",
+      "debt:StudioCaseDebt",
     ],
+    StudioCaseDebt: ["reference", "owed_xof", "returned_xof", "returned_at", "case_id"],
     Refund: [
       "id",
       "reference",

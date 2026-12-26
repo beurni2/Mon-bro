@@ -335,7 +335,7 @@ export const StudioPayment = named(
     order: opt(StudioPaidOrder),
     case: buyersCase(),
     recovery_case: about(
-      "The money_recovery case about it (S07): the one not resolved, else the last. Absent when the server opened none.",
+      "The money_recovery case about it (S07): the last opened of those not resolved, else the last. There may be two, one for what the partner took back and one for what the shop owes. Absent when the server opened none.",
     ),
     difference: about(
       "The difference with the partner about it or about its refund (S12), where it's settled: the one not settled, else the last. Absent when there was none.",

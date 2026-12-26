@@ -2,13 +2,13 @@
 
 Branch `api/st4-settlements`, migration 0066. It builds S11: what a shop can be paid, the payouts the server prepares each day, their sending by a person, and their follow-up until the partner says how they ended. Its sources: spec §12, §13, §16, §19, §27, §32; ux S11; T1, T6, T7, T9, T13, T20, T24, T32, T34, T38, T40 to T44, T54 to T56, T59; F14 and F16's payout half; FQ23, FQ124, FQ125, FQ126, FQ129; ADR-076, ADR-077; `docs/plans/stage-4-api.md` section 9; `docs/plans/stage-4-contract.md` section 3; `docs/plans/stage-4-web-payouts.md`.
 
-The payouts are three pull requests, slices 8b, 8c and 8d, since one would be too much for a review:
+The payouts are four pull requests, slices 8b to 8e, since one would be too much for a review:
 
 | Branch | What | Migration |
 |---|---|---|
 | `api/st4-settlements` | This one: Studio's six operations and the worker | 0066 |
 | `api/st4-shop-finances` | M18: the branch's money, its blocked sales, its payouts, and the shop's question about one | 0067 |
-| `api/st4-paid-decisions` | A decision for the buyer once the payout has left: it waits for the partner's word, then the shop owes the sum, and the refund waits for it (FQ128) | 0068 |
+| `api/st4-paid-decisions`, then `api/st4-waiting-decisions` | A decision for the buyer once the payout has left: the shop owes the sum, and the refund waits for it; on its way, the decision waits for the partner's word first (FQ128; `stage-4-paid-decisions.md`) | 0068, 0069 |
 
 ## 1. What it gives
 
@@ -81,9 +81,9 @@ As a refund's, by the same code (`docs/plans/stage-4-refunds.md` section 4): con
 - **Contradicted once it ended,** paid or refused, a payout reads `to_verify`, counts in « Finances » and can be asked about again: at once with the partner's record, or after 24 hours without it.
 - **No fee** is taken before the partner's contract sets one (FQ21): `fees_xof` is 0.
 
-## 6. Until `api/st4-paid-decisions`
+## 6. Until `api/st4-paid-decisions` and `api/st4-waiting-decisions`
 
-« Rendre l'argent » isn't offered for a sale whose payout has left: the preview shows the other end alone, and deciding it anyway answers STATE_CONFLICT. The database refuses it too: nothing takes a share that a payout on its way has. A payment taken back after the payout has its case, as after a pickup.
+« Rendre l'argent » isn't offered for a sale whose payout has left: the preview shows the other end alone, and deciding it anyway answers STATE_CONFLICT. The database refuses it too: nothing takes a share that a payout on its way has. A payment taken back after the payout has its case, as after a pickup. Since `api/st4-paid-decisions` (0068), it's offered again once that payout is confirmed, and the shop owes what it was paid (`stage-4-paid-decisions.md`); until `api/st4-waiting-decisions`, still not while the payout is on its way or in doubt.
 
 ## 7. Who reads what
 

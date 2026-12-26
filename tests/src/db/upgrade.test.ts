@@ -12,6 +12,7 @@ import { balances, posting, type Line, type MoneyEvent } from "@monbro/domain/mo
 import postgres, { type Sql, type TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminUrl, BOOTSTRAP_SQL, databaseUrl, MIGRATIONS, sqlState, supabaseExtensionsSql } from "../database.ts";
+import { reported } from "../money/debt-rows.ts";
 import { newBooks } from "../money/simulated-books.ts";
 import { letters, randomId } from "../random.ts";
 import { branch, variant } from "./pack-rows.ts";
@@ -245,16 +246,17 @@ const plant = (tx: TransactionSql, shop: { branch: string; zone: string; variant
     await enter(made, first, AT);
     return made;
   };
-  const order = async () => {
+  /** `later`: the columns a later slice's server wrote too. */
+  const order = async (later: Record<string, unknown> = {}) => {
     const [made, buyer] = [randomId("ord"), randomId("usr")];
     await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${buyer}, 1, ${AT}, ${AT})`;
-    await tx`
-      INSERT INTO app.paid_order (id, reference, source, user_id, branch_id, branch_name, zone_id, zone_name,
-                                  variant_id, catalog_version, condition, payment_model, maximum_xof, due_now_xof,
-                                  buyer_fees_xof, currency, opened_at, state, version, updated_at)
-      VALUES (${made}, ${reference()}, 'simulation',
-              ${buyer}, ${shop.branch}, 'Maison Awa', ${shop.zone}, 'Gounghin', ${shop.variant}, 1, 'new', 'full',
-              15000, 15000, 0, 'XOF', ${AT}, 'open', 1, ${AT})`;
+    const sold = {
+      ...{ id: made, reference: reference(), source: "simulation", user_id: buyer, branch_id: shop.branch },
+      ...{ branch_name: "Maison Awa", zone_id: shop.zone, zone_name: "Gounghin", variant_id: shop.variant },
+      ...{ catalog_version: 1, condition: "new", payment_model: "full", maximum_xof: 15_000, due_now_xof: 15_000 },
+      ...{ buyer_fees_xof: 0, currency: "XOF", opened_at: AT, state: "open", version: 1, updated_at: AT, ...later },
+    };
+    await tx`INSERT INTO app.paid_order ${tx(sold)}`;
     const paid = await debit(made);
     const move = (columns: Record<string, unknown>) => tx`
       UPDATE app.paid_order SET ${tx({ updated_at: LATER, ...columns })}, version = version + 1 WHERE id = ${made}`;
@@ -423,6 +425,133 @@ describe("0066 on the orders and refunds of the slices before it (T42, T59; FQ12
       expect(refunds).toMatchObject([
         { trouble: null, since: null, version: 1 },
         { id: doubtful, trouble: "refused", since: new Date(LAST), version: 4 },
+      ]);
+    }),
+  );
+});
+
+describe("0068 on the refunds, cases and previews of the slices before it (T38, T39, T59; FQ128; docs/plans/stage-4-paid-decisions.md)", () => {
+  it(
+    "reads each preview as leaving its shop nothing to give back, and lets each refund leave as before",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(67));
+      await newBooks(sql);
+      const [refund, operator] = [randomId("rfd"), randomId("usr")];
+      await sql.begin(async (tx) => {
+        const { id } = await branch(tx);
+        const [zone] = await tx<[{ id: string }]>`SELECT zone_id AS id FROM app.branch WHERE id = ${id}`;
+        const { order } = plant(tx, { branch: id, zone: zone.id, variant: await variant(tx) });
+        const { id: sale, paid, priced } = await order({ share_waits_hours: 48 });
+        await priced();
+        await tx`
+          INSERT INTO app.refund (id, reference, provider, environment, simulated, debit_id, amount_xof, currency, reason,
+                                  owed_since, created_at, state, to_send, version, updated_at)
+          VALUES (${refund}, ${reference()}, 'simulated', 'simulation', true, ${paid}, 5000, 'XOF', 'price_difference',
+                  ${LATER}, ${LATER}, 'due', true, 1, ${LATER})`;
+        const { caseId } = await reported(tx, { order: sale, debit: paid });
+        await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${operator}, 1, ${AT}, ${AT})`;
+        // What an operator read that could be known, and what they read when it couldn't.
+        for (const [refunded, loses] of [
+          [15_000, 10_000],
+          [null, null],
+        ])
+          await tx`
+            INSERT INTO app.case_decision_preview (id, case_id, operator_id, refund_xof, shop_loses_xof, still_held_by,
+                                                   created_at, expires_at)
+            VALUES (${randomId("dpv")}, ${caseId}, ${operator}, ${refunded ?? null}, ${loses ?? null}, '{}', ${LATER},
+                    ${LAST})`;
+      });
+      await migrate(sql, MIGRATIONS);
+      const previews = await sql`
+        SELECT shop_loses_xof::int AS loses, shop_owes_xof::int AS owes FROM app.case_decision_preview
+        ORDER BY shop_loses_xof`;
+      expect([...previews]).toEqual([
+        { loses: 10_000, owes: 0 },
+        { loses: null, owes: 0 },
+      ]);
+      // The server before it still runs for a minute (T59), and says nothing of what a shop owes.
+      await sql`
+        INSERT INTO app.case_decision_preview (id, case_id, operator_id, refund_xof, shop_loses_xof, still_held_by,
+                                               created_at, expires_at)
+        SELECT ${randomId("dpv")}, case_id, operator_id, 15000, 10000, '{}', created_at, expires_at
+        FROM app.case_decision_preview WHERE refund_xof IS NULL`;
+      expect([...(await sql`SELECT waits_for, version FROM app.refund`)]).toEqual([{ waits_for: null, version: 1 }]);
+      const sent = { state: "submitted", to_send: false, first_sent_at: LAST, sent_at: LAST, updated_at: LAST };
+      const [left] = await sql`
+        UPDATE app.refund SET ${sql({ ...sent, version: 2 })} WHERE id = ${refund} RETURNING state`;
+      expect(left).toEqual({ state: "submitted" });
+      expect([...(await sql`SELECT debt_id FROM app.support_case`)]).toEqual([{ debt_id: null }]);
+    }),
+  );
+  it(
+    "leaves a case already decided for its buyer as it was, and lets it be contested and answered",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(67));
+      await newBooks(sql);
+      const operator = randomId("usr");
+      // The report is opened later than the sale (../money/debt-rows.ts).
+      const [read, resolved, contested, ends] = ["05", "06", "07", "08"].map((day) => `2027-01-${day}T08:00:00Z`);
+      const decided = await sql.begin(async (tx) => {
+        const { id } = await branch(tx);
+        const [at] = await tx<[{ zone: string; merchant: string }]>`
+          SELECT zone_id AS zone, merchant_id AS merchant FROM app.branch WHERE id = ${id}`;
+        const { order } = plant(tx, { branch: id, zone: at.zone, variant: await variant(tx) });
+        const { id: sale, paid, priced, ended } = await order({ share_waits_hours: 48 });
+        await priced();
+        const { caseId } = await reported(tx, { order: sale, debit: paid }, "defective", {
+          ...{ id: randomId("bca"), reference: reference(), branch_id: id, merchant_id: at.merchant, kind: "dispute" },
+          ...{ order_id: sale, state: "open", version: 1, opened_at: AT, updated_at: AT },
+        });
+        await ended("not_supplied", "share_owed_back");
+        for (const [amount, reason] of [
+          [5_000, "price_difference"],
+          [10_000, "dispute"],
+        ] as const)
+          await tx`
+            INSERT INTO app.refund (id, reference, provider, environment, simulated, debit_id, amount_xof, currency, reason,
+                                    owed_since, created_at, state, to_send, version, updated_at)
+            VALUES (${randomId("rfd")}, ${reference()}, 'simulated', 'simulation', true, ${paid}, ${amount}, 'XOF',
+                    ${reason}, ${LATER}, ${LATER}, 'due', true, 1, ${LATER})`;
+        await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${operator}, 1, ${AT}, ${AT})`;
+        const preview = randomId("dpv");
+        await tx`
+          INSERT INTO app.case_decision_preview (id, case_id, operator_id, refund_xof, shop_loses_xof, still_held_by,
+                                                 created_at, expires_at)
+          VALUES (${preview}, ${caseId}, ${operator}, 10000, 10000, '{}', ${read ?? ""}, ${ends ?? ""})`;
+        const decision = {
+          ...{ state: "resolved", outcome: "closed", resolution_message: "Vous êtes remboursé.", version: 2 },
+          ...{ resolution_reason: "Vu.", resolved_by: operator, resolved_at: resolved, updated_at: resolved },
+          ...{ decision: "given_back", decision_preview_id: preview, given_back_xof: 10_000 },
+        };
+        await tx`UPDATE app.support_case SET ${tx(decision)} WHERE id = ${caseId}`;
+        const side = {
+          state: "resolved",
+          outcome: "given_back",
+          not_paid_xof: 10_000,
+          decided_at: resolved,
+          version: 2,
+        };
+        await tx`UPDATE app.branch_case SET ${tx({ ...side, updated_at: resolved })} WHERE case_id = ${caseId}`;
+        return caseId;
+      });
+      await migrate(sql, MIGRATIONS);
+      expect([...(await sql`SELECT count(*)::int AS debts FROM app.shop_debt`)]).toEqual([{ debts: 0 }]);
+      const appealed = {
+        state: "appealed",
+        appeal_statement: "Je n'ai rien reçu.",
+        appealed_at: contested,
+        version: 3,
+      };
+      const answered = {
+        appeal_answer: "Il est parti.",
+        appeal_reason: "Vu.",
+        answered_by: operator,
+        answered_at: contested,
+      };
+      for (const step of [appealed, { ...answered, state: "resolved", version: 4 }])
+        await sql`UPDATE app.support_case SET ${sql({ ...step, updated_at: contested })} WHERE id = ${decided}`;
+      expect([...(await sql`SELECT state, version FROM app.support_case`)]).toEqual([
+        { state: "resolved", version: 4 },
       ]);
     }),
   );

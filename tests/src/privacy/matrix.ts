@@ -4295,7 +4295,7 @@ function caseRequest(
  * What the cell's caller adds to a case (addSupportCaseMessage; B30), as `kind` names it: a text, planted for
  * the case's readers; the owning buyer's photo not yet checked; or a text without a key.
  */
-function caseAddition(which: CaseOf, kind: "text" | "pending" | "keyless") {
+function caseAddition(which: CaseOf | "following", kind: "text" | "pending" | "keyless") {
   return ({ world, role }: CellContext): Promise<Prepared> => {
     const text = nameSentinel(`what ${role} adds to the ${which} case (${kind})`, CASE_READERS);
     const { headers } = keyed(kind === "keyless");
@@ -4342,22 +4342,23 @@ function caseStep(
 
 /**
  * A decision on a case by the cell's caller (resolveStudioSupportCase; S04; FQ71 to FQ73), its words to the
- * buyer planted for the case's readers (Studio's alone on a case Studio opened, whose buyer never reads it)
+ * buyer planted for the case's readers (Studio's alone on a case whose buyer never reads it, or that has none)
  * and its reason for Studio's alone, as `decision` names it: resolve it
  * closed, or with the hold lifted; or answer its appeal; at the case's version now, read for each cell, unless
  * `kind` says: one it hasn't reached, or no key.
  */
 function caseDecision(
-  which: CaseOf | "held",
+  which: CaseOf | "held" | "following",
   decision: "closed" | "hold_lifted" | "answer_appeal",
   kind: "current" | "stale" | "keyless" = "current",
 ) {
   return async ({ world, role }: CellContext): Promise<Prepared> => {
-    const version = await planted(world).caseVersion(caseAt(which)(world).case_id);
+    const its = which === "following" ? moneyCaseAt(which) : caseAt(which);
+    const version = await planted(world).caseVersion(its(world).case_id);
     const label = `${role} deciding the ${which} case (${decision}, ${kind})`;
     const message = nameSentinel(
       `the words to the buyer by ${label}`,
-      which === "studio" ? CASE_OPERATORS : CASE_READERS,
+      which === "studio" || which === "following" ? CASE_OPERATORS : CASE_READERS,
     );
     const reason = nameSentinel(`the reason given by ${label}`, CASE_OPERATORS);
     const words = { message: message.name, reason: reason.name };
@@ -4394,6 +4395,11 @@ const branchCaseAt =
     ...branchCasesAt(at)(world),
     case_id: which === "unknown" ? unknownId("bca") : planted(world).moneyCases[which].side,
   });
+/** The case about what a shop owes, by its own id: no side of a shop's has it, which reads that in the one decided. */
+const followingAt = (world: World) => ({
+  ...branchCasesAt("paid")(world),
+  case_id: planted(world).moneyCases.following.id,
+});
 /**
  * For the first branch's owner and manager; to its finance, `finance`: a case that isn't about a payout is missing (T7);
  * its counter FORBIDDEN; anyone else NOT_FOUND.
@@ -4538,12 +4544,13 @@ function proofUploadRequest(kind: "fresh" | "replay" | "mismatch" | "keyless") {
   };
 }
 /**
- * What the cell's Studio caller attaches to a case (addStudioCaseProofs; S07): a proof of their own, `ready` or `waiting`
+ * What the cell's Studio caller attaches to a case (addStudioCaseProofs; S07): a proof of their own, `ready`, the `other`
+ * that is too, or `waiting`
  * for its check, with a note, Studio's alone. At the case's version now, unless `kind` says.
  */
 function caseProofs(
   which: MoneyCaseOf | "reviewed",
-  proof: "ready" | "waiting" = "ready",
+  proof: "ready" | "other" | "waiting" = "ready",
   kind: "current" | "stale" | "unmatched" | "keyless" = "current",
 ) {
   return async ({ world, role }: CellContext): Promise<Prepared> => {
@@ -4808,7 +4815,7 @@ const paymentAt = (which: PaymentOf | "unknown") => (world: World) => ({
 /** The payments S09 reads one by one: but `sold`, like `others`. */
 const PAYMENTS_READ = [
   ...(["paid", "second", "waiting", "wrong", "reversed", "others", "unasked"] as const),
-  ...(["returned", "judged", "agreed", "lost", "undone"] as const),
+  ...(["returned", "judged", "agreed", "lost", "undone", "paidOut"] as const),
 ];
 const FINANCE_CELLS = (cell: Cell) => studioCells({ admin: cell, finance: cell, support: FORBIDDEN_STUDIO });
 /** A search of S09's, by a whole reference: a planted payment's, its order's, its buyer's account's or the partner's. */
@@ -4999,9 +5006,10 @@ export const MATRIX: readonly Row[] = [
     // (T7), and so is a debit nobody asked for, to everyone.
     operationId: "getPaymentAttempt",
     states: [
-      ...(
-        ["paid", "second", "waiting", "wrong", "reversed", "returned", "judged", "agreed", "lost", "undone"] as const
-      ).map((which) => ({
+      ...[
+        ...(["paid", "second", "waiting", "wrong", "reversed", "returned"] as const),
+        ...(["judged", "agreed", "lost", "undone", "paidOut"] as const),
+      ].map((which) => ({
         name: `the owning buyer's payment: ${which}`,
         database: "answers" as const,
         params: paymentAt(which),
@@ -5156,7 +5164,7 @@ export const MATRIX: readonly Row[] = [
     // its message, nor whose it is.
     operationId: "getStudioRefund",
     states: [
-      ...(["given", "refused", "others"] as const).map((which) => ({
+      ...(["given", "refused", "others", "waiting"] as const).map((which) => ({
         name: `the refund: ${which}`,
         database: "answers" as const,
         params: refundAt(which),
@@ -5174,7 +5182,7 @@ export const MATRIX: readonly Row[] = [
     // « Vérifier le statut » (S10; T41; F16), with a reason, under the operator's name in the history.
     operationId: "reconcileStudioRefund",
     states: [
-      ...(["given", "refused"] as const).map((which) => ({
+      ...(["given", "refused", "waiting"] as const).map((which) => ({
         name: `the refund: ${which}`,
         database: "answers" as const,
         params: refundAt(which),
@@ -5316,7 +5324,7 @@ export const MATRIX: readonly Row[] = [
     // account's number, nor who bought. One with nothing left to pay reads as one that never was.
     operationId: "getStudioPayout",
     states: [
-      ...(["kept", "sent", "doubtful", "refused", "paid", "received"] as const).map((which) => ({
+      ...(["kept", "sent", "doubtful", "refused", "paid", "received", "returned"] as const).map((which) => ({
         name: `the payout: ${which}`,
         database: "answers" as const,
         params: payoutAt(which),
@@ -6117,7 +6125,7 @@ export const MATRIX: readonly Row[] = [
     // One of them (M18; T7, T20), with its sales; another branch's, or another shop's, isn't there.
     operationId: "getBranchPayout",
     states: [
-      ...(["received", "leaving", "prepared"] as const).map((which) => ({
+      ...(["received", "returned", "leaving", "prepared"] as const).map((which) => ({
         name: `the shop's that's paid: ${which}`,
         database: "answers" as const,
         params: branchPayoutAt(which),
@@ -15531,6 +15539,19 @@ export const MATRIX: readonly Row[] = [
         cells: paidCells(ofBranch(200), ofBranch(200)),
       },
       {
+        // It reads there what it owes; its finance reads that with the shop's sums (getBranchFinances).
+        name: "one about a sale it was paid for, given back since",
+        database: "answers",
+        params: branchCaseAt("owing", "paid"),
+        cells: paidCells(ofBranch(200), NOT_FOUND_PRO),
+      },
+      {
+        name: "the case of what it owes, by that case's own id",
+        database: "answers",
+        params: followingAt,
+        cells: paidCells(NOT_FOUND_PRO, NOT_FOUND_PRO),
+      },
+      {
         // The finance of both is told it isn't this one's.
         name: "one about a payout, asked for at the first branch",
         database: "answers",
@@ -15632,6 +15653,20 @@ export const MATRIX: readonly Row[] = [
         cells: branchCaseCells(ofBranch(201)),
       },
       {
+        name: "the one decided, whose shop still owes, and is asked about it",
+        database: "answers",
+        params: branchCaseAt("owing", "paid"),
+        request: shopsAnswer(),
+        cells: paidCells(ofBranch(201), NOT_FOUND_PRO),
+      },
+      {
+        name: "the case of what it owes, by that case's own id",
+        database: "answers",
+        params: followingAt,
+        request: shopsAnswer(),
+        cells: paidCells(NOT_FOUND_PRO, NOT_FOUND_PRO),
+      },
+      {
         name: "an unknown case",
         database: "answers",
         params: branchCaseAt("unknown"),
@@ -15678,6 +15713,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: caseAt("studio"),
         request: caseAddition("studio", "text"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "what the shop owes for the owning buyer's payment",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        request: caseAddition("following", "text"),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
       {
@@ -15734,6 +15776,13 @@ export const MATRIX: readonly Row[] = [
         name: "the case Studio opened for the owning buyer's account",
         database: "answers",
         params: caseAt("studio"),
+        request: caseAppeal("fresh"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "what the shop owes for the owning buyer's payment",
+        database: "answers",
+        params: moneyCaseAt("following"),
         request: caseAppeal("fresh"),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
@@ -15846,7 +15895,10 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: CASE_CELLS(studio(200)),
       },
-      ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "payout"] as const).map((which) => ({
+      ...[
+        ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "payout"] as const),
+        ...(["owing", "following"] as const),
+      ].map((which) => ({
         name: which === "payout" ? "the shop's case about its payout" : `the case about a sale: ${which}`,
         database: "answers" as const,
         params: moneyCaseAt(which),
@@ -15967,6 +16019,13 @@ export const MATRIX: readonly Row[] = [
         cells: MONEY_CASE_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
+        name: "a note on the case of what a shop owes",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        request: moneyCaseStep("following", "note"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+      {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
@@ -16006,6 +16065,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: moneyCaseAt("recovering"),
         request: moneyCaseStep("recovering", "shop"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+      {
+        name: "the case of what a shop owes, which it reads in the one decided",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        request: moneyCaseStep("following", "shop"),
         cells: MONEY_CASE_CELLS(studio(201)),
       },
       {
@@ -16055,6 +16121,13 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("reviewed"),
         request: moneyCaseStep("reviewed", "news"),
         cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the case of what a shop owes, which has no buyer to tell",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        request: moneyCaseStep("following", "news"),
+        cells: MONEY_CASE_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
         name: "an unknown case",
@@ -16144,6 +16217,13 @@ export const MATRIX: readonly Row[] = [
         cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
+        name: "a proof in the case of what a shop owes",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        request: caseProofs("following", "other"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+      {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
@@ -16189,6 +16269,12 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
       {
+        name: "the case of what a shop owes, which nobody decides",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
@@ -16198,8 +16284,9 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // Deciding it (S07; spec §17; FQ71, FQ128; T9, T39, T54), an admin's alone, as previewed: the money given back, so the
-    // shop may contest it (appealBranchCase's row, next). Another operator's preview answers NOT_FOUND naming preview_id:
-    // the database suite proves it (tests/src/support/decisions.test.ts).
+    // shop may contest it (appealBranchCase's row, next). Another operator's preview answers NOT_FOUND naming preview_id,
+    // and so does another case's for the case of what a shop owes, which nobody previews: the database suite proves it
+    // (tests/src/support/decisions.test.ts, paid-decisions.test.ts).
     operationId: "decideStudioCase",
     states: [
       ...(["keyless", "stale", "unmatched"] as const).map((kind) => ({
@@ -16257,6 +16344,13 @@ export const MATRIX: readonly Row[] = [
         params: branchCaseAt("decided"),
         request: shopsAppeal(),
         cells: branchCaseCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the case of what it owes, by that case's own id",
+        database: "answers",
+        params: followingAt,
+        request: shopsAppeal(),
+        cells: paidCells(NOT_FOUND_PRO, NOT_FOUND_PRO),
       },
       {
         name: "an unknown case",
@@ -16337,6 +16431,13 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         request: caseDecision("studio", "closed"),
         cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the case of what a shop owes, which that money ends",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        request: caseDecision("following", "closed"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
       {
         name: "an unknown case",
@@ -16438,17 +16539,20 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
-      ...(["dispute", "decided", "undecided", "reopened"] as const).map((which) => ({
+      ...(["dispute", "decided", "undecided", "reopened", "owing"] as const).map((which) => ({
         name: `the owning buyer's about what they paid: ${which}, and all its shop wrote and was told`,
         database: "answers" as const,
         params: moneyCaseAt(which),
         cells: buyerCells(self(200)),
       })),
-      ...(["sale", "payout", "recovering", "recovered"] as const).map((which) => ({
-        name:
-          which === "sale" || which === "payout"
-            ? `the shop's own case about a ${which}`
-            : `the owning buyer's payment taken back: ${which}`,
+      ...(["sale", "payout", "recovering", "recovered", "following"] as const).map((which) => ({
+        name: {
+          sale: "the shop's own case about a sale",
+          payout: "the shop's own case about a payout",
+          recovering: "the owning buyer's payment taken back: recovering",
+          recovered: "the owning buyer's payment taken back: recovered",
+          following: "what the shop owes for the owning buyer's payment",
+        }[which],
         database: "answers" as const,
         params: moneyCaseAt(which),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
@@ -16485,6 +16589,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: moneyCaseAt("decided"),
         request: shopsAppealAnswer("decided"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the case of what a shop owes, which no shop contests",
+        database: "answers",
+        params: moneyCaseAt("following"),
+        request: shopsAppealAnswer("following"),
         cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
       {

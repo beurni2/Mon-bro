@@ -8,7 +8,7 @@ Three pull requests, since one would be too much for a review. This file is the 
 | 7b | `api/st4-decisions` | A decision about a shop's money, previewed then made; both appeals | 0063 |
 | 7c | `api/st4-recovery` | A payment taken back: the server's case and the shop's; Studio's proofs | 0064 |
 
-What needs a payout already sent comes after the payouts: a case about one with `api/st4-shop-finances` (slice 8c), a shop's debt and a decision that waits for the partner with `api/st4-paid-decisions` (slice 8d); an approved correction, with slice 9. The payout account's migration becomes 0065, and those after it move by two.
+What needs a payout already sent comes after the payouts: a case about one with `api/st4-shop-finances` (slice 8c), a shop's debt with `api/st4-paid-decisions` (slice 8d), a decision that waits for the partner with `api/st4-waiting-decisions` (slice 8e); an approved correction, with slice 9. The payout account's migration becomes 0065, and those after it move by two.
 
 Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14, T24, T34, T42, T43, T54; F14's first half; FQ71, FQ72, FQ125, FQ128; ADR-057, ADR-077; `stage-4-api.md` section 8; `stage-4-contract.md` section 2.
 
@@ -97,7 +97,7 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 **Two cases about one sale** may each be contested at once: one found supplied as agreed that its buyer contests, one given back that its shop contests. So the rule of one open dispute for a sale counts `open` and `in_review` alone.
 
 **What waits for later:**
-- A decision while a payout is on its way, and one after it: slice 8d.
+- A decision after a payout: slice 8d; one while it's on its way: slice 8e.
 - With a price below what was paid, whose difference already went back, a payment that the partner then takes back whole leaves that difference to settle: slice 9.
 
 ## 8. 7b's tests

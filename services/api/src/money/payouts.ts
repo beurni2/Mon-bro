@@ -92,6 +92,27 @@ export async function mayBePaidOut(tx: Tx, orderId: string): Promise<boolean> {
   return row?.may === true;
 }
 
+/**
+ * Whether only the partner can say where an order's money is, read under the order's lock: a payout with it is on its
+ * way, or the partner says otherwise than we hold of one it paid or refused, or has something to say of it still, in a
+ * message that waits for its turn, under our reference or its own, or in its record.
+ */
+export async function payoutUnsure(tx: Tx, orderId: string): Promise<boolean> {
+  const [row] = await tx<{ unsure: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM app.payout_line l JOIN app.payout p ON p.id = l.payout_id
+                   WHERE l.order_id = ${orderId}
+                     AND (p.trouble IS NOT NULL OR p.ask_since IS NOT NULL OR (l.pays AND p.state = 'submitted')
+                          OR EXISTS (SELECT 1 FROM app.partner_message m
+                                     WHERE m.handled_at IS NULL
+                                       AND m.provider = p.provider AND m.environment = p.environment
+                                       AND (m.about_reference = p.reference
+                                            OR m.said ->> 'providerReference' IN (
+                                              SELECT e.provider_reference FROM app.payout_event e
+                                              WHERE e.payout_id = p.id))))) AS unsure
+  `;
+  return row?.unsure === true;
+}
+
 /** The payout `p` that left with the order `order` (a column), after `FROM`: from then on nothing holds its money (F14). */
 export const leftWith = (tx: Tx, order: Sql) => tx`
   app.payout_line l JOIN app.payout p ON p.id = l.payout_id

@@ -119,7 +119,7 @@ export const StudioBranchMoney = named(
   "StudioBranchMoney",
   "What the partner holds for the branch now, as its shop reads it (`getBranchFinances`): the four sums after the first add up to it. A payment the partner took back is in none, unless a payout had left with its share: that money is no longer there. `simulated` is always sent; the contract makes it required once every example of Studio's carries it.",
   Type.Object({
-    simulated: opt(simulated()),
+    simulated: simulated(),
     at_partner_xof: totalXof("The shop's share the partner still holds."),
     ready_xof: totalXof("Ready to pay out, a payout still `preparing` included."),
     on_its_way_xof: totalXof("In a payout that reads `sent` or `to_verify`."),

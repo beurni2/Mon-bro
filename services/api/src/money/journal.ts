@@ -23,6 +23,8 @@ export interface Source {
   readonly happenedAt: bigint;
   /** Why its buyer is owed what it gives back. Always said when it owes them something. */
   readonly because?: RefundReason;
+  /** The shop's debt that this refund waits for, when the shop was already paid (FQ128; ./shop-debts.ts). */
+  readonly waitsFor?: string;
 }
 
 /** What a debit's lines leave on each account. */
@@ -113,6 +115,7 @@ export async function postEach(tx: Tx, postings: readonly Posting[], now: Server
     if (owed === undefined) continue;
     if (source.because === undefined)
       throw new Error(`journal: ${event.kind} owes its buyer something, and nothing says why`);
-    await makeRefund(tx, { debitId, amountXof: owed.amount, reason: source.because }, now);
+    const { because: reason, waitsFor } = source;
+    await makeRefund(tx, { debitId, amountXof: owed.amount, reason, waitsFor }, now);
   }
 }

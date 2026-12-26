@@ -32,6 +32,7 @@ import {
   answerFromSide,
   appealSide,
   branchCase,
+  mayAdd,
   openSide,
   sideOf,
   sideRows,
@@ -39,7 +40,7 @@ import {
   type SideKind,
 } from "./shop-side.ts";
 import { sideWaits } from "./side-state.ts";
-import { addEvent, bumpCase, insertCase, lockCaseAndOrder, signEvidence } from "./support-cases.ts";
+import { addEvent, bumpCase, bumpFollowing, insertCase, lockCaseAndOrder, signEvidence } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
 import { lockUploads } from "./uploads.ts";
@@ -131,8 +132,7 @@ const signed =
 /** Where a page ended, as it saw it: the case's group, when its shop's side last changed, and its id. */
 const CURSOR = /^([012])\.(\d{1,18})\.([A-Za-z0-9_-]{1,64})$/u;
 /** A question that waits first, then the cases not resolved. */
-const GROUP = (tx: Tx) => tx`(CASE WHEN b.state = 'resolved' THEN 2
-                                   WHEN ${sideWaits(tx)} THEN 0 ELSE 1 END)`;
+const GROUP = (tx: Tx) => tx`(CASE WHEN ${sideWaits(tx)} THEN 0 WHEN b.state = 'resolved' THEN 2 ELSE 1 END)`;
 
 /** « Assistance » in Boutique (listBranchCases; M19): the branch's cases the caller may read. */
 export async function listBranchCases(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -160,7 +160,7 @@ export async function listBranchCases(deps: Deps, request: FastifyRequest, reply
     const items = [];
     for (const row of rows.slice(0, limit)) items.push(await sideSummary(tx, deps, row, branch, who.now));
     const last = rows.length > limit ? rows[limit - 1] : undefined;
-    const group = last && (last.state === "resolved" ? 2 : last.waits ? 0 : 1);
+    const group = last && (last.waits ? 0 : last.state === "resolved" ? 2 : 1);
     return {
       page: {
         items,
@@ -379,10 +379,12 @@ export async function addBranchCaseMessage(
       if (photos !== undefined) return photos;
       const side = await sideOf(tx, caseId);
       if (side === undefined) throw new Error("branch-cases: a shop's case went missing under its lock");
-      if (side.state === "resolved") return CONFLICT;
+      if (!mayAdd(side)) return CONFLICT;
       await answerFromSide(tx, side, { text: text ?? null, photoIds, staffId: person.userId }, now);
-      // Studio's case moved; its buyer isn't told, and reads no other time than their own steps' (T9).
+      // Studio's case moved, and the one that follows what the shop owes; its buyer isn't told, and reads no other time
+      // than their own steps' (T9).
       await bumpCase(tx, caseId, now);
+      await bumpFollowing(tx, caseId, now);
       const value = await branchCase(tx, deps, sideId, now);
       return { ok: { status: 201, audience: "branch", schema: "BranchCase", value, now } };
     },

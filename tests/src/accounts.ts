@@ -67,6 +67,9 @@ export async function removePaidOrders(
   if (orders.length === 0 && payments.length === 0) return;
   const payouts = await tx<{ id: string; reference: string }[]>`
     SELECT id, reference FROM app.payout WHERE id IN (SELECT payout_id FROM app.payout_line WHERE order_id = ANY(${orders}))`;
+  // What their shops owe goes with the cases that decided it.
+  const debts = await tx<{ id: string; reference: string }[]>`
+    SELECT s.id, s.reference FROM app.shop_debt s JOIN app.debit d ON d.id = s.debit_id WHERE d.order_id = ANY(${orders})`;
   await removeCases(
     tx,
     tx`SELECT id FROM app.support_case WHERE payment_id = ANY(${payments.map(({ id }) => id)})
@@ -80,7 +83,7 @@ export async function removePaidOrders(
   const refunds = await tx<{ id: string; reference: string }[]>`
     SELECT id, reference FROM app.refund WHERE debit_id = ANY(${debits})`;
   const ids = [...payments, ...refunds, ...payouts].map(({ id }) => id);
-  const references = [...payments, ...refunds, ...payouts].map(({ reference }) => reference);
+  const references = [...payments, ...refunds, ...payouts, ...debts].map(({ reference }) => reference);
   await tx`
     DELETE FROM app.job WHERE subject_id = ANY(${ids})
       OR subject_id IN (SELECT id FROM app.partner_message WHERE about_reference = ANY(${references}))`;
@@ -767,14 +770,21 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
   await tx`ALTER TABLE app.support_case_event DISABLE TRIGGER support_case_event_kept`;
   await tx`DELETE FROM app.support_case_event WHERE case_id = ANY(${ids})`;
   await tx`ALTER TABLE app.support_case_event ENABLE TRIGGER support_case_event_kept`;
-  await tx`ALTER TABLE app.support_case DISABLE TRIGGER support_case_kept`;
-  await tx`ALTER TABLE app.case_decision_preview DISABLE TRIGGER case_decision_preview_kept`;
-  // A case and what was previewed of it name each other: they go in one statement.
-  await tx`
-    WITH previews AS (DELETE FROM app.case_decision_preview WHERE case_id = ANY(${ids}))
-    DELETE FROM app.support_case WHERE id = ANY(${ids})`;
-  await tx`ALTER TABLE app.case_decision_preview ENABLE TRIGGER case_decision_preview_kept`;
-  await tx`ALTER TABLE app.support_case ENABLE TRIGGER support_case_kept`;
+  // What a shop owes by one of them, and what it gave back of that, which 0068 keeps.
+  const debts = tx`SELECT id FROM app.shop_debt WHERE decided_case_id = ANY(${ids})`;
+  await unkept(tx, ["shop_debt_return", "refund"], async () => {
+    await tx`DELETE FROM app.shop_debt_return WHERE debt_id IN (${debts})`;
+    await tx`UPDATE app.refund SET waits_for = NULL WHERE waits_for IN (${debts})`;
+  });
+  // A case, what was previewed of it and what its shop owes name each other: they go in one statement.
+  await unkept(
+    tx,
+    ["support_case", "case_decision_preview", "shop_debt"],
+    () => tx`
+      WITH previews AS (DELETE FROM app.case_decision_preview WHERE case_id = ANY(${ids})),
+           owed AS (DELETE FROM app.shop_debt WHERE decided_case_id = ANY(${ids}))
+      DELETE FROM app.support_case WHERE id = ANY(${ids})`,
+  );
 }
 
 /** The categories `roots` and every category under them, the deepest first. */

@@ -14927,7 +14927,7 @@
       "post": {
         "operationId": "appealBranchCase",
         "summary": "Contest a decision",
-        "description": "« Contester cette décision » (M19; spec §17; FQ128), once, for an owner or a manager: only while `can_appeal`, else STATE_CONFLICT. It's read, answered and kept, and moves no money: the refund it contests left with the decision. A retry with the same key answers the case as it left it.",
+        "description": "« Contester cette décision » (M19; spec §17; FQ128), once, for an owner or a manager: only while `can_appeal`, else STATE_CONFLICT. It's read, answered and kept, and moves no money: what it contests was given back to the customer, or will be once the shop's money is back. A retry with the same key answers the case as it left it.",
         "parameters": [
           {
             "name": "branch_id",
@@ -77028,7 +77028,7 @@
       "post": {
         "operationId": "writeToStudioCaseShop",
         "summary": "Write to the shop about a case",
-        "description": "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so: the case isn't resolved, the shop can answer in its own, and no question waits, else STATE_CONFLICT. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it. Studio roles: support, finance, admin.",
+        "description": "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so, else STATE_CONFLICT. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it. Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
           "finance",
@@ -81623,7 +81623,7 @@
           },
           "can_add": {
             "type": "boolean",
-            "description": "The shop may write or add photos: the case isn't resolved, its own appeal waits, or its `debt` hasn't come back yet."
+            "description": "The shop may write or add photos: the case isn't resolved, its own appeal waits, or its `debt` was never back whole yet."
           },
           "can_appeal": {
             "type": "boolean",
@@ -82342,13 +82342,19 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "What's to give back. In whole F CFA."
+            "description": "What was to give back, whole. In whole F CFA."
+          },
+          "returned_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "What came back of it so far, as the partner confirms it now: what's left is `owed_xof` less this. Absent when nothing did. In whole F CFA."
           },
           "returned_at": {
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the partner confirmed the whole of it came back. Absent until then (T34)."
+            "description": "When the partner had confirmed the whole of it. Absent until then (T34), and again if it takes some of it back."
           }
         }
       },
@@ -82445,7 +82451,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "What the shop has to give back to the partner (`debts`): it was already paid, so it's in none of the sums above, and never taken out of them by itself (FQ128). In whole F CFA."
+            "description": "What the shop still has to give back to the partner (`debts`), what came back of it taken off. It was already paid, so it's in `paid_out_xof` too, and it's never taken out of the other sums by itself (FQ128). In whole F CFA."
           },
           "debts": {
             "type": "array",
@@ -95146,7 +95152,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Since when it's owed: FQ126's 24 hours run from it. One made again after a refusal keeps the first one's."
+            "description": "Since when it's owed: FQ126's 24 hours run from it, or, for one that waited for the shop's money, from the day all of it was back. One made again after a refusal keeps the first one's."
           },
           "sent_at": {
             "type": "string",
@@ -98378,6 +98384,7 @@
         "description": "What the partner holds for the branch now, as its shop reads it (`getBranchFinances`): the four sums after the first add up to it. A payment the partner took back is in none, unless a payout had left with its share: that money is no longer there. `simulated` is always sent; the contract makes it required once every example of Studio's carries it.",
         "type": "object",
         "required": [
+          "simulated",
           "at_partner_xof",
           "ready_xof",
           "on_its_way_xof",
@@ -98855,13 +98862,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 1000000000,
-                "description": "What the shop has to give back to the partner. In whole F CFA."
+                "description": "What the shop had to give back to the partner, whole. In whole F CFA."
+              },
+              "returned_xof": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "description": "What came back of it so far, as the partner confirms it now. Absent when nothing did. In whole F CFA."
               },
               "returned_at": {
                 "type": "string",
                 "format": "date-time",
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-                "description": "When the partner confirmed the whole of it came back."
+                "description": "When the partner had confirmed the whole of it. Absent until then, and again if it takes some of it back."
               },
               "case_id": {
                 "type": "string",
@@ -98869,7 +98882,7 @@
                 "description": "The money_recovery case that follows it. Absent on that case itself."
               }
             },
-            "description": "What the shop owes. Absent when it owes nothing. Never taken from its payouts by itself."
+            "description": "What the shop owes, or owed until `returned_at`. Absent when it never did. Never taken from its payouts by itself."
           },
           "correction_options": {
             "type": "array",
@@ -102131,7 +102144,7 @@
                 "type": "boolean"
               }
             },
-            "description": "The money_recovery case about it (S07): the one not resolved, else the last. Absent when the server opened none."
+            "description": "The money_recovery case about it (S07): the last opened of those not resolved, else the last. There may be two, one for what the partner took back and one for what the shop owes. Absent when the server opened none."
           },
           "difference": {
             "type": "object",
@@ -103499,7 +103512,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Since when it's owed: FQ126's 24 hours run from it. One made again after a refusal keeps the first one's."
+            "description": "Since when it's owed: FQ126's 24 hours run from it, or, for one that waited for the shop's money, from the day all of it was back. One made again after a refusal keeps the first one's."
           },
           "updated_at": {
             "type": "string",
@@ -103847,7 +103860,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Since when it's owed: FQ126's 24 hours run from it. One made again after a refusal keeps the first one's."
+            "description": "Since when it's owed: FQ126's 24 hours run from it, or, for one that waited for the shop's money, from the day all of it was back. One made again after a refusal keeps the first one's."
           },
           "updated_at": {
             "type": "string",
@@ -104961,7 +104974,7 @@
           },
           "can_ask_shop": {
             "type": "boolean",
-            "description": "The shop may be written to now (`writeToStudioCaseShop`): this case isn't resolved, the shop may write in its own (`BranchCase.can_add`), so it can answer, and no question waits (`question.waits`). Absent without a shop's side."
+            "description": "The shop may be written to now (`writeToStudioCaseShop`): no question waits (`question.waits`), and the shop can answer (`BranchCase.can_add`), its own case with Mon Bro not being resolved. Once that one is, about what it owes alone, from the money_recovery that follows the debt until it's resolved: so false on the case that decided it, also while its buyer appeals. Absent without a shop's side."
           },
           "can_decide": {
             "type": "boolean",
@@ -105181,7 +105194,7 @@
           },
           "waits_for_shop": {
             "type": "boolean",
-            "description": "A question to the shop waits for its answer (`question.waits`)."
+            "description": "A question to the shop waits for its answer (`question.waits`). About what it owes, it's said on the money_recovery that follows the debt, while that isn't resolved."
           },
           "correction_waits": {
             "type": "boolean",

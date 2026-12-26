@@ -131,7 +131,7 @@ const move =
 /** What an operator previewed: what giving back would move, and what else would hold the sale's money. */
 const previewed = (admin: string, caseId: string, over: Row = {}): Row & { readonly id: string } => ({
   ...{ id: id("dpv"), case_id: caseId, operator_id: admin, refund_xof: 15_000, shop_loses_xof: 15_000 },
-  ...{ still_held_by: [], created_at: OPENED, expires_at: LAST, ...over },
+  ...{ shop_owes_xof: 0, still_held_by: [], created_at: OPENED, expires_at: LAST, ...over },
 });
 type Case = Readonly<Record<"admin" | "caseId" | "side" | "order", string>>;
 /** The case decided as previewed, and its shop's side with it: supplied as agreed, unless `over` says otherwise. */

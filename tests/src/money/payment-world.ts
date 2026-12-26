@@ -510,7 +510,10 @@ async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise
                - coalesce((SELECT sum(l.amount_xof) FROM done v JOIN app.payout p ON p.reference = v.reference
                            JOIN app.payout_line l ON l.payout_id = p.id JOIN app.paid_order o ON o.id = l.order_id
                            JOIN app.debit d ON d.id = o.paid_by
-                           WHERE v.kind = 'payout' AND d.provider_reference = c.provider_reference), 0) AS amount_xof
+                           WHERE v.kind = 'payout' AND d.provider_reference = c.provider_reference), 0)
+               + coalesce((SELECT sum(b.amount_xof) FROM done b JOIN app.shop_debt s ON s.reference = b.reference
+                           JOIN app.debit d ON d.id = s.debit_id
+                           WHERE b.kind = 'repayment' AND d.provider_reference = c.provider_reference), 0) AS amount_xof
       FROM done c WHERE c.kind = 'collection'
     ), ours AS (
       SELECT d.provider_reference, d.id,
@@ -548,6 +551,16 @@ async function wrongPayments({ sql, earlier }: PaymentWorld): Promise<string[]> 
     WHERE (r.state IN ('due', 'submitted') OR r.trouble = 'unknown_status' OR r.ask_since IS NOT NULL)
       AND d.provider_reference <> ALL (${earlier})
       AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = r.id AND j.state IN ('queued', 'running'))
+      AND coalesce(app.debt_left(r.waits_for), 0) = 0
+    UNION ALL
+    -- What a shop owes (0068): its case goes on until the money is back, then a job ends it. The partner may deny some of
+    -- it after that.
+    SELECT s.id || ': what a shop owes, and its case is ' || coalesce(c.state, 'missing')
+    FROM app.shop_debt s LEFT JOIN app.support_case c ON c.debt_id = s.id JOIN app.debit d ON d.id = s.debit_id
+    WHERE d.provider_reference <> ALL (${earlier})
+      AND (c.id IS NULL OR CASE WHEN c.state = 'resolved' THEN s.returned_at IS NULL ELSE app.debt_left(s.id) = 0 END)
+      AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = c.id AND j.state = 'queued'
+                      AND app.debt_left(s.id) = 0)
     UNION ALL
     SELECT p.id || ': a payout waits, and nothing will ask' FROM app.payout p
     WHERE (p.state = 'submitted' OR p.trouble = 'unknown_status' OR p.ask_since IS NOT NULL) AND p.id <> ALL (${earlier})
@@ -565,7 +578,7 @@ async function wrongPayments({ sql, earlier }: PaymentWorld): Promise<string[]> 
                        FROM app.journal_entry e JOIN app.journal_line l ON l.entry_id = e.id
                        WHERE e.debit_id = p.debit_id AND l.account = 'reversals_to_allocate'), 0) AS left_xof,
              (SELECT string_agg(CASE WHEN c.state = 'resolved' THEN 'over' ELSE 'goes on' END, ', ')
-              FROM app.support_case c WHERE c.payment_id = p.id AND c.kind = 'money_recovery'
+              FROM app.support_case c WHERE c.payment_id = p.id AND c.kind = 'money_recovery' AND c.debt_id IS NULL
                 AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = c.id AND j.state = 'queued')) AS cases,
              EXISTS (SELECT 1 FROM app.job j JOIN app.support_case c ON c.id = j.subject_id
                      WHERE c.payment_id = p.id AND j.state = 'queued') AS ending

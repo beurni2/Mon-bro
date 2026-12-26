@@ -49,6 +49,7 @@ import {
   decideSide,
   keepSide,
   shopOfCase,
+  sideCaseOf,
   sideOf,
   takeSide,
   waitsForShop,
@@ -119,7 +120,9 @@ export async function studioCase(
   const { subject, money: bought } = await subjectOf(tx, row, now, true);
   const money = await caseMoney(tx, deps, row, now);
   const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
-  const side = await sideOf(tx, caseId);
+  const its = await sideCaseOf(tx, caseId);
+  const follows = its === caseId ? undefined : { endedAt: fromMicros(row.resolved_us) };
+  const side = await sideOf(tx, its);
   const proofs = await proofsOf(tx, caseId);
   return {
     id: row.id,
@@ -130,7 +133,9 @@ export async function studioCase(
     ...accountOf(row),
     ...(subject === null ? {} : { subject }),
     ...(money === null ? {} : { money }),
-    ...(side === undefined ? {} : { shop: await shopOfCase(tx, deps, caseId, now), can_ask_shop: mayAsk(side) }),
+    ...(side === undefined
+      ? {}
+      : { shop: await shopOfCase(tx, deps, its, now, follows), can_ask_shop: mayAsk(side, its !== caseId) }),
     ...(row.statement === null ? {} : { statement: row.statement }),
     evidence: await evidenceOf(tx, caseId),
     ...(proofs.length === 0 ? {} : { proofs }),
@@ -187,8 +192,12 @@ async function toShop(tx: postgres.TransactionSql, caseId: string): Promise<{ re
   return { shop_message: last.text };
 }
 
-/** Whether the shop may be written to now: it can answer, and no question waits. */
-export const mayAsk = (side: HeldSide): boolean => side.state !== "resolved" && !waitsForShop(side);
+/**
+ * Whether the shop may be written to now, so that it can answer, and no question waits: from its own case while that
+ * goes on, or, when this one `follows` what it owes, while it does (./side-state.ts `sideOwes`).
+ */
+export const mayAsk = (side: HeldSide, follows: boolean): boolean =>
+  (follows ? side.owes : side.state !== "resolved") && !waitsForShop(side);
 
 /** The policy on a Studio operation about one case, by its kind (`studio.call`, then `case.studio`). */
 export function caseOperator(
@@ -290,15 +299,18 @@ const cursorOf = ({ id, on_hold: held, studio_state: state, resolved_us: resolve
 
 /** What a case about money is about, as the queue says it (S07): the product, the branch, and what it waits for. */
 async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
+  // One that follows what a shop owes has that shop's side from the case decided, and waits for it while it goes on.
   const rows = await tx<
     { id: string; title: string | null; branch_id: string; simulated: boolean | null; waits: boolean | null }[]
   >`
     SELECT c.id, accepted.title, coalesce(b.branch_id, o.branch_id) AS branch_id,
-           CASE WHEN b.id IS NOT NULL THEN ${sideWaits(tx)} END AS waits,
+           CASE WHEN b.id IS NOT NULL
+                THEN CASE WHEN c.debt_id IS NULL THEN b.state ELSE c.state END <> 'resolved' AND ${sideWaits(tx)} END AS waits,
            coalesce(p.simulated, (SELECT first.simulated FROM app.payment first WHERE first.order_id = o.id
                                   ORDER BY first.started_at, first.id LIMIT 1), y.simulated) AS simulated
     FROM app.support_case c
-    LEFT JOIN app.branch_case b ON b.case_id = c.id
+    LEFT JOIN app.shop_debt owed ON owed.id = c.debt_id
+    LEFT JOIN app.branch_case b ON b.case_id = coalesce(owed.decided_case_id, c.id)
     LEFT JOIN app.payout y ON y.id = b.payout_id
     LEFT JOIN app.payment p ON p.id = c.payment_id
     LEFT JOIN app.paid_order o ON o.id = coalesce(b.order_id, p.order_id)

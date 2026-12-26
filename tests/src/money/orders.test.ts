@@ -21,6 +21,7 @@ import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql, onceWaiting, rolledBack, sqlState } from "../database.ts";
 import { randomId } from "../random.ts";
+import { gaveBack, owesFor } from "./debt-rows.ts";
 import {
   commitChecks,
   entriesOf,
@@ -64,6 +65,8 @@ const trial = (body: (tx: TransactionSql, clock: ReturnType<typeof ticking>) => 
     await commitChecks(tx);
     expect(await wrongInTheBooks(tx)).toEqual([]);
   });
+/** The same, for entries whose own rows aren't written: a commit would refuse them. */
+const entriesAlone = (body: Parameters<typeof trial>[0]) => () => rolledBack(sql, (tx) => body(tx, ticking()));
 /** A clock that goes a second further each time it's read, so entries keep their order. */
 function ticking() {
   const clock = fakeClock(OPENED);
@@ -368,10 +371,9 @@ describe("the journal's refusals (T40, T41)", () => {
       const { order, debit } = await paidOrder(tx, now());
       await setFinalPrice(tx, order, 10_000, now());
       await payOut(tx, order.id, now());
-      await post(tx, debit, { kind: "paid_share_owed_back", kept: 10_000 }, decision(now()), now());
-      const came = source("ret", now());
+      const owes = await owesFor(tx, { order: order.id, debit }, 10_000, now());
       const back = { kind: "debt_returned", amount: 2_000 } as const;
-      await post(tx, debit, back, came, now());
+      const came = await gaveBack(tx, owes, back.amount, now(), "more to come");
       expect(await sqlState(tx, (sp) => post(sp, debit, back, came, now()))).toBe(UNIQUE);
       const more = { kind: "debt_returned", amount: 8_001 } as const;
       await expect(post(tx, debit, more, source("ret", now()), now())).rejects.toThrow(RangeError);
@@ -399,12 +401,10 @@ describe("the journal's refusals (T40, T41)", () => {
     "never owes back twice what a shop was paid, even when it's asked with what the shop no longer has",
     trial(async (tx, now) => {
       const { order, debit } = await paidOrder(tx, now());
-      const does = async (event: DebitEvent) => post(tx, debit, event, decision(now()), now());
       await setFinalPrice(tx, order, 10_000, now());
       await giveBack(tx, debit, now());
       await payOut(tx, order.id, now());
-      await does({ kind: "paid_share_owed_back", kept: 10_000 });
-      await does({ kind: "debt_returned", amount: 10_000 });
+      await gaveBack(tx, await owesFor(tx, { order: order.id, debit }, 10_000, now()), 10_000, now());
       await giveBack(tx, debit, now());
       // Its buyer has their 15 000 back, so no refund can be made of it. The database's own refusal is
       // ../db/journal.test.ts's.
@@ -416,7 +416,9 @@ describe("the journal's refusals (T40, T41)", () => {
 
   it(
     "nor after the partner took the payment back, though that settled a part of what was owed",
-    trial(async (tx, now) => {
+    // The entries alone, as `post` makes them: the payment, the debt and the case beside them, which a commit asks for,
+    // are ../db/shop-debts.test.ts's and ./shop-debts.test.ts's.
+    entriesAlone(async (tx, now) => {
       const { order, debit } = await paidOrder(tx, now());
       const does = async (sp: TransactionSql, event: DebitEvent) => post(sp, debit, event, decision(now()), now());
       await setFinalPrice(tx, order, 10_000, now());
@@ -551,17 +553,14 @@ describe("on two connections at once (T24)", () => {
     });
   });
 
-  it("four returns of the same money: one is posted", async () => {
+  it("four of the same money taken back: one is posted", async () => {
     const { order, debit } = await paying();
     await locked(order.id, (tx, now) => setFinalPrice(tx, now, 10_000, at));
-    await sql.begin(async (tx) => {
-      await payOut(tx, order.id, at);
-      await post(tx, debit, { kind: "paid_share_owed_back", kept: 10_000 }, decision(at), at);
-    });
-    const came = source("ret", at);
+    await sql.begin((tx) => payOut(tx, order.id, at));
+    const came = source("evt", at);
     const all = await Promise.allSettled(
       Array.from({ length: 4 }, () =>
-        sql.begin((tx) => post(tx, debit, { kind: "debt_returned", amount: 1_000 }, came, at)),
+        sql.begin((tx) => post(tx, debit, { kind: "payment_taken_back", amount: 1_000 }, came, at)),
       ),
     );
     expect(all.filter((one) => one.status === "fulfilled")).toHaveLength(1);

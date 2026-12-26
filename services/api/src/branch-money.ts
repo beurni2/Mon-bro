@@ -20,8 +20,10 @@ import {
   type PayoutRow,
 } from "./money/payout-reads.ts";
 import { payoutStateAt, type PayoutState } from "./money/payouts.ts";
-import { instantOf } from "./money/reads.ts";
+import { instantOf, refundAwaits } from "./money/reads.ts";
+import { refundOwed } from "./money/refund-reads.ts";
 import { reasonsOf, shopHolds, type HoldReason } from "./money/shares.ts";
+import { branchDebt, debtColumns, type OwedRow } from "./money/shop-debts.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -50,7 +52,7 @@ async function mayRead(deps: Deps, tx: Tx, request: FastifyRequest, branchId: st
 
 /**
  * « Argent de la boutique » (getBranchFinances; M18): every sum at one instant, in one statement, so a sale whose payout
- * is received meanwhile is counted once. What a shop owes comes with a decision made after its payout (slice 8d).
+ * is received meanwhile is counted once. What it has to give back stands apart, each sum with its reference (FQ128).
  */
 export async function getBranchFinances(
   deps: Deps,
@@ -75,6 +77,7 @@ export async function getBranchFinances(
         readonly paid_out_xof: number;
         readonly undecided_xof: number;
         readonly to_give_back_xof: number;
+        readonly owes: readonly OwedRow[];
         readonly wide: readonly HoldReason[];
       })[]
     >`
@@ -87,12 +90,16 @@ export async function getBranchFinances(
               WHERE o.branch_id = ${branchId} AND o.state = 'open' AND l.account = 'customer_funds_pending') AS undecided_xof,
              (SELECT coalesce(sum(r.amount_xof), 0)::float8
               FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id JOIN app.refund r ON r.debit_id = d.id
-              WHERE o.branch_id = ${branchId} AND r.state IN ('due', 'submitted', 'exception')) AS to_give_back_xof,
+              WHERE o.branch_id = ${branchId} AND ${refundOwed(tx)} AND NOT ${refundAwaits(tx)}) AS to_give_back_xof,
+             (SELECT coalesce(json_agg(its ORDER BY its.owed_since, its.id), '[]'::json)
+              FROM (SELECT s.id, s.owed_since, ${debtColumns(tx)}, o.reference AS sale_reference
+                    FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id JOIN app.shop_debt s ON s.debit_id = d.id
+                    WHERE o.branch_id = ${branchId}) its WHERE its.left_xof > 0) AS owes,
              ARRAY(SELECT hold.reason FROM (${shopHolds(tx, of, at)}) hold (reason, since, until, id, reference)) AS wide
       FROM (${branchSums(tx, branchId, deps.partner, who.now)}) there
     `;
     if (sums === undefined) throw new Error("branch-money: a sum without a row");
-    const { wide, ...money } = sums;
+    const { wide, owes, ...money } = sums;
     return {
       value: {
         branch: await readBranchRef(tx, branchId),
@@ -101,8 +108,8 @@ export async function getBranchFinances(
         blocked_for_all: wide
           .filter((reason) => reason !== "account_not_verified" || deps.partner !== undefined)
           .sort(),
-        to_return_xof: 0,
-        debts: [],
+        to_return_xof: owes.reduce((all, { left_xof: left }) => all + left, 0),
+        debts: owes.map(branchDebt),
         server_time: contractInstant(who.now.epochMicroseconds),
       },
     };

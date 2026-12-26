@@ -8,15 +8,16 @@
 // - Money moves only from what the partner says it took (`recordDebit`): never from an order's state.
 // - What goes back to the buyer is owed in the journal here, which makes the refund beside it (./journal.ts).
 
-import { posting } from "@monbro/domain/money";
+import { posting, type Balances } from "@monbro/domain/money";
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
-import { heldOf, post } from "./journal.ts";
+import { heldOf, post, type DebitEvent } from "./journal.ts";
 import type { RefundReason } from "./refunds.ts";
 import { SHARE_WAITS_HOURS } from "./shares.ts";
+import { keptOf, makeDebt } from "./shop-debts.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -261,33 +262,58 @@ export async function endTakenBack(tx: Tx, order: PaidOrder, now: ServerNow): Pr
 /** Whether a sale is still to come of it, or came. */
 const goesOn = ({ state }: Pick<PaidOrder, "state">): boolean => state === "open" || state === "successful";
 
-/** What giving an order's money back would move (FQ128): what its buyer would be owed, and what its shop would lose. */
+/**
+ * What giving an order's money back would move (FQ128): what its buyer would be owed; and what its shop would lose, out
+ * of its share still at the partner, or would have to give back, because the partner had already paid it.
+ */
 export interface GivesBack {
   readonly refundXof: number;
   readonly shopLosesXof: number;
+  readonly shopOwesXof: number;
 }
 
-/**
- * That, as the journal stands: all that the payment still holds for the order, waiting for its final price or the
- * shop's. What the partner took back meanwhile isn't owed to its buyer again (T39).
- */
+/** What gives an order's money back, wherever it is: its shop's share, what waits for its final price, or what its shop was paid. */
+async function whereItIs(tx: Tx, debitId: string, held: Balances): Promise<DebitEvent | null> {
+  if ((held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0) > 0) return { kind: "share_owed_back" };
+  if ((held.customer_funds_pending ?? 0) > 0) return { kind: "pending_owed_back" };
+  const kept = await keptOf(tx, debitId);
+  return kept > (held.merchant_receivable ?? 0) ? { kind: "paid_share_owed_back", kept } : null;
+}
+
+/** That, as the journal stands. What the partner took back meanwhile isn't owed to its buyer again (T39). */
 export async function wouldGiveBack(tx: Tx, order: PaidOrder): Promise<GivesBack> {
   const held = order.paidBy === null ? {} : await heldOf(tx, order.paidBy);
-  const shopLosesXof = (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0);
-  if (shopLosesXof + (held.customer_funds_pending ?? 0) === 0) return { refundXof: 0, shopLosesXof };
-  const moved = posting(held, { kind: shopLosesXof > 0 ? "share_owed_back" : "pending_owed_back" });
-  const owed = moved.find(({ account }) => account === "buyer_refund_payable");
-  return { refundXof: owed?.amount ?? 0, shopLosesXof };
+  const event = order.paidBy === null ? null : await whereItIs(tx, order.paidBy, held);
+  const moved = event === null ? [] : posting(held, event);
+  const sum = (account: keyof Balances, side: "debit" | "credit") =>
+    moved.reduce((all, line) => all + (line.account === account && line.side === side ? line.amount : 0), 0);
+  return {
+    refundXof: sum("buyer_refund_payable", "credit"),
+    shopLosesXof: sum("conditional_merchant_payable", "debit") + sum("merchant_eligible", "debit"),
+    shopOwesXof: sum("merchant_receivable", "debit"),
+  };
 }
 
 /**
- * A buyer's dispute is decided for them (FQ128): all that's left of what they paid through the partner is owed back. The
- * order ends, unless the product was handed over: the sale then took place, and only its money goes back.
+ * A buyer's dispute is decided for them (FQ128), by the case `caseId`: all that's left of what they paid through the
+ * partner is owed back. The order ends, unless the product was handed over: the sale then took place, and only its money
+ * goes back. When the partner had already paid the shop, it now owes that money, and the refund waits for it: gives the
+ * debt's id then. Its caller knows that no payout with this sale is on its way (./shares.ts).
  */
-export async function giveBack(tx: Tx, order: PaidOrder, now: ServerNow): Promise<void> {
-  if (await endOrder(tx, order, "dispute", now)) return;
-  if (order.paidBy === null || (await wouldGiveBack(tx, order)).shopLosesXof === 0) return;
-  await post(tx, order.paidBy, { kind: "share_owed_back" }, ownStep(order, now, "dispute"), now);
+export async function giveBack(tx: Tx, order: PaidOrder, caseId: string, now: ServerNow): Promise<string | null> {
+  if ((await endOrder(tx, order, "dispute", now)) || order.paidBy === null) return null;
+  const debitId = order.paidBy;
+  const event = await whereItIs(tx, debitId, await heldOf(tx, debitId));
+  if (event === null) return null;
+  const source = ownStep(order, now, "dispute");
+  if (event.kind !== "paid_share_owed_back") {
+    await post(tx, debitId, event, source, now);
+    return null;
+  }
+  const { shopOwesXof: owedXof } = await wouldGiveBack(tx, order);
+  const debtId = await makeDebt(tx, { debitId, owedXof, caseId }, now);
+  await post(tx, debitId, event, { ...source, id: debtId, waitsFor: debtId }, now);
+  return debtId;
 }
 
 /**

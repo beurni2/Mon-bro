@@ -111,6 +111,7 @@ const ownHolds = (tx: Tx) => tx`
          NULL, c.id, c.reference
   FROM (SELECT) one LEFT JOIN LATERAL (
     SELECT c.id, c.reference FROM app.payment p JOIN app.support_case c ON c.payment_id = p.id AND c.kind = 'money_recovery'
+      AND c.debt_id IS NULL
     WHERE p.debit_id = o.paid_by ORDER BY c.opened_at DESC, c.id LIMIT 1) c ON true
   WHERE held.taken_back > 0
   UNION ALL

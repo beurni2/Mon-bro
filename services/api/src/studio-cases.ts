@@ -9,11 +9,11 @@ import { audit, ifMatch, outbox, runCommand, type Outcome } from "./command.ts";
 import { MONEY_CASES } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
 import type { Refused } from "./pro.ts";
-import { sideOf, writeToSide } from "./shop-side.ts";
+import { sideCaseOf, sideOf, writeToSide } from "./shop-side.ts";
 import { attachProofs, proofsRefused } from "./studio-proofs.ts";
 import { caseOperator, finishForOperator, mayAsk, studioCase, studioReceipt } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
-import { addEvent, bumpCase, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
+import { addEvent, bumpCase, bumpFollowing, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { later, pgInstant, requestedInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -85,8 +85,8 @@ export async function stepOnCase(
 
 /**
  * A message to the shop, or a question with its two days (writeToStudioCaseShop): on a case with a shop's side, while
- * the shop can answer in its own and no question waits, else STATE_CONFLICT. Its buyer reads nothing of it, and isn't
- * told (T9).
+ * the shop can answer in its own and no question waits, else STATE_CONFLICT. In a case that follows what the shop owes,
+ * the words land in the shop's only one, and both of Studio's move. Its buyer reads nothing of it, and isn't told (T9).
  */
 export async function writeToStudioCaseShop(
   deps: Deps,
@@ -98,10 +98,13 @@ export async function writeToStudioCaseShop(
   return stepOnCase(deps, request, reply, {
     operationId: "writeToStudioCaseShop",
     action: "support_case.write_to_shop",
-    run: async (tx, _held, operatorId, now) => {
-      const side = await sideOf(tx, caseId);
-      if (side === undefined || !mayAsk(side)) return { refusal: "STATE_CONFLICT" };
+    run: async (tx, _, operatorId, now) => {
+      const its = await sideCaseOf(tx, caseId);
+      const side = await sideOf(tx, its);
+      if (side === undefined || !mayAsk(side, its !== caseId)) return { refusal: "STATE_CONFLICT" };
       await writeToSide(tx, side, { ...words, operatorId, requestId: request.id }, now);
+      if (its !== caseId) await bumpCase(tx, its, now);
+      else await bumpFollowing(tx, caseId, now);
       return bumpCase(tx, caseId, now);
     },
   });

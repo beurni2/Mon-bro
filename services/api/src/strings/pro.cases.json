@@ -1,4 +1,5 @@
 {
   "taken_back_before_handover": "Le prestataire de paiement a repris l’argent de cette vente. La vente est annulée : gardez le produit, vous n’avez rien à rembourser.",
-  "taken_back_after_handover": "Le prestataire de paiement a repris l’argent de cette vente. L’argent encore gardé pour elle a suffi à couvrir cette reprise : vous n’avez rien à rembourser."
+  "taken_back_after_handover": "Le prestataire de paiement a repris l’argent de cette vente. L’argent encore gardé pour elle a suffi à couvrir cette reprise : vous n’avez rien à rembourser.",
+  "taken_back_already_owed": "Le prestataire de paiement a repris l’argent de cette vente. Vous n’avez rien de plus à rembourser : la somme à rendre est déjà indiquée dans l’autre dossier de cette vente."
 }

@@ -47,7 +47,16 @@ import { allowed, type Refused } from "./pro.ts";
 import { idsOf } from "./reservation-holds.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
-import { aboutShop, nextStep, openSide, reopenSide, SHOP_PROBLEMS, sideOf, type CaseDecision } from "./shop-side.ts";
+import {
+  aboutShop,
+  nextStep,
+  openSide,
+  reopenSide,
+  SHOP_PROBLEMS,
+  sideCaseOf,
+  sideOf,
+  type CaseDecision,
+} from "./shop-side.ts";
 import { shopAppeals } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -317,26 +326,34 @@ export async function historyOf(
 ): Promise<Record<string, unknown>[]> {
   const studio = reader !== "buyer";
   // Its buyer's are read from their own table alone (T9); Studio's have the shop's between them, by one count of steps:
-  // taken, once, for a shop's appeal that its buyer isn't told of.
+  // taken, once, for a shop's appeal that its buyer isn't told of. One that follows what a shop owes has, by their hours,
+  // what was written between them in the case decided, since that decision and until its own end.
+  const decidedCase = studio ? await sideCaseOf(tx, caseId) : caseId;
+  const follows = decidedCase !== caseId;
+  const written = tx`s.kind IN ('question', 'message', 'answer')`;
+  const theirs = follows
+    ? tx`${written} AND s.position > (SELECT max(d.position) FROM app.branch_case_event d
+                                      WHERE d.branch_case_id = b.id AND d.kind = 'decided')
+         AND s.at <= coalesce((SELECT c.resolved_at FROM app.support_case c WHERE c.id = ${caseId}), 'infinity')`
+    : tx`(${written} OR s.kind IN ('appealed', 'appeal_answered')
+          OR (s.kind = 'taken' AND NOT EXISTS (SELECT 1 FROM app.support_case_event t
+                                               WHERE t.case_id = b.case_id AND t.kind = 'taken'
+                                                 AND t.position = s.position - 1 AND t.at = s.at)))`;
   const shops = studio
     ? tx`UNION ALL
          SELECT s.position, CASE s.kind WHEN 'question' THEN 'shop_asked' WHEN 'answer' THEN 'shop_answered'
                                         WHEN 'taken' THEN 'taken' ELSE 'shop_' || s.kind END,
-                s.at, s.text, s.photos, 0, s.operator_id, NULL
+                s.at, s.text, s.photos, 0, s.operator_id, NULL, true
          FROM app.branch_case_event s JOIN app.branch_case b ON b.id = s.branch_case_id
-         WHERE b.case_id = ${caseId}
-           AND (s.kind IN ('question', 'message', 'answer', 'appealed', 'appeal_answered')
-                OR (s.kind = 'taken' AND NOT EXISTS (SELECT 1 FROM app.support_case_event t
-                                                     WHERE t.case_id = b.case_id AND t.kind = 'taken'
-                                                       AND t.position = s.position - 1 AND t.at = s.at)))`
+         WHERE b.case_id = ${decidedCase} AND ${theirs}`
     : tx``;
   const rows = await tx<EventRow[]>`
     SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.text, e.photos, e.proofs, e.operator_id, o.display_name AS operator_name,
            ${us(tx, tx`e.next_news_at`)} AS next_news_us
-    FROM (SELECT position, kind, at, text, photos, proofs, operator_id, next_news_at FROM app.support_case_event
-          WHERE case_id = ${caseId} ${shops}) e
+    FROM (SELECT position, kind, at, text, photos, proofs, operator_id, next_news_at, false AS shops
+          FROM app.support_case_event WHERE case_id = ${caseId} ${shops}) e
     LEFT JOIN app.app_user o ON o.id = e.operator_id
-    ORDER BY e.position
+    ORDER BY ${follows ? tx`e.at, e.kind IN ('money_returned', 'resolved'), e.shops,` : tx``} e.position
   `;
   return rows
     .filter(({ kind }) => (studio ? reader === "studio_accounts" || kind !== "account_action" : BUYER_EVENTS.has(kind)))
@@ -824,6 +841,8 @@ export async function insertCase(
     readonly purchaseId?: string | null;
     readonly intentId?: string | null;
     readonly payment?: { readonly payment_id: string; readonly problem?: PaymentProblem };
+    /** What its shop owes, with money to get back (./money/shop-debts.ts). */
+    readonly debtId?: string;
     readonly statement?: string;
     /** The time left on a held reservation, in whole microseconds. */
     readonly holdLeft?: string | null;
@@ -838,12 +857,12 @@ export async function insertCase(
     if (taken?.taken === true) continue;
     await tx`
       INSERT INTO app.support_case (id, reference, user_id, opened_by, opener_id, kind, reservation_id, purchase_id,
-                                    intent_id, payment_id, problem, statement, state, hold_left, version, opened_at,
-                                    updated_at)
+                                    intent_id, payment_id, debt_id, problem, statement, state, hold_left, version,
+                                    opened_at, updated_at)
       VALUES (${facts.id}, ${reference}, ${facts.userId ?? null}, ${facts.openedBy}, ${facts.openerId ?? null},
               ${facts.kind}, ${facts.reservationId ?? null}, ${facts.purchaseId ?? null}, ${facts.intentId ?? null},
-              ${facts.payment?.payment_id ?? null}, ${facts.payment?.problem ?? null}, ${facts.statement ?? null}, 'open',
-              ${facts.holdLeft ?? null}::int8 * interval '1 microsecond', 1, ${facts.at}, ${facts.at})
+              ${facts.payment?.payment_id ?? null}, ${facts.debtId ?? null}, ${facts.payment?.problem ?? null},
+              ${facts.statement ?? null}, 'open', ${facts.holdLeft ?? null}::int8 * interval '1 microsecond', 1, ${facts.at}, ${facts.at})
     `;
     return;
   }
@@ -988,9 +1007,20 @@ export interface LockedCase {
 /**
  * As `lockCase`, then the order the case is about, if any (T24, ADR-077): what decides about its money, and whether
  * another case may be about it. For a command that writes in the case or reads its money: the clock comes after (T1).
+ *
+ * A case that decided for its buyer once its shop was paid, and the one that follows what the shop owes, share that
+ * shop's side, so both are locked, the decided one first.
  */
 export async function lockCaseAndOrder(tx: postgres.TransactionSql, caseId: string): Promise<LockedCase | undefined> {
+  const [followed] = await tx<{ id: string }[]>`
+    SELECT s.decided_case_id AS id FROM app.support_case c JOIN app.shop_debt s ON s.id = c.debt_id WHERE c.id = ${caseId}
+  `;
+  if (followed !== undefined) await lockCase(tx, followed.id);
   const held = await lockCase(tx, caseId);
+  await tx`
+    SELECT 1 FROM app.support_case WHERE debt_id = (SELECT id FROM app.shop_debt WHERE decided_case_id = ${caseId})
+    FOR UPDATE
+  `;
   await tx`
     SELECT 1 FROM app.paid_order WHERE id = ANY (ARRAY(
       SELECT p.order_id FROM app.support_case c JOIN app.payment p ON p.id = c.payment_id WHERE c.id = ${caseId}
@@ -1024,6 +1054,15 @@ export async function bumpCase(
   `;
   if (row === undefined) throw new Error("support-cases: a case went missing in its own transaction");
   return row.version;
+}
+
+/** Moves the case that follows what a shop owes by the decision of `caseId`, while it goes on: that shop just wrote. */
+export async function bumpFollowing(tx: postgres.TransactionSql, caseId: string, now: ServerNow): Promise<void> {
+  const [its] = await tx<{ id: string }[]>`
+    SELECT c.id FROM app.shop_debt s JOIN app.support_case c ON c.debt_id = s.id AND c.state <> 'resolved'
+    WHERE s.decided_case_id = ${caseId}
+  `;
+  if (its !== undefined) await bumpCase(tx, its.id, now);
 }
 
 /** What the case `caseId` is about, unless it's a payment or nothing. */

@@ -20,7 +20,7 @@ export const canAskAbout = ({ state, trouble }: Stands): boolean =>
 
 /** What says whether another may be made in its place. */
 export interface MayMakeAgain extends Stands {
-  /** Whether its payment is, or more may have left it than we count: for this refund, or for another. */
+  /** Whether its payment is, or more may have left it than we count, for this refund or another, or its shop owes. */
   readonly doubted: boolean;
 }
 /**
@@ -31,16 +31,17 @@ export const canMakeAgain = ({ state, trouble, doubted }: MayMakeAgain): boolean
   state === "exception" && trouble === "refused" && !doubted;
 
 /**
- * Whether money may leave the payment. Not while it's in doubt, since what the partner may never have taken isn't given
- * back; nor while more may have left it than we count, for the buyer or for the shop, since what's left may then not be
- * there.
+ * Whether money may leave the payment for this refund. Not while it's in doubt, since what the partner may never have
+ * taken isn't given back; nor while more may have left it than we count, for the buyer or for the shop, since what's left
+ * may then not be there; nor before the money its shop had been paid is all back (FQ128): another buyer's would pay it.
  */
 export const mayLeave = ({
+  its,
   paymentDoubted,
   paidOut,
   refunds,
-}: Pick<RefundCase, "paymentDoubted" | "paidOut" | "refunds">): boolean =>
-  !paymentDoubted && !paidOut && !refunds.some(mayHaveLeft);
+}: Pick<RefundCase, "its" | "paymentDoubted" | "paidOut" | "refunds">): boolean =>
+  !its.awaitsRecovery && !paymentDoubted && !paidOut && !refunds.some(mayHaveLeft);
 
 const ASKED_REFUND: AskedKind<RefundCase> = {
   ...REFUND,
