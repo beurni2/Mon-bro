@@ -776,12 +776,14 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
     await tx`DELETE FROM app.shop_debt_return WHERE debt_id IN (${debts})`;
     await tx`UPDATE app.refund SET waits_for = NULL WHERE waits_for IN (${debts})`;
   });
-  // A case, what was previewed of it and what its shop owes name each other: they go in one statement.
+  // A case, what was previewed of it, the decision that waited there and what its shop owes name each other: they go in
+  // one statement.
   await unkept(
     tx,
-    ["support_case", "case_decision_preview", "shop_debt"],
+    ["support_case", "case_decision_preview", "waiting_decision", "shop_debt"],
     () => tx`
-      WITH previews AS (DELETE FROM app.case_decision_preview WHERE case_id = ANY(${ids})),
+      WITH waiting AS (DELETE FROM app.waiting_decision WHERE case_id = ANY(${ids})),
+           previews AS (DELETE FROM app.case_decision_preview WHERE case_id = ANY(${ids})),
            owed AS (DELETE FROM app.shop_debt WHERE decided_case_id = ANY(${ids}))
       DELETE FROM app.support_case WHERE id = ANY(${ids})`,
   );

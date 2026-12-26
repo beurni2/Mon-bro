@@ -112,10 +112,14 @@ async function disputed(world: PaymentWorld) {
   await answerShop(world, owner, shop, side, { text: "Le ventilateur marchait." });
   world.clock.advance(MINUTE);
   const read = await previewed(world, admin, caseId);
-  expect(ends(read)).toEqual(["supplied_as_agreed", "given_back"]);
+  expect(ends(read)).toEqual([
+    ["supplied_as_agreed", false],
+    ["given_back", false],
+  ]);
   return { ...its, caseId, read };
 }
-const ends = (read: Json) => (read["ends"] as Json[]).map(({ decision }) => decision);
+/** Each end a preview offers, and whether it would wait for the partner's word. */
+const ends = (read: Json) => (read["ends"] as Json[]).map(({ decision, waits_for_payout: waits }) => [decision, waits]);
 
 describe("refused, then said to be paid (T34, T41, T42)", () => {
   it.each<[string, (world: PaymentWorld, its: Awaited<ReturnType<typeof refused>>) => void]>([
@@ -217,18 +221,22 @@ describe("refused, then said to be paid (T34, T41, T42)", () => {
     }),
   );
   it(
-    "isn't given back: what was previewed before is refused, and the next preview offers the other end alone (FQ128)",
+    "isn't given back before the partner says where it went: what was previewed is stale, and it now waits (FQ128)",
     scripted(async (world) => {
       const { admin, sale, caseId, read, say, paidAfterAll } = await disputed(world);
       await paidAfterAll();
       const body = deciding(read, "given_back", { product: "returned" });
       const { version } = readAs("getStudioSupportCase", await ask(world, admin, "GET", `${studioPath}/${caseId}`));
       const answer = write(world, admin, `${studioPath}/${caseId}/decision`, body, { version: version as number });
-      expect(await refusal(answer)).toEqual([409, "STATE_CONFLICT"]);
-      expect(ends(await previewed(world, admin, caseId))).toEqual(["supplied_as_agreed"]);
+      expect(await refusal(answer)).toEqual([409, "PREVIEW_STALE"]);
+      const both = [
+        ["supplied_as_agreed", false],
+        ["given_back", true],
+      ];
+      expect(ends(await previewed(world, admin, caseId))).toEqual(both);
       recordPayout(world, say());
       await world.pass(DAY);
-      expect(ends(await previewed(world, admin, caseId))).toEqual(["supplied_as_agreed"]);
+      expect(ends(await previewed(world, admin, caseId))).toEqual(both);
       expect(await world.refunds(sale.payment.debit ?? "")).toEqual([]);
     }),
   );

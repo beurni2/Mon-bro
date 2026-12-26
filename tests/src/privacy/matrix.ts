@@ -4493,8 +4493,8 @@ function moneyCaseStep(
 
 /**
  * What the cell's Studio caller decides about a case with a shop's money (decideStudioCase; S07; FQ128): given back, as the
- * world's admin previewed it now, or, for one decided already, as it was. Its words are the buyer's or the shop's to read,
- * each its own, and its reason Studio's alone (T9). At the case's version now, unless `kind` says.
+ * world's admin previewed it now, or, for one decided already or whose decision waits, as it was. Its words are the buyer's
+ * or the shop's to read, each its own, and its reason Studio's alone (T9). At the case's version now, unless `kind` says.
  */
 function shopsMoney(which: MoneyCaseOf, kind: "current" | "stale" | "unmatched" | "keyless" = "current") {
   return async (context: CellContext): Promise<Prepared> => {
@@ -4815,7 +4815,7 @@ const paymentAt = (which: PaymentOf | "unknown") => (world: World) => ({
 /** The payments S09 reads one by one: but `sold`, like `others`. */
 const PAYMENTS_READ = [
   ...(["paid", "second", "waiting", "wrong", "reversed", "others", "unasked"] as const),
-  ...(["returned", "judged", "agreed", "lost", "undone", "paidOut"] as const),
+  ...(["returned", "judged", "agreed", "lost", "undone", "paidOut", "recorded"] as const),
 ];
 const FINANCE_CELLS = (cell: Cell) => studioCells({ admin: cell, finance: cell, support: FORBIDDEN_STUDIO });
 /** A search of S09's, by a whole reference: a planted payment's, its order's, its buyer's account's or the partner's. */
@@ -5008,7 +5008,7 @@ export const MATRIX: readonly Row[] = [
     states: [
       ...[
         ...(["paid", "second", "waiting", "wrong", "reversed", "returned"] as const),
-        ...(["judged", "agreed", "lost", "undone", "paidOut"] as const),
+        ...(["judged", "agreed", "lost", "undone", "paidOut", "recorded"] as const),
       ].map((which) => ({
         name: `the owning buyer's payment: ${which}`,
         database: "answers" as const,
@@ -5324,12 +5324,14 @@ export const MATRIX: readonly Row[] = [
     // account's number, nor who bought. One with nothing left to pay reads as one that never was.
     operationId: "getStudioPayout",
     states: [
-      ...(["kept", "sent", "doubtful", "refused", "paid", "received", "returned"] as const).map((which) => ({
-        name: `the payout: ${which}`,
-        database: "answers" as const,
-        params: payoutAt(which),
-        cells: FINANCE_CELLS(studio(200)),
-      })),
+      ...(["kept", "sent", "doubtful", "refused", "paid", "received", "returned", "recorded"] as const).map(
+        (which) => ({
+          name: `the payout: ${which}`,
+          database: "answers" as const,
+          params: payoutAt(which),
+          cells: FINANCE_CELLS(studio(200)),
+        }),
+      ),
       ...(["emptied", "unknown"] as const).map((which) => ({
         name: `the payout: ${which}`,
         database: "answers" as const,
@@ -6125,7 +6127,7 @@ export const MATRIX: readonly Row[] = [
     // One of them (M18; T7, T20), with its sales; another branch's, or another shop's, isn't there.
     operationId: "getBranchPayout",
     states: [
-      ...(["received", "returned", "leaving", "prepared"] as const).map((which) => ({
+      ...(["received", "returned", "leaving", "prepared", "recorded"] as const).map((which) => ({
         name: `the shop's that's paid: ${which}`,
         database: "answers" as const,
         params: branchPayoutAt(which),
@@ -15546,6 +15548,13 @@ export const MATRIX: readonly Row[] = [
         cells: paidCells(ofBranch(200), NOT_FOUND_PRO),
       },
       {
+        // Nothing there says that there is one: its words are planted for Studio alone.
+        name: "one whose decision waits for the partner",
+        database: "answers",
+        params: branchCaseAt("recorded", "paid"),
+        cells: paidCells(ofBranch(200), NOT_FOUND_PRO),
+      },
+      {
         name: "the case of what it owes, by that case's own id",
         database: "answers",
         params: followingAt,
@@ -15897,7 +15906,7 @@ export const MATRIX: readonly Row[] = [
       },
       ...[
         ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "payout"] as const),
-        ...(["owing", "following"] as const),
+        ...(["owing", "following", "recorded"] as const),
       ].map((which) => ({
         name: which === "payout" ? "the shop's case about its payout" : `the case about a sale: ${which}`,
         database: "answers" as const,
@@ -16275,6 +16284,12 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
       {
+        name: "the case whose decision waits for the partner",
+        database: "answers",
+        params: moneyCaseAt("recorded"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
@@ -16308,6 +16323,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: moneyCaseAt("decided"),
         request: shopsMoney("decided"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the case whose decision waits for the partner",
+        database: "answers",
+        params: moneyCaseAt("recorded"),
+        request: shopsMoney("recorded"),
         cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
       {
@@ -16539,7 +16561,7 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
-      ...(["dispute", "decided", "undecided", "reopened", "owing"] as const).map((which) => ({
+      ...(["dispute", "decided", "undecided", "reopened", "owing", "recorded"] as const).map((which) => ({
         name: `the owning buyer's about what they paid: ${which}, and all its shop wrote and was told`,
         database: "answers" as const,
         params: moneyCaseAt(which),

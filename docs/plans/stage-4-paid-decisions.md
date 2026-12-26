@@ -80,13 +80,13 @@ The server opens a `money_recovery` beside the decision, about the debt (`suppor
 
 ## 7. The preview
 
-`case_decision_preview` gains what the shop would owe. A payout confirmed, refused or contradicted between the preview and the decision changes a sum or an end, so the preview is stale (`PREVIEW_STALE`): the operator reads the new one. When nobody knows where the money is any more (section 1's last two rows), the decision answers STATE_CONFLICT, as the preview would.
+`case_decision_preview` gains what the shop would owe. A payout confirmed, refused or contradicted between the preview and the decision changes a sum or an end, so the preview is stale (`PREVIEW_STALE`): the operator reads the new one. When nobody knows where the money is any more (section 1's last two rows), giving back is still offered since 8e, and says that it would wait (`waits_for_payout`), with the sums if the shop was paid: what was previewed before is stale, though its sums may be the same.
 
 ## 8. A decision that waits (8e)
 
 - **Recorded:** `app.waiting_decision` keeps the preview, the words for the buyer and for the shop, the reason, what became of the product, who decided and when. The case keeps its state; Studio's history has `decision_recorded`, with `money.decision_waiting`. Neither the buyer nor the shop reads anything new.
-- **Meanwhile** nothing more is decided there: `can_decide` false, another decision, a resolution or an appeal's answer STATE_CONFLICT. Studio may still write to the shop, and add notes and proofs.
-- **The partner's word commits first,** whatever ends the doubt: confirmed, refused, or a refused one's difference settled. It makes a job due for each decision that waits on a sale of that payout, `case_decision.apply`, which locks the case first, then its order (ADR-077), and reads where the share is again (section 1): still in doubt, it goes on waiting for the next word.
+- **Meanwhile** nothing more is decided there: `can_decide` false, another decision, a resolution or an appeal's answer STATE_CONFLICT. Studio may still write to the shop, and add notes and proofs; but it asks the shop nothing, since a question gives two days to answer (FQ128) and the decision may be applied before.
+- **The partner's word commits first,** whatever ends the doubt: confirmed, refused, or a refused one's difference settled (slice 9), and whether it came in a message or in the record we asked for. It makes a job due for each decision that waits on a sale of that payout, `case_decision.apply`, which locks the case first, then its order (ADR-077), and reads where the share is again (section 1): still in doubt, it goes on waiting for the next word, and looks again by itself every hour.
 - **Applied,** by the same code as a decision made then, with the operator's words. It's resolved at that moment, and the sums are what the journal says then: the decision was to give all of it back, wherever it was.
 - **The dispute stays open until then,** so a sale whose payout was refused is held again before anything else can pay it.
 
@@ -108,4 +108,4 @@ The server opens a `money_recovery` beside the decision, about the debt (`suppor
 - `tests/src/money/debt-random.test.ts`: decisions, payouts, repayments in parts and payments taken back, in any order drawn from a run's number: at each step the shop reads what it owes, no refund leaves before its money, and in the end every franc is somewhere.
 - The privacy matrix: a shop that owes and has given a part back, its owner and its finance, its buyer, every other shop and buyer, and Studio's three roles. How much is left is read by that shop's owner and finance and by Studio, never by its buyer; the partner's reference of it, and the debt's own ids, by nobody.
 - `tests/src/db/upgrade.test.ts`: the previews, refunds and cases made before 0068.
-- 8e: every way the partner's word can end, the decision against it at the same instant, the worker stopped between the two, and the payout refused then paid.
+- 8e: every way the partner's word can end, the decision against it at the same instant, the worker stopped between the two, and the payout refused then paid. In the privacy matrix, the words of a decision that waits: the buyer's are read by Studio alone, the shop's and the reason by nobody until it's applied, and neither side's case says there is one.

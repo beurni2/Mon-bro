@@ -553,6 +553,13 @@ async function wrongPayments({ sql, earlier }: PaymentWorld): Promise<string[]> 
       AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = r.id AND j.state IN ('queued', 'running'))
       AND coalesce(app.debt_left(r.waits_for), 0) = 0
     UNION ALL
+    -- A decision that waits for the partner's word on a payout (0069).
+    SELECT w.case_id || ': a decision waits, and nothing will apply it' FROM app.waiting_decision w
+    JOIN app.support_case c ON c.id = w.case_id JOIN app.payment p ON p.id = c.payment_id
+    WHERE w.applied_at IS NULL AND p.id <> ALL (${earlier})
+      AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.kind = 'case_decision.apply' AND j.subject_id = w.case_id
+                                                AND j.state IN ('queued', 'running'))
+    UNION ALL
     -- What a shop owes (0068): its case goes on until the money is back, then a job ends it. The partner may deny some of
     -- it after that.
     SELECT s.id || ': what a shop owes, and its case is ' || coalesce(c.state, 'missing')

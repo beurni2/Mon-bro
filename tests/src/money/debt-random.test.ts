@@ -2,7 +2,8 @@
 // FQ128; docs/plans/stage-4-paid-decisions.md). Buyers report their sales, finance sends payouts, Studio asks the shops
 // and decides, shops give back what they owe in parts, and the partner takes payments back, while it answers payouts and
 // refunds in every way it can. At each step the shops read what they owe, and in the end every franc is somewhere: a
-// buyer given their money back has it once, their shop has none of it left, and no refund left before its shop's money.
+// buyer given their money back has it once, their shop has none of it left, no refund left before its shop's money, and
+// no decision taken while a payout was on its way still waits.
 //
 // The simulated partner holds the truth here, so its books are compared with ours after each run (./payment-world.ts).
 // Each run is drawn from its number, so one that fails is played again by it: `DEBT_RUNS=17-17`.
@@ -41,6 +42,11 @@ const REFUNDS: readonly OutcomeName[] = [
   ...(["late_success", "two_days", "never_received", "messages_disagree", "bare_message", "no_message"] as const),
 ];
 const PAYOUTS: readonly OutcomeName[] = [...REFUNDS, "success", "success", "account_closed"];
+/** Those it says nothing of at once, so that a decision may be made meanwhile. */
+const SLOW: readonly OutcomeName[] = [
+  ...(["silent_then_success", "silent_then_refused", "late_success", "two_days"] as const),
+  ...(["never_received", "messages_disagree", "bare_message", "no_message"] as const),
+];
 
 interface Debt {
   readonly order: string;
@@ -139,8 +145,15 @@ describe("decisions, payouts and what the shops give back, in any order", () => 
           const end = (read["ends"] as Json[]).find((one) => one["decision"] === decision);
           const body = deciding(read, decision, decision === "given_back" ? { product: "returned" } : {});
           const done = await studioStep(world, admin, caseId, "decision", body);
-          expect(done).toMatchObject({ state: "resolved" });
           sale.decision = decision;
+          if (end?.["waits_for_payout"] === true) {
+            // Nothing moves yet: neither side reads anything of it.
+            expect(done).toMatchObject({ can_decide: false, money: { decision_waiting: "given_back" } });
+            expect((await debtsOf(world)).filter((debt) => debt.order === order)).toEqual([]);
+            count("waits for a payout");
+            return;
+          }
+          expect(done).toMatchObject({ state: "resolved" });
           // As previewed, to the franc: what the shop owes, and what goes back.
           const owes = (await debtsOf(world)).find((debt) => debt.order === order)?.owed ?? 0;
           expect([order, owes]).toEqual([order, end?.["shop_owes_xof"]]);
@@ -179,6 +192,17 @@ describe("decisions, payouts and what the shops give back, in any order", () => 
             );
           }
         };
+        /** Finance pays shops whose partner is slow to say so: some of their buyers write before it does, and Studio decides. */
+        const onTheWay = async () => {
+          for (const merchant of owners.keys()) await world.plays.play("payout", merchant, draw.one(SLOW));
+          await sends();
+          await world.pass(0);
+          for (const one of sales) {
+            if (draw.chance(0.6)) await reports(one);
+            await hears(one, true);
+            if (draw.chance(0.8)) await decides(one);
+          }
+        };
         const plays = async (kind: "payout" | "refund", outcomes: readonly OutcomeName[]) => {
           if (kind === "payout") await world.plays.play(kind, draw.one(shops).merchant, draw.one(outcomes));
           else await world.plays.play(kind, draw.one(sales).payment.reference, draw.one(outcomes));
@@ -187,18 +211,21 @@ describe("decisions, payouts and what the shops give back, in any order", () => 
         for (let left = 3 + draw.upTo(2); left > 0; left -= 1) await sells();
         await world.pass(2 * DAY + HOUR);
         await prepare(world);
-        // Most runs pay some shops first: that's what makes one owe.
-        if (draw.chance(0.6)) await sends();
+        // Most runs pay some shops first: that's what makes one owe, at once or once the partner has said.
+        if (draw.chance(0.4)) await onTheWay();
+        else if (draw.chance(0.6)) await sends();
         await world.pass(HOUR);
         const steps = [
           ...["sells", "sends", "sends", "days", "days", "reports", "reports", "reports", "hears", "hears"],
           ...["decides", "decides", "decides", "repays", "repays", "payouts", "refunds", "relaunches", "back"],
+          "onTheWay",
         ] as const;
         for (let left = 22 + draw.upTo(10); left > 0; left -= 1) {
           const step = draw.one(steps);
           const sale = draw.one(sales);
           if (step === "sells" && sales.length < 8) await sells();
           if (step === "sends") await sends();
+          if (step === "onTheWay") await onTheWay();
           if (step === "reports") await reports(sale);
           // Any that waits for its next step: with eight sales, drawing one would seldom find it.
           if (step === "hears") for (const one of sales) await hears(one, draw.chance(0.7));
@@ -230,6 +257,7 @@ describe("decisions, payouts and what the shops give back, in any order", () => 
         }
         await reads();
         expect(await debtsOf(world)).toEqual([]);
+        expect([...(await world.sql`SELECT case_id FROM app.waiting_decision WHERE applied_at IS NULL`)]).toEqual([]);
         for (const { order, xof, decision } of sales) {
           const { buyer, shop, taken, waits } = await shareOut(world, order);
           expect([order, waits], "nothing is left to go back").toEqual([order, false]);
@@ -244,8 +272,9 @@ describe("decisions, payouts and what the shops give back, in any order", () => 
         }
       }),
     );
-  it.runIf(process.env["DEBT_RUNS"] === undefined)("make shops owe, and give it back in parts", () => {
+  it.runIf(process.env["DEBT_RUNS"] === undefined)("make shops owe, give it back in parts, and decisions wait", () => {
     expect(ends.get("the shop owes") ?? 0).toBeGreaterThan(3);
     expect(ends.get("a part back") ?? 0).toBeGreaterThan(3);
+    expect(ends.get("waits for a payout") ?? 0).toBeGreaterThan(1);
   });
 });

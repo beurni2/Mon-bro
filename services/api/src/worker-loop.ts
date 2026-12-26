@@ -19,6 +19,7 @@ import {
 import { evaluateCases } from "./ai-evaluation.ts";
 import { EmbeddingFailure } from "./ai/embedding.ts";
 import { ensureAiPurge, purgeAi } from "./ai/purge.ts";
+import { applyWaiting } from "./case-decisions.ts";
 import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
 import { errorKind } from "./health.ts";
@@ -64,6 +65,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "payout_account.check": checkAccount,
   "payouts.prepare": preparePayouts,
   "payout.follow": followPayout,
+  "case_decision.apply": applyWaiting,
 };
 
 /** The wait between looks when no job is due. */
@@ -151,7 +153,8 @@ export function isTransient(kind: string): boolean {
  * (ADR-060), whose death would leave a recording past its day (T70), what follows a payment or a refund (T35, T41,
  * T56), whose death would leave a buyer's money unheard of, what ends the case of a payment taken back, which nobody
  * can end by hand, and what checks a shop's account, prepares its payouts and follows each one, since it waits to be
- * paid (FQ124, FQ129). Each failure waits the longest backoff and tries again, logged each time, until it's done.
+ * paid (FQ124, FQ129), and what applies a decision that waited for a payout, since its buyer waits (FQ128). Each failure
+ * waits the longest backoff and tries again, logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "catalog_image.withdraw",
@@ -164,6 +167,7 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "payout_account.check",
   "payouts.prepare",
   "payout.follow",
+  "case_decision.apply",
 ]);
 
 /**

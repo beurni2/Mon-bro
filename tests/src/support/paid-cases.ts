@@ -4,17 +4,7 @@ import { expect } from "vitest";
 import type { Json } from "../money/asks.ts";
 import { HOUR, MINUTE, type PaymentWorld } from "../money/payment-world.ts";
 import { HELD_FOR, onlyPayout, paidShop, prepare, sendNow, sold, type PaidShop } from "../money/payout-world.ts";
-import {
-  answerShop,
-  deciding,
-  onlyCase,
-  operator,
-  previewed,
-  report,
-  SHOPS_WORDS,
-  staff,
-  studioStep,
-} from "./money-cases.ts";
+import { answerShop, deciding, operator, previewed, report, SHOPS_WORDS, staff, studioStep } from "./money-cases.ts";
 
 /** A shop with one sale, at `xof` in the end, whose payout the partner confirmed; its owner, and an administrator. */
 export async function paidOut(world: PaymentWorld, xof = 15_000, over: Parameters<typeof paidShop>[1] = {}) {
@@ -38,7 +28,7 @@ export async function answeredCase(
 ) {
   const caseId = (await report(world, buyer, payment.id, "defective"))["id"] as string;
   await studioStep(world, admin, caseId, "shop-messages", { text: "Que s'est-il passé ?", question: true });
-  const side = (await onlyCase(world, owner, shop))["id"] as string;
+  const [{ id: side }] = await world.sql<[{ id: string }]>`SELECT id FROM app.branch_case WHERE case_id = ${caseId}`;
   world.clock.advance(MINUTE);
   await answerShop(world, owner, shop, side, { text: SHOPS_WORDS });
   world.clock.advance(MINUTE);

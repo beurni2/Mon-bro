@@ -21,6 +21,8 @@ interface About {
   readonly decision: CaseDecision | null;
   /** What the decision gave back, as it was then. */
   readonly given_back_xof: number | null;
+  /** Whether one that gives back waits for the partner's word on a payout. */
+  readonly decision_waits: boolean;
 }
 
 async function paymentAt(tx: Tx, paymentId: string, now: ServerNow): Promise<PaymentRow> {
@@ -89,6 +91,7 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     ...((row.at_counter_xof ?? 0) === 0 ? {} : { at_counter_xof: row.at_counter_xof }),
     ...(row.order === null ? {} : { order: await studioOrder(tx, deps, row.order, now) }),
     ...(last === undefined ? {} : { decision: last.decision }),
+    ...(about.decision_waits ? { decision_waiting: "given_back" } : {}),
     ...(debt === undefined
       ? {}
       : { debt: { ...debtShown(debt), ...(debt.case_id === about.id ? {} : { case_id: debt.case_id }) } }),

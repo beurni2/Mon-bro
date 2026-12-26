@@ -86,7 +86,7 @@ const toldOf = async (world: PaymentWorld, id: string) => {
 
 describe("what giving back would move once the shop was paid (previewStudioCaseDecision; T43; FQ128)", () => {
   it(
-    "isn't open while its payout is on its way, then says what the shop would owe",
+    "says it would wait while its payout is on its way, then what the shop would owe at once",
     trial(async (world) => {
       const shop = await paidShop(world);
       const [owner, admin] = [await staff(world, shop, "owner"), await operator(world, "admin")];
@@ -101,28 +101,19 @@ describe("what giving back would move once the shop was paid (previewStudioCaseD
         ...{ decision: "supplied_as_agreed", refund_xof: 0, shop_loses_xof: 0, shop_owes_xof: 0 },
         ...{ waits_for_payout: false, still_held_by: [] },
       };
-      const before = await previewed(world, admin, caseId);
-      expect(before["ends"]).toEqual([agreed]);
-      expect(
-        await studioStep(world, admin, caseId, "decision", deciding(before, "given_back", RETURNED)),
-      ).toMatchObject({
-        code: "STATE_CONFLICT",
-      });
+      // The sums are those if it's paid.
+      const back = { ...agreed, decision: "given_back", refund_xof: 15_000, shop_owes_xof: 15_000 };
+      const early = await previewed(world, admin, caseId);
+      expect(early["ends"]).toEqual([agreed, { ...back, waits_for_payout: true }]);
 
       world.script.payout = null;
-      const early = await previewed(world, admin, caseId);
-      await world.pass(HOUR);
+      await world.pass(MINUTE);
       expect(await onlyPayout(world, shop)).toMatchObject({ state: "confirmed" });
-      // What was previewed while it left said nothing of a debt.
+      // What was previewed while it left said that nothing would move yet.
       expect(await studioStep(world, admin, caseId, "decision", deciding(early, "given_back", RETURNED))).toMatchObject(
-        {
-          code: "PREVIEW_STALE",
-        },
+        { code: "PREVIEW_STALE" },
       );
-      expect((await previewed(world, admin, caseId))["ends"]).toEqual([
-        agreed,
-        { ...agreed, decision: "given_back", refund_xof: 15_000, shop_owes_xof: 15_000 },
-      ]);
+      expect((await previewed(world, admin, caseId))["ends"]).toEqual([agreed, back]);
     }),
   );
   it(
@@ -162,28 +153,30 @@ describe("what giving back would move once the shop was paid (previewStudioCaseD
     ["our reference", {}],
     ["its own alone", { reference: null }],
   ])(
-    "isn't open once the partner says otherwise, under %s, of a payout it had paid, as its message is here",
+    "would wait once the partner says otherwise, under %s, of a payout it had paid, as its message is here",
     (_, under) =>
       scripted(async (world) => {
         const sale = await paidOut(world);
         const its = { ...sale, ...(await answeredCase(world, sale)) };
-        const ends = async () => ((await previewed(world, its.admin, its.caseId))["ends"] as Json[]).map(endsWith);
-        const endsWith = ({ decision }: Json) => decision;
+        /** Whether giving back waits, as it's previewed: it's offered in any case. */
+        const waits = (preview: Json) =>
+          (preview["ends"] as Json[]).find(({ decision }) => decision === "given_back")?.["waits_for_payout"];
+        const now = async () => waits(await previewed(world, its.admin, its.caseId));
         const before = await previewed(world, its.admin, its.caseId);
-        expect((before["ends"] as Json[]).map(endsWith)).toEqual(["supplied_as_agreed", "given_back"]);
+        expect(waits(before)).toBe(false);
         const decides = () =>
           studioStep(world, its.admin, its.caseId, "decision", deciding(before, "given_back", RETURNED));
         const event = await contradicted(world, sale, under);
         expect(await world.outcomes([event])).toEqual([null]);
-        expect(await ends()).toEqual(["supplied_as_agreed"]);
-        expect(await decides()).toMatchObject({ code: "STATE_CONFLICT" });
+        expect(await now()).toBe(true);
+        expect(await decides()).toMatchObject({ code: "PREVIEW_STALE" });
         // Read, and its record still to be asked; then asked, which says the same.
         await world.work();
-        expect(await ends()).toEqual(["supplied_as_agreed"]);
-        expect(await decides()).toMatchObject({ code: "STATE_CONFLICT" });
+        expect(await now()).toBe(true);
+        expect(await decides()).toMatchObject({ code: "PREVIEW_STALE" });
         await world.pass(HOUR);
         expect(await onlyPayout(world, sale.shop)).toMatchObject({ trouble: "mismatch" });
-        expect(await ends()).toEqual(["supplied_as_agreed"]);
+        expect(await now()).toBe(true);
         await expect(debtOf(world, its.payment.debit)).rejects.toThrow("or none");
       })(),
   );
@@ -631,25 +624,28 @@ describe("two things at once (T24, T54)", () => {
       const { caseId } = await answeredCase(world, { ...sale, shop, owner, admin });
       const body = deciding(await previewed(world, admin, caseId), "given_back", RETURNED);
       const { version } = await studioCase(world, admin, caseId);
-      const codes: string[] = [];
+      const codes: unknown[] = [];
       const decides = async () => {
-        const path = `${studioPath}/${caseId}/decision`;
-        codes.push(
-          (await send(world, admin, path, body, { version: version as number })).json<{ code: string }>().code,
-        );
+        const answer = await send(world, admin, `${studioPath}/${caseId}/decision`, body, {
+          version: version as number,
+        });
+        codes.push(answer.json<Json>()["code"] ?? answer.statusCode);
       };
       // Only its message is due then, not the next question about it.
       await world.work();
       await world.tell(payoutMovement(world, await onlyPayout(world, shop), shop.merchant));
       const hears = () => world.work();
       await inTurn(world, sale.order, first === "decision" ? [decides, hears] : [hears, decides]);
-      expect(codes).toEqual([first === "decision" ? "STATE_CONFLICT" : "PREVIEW_STALE"]);
+      expect(codes).toEqual([first === "decision" ? 201 : "PREVIEW_STALE"]);
       await world.work();
       expect(await onlyPayout(world, shop)).toMatchObject({ state: "confirmed" });
-      await expect(debtOf(world, sale.payment.debit)).rejects.toThrow("or none");
-      // Read again, it's open, and the shop owes.
-      await givenBack(world, { admin, caseId });
+      // Recorded, it was applied at once; else, read again, it says that the shop owes.
+      if (first === "confirmation") {
+        await expect(debtOf(world, sale.payment.debit)).rejects.toThrow("or none");
+        await givenBack(world, { admin, caseId });
+      }
       expect(await debtOf(world, sale.payment.debit)).toMatchObject({ owed: 15_000 });
+      expect(await studioCase(world, admin, caseId)).toMatchObject({ state: "resolved" });
     })(),
   );
   /** The case that was decided, which both sides of what the shop owes lock first. */

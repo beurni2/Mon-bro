@@ -6,8 +6,9 @@
 // given back, and all that's left of what its buyer paid through the partner is owed to them. No amount is typed: the
 // server's preview says what each would move, and the decision applies exactly that, or nothing.
 //
-// Given back once the partner has paid the shop, the shop owes that money, the refund waits for it, and a case follows it
-// (docs/plans/stage-4-paid-decisions.md).
+// Given back once the partner has paid the shop, the shop owes that money, the refund waits for it, and a case follows it;
+// and while a payout with it is on its way, the decision itself waits (docs/plans/stage-4-paid-decisions.md). What a
+// decision does is in ./case-decisions.ts.
 //
 // Locks: the case `FOR UPDATE`, then its order, then what the money's entries lock after it (ADR-077); the clock and the
 // policy after the first two (T1).
@@ -16,27 +17,21 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Deps } from "./deps.ts";
-import { newId } from "./ids.ts";
-import { openDebtCase } from "./money-recovery.ts";
+import { backNow, endCase, keepPreview, recordDecision, type Back, type Decided } from "./case-decisions.ts";
 import { us } from "./money/reads.ts";
-import { giveBack, lockOrder, wouldGiveBack, type GivesBack, type PaidOrder } from "./money/paid-orders.ts";
-import { bornByShare } from "./money/payment-word.ts";
-import { payoutUnsure } from "./money/payouts.ts";
+import { lockOrder, type PaidOrder } from "./money/paid-orders.ts";
 import { reasonsOf, saleMoney, type HoldReason } from "./money/shares.ts";
 import type { Refused } from "./pro.ts";
 import { send } from "./respond.ts";
-import { answerSideAppeal, backWaitsFor, decideSide, sideOf, type CaseDecision, type HeldSide } from "./shop-side.ts";
+import { answerSideAppeal, backWaitsFor, sideOf, type CaseDecision, type HeldSide } from "./shop-side.ts";
 import { stepOnCase } from "./studio-cases.ts";
-import { caseOperator, decided, mayDecide } from "./studio-support.ts";
+import { caseOperator, mayDecide } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
-import { addEvent, bumpCase, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
+import { bumpCase, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
+import { contractInstant, fromMicros } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
-
-/** How long a preview may be applied. */
-const PREVIEW_MS = 10 * 60_000;
 
 /** The ends open now for a case that waits for one, and what each would move. */
 interface Ends {
@@ -44,8 +39,8 @@ interface Ends {
   readonly order: PaidOrder;
   /** What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead. */
   readonly agreed: readonly HoldReason[] | null;
-  /** Null while the shop has to be asked, or has time to answer; and while its payout is on its way. */
-  readonly back: GivesBack | null;
+  /** Null while the shop has to be asked, or has time to answer. */
+  readonly back: Back | null;
   readonly backWaitsFor: ReturnType<typeof backWaitsFor>;
 }
 
@@ -57,19 +52,16 @@ async function endsNow(tx: Tx, caseId: string, { state }: LockedCase, now: Serve
   // As it would stand right after: its hours still to come (FQ125), so nothing of what holds every sale of the shop.
   const stillHeldBy = reasonsOf(sale.own_holds).filter((reason) => reason !== "dispute");
   const waitsFor = backWaitsFor(side, now);
-  // While its payout is on its way, or the partner says otherwise than we hold of one, only its word can say where that
-  // money is (`api/st4-waiting-decisions`).
-  const mayGoBack = waitsFor === null && !(await payoutUnsure(tx, order.id));
   return {
     side,
     order,
     agreed: state === "appealed" ? null : stillHeldBy,
-    back: mayGoBack ? await wouldGiveBack(tx, order) : null,
+    back: waitsFor === null ? await backNow(tx, order) : null,
     backWaitsFor: waitsFor,
   };
 }
 
-/** One end, as the preview says it (the contract's StudioCaseEnd): none waits for a payout yet. */
+/** One end, as the preview says it (the contract's StudioCaseEnd). */
 const endOf = (decision: CaseDecision, more: object) => ({
   decision,
   refund_xof: 0,
@@ -101,14 +93,11 @@ export async function previewStudioCaseDecision(
     if ("refusal" in operator) return operator;
     if (!mayDecide(held)) return { refusal: "STATE_CONFLICT" as const };
     const { agreed, back, backWaitsFor: waitsFor } = await endsNow(tx, caseId, held, now);
-    const id = newId("dpv");
-    const expiresAt = later(now.epochMicroseconds, PREVIEW_MS);
-    await tx`
-      INSERT INTO app.case_decision_preview (id, case_id, operator_id, refund_xof, shop_loses_xof, shop_owes_xof,
-                                             still_held_by, created_at, expires_at)
-      VALUES (${id}, ${caseId}, ${operator.userId}, ${back?.refundXof ?? null}, ${back?.shopLosesXof ?? null},
-              ${back?.shopOwesXof ?? 0}, ${agreed === null ? null : [...agreed]}, ${pgInstant(now.epochMicroseconds)}, ${pgInstant(expiresAt)})
-    `;
+    const { id, expiresAt } = await keepPreview(
+      tx,
+      { caseId, operatorId: operator.userId, back, stillHeldBy: agreed },
+      now,
+    );
     const [about] = await tx<{ simulated: boolean }[]>`
       SELECT p.simulated FROM app.support_case c JOIN app.payment p ON p.id = c.payment_id WHERE c.id = ${caseId}
     `;
@@ -126,6 +115,7 @@ export async function previewStudioCaseDecision(
                   refund_xof: back.refundXof,
                   shop_loses_xof: back.shopLosesXof,
                   shop_owes_xof: back.shopOwesXof,
+                  waits_for_payout: back.waits,
                 }),
               ]),
         ],
@@ -146,21 +136,23 @@ async function previewOf(tx: Tx, previewId: string, caseId: string, operatorId: 
       refund_xof: string | null;
       shop_loses_xof: string | null;
       shop_owes_xof: string;
+      waits_for_payout: boolean;
       still_held_by: HoldReason[] | null;
       expires_us: string;
       used: boolean;
     }[]
   >`
-    SELECT refund_xof, shop_loses_xof, shop_owes_xof, still_held_by, ${us(tx, tx`expires_at`)} AS expires_us,
+    SELECT refund_xof, shop_loses_xof, shop_owes_xof, waits_for_payout, still_held_by, ${us(tx, tx`expires_at`)} AS expires_us,
            EXISTS (SELECT 1 FROM app.support_case c WHERE c.decision_preview_id = p.id) AS used
     FROM app.case_decision_preview p WHERE id = ${previewId} AND case_id = ${caseId} AND operator_id = ${operatorId}
   `;
   return row;
 }
 
-/** Whether giving back would still move what the preview said: every sum, and out of whose money. */
-const sameBack = (preview: NonNullable<Awaited<ReturnType<typeof previewOf>>>, back: GivesBack | null): boolean =>
+/** Whether giving back would still do what the preview said: every sum, out of whose money, and now or later. */
+const sameBack = (preview: NonNullable<Awaited<ReturnType<typeof previewOf>>>, back: Back | null): boolean =>
   back !== null &&
+  preview.waits_for_payout === back.waits &&
   preview.refund_xof === String(back.refundXof) &&
   preview.shop_loses_xof === String(back.shopLosesXof) &&
   preview.shop_owes_xof === String(back.shopOwesXof);
@@ -182,8 +174,8 @@ interface Decision {
  * already, or whose sums moved since, PREVIEW_STALE.
  *
  * Given back, the buyer is owed all that's left of what they paid through the partner, and the refund leaves by itself,
- * or once the shop has given back what it was already paid. On their appeal, it answers it, and its resolution takes the
- * first one's place.
+ * or once the shop has given back what it was already paid; and while only the partner can say whether it was, the
+ * decision is recorded, and the case stays as it is until then.
  */
 export async function decideStudioCase(
   deps: Deps,
@@ -195,6 +187,8 @@ export async function decideStudioCase(
   const conflict: Refused = { refusal: "STATE_CONFLICT" };
   return stepOnCase(deps, request, reply, {
     operationId: "decideStudioCase",
+    action: "support_case.decide",
+    reason: body.reason,
     run: async (tx, held, operatorId, now) => {
       const preview = await previewOf(tx, body.preview_id, caseId, operatorId);
       if (preview === undefined) return { refusal: "NOT_FOUND", facts: { param: "preview_id" } };
@@ -208,29 +202,12 @@ export async function decideStudioCase(
       const over = preview.used || now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n);
       if (over || !same) return { refusal: "PREVIEW_STALE" };
 
-      const debtId = givesBack ? await giveBack(tx, order, caseId, now) : null;
-      if (givesBack && order.paidBy !== null) await bornByShare(tx, order.paidBy, now);
-      if (debtId !== null) await openDebtCase(tx, debtId, now);
-      const words = { message: body.shop_message, operatorId, requestId: request.id };
-      const notPaidXof = givesBack ? (back?.shopLosesXof ?? 0) : 0;
-      await decideSide(tx, side, { outcome: body.decision, notPaidXof }, words, now);
-      const contested = held.state === "appealed";
-      const step = contested ? "appeal_answered" : "resolved";
-      await addEvent(tx, caseId, { kind: step, text: body.message, photos: 0, operatorId }, now);
-      const at = pgInstant(now.epochMicroseconds);
-      const answers = tx`, appeal_answer = ${body.message}, appeal_reason = ${body.reason}, answered_by = ${operatorId},
-                         answered_at = ${at}`;
-      const version = await bumpCase(
-        tx,
-        caseId,
-        now,
-        tx`state = 'resolved', outcome = 'closed', decision = ${body.decision},
-           decision_preview_id = ${body.preview_id}, given_back_xof = ${givesBack ? (back?.refundXof ?? 0) : 0},
-           product = ${body.product ?? null}, resolution_message = ${body.message}, resolution_reason = ${body.reason},
-           resolved_by = ${operatorId}, resolved_at = ${at}, next_news_at = NULL ${contested ? answers : tx``}`,
-      );
-      await decided(tx, request, operatorId, held, caseId, "support_case.decide", body.reason, version, now);
-      return version;
+      const { preview_id: previewId, decision, product = null, message, shop_message: shopMessage, reason } = body;
+      const decided: Decided = { decision, previewId, operatorId, product, message, shopMessage, reason };
+      const sale = { caseId, held, side, order };
+      return givesBack && back?.waits === true
+        ? recordDecision(tx, caseId, decided, now)
+        : endCase(tx, sale, decided, givesBack ? back : null, request.id, now);
     },
   });
 }

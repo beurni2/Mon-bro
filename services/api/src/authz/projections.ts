@@ -2209,6 +2209,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "at_counter_xof",
       "order:StudioPaidOrder",
       "decision",
+      "decision_waiting",
       "debt:StudioCaseDebt",
     ],
     StudioCaseDebt: ["reference", "owed_xof", "left_xof", "returned_at", "case_id"],

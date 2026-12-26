@@ -6,11 +6,13 @@ import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { routesOf, runMatrix } from "./harness.ts";
 import { ACTIVE_ROLES, byKind, everyRole, type Cell, type Row } from "./matrix.ts";
+import { PARTS } from "./matrix-part.ts";
 import { operationAt, pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 import {
   amountSentinel,
+  drawnBeside,
   drawNumbersFrom,
   phoneSentinel,
   plantedCode,
@@ -712,6 +714,65 @@ describe("the world's amounts", () => {
     );
     for (const [part, own] of runs.entries()) {
       for (const other of runs.slice(part + 1)) expect([...own].filter((run) => other.has(run))).toEqual([]);
+    }
+  });
+});
+
+describe("a sum of two planted amounts", () => {
+  /** What's drawn beside another, when the first tries make the sums `made`. */
+  const beside = (...made: string[]) => {
+    const sums = made.map(Number);
+    return drawnBeside(
+      () => ({ amount: sums.shift() ?? 0 }),
+      (amount) => amount,
+    ).amount;
+  };
+  it("holds no number or code planted before it, which an answer then seemed to leak by chance", () => {
+    for (let draw = 0; draw < 100; draw += 1) {
+      const local = phoneSentinel("a drawn number").e164.slice(-8);
+      const [first, last] = [`6${local}`, `31${local}`];
+      const code = plantedCode();
+      const [inside, end] = [`1${code}23`, `512${code}`];
+      const free = 111_111_111 + draw;
+      expect(beside(first, last, inside, end, String(free))).toBe(free);
+    }
+  });
+  it("is in none drawn after it", () => {
+    drawNumbersFrom(7, 100);
+    try {
+      // Half of this share's ten thousand numbers, each in a sum.
+      const held = new Set<string>();
+      for (let ending = 70_000; ending < 80_000; ending += 2) {
+        const local = `00${String(ending).padStart(6, "0")}`;
+        if (beside(`6${local}`, "0") > 0) held.add(local);
+      }
+      expect(held.size).toBeGreaterThan(4_000);
+      for (let draw = 0; draw < 200; draw += 1)
+        expect(held.has(phoneSentinel("a drawn number").e164.slice(-8))).toBe(false);
+      // And one in sixteen of every code: those that start with 66.
+      for (let ending = 0; ending < 10_000; ending += 1) beside(`166${String(ending).padStart(4, "0")}23`, "0");
+      for (let draw = 0; draw < 200; draw += 1) expect(plantedCode().startsWith("66")).toBe(false);
+    } finally {
+      drawNumbersFrom(0, 1);
+    }
+  });
+  it("is found at once, whatever the first of the two is, in each part's share", () => {
+    try {
+      let draws = 0;
+      for (const part of PARTS.keys()) {
+        drawNumbersFrom(part, PARTS.length);
+        const drawn = (above: boolean) => () => {
+          draws += 1;
+          return priceSentinel("a drawn price", [], above);
+        };
+        for (const first of [611_111_111, 911_111_111, 655_555_555, 955_555_555]) {
+          drawnBeside(drawn(false), (amount) => first - amount);
+          drawnBeside(drawn(true), (amount) => first + amount);
+        }
+      }
+      expect(draws).toBeLessThan(50);
+    } finally {
+      drawNumbersFrom(0, 1);
     }
   });
 });

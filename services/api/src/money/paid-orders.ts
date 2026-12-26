@@ -236,9 +236,7 @@ export async function endOrder(tx: Tx, order: PaidOrder, because: EndedBecause, 
   if (order.paidBy === null) return true;
   const held = await heldOf(tx, order.paidBy);
   // Nothing goes back of a payment the partner took back whole: its buyer has their money again (T39).
-  const left = priced
-    ? (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0)
-    : (held.customer_funds_pending ?? 0);
+  const left = priced ? shareIn(held) : (held.customer_funds_pending ?? 0);
   if (left > 0) {
     const source = ownStep(order, now, because);
     await post(tx, order.paidBy, { kind: priced ? "share_owed_back" : "pending_owed_back" }, source, now);
@@ -272,18 +270,25 @@ export interface GivesBack {
   readonly shopOwesXof: number;
 }
 
+/** What's held of the shop's share at the partner. */
+const shareIn = (held: Balances): number => (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0);
+
 /** What gives an order's money back, wherever it is: its shop's share, what waits for its final price, or what its shop was paid. */
-async function whereItIs(tx: Tx, debitId: string, held: Balances): Promise<DebitEvent | null> {
-  if ((held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0) > 0) return { kind: "share_owed_back" };
+function whereItIs(held: Balances, kept: number): DebitEvent | null {
+  if (shareIn(held) > 0) return { kind: "share_owed_back" };
   if ((held.customer_funds_pending ?? 0) > 0) return { kind: "pending_owed_back" };
-  const kept = await keptOf(tx, debitId);
   return kept > (held.merchant_receivable ?? 0) ? { kind: "paid_share_owed_back", kept } : null;
 }
 
-/** That, as the journal stands. What the partner took back meanwhile isn't owed to its buyer again (T39). */
-export async function wouldGiveBack(tx: Tx, order: PaidOrder): Promise<GivesBack> {
-  const held = order.paidBy === null ? {} : await heldOf(tx, order.paidBy);
-  const event = order.paidBy === null ? null : await whereItIs(tx, order.paidBy, held);
+/**
+ * That, as the journal stands; or, `oncePaid`, as it will once the payout with the shop's share is confirmed. What the
+ * partner took back meanwhile isn't owed to its buyer again (T39).
+ */
+export async function wouldGiveBack(tx: Tx, order: PaidOrder, oncePaid = false): Promise<GivesBack> {
+  if (order.paidBy === null) return { refundXof: 0, shopLosesXof: 0, shopOwesXof: 0 };
+  const [now, keeps] = [await heldOf(tx, order.paidBy), await keptOf(tx, order.paidBy)];
+  const held = oncePaid ? { ...now, conditional_merchant_payable: 0, merchant_eligible: 0 } : now;
+  const event = whereItIs(held, oncePaid ? keeps + shareIn(now) : keeps);
   const moved = event === null ? [] : posting(held, event);
   const sum = (account: keyof Balances, side: "debit" | "credit") =>
     moved.reduce((all, line) => all + (line.account === account && line.side === side ? line.amount : 0), 0);
@@ -298,12 +303,12 @@ export async function wouldGiveBack(tx: Tx, order: PaidOrder): Promise<GivesBack
  * A buyer's dispute is decided for them (FQ128), by the case `caseId`: all that's left of what they paid through the
  * partner is owed back. The order ends, unless the product was handed over: the sale then took place, and only its money
  * goes back. When the partner had already paid the shop, it now owes that money, and the refund waits for it: gives the
- * debt's id then. Its caller knows that no payout with this sale is on its way (./shares.ts).
+ * debt's id then. Its caller knows that no payout with this sale is on its way (../case-decisions.ts).
  */
 export async function giveBack(tx: Tx, order: PaidOrder, caseId: string, now: ServerNow): Promise<string | null> {
   if ((await endOrder(tx, order, "dispute", now)) || order.paidBy === null) return null;
   const debitId = order.paidBy;
-  const event = await whereItIs(tx, debitId, await heldOf(tx, debitId));
+  const event = whereItIs(await heldOf(tx, debitId), await keptOf(tx, debitId));
   if (event === null) return null;
   const source = ownStep(order, now, "dispute");
   if (event.kind !== "paid_share_owed_back") {
@@ -322,8 +327,7 @@ export async function giveBack(tx: Tx, order: PaidOrder, caseId: string, now: Se
  */
 export async function handOver(tx: Tx, order: PaidOrder, now: ServerNow): Promise<boolean> {
   if (order.state !== "successful" || order.handedOver || order.paidBy === null) return false;
-  const held = await heldOf(tx, order.paidBy);
-  if ((held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0) === 0) return false;
+  if (shareIn(await heldOf(tx, order.paidBy)) === 0) return false;
   await change(tx, order, now, { handed_over_at: pgInstant(now.epochMicroseconds) });
   return true;
 }
