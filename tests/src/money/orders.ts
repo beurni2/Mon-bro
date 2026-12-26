@@ -13,7 +13,7 @@ import {
   type Taken,
 } from "@monbro/api/testing";
 import { balances, type Account, type Line } from "@monbro/domain/money";
-import type { Sql, TransactionSql } from "postgres";
+import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
 import { removeCategories, removeMerchants, removePaidOrders, unkept } from "../accounts.ts";
 import { AT, branch, made, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
@@ -130,11 +130,21 @@ export async function removeOrders(sql: Sql, others: readonly string[] = []): Pr
       ).map(({ id }) => id),
     );
     // What the partner told of nothing here, its statements, and the days of its account.
-    const differences = ["difference_proof", "difference_event", "statement_difference", "difference"] as const;
+    const differences = [
+      "correction",
+      "difference_proof",
+      "difference_event",
+      "statement_difference",
+      "difference",
+    ] as const;
     const told = [...differences, "partner_message", "partner_answer"] as const;
     const days = ["statement_line", "partner_statement", "account_day_entry", "account_day"] as const;
-    await unkept(tx, [...told, ...days], async () => {
+    await unkept(tx, [...told, ...days, "journal_line", "journal_entry"], async () => {
       for (const table of [...told, ...days]) await tx`DELETE FROM app.${tx(table)}`;
+      // What two people said of money that's no payment's: the partner's fees, and what's lost.
+      const outside = tx`SELECT id FROM app.journal_entry WHERE debit_id IS NULL`;
+      await tx`DELETE FROM app.journal_line WHERE entry_id IN (${outside})`;
+      await tx`DELETE FROM app.journal_entry WHERE debit_id IS NULL`;
     });
     const people = [...buyers.map(({ id }) => id), ...others];
     await removeMerchants(tx, [...made.merchants], people);
@@ -213,13 +223,16 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     const pending = balances(own.map(line)).customer_funds_pending ?? 0;
     if (pending > 0 && !pays.has(id)) wrong.push(`${id}: it pays no order, and isn't owed back`);
   }
+  const corrected = (about: PendingQuery<Row[]>) =>
+    tx`EXISTS (SELECT 1 FROM app.correction c JOIN app.difference f ON f.id = c.difference_id
+               WHERE c.state = 'approved' AND ${about})`;
   const refunds = await tx<
     { id: string; debit: string; amount: string; state: string; replaced: boolean; heard: boolean }[]
   >`
     SELECT r.id, r.debit_id AS debit, r.amount_xof AS amount, r.state,
            EXISTS (SELECT 1 FROM app.refund again WHERE again.replaces = r.id) AS replaced,
            EXISTS (SELECT 1 FROM app.refund_event e WHERE e.refund_id = r.id AND e.said = 'confirmed'
-                   AND e.amount_xof = r.amount_xof) AS heard
+                   AND (e.amount_xof = r.amount_xof OR ${corrected(tx`f.refund_id = r.id`)})) AS heard
     FROM app.refund r`;
   const ofDebit = Map.groupBy(refunds, (refund) => refund.debit);
   const sumOf = (some: readonly { readonly amount: string }[]) =>
@@ -231,6 +244,10 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (sumOf(open) !== owed) wrong.push(`${id}: ${String(owed)} is owed, and ${String(sumOf(open))} is to be sent`);
     const given = own.filter(({ state }) => state === "confirmed");
     if (sumOf([...open, ...given]) > Number(amount)) wrong.push(`${id}: more goes back than was taken`);
+    // What its buyer had by the partner's mistake, lost by two people's word, isn't owed to them again.
+    const lost = (byDebit.get(id) ?? []).filter((row) => row.kind === "money_out_lost" && row.side === "credit");
+    if (open.length > 0 && sumOf([...open, ...given, ...lost]) > Number(amount))
+      wrong.push(`${id}: what its buyer had by mistake is owed again`);
   }
   for (const { id, amount, state, replaced, heard } of refunds) {
     const posted = lines.filter((row) => row.kind === "refund_confirmed" && row.source === id);
@@ -239,6 +256,25 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (state === "confirmed" && !heard) wrong.push(`${id}: confirmed, and the partner never said so`);
     if (replaced !== (state === "resolved_unpaid")) wrong.push(`${id}: replaced or not, it's ${state}`);
   }
+  // A fee, a loss and a payment matched are two people's word, each posted once at the sum they approved.
+  const corrections = await tx<{ id: string; kind: string; amount: string; two: boolean; settled: boolean }[]>`
+    SELECT c.id, c.kind, c.amount_xof AS amount, c.decided_by <> c.by_operator AS two, f.settled_by = 'correction' AS settled
+    FROM app.correction c JOIN app.difference f ON f.id = c.difference_id WHERE c.state = 'approved'`;
+  const POSTS: Record<string, string> = {
+    match_payment: "unexplained_matched",
+    partner_fee: "partner_fee",
+    loss: "money_out_lost",
+  };
+  const said = lines.filter((row) => row.account === "partner_clearing" || row.kind === "unexplained_matched");
+  for (const { id, kind, amount, two, settled } of corrections) {
+    if (!two || !settled) wrong.push(`${id}: approved by one person, or its difference goes on`);
+    const own = [...new Set(said.filter((row) => row.source === id).map((row) => `${row.kind} ${row.moved}`))];
+    const right = kind === "keep_ours" ? [] : [`${POSTS[kind] ?? "?"} ${amount}`];
+    if (own.join() !== right.join()) wrong.push(`${id}: ${kind} ${amount}, and it posted ${own.join()}`);
+  }
+  const approved = new Set(corrections.map(({ id }) => id));
+  for (const { entry, kind, source } of lines)
+    if (Object.values(POSTS).includes(kind) && !approved.has(source)) wrong.push(`${entry}: ${kind}, by nobody's word`);
   // What a shop owes is what it was paid for a sale given back, and the refund that waits for it leaves after its money.
   const debts = await tx<{ id: string; debit: string; owed: number; back: number; over: boolean; left: boolean }[]>`
     SELECT s.id, s.debit_id AS debit, s.owed_xof::float8 AS owed, s.returned_at IS NOT NULL AS over,
@@ -270,7 +306,7 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
   >`
     SELECT p.id, p.state, p.amount_xof AS amount,
            EXISTS (SELECT 1 FROM app.payout_event e WHERE e.payout_id = p.id AND e.said = 'confirmed'
-                   AND e.amount_xof = p.amount_xof) AS heard,
+                   AND (e.amount_xof = p.amount_xof OR ${corrected(tx`f.payout_id = p.id`)})) AS heard,
            ARRAY(SELECT json_build_object('id', l.id, 'order', l.order_id, 'amount', l.amount_xof, 'pays', l.pays,
                                           'debit', o.paid_by, 'handed', o.handed_over_at IS NOT NULL)
                  FROM app.payout_line l JOIN app.paid_order o ON o.id = l.order_id WHERE l.payout_id = p.id) AS lines

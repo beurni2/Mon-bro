@@ -103,13 +103,17 @@ import {
   attachDifferenceProofs,
   attachEvidence,
   attachProofs,
+  type AuthConfig,
   backNow,
   bumpCase,
   changeDifference,
+  codeHash,
   compareStatement,
   decideSide,
+  differenceRow,
   equivalenceKey,
   fakeEmbedding,
+  type FakeStorage,
   fold,
   giveBack,
   handOver,
@@ -119,16 +123,19 @@ import {
   keepStatement,
   lockOrder,
   makePayout,
+  type Movement,
   newSecret,
   openDebtCase,
   openOrder,
   openSide,
-  recordDecision,
-  reopenSide,
+  type PartnerAdapter,
   pickupDigest,
-  codeHash,
   pickupKeys,
   plantSession,
+  proposeCorrection,
+  recordDecision,
+  type RecordingSms,
+  reopenSide,
   seal,
   sealPickupCode,
   searchText,
@@ -137,18 +144,13 @@ import {
   simulatedAdapter,
   simulatedPartner,
   startPayment,
+  type StatementLine,
   takeSide,
   totpAt,
+  type VariantFacts,
   variantLabel,
   wouldGiveBack,
   writeToSide,
-  type AuthConfig,
-  type FakeStorage,
-  type Movement,
-  type PartnerAdapter,
-  type RecordingSms,
-  type StatementLine,
-  type VariantFacts,
 } from "@monbro/api/testing";
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
 import { removeAccounts, removeCategories, removePaidOrders, removeSwitches } from "../accounts.ts";
@@ -353,6 +355,8 @@ export type PayoutOf =
   "kept" | "finance" | "admin" | "emptied" | "sent" | "doubtful" | "refused" | "paid" | ShopsPayoutOf;
 /** Which planted difference with the partner (`PlantedWorld["differences"]`). */
 export type DifferenceOf = "held" | "fee" | "wrong" | "unasked" | "refund" | "payout";
+/** Which planted correction of one (`PlantedWorld["corrections"]`). */
+export type CorrectionOf = "refused" | "waiting";
 /** Those of the owner's shop that's paid (M18). */
 export type ShopsPayoutOf = "received" | "returned" | "leaving" | "prepared" | "recorded";
 /** A payment, by its id and each reference Studio may search it by. */
@@ -854,8 +858,12 @@ export interface PlantedWorld extends World {
   readonly differences: Readonly<Record<DifferenceOf, string>>;
   /** That day's statement, of an account of this world's own. */
   readonly statement: string;
+  /** Two corrections of the `fee`, which finance proposed (0072): one the admin refused, and one that waits. */
+  readonly corrections: Readonly<Record<CorrectionOf, string>>;
   /** A difference's version now. */
   differenceVersion(id: string): Promise<number>;
+  /** And a correction's. */
+  correctionVersion(id: string): Promise<number>;
   /** The partner's record says of a payment what we hold: nothing is left to ask of it. */
   recordAnswers(payment: PaymentOf): Promise<void>;
   /** The sale a payment is of, by the id its shop knows it by. */
@@ -1515,9 +1523,11 @@ const STATEMENTS = inS09("listStudioStatements", "getStudioStatement");
 const ONE_STATEMENT = inS09("getStudioStatement");
 const ONE_DIFFERENCE_READS = [
   ...["getStudioDifference", "reconcileStudioDifference", "followStudioDifference", "addStudioDifferenceProofs"],
-  "giveBackStudioDifference",
+  ...["giveBackStudioDifference", "proposeStudioDifferenceCorrection"],
 ];
 export const ONE_DIFFERENCE = inS09(...ONE_DIFFERENCE_READS);
+/** Where they read one correction alone, decided (S12): what it does, and what its two people wrote. */
+export const CORRECTIONS = inS09("decideStudioCorrection");
 const DIFFERENCES = inS09("listStudioDifferences", ...ONE_DIFFERENCE_READS);
 
 /** A reported request's id: in every S05 answer. */
@@ -2697,7 +2707,7 @@ export async function plantWorld(
               // Who asked the partner about a payment is in its history (S09), who did anything about a refund in its own
               // (S10), and who follows it beside it, and who sent a payout or asked about it in its own (S11); the same of
               // a difference with the partner (S12). Support does nothing there.
-              ...(role === "support" ? [] : [ONE_PAYMENT, REFUNDS, ONE_PAYOUT, DIFFERENCES]),
+              ...(role === "support" ? [] : [ONE_PAYMENT, REFUNDS, ONE_PAYOUT, DIFFERENCES, CORRECTIONS]),
               // Each may act in a case about money, whose history all three read (S07).
               MONEY_CASES,
             ],
@@ -2745,7 +2755,7 @@ export async function plantWorld(
     label: "studio.admin's id",
     forms: [studioUsers["studio.admin"]],
     visibleTo: ["studio.admin", "studio.support"],
-    alsoTo: [ONE_PAYMENT, REFUNDS, MONEY_CASES, DIFFERENCES],
+    alsoTo: [ONE_PAYMENT, REFUNDS, MONEY_CASES, DIFFERENCES, CORRECTIONS],
   });
 
   const catalog = await plantCatalog();
@@ -2793,7 +2803,10 @@ export async function plantWorld(
     }),
   };
   const checks = await plantChecks(prices);
-  const { payments, payouts, differences, statement, repaid, ...paying } = await plantPayments({ ...paid, account });
+  const { payments, payouts, differences, corrections, statement, repaid, ...paying } = await plantPayments({
+    ...paid,
+    account,
+  });
   const cases = await plantCases();
   const { moneyCases, waiting } = await plantMoneyCases();
   const refunds = { ...paying.refunds, waiting };
@@ -6157,7 +6170,7 @@ export async function plantWorld(
    * among it, is for nobody (T13, T56).
    */
   async function plantPayments(whose: Readonly<Record<"merchant" | "branch" | "account", string>>): Promise<
-    Pick<PlantedWorld, "payments" | "payouts" | "differences" | "statement"> & {
+    Pick<PlantedWorld, "payments" | "payouts" | "differences" | "corrections" | "statement"> & {
       readonly refunds: Omit<PlantedWorld["refunds"], "waiting">;
       /** A message of the partner's about what a shop gives back, kept and applied (0068). */
       readonly repaid: (debt: string, shop: string) => Promise<void>;
@@ -6607,7 +6620,7 @@ export async function plantWorld(
       const feesOwn = `SIM-${letters(16)}`;
       sentinels.push(
         ...[
-          { ...fee, alsoTo: [DIFFERENCES, ONE_STATEMENT] },
+          { ...fee, alsoTo: [DIFFERENCES, CORRECTIONS, ONE_STATEMENT] },
           { ...opening, alsoTo: ONE_STATEMENT },
         ],
         { ...shopSentinel("the partner's reference of its fee", [feesOwn], []), alsoTo: DIFFERENCES },
@@ -6689,7 +6702,7 @@ export async function plantWorld(
           ONE_PAYMENT,
           HELD_SALES,
         ),
-        await difference("fee", "the fee's difference", sql`f.provider_reference = ${feesOwn}`),
+        await difference("fee", "the fee's difference", sql`f.provider_reference = ${feesOwn}`, CORRECTIONS),
         await difference("wrong", "the other sum's difference", sql`f.payment_id = ${wrong.id}`, ONE_PAYMENT),
         await difference("unasked", "the unasked debit's difference", sql`f.payment_id = ${unasked.id}`, ONE_PAYMENT),
         await difference(
@@ -6736,9 +6749,48 @@ export async function plantWorld(
           await changeDifference(tx, { id: found.held, version: row.version }, now, { assignee_id: operator });
         });
       }
-      return { held, found, statement: subjectId };
+      // One of more than was asked may pay for its order after all: that correction names it.
+      const [order] = await sql<[{ id: string; reference: string }]>`
+        SELECT o.id, o.reference FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${wrong.id}`;
+      for (const value of Object.values(order)) alsoRead(value, ONE_DIFFERENCE);
+
+      // Proposed by the server's own code, by finance; the admin refused the first.
+      const corrected = async (of: CorrectionOf, kind: "loss" | "partner_fee") => {
+        const written = (what: string) => {
+          const words = nameSentinel(`what's said of the ${of} correction: ${what}`, []);
+          sentinels.push({ ...words, alsoTo: [ONE_DIFFERENCE, CORRECTIONS] });
+          return words.name;
+        };
+        const [its, asked] = await sql.begin(async (tx) => {
+          const now = await clock.sample(tx);
+          const by = { operatorId: studioUsers["studio.finance"], reason: written("why") };
+          const made = await proposeCorrection(tx, await differenceRow(tx, found.fee, now), kind, by, now);
+          if (made === null) throw new Error("privacy: the fee's difference has no such correction");
+          const [row] = await tx<[{ id: string; reference: string }]>`
+            SELECT id, reference FROM app.correction WHERE id = ${made.id}`;
+          return [row, now] as const;
+        });
+        for (const [what, value] of Object.entries(its))
+          sentinels.push({
+            ...shopSentinel(`the ${of} correction's ${what}`, [value], []),
+            alsoTo: [ONE_DIFFERENCE, CORRECTIONS],
+          });
+        if (of === "refused") {
+          const note = written("why not");
+          const at = new Date(Number(asked.epochMicroseconds / 1000n)).toISOString();
+          await sql`UPDATE app.correction SET state = 'refused', decided_by = ${studioUsers["studio.admin"]},
+                           decided_at = greatest(proposed_at, ${at}), decision_note = ${note},
+                           updated_at = greatest(proposed_at, ${at}), version = version + 1 WHERE id = ${its.id}`;
+        }
+        return its.id;
+      };
+      const corrections = {
+        refused: await corrected("refused", "partner_fee"),
+        waiting: await corrected("waiting", "loss"),
+      };
+      return { held, found, corrections, statement: subjectId };
     };
-    const { held, found: differences, statement } = await plantDifferences();
+    const { held, found: differences, corrections, statement } = await plantDifferences();
 
     // Nothing asks about them again: no worker runs here with a partner.
     const made = [paid, waiting, wrong, reversed, others, sold, returned, judged, agreed, lost, undone, held, ...sales];
@@ -6766,6 +6818,7 @@ export async function plantWorld(
       refunds,
       payouts,
       differences,
+      corrections,
       statement,
       /**
        * The partner says a shop gave back a part of what it owes for `returned`'s sale, the sum it was paid: it reads that
@@ -7704,6 +7757,7 @@ export async function plantWorld(
     refunds,
     payouts,
     differences,
+    corrections,
     statement,
     moneyCases,
     proofs,
@@ -7718,6 +7772,10 @@ export async function plantWorld(
     },
     async differenceVersion(id) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.difference WHERE id = ${id}`;
+      return row?.version ?? 0;
+    },
+    async correctionVersion(id) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.correction WHERE id = ${id}`;
       return row?.version ?? 0;
     },
     async recordAnswers(payment) {

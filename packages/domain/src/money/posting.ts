@@ -29,7 +29,7 @@ export type Account =
   | "unexplained_funds"
   /** Taken back by the partner, and nobody bears it yet (spec §17). */
   | "reversals_to_allocate"
-  /** Taken back by the partner, and lost, by an approved correction (FQ127). */
+  /** Lost, by an approved correction (FQ127): taken back by the partner, or out of it by its mistake. */
   | "losses_allocated"
   | "buyer_fees"
   | "merchant_fees"
@@ -121,7 +121,13 @@ export type MoneyEvent =
   /** The partner's own fee, on its statement. */
   | { readonly kind: "partner_fee"; readonly amount: number }
   /** Money out of the partner's account that nothing explains, on its statement. */
-  | { readonly kind: "money_out_unexplained"; readonly amount: number };
+  | { readonly kind: "money_out_unexplained"; readonly amount: number }
+  /**
+   * An approved correction: money out of the partner's account that nobody can be made to bear is lost (FQ127). When a
+   * buyer had it, by a refund that left twice or for too much, it's on their debit, and counts as given back to them: what
+   * they're owed later is less by as much (T39).
+   */
+  | { readonly kind: "money_out_lost"; readonly amount: number };
 
 function francs(value: number, name: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -183,8 +189,8 @@ export function posting(held: Balances, event: MoneyEvent): readonly Line[] {
   const unexplained = held.unexplained_funds ?? 0;
   if (!Number.isSafeInteger(unexplained)) throw new RangeError("money: unexplained_funds must be whole francs");
   /**
-   * Money that's the buyer's again. What the partner already gave them by taking the payment back
-   * comes off first, waiting or written off as lost, so nothing is owed to them twice (T39).
+   * Money that's the buyer's again. What the partner already gave them, by taking the payment back or
+   * by mistake, comes off first, waiting or written off as lost, so nothing is owed to them twice (T39).
    */
   const back = (amount: number): Balances => {
     const waiting = Math.min(amount, takenBack);
@@ -309,6 +315,10 @@ export function posting(held: Balances, event: MoneyEvent): readonly Line[] {
     case "money_out_unexplained": {
       const amount = positive(event.amount, "the money that went out");
       return entry({ unexplained_funds: amount }, { partner_clearing: amount });
+    }
+    case "money_out_lost": {
+      const amount = positive(event.amount, "the money lost");
+      return entry({ losses_allocated: amount }, { partner_clearing: amount });
     }
   }
 }

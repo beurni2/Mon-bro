@@ -13,11 +13,11 @@ import { newId } from "../ids.ts";
 import { jobAt } from "../jobs.ts";
 import { openRecovery, recovered } from "../money-recovery.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
-import { later, pgInstant } from "../time/instants.ts";
-import { examinePayments, strayLock } from "./differences.ts";
-import { heldOf, post } from "./journal.ts";
-import { endTakenBack, lockOrder, recordDebit, type PaidOrder } from "./paid-orders.ts";
-import { RECORD_LAG_MS, type Answer, type Word } from "./partner-talk.ts";
+import { fromMicros, later, pgInstant } from "../time/instants.ts";
+import { examinePayments, keptAsSaid, strayLock } from "./differences.ts";
+import { heldOf, post, type Source } from "./journal.ts";
+import { endTakenBack, lockOrder, payAfterAll, recordDebit, type PaidOrder } from "./paid-orders.ts";
+import { RECORD_LAG_MS, saysAgain, type Answer, type LastSaid, type Word } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
 import {
   addStep,
@@ -30,6 +30,7 @@ import {
   type Payment,
   type StoredTrouble,
 } from "./payments.ts";
+import { us } from "./reads.ts";
 import { coverTakenBack } from "./refund-word.ts";
 
 type Tx = postgres.TransactionSql;
@@ -153,7 +154,7 @@ async function hear(hearing: Hearing, movement: Movement): Promise<boolean> {
     return mayHaveMoved(movement);
   }
 
-  const before = await lastSaid(tx, first, movement);
+  const before = (await lastSaid(tx, first, movement))?.said;
   const words = await says(hearing, first, status, movement);
   if (moved(movement) && right && (await takeIn(hearing, movement, first, words))) return false;
   await tellOfNobody(hearing, movement);
@@ -209,7 +210,10 @@ async function conclude(hearing: Hearing, answer: Answer): Promise<void> {
     const own = movements.find((movement) => isDebitOf(payment, movement));
     const gone = own === undefined && !(payment === first && movements.length === 0);
     const words = gone ? await says(hearing, payment, "not_received", null) : {};
-    const agreed = own !== undefined && agrees(held, payment, own) && !(strange && payment === first);
+    const agreed =
+      !(strange && payment === first) &&
+      ((own !== undefined && agrees(held, payment, own)) ||
+        (await keptAsSaid(tx, held.partner, "payment", payment.id, payment.providerReference ?? "")));
     const doubted = payment.trouble === "answers_disagree";
     // One that's to be asked about again has the time to catch up.
     const believed = caughtUp || first.askSince === null;
@@ -317,8 +321,8 @@ function lastWord(status: PartnerStatus, movement: Movement | null, now: ServerN
 }
 
 /**
- * Keeps what it says of a payment: a step of its history, unless it's an answer that says the same again. Gives the
- * columns that say it was the last word.
+ * Keeps what it says of a payment: a step of its history, unless it's an answer that says the same again, its sum too.
+ * Gives the columns that say it was the last word.
  */
 async function says(
   { tx, held: { now }, word }: Hearing,
@@ -333,7 +337,7 @@ async function says(
   };
   if (word.from === "message")
     await addStep(tx, payment.id, { kind: "heard", messageId: word.messageId, ...step }, now);
-  else if (word.byPerson || (await lastSaid(tx, payment, movement)) !== status)
+  else if (word.byPerson || !saysAgain(await lastSaid(tx, payment, movement), status, movement))
     await addStep(tx, payment.id, { kind: "answered", answerId: word.answerId, ...step }, now);
   // One still in progress, said after the outcome, is an older word that arrives late (F04), and so is one taken, said
   // after it was taken back: not its last word, but where the outcome was that the partner had nothing.
@@ -347,15 +351,15 @@ async function says(
 }
 
 /** What the partner last said of a movement, in the payment's history; of the payment itself, for an answer without one. */
-async function lastSaid(tx: Tx, payment: Payment, movement: Movement | null): Promise<string | undefined> {
+async function lastSaid(tx: Tx, payment: Payment, movement: Movement | null): Promise<LastSaid | undefined> {
   const named = movement?.providerReference ?? null;
-  const [last] = await tx<{ said: string }[]>`
-    SELECT said FROM app.payment_event
+  const [last] = await tx<LastSaid[]>`
+    SELECT said, amount_xof::float8 AS amount_xof FROM app.payment_event
     WHERE payment_id = ${payment.id} AND said IS NOT NULL
       AND (${named}::text IS NULL OR provider_reference IS NULL OR provider_reference = ${named}::text)
     ORDER BY seq DESC LIMIT 1
   `;
-  return last?.said;
+  return last;
 }
 
 /**
@@ -497,7 +501,7 @@ async function hearOfNobody(
   const effectiveAt = movement.reversedAt ?? movement.effectiveAt;
   const step = { said: status, effectiveAt, amountXof, providerReference };
   if (word.from === "message") await addStep(tx, paymentId, { kind: "heard", messageId: word.messageId, ...step }, now);
-  else if (word.latest && !(await saidLast(tx, paymentId, movement)))
+  else if (word.latest && !saysAgain(await lastSaid(tx, payment, null), status, movement))
     await addStep(tx, paymentId, { kind: "answered", answerId: word.answerId, ...step }, now);
   if (
     status === "reversed" &&
@@ -508,20 +512,27 @@ async function hearOfNobody(
     await takeBack(tx, null, payment, movement, now, lastWord(status, movement, now));
   await examinePayments(tx, partner, await lockPayments(tx, paymentId), now);
 }
-/** Whether it's what the partner last said of a debit nobody asked for, its sum too. */
-async function saidLast(tx: Tx, paymentId: string, { status, amount }: Movement): Promise<boolean> {
-  const [last] = await tx<{ said: string; amount_xof: number }[]>`
-    SELECT said, amount_xof::float8 AS amount_xof FROM app.payment_event
-    WHERE payment_id = ${paymentId} AND said IS NOT NULL ORDER BY seq DESC LIMIT 1
+/**
+ * Two people settled that a payment of more than was asked pays for its order after all (FQ127): what was asked does, and
+ * the rest goes back (spec §13). Its order, its debit and itself are locked.
+ */
+export async function payWith(tx: Tx, paymentId: string, source: Source, now: ServerNow): Promise<void> {
+  const [payment] = await lockPayments(tx, paymentId);
+  const [debit] = await tx<{ taken_us: string }[]>`
+    SELECT ${us(tx, tx`taken_at`)} AS taken_us FROM app.debit WHERE id = ${payment.debitId}
   `;
-  return last?.said === status && last.amount_xof === amount;
+  const takenAt = fromMicros(debit?.taken_us);
+  if (payment.orderId === null || payment.debitId === null || takenAt === null)
+    throw new Error("payment-word: only a payment of an order's pays for it");
+  await payAfterAll(tx, await lockOrder(tx, payment.orderId), payment.debitId, source, now);
+  await confirmTaken(tx, payment, takenAt, now);
 }
 
 /**
- * A payment whose money we couldn't match, and that all goes back to whoever paid it (./give-back.ts): it was taken, and has
- * no place (T35). Its order, if it has one, waits for another.
+ * A payment whose money we couldn't match, once people settled whose it is: it was taken, for its order (`payWith`), or for
+ * nothing, and all of it goes back to whoever paid it (./give-back.ts; T35). Its order, if it has one, then waits for another.
  */
-export async function endGivenBack(tx: Tx, payment: Payment, takenAt: bigint, now: ServerNow): Promise<void> {
+export async function confirmTaken(tx: Tx, payment: Payment, takenAt: bigint, now: ServerNow): Promise<void> {
   await changePayment(tx, payment, now, settled(payment, "confirmed", now));
   const amount = payment.takenXof === null ? {} : { amountXof: payment.takenXof };
   await addStep(tx, payment.id, { kind: "confirmed", effectiveAt: takenAt, ...amount }, now);

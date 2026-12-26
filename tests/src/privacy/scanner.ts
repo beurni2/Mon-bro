@@ -245,10 +245,10 @@ const DIFFERENCES = {
   StudioDifferencePage: ["items", "next_cursor", "server_time"],
   StudioDifferenceSummary: DIFFERENCE,
   "StudioDifferenceSummary.blocks": ["sale_id", "reference", "branch", "share_xof"],
-  // No correction is offered yet: `corrections` and `options` are empty.
   StudioDifference: [
     ...DIFFERENCE,
     ...["currency", "payment", "refund", "payout", "settled_by", "settled_at", "proofs", "corrections", "options"],
+    "options_wait_for",
     // What of its debit may go back to whoever paid it: a sum, of nobody's order.
     ...["give_back_xof", "history", "can_check", "version", "server_time"],
   ],
@@ -260,6 +260,28 @@ const DIFFERENCES = {
   DifferenceOurSide: [...DIFFERENCE_SIDE, "recorded"],
   DifferenceEvent: ["kind", "at", "amount_xof", "times", "proofs", "by", "note"],
   StudioDifferenceCheck: ["reply", "difference"],
+  // What two people decide of one, with what they wrote, and what it would do: the order it pays, the sales it frees.
+  StudioCorrection: [
+    ...["id", "reference", "simulated", "difference_id", "kind", "effect", "state", "reason", "by", "proposed_at"],
+    ...["decided_by", "decided_at", "decision_note", "can_approve", "version"],
+  ],
+  CorrectionOption: ["kind", "effect", "needs_proof"],
+  CorrectionWait: ["kind", "id", "reference"],
+  CorrectionEffect: [
+    ...[
+      "amount_xof",
+      "refund_xof",
+      "shop_loses_xof",
+      "shop_owes_xof",
+      "lost_xof",
+      "left_xof",
+      "order",
+      "confirms_xof",
+      "frees",
+    ],
+  ],
+  CorrectionOrder: ["id", "reference"],
+  "CorrectionEffect.frees": ["sale_id", "reference", "branch", "share_xof", "still_held_by"],
 } as const;
 
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
@@ -2702,6 +2724,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   followStudioDifference: [PROOFS],
   addStudioDifferenceProofs: [PROOFS],
   giveBackStudioDifference: [PROOFS],
+  proposeStudioDifferenceCorrection: [PROOFS],
   reconcileStudioDifference: [{ ...PROOFS, path: ["difference", ...PROOFS.path] }],
   getStudioPayment: [squares("studio", "order", "for", "variant", "image")],
   checkStudioPayment: [squares("studio", "payment", "order", "for", "variant", "image")],

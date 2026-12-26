@@ -49,12 +49,12 @@ export const caseAboutPayout = (tx: Tx, payout: Sql) => tx`(
   ORDER BY c.opened_at DESC, c.id LIMIT 1)`;
 /**
  * The difference with the partner that `which` chooses (a condition on `f`), about a payment and its refunds, a refund or a
- * payout: the one not settled, else the last; null for none.
+ * payout: one not settled, that of its `own` movement first, else the last; null for none.
  */
-export const differenceAbout = (tx: Tx, which: Sql) => tx`(
+export const differenceAbout = (tx: Tx, which: Sql, own?: Sql) => tx`(
   SELECT json_build_object('id', f.id, 'reference', f.reference, 'resolved', f.settled_at IS NOT NULL)
   FROM app.difference f WHERE ${which}
-  ORDER BY f.settled_at IS NOT NULL, f.opened_at DESC, f.id COLLATE "C" LIMIT 1)`;
+  ORDER BY f.settled_at IS NOT NULL, ${own === undefined ? tx`` : tx`(${own}) DESC,`} f.opened_at DESC, f.id COLLATE "C" LIMIT 1)`;
 export interface CaseShown {
   readonly id: string;
   readonly reference: string;
@@ -109,7 +109,21 @@ export async function historyOf(
            e.amount_xof::float8 AS amount_xof, e.by_operator, u.display_name AS operator_name,
            ${of === "payment" ? tx`NULL` : tx`e.note`} AS note
     FROM app.${tx(`${of}_event`)} e LEFT JOIN app.app_user u ON u.id = e.by_operator
-    WHERE e.${tx(`${of}_id`)} = ${id} ORDER BY e.seq
+    WHERE e.${tx(`${of}_id`)} = ${id}
+      ${
+        of === "payment"
+          ? tx``
+          : // A movement that the record no longer has: its difference says so of another than ours; of ours too, the
+            // step before that said so of all.
+            tx`AND (e.said IS DISTINCT FROM 'not_received' OR e.provider_reference IS NULL
+                    OR (e.provider_reference = (SELECT i.provider_reference FROM app.${tx(of)} i WHERE i.id = ${id})
+                        AND (SELECT x.said = 'not_received' AND x.provider_reference IS NULL
+                             FROM app.${tx(`${of}_event`)} x
+                             WHERE x.${tx(`${of}_id`)} = ${id} AND x.said IS NOT NULL AND x.seq < e.seq
+                               AND (x.provider_reference IS NULL OR x.provider_reference = e.provider_reference)
+                             ORDER BY x.seq DESC LIMIT 1) IS NOT TRUE))`
+      }
+    ORDER BY e.seq
   `;
   return rows.map((row) => ({
     kind: row.kind,

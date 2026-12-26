@@ -500,6 +500,7 @@ export interface AuditEvent {
     | "payout"
     | "statement"
     | "difference"
+    | "correction"
     /** None only for a search of accounts or of payments, and finance's lists: who and when, never what (0033, 0060, 0061, 0066, 0070; T13). */
     | null;
   readonly targetId: string | null;

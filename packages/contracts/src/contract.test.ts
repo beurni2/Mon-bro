@@ -1902,6 +1902,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "lost_xof",
         "left_xof",
         "order",
+        "confirms_xof",
         "frees",
         "sale_id",
         "reference",

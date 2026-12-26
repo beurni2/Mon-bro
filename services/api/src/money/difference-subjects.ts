@@ -9,20 +9,20 @@ import type { Clock, ServerNow } from "../time/clock.ts";
 import { debtAbout, instructionAbout, paymentAbout } from "./about.ts";
 import {
   examineDebt,
-  examineInstruction,
   examinePayments,
   examineStray,
   lockStray,
   strayLock,
   type DifferenceMovement,
 } from "./differences.ts";
-import type { StatementLine } from "./partner.ts";
+import { compared, confirmOurs, corrected } from "./instruction-word.ts";
+import type { Movement, StatementLine } from "./partner.ts";
 import { askRecord, lockCase, lockUnasked } from "./payment-word.ts";
-import type { Partner } from "./payments.ts";
-import { askPayoutRecord, lockPayout } from "./payout-word.ts";
+import { lockPayments, type Partner } from "./payments.ts";
+import { askPayoutRecord, lockPayout, PAYOUT } from "./payout-word.ts";
 import type { Sql } from "./reads.ts";
-import { askRefundRecord, lockRefund } from "./refund-word.ts";
-import { lockDebt } from "./repayments.ts";
+import { askRefundRecord, lockRefund, REFUND } from "./refund-word.ts";
+import { goOn, lockDebt } from "./repayments.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -56,7 +56,7 @@ export async function subjectOf(tx: Tx, partner: Partner, movement: MovementName
   return { kind: "stray", movement };
 }
 
-const KIND_OF: Readonly<Record<DifferenceMovement, StatementLine["kind"]>> = {
+export const KIND_OF: Readonly<Record<DifferenceMovement, StatementLine["kind"]>> = {
   payment: "collection",
   taken_back: "reversal",
   refund: "refund",
@@ -118,7 +118,14 @@ export async function subjectOfDifference(tx: Tx, its: KeptDifference): Promise<
 export interface HeldSubject {
   readonly now: ServerNow;
   /** Brings its differences to what differs now. */
-  examine(): Promise<void>;
+  examine(): Promise<unknown>;
+  /**
+   * With a refund or a payout: two people settled that it moved the money, whatever sum the partner says (FQ127;
+   * ./corrections.ts).
+   */
+  confirmOurs?(theirs: Pick<Movement, "providerReference" | "effectiveAt">, now: ServerNow): Promise<void>;
+  /** One of its differences was settled by a correction: what's no longer in doubt goes on. */
+  corrected(now: ServerNow): Promise<unknown>;
   /** Null when nothing in it is an instruction of ours that the partner had: only a statement then says more of it. */
   readonly record: {
     readonly askedAt: bigint | null;
@@ -132,13 +139,20 @@ export async function lockSubject(tx: Tx, clock: Clock, partner: Partner, subjec
   if (subject.kind === "payment") {
     if (!subject.asked) {
       const { payments, now } = await lockUnasked(tx, clock, subject.id);
-      return { now, examine: () => examinePayments(tx, partner, payments, now), record: null };
+      const examine = (at = now) => examinePayments(tx, partner, payments, at);
+      return { now, examine, corrected: examine, record: null };
     }
     const { payments, now } = await lockCase(tx, clock, partner, subject.id);
     const [first] = payments;
     return {
       now,
       examine: () => examinePayments(tx, partner, payments, now),
+      // One its record contradicted is no longer in doubt once that record has answered again (./payment-word.ts).
+      corrected: async (at) => {
+        await examinePayments(tx, partner, payments, at);
+        const again = await lockPayments(tx, first.id);
+        if (again.some(({ trouble }) => trouble === "answers_disagree")) await askRecord(tx, again[0], at);
+      },
       record:
         first.sentAt === null ? null : { askedAt: first.askedAt, ask: (afterMs) => askRecord(tx, first, now, afterMs) },
     };
@@ -150,17 +164,17 @@ export async function lockSubject(tx: Tx, clock: Clock, partner: Partner, subjec
     // A word that just named it for something here has looked at it: it's no longer a stray.
     const still = (await subjectOf(tx, partner, subject.movement)).kind === "stray";
     const now = await clock.sample(tx);
-    return {
-      now,
-      examine: () => (still ? examineStray(tx, partner, kind, providerReference, now) : Promise.resolve()),
-      record: null,
-    };
+    const examine = (at = now) => (still ? examineStray(tx, partner, kind, providerReference, at) : Promise.resolve());
+    return { now, examine, corrected: examine, record: null };
   }
   if (subject.kind === "refund") {
-    const { its, now } = await lockRefund(tx, clock, partner, subject.id);
+    const held = await lockRefund(tx, clock, partner, subject.id);
+    const { its, now } = held;
     return {
       now,
-      examine: () => examineInstruction(tx, partner, "refund", its.id, now),
+      examine: () => compared(tx, REFUND, held),
+      confirmOurs: (theirs, at) => confirmOurs(tx, REFUND, { ...held, now: at }, theirs),
+      corrected: (at) => corrected(tx, REFUND, { ...held, now: at }),
       record: { askedAt: its.askedAt, ask: (afterMs) => askRefundRecord(tx, its, now, afterMs) },
     };
   }
@@ -168,12 +182,20 @@ export async function lockSubject(tx: Tx, clock: Clock, partner: Partner, subjec
     const held = await lockPayout(tx, clock, partner, subject.id);
     return {
       now: held.now,
-      examine: () => examineInstruction(tx, partner, "payout", held.its.id, held.now),
+      examine: () => compared(tx, PAYOUT, held),
+      confirmOurs: (theirs, at) => confirmOurs(tx, PAYOUT, { ...held, now: at }, theirs),
+      corrected: (at) => corrected(tx, PAYOUT, { ...held, now: at }),
       record: { askedAt: held.its.askedAt, ask: (afterMs) => askPayoutRecord(tx, held, afterMs) },
     };
   }
   const now = await lockDebt(tx, clock, subject.id);
-  return { now, examine: () => examineDebt(tx, partner, subject.id, now), record: null };
+  const examine = (at = now) => examineDebt(tx, partner, subject.id, at);
+  // What a message had denied is back, once two people settled so: what waited for it goes on.
+  const settled = async (at: ServerNow) => {
+    await examine(at);
+    await goOn(tx, subject.id, at);
+  };
+  return { now, examine, corrected: settled, record: null };
 }
 
 /** The differences `f` about it, as a condition. */

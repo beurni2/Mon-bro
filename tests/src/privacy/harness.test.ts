@@ -274,6 +274,75 @@ describe("the harness", () => {
     );
   });
 
+  it("holds a FORBIDDEN cell of Studio's that says it isn't before the lookup to NOT_FOUND for a guessed id", async () => {
+    const plain: Cell = { status: 403, code: "FORBIDDEN", audience: "everyone" };
+    /** Beside it, a state in which every role reads another one: `lets` says whether the route has it. */
+    const row = (cell: Cell, lets = false): Row => ({
+      operationId: "getStudioRefund",
+      states: [
+        ...(lets
+          ? [
+              {
+                name: "missing",
+                database: "answers" as const,
+                params: () => ({ refund_id: "rfd_missing" }),
+                cells: everyRole({ status: 404, code: "NOT_FOUND", audience: "everyone" }),
+              },
+            ]
+          : []),
+        {
+          name: "refused",
+          database: "answers",
+          params: (w) => ({ refund_id: (w as typeof world).hidden }),
+          cells: everyRole(cell),
+        },
+      ],
+    });
+    /** Refused with 403 for the ids `refused` picks, 404 for the rest. */
+    const refusing = (refused: (id: string) => boolean, param?: string) => (app: FastifyInstance) => {
+      health(app);
+      app.get<{ Params: { refund_id: string } }>("/v1/studio/refunds/:refund_id", (request, reply) =>
+        refused(request.params.refund_id)
+          ? errorAnswer(reply, 403, "FORBIDDEN", undefined, param === undefined ? {} : { param })
+          : errorAnswer(reply, 404, "NOT_FOUND"),
+      );
+    };
+    const guessed = (found: readonly Finding[]) =>
+      only(found, "t7").filter((line) => line.includes(", a guessed id: "));
+    const all = refusing(() => true);
+    const theirs = refusing((id) => id === world.hidden);
+    const after: Cell = { ...plain, beforeLookup: false };
+    // Marked, it says what it refuses of that object, which no refusal of a role does.
+    const unnamed = "refuses this object alone, and doesn't name what it refuses";
+    const names = async (api: typeof all, cell: Cell) =>
+      only(await findings(api, [HEALTH_ROW, row(cell)]), "t7").filter((line) => line.endsWith(unnamed));
+    expect(await names(theirs, after)).toEqual(
+      ACTIVE_ROLES.map((role) => `getStudioRefund as ${role}, refused: ${unnamed}`),
+    );
+    expect(
+      await names(
+        refusing((id) => id === world.hidden, "decision"),
+        after,
+      ),
+    ).toEqual([]);
+    expect(await names(all, plain)).toEqual([]);
+    // Nor may the route refuse that role everywhere: it would learn that the object exists.
+    const outside = "says that an object exists to a role the route never lets in";
+    const named = refusing((id) => id === world.hidden, "decision");
+    const lets = async (yes: boolean) =>
+      only(await findings(named, [HEALTH_ROW, row(after, yes)]), "t7").filter((line) => line.endsWith(outside));
+    expect(await lets(true)).toEqual([]);
+    expect(await lets(false)).toEqual(ACTIVE_ROLES.map((role) => `getStudioRefund as ${role}, refused: ${outside}`));
+    // Marked, the refusal is about an object its caller reads: a guessed id is missing.
+    expect(guessed(await findings(theirs, [HEALTH_ROW, row(after)]))).toEqual([]);
+    expect(guessed(await findings(all, [HEALTH_ROW, row(after)]))).toEqual(
+      ACTIVE_ROLES.map((role) => `getStudioRefund as ${role}, refused, a guessed id: answered 403, not 404 NOT_FOUND`),
+    );
+    // Unmarked, it's a role's, the same for every id.
+    expect(guessed(await findings(all, [HEALTH_ROW, row(plain)]))).toEqual([]);
+    expect(guessed(await findings(theirs, [HEALTH_ROW, row(plain)]))).toHaveLength(ACTIVE_ROLES.length);
+  });
+
   it("holds an UNAUTHENTICATED cell that says it isn't before the lookup to NOT_FOUND for a guessed id", async () => {
     const plain: Cell = { status: 401, code: "UNAUTHENTICATED", audience: "everyone" };
     const row = (cell: Cell): Row => ({

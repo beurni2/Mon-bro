@@ -94,6 +94,11 @@ export type Request =
    */
   | { readonly action: "account.open"; readonly accountId: string }
   /**
+   * S12, S07: approving a correction of our accounts (decideStudioCorrection, StudioCorrection.can_approve; spec §16;
+   * FQ127), after `studio.call`, with whoever proposed it as the database has them: anyone but them (FORBIDDEN).
+   */
+  | { readonly action: "correction.approve"; readonly authorId: string }
+  /**
    * A case of `kind`, or its place in the queue (S04, S07; FQ71), after `studio.call`: support and administration read
    * every kind; finance those about money alone (`MONEY_CASES`), and any other is missing to it (T7).
    */
@@ -436,6 +441,10 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
   if (request.action === "account.open") {
     if (actor.kind !== "studio") return refuse("FORBIDDEN");
     return actor.userId === request.accountId ? refuse("FORBIDDEN") : ALLOW;
+  }
+  if (request.action === "correction.approve") {
+    if (actor.kind !== "studio") return refuse("FORBIDDEN");
+    return actor.userId === request.authorId ? refuse("FORBIDDEN") : ALLOW;
   }
   if (request.action === "case.studio") {
     if (actor.kind !== "studio") return refuse("FORBIDDEN");

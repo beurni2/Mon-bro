@@ -587,15 +587,16 @@ describe("the partner's messages, over HTTP", () => {
     const route = routeOf(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}`);
     return { heard, route, close: () => new Promise((resolve) => server.close(resolve)) };
   }
-  /** The sender beside a test, until the test ends. */
+  /** The sender beside a test, until the test ends. It waits `answerMs` for each answer. */
   async function sending(
     given: Parameters<typeof runSender>[0],
     body: (logs: readonly string[], stop: () => Promise<void>) => Promise<void>,
+    answerMs = 300,
   ) {
     const abort = new AbortController();
     const logs: string[] = [];
     const running = runSender(given, abort.signal, {
-      ...{ lookEveryMs: 5, laterMs: 20, answerMs: 300 },
+      ...{ lookEveryMs: 5, laterMs: 20, answerMs },
       log: { write: (line) => void logs.push(line) },
     });
     const stop = () => {
@@ -636,12 +637,14 @@ describe("the partner's messages, over HTTP", () => {
       );
       if (paying === undefined) throw new Error("dev has no partner");
       try {
-        await sending({ sql, theirs: paying.theirs, route: routeOf(address) }, async (logs) => {
+        const heard = async (logs: readonly string[]) => {
           await until(async () => ((await waiting()) === 0 ? true : undefined));
           await world.work({ partner: paying.partner });
           expect(await world.payment((await at.order()).id)).toMatchObject({ state: "confirmed", taken: 15_000 });
           expect(logs).toEqual([]);
-        });
+        };
+        // The real server answers here, on a machine that may be busy.
+        await sending({ sql, theirs: paying.theirs, route: routeOf(address) }, heard, 5_000);
       } finally {
         await world.app.close();
       }

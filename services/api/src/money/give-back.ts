@@ -10,7 +10,7 @@ import type { ServerNow } from "../time/clock.ts";
 import { fromMicros } from "../time/instants.ts";
 import { addDifferenceStep, lacksFor, settleDifference } from "./differences.ts";
 import { post } from "./journal.ts";
-import { endGivenBack } from "./payment-word.ts";
+import { confirmTaken } from "./payment-word.ts";
 import { deniedUnasked, lockPayments, type Partner, type Payment } from "./payments.ts";
 import { us } from "./reads.ts";
 
@@ -62,7 +62,7 @@ export async function giveBack(
   const because = payment.orderId === null ? "not_asked" : "amount_mismatch";
   const source = { id: its.id, happenedAt: now.epochMicroseconds, because } as const;
   await post(tx, row.debit, { kind: "unexplained_owed_back" }, source, now);
-  await endGivenBack(tx, payment, takenAt, now);
+  await confirmTaken(tx, payment, takenAt, now);
   const said = { byOperator: by.operatorId, note: by.reason };
   await addDifferenceStep(tx, its.id, { kind: "given_back", amountXof: row.back_xof, ...said }, now);
   await settleDifference(tx, its, "given_back", now);

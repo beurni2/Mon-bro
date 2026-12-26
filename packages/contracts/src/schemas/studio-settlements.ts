@@ -357,7 +357,7 @@ export const StudioStatement = named(
 
 export const DifferenceKind = named(
   "DifferenceKind",
-  "How the partner's books and ours differ (F13): ours_only, only we have it; partner_only, only the partner does; twice, the partner has it more than once; amount, the two sums differ.",
+  "How the partner's books and ours differ (F13): ours_only, only we have it; partner_only, only the partner does; twice, the partner has it more than once; amount, the two sums differ, or the partner has in parts a refund or a payout that still waits.",
   Type.Enum(["ours_only", "partner_only", "twice", "amount"]),
 );
 
@@ -479,7 +479,7 @@ export const StudioDifference = named(
     settled_by: opt(
       Type.Enum(["partner", "correction", "given_back"], {
         description:
-          "With `settled`: partner, its answer or a later statement was applied, and the two agree; correction, an approved one; given_back, its money is owed back to whoever paid it, and the refund follows its own way.",
+          "With `settled`: partner, its answer or a later statement was applied, and nothing differs any more under this reference and in this direction; correction, an approved one, so the partner may still say what it said; given_back, its money is owed back to whoever paid it, and the refund follows its own way.",
       }),
     ),
     settled_at: opt(instant("With `settled`: when.")),
@@ -487,7 +487,7 @@ export const StudioDifference = named(
     corrections: Type.Array(StudioCorrection, { description: "Every one proposed, the last first." }),
     options: Type.Array(CorrectionOption, {
       description:
-        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it.",
+        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny.",
     }),
     options_wait_for: opt(CorrectionWait),
     give_back_xof: opt(

@@ -21,6 +21,7 @@ import {
   nameSentinel,
   OFFER_SELLERS,
   ONE_MONEY_CASE,
+  CORRECTIONS,
   ONE_DIFFERENCE,
   ONE_PAYOUT,
   ONE_REFUND,
@@ -50,6 +51,7 @@ import {
   type OfferShop,
   type PersonRole,
   type PaymentOf,
+  type CorrectionOf,
   type DifferenceOf,
   type PayoutOf,
   type RefundOf,
@@ -128,8 +130,9 @@ export interface Cell {
    * id must answer exactly as the cell does (T7), where it must otherwise answer NOT_FOUND: a branch's staff
    * without the capability, the body naming the branch, whose policy is asked first (T20); an account past a
    * limit taken before anything is looked up (reportIntent's).
-   * On an UNAUTHENTICATED cell, which is always before any lookup: false says it isn't, so a guessed id must answer
-   * NOT_FOUND (receiveProviderEvent's, whose path names the partner that signs). Nothing else honours it.
+   * On an UNAUTHENTICATED cell, and on a FORBIDDEN one of Studio's, which are always before any lookup: false says it
+   * isn't, so a guessed id must answer NOT_FOUND (receiveProviderEvent's, whose path names the partner that signs; and
+   * decideStudioCorrection's, of its own author, who reads the correction). Nothing else honours it.
    */
   readonly beforeLookup?: boolean;
 }
@@ -4945,6 +4948,51 @@ function givingBack(which: DifferenceOf | "unknown", sees: "everyone" | ActiveRo
     };
   };
 }
+/** « Proposer un ajustement » of a difference, as it reads now or as it was before, with the caller's reason. */
+function correcting(
+  which: DifferenceOf | "unknown",
+  correction: string,
+  kind: "current" | "stale" | "keyless" = "current",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const version = await planted(world).differenceVersion(differenceAt(which)(world).difference_id);
+    const reason = nameSentinel(
+      `the reason ${role} gives proposing a correction (${which}, ${correction}, ${kind})`,
+      [],
+    );
+    return {
+      body: { kind: correction, reason: reason.name },
+      headers: {
+        ...keyed(kind === "keyless").headers,
+        "if-match": kind === "stale" ? another(version) : current(version),
+      },
+      sentinels: [{ ...reason, alsoTo: ONE_DIFFERENCE }],
+    };
+  };
+}
+/** A correction of one, or one that never was, for the path (S12). */
+const correctionAt = (which: CorrectionOf | "unknown") => (world: World) => ({
+  correction_id: which === "unknown" ? unknownId("cor") : planted(world).corrections[which],
+});
+/** « Approuver » or « Refuser » it, as it reads now or as it was before, with the caller's note. */
+function decidingCorrection(
+  which: CorrectionOf | "unknown",
+  decision: "approve" | "refuse",
+  kind: "current" | "stale" | "keyless" = "current",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const version = await planted(world).correctionVersion(correctionAt(which)(world).correction_id);
+    const note = nameSentinel(`the note ${role} writes to ${decision} a correction (${which}, ${kind})`, []);
+    return {
+      body: { decision, note: note.name },
+      headers: {
+        ...keyed(kind === "keyless").headers,
+        "if-match": kind === "stale" ? another(version) : current(version),
+      },
+      sentinels: [{ ...note, alsoTo: [ONE_DIFFERENCE, CORRECTIONS] }],
+    };
+  };
+}
 /** The payouts to read once more before they leave. */
 const toSend =
   (...which: readonly (PayoutOf | "unknown")[]) =>
@@ -5540,6 +5588,12 @@ export const MATRIX: readonly Row[] = [
         cells: FINANCE_CELLS(studio(200)),
       },
       {
+        name: "those whose correction waits for someone",
+        database: "answers",
+        request: queried({ state: "correction_proposed" }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
         name: "a statement's",
         database: "answers",
         request: ({ world }) => Promise.resolve({ query: { statement_id: planted(world).statement } }),
@@ -5731,6 +5785,102 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: differenceAt("unknown"),
         request: givingBack("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Proposer un ajustement » (S12; spec §16; FQ127; T43, T54): one the server offers, with why. It moves nothing.
+    operationId: "proposeStudioDifferenceCorrection",
+    states: [
+      {
+        name: "without a key",
+        database: "answers",
+        params: differenceAt("held"),
+        request: correcting("held", "keep_ours", "keyless"),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "on one that changed since",
+        database: "answers",
+        params: differenceAt("held"),
+        request: correcting("held", "keep_ours", "stale"),
+        cells: FINANCE_CELLS(studio(409, "VERSION_CONFLICT")),
+      },
+      ...(
+        [
+          ["one that its difference doesn't have", "held", "loss"],
+          ["about one that's settled", "refund", "loss"],
+          ["while another waits", "fee", "partner_fee"],
+        ] as const
+      ).map(([name, which, kind]) => ({
+        name,
+        database: "answers" as const,
+        params: differenceAt(which),
+        request: correcting(which, kind),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      })),
+      {
+        name: "our side of the sale it holds, which finance proposes before the admin tries",
+        database: "answers",
+        params: differenceAt("held"),
+        request: correcting("held", "keep_ours"),
+        cells: studioCells({
+          finance: studio(201),
+          admin: studio(409, "STATE_CONFLICT"),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "about an unknown difference",
+        database: "answers",
+        params: differenceAt("unknown"),
+        request: correcting("unknown", "loss"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Approuver » or « Refuser » (S12; spec §16; FQ127; T7, T40, T54): another person than its author approves it, once.
+    operationId: "decideStudioCorrection",
+    states: [
+      {
+        name: "without a key",
+        database: "answers",
+        params: correctionAt("waiting"),
+        request: decidingCorrection("waiting", "approve", "keyless"),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "one that changed since",
+        database: "answers",
+        params: correctionAt("waiting"),
+        request: decidingCorrection("waiting", "refuse", "stale"),
+        cells: FINANCE_CELLS(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "one that was refused",
+        database: "answers",
+        params: correctionAt("refused"),
+        request: decidingCorrection("refused", "approve"),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a loss that finance proposed, which only the admin approves",
+        database: "answers",
+        params: correctionAt("waiting"),
+        request: decidingCorrection("waiting", "approve"),
+        cells: studioCells({
+          finance: { ...FORBIDDEN_STUDIO, beforeLookup: false },
+          admin: studio(201),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "an unknown one",
+        database: "answers",
+        params: correctionAt("unknown"),
+        request: decidingCorrection("unknown", "approve"),
         cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
       },
     ],

@@ -49,6 +49,15 @@ export interface Answer extends Kept {
 /** The partner's word about one instruction: a message, or an answer. */
 export type Word = { readonly from: "message"; readonly messageId: string; readonly movement: Movement } | Answer;
 
+/** What the partner last said of a movement, as its history keeps it. */
+export interface LastSaid {
+  readonly said: string;
+  readonly amount_xof: number | null;
+}
+/** Whether an answer says that same thing again, its sum too. */
+export const saysAgain = (last: LastSaid | undefined, status: string, movement: Movement | null): boolean =>
+  last?.said === status && (movement === null || last.amount_xof === null || last.amount_xof === movement.amount);
+
 /**
  * How far the partner's record may be behind what we sent it, and what it did or told us. What it lacks, or says against
  * what we hold, proves nothing before then.

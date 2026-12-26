@@ -14,7 +14,7 @@ import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
-import { heldOf, post, type DebitEvent } from "./journal.ts";
+import { heldOf, post, type DebitEvent, type Source } from "./journal.ts";
 import type { RefundReason } from "./refunds.ts";
 import { SHARE_WAITS_HOURS } from "./shares.ts";
 import { keptOf, makeDebt } from "./shop-debts.ts";
@@ -197,6 +197,23 @@ export async function recordDebit(
   const back = { id: debitId, happenedAt: now.epochMicroseconds, because: "no_place" } as const;
   await post(tx, debitId, { kind: "pending_owed_back" }, back, now);
   return { debitId, outcome: "owed_back" };
+}
+
+/**
+ * A debit of more than was asked pays for its order after all, as two people settled (FQ127; ./corrections.ts): what was
+ * asked does, and the rest goes back (T39; spec §13). The order still waits for a payment.
+ */
+export async function payAfterAll(
+  tx: Tx,
+  order: PaidOrder,
+  debitId: string,
+  source: Source,
+  now: ServerNow,
+): Promise<void> {
+  if (order.state !== "open" || order.paidBy !== null) throw new Error("paid-orders: the order waits for no payment");
+  const { dueNowXof: principal, buyerFeesXof: buyerFees } = order;
+  await post(tx, debitId, { kind: "unexplained_matched", principal, buyerFees }, source, now);
+  await change(tx, order, now, { paid_by: debitId });
 }
 
 /**

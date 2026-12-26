@@ -488,7 +488,7 @@ it("makes no money up where there's no simulated partner (T44; ADR-076)", async 
     expect(await sqlState(tx, (sp) => entry(sp, null, "partner_fee", fee, sandbox))).toBe(REFUSED);
     expect(await sqlState(tx, (sp) => debit(sp, null, sandbox))).toBe(REFUSED);
     const real = { provider: "orange", environment: "live" };
-    expect(await atCommit(tx, (sp) => entry(sp, null, "partner_fee", fee, real))).toBe("none");
+    expect(await sqlState(tx, (sp) => entry(sp, null, "partner_fee", fee, real))).toBe("none");
     expect(await sqlState(tx, (sp) => debit(sp, null, { ...real, simulated: false }))).toBe("none");
   });
 });
@@ -648,15 +648,17 @@ describe("the journal (app.journal_entry, app.journal_line; T40)", () => {
   );
 
   it(
-    "names its debit, at the debit's own partner, except a fee that's no payment's and money out",
+    "names its debit, at the debit's own partner, except a fee or a loss that's no payment's and money out",
     inWorld(async (tx, w) => {
       const of = await start(tx, w);
       const fee = [
         ["partner_fees", "debit", 500],
         ["partner_clearing", "credit", 500],
       ] as const;
-      expect(await atCommit(tx, (sp) => entry(sp, null, "partner_fee", fee))).toBe("none");
-      expect(await atCommit(tx, (sp) => entry(sp, of, "partner_fee", fee))).toBe("none");
+      const lost = [
+        ["losses_allocated", "debit", 500],
+        ["partner_clearing", "credit", 500],
+      ] as const;
       const out = [
         ["unexplained_funds", "debit", 500],
         ["partner_clearing", "credit", 500],
@@ -672,6 +674,11 @@ describe("the journal (app.journal_entry, app.journal_line; T40)", () => {
         expect(await sqlState(tx, (sp) => entry(sp, of, "pending_owed_back", OWED, r))).toBe(FOREIGN);
       }
       expect(await sqlState(tx, (sp) => entry(sp, of, "pending_owed_back", OWED, { currency: "EUR" }))).toBe(CHECK);
+      // Who approved them is checked at the commit (./corrections.test.ts).
+      for (const its of [null, of]) {
+        expect(await sqlState(tx, (sp) => entry(sp, its, "partner_fee", fee))).toBe("none");
+        expect(await sqlState(tx, (sp) => entry(sp, its, "money_out_lost", lost))).toBe("none");
+      }
     }),
   );
 
@@ -714,6 +721,7 @@ describe("the journal (app.journal_entry, app.journal_line; T40)", () => {
       taken_back_lost: true,
       partner_fee: true,
       money_out_unexplained: true,
+      money_out_lost: true,
     };
     const allowed = async (table: string, column: string) => {
       const [check] = await sql<[{ def: string }]>`

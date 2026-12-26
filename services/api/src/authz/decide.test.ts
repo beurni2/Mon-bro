@@ -723,6 +723,14 @@ describe("the authorization module", () => {
       expect(decide(owner, { action: "studio.call", roles: ["admin"] }, NOW)).toEqual(FORBIDDEN);
     });
 
+    it("approves a correction someone else proposed, never one's own (FQ127)", () => {
+      const approving = (authorId: string) => ({ action: "correction.approve", authorId }) as const;
+      expect(decide(studio(["finance"]), approving("usr_other"), NOW)).toEqual(ALLOW);
+      expect(decide(studio(["admin"]), approving("usr_staff"), NOW)).toEqual(FORBIDDEN);
+      expect(decide(ben, approving("usr_other"), NOW)).toEqual(FORBIDDEN);
+      expect(decide(GUEST, approving("usr_other"), NOW)).toEqual(UNAUTHENTICATED);
+    });
+
     it("opens any account but the operator's own (ADR-058); an access is its operator's alone, missing to another (T7)", () => {
       expect(decide(studio(["support"]), { action: "account.open", accountId: "usr_ben" }, NOW)).toEqual(ALLOW);
       expect(decide(studio(["admin"]), { action: "account.open", accountId: "usr_staff" }, NOW)).toEqual(FORBIDDEN);

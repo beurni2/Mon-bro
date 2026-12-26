@@ -152,7 +152,12 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
                 THEN greatest(o.final_price_xof - o.due_now_xof, 0) END::float8 AS at_counter_xof,
            ${caseAbout(tx, tx`p.id`)} AS about, ${caseAboutForStudio(tx, tx`p.id`)} AS about_for_studio,
            ${recoveryAbout(tx, tx`p.id`)} AS recovery,
-           ${differenceAbout(tx, tx`f.payment_id = p.id`)} AS difference,
+           ${differenceAbout(
+             tx,
+             tx`f.payment_id = p.id`,
+             // The one whose money may be given back.
+             tx`f.movement = 'payment' AND f.provider_reference IS NOT DISTINCT FROM p.provider_reference`,
+           )} AS difference,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state, o.payment_model,
            o.maximum_xof::int4 AS maximum_xof, o.due_now_xof::int4 AS due_now_xof,
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,

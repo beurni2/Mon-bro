@@ -18,11 +18,12 @@ export function errorAnswer(
   status: number,
   code: ErrorCodeName,
   message = messageOf(code),
+  facts: { readonly param?: string } = {},
 ): FastifyReply {
   return reply
     .code(status)
     .type("application/json; charset=utf-8")
-    .send(JSON.stringify({ code, message, request_id: reply.request.id }));
+    .send(JSON.stringify({ code, message, ...facts, request_id: reply.request.id }));
 }
 
 export function syntheticApp(plant: (app: FastifyInstance) => void): Target {
