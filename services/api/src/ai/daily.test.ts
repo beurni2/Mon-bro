@@ -404,7 +404,8 @@ describe("the model's facts", () => {
     ...(how === undefined ? {} : { how }),
     value,
   });
-  const check = (words: string, facts: readonly object[], from = filters()) =>
+  const schemaOfRice = { categoryId: "cat_riz", attributes: RICE };
+  const check = (words: string, facts: readonly object[], from = filters(), schemas = [schemaOfRice]) =>
     validatedDaily(
       JSON.stringify({ facts }),
       dailyContextOf({
@@ -415,7 +416,7 @@ describe("the model's facts", () => {
         names: ["Riz parfumé long", "Huile végétale raffinée", "Lait en poudre"],
         brands: ["Saveur", "Dorée"],
         grades: ["25 % de brisures", "Entier"],
-        schemas: [{ categoryId: "cat_riz", attributes: RICE }],
+        schemas,
         filters: from,
         vocabulary: [],
         words,
@@ -635,12 +636,262 @@ describe("the model's facts", () => {
     const twice = [fact("riz zebu", "NAME", "riz zebu"), riz, fact("25 kg", "PACK")];
     expect(read("riz zebu 25 kg", twice).size).toEqual({ value: KG25, source: "explicit" });
     expect(read("du riz. De l'huile 5 litres", both)).toEqual(said({ name: first }));
-    // With nothing between two names no pack has together, what's said beside them waits for a tap.
-    const waits = { size: { value: { value: 5, unit: "l" }, source: "inferred" } } as const;
-    expect(read("riz huile 5 litres", both)).toEqual(said({ name: first, ...waits }));
+    // With nothing between two names, the packs say whether one is called by both.
+    const five = { size: { value: { value: 5, unit: "l" }, source: "explicit" } } as const;
+    expect(read("riz huile 5 litres", both)).toEqual(said({ name: first, ...five, whole: "riz huile" }));
     // Two words of one product, side by side, are one search.
     const long = [riz, fact("parfumé long", "NAME", "parfumé long"), fact("25 kg", "PACK")];
-    expect(read("riz parfumé long 25 kg", long).size).toEqual({ value: KG25, source: "explicit" });
+    expect(read("riz parfumé long 25 kg", long).size).toEqual({
+      value: KG25,
+      source: "explicit",
+    });
+  });
+
+  // What the model kept of the words, and what they call it in all when it left some out.
+  const [oil, rice] = [fact("huile", "NAME", "huile"), fact("riz", "NAME", "riz")];
+  const [flour, phone] = [fact("farine", "NAME", "farine"), fact("iphone", "NAME", "iphone")];
+  const [milk, cement] = [fact("lait", "NAME", "lait"), fact("ciment", "NAME", "ciment")];
+  const five = fact("5 litres", "PACK");
+  const grade = (quote: string) => fact(quote, "GRADE", quote);
+  const golden = fact("Dorée", "BRAND", "Dorée");
+  const leftOut: readonly (readonly [string, readonly object[], string])[] = [
+    ["huile d'olive 5 litres", [oil, five], "huile d'olive"],
+    ["huile d'olive 5 litres", [oil, fact("olive", "OTHER"), five], "huile d'olive"],
+    ["un bidon d'huile d'olive de 5 litres", [oil, fact("bidon d'huile d'olive de 5 litres", "PACK")], "huile d'olive"],
+    ["huile d'olive Dorée", [oil, fact("huile d'olive Dorée", "BRAND", "Dorée")], "huile d'olive"],
+    ["huile Dorée d'olive 5 litres", [oil, golden, five], "huile d'olive"],
+    ["huile olive 5 litres", [oil, five], "huile olive"],
+    ["huile dolive 5 litres", [oil, five], "huile dolive"],
+    ["huile de l'olive 5 litres", [oil, five], "huile de l'olive"],
+    ["huile vierge d'olive 5 litres", [oil, five], "huile vierge d'olive"],
+    ["je cherche de l'huile, huile d'olive 5 litres", [oil, five], "huile d'olive"],
+    ["huille d'olive 5 litres", [fact("huille", "NAME", "huile"), five], "huille d'olive"],
+    ["huile d'arachide", [oil, fact("arachide", "NAME", "arachide")], "huile d'arachide"],
+    ["huile d'olive et riz 25 kg", [oil, rice], "huile d'olive"],
+    ["riz parfumé", [fact("riz parfumé", "NAME", "riz")], "riz parfumé"],
+    ["riz parfumé long", [rice, fact("parfumé long", "NAME", "parfumé long")], "riz parfumé long"],
+    ["riz Saveur 25 kg parfumé", [rice, fact("Saveur", "BRAND", "Saveur"), fact("25 kg", "PACK")], "riz parfumé"],
+    ["huile d'olive", [fact("huile", "CATEGORY", "cat_huile")], "huile d'olive"],
+    ["huile d'olive", [fact("huile d'olive", "CATEGORY", "cat_huile")], "huile d'olive"],
+    ["riz de Bama", [rice], "riz de Bama"],
+    ["le riz, parfumé si possible", [rice], "riz parfumé"],
+    ["huile, olive, 5 litres", [oil, five], "huile olive"],
+    ["riz (parfumé) 25 kg", [rice, fact("25 kg", "PACK")], "riz parfumé"],
+    ["riz de bonne qualité parfumé", [rice], "riz parfumé"],
+    ["riz pas cher parfumé", [rice], "riz parfumé"],
+    ["huile 5l olive", [oil, fact("5l", "PACK")], "huile olive"],
+    // What a small word brings, or stands before the name.
+    ["lait pour bébé 400 g", [milk, fact("400 g", "PACK")], "lait bébé"],
+    ["lait au chocolat", [milk], "lait chocolat"],
+    ["lait en poudre 400 g", [milk, fact("400 g", "PACK")], "lait en poudre"],
+    ["huile pour moteur", [oil], "huile moteur"],
+    ["yaourt à la fraise", [fact("yaourt", "NAME", "yaourt")], "yaourt la fraise"],
+    ["un ventilateur sur pied", [fact("ventilateur", "NAME", "ventilateur")], "ventilateur pied"],
+    ["basmati riz 25 kg", [rice, fact("25 kg", "PACK")], "basmati riz"],
+    ["concentré de tomate", [fact("tomate", "NAME", "tomate")], "concentré de tomate"],
+    // A figure of the name, never a price, a count or a size.
+    ["iphone 13 à 250 000 F", [fact("iphone", "NAME", "iphone")], "iphone 13"],
+    ["fer de 10", [fact("fer", "NAME", "fer")], "fer de 10"],
+    ["ciment CPJ 45 50 kg", [cement, fact("CPJ 45", "OTHER"), fact("50 kg", "PACK")], "ciment CPJ 45"],
+    ["2 sacs de riz pour 5 personnes à 15 mille le sac", [rice], ""],
+    ["riz 25 kg max 15 000 F", [rice, fact("25 kg", "PACK")], ""],
+    // Two of them, or another product's: what they're of isn't said, so all are looked for.
+    ["huile d'olive ou de palme", [oil], "huile d'olive de palme"],
+    ["huile Dorée 5 litres et huile moteur", [oil, golden, five], "huile moteur"],
+    [
+      "riz 25 kg et riz parfumé 5 kg",
+      [rice, fact("25 kg", "PACK"), fact("riz parfumé", "NAME", "riz parfumé"), fact("5 kg", "PACK")],
+      "",
+    ],
+    // A refusal goes with what it refuses, which nothing is looked for by; « non » answers something else.
+    ["de l'huile Dorée 5 litres, pas d'huile de palme", [oil, golden, five], "huile pas de palme"],
+    ["riz pas parfumé", [rice], "riz pas parfumé"],
+    ["riz non parfumé", [rice], "riz non parfumé"],
+    ["écouteurs sans fil", [fact("écouteurs", "NAME", "écouteurs")], "écouteurs sans fil"],
+    ["lait sans lactose 1 litre", [milk, fact("1 litre", "PACK")], "lait sans lactose"],
+    ["non je veux de l'huile d'olive 5 litres", [oil, five], "huile d'olive"],
+    ["non je veux du riz parfumé", [rice], "riz parfumé"],
+    // The grain, never « mais ».
+    ["farine de maïs 5 kg", [flour, fact("5 kg", "PACK")], "farine de maïs"],
+    ["farine de mais 5 kg", [flour, fact("5 kg", "PACK")], "farine de mais"],
+    ["huile de maïs 5 litres", [oil, five], "huile de maïs"],
+    ["huile Maïs 5 litres", [oil, five], "huile Maïs"],
+    ["farine mais 5 kg", [flour, fact("5 kg", "PACK")], "farine mais"],
+    ["farine, maïs, 5 kg", [flour, fact("5 kg", "PACK")], "farine maïs"],
+    ["farine (maïs) 5 kg", [flour, fact("5 kg", "PACK")], "farine maïs"],
+    ["farine de mil 5 kg", [flour, fact("5 kg", "PACK")], "farine de mil"],
+    ["du riz mais pas cher", [rice], ""],
+    // Two names that nothing joins, or a small word.
+    ["lait au chocolat", [milk, fact("chocolat", "NAME", "chocolat")], "lait chocolat"],
+    ["huile moteur", [oil, fact("moteur", "NAME", "moteur")], "huile moteur"],
+    ["chargeur pour iphone 13", [fact("iphone 13", "NAME", "iphone 13")], "chargeur iphone 13"],
+    ["savon au karité", [fact("karité", "NAME", "karité")], "savon karité"],
+    ["lampe à pétrole", [fact("pétrole", "NAME", "pétrole")], "lampe pétrole"],
+    ["ampoule à LED", [fact("ampoule", "NAME", "ampoule")], "ampoule LED"],
+    // Nothing calls it but what's left out.
+    ["parfumé 25 kg", [fact("25 kg", "PACK")], "parfumé"],
+    ["huile Dorée 5 litres", [golden, five], "huile"],
+    ["bonjour, vous avez du Dorée 5 litres ?", [golden, five], ""],
+    // A model's own figures and words.
+    ["iphone 13 90 000 F", [phone], "iphone 13"],
+    ["iphone 13 pro max", [phone], "iphone 13 pro max"],
+    ["iphone 14 plus", [phone], "iphone 14 plus"],
+    ["nokia 3310", [fact("nokia", "NAME", "nokia")], "nokia 3310"],
+    ["spark 20 4 go", [fact("spark", "NAME", "spark")], "spark 20 4 go"],
+    ["téléphone 5G", [fact("téléphone", "NAME", "téléphone")], "téléphone 5G"],
+    ["iphone le plus grand", [phone], "iphone grand"],
+    ["matelas 2 personnes", [fact("matelas", "NAME", "matelas")], "matelas 2 personnes"],
+    ["lait premier âge", [milk], "lait premier âge"],
+    ["sel fin", [fact("sel", "NAME", "sel")], "sel fin"],
+    ["t-shirt taille M", [fact("t-shirt", "NAME", "t-shirt")], "t-shirt M"],
+    ["robe taille S", [fact("robe", "NAME", "robe")], "robe S"],
+    ["chaussure numéro 42", [fact("chaussure", "NAME", "chaussure")], "chaussure 42"],
+    ["climatiseur 12000 BTU", [fact("climatiseur", "NAME", "climatiseur")], "climatiseur 12000 BTU"],
+    ["iphone 13 pro max", [fact("iphone 13 pro", "NAME", "iphone 13 pro")], "iphone 13 pro max"],
+    // Whose it is hides nothing.
+    ["lait pour mon bébé 400 g", [milk, fact("400 g", "PACK")], "lait bébé"],
+    ["huile pour ma moto", [oil], "huile moto"],
+    ["coque pour un iphone 13", [fact("iphone 13", "NAME", "iphone 13")], "coque un iphone 13"],
+    ["chargeur pour mon iphone 13", [fact("iphone 13", "NAME", "iphone 13")], "chargeur iphone 13"],
+    ["riz 25 kg à côté de chez moi", [rice, fact("25 kg", "PACK")], ""],
+    ["plutôt le riz 25 kg finalement", [rice, fact("25 kg", "PACK")], ""],
+    ["je préfère celui de 25 kg", [fact("25 kg", "PACK")], ""],
+    ["25 kg suffit", [fact("25 kg", "PACK")], ""],
+    // Where they buy it, for whom and how to reach them call nothing.
+    ["riz 25 kg pour mon restaurant, livraison à Pissy secteur 15", [rice, fact("25 kg", "PACK")], ""],
+    ["riz 25 kg, mon numéro 70 12 34 56", [rice, fact("25 kg", "PACK")], ""],
+    ["le prix de gros du riz en gros", [rice], ""],
+    ["du riz à Gounghin", [rice], ""],
+    ["Riz à Zone du Bois", [rice], ""],
+    ["le riz ça fait combien", [rice], ""],
+    ["riz grand sac", [rice], ""],
+    ["petit pois", [fact("pois", "NAME", "pois")], "petit pois"],
+    ["riz 25 kg livraison", [rice, fact("25 kg", "PACK")], ""],
+    // Those the model called a grade that no followed pack has are no problem beside the name.
+    ["Le riz parfumé est à combien ce matin ?", [rice, grade("parfumé")], "riz parfumé"],
+    ["bonsoir, huile vegetale svp", [oil, grade("vegetale")], "huile vegetale"],
+    ["Le ciment CPJ 45 est à combien ?", [cement, grade("CPJ 45")], "ciment CPJ 45"],
+    ["ciment CPJ 45", [fact("ciment CPJ 45", "NAME", "ciment CPJ 45"), grade("CPJ 45")], ""],
+    ["riz parfumé", [rice, fact("riz parfumé", "GRADE", "parfumé")], "riz parfumé"],
+    // Nothing that says when, whose, how good, how much or how many tells a product from another.
+    ["le prix du riz d'aujourd'hui", [rice], ""],
+    ["le prix du riz d'aujourdhui", [rice], ""],
+    ["riz de ce matin", [rice], ""],
+    ["du riz de qualité", [rice], ""],
+    ["du riz de très bonne qualité", [rice, grade("très bonne qualité")], ""],
+    ["du riz de bonne qualité", [rice, grade("bonne qualité")], ""],
+    ["riz moins cher", [rice, grade("moins cher")], ""],
+    ["le riz de chez vous", [rice], ""],
+    ["le riz de la marque Saveur", [rice, fact("Saveur", "BRAND", "Saveur")], ""],
+    // A size the model left out.
+    ["riz de 25 kg", [rice], "riz de 25 kg"],
+    ["riz de deux kilos", [rice], "riz de deux kilos"],
+    ["riz d'environ 25 kg", [rice, fact("25 kg", "PACK")], ""],
+    ["riz combien svp", [rice], ""],
+    ["une moto neuve", [fact("moto", "NAME", "moto")], ""],
+    ["riz pas cher", [rice], ""],
+    ["riz avec livraison", [rice], ""],
+    ["huile de Dorée", [oil, golden], ""],
+    ["de l'huile Dorée 5 litres", [oil, golden, five], ""],
+    ["riz huile", [rice, oil], "riz huile"],
+    // Several sizes of a pack, of which any will do: each pack shown says its own.
+    ["riz de 5 à 10 kg", [rice], ""],
+    ["riz, sac de 25 ou de 50 kg", [rice], ""],
+    ["riz entre 5 et 10 kg", [rice], ""],
+    ["riz 25 kg ou 50 kg", [rice], ""],
+    ["riz parfumé de 25 et de 50 kg", [rice], "riz parfumé"],
+    // Never what isn't one: a price for one, a network, a detail before a size, what a fridge holds.
+    ["riz 25 kg ou 50 kg", [rice, fact("25 kg", "PACK")], "riz 50 kg"],
+    ["téléphone 8 Go et 128 Go", [fact("téléphone", "NAME", "téléphone")], "téléphone 8 Go et 128 Go"],
+    ["iphone 13 ou 14, l'un ou l'autre", [fact("iphone", "NAME", "iphone")], "iphone 13 14"],
+    ["fer de 10 à 3500 l'unité", [fact("fer", "NAME", "fer")], "fer de 10 3500 l"],
+    ["téléphone 4G ou 5G", [fact("téléphone", "NAME", "téléphone")], "téléphone 4G 5G"],
+    ["riz 5% à 25 kg", [rice], "riz 5 25 kg"],
+    ["riz de 5% à 25 kg", [rice], "riz de 5 25 kg"],
+    ["lait 2 à 400 g", [milk], "lait 2 400 g"],
+    ["frigo de 200 à 300 litres", [fact("frigo", "NAME", "frigo")], "frigo de 200 300 litres"],
+    // Another product beside it, one that a followed pack is called by.
+    ["du riz et de l'huile", [rice], ""],
+    ["riz 25 kg, et aussi huile d'arachide 5 litres", [rice, fact("25 kg", "PACK")], ""],
+    ["riz parfumé et de l'huile", [rice], "riz parfumé"],
+    // Never what may tell of the first one.
+    ["du riz et du sucre", [rice], "riz et du sucre"],
+    ["riz et huile", [rice], "riz et huile"],
+    ["riz et un sac de 50 kg", [rice], "riz de 50 kg"],
+    ["riz 25 kg et du parfumé", [rice, fact("25 kg", "PACK")], "riz et du parfumé"],
+    ["du riz et du riz parfumé", [rice], "riz parfumé"],
+    ["riz et de la marque Zebu", [rice], "riz Zebu"],
+    ["un téléphone et un double sim", [fact("téléphone", "NAME", "téléphone")], "téléphone et un double sim"],
+    ["du riz et de l'huile, pour le riz je veux du parfumé", [rice], "riz du parfumé"],
+    ["du riz et de l'huile pour le riz parfumé", [rice], "riz et de l'huile parfumé"],
+  ];
+  it.each(leftOut)("say what « %s » calls it in all, when the model left words out", (words, facts, whole) => {
+    const { whole: said } = read(words, facts);
+    expect(said ?? "").toBe(whole);
+  });
+
+  it("keep the name the model read beside what it left out, and every value", () => {
+    expect(read("huile Dorée d'olive 5 litres", [oil, golden, five])).toEqual(
+      said({
+        name: { value: "huile", source: "explicit" },
+        brand: { value: "Dorée", source: "explicit" },
+        size: { value: { value: 5, unit: "l" }, source: "explicit" },
+        whole: "huile d'olive",
+      }),
+    );
+  });
+
+  it("read a grade or a brand however it's spelled, as the catalog spells it", () => {
+    for (const [words, quote, known] of [
+      ["riz entier", "entier", "Entier"],
+      ["riz brisures 25%", "brisures 25%", "25 % de brisures"],
+      ["riz 25% de brisures", "25% de brisures", "25 % de brisures"],
+    ] as const) {
+      expect(read(words, [rice, grade(quote)]), words).toEqual(
+        said({ name: { value: "riz", source: "explicit" }, grade: { value: known, source: "explicit" } }),
+      );
+    }
+    expect(read("huile doree", [oil, fact("doree", "BRAND", "doree")]).brand).toEqual({
+      value: "Dorée",
+      source: "explicit",
+    });
+  });
+
+  it("refuse a grade that's neither the catalog's nor beside the name", () => {
+    for (const [words, quote] of [
+      ["riz 15000", "15000"],
+      ["parfumé, le riz", "parfumé"],
+    ] as const) {
+      const answer = check(words, [rice, grade(quote)]);
+      expect("problems" in answer ? answer.problems : [], words).toContain("grade");
+      expect("ok" in answer ? answer.ok : {}, words).toMatchObject({ name: { value: "riz" } });
+    }
+  });
+
+  it("read the category of values the words give without it, as a reading", () => {
+    const [brand, steamed] = [fact("Saveur", "BRAND", "Saveur"), fact("étuvé", "etuve", true)];
+    expect(read("du Saveur étuvé", [brand, steamed])).toEqual(
+      said({
+        category: { id: "cat_riz", source: "inferred" },
+        brand: { value: "Saveur", source: "explicit" },
+        attributes: [{ type: "boolean", key: "etuve", value: true, source: "explicit" }],
+      }),
+    );
+    const refused = (words: string, facts: readonly object[], schemas?: (typeof schemaOfRice)[]) => {
+      const answer = check(words, facts, filters(), schemas);
+      expect("ok" in answer ? answer.ok.category : undefined, words).not.toMatchObject({ id: "cat_riz" });
+      return "problems" in answer ? answer.problems : [];
+    };
+    // Never beside a name, which finds the packs by itself, nor beside a category said or refused.
+    expect(refused("eau étuvée", [fact("eau", "NAME", "eau"), fact("étuvée", "etuve", true)])).toEqual(["no_category"]);
+    const oils = fact("huile", "CATEGORY", "cat_huile");
+    expect(refused("de l'huile étuvée", [oils, fact("étuvée", "etuve", true)])).toEqual(["no_category"]);
+    const not = fact("riz", "CATEGORY", "cat_riz", "not");
+    expect(refused("du Saveur étuvé mais pas de riz", [brand, steamed, not])).toEqual(["no_category"]);
+    // Nor when two categories take them, or for a key none has.
+    const both = [schemaOfRice, { categoryId: "cat_huile", attributes: RICE }];
+    expect(refused("du Saveur étuvé", [brand, steamed], both)).toEqual(["no_category"]);
+    expect(refused("du Saveur collant", [brand, fact("collant", "colle", true)])).toEqual(["made_up_key"]);
   });
 
   it("read no size of two, nor one the words don't have", () => {
@@ -651,7 +902,7 @@ describe("the model's facts", () => {
   });
 
   it("never carry a price, which stays an OTHER", () => {
-    expect(read("riz 25 kg à 12 500 F", [fact("riz", "NAME", "riz"), fact("12 500 F", "OTHER", 12_500)])).toEqual(
+    expect(read("riz à 12 500 F", [fact("riz", "NAME", "riz"), fact("12 500 F", "OTHER", 12_500)])).toEqual(
       said({ name: { value: "riz", source: "explicit" } }),
     );
   });

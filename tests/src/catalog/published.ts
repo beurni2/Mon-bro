@@ -40,13 +40,13 @@ export class Catalog {
     this.#admin = admin;
   }
 
-  /** A category (offered unless `active` is false), under `parent` if given, with ATTRIBUTES published as version 1. */
-  async category(name: string, parent?: string, active = true): Promise<string> {
+  /** A category (offered unless `active` is false), under `parent` if given, with `attributes` published as version 1. */
+  async category(name: string, parent?: string, active = true, attributes = ATTRIBUTES): Promise<string> {
     const made = await this.#places.category(active, parent, name);
     const by = this.#admin().id;
     await this.#kit.sql`
       INSERT INTO app.category_schema (category_id, number, state, attributes, saved_at, saved_by)
-      VALUES (${made.id}, 1, 'draft', ${this.#kit.sql.json(ATTRIBUTES)}, now(), ${by})`;
+      VALUES (${made.id}, 1, 'draft', ${this.#kit.sql.json(attributes)}, now(), ${by})`;
     await this.#kit.sql`
       UPDATE app.category_schema SET state = 'published', published_at = now(), published_by = ${by}
       WHERE category_id = ${made.id} AND number = 1`;

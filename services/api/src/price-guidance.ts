@@ -644,10 +644,27 @@ function namesAll(name: string, called: readonly string[]): boolean {
     .every((word) => words.some((each) => singular(each) === word || (word.length >= 4 && each.startsWith(word))));
 }
 
-/** What the words say once the packs followed have been looked at, and whether it's another product than the filters'. */
+/** Whether every pack followed of `brand` is in `category`, or in one under it: then the brand alone says it. */
+async function brandedIn(tx: Tx, brand: string, category: string): Promise<boolean> {
+  const [row] = await tx<{ every: boolean | null }[]>`
+    SELECT bool_and((${category} = ANY (ARRAY[c.id, c.parent_id, up.parent_id])) IS TRUE) AS every
+    FROM app.daily_pack d
+    JOIN app.catalog_search s ON s.entry_id = d.variant_id
+    JOIN app.catalog_version v ON v.entry_id = s.entry_id AND v.number = s.number
+    JOIN app.category c ON c.id = s.category_id
+    LEFT JOIN app.category up ON up.id = c.parent_id
+    WHERE app.category_offered(s.category_id) AND app.fold(v.brand) = app.fold(${brand})
+      AND ${packCompared(tx, tx`s.entry_id`)}`;
+  return row?.every === true;
+}
+
+/** What the words say once the packs followed have been looked at. */
 interface Understood {
   readonly said: DailyInterpretation;
+  /** Whether it's another product than the filters'. */
   readonly another: boolean;
+  /** Whether some words that may tell the product from another found nothing, so that all waits for a tap. */
+  readonly unsure?: boolean;
 }
 
 /**
@@ -657,16 +674,17 @@ interface Understood {
  * - A name that finds none gives way to a category: sure when it's called just that, by its name or by one of
  *   Studio's terms, and waiting for a tap when the words say less (« une huile » for « Huiles moteur »), say more
  *   (« huile d'olive ») or don't name it. With none, or with the one already held, the name stays and nothing is found.
- * - A category alone that the words don't name, and the filters don't hold, waits for a tap; so does any while a clarify
- *   term asks which one is meant.
+ * - A category alone that the words don't name, and the filters don't hold, waits for a tap, unless they wrote a brand
+ *   whose followed packs are all in it (« Hisense 43 pouces »); so does any while a clarify term asks which one is meant.
  * It's another product (`another`) when a name's packs are outside the category held, and when a category named holds
  * none of those of the name held, or is apart from the category earlier words said. One only guessed then is dropped.
  */
-async function asHeard(
+async function understood(
   tx: Tx,
-  answer: DailyInterpretation,
+  answer: Omit<DailyInterpretation, "whole">,
   filters: DailyFilters,
   { categories, clarify }: Heard,
+  spoken: boolean,
 ): Promise<Understood> {
   const { name, category, ...rest } = answer;
   const held = filters.category;
@@ -685,11 +703,16 @@ async function asHeard(
   const meant = category?.id ?? only?.id;
   const nameless = { said: { ...rest, ...(name === undefined ? {} : { name }) }, another: false };
   if (meant === undefined) return { ...nameless, another: name !== undefined && held !== undefined };
-  const named = calling(meant) !== undefined;
+  const branded =
+    !spoken &&
+    name === undefined &&
+    rest.brand?.source === "explicit" &&
+    (await brandedIn(tx, rest.brand.value, meant));
+  const named = branded || calling(meant) !== undefined;
   if (name !== undefined && meant === held?.id && !all.some(({ id }) => id === meant)) return nameless;
   const exact = name === undefined ? named : whole.some(({ id }) => id === meant);
   const sure = (exact || meant === held?.id) && clarify === undefined;
-  const source = sure ? ((category ?? name)?.source ?? "explicit") : "inferred";
+  const source = !sure ? "inferred" : branded ? "explicit" : ((category ?? name)?.source ?? "explicit");
   const said = { ...rest, category: { id: meant, source } };
   if (filters.name !== undefined) {
     const found = await categoriesOf(tx, filters.name.value);
@@ -700,6 +723,48 @@ async function asHeard(
   }
   const apart = held !== undefined && !chosen(held) && !(await sameLine(tx, held.id, meant));
   return { said, another: apart && named };
+}
+
+/**
+ * Whether the packs called by `value` are those it asks for. The search drops « pas », as empty, and a letter alone:
+ * « huile pas de palme » would find palm oil, and « robe S » every size.
+ */
+const findsAll = (value: string): boolean =>
+  !fold(value)
+    .split(" ")
+    .some((word) => /^(?:pas?|non|ni|aucune?|jamais|rien|sauf|excepte|hormis|[abcefghijkmnopqrsuvwxyz])$/u.test(word));
+
+/**
+ * `understood`, once the words the model kept nothing of are looked at (`whole`: « huile d'olive » of a name « huile »;
+ * « parfumé » alone, which goes on with the name held). When a pack or a category is called by all of them, they're the
+ * name. Otherwise nothing is sure (`unsure`): the buyer sees what was understood, and says so with a tap, before any
+ * pack is shown for it. A name no pack has either stays in their own words, and nothing is found.
+ */
+async function asHeard(
+  tx: Tx,
+  { whole, ...answer }: DailyInterpretation,
+  filters: DailyFilters,
+  heard: Heard,
+  spoken: boolean,
+): Promise<Understood> {
+  if (whole === undefined) return understood(tx, answer, filters, heard, spoken);
+  const goesOn = answer.name === undefined && answer.category === undefined && filters.name !== undefined;
+  const value = goesOn ? `${filters.name.value} ${whole}` : whole;
+  const all = { ...answer, name: { value, source: answer.name?.source ?? ("explicit" as const) } };
+  const found = findsAll(value);
+  const called = found && heard.categories.some((each) => namesAll(value, each.called));
+  const inside = found ? await categoriesOf(tx, value) : new Set<string>();
+  // « 5 litres d'olive » beside a category held alone is one of its products, or nothing sure.
+  const beside =
+    answer.name === undefined && answer.category === undefined && !goesOn ? filters.category?.id : undefined;
+  if (beside === undefined ? called || inside.size > 0 : inside.has(beside)) {
+    return understood(tx, all, filters, heard, spoken);
+  }
+  const { said, another } = await understood(tx, answer, filters, heard, spoken);
+  if (said.name !== undefined && (await categoriesOf(tx, said.name.value)).size === 0) {
+    return { said: { ...said, name: all.name }, another };
+  }
+  return { said, another, unsure: true };
 }
 
 /** Whether one of two categories is the other or holds it. */
@@ -727,10 +792,10 @@ async function mergeWords(
   spoken: boolean,
   now: ServerNow,
 ): Promise<Change<DailyFilters, Kept>> {
-  const { said, another } = await asHeard(tx, answer, row.terms, heard);
+  const { said, another, unsure } = await asHeard(tx, answer, row.terms, heard, spoken);
   const ids = [...new Set([row.terms.category?.id, said.category?.id].filter((id): id is string => id !== undefined))];
   const schemas = new Map((await schemasOf(tx, ids)).map((each) => [each.categoryId, each.attributes]));
-  const merged = interpretedDaily(row.terms, said, schemas, spoken, another);
+  const merged = interpretedDaily(row.terms, said, schemas, spoken, another, unsure);
   const held = merged.filters.category?.id;
   const schema = held === undefined ? null : (schemas.get(held) ?? null);
   const { kept, found } = await retrieve(tx, merged.filters, schema, row.price_zone_ids, now);
