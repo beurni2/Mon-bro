@@ -277,6 +277,10 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   await expect(section(page, "Montant différent de la demande")).toContainText(
     "L’acheteur a été débité d’un autre montant. Ce paiement ne valide pas l’achat, mais l’acheteur ne doit pas payer une deuxième fois.",
   );
+  // Where that money may be given back: on its difference's page, linked under the head.
+  await expect(section(page, "Montant différent de la demande")).toContainText(
+    "S’il faut rendre cet argent, ouvrez la différence avec le partenaire.",
+  );
   await expect(fact(section(page, "Montants"), "Demandé pour le produit")).toHaveText(/^3\s+000/u);
   await expect(fact(section(page, "Montants"), "Reçu par le partenaire")).toHaveText(/^2\s+500/u);
   await accessible(page);
@@ -287,6 +291,9 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   await page.goto(`${LIST}/pay_unasked`);
   await expect(section(page, "Débit que Mon Bro n’a pas demandé")).toContainText(
     "Aucun achat ne correspond à ce débit.",
+  );
+  await expect(section(page, "Débit que Mon Bro n’a pas demandé")).toContainText(
+    "S’il faut rendre cet argent, ouvrez la différence avec le partenaire.",
   );
   await expect(section(page, "Montants").locator("dt")).toHaveText([
     "Reçu par le partenaire",
@@ -300,6 +307,7 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   await mock(context, { getStudioPayment: "example=taken_back" });
   await page.goto(`${LIST}/pay_debby_polo`);
   await expect(badge(page)).toHaveText("Repris par le partenaire");
+  await expect(page.locator("main")).not.toContainText("rendre cet argent");
   await expect(fact(section(page, "Montants"), "Repris par le partenaire")).toHaveText(
     /^1\s+000\s+F\s+CFA · 5\s+décembre à 07:58$/u,
   );

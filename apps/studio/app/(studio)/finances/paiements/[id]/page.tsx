@@ -190,6 +190,9 @@ function Trouble({ payment, when }: { readonly payment: Payment; readonly when: 
       >
         {twice}
         <p>{t(`payments.meaning.${check.trouble}`)}</p>
+        {(check.trouble === "not_asked" || check.trouble === "wrong_amount") && payment.difference !== null ? (
+          <p>{t("payments.page.giveBack")}</p>
+        ) : null}
         <p className="strong">{t(`payments.waitsFor.${check.waitsFor}`)}</p>
         {check.waitsFor === "partner" ? <p>{t("payments.page.stillAsking")}</p> : null}
         <p className="secondary">{t("payments.page.since", { when: when(check.since) })}</p>

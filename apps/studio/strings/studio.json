@@ -3798,6 +3798,7 @@
       "colAmount": "Montant",
       "colState": "État",
       "since": "Depuis le {when}",
+      "giveBack": "S’il faut rendre cet argent, ouvrez la différence avec le partenaire.",
       "stillAsking": "Mon Bro continue de lui demander.",
       "historyTitle": "Ce qui s’est passé",
       "unaskedStep": "Débit signalé par le partenaire",
@@ -4375,7 +4376,8 @@
       "cannot": "Le partenaire ne peut pas être interrogé d’ici sur ce mouvement. Si vous avez sa réponse écrite, joignez-la dans « Preuves ».",
       "explained": "Sa réponse règle cette différence.",
       "notExplained": "Sa réponse est dans « Ce qui s’est passé ». Elle ne règle pas cette différence.",
-      "nextStatement": "Un prochain relevé peut encore la régler.",
+      "nextStatement": "Un prochain relevé peut encore avoir ce mouvement.",
+      "giveBackSoon": "Mon Bro vient d’interroger le partenaire. « Rendre cet argent » peut s’afficher ici dans quelques minutes : actualisez la page.",
       "nothingToAskBody": "Cette différence est déjà réglée.",
       "failed": "Le service ne répond pas. On ne sait pas encore ce que dit le partenaire."
     },

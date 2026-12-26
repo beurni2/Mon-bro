@@ -227,6 +227,21 @@ export const pickDifference = (value: unknown): Difference | null =>
     };
   });
 
+/** How long the server may take, once it has asked the partner, to say again what may go back. */
+const ASKED_LATELY_MS = 10 * 60 * 1000;
+/** Whether « Rendre cet argent » may come some minutes from now: a payment took another sum than asked, and its partner was
+ * asked about it lately, by someone or by the server. Until its record has caught up, nothing is offered to give back. */
+export const mayGiveBackSoon = (difference: Difference): boolean =>
+  difference.state === "open" &&
+  difference.movement === "payment" &&
+  difference.kind === "amount" &&
+  difference.ours?.onlyAsked === true &&
+  difference.partner?.times === 1 &&
+  difference.giveBackXof === null &&
+  difference.history.some(
+    ({ kind, at }) => kind === "asked" && Date.parse(difference.serverTime) - Date.parse(at) < ASKED_LATELY_MS,
+  );
+
 /** What came of asking the partner (StudioDifferenceCheck): its reply, whether that settled the difference, and whether
  * the partner's side of it is still empty: a statement to come may have the movement. */
 export interface AskedDifference {
