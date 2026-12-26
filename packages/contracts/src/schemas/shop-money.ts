@@ -123,7 +123,7 @@ export const BranchBlockedSalePage = timedPage(
 
 export const PayoutState = named(
   "PayoutState",
-  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
+  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read, even once it read `paid` or `refused`; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
   Type.Enum(["preparing", "sent", "paid", "to_verify", "refused"]),
 );
 
@@ -198,7 +198,7 @@ export const PayoutHolder = named(
 
 export const PayoutAccountState = named(
   "PayoutAccountState",
-  "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, or Mon Bro has corrected the name it was in since, so payouts wait for another account.",
+  "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, or it couldn't pay it since, or Mon Bro has corrected the name it was in since. Payouts then wait until the owner gives an account again, the same or another.",
   Type.Enum(["checking", "verified", "refused"]),
 );
 

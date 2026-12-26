@@ -92,7 +92,9 @@ export const MoneyEvent = named(
     at: instant("When it was recorded."),
     said: opt(PartnerStatus),
     effective_at: opt(instant("When the partner says it happened.")),
-    amount_xof: opt(amountXof("The amount the partner named, when it named one.")),
+    amount_xof: opt(
+      amountXof("The amount the partner named, when it named one. With a payout's `sent`: what it sends."),
+    ),
     by: opt(Operator),
     note: opt(Type.String({ description: "The operator's reason or note." })),
   }),

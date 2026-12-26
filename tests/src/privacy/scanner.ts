@@ -171,6 +171,44 @@ const BRANCH_CASE_SALE = [
 ] as const;
 const BRANCH_CASE_QUESTION = ["text", "asked_at", "answer_by", "waits", "late", "answered_at"] as const;
 
+/** À traiter's « Finances » (S01): counts alone, for finance and administration. */
+const FINANCE_WORK = [
+  ...["payments_to_check", "refunds_to_check", "payouts_to_send", "payouts_to_check"],
+  ...["money_cases", "simulated"],
+] as const;
+/**
+ * Payouts and the sales that wait (S11; T7, T9, T13, T42): each shop's sum, its account by the network and the last two
+ * digits, what the partner said, who sent it and why someone asked; for finance and administration alone.
+ */
+const PAYOUT = [
+  ...["id", "reference", "simulated", "state", "branch", "amount_xof", "fees_xof", "sales", "network"],
+  ...["number_suffix", "holder", "account_verified_at", "trouble", "refusal", "prepared_at", "sent_at", "paid_at"],
+  "partner",
+] as const;
+const PAYOUTS = {
+  StudioPayoutPage: ["items", "next_cursor", "server_time"],
+  StudioPayoutSummary: PAYOUT,
+  StudioPayout: [
+    ...PAYOUT,
+    ...["currency", "provider_reference", "lines", "branch_money", "history", "can_send", "can_check", "server_time"],
+  ],
+  StudioPayoutSale: ["sale_id", "reference", "payment_id", "product_title", "amount_xof", "collected_at"],
+  StudioBranchMoney: ["at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
+  StudioPayoutCheck: ["reply", "payout"],
+  StudioHeldSalePage: ["items", "branch_money", "next_cursor", "server_time"],
+  StudioHeldSale: [
+    ...["sale_id", "reference", "simulated", "payment_id", "branch", "product_title", "amount_xof", "state", "since"],
+    ...["collected_at", "payable_from", "holds"],
+  ],
+  StudioHold: ["reason", "since", "until", "followed_in"],
+  "StudioHold.followed_in": ["id", "reference"],
+  StudioPayoutSendingPreview: [
+    ...["preview_id", "simulated", "currency", "payouts", "left_out", "total_xof", "expires_at", "server_time"],
+  ],
+  StudioPayoutLeftOut: ["payout_id", "reference", "branch", "why"],
+  StudioPayoutSending: ["simulated", "currency", "payouts", "total_xof", "server_time"],
+} as const;
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 const AUDIENCES: Readonly<
   Record<Exclude<ScannerAudience, "studio.support">, Readonly<Record<string, readonly string[]>>>
@@ -1934,7 +1972,7 @@ const AUDIENCES: Readonly<
     // Payments, for finance and administration alone (S01, S09; T7, T13, T34, T43, T56): the partner's word and its
     // reference beside ours, each step's operator, and the shop's share with what holds it. The buyer by their account's
     // reference; never a name, a number, or a message as it came.
-    StudioFinanceWork: ["payments_to_check", "refunds_to_check", "money_cases", "simulated"],
+    StudioFinanceWork: FINANCE_WORK,
     StudioPaymentToCheckPage: ["items", "next_cursor", "server_time"],
     StudioPaymentToCheck: [
       "id",
@@ -2063,6 +2101,7 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     StudioRefundCheck: ["reply", "refund"],
+    ...PAYOUTS,
     PartnerWord: ["status", "heard_at", "effective_at"],
     MoneyEvent: ["kind", "at", "said", "effective_at", "amount_xof", "by", "note"],
     StudioPaidOrder: [
@@ -2166,14 +2205,14 @@ const AUDIENCES: Readonly<
 };
 
 /**
- * What Studio answers only to admin and finance: S01's AI spending line (FQ98), and all of a payment or a refund (FQ71),
- * but for the sale and its shop's share, which support reads in a case about it (S07); and the file of a proof on such a
+ * What Studio answers only to admin and finance: S01's AI spending line (FQ98), and all of a payment, a refund or a
+ * payout (FQ71, FQ124), but for the sale and its shop's share, which support reads in a case about it (S07); and the file of a proof on such a
  * case, which may name the payer: support reads that it's there.
  */
 const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   StudioOverview: ["ai_spending", "finance"],
   StudioProof: ["url", "url_expires_at"],
-  StudioFinanceWork: ["payments_to_check", "refunds_to_check", "money_cases", "simulated"],
+  StudioFinanceWork: FINANCE_WORK,
   StudioPaymentToCheckPage: ["items", "next_cursor", "server_time"],
   StudioPaymentToCheck: [
     "id",
@@ -2301,6 +2340,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "server_time",
   ],
   StudioRefundCheck: ["reply", "refund"],
+  ...PAYOUTS,
   PartnerWord: ["status", "heard_at", "effective_at"],
   MoneyEvent: ["kind", "at", "said", "effective_at", "amount_xof", "by", "note"],
 };

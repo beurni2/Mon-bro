@@ -221,8 +221,8 @@ async function heldFor(
   if ("refusal" in operator) return operator;
   const expected = ifMatch(request.headers["if-match"]);
   if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
-  if (held.refund.version !== expected)
-    return { refusal: "VERSION_CONFLICT", facts: { current_version: held.refund.version } };
+  if (held.its.version !== expected)
+    return { refusal: "VERSION_CONFLICT", facts: { current_version: held.its.version } };
   return { held, operatorId: operator.userId };
 }
 
@@ -238,7 +238,7 @@ export async function followStudioRefund(
     const may = await heldFor(tx, deps, request, "followStudioRefund", refundId);
     if ("refusal" in may) return may;
     const { held, operatorId } = may;
-    const { refund, now } = held;
+    const { its: refund, now } = held;
     if (!isOwed(refund)) return { refusal: "STATE_CONFLICT" };
     const next = requestedInstant(asked);
     if (next === null || next <= now.epochMicroseconds || next > later(now, FOLLOWED_WITHIN_MS))
@@ -288,7 +288,7 @@ export async function relaunchStudioRefund(
     const may = await heldFor(tx, deps, request, operationId, refundId);
     if ("refusal" in may) return may;
     const { held, operatorId } = may;
-    const { refund, now } = held;
+    const { its: refund, now } = held;
     const { debitId, amountXof } = refund;
     if (!canMakeAgain({ ...refund, doubted: !mayLeave(held) })) return { refusal: "STATE_CONFLICT" };
     await changeRefund(tx, refund, now, { state: "resolved_unpaid", trouble: null });

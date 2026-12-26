@@ -52,7 +52,7 @@ One of the last two, or a confirmed one, may carry `mismatch`: the partner's rec
 - **A call without an answer is asked about,** at the pace of a payment's: never sent as another.
 - **The partner says it never had it,** two minutes after the call: the same instruction goes again, under the same reference. If it had once named a movement for it, nothing goes: `mismatch`, and someone looks. If something is heard of it before it goes again, its record is asked first.
 - **It waits, unsent, while its payment is in doubt,** since money that may never have been taken isn't given back.
-- **It waits too while more may have left that payment than we count** (T39): any refund of it carries `mismatch`, or has something heard and not settled by its record. That covers the refund it replaces, those before it, and one given back twice.
+- **It waits too while more may have left that payment than we count** (T39): any refund of it carries `mismatch`, or has something heard and not settled by its record. That covers the refund it replaces, those before it, and one given back twice. And since payouts (`docs/plans/stage-4-settlements.md` section 5), while the shop may have been paid with that money by a payout the partner had refused.
 
 **What the partner says:**
 
@@ -67,7 +67,7 @@ One of the last two, or a confirmed one, may carry `mismatch`: the partner's rec
 
 ## 5. Refused: « Relancer le remboursement »
 
-Only the partner's own word that it failed for good, with no money moved, lets finance make another (T41). It closes this one and makes one for the same sum, under a new reference, with a reason: never two open at once. While its outcome isn't known, its payment is in doubt or was taken back, or more may have left that payment than we count (section 4), « Relancer » is refused, and nothing is sent. The same press again, under its key, finds the one it made; any other finds a refund that's closed, and makes none.
+Only the partner's own word that it failed for good, with no money moved, lets finance make another (T41). It closes this one and makes one for the same sum, under a new reference, with a reason: never two open at once. While its outcome isn't known, its payment is in doubt or was taken back, or more may have left that payment than we count, for the buyer or for the shop (section 4), « Relancer » is refused, and nothing is sent. The same press again, under its key, finds the one it made; any other finds a refund that's closed, and makes none.
 
 ## 6. A payment taken back
 

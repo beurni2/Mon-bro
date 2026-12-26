@@ -17,7 +17,8 @@ import { newId } from "./ids.ts";
 import { us } from "./money/reads.ts";
 import { giveBack, lockOrder, wouldGiveBack, type GivesBack, type PaidOrder } from "./money/paid-orders.ts";
 import { bornByShare } from "./money/payment-word.ts";
-import { shareOf, type HoldReason } from "./money/shares.ts";
+import { mayBePaidOut } from "./money/payouts.ts";
+import { reasonsOf, saleMoney, type HoldReason } from "./money/shares.ts";
 import type { Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { answerSideAppeal, backWaitsFor, decideSide, sideOf, type CaseDecision, type HeldSide } from "./shop-side.ts";
@@ -39,7 +40,7 @@ interface Ends {
   readonly order: PaidOrder;
   /** What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead. */
   readonly agreed: readonly HoldReason[] | null;
-  /** Null while the shop has to be asked, or has time to answer. */
+  /** Null while the shop has to be asked, or has time to answer; and once the sale's payout has left. */
   readonly back: GivesBack | null;
   readonly backWaitsFor: ReturnType<typeof backWaitsFor>;
 }
@@ -48,27 +49,24 @@ async function endsNow(tx: Tx, caseId: string, { state }: LockedCase, now: Serve
   const side = await sideOf(tx, caseId);
   if (side?.orderId == null) throw new Error("studio-decisions: a problem with a shop without its sale");
   const order = await lockOrder(tx, side.orderId);
-  // As it would stand right after: its 48 hours still to come (FQ125), so nothing of what holds every sale of the shop.
-  const share = {
-    order_id: order.id,
-    order_state: order.state,
-    final_price_xof: order.finalPriceXof,
-    paid_by: order.paidBy,
-    merchant_id: side.merchantId,
-    handed_over_us: null,
-  };
+  const sale = await saleMoney(tx, order.id, now);
+  // As it would stand right after: its hours still to come (FQ125), so nothing of what holds every sale of the shop.
+  const stillHeldBy = reasonsOf(sale.own_holds).filter((reason) => reason !== "dispute");
   const waitsFor = backWaitsFor(side, now);
+  // Once its payout has left, or may have after all, only the partner's word can say what's still there to give back
+  // (`api/st4-paid-decisions`).
+  const left = sale.state === "in_payout" || sale.state === "paid" || (await mayBePaidOut(tx, order.id));
+  const mayGoBack = waitsFor === null && !left;
   return {
     side,
     order,
-    agreed:
-      state === "appealed" ? null : (await shareOf(tx, share, now)).reasons.filter((reason) => reason !== "dispute"),
-    back: waitsFor === null ? await wouldGiveBack(tx, order) : null,
+    agreed: state === "appealed" ? null : stillHeldBy,
+    back: mayGoBack ? await wouldGiveBack(tx, order) : null,
     backWaitsFor: waitsFor,
   };
 }
 
-/** One end, as the preview says it (the contract's StudioCaseEnd). No payout can have been sent before slice 8b. */
+/** One end, as the preview says it (the contract's StudioCaseEnd): none waits for a payout, nor makes the shop owe, yet. */
 const endOf = (decision: CaseDecision, more: object) => ({
   decision,
   refund_xof: 0,

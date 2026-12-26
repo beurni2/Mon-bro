@@ -303,11 +303,27 @@ describe("what it plays, on made-up money", () => {
     "has the partner answer in each of its ways",
     trial(async (world) => {
       const at = await stage(world);
-      for (const outcome of OUTCOME_NAMES) await at.play(`${at.open} | pay; outcome=${outcome}`);
+      const ways = OUTCOME_NAMES.filter((outcome) => outcome !== "account_closed");
+      for (const outcome of ways) await at.play(`${at.open} | pay; outcome=${outcome}`);
       const rows = await sql<{ outcome: string }[]>`
         SELECT s.outcome FROM app.paid_order o JOIN app.payment p ON p.order_id = o.id
         JOIN app.simulated_play s ON s.subject = p.reference WHERE o.user_id = ${at.buyer} ORDER BY p.started_at, p.id`;
-      expect(rows.map(({ outcome }) => outcome).sort()).toEqual([...OUTCOME_NAMES].sort());
+      expect(rows.map(({ outcome }) => outcome).sort()).toEqual([...ways].sort());
+    }),
+  );
+
+  it(
+    "has the partner answer a shop's next payout in one of its ways",
+    trial(async (world) => {
+      const at = await stage(world);
+      await at.play(`payout; branch=${at.publicId}; outcome=account_closed`);
+      expect(at.said).toEqual(["payout: the partner will answer the shop's next payout: account_closed"]);
+      const [shop] = await sql<
+        { id: string }[]
+      >`SELECT merchant_id AS id FROM app.branch WHERE public_id = ${at.publicId}`;
+      expect(
+        await sql`SELECT kind, outcome, used_by FROM app.simulated_play WHERE subject = ${shop?.id ?? ""}`,
+      ).toEqual([{ kind: "payout", outcome: "account_closed", used_by: null }]);
     }),
   );
 
@@ -346,8 +362,10 @@ describe("what it plays, on made-up money", () => {
         [`${at.open}; condition=neuf`, "open: condition is one of new, used"],
         ["pay; outcome=success", "pay needs order=…, or an open before it"],
         [`pay; order=${unknown}`, "pay: no order has that reference"],
-        [`pay; order=${reference}; outcome=${unknown}`, `pay: outcome is one of ${OUTCOME_NAMES.join(", ")}`],
+        [`pay; order=${reference}; outcome=${unknown}`, /^pay: outcome is one of success, (?!.*account_closed)/u],
         [`pay; order=${reference}; refund=debited_twice`, /^pay: refund is one of success, (?!.*debited_twice)/u],
+        [`payout; branch=${at.publicId}`, /^payout: outcome is one of success, (?!.*debited_twice)/u],
+        [`payout; branch=${unknown}; outcome=refused`, "payout: no branch has that public id"],
         [`price; order=${reference}`, "price needs amount=…"],
         [`price; order=${reference}; amount=12000`, `price: ${reference} isn't open and paid, so it takes no price`],
         [`end; order=${reference}`, /^end: because is one of minimum_not_met, /u],

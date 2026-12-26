@@ -33,6 +33,7 @@ import {
   type Movement,
   type OrderTerms,
   type PartnerAdapter,
+  type PayoutInstruction,
 } from "@monbro/api/testing";
 import type { Sql, TransactionSql } from "postgres";
 import { expect } from "vitest";
@@ -90,7 +91,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
   await sql`UPDATE app.simulated_message SET delivered_at = next_at WHERE delivered_at IS NULL`;
   const before = await sql<{ id: string }[]>`
     SELECT id FROM app.payment UNION ALL SELECT provider_reference FROM app.debit
-    UNION ALL SELECT provider_reference FROM app.simulated_movement`;
+    UNION ALL SELECT provider_reference FROM app.simulated_movement UNION ALL SELECT id FROM app.payout`;
   const earlier = before.map(({ id }) => id);
   const clock = fakeClock(OPENED);
   const signingKey = randomBytes(32);
@@ -100,12 +101,18 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
   const asked: string[] = [];
   /** The same about refunds. */
   const askedBack: string[] = [];
+  /** And about payouts. */
+  const askedOut: string[] = [];
+  /** Each payout it was told to make, whole. */
+  const sentOut: PayoutInstruction[] = [];
   const script: {
     answer: Heard | Error | null;
     refund: Heard | Error | null;
+    /** What it says of a payout, later when it's a promise. */
+    payout: Heard | Promise<Heard> | Error | null;
     /** What it says of an account, or does while it's asked. */
     account: ((question: AccountQuestion) => Promise<AccountAnswer>) | null;
-  } = { answer: null, refund: null, account: null };
+  } = { answer: null, refund: null, payout: null, account: null };
   /** What it was asked about the shops' accounts. */
   const askedAccounts: AccountQuestion[] = [];
   const partner: PartnerAdapter = {
@@ -137,6 +144,20 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
       if (script.refund !== null) return script.refund;
       if (!hears.answers) throw new PartnerUnreachable("a question of a test that hears no answer");
       return simulated.lookupRefund(reference);
+    },
+    async submitPayout(instruction) {
+      askedOut.push(`send ${instruction.reference}`);
+      sentOut.push(instruction);
+      if (script.payout instanceof Error) throw script.payout;
+      if (script.payout !== null) return script.payout;
+      return simulated.submitPayout(instruction);
+    },
+    async lookupPayout(reference) {
+      askedOut.push(`lookup ${reference}`);
+      if (script.payout instanceof Error) throw script.payout;
+      if (script.payout !== null) return script.payout;
+      if (!hears.answers) throw new PartnerUnreachable("a question of a test that hears no answer");
+      return simulated.lookupPayout(reference);
     },
     async checkAccount(question) {
       askedAccounts.push(question);
@@ -186,6 +207,8 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     logs,
     asked,
     askedBack,
+    askedOut,
+    sentOut,
     askedAccounts,
     script,
     /** The codes sent, instead of a message to a phone. */
@@ -323,8 +346,8 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     },
     /** A message of the partner's about `movement`, taken by our route, and applied. */
     tell: (movement: Movement, id?: string) => world.send(transactionOf(movement), id),
-    /** A message that only says that something changed of one of our payments, or of a refund. */
-    hint: ({ reference }: Pick<Seen, "reference">, kind: "collection" | "refund" = "collection") =>
+    /** A message that only says that something changed of one of our payments, a refund or a payout. */
+    hint: ({ reference }: Pick<Seen, "reference">, kind: "collection" | "refund" | "payout" = "collection") =>
       world.send({ kind, client_reference: reference }),
     /** A signed message about `transaction`, whatever it holds, taken by our route; its id. */
     async send(transaction: Readonly<Record<string, unknown>>, id = `evt-${randomBytes(6).toString("hex")}`) {
@@ -484,7 +507,10 @@ async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise
       SELECT c.provider_reference,
              CASE WHEN c.taken_back_at IS NULL THEN c.amount_xof ELSE 0 END
                - coalesce((SELECT sum(r.amount_xof) FROM done r WHERE r.kind = 'refund' AND r.collection = c.provider_reference), 0)
-               AS amount_xof
+               - coalesce((SELECT sum(l.amount_xof) FROM done v JOIN app.payout p ON p.reference = v.reference
+                           JOIN app.payout_line l ON l.payout_id = p.id JOIN app.paid_order o ON o.id = l.order_id
+                           JOIN app.debit d ON d.id = o.paid_by
+                           WHERE v.kind = 'payout' AND d.provider_reference = c.provider_reference), 0) AS amount_xof
       FROM done c WHERE c.kind = 'collection'
     ), ours AS (
       SELECT d.provider_reference, d.id,
@@ -494,11 +520,16 @@ async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise
     )
     SELECT coalesce(o.id, t.provider_reference) || ': the partner and the journal disagree' AS wrong
     FROM theirs t FULL JOIN ours o USING (provider_reference)
-    WHERE provider_reference <> ALL (${earlier}) AND o.amount_xof IS DISTINCT FROM t.amount_xof`;
+    WHERE provider_reference <> ALL (${earlier}) AND o.amount_xof IS DISTINCT FROM t.amount_xof
+    UNION ALL
+    SELECT v.provider_reference || ': the partner paid a shop, and no payout says so' FROM done v
+    LEFT JOIN app.payout p ON p.reference = v.reference AND p.state = 'confirmed' AND p.amount_xof = v.amount_xof
+                              AND p.provider_reference = v.provider_reference AND p.merchant_id = v.merchant
+    WHERE v.kind = 'payout' AND p.id IS NULL AND v.provider_reference <> ALL (${earlier})`;
   return rows.map(({ wrong }) => wrong);
 }
 
-/** What's wrong among the payments and refunds themselves, whatever was heard. */
+/** What's wrong among the payments, the refunds and the payouts themselves, whatever was heard. */
 async function wrongPayments({ sql, earlier }: PaymentWorld): Promise<string[]> {
   const rows = await sql<{ wrong: string }[]>`
     SELECT d.id || ': a debit without its payment' AS wrong FROM app.debit d
@@ -517,6 +548,10 @@ async function wrongPayments({ sql, earlier }: PaymentWorld): Promise<string[]> 
     WHERE (r.state IN ('due', 'submitted') OR r.trouble = 'unknown_status' OR r.ask_since IS NOT NULL)
       AND d.provider_reference <> ALL (${earlier})
       AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = r.id AND j.state IN ('queued', 'running'))
+    UNION ALL
+    SELECT p.id || ': a payout waits, and nothing will ask' FROM app.payout p
+    WHERE (p.state = 'submitted' OR p.trouble = 'unknown_status' OR p.ask_since IS NOT NULL) AND p.id <> ALL (${earlier})
+      AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = p.id AND j.state IN ('queued', 'running'))
     UNION ALL
     -- Money taken back (0064): a case for each payment that paid its order and for whatever is left to bear, over once
     -- nothing is, unless a job is still to end it, which then closes; and no order of a payment taken back goes on before

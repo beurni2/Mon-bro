@@ -45,6 +45,8 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const SHOP = "SIM-BTQ-KORAA0001";
+/** Our reference for its account, as it was checked. */
+const ACCOUNT = "poa_korangapayouts00000001";
 const OTHER = "SIM-BTQ-FASO00002";
 
 beforeAll(() => newBooks(sql));
@@ -80,7 +82,7 @@ function world(start: string, pool: Sql = sql) {
         ? adapter.startCollection({ reference, amount, merchant })
         : kind === "refund"
           ? adapter.requestRefund({ reference, amount, merchant, collection })
-          : adapter.submitPayout({ reference, amount, merchant }),
+          : adapter.submitPayout({ reference, amount, merchant, account: ACCOUNT }),
     look: (kind: InstructionKind, reference: string) =>
       kind === "collection"
         ? adapter.lookupCollection(reference)
@@ -150,7 +152,7 @@ partnerSuite("the simulated partner", () => {
  * true from then on, and each message with its moment after that. `nothing` is no answer at all.
  */
 const WAYS: Record<
-  Exclude<OutcomeName, "never_received" | "declined">,
+  Exclude<OutcomeName, "never_received" | "declined" | "account_closed">,
   {
     readonly first: MovementStatus | "nothing";
     readonly after: number;
@@ -217,7 +219,7 @@ const PLAYED = Object.keys(WAYS) as (keyof typeof WAYS)[];
 
 describe("each way it can answer, before it changes and once it has (the plan's section 3)", () => {
   it("is one of those the plan names", async () => {
-    expect([...OUTCOME_NAMES].sort()).toEqual([...PLAYED, "never_received", "declined"].sort());
+    expect([...OUTCOME_NAMES].sort()).toEqual([...PLAYED, "never_received", "declined", "account_closed"].sort());
     const { plays } = world("2027-02-01T09:00:00Z");
     await expect(plays.play("collection", newReference(), "lucky" as OutcomeName)).rejects.toThrow(/no outcome/u);
     for (const kind of ["refund", "payout"] as const)
@@ -310,6 +312,19 @@ describe("each way it can answer, before it changes and once it has (the plan's 
     expect(eventsOf(w, reference)).toEqual([]);
   });
 
+  it("account_closed, for a payout alone: turned down because of the account, which only that code says (FQ129)", async () => {
+    const w = world("2027-02-01T09:00:00Z");
+    const reference = newReference();
+    await w.plays.play("payout", reference, "account_closed");
+    const { movements, declined } = await w.ask("payout", reference, 15_000);
+    expect(movements).toEqual([]);
+    expect(w.adapter.refusesAccount(declined ?? "")).toBe(true);
+    for (const code of ["", "NOT_ACCEPTED", "REFUSED", "DONE", "X-417"])
+      expect(w.adapter.refusesAccount(code), code).toBe(false);
+    for (const kind of ["collection", "refund"] as const)
+      await expect(w.plays.play(kind, newReference(), "account_closed")).rejects.toThrow(`a ${kind} can't be`);
+  });
+
   it("the same message sent twice is one event, and two debits are two (F03)", async () => {
     const w = world("2027-02-02T09:00:00Z");
     const [twice, debits] = [newReference(), newReference()];
@@ -338,7 +353,8 @@ describe("what was decided for an instruction", () => {
     await w.plays.play("payout", shop, "refused");
     const refund = (reference: string) =>
       w.adapter.requestRefund({ reference, amount: 9_000, merchant: shop, collection });
-    const payout = (reference: string) => w.adapter.submitPayout({ reference, amount: 9_000, merchant: shop });
+    const payout = (reference: string) =>
+      w.adapter.submitPayout({ reference, amount: 9_000, merchant: shop, account: ACCOUNT });
     const [r1, r2, p1, p2] = [newReference(), newReference(), newReference(), newReference()];
     await refund(r1);
     await payout(p1);
@@ -824,7 +840,7 @@ describe("an answer that can't be read", () => {
       await unread(adapter.lookupCollection("ours"), raw);
       await unread(adapter.requestRefund({ ...asked, collection: "x" }), raw);
       await unread(adapter.lookupRefund("ours"), raw);
-      await unread(adapter.submitPayout(asked), raw);
+      await unread(adapter.submitPayout({ ...asked, account: ACCOUNT }), raw);
       await unread(adapter.lookupPayout("ours"), raw);
     }
     const good = JSON.stringify({ transactions: [movement] });

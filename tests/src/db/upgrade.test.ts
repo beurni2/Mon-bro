@@ -18,6 +18,7 @@ import { branch, variant } from "./pack-rows.ts";
 
 const AT = "2026-12-02T08:40:00Z";
 const LATER = "2026-12-03T08:40:00Z";
+const LAST = "2026-12-04T08:40:00Z";
 const REQUEST = `req_${"u".repeat(22)}`;
 const REFUSED = "23000";
 
@@ -212,70 +213,72 @@ describe("0020 on Stage 1's proposals (cat §6.1; FQ54, FQ79)", () => {
   );
 });
 
+/** A reference as ours are drawn. */
+const reference = () => `${letters(2)}-${letters(2)}`.toUpperCase().replaceAll(/[IO]/gu, "Z");
+/** An order of a fan, 15 000 F paid in full, its debit, and what then happened, as slice 4b's server wrote it. */
+const plant = (tx: TransactionSql, shop: { branch: string; zone: string; variant: string }) => {
+  const held = new Map<string, Line[]>();
+  const enter = async (debit: string, event: MoneyEvent, at: string, source = debit) => {
+    const before = held.get(debit) ?? [];
+    const lines = posting(balances(before), event);
+    held.set(debit, [...before, ...lines]);
+    const entry = randomId("jre");
+    const moved = lines.reduce((sum, { side, amount }) => (side === "debit" ? sum + amount : sum), 0);
+    await tx`
+      INSERT INTO app.journal_entry (id, kind, source_id, debit_id, provider, environment, amount_xof, currency,
+                                     happened_at, posted_at)
+      VALUES (${entry}, ${event.kind}, ${source}, ${debit}, 'simulated', 'simulation', ${moved}, 'XOF', ${at}, ${at})`;
+    for (const { account, side, amount } of lines)
+      await tx`INSERT INTO app.journal_line (entry_id, account, side, amount_xof)
+               VALUES (${entry}, ${account}, ${side}, ${amount})`;
+  };
+  const debit = async (order: string | null, taken = 15_000) => {
+    const made = randomId("deb");
+    await tx`
+      INSERT INTO app.debit (id, provider, environment, provider_reference, simulated, order_id, taken_xof, currency,
+                             taken_at, recorded_at)
+      VALUES (${made}, 'simulated', 'simulation', ${randomId("SIM")}, true, ${order}, ${taken}, 'XOF', ${AT}, ${AT})`;
+    const first: MoneyEvent =
+      order === null
+        ? { kind: "payment_unexplained", taken }
+        : { kind: "payment_confirmed", principal: taken, buyerFees: 0 };
+    await enter(made, first, AT);
+    return made;
+  };
+  const order = async () => {
+    const [made, buyer] = [randomId("ord"), randomId("usr")];
+    await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${buyer}, 1, ${AT}, ${AT})`;
+    await tx`
+      INSERT INTO app.paid_order (id, reference, source, user_id, branch_id, branch_name, zone_id, zone_name,
+                                  variant_id, catalog_version, condition, payment_model, maximum_xof, due_now_xof,
+                                  buyer_fees_xof, currency, opened_at, state, version, updated_at)
+      VALUES (${made}, ${reference()}, 'simulation',
+              ${buyer}, ${shop.branch}, 'Maison Awa', ${shop.zone}, 'Gounghin', ${shop.variant}, 1, 'new', 'full',
+              15000, 15000, 0, 'XOF', ${AT}, 'open', 1, ${AT})`;
+    const paid = await debit(made);
+    const move = (columns: Record<string, unknown>) => tx`
+      UPDATE app.paid_order SET ${tx({ updated_at: LATER, ...columns })}, version = version + 1 WHERE id = ${made}`;
+    await move({ paid_by: paid });
+    const priced = async () => {
+      await move({ state: "successful", final_price_xof: 10_000, priced_at: LATER });
+      await enter(paid, { kind: "order_succeeded", finalPrice: 10_000 }, LATER, made);
+    };
+    const ended = async (because: string, kind: "pending_owed_back" | "share_owed_back") => {
+      const state = because === "minimum_not_met" ? "failed" : "cancelled";
+      await move({ state, ended_because: because, ended_at: LATER });
+      await enter(paid, { kind }, LATER, made);
+    };
+    return { id: made, paid, priced, ended };
+  };
+  return { order, debit, enter };
+};
+
 describe("0061 on the money of the slices before it (T34, T39, T59; docs/plans/stage-4-refunds.md section 2)", () => {
   it(
     "makes one refund, due and to be sent, of each sum the journal owes a buyer, and none of any other",
     onScratch(async (sql) => {
       await migrate(sql, await migrationsUpTo(60));
       await newBooks(sql);
-
-      /** An order of a fan, 15 000 F paid in full, its debit, and what then happened, as slice 4b's server wrote it. */
-      const plant = (tx: TransactionSql, shop: { branch: string; zone: string; variant: string }) => {
-        const held = new Map<string, Line[]>();
-        const enter = async (debit: string, event: MoneyEvent, at: string, source = debit) => {
-          const before = held.get(debit) ?? [];
-          const lines = posting(balances(before), event);
-          held.set(debit, [...before, ...lines]);
-          const entry = randomId("jre");
-          const moved = lines.reduce((sum, { side, amount }) => (side === "debit" ? sum + amount : sum), 0);
-          await tx`
-            INSERT INTO app.journal_entry (id, kind, source_id, debit_id, provider, environment, amount_xof, currency,
-                                           happened_at, posted_at)
-            VALUES (${entry}, ${event.kind}, ${source}, ${debit}, 'simulated', 'simulation', ${moved}, 'XOF', ${at}, ${at})`;
-          for (const { account, side, amount } of lines)
-            await tx`INSERT INTO app.journal_line (entry_id, account, side, amount_xof)
-                     VALUES (${entry}, ${account}, ${side}, ${amount})`;
-        };
-        const debit = async (order: string | null, taken = 15_000) => {
-          const made = randomId("deb");
-          await tx`
-            INSERT INTO app.debit (id, provider, environment, provider_reference, simulated, order_id, taken_xof, currency,
-                                   taken_at, recorded_at)
-            VALUES (${made}, 'simulated', 'simulation', ${randomId("SIM")}, true, ${order}, ${taken}, 'XOF', ${AT}, ${AT})`;
-          const first: MoneyEvent =
-            order === null
-              ? { kind: "payment_unexplained", taken }
-              : { kind: "payment_confirmed", principal: taken, buyerFees: 0 };
-          await enter(made, first, AT);
-          return made;
-        };
-        const order = async () => {
-          const [made, buyer] = [randomId("ord"), randomId("usr")];
-          await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${buyer}, 1, ${AT}, ${AT})`;
-          await tx`
-            INSERT INTO app.paid_order (id, reference, source, user_id, branch_id, branch_name, zone_id, zone_name,
-                                        variant_id, catalog_version, condition, payment_model, maximum_xof, due_now_xof,
-                                        buyer_fees_xof, currency, opened_at, state, version, updated_at)
-            VALUES (${made}, ${`${letters(2)}-${letters(2)}`.toUpperCase().replaceAll(/[IO]/gu, "Z")}, 'simulation',
-                    ${buyer}, ${shop.branch}, 'Maison Awa', ${shop.zone}, 'Gounghin', ${shop.variant}, 1, 'new', 'full',
-                    15000, 15000, 0, 'XOF', ${AT}, 'open', 1, ${AT})`;
-          const paid = await debit(made);
-          const move = (columns: Record<string, unknown>) => tx`
-            UPDATE app.paid_order SET ${tx({ updated_at: LATER, ...columns })}, version = version + 1 WHERE id = ${made}`;
-          await move({ paid_by: paid });
-          const priced = async () => {
-            await move({ state: "successful", final_price_xof: 10_000, priced_at: LATER });
-            await enter(paid, { kind: "order_succeeded", finalPrice: 10_000 }, LATER, made);
-          };
-          const ended = async (because: string, kind: "pending_owed_back" | "share_owed_back") => {
-            const state = because === "minimum_not_met" ? "failed" : "cancelled";
-            await move({ state, ended_because: because, ended_at: LATER });
-            await enter(paid, { kind }, LATER, made);
-          };
-          return { id: made, paid, priced, ended };
-        };
-        return { order, debit, enter };
-      };
 
       const expected = await sql.begin(async (tx) => {
         const { id } = await branch(tx);
@@ -379,6 +382,47 @@ describe("0065 on the shops Studio decided before it (FQ129; docs/plans/stage-4-
           ...{ merchant_id: shops.get("restricted"), holder: "shop", name: "Maison restricted" },
           ...{ recorded_by: null, recorded_at: new Date(AT) },
         },
+      ]);
+    }),
+  );
+});
+
+describe("0066 on the orders and refunds of the slices before it (T42, T59; FQ125; docs/plans/stage-4-settlements.md)", () => {
+  it(
+    "gives each order the forty-eight hours it was read with, and each doubt the moment it was found",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(65));
+      await newBooks(sql);
+      const doubtful = await sql.begin(async (tx) => {
+        const { id } = await branch(tx);
+        const [zone] = await tx<[{ id: string }]>`SELECT zone_id AS id FROM app.branch WHERE id = ${id}`;
+        const { order } = plant(tx, { branch: id, zone: zone.id, variant: await variant(tx) });
+        const refund = async (state: "due" | "exception") => {
+          const { paid, priced } = await order();
+          await priced();
+          const made = randomId("rfd");
+          await tx`
+            INSERT INTO app.refund (id, reference, provider, environment, simulated, debit_id, amount_xof, currency, reason,
+                                    owed_since, created_at, state, to_send, version, updated_at)
+            VALUES (${made}, ${reference()}, 'simulated', 'simulation', true, ${paid}, 5000, 'XOF', 'price_difference',
+                    ${LATER}, ${LATER}, 'due', true, 1, ${LATER})`;
+          if (state === "due") return made;
+          await tx`UPDATE app.refund SET state = 'submitted', to_send = false, first_sent_at = ${LATER},
+                          sent_at = ${LATER}, version = 2 WHERE id = ${made}`;
+          await tx`UPDATE app.refund SET state = 'exception', trouble = 'refused', version = 3, updated_at = ${LAST}
+                   WHERE id = ${made}`;
+          return made;
+        };
+        await refund("due");
+        return refund("exception");
+      });
+      await migrate(sql, MIGRATIONS);
+      const orders = await sql`SELECT share_waits_hours AS hours, version FROM app.paid_order`;
+      expect([...orders]).toEqual(Array.from({ length: 2 }, () => ({ hours: 48, version: 3 })));
+      const refunds = await sql`SELECT id, trouble, trouble_since AS since, version FROM app.refund ORDER BY state`;
+      expect(refunds).toMatchObject([
+        { trouble: null, since: null, version: 1 },
+        { id: doubtful, trouble: "refused", since: new Date(LAST), version: 4 },
       ]);
     }),
   );

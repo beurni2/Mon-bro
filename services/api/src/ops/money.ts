@@ -2,7 +2,8 @@
 // what Stage 6 will do to a payment, played on `dev` until then, on made-up money. It opens a paid order for a test
 // account, starts its payment, gives its final price, ends it or hands it over, by the functions Stage 6 will call; and
 // it says what the simulated partner does by itself. It never says what became of a payment, nor calls the partner:
-// `dev`'s worker does, and the partner's own word confirms the money.
+// `dev`'s worker does, and the partner's own word confirms the money. Nor does it send a payout: an operator does, in
+// Studio; it only chooses how the partner answers a shop's next one.
 //
 // What it's told and what it prints are public (the runs of a public repository): our references, states, made-up sums
 // and ids that are public already. A buyer is named by their number's place among `dev`'s test numbers (T13).
@@ -36,13 +37,15 @@ const ACTS = {
   "hand-over": ["order"],
   "take-back": ["payment"],
   debit: ["branch", "amount"],
+  payout: ["branch", "outcome"],
   show: ["order"],
 } as const satisfies Record<string, readonly string[]>;
 type ActName = keyof typeof ACTS;
 export const MONEY_ACTS = Object.keys(ACTS) as readonly ActName[];
 
-/** The ways a refund can go: all of the partner's but being debited twice. */
-const REFUND_OUTCOMES = OUTCOME_NAMES.filter((outcome) => canPlay("refund", outcome));
+/** The ways each instruction can go, of all the partner's. */
+const outcomesOf = (kind: "collection" | "refund" | "payout") =>
+  OUTCOME_NAMES.filter((outcome) => canPlay(kind, outcome));
 
 /** The most an order may cost, as `app.paid_order` says. */
 const MOST_XOF = 1_000_000_000;
@@ -162,9 +165,9 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
         break;
       }
       case "pay": {
-        const outcome = one<OutcomeName>("outcome", OUTCOME_NAMES, "success");
+        const outcome = one<OutcomeName>("outcome", outcomesOf("collection"), "success");
         // The first refund this payment then owes, whenever that is.
-        const refund = given.has("refund") ? one<OutcomeName>("refund", REFUND_OUTCOMES) : undefined;
+        const refund = given.has("refund") ? one<OutcomeName>("refund", outcomesOf("refund")) : undefined;
         const { reference, value } = await onOrder(async (tx, order) => {
           const started = await startPayment(tx, order, SIMULATED, await clock.sample(tx));
           if (!("paymentId" in started)) return { outcome: started.outcome, payment: undefined };
@@ -236,6 +239,14 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
         const { merchant } = await branchOf(sql, name, need("branch"));
         await plays.debitUnasked(merchant, amount);
         say(`debit: the partner debited ${String(amount)} F CFA that nobody asked for, and will say so`);
+        break;
+      }
+      case "payout": {
+        const outcome = one<OutcomeName>("outcome", outcomesOf("payout"));
+        const { merchant } = await branchOf(sql, name, need("branch"));
+        // The first payout sent to that branch's shop, whoever sends it and whenever that is.
+        await plays.play("payout", merchant, outcome);
+        say(`payout: the partner will answer the shop's next payout: ${outcome}`);
         break;
       }
       case "show": {

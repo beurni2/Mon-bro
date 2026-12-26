@@ -16,6 +16,7 @@ import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
 import { heldOf, post } from "./journal.ts";
 import type { RefundReason } from "./refunds.ts";
+import { SHARE_WAITS_HOURS } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -64,10 +65,11 @@ export async function openOrder(tx: Tx, terms: OrderTerms, now: ServerNow): Prom
     const made = await tx`
       INSERT INTO app.paid_order (id, reference, source, user_id, branch_id, branch_name, zone_id, zone_name, variant_id,
                                   catalog_version, condition, payment_model, maximum_xof, due_now_xof, buyer_fees_xof,
-                                  currency, opened_at, state, version, updated_at)
+                                  currency, opened_at, share_waits_hours, state, version, updated_at)
       SELECT ${id}, ${drawReference()}, ${terms.source}, ${terms.buyerId}, b.id, b.name, z.id, z.name,
              ${terms.variantId}, ${terms.catalogVersion}, ${terms.condition}, ${terms.paymentModel},
-             ${terms.maximumXof}, ${terms.dueNowXof}, ${terms.buyerFeesXof}, 'XOF', ${at}, 'open', 1, ${at}
+             ${terms.maximumXof}, ${terms.dueNowXof}, ${terms.buyerFeesXof}, 'XOF', ${at}, ${SHARE_WAITS_HOURS},
+             'open', 1, ${at}
       FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
       WHERE b.id = ${terms.branchId}
       ON CONFLICT (reference) DO NOTHING
@@ -289,7 +291,7 @@ export async function giveBack(tx: Tx, order: PaidOrder, now: ServerNow): Promis
 }
 
 /**
- * The product was handed over, once. The shop's share stays where it is until it's payable (T42, slice 8b). False for one
+ * The product was handed over, once. The shop's share stays where it is until it's payable (T42; ./shares.ts). False for one
  * whose payment the partner took back: its buyer has their money again, and the shop would give the product for nothing.
  */
 export async function handOver(tx: Tx, order: PaidOrder, now: ServerNow): Promise<boolean> {

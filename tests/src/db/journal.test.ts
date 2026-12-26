@@ -2,11 +2,13 @@
 // (spec §13, §16, §27; T32, T34 to T36, T38, T40, T44, T59; ADR-076; docs/plans/stage-4-journal.md section 2). Each
 // test writes its own rows, with random ids, in a transaction that is rolled back, but the one that needs two
 // connections.
+import { fakeClock, setFinalPrice } from "@monbro/api/testing";
 import { ACCOUNTS, balances, type Account, type Line, type MoneyEvent } from "@monbro/domain/money";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, onceWaiting, rolledBack, sqlState } from "../database.ts";
-import { removeOrders } from "../money/orders.ts";
+import { paidOrder, removeOrders } from "../money/orders.ts";
+import { payOut } from "../money/payout-rows.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { randomId as id } from "../random.ts";
 import { AT, branch, variant } from "./pack-rows.ts";
@@ -87,6 +89,7 @@ async function order(tx: TransactionSql, w: World, r: Row = {}): Promise<string>
     buyer_fees_xof: 0,
     currency: "XOF",
     opened_at: AT,
+    share_waits_hours: 48,
     state: "open",
     version: 1,
     updated_at: AT,
@@ -622,28 +625,22 @@ describe("the journal (app.journal_entry, app.journal_line; T40)", () => {
   it(
     "charges a shop no more than it was paid for that sale (T39)",
     inWorld(async (tx, w) => {
-      const of = await start(tx, w);
-      await entry(tx, of, "order_succeeded", [
-        ["customer_funds_pending", "debit", 15_000],
-        ["buyer_refund_payable", "credit", 5_000],
-        ["merchant_eligible", "credit", 10_000],
-      ]);
+      const now = fakeClock(at(2)).peek();
+      const { order: sold, debit: of } = await paidOrder(tx, now, { branchId: w.branch, variantId: w.variant });
+      await setFinalPrice(tx, sold, 10_000, now);
       const charge = (amount: number) =>
         [
           ["merchant_receivable", "debit", amount],
           ["buyer_refund_payable", "credit", amount],
         ] as const;
       expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(1)))).toBe(REFUSED);
-      await entry(tx, of, "payout_confirmed", [
-        ["merchant_eligible", "debit", 6_000],
-        ["partner_clearing", "credit", 5_900],
-        ["merchant_fees", "credit", 100],
-      ]);
-      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(6_001)))).toBe(REFUSED);
-      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(6_000)))).toBe("none");
+      // The partner's fees are a part of it: the shop had the rest, and was paid the whole.
+      await payOut(tx, sold.id, now, 100);
+      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(10_001)))).toBe(REFUSED);
+      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(10_000)))).toBe("none");
       const returned = [
-        ["partner_clearing", "debit", 6_000],
-        ["merchant_receivable", "credit", 6_000],
+        ["partner_clearing", "debit", 10_000],
+        ["merchant_receivable", "credit", 10_000],
       ] as const;
       await entry(tx, of, "debt_returned", returned);
       await sameAtCommit(tx);

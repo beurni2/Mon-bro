@@ -438,8 +438,7 @@ export function sideRows(tx: Tx, rest: Sql) {
  * What the partner holds of the sale's price for its shop: nothing before a final price, nor once it went back to the
  * buyer.
  */
-const shareAt = async (tx: Tx, row: SideRow): Promise<number> =>
-  row.order_id === null ? 0 : (await heldForShop(tx, row)).amount;
+const shareAt = async (tx: Tx, row: SideRow): Promise<number> => (row.order_id === null ? 0 : heldForShop(tx, row));
 
 /** The sale a case is about, as its shop sold it (the contract's BranchCaseSale): nothing of its customer's (T9). */
 function saleOf(row: SideRow, share: number): Record<string, unknown> {

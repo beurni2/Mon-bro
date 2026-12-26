@@ -82,8 +82,7 @@ describe("a message of the partner's", () => {
   });
   it.each([
     ["refund", "unread"],
-    // Slice 8 pays shops.
-    ["payout", "later"],
+    ["payout", "unread"],
   ])("is kept when it's about a %s nobody knows: %s", async (kind, outcome) => {
     const id = `evt-${randomBytes(9).toString("hex")}`;
     const body = JSON.stringify({ id, transaction: { kind, client_reference: "AAAA-BBBB" } });

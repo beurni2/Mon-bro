@@ -91498,7 +91498,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The amount the partner named, when it named one. In whole F CFA."
+            "description": "The amount the partner named, when it named one. With a payout's `sent`: what it sends. In whole F CFA."
           },
           "by": {
             "$ref": "#/components/schemas/Operator"
@@ -93167,7 +93167,7 @@
         "additionalProperties": false
       },
       "PayoutAccountState": {
-        "description": "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, or Mon Bro has corrected the name it was in since, so payouts wait for another account.",
+        "description": "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, or it couldn't pay it since, or Mon Bro has corrected the name it was in since. Payouts then wait until the owner gives an account again, the same or another.",
         "type": "string",
         "enum": [
           "checking",
@@ -93243,7 +93243,7 @@
         }
       },
       "PayoutRefusal": {
-        "description": "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the branch's payouts wait until the partner checks it again or the owner gives another (`account_not_verified`); other, anything else, and its sales are payable again.",
+        "description": "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else. Either way its sales are free, and the next preparation takes those that are payable.",
         "type": "string",
         "enum": [
           "account",
@@ -93251,7 +93251,7 @@
         ]
       },
       "PayoutState": {
-        "description": "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
+        "description": "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read, even once it read `paid` or `refused`; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
         "type": "string",
         "enum": [
           "preparing",
@@ -93262,7 +93262,7 @@
         ]
       },
       "PayoutTrouble": {
-        "description": "Why a payout is `to_verify`: no_answer, the partner said nothing in time; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another sum than ours, which a difference follows (S12), or another account or reference, which only its own answer ends (T34).",
+        "description": "Why a payout is `to_verify`: no_answer, 24 hours without the partner saying that it went through, or that it didn't (FQ126); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another sum than ours, which a difference follows (S12), or another account or reference, or the opposite of how the payout had ended, which only its own answer ends (T34).",
         "type": "string",
         "enum": [
           "no_answer",
@@ -100669,12 +100669,12 @@
           "payouts_to_send": {
             "type": "integer",
             "minimum": 0,
-            "description": "The payouts `preparing`: `listStudioPayouts` with that state (S11). Absent until `api/st4-settlements`."
+            "description": "The payouts `preparing`: `listStudioPayouts` with that state (S11)."
           },
           "payouts_to_check": {
             "type": "integer",
             "minimum": 0,
-            "description": "The payouts `to_verify`: each one's `trouble` says why (S11). Absent until `api/st4-settlements`."
+            "description": "The payouts `to_verify`: each one's `trouble` says why (S11)."
           },
           "differences_to_examine": {
             "type": "integer",
@@ -100847,7 +100847,7 @@
                 "description": "Its reference. Random: it names nothing else and is never a secret (T13)."
               }
             },
-            "description": "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12). Absent for the two that hold the whole branch."
+            "description": "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent until `api/st4-reconciliation`. Absent for the two that hold the whole branch."
           }
         }
       },
@@ -102636,7 +102636,7 @@
                 "type": "boolean"
               }
             },
-            "description": "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none."
+            "description": "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none, and until `api/st4-reconciliation`."
           },
           "history": {
             "type": "array",
@@ -102651,7 +102651,7 @@
           },
           "can_check": {
             "type": "boolean",
-            "description": "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`."
+            "description": "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`, and the partner was told of it, which the server does a moment after the operator sends it."
           },
           "server_time": {
             "type": "string",

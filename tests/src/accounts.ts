@@ -27,8 +27,11 @@ export function installationId(): string {
   return randomUUID();
 }
 
-/** What 0058 and 0059 keep of an order, its payments and its money. */
+/** What 0058, 0059, 0061 and 0066 keep of an order, its payments and its money. */
 export const KEPT_MONEY = [
+  "payout_event",
+  "payout_line",
+  "payout",
   "refund_event",
   "refund",
   "payment_event",
@@ -50,7 +53,8 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
 
 /**
  * Removes the paid orders `which` selects and the payments `unasked` (debits nobody asked for), with the cases about
- * them, their debits and refunds, the journal's entries about them, and what the partner said of them.
+ * them, their debits and refunds, the payouts they're in, the journal's entries about them, and what the partner said of
+ * them.
  */
 export async function removePaidOrders(
   tx: TransactionSql,
@@ -72,8 +76,10 @@ export async function removePaidOrders(
   ];
   const refunds = await tx<{ id: string; reference: string }[]>`
     SELECT id, reference FROM app.refund WHERE debit_id = ANY(${debits})`;
-  const ids = [...payments, ...refunds].map(({ id }) => id);
-  const references = [...payments, ...refunds].map(({ reference }) => reference);
+  const payouts = await tx<{ id: string; reference: string }[]>`
+    SELECT id, reference FROM app.payout WHERE id IN (SELECT payout_id FROM app.payout_line WHERE order_id = ANY(${orders}))`;
+  const ids = [...payments, ...refunds, ...payouts].map(({ id }) => id);
+  const references = [...payments, ...refunds, ...payouts].map(({ reference }) => reference);
   await tx`
     DELETE FROM app.job WHERE subject_id = ANY(${ids})
       OR subject_id IN (SELECT id FROM app.partner_message WHERE about_reference = ANY(${references}))`;
@@ -82,7 +88,10 @@ export async function removePaidOrders(
     tx,
     KEPT_MONEY,
     () => tx`
-      WITH back AS (DELETE FROM app.refund_event WHERE refund_id = ANY(${ids})),
+      WITH left_with AS (DELETE FROM app.payout_event WHERE payout_id = ANY(${ids})),
+           shares AS (DELETE FROM app.payout_line WHERE payout_id = ANY(${ids})),
+           leaving AS (DELETE FROM app.payout WHERE id = ANY(${ids})),
+           back AS (DELETE FROM app.refund_event WHERE refund_id = ANY(${ids})),
            given AS (DELETE FROM app.refund WHERE id = ANY(${ids})),
            steps AS (DELETE FROM app.payment_event WHERE payment_id = ANY(${ids})),
            paid AS (DELETE FROM app.payment WHERE id = ANY(${ids})),
@@ -220,6 +229,13 @@ export async function removeMerchants(
     DELETE FROM app.job WHERE kind = 'payout_account.check'
       AND subject_id IN (SELECT id FROM app.payout_account WHERE merchant_id = ANY(${merchants}))`;
   await tx`DELETE FROM app.payout_account_code WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
+  // And what 0066 does: the payouts of theirs that have no sale left, and what these accounts previewed.
+  await unkept(tx, ["payout_event", "payout", "payout_sending_preview"], async () => {
+    await tx`DELETE FROM app.payout_event
+             WHERE payout_id IN (SELECT id FROM app.payout WHERE merchant_id = ANY(${merchants}))`;
+    await tx`DELETE FROM app.payout WHERE merchant_id = ANY(${merchants})`;
+    await tx`DELETE FROM app.payout_sending_preview WHERE operator_id = ANY(${users})`;
+  });
   await unkept(tx, ["payout_account", "verified_name"], async () => {
     await tx`DELETE FROM app.payout_account WHERE merchant_id = ANY(${merchants})`;
     await tx`DELETE FROM app.verified_name WHERE merchant_id = ANY(${merchants})`;

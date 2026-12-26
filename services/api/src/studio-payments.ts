@@ -23,6 +23,7 @@ import {
   type PaymentRow,
 } from "./money/payment-reads.ts";
 import { caseShown, historyOf, instantOf, wordOf } from "./money/reads.ts";
+import { payoutsWaiting } from "./money/payout-reads.ts";
 import { refundRows, refundStateOf, refundSummary, refundToCheck } from "./money/refund-reads.ts";
 import { takeRead } from "./read-limits.ts";
 import { branchOf } from "./reservations.ts";
@@ -243,6 +244,7 @@ export async function financeWork(
   return {
     payments_to_check: counted?.payments ?? 0,
     refunds_to_check: counted?.refunds ?? 0,
+    ...(await payoutsWaiting(tx, now)),
     ...(cases ? { money_cases: counted?.cases ?? 0 } : {}),
     simulated: deps.partner.simulated,
   };

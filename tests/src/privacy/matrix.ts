@@ -21,6 +21,7 @@ import {
   nameSentinel,
   OFFER_SELLERS,
   ONE_MONEY_CASE,
+  ONE_PAYOUT,
   ONE_REFUND,
   OPEN_FOR_LEADS,
   OWNER_CASES,
@@ -47,6 +48,7 @@ import {
   type OfferShop,
   type PersonRole,
   type PaymentOf,
+  type PayoutOf,
   type RefundOf,
   type PlantedWorld,
   type Proposals,
@@ -4833,6 +4835,43 @@ function relaunching(which: RefundOf | "unknown", sees: "everyone" | ActiveRole 
   };
 }
 
+/** A payout of the world's, or one that never was, for the path (S11). */
+const payoutAt = (which: PayoutOf | "unknown") => (world: World) => ({
+  payout_id: which === "unknown" ? unknownId("pyo") : planted(world).payouts[which].id,
+});
+/** A question to the partner about a payout, with the caller's reason, in its history alone. */
+function askingOfPayout({ role }: CellContext): Promise<Prepared> {
+  const reason = nameSentinel(`the reason ${role} gives asking about a payout`, []);
+  return Promise.resolve({ body: { reason: reason.name }, sentinels: [{ ...reason, alsoTo: ONE_PAYOUT }] });
+}
+/** The payouts to read once more before they leave. */
+const toSend =
+  (...which: readonly (PayoutOf | "unknown")[]) =>
+  ({ world }: CellContext): Promise<Prepared> =>
+    Promise.resolve({ body: { payout_ids: which.map((each) => payoutAt(each)(world).payout_id) } });
+/** A sending of what `previews`'s own preview named: the caller's, or the other operator's. */
+function sending(
+  which: (role: "studio.finance" | "studio.admin") => PayoutOf,
+  { previews = "own", keyless = false }: { previews?: "own" | "other" | "unknown"; keyless?: boolean } = {},
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { headers } = keyed(keyless);
+    if ((role !== "studio.finance" && role !== "studio.admin") || previews === "unknown")
+      return { body: { preview_id: unknownId("psp") }, headers };
+    const others = role === "studio.finance" ? "studio.admin" : "studio.finance";
+    const by = previews === "own" ? credentials : await world.session(others);
+    const answer = await inject({
+      method: "POST",
+      url: "/v1/studio/payout-sending-previews",
+      headers: { authorization: `Bearer ${by?.access ?? ""}` },
+      payload: { payout_ids: [payoutAt(which(role))(world).payout_id] },
+      as: { role: previews === "own" ? role : others, audience: "studio" },
+    });
+    if (answer.statusCode !== 200) throw new Error(`privacy: ${role}'s payout preview answered ${answer.body}`);
+    return { body: { preview_id: answer.json<Record<string, unknown>>()["preview_id"] }, headers };
+  };
+}
+
 /** The key the matrix's payment partner signs its messages with (./matrix-part.ts), made for the run. */
 export const PARTNER_KEY = randomBytes(32);
 
@@ -5208,6 +5247,151 @@ export const MATRIX: readonly Row[] = [
         request: relaunching("unknown"),
         cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
       },
+    ],
+  },
+  {
+    // S11's list (FQ124; T7, T13): finance's and administration's. The app's sessions and support FORBIDDEN.
+    operationId: "listStudioPayouts",
+    states: [
+      { name: "every payout", database: "answers", cells: FINANCE_CELLS(studio(200)) },
+      {
+        name: "those to send",
+        database: "answers",
+        request: queried({ state: "preparing" }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "one branch's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { branch_id: planted(world).payouts.paid.branch } }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown branch's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { branch_id: unknownId("brn") } }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One payout for finance and administration (S11; T7, T9, T13, T56): its sales and the partner's word, never the
+    // account's number, nor who bought. One with nothing left to pay reads as one that never was.
+    operationId: "getStudioPayout",
+    states: [
+      ...(["kept", "sent", "doubtful", "refused", "paid"] as const).map((which) => ({
+        name: `the payout: ${which}`,
+        database: "answers" as const,
+        params: payoutAt(which),
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      ...(["emptied", "unknown"] as const).map((which) => ({
+        name: `the payout: ${which}`,
+        database: "answers" as const,
+        params: payoutAt(which),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      })),
+    ],
+  },
+  {
+    // The sales whose money can't be paid out yet (S11; T42): why, and the case or the refund to follow.
+    operationId: "listStudioHeldSales",
+    states: [
+      { name: "every one", database: "answers", cells: FINANCE_CELLS(studio(200)) },
+      {
+        name: "one branch's, with its money",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { state: "waiting", branch_id: planted(world).payouts.emptied.branch } }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown branch's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { branch_id: unknownId("brn") } }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // What each shop would receive (S11 / Approbation; FQ124), the operator's own for ten minutes. One that never was
+    // refuses the whole, without saying which.
+    operationId: "previewStudioPayouts",
+    states: [
+      {
+        name: "one that leaves, one sent already and one whose sale waits again",
+        database: "answers",
+        request: toSend("kept", "sent", "emptied"),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "one that never was beside it",
+        database: "answers",
+        request: toSend("kept", "unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The sending of exactly that (S11; FQ124; T41, T54): finance's own payout, then the admin's.
+    operationId: "sendStudioPayouts",
+    states: [
+      {
+        name: "without a key",
+        database: "answers",
+        request: sending(() => "kept", { keyless: true }),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      ...(["other", "unknown"] as const).map((previews) => ({
+        name: `a preview of ${previews === "other" ? "the other operator's" : "nobody's"}`,
+        database: "answers" as const,
+        request: sending(() => "kept", { previews }),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      })),
+      {
+        name: "nothing that can leave",
+        database: "answers",
+        request: sending(() => "emptied"),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the operator's own",
+        database: "answers",
+        request: sending((role) => (role === "studio.finance" ? "finance" : "admin")),
+        cells: FINANCE_CELLS(studio(201)),
+      },
+    ],
+  },
+  {
+    // « Vérifier le statut » (S11; T41; F16), with a reason, under the operator's name in the history. It sends nothing.
+    operationId: "reconcileStudioPayout",
+    states: [
+      ...(["kept", "sent", "doubtful", "paid"] as const).map((which) => ({
+        name: `the payout: ${which}`,
+        database: "answers" as const,
+        params: payoutAt(which),
+        request: askingOfPayout,
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      ...(["emptied", "unknown"] as const).map((which) => ({
+        name: `the payout: ${which}`,
+        database: "answers" as const,
+        params: payoutAt(which),
+        request: askingOfPayout,
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      })),
     ],
   },
   {

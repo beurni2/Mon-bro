@@ -170,6 +170,7 @@ export function simulatedAdapter(
     lookupRefund: async (reference) => heard(await partner.lookup("refund", reference), "a refund's lookup"),
     submitPayout: async (asked) => heard(await partner.instruct.payout(asked), "a payout"),
     lookupPayout: async (reference) => heard(await partner.lookup("payout", reference), "a payout's lookup"),
+    refusesAccount: (code) => code === CODES.accountDeclined,
 
     payoutNetworks: [PAYOUT_NETWORK],
     checkAccount: (question) => Promise.resolve().then(() => accountAnswer(partner.account(question))),

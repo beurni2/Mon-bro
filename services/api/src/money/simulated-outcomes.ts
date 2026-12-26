@@ -23,6 +23,8 @@ type Messages =
 export interface Outcome {
   /** `declined`: turned down as it's asked, with no movement made. */
   readonly as: "confirmed" | "failed" | "declined";
+  /** What it turns a payout down for: its account can't be paid. */
+  readonly becauseOf?: "account";
   readonly settlesAfterMs: number;
   readonly messages: Messages;
   /** Our first calls that never reach it. */
@@ -39,13 +41,15 @@ export interface Outcome {
 
 const DONE: Outcome = { as: "confirmed", settlesAfterMs: 20 * SECOND, messages: "once" };
 const NOT_DONE: Outcome = { ...DONE, as: "failed" };
+const DECLINED: Outcome = { as: "declined", settlesAfterMs: 0, messages: "none" };
 /** Longer than FQ25's ten minutes, so the payment is being checked by then. */
 const SILENCE = 15 * MINUTE;
 
 export const OUTCOMES = {
   success: DONE,
   refused: NOT_DONE,
-  declined: { as: "declined", settlesAfterMs: 0, messages: "none" },
+  declined: DECLINED,
+  account_closed: { ...DECLINED, becauseOf: "account" },
   silent_then_success: { ...DONE, settlesAfterMs: SILENCE, silentForMs: SILENCE },
   silent_then_refused: { ...NOT_DONE, settlesAfterMs: SILENCE, silentForMs: SILENCE },
   /** Still in progress an hour later, so its place has gone (F05). */
@@ -72,7 +76,7 @@ export function outcomeOf(name: string): Outcome {
   return OUTCOMES[name as OutcomeName];
 }
 
-/** Only a buyer is debited twice. */
+/** Only a buyer is debited twice, and only a payout goes to an account. */
 export function canPlay(kind: InstructionKind, name: OutcomeName): boolean {
-  return kind === "collection" || name !== "debited_twice";
+  return (kind === "collection" || name !== "debited_twice") && (kind === "payout" || name !== "account_closed");
 }

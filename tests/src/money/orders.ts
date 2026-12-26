@@ -240,6 +240,45 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (state === "confirmed" && !heard) wrong.push(`${id}: confirmed, and the partner never said so`);
     if (replaced !== (state === "resolved_unpaid")) wrong.push(`${id}: replaced or not, it's ${state}`);
   }
+  const payouts = await tx<
+    {
+      id: string;
+      state: string;
+      amount: string | null;
+      heard: boolean;
+      lines: { id: string; order: string; amount: number | null; pays: boolean; debit: string; handed: boolean }[];
+    }[]
+  >`
+    SELECT p.id, p.state, p.amount_xof AS amount,
+           EXISTS (SELECT 1 FROM app.payout_event e WHERE e.payout_id = p.id AND e.said = 'confirmed'
+                   AND e.amount_xof = p.amount_xof) AS heard,
+           ARRAY(SELECT json_build_object('id', l.id, 'order', l.order_id, 'amount', l.amount_xof, 'pays', l.pays,
+                                          'debit', o.paid_by, 'handed', o.handed_over_at IS NOT NULL)
+                 FROM app.payout_line l JOIN app.paid_order o ON o.id = l.order_id WHERE l.payout_id = p.id) AS lines
+    FROM app.payout p`;
+  const sent = lines.filter((row) => row.kind === "payout_confirmed" && row.account === "merchant_eligible");
+  for (const { id, state, amount, heard, lines: sales } of payouts) {
+    const total = sales.reduce((sum, sale) => sum + (sale.amount ?? 0), 0);
+    if (total !== Number(amount ?? 0)) wrong.push(`${id}: its sales don't add up to what it sends`);
+    if (state === "confirmed" && !heard) wrong.push(`${id}: paid, and the partner never said so`);
+    for (const { id: sale, amount: share, pays: still, debit, handed } of sales) {
+      const own = byDebit.get(debit) ?? [];
+      const left = own.filter((row) => row.kind === "payout_confirmed" && row.source === sale);
+      const said = left.find((row) => row.account === "merchant_eligible");
+      if (Number(said?.amount ?? 0) !== (state === "confirmed" ? share : 0))
+        wrong.push(`${sale}: what the shop was paid isn't what's posted`);
+      if (still !== (state !== "refused")) wrong.push(`${sale}: it pays or not, and its payout is ${state}`);
+      if (!handed) wrong.push(`${sale}: paid out before it was handed over`);
+      const held = balances(own.map(line));
+      const there = (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0);
+      if ((state === "submitted" || state === "exception") && there !== share)
+        wrong.push(`${sale}: on its way, and the partner holds ${String(there)}`);
+    }
+  }
+  const paidOut = payouts.flatMap((payout) => (payout.state === "confirmed" ? payout.lines : []));
+  if (sent.length !== paidOut.length) wrong.push("a share left the partner in no payout");
+  const paying = payouts.flatMap((payout) => payout.lines.filter((sale) => sale.pays).map((sale) => sale.order));
+  if (new Set(paying).size !== paying.length) wrong.push("a sale is in two payouts at once");
   const orders = await tx<
     {
       id: string;

@@ -25,15 +25,15 @@ export async function variant(tx: TransactionSql): Promise<string> {
   return vrt;
 }
 
-/** A merchant's branch, made at `made`; the two ids. */
-export async function branch(tx: TransactionSql, made = AT): Promise<{ id: string; merchant: string }> {
-  const [loc, zon, mer, brn] = [id("loc"), id("zon"), id("mer"), id("brn")];
+/** A merchant's branch, made at `made`, or another of `of`'s; the two ids. */
+export async function branch(tx: TransactionSql, made = AT, of?: string): Promise<{ id: string; merchant: string }> {
+  const [loc, zon, mer, brn] = [id("loc"), id("zon"), of ?? id("mer"), id("brn")];
   await tx`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
            VALUES (${loc}, ${`Ville ${loc}`}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
   await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
            VALUES (${zon}, ${loc}, 'Gounghin', true, ${AT}, ${AT})`;
   await tx`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
-           VALUES (${mer}, 'Maison Awa', '+22670123456', 1, ${AT}, ${AT})`;
+           VALUES (${mer}, 'Maison Awa', '+22670123456', 1, ${AT}, ${AT}) ON CONFLICT (id) DO NOTHING`;
   await tx`
     INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, hours, version,
                             created_at, updated_at)

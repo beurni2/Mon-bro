@@ -1,7 +1,8 @@
 // A refund (the contract's Refund; spec §13, §17; T24, T33, T39, T41, T43; ADR-077; docs/plans/stage-4-refunds.md):
 // money the journal says a buyer is owed, given back by one instruction to the partner under one reference of ours. This
-// is its row and its history. Only ./journal.ts makes one, beside the entry that owes it, and finance makes one again;
-// ./refund-word.ts says what the partner's word does to it, and ./refund-jobs.ts sends it.
+// is its row and its history, which it shares with a payout (./instructions.ts). Only ./journal.ts makes one, beside the
+// entry that owes it, and finance makes one again; ./refund-word.ts says what the partner's word does to it, and
+// ./refund-jobs.ts sends it.
 
 import { reserveRefund, type RefundInstruction } from "@monbro/domain/money";
 import type postgres from "postgres";
@@ -11,7 +12,16 @@ import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import { jobDue } from "../jobs.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { fromMicros, pgInstant } from "../time/instants.ts";
-import { stepOf, type Columns, type Step } from "./payments.ts";
+import {
+  addInstructionStep,
+  heldOfRow,
+  INSTRUCTION_COLUMNS,
+  writeInstruction,
+  type HeldInstruction,
+  type InstructionRow,
+  type InstructionStep,
+} from "./instructions.ts";
+import type { Columns } from "./payments.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -33,9 +43,7 @@ export type StoredRefundState = Exclude<RefundInstruction["state"], "pending">;
 export type StoredRefundTrouble = "refused" | "unknown_status" | "mismatch";
 
 /** A refund as its lock found it. */
-export interface HeldRefund {
-  readonly id: string;
-  readonly reference: string;
+export interface HeldRefund extends HeldInstruction {
   readonly debitId: string;
   readonly amountXof: number;
   readonly reason: RefundReason;
@@ -43,38 +51,17 @@ export interface HeldRefund {
   readonly replaces: string | null;
   readonly state: StoredRefundState;
   readonly trouble: StoredRefundTrouble | null;
-  /** Whether the worker sends its instruction next, for the first time or again. */
-  readonly toSend: boolean;
-  readonly sentAt: bigint | null;
-  readonly askedAt: bigint | null;
-  /** Since when its record has to be asked: something was heard that only it can settle. */
-  readonly askSince: bigint | null;
-  /** The partner's own reference: the movement's that paid it once there is one, else the last it named. */
-  readonly providerReference: string | null;
-  readonly version: number;
 }
 
-interface Row {
-  id: string;
-  reference: string;
+interface Row extends InstructionRow<StoredRefundState, StoredRefundTrouble> {
   debit_id: string;
   amount_xof: string;
   reason: RefundReason;
   owed_since: string;
   replaces: string | null;
-  state: StoredRefundState;
-  trouble: StoredRefundTrouble | null;
-  to_send: boolean;
-  sent_at: string | null;
-  asked_at: string | null;
-  ask_since: string | null;
-  provider_reference: string | null;
-  version: number;
 }
-const COLUMNS = `id, reference, debit_id, amount_xof, reason, replaces, state, trouble, to_send, provider_reference,
-  version, ${["owed_since", "sent_at", "asked_at", "ask_since"]
-    .map((column) => `(extract(epoch FROM ${column}) * 1000000)::int8::text AS ${column}`)
-    .join(", ")}`;
+const COLUMNS = `${INSTRUCTION_COLUMNS}, debit_id, amount_xof, reason, replaces,
+  (extract(epoch FROM owed_since) * 1000000)::int8::text AS owed_since`;
 
 /**
  * Locks a debit's refunds, the first owed first. What decides about the debit is locked before: its order, or itself
@@ -85,21 +72,12 @@ export async function lockRefunds(tx: Tx, debitId: string): Promise<readonly Hel
     SELECT ${tx.unsafe(COLUMNS)} FROM app.refund WHERE debit_id = ${debitId} ORDER BY created_at, id FOR UPDATE
   `;
   return rows.map((row) => ({
-    id: row.id,
-    reference: row.reference,
+    ...heldOfRow(row),
     debitId: row.debit_id,
     amountXof: Number(row.amount_xof),
     reason: row.reason,
     owedSince: fromMicros(row.owed_since) ?? 0n,
     replaces: row.replaces,
-    state: row.state,
-    trouble: row.trouble,
-    toSend: row.to_send,
-    sentAt: fromMicros(row.sent_at),
-    askedAt: fromMicros(row.asked_at),
-    askSince: fromMicros(row.ask_since),
-    providerReference: row.provider_reference,
-    version: row.version,
   }));
 }
 
@@ -118,21 +96,10 @@ export const mayBePaid = (refund: HeldRefund): boolean =>
  */
 export const mayHaveLeft = ({ trouble, askSince }: Pick<HeldRefund, "trouble" | "askSince">): boolean =>
   trouble === "mismatch" || askSince !== null;
-/** Whether there's something to hear of it: how it ends, or what its record says of something heard since. */
-export const waitsForPartner = (refund: HeldRefund): boolean =>
-  refund.state === "due" ||
-  refund.state === "submitted" ||
-  refund.trouble === "unknown_status" ||
-  refund.askSince !== null;
 
 /** Writes what changes on a refund as its lock found it, with its event when it's one its buyer or Studio may be told of. */
 export async function changeRefund(tx: Tx, refund: HeldRefund, now: ServerNow, columns: Columns): Promise<void> {
-  const at = pgInstant(now.epochMicroseconds);
-  const moved = await tx`
-    UPDATE app.refund SET ${tx({ ...columns, version: refund.version + 1, updated_at: at })}
-    WHERE id = ${refund.id} AND version = ${refund.version}
-  `;
-  if (moved.count !== 1) throw new Error("refunds: the refund moved since it was read");
+  await writeInstruction(tx, "refund", refund, now, columns);
   const state = columns["state"] as StoredRefundState | undefined;
   if (state === undefined || state === refund.state) return;
   if (state === "confirmed" || state === "cancelled") await said(tx, refund.id, state, refund.version + 1, now);
@@ -157,14 +124,8 @@ const said = (
   });
 
 /** One step of its history (the contract's MoneyEvent). */
-export type RefundStep = Omit<Step, "kind"> & {
-  readonly kind: Exclude<Step["kind"], "reversed"> | "cancelled" | "followed" | "relaunched";
-  /** The operator's reason or note. */
-  readonly note?: string;
-};
-export async function addRefundStep(tx: Tx, refundId: string, step: RefundStep, now: ServerNow): Promise<void> {
-  await tx`INSERT INTO app.refund_event ${tx({ refund_id: refundId, ...stepOf(step, now), note: step.note ?? null })}`;
-}
+export const addRefundStep = (tx: Tx, refundId: string, step: InstructionStep, now: ServerNow): Promise<void> =>
+  addInstructionStep(tx, "refund", refundId, step, now);
 
 /** What a refund gives back, and why. */
 export interface Owed {

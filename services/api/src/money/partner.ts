@@ -75,7 +75,10 @@ export interface RefundInstruction extends Instruction {
   /** The debit it gives back from, by the partner's own reference. */
   readonly collection: string;
 }
-export type PayoutInstruction = Instruction;
+export interface PayoutInstruction extends Instruction {
+  /** Our reference for the account it goes to, as the partner checked it (`AccountQuestion`): never its number. */
+  readonly account: string;
+}
 
 /** A mobile money network it pays out to. */
 export interface PayoutNetwork {
@@ -169,6 +172,8 @@ export interface PartnerAdapter {
   /** Asks it to pay a shop what it holds for it. */
   submitPayout(instruction: PayoutInstruction): Promise<Heard>;
   lookupPayout(reference: string): Promise<Heard>;
+  /** Whether a payout refused with that code failed because of its account, which then pays nobody any more (FQ129). */
+  refusesAccount(code: string): boolean;
   /** The networks it pays out to, in the order to show them. */
   readonly payoutNetworks: readonly PayoutNetwork[];
   /** Asks whether an account is in the name given, and asks again until it's known. */

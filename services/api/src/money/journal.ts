@@ -26,13 +26,29 @@ export interface Source {
 }
 
 /** What a debit's lines leave on each account. */
-export async function heldOf(tx: Tx, debitId: string): Promise<Balances> {
-  const lines = await tx<{ account: Line["account"]; side: Line["side"]; amount_xof: string }[]>`
-    SELECT l.account, l.side, l.amount_xof
+export const heldOf = async (tx: Tx, debitId: string): Promise<Balances> =>
+  (await heldOfEach(tx, [debitId])).get(debitId) ?? {};
+/** The same of several debits, one without a line left out. */
+export async function heldOfEach(tx: Tx, debitIds: readonly string[]): Promise<ReadonlyMap<string, Balances>> {
+  const rows = await tx<{ debit_id: string; account: Line["account"]; side: Line["side"]; amount_xof: string }[]>`
+    SELECT j.debit_id, l.account, l.side, l.amount_xof
     FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
-    WHERE j.debit_id = ${debitId}
+    WHERE j.debit_id = ANY (${[...debitIds]})
   `;
-  return balances(lines.map(({ account, side, amount_xof }) => ({ account, side, amount: Number(amount_xof) })));
+  const lines = Map.groupBy(rows, ({ debit_id }) => debit_id);
+  return new Map(
+    [...lines].map(([id, its]) => [
+      id,
+      balances(its.map(({ account, side, amount_xof }) => ({ account, side, amount: Number(amount_xof) }))),
+    ]),
+  );
+}
+
+/** What happened to one debit's money, and what says so. */
+export interface Posting {
+  readonly debitId: string;
+  readonly event: DebitEvent;
+  readonly source: Source;
 }
 
 /**
@@ -44,38 +60,59 @@ export async function heldOf(tx: Tx, debitId: string): Promise<Balances> {
  * the clock after (T1, ADR-077). It's locked again here, so that what the debit holds is never read before another
  * command about it ends.
  */
-export async function post(tx: Tx, debitId: string, event: DebitEvent, source: Source, now: ServerNow): Promise<void> {
-  const [debit] = await tx<{ provider: string; environment: string; order_id: string | null }[]>`
-    SELECT provider, environment, order_id FROM app.debit WHERE id = ${debitId}
-  `;
-  if (debit === undefined) throw new Error("journal: no such debit");
-  if (debit.order_id === null) await tx`SELECT 1 FROM app.debit WHERE id = ${debitId} FOR UPDATE`;
-  else await tx`SELECT 1 FROM app.paid_order WHERE id = ${debit.order_id} FOR UPDATE`;
+export const post = (tx: Tx, debitId: string, event: DebitEvent, source: Source, now: ServerNow): Promise<void> =>
+  postEach(tx, [{ debitId, event, source }], now);
 
-  const lines = posting(await heldOf(tx, debitId), event);
-  const entryId = newId("jre");
+/** The same for several debits at once, each named once: a payout's sales (./payout-word.ts). */
+export async function postEach(tx: Tx, postings: readonly Posting[], now: ServerNow): Promise<void> {
+  const ids = [...new Set(postings.map(({ debitId }) => debitId))].sort();
+  const debits = await tx<{ id: string; provider: string; environment: string; order_id: string | null }[]>`
+    SELECT id, provider, environment, order_id FROM app.debit WHERE id = ANY (${ids})
+  `;
+  if (ids.length !== postings.length || debits.length !== ids.length)
+    throw new Error("journal: no such debit, or one named twice");
+  // The locks in one order (ADR-077): the orders, then the debits that have none, each in their ids' order.
   await tx`
-    INSERT INTO app.journal_entry ${tx({
-      id: entryId,
-      kind: event.kind,
-      source_id: source.id,
-      debit_id: debitId,
-      provider: debit.provider,
-      environment: debit.environment,
-      amount_xof: lines.reduce((sum, { side, amount }) => (side === "debit" ? sum + amount : sum), 0),
-      currency: "XOF",
-      happened_at: pgInstant(source.happenedAt),
-      posted_at: pgInstant(now.epochMicroseconds),
-    })}
+    SELECT 1 FROM app.paid_order WHERE id = ANY (${debits.flatMap(({ order_id: id }) => id ?? [])})
+    ORDER BY id COLLATE "C" FOR UPDATE
   `;
   await tx`
-    INSERT INTO app.journal_line ${tx(
-      lines.map(({ account, side, amount }) => ({ entry_id: entryId, account, side, amount_xof: amount })),
-    )}
+    SELECT 1 FROM app.debit WHERE id = ANY (${ids}) AND order_id IS NULL ORDER BY id COLLATE "C" FOR UPDATE
   `;
-  const owed = lines.find(({ account, side }) => account === "buyer_refund_payable" && side === "credit");
-  if (owed === undefined) return;
-  if (source.because === undefined)
-    throw new Error(`journal: ${event.kind} owes its buyer something, and nothing says why`);
-  await makeRefund(tx, { debitId, amountXof: owed.amount, reason: source.because }, now);
+
+  const [held, by] = [await heldOfEach(tx, ids), new Map(debits.map((debit) => [debit.id, debit]))];
+  const entries = [...postings]
+    .sort((a, b) => ids.indexOf(a.debitId) - ids.indexOf(b.debitId))
+    .map(({ debitId, event, source }) => ({
+      id: newId("jre"),
+      debitId,
+      event,
+      source,
+      lines: posting(held.get(debitId) ?? {}, event),
+    }));
+  const rows = entries.map(({ id, debitId, event, source, lines }) => ({
+    id,
+    kind: event.kind,
+    source_id: source.id,
+    debit_id: debitId,
+    provider: by.get(debitId)?.provider ?? "",
+    environment: by.get(debitId)?.environment ?? "",
+    amount_xof: lines.reduce((sum, { side, amount }) => (side === "debit" ? sum + amount : sum), 0),
+    currency: "XOF",
+    happened_at: pgInstant(source.happenedAt),
+    posted_at: pgInstant(now.epochMicroseconds),
+  }));
+  await tx`INSERT INTO app.journal_entry ${tx(rows)}`;
+  const moved = entries.flatMap(({ id, lines }) =>
+    lines.map(({ account, side, amount }) => ({ entry_id: id, account, side, amount_xof: amount })),
+  );
+  await tx`INSERT INTO app.journal_line ${tx(moved)}`;
+
+  for (const { debitId, event, source, lines } of entries) {
+    const owed = lines.find(({ account, side }) => account === "buyer_refund_payable" && side === "credit");
+    if (owed === undefined) continue;
+    if (source.because === undefined)
+      throw new Error(`journal: ${event.kind} owes its buyer something, and nothing says why`);
+    await makeRefund(tx, { debitId, amountXof: owed.amount, reason: source.because }, now);
+  }
 }

@@ -1,0 +1,312 @@
+// A payout as finance reads it, and the sales not payable yet (the contract's StudioPayout, StudioHeldSale and
+// StudioBranchMoney; S11; spec §16, §19; T1, T9, T13, T34, T38, T42, T55; F14; FQ124, FQ126;
+// docs/plans/stage-4-settlements.md sections 2, 3 and 7). Everything is worked out at each read: one that's being
+// prepared pays those of its sales that are payable now, and one nobody confirmed in twenty-four hours reads as to be
+// verified, whatever the worker has done.
+
+import type postgres from "postgres";
+import { branchOf } from "../reservations.ts";
+import type { ServerNow } from "../time/clock.ts";
+import { contractInstant, pgInstant } from "../time/instants.ts";
+import type { PartnerStatus } from "./payments.ts";
+import type { Holder } from "./payout-accounts.ts";
+import type { StoredPayoutTrouble } from "./payouts.ts";
+import { historyOf, instantOf, us, wordOf, type Sql } from "./reads.ts";
+import { salesMoney, type Hold } from "./shares.ts";
+
+type Tx = postgres.TransactionSql;
+
+/** The contract's PayoutState. */
+export type PayoutState = "preparing" | "sent" | "paid" | "to_verify" | "refused";
+
+/** How long after it was sent a payout that isn't settled has had no answer (FQ126, as a refund's). */
+const SETTLED_WITHIN = "24 hours";
+/**
+ * The state `p` reads as at `at` (T1). One paid or refused that the partner has contradicted since is to be verified too:
+ * how it ended is no longer sure, and someone has to look.
+ */
+const readState = (tx: Tx, at: string) => tx`(
+  CASE WHEN p.state = 'preparing' THEN 'preparing'
+       WHEN p.trouble IS NOT NULL
+            OR CASE WHEN p.state = 'submitted' THEN p.approved_at ELSE p.ask_since END + ${SETTLED_WITHIN}::interval <= ${at}
+         THEN 'to_verify'
+       WHEN p.state = 'confirmed' THEN 'paid'
+       WHEN p.state = 'refused' THEN 'refused'
+       ELSE 'sent' END)`;
+/** Whether something is still to be settled about `p`, which an operator sent: what its index holds. */
+const unsettled = (tx: Tx) =>
+  tx`(p.state IN ('submitted', 'exception') OR p.trouble IS NOT NULL OR p.ask_since IS NOT NULL)`;
+
+/** The sales of `p`, still being prepared, that can be paid now. */
+const payableNow = (tx: Tx, now: ServerNow) => tx`
+  SELECT s.order_id, s.amount_xof
+  FROM (${salesMoney(
+    tx,
+    tx`o.id = ANY (ARRAY(SELECT l.order_id FROM app.payout_line l WHERE l.payout_id = p.id AND p.state = 'preparing'))`,
+    now,
+  )}) s
+  WHERE s.state = 'payable'`;
+
+/**
+ * Whether `p` is listed: one with nothing left to pay isn't, until the next preparation (T55). `states`, only those; what
+ * is named again is what its index holds.
+ */
+export const isListed = (tx: Tx, states: readonly PayoutState[] | undefined, now: ServerNow) => tx`(
+  p.state <> 'dropped' AND (p.state <> 'preparing' OR EXISTS (${payableNow(tx, now)}))
+  AND ${states === undefined ? tx`true` : tx`${readState(tx, pgInstant(now.epochMicroseconds))} = ANY (${[...states]})`}
+  AND ${
+    states?.every((state) => state !== "paid" && state !== "refused") === true
+      ? tx`(p.state = 'preparing' OR ${unsettled(tx)})`
+      : tx`true`
+  })`;
+
+/** One of the sales a payout pays. */
+export interface PaidSale {
+  readonly order_id: string;
+  readonly reference: string;
+  readonly payment_id: string;
+  readonly product_title: string;
+  readonly amount_xof: number;
+  readonly collected_us: string;
+}
+/** A payout, as of a moment, with what it pays, or would pay now. */
+export interface PayoutRow {
+  readonly id: string;
+  readonly reference: string;
+  readonly simulated: boolean;
+  readonly state: PayoutState;
+  readonly trouble: StoredPayoutTrouble | null;
+  readonly refusal: "account" | "other" | null;
+  readonly asks: boolean;
+  readonly branch_id: string;
+  readonly merchant_id: string;
+  readonly branch_name: string;
+  readonly zone_id: string;
+  readonly zone_name: string;
+  readonly amount_xof: number;
+  readonly sales: number;
+  /** The first handed over first. Asked for one page, or for a sending; empty in a list. */
+  readonly lines: readonly PaidSale[];
+  readonly account_id: string;
+  readonly network: string;
+  readonly number_suffix: string;
+  readonly holder: Holder;
+  readonly verified_us: string;
+  readonly prepared_us: string;
+  readonly sent_us: string | null;
+  readonly paid_us: string | null;
+  readonly provider_reference: string | null;
+  readonly partner_status: PartnerStatus | null;
+  readonly partner_heard_us: string | null;
+  readonly partner_effective_us: string | null;
+}
+
+/**
+ * The payouts `rest` selects (a fragment after `WHERE`, on `p`, with its order), as they read at `now`, in one statement:
+ * so what an operator previews is what they're shown. One with nothing to pay isn't there.
+ */
+export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boolean): Promise<PayoutRow[]> {
+  return tx<PayoutRow[]>`
+    SELECT p.id, p.reference, p.simulated, ${readState(tx, pgInstant(now.epochMicroseconds))} AS state,
+           p.trouble, p.refusal, p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
+           pays.amount_xof, pays.sales, pays.lines, a.id AS account_id, a.network, a.number_suffix, a.holder,
+           ${us(tx, tx`a.settled_at`)} AS verified_us, ${us(tx, tx`p.created_at`)} AS prepared_us,
+           ${us(tx, tx`p.approved_at`)} AS sent_us, ${us(tx, tx`p.confirmed_at`)} AS paid_us, p.provider_reference,
+           p.partner_status, ${us(tx, tx`p.partner_heard_at`)} AS partner_heard_us,
+           ${us(tx, tx`p.partner_effective_at`)} AS partner_effective_us
+    FROM app.payout p
+    JOIN app.branch b ON b.id = p.branch_id
+    JOIN app.zone z ON z.id = b.zone_id
+    -- The account it was sent on, or the one that stands: a sale is payable only with one.
+    JOIN app.payout_account a ON a.id = coalesce(p.account_id, (
+      SELECT s.id FROM app.payout_account s WHERE s.merchant_id = p.merchant_id AND s.replaced_at IS NULL))
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int4 AS sales, sum(l.amount_xof)::float8 AS amount_xof,
+             ${
+               whole
+                 ? tx`coalesce(json_agg(json_build_object(
+                        'order_id', o.id, 'reference', o.reference, 'amount_xof', l.amount_xof,
+                        'collected_us', ${us(tx, tx`o.handed_over_at`)}, 'product_title', accepted.title,
+                        'payment_id', (SELECT y.id FROM app.payment y WHERE y.debit_id = o.paid_by)
+                      ) ORDER BY o.handed_over_at, o.id COLLATE "C"), '[]'::json)`
+                 : tx`'[]'::json`
+             } AS lines
+      FROM (SELECT l.order_id, l.amount_xof FROM app.payout_line l WHERE l.payout_id = p.id AND p.state <> 'preparing'
+            UNION ALL ${payableNow(tx, now)}) l
+      JOIN app.paid_order o ON o.id = l.order_id
+      JOIN app.catalog_version accepted ON accepted.entry_id = o.variant_id AND accepted.number = o.catalog_version
+    ) pays
+    WHERE pays.sales > 0 AND ${rest}
+  `;
+}
+
+/** One in S11's list, in a preview and in a sending (the contract's StudioPayoutSummary). */
+export const payoutSummary = (row: PayoutRow) => ({
+  id: row.id,
+  reference: row.reference,
+  simulated: row.simulated,
+  state: row.state,
+  branch: branchOf(row),
+  amount_xof: row.amount_xof,
+  // None is taken out before the partner's contract sets one (spec §40; FQ21).
+  fees_xof: 0,
+  sales: row.sales,
+  network: row.network,
+  number_suffix: row.number_suffix,
+  holder: row.holder,
+  account_verified_at: instantOf(row.verified_us),
+  ...(row.state === "to_verify" ? { trouble: row.trouble ?? "no_answer" } : {}),
+  ...(row.state === "refused" && row.refusal !== null ? { refusal: row.refusal } : {}),
+  prepared_at: instantOf(row.prepared_us),
+  ...(row.sent_us === null ? {} : { sent_at: instantOf(row.sent_us) }),
+  ...(row.state === "paid" && row.paid_us !== null ? { paid_at: instantOf(row.paid_us) } : {}),
+  ...wordOf(row),
+});
+
+/** One payout as finance reads it (the contract's StudioPayout); undefined when there's none to read. */
+export async function studioPayout(
+  tx: Tx,
+  payoutId: string,
+  now: ServerNow,
+): Promise<Record<string, unknown> | undefined> {
+  const [row] = await payoutRows(tx, tx`p.id = ${payoutId}`, now, true);
+  if (row === undefined) return undefined;
+  return {
+    ...payoutSummary(row),
+    currency: "XOF",
+    ...(row.provider_reference === null ? {} : { provider_reference: row.provider_reference }),
+    lines: row.lines.map((line) => ({
+      sale_id: line.order_id,
+      reference: line.reference,
+      payment_id: line.payment_id,
+      product_title: line.product_title,
+      amount_xof: line.amount_xof,
+      collected_at: instantOf(line.collected_us),
+    })),
+    branch_money: await branchMoney(tx, row.branch_id, now),
+    history: await historyOf(tx, "payout", row.id),
+    can_send: row.state === "preparing",
+    can_check: row.asks,
+    server_time: contractInstant(now.epochMicroseconds),
+  };
+}
+
+/** How many payouts wait to be sent, and how many to be checked (S01 / « Finances »). */
+export async function payoutsWaiting(
+  tx: Tx,
+  now: ServerNow,
+): Promise<{ readonly payouts_to_send: number; readonly payouts_to_check: number }> {
+  const [counted] = await tx<{ payouts_to_send: number; payouts_to_check: number }[]>`
+    SELECT count(*) FILTER (WHERE p.state = 'preparing')::int4 AS payouts_to_send,
+           count(*) FILTER (WHERE p.state <> 'preparing')::int4 AS payouts_to_check
+    FROM app.payout p WHERE ${isListed(tx, ["preparing", "to_verify"], now)}
+  `;
+  return counted ?? { payouts_to_send: 0, payouts_to_check: 0 };
+}
+
+// ---- The branch's money, and its sales not payable yet.
+
+/** Whether `o` has its final price, and its share hasn't left: what's still at the partner for a shop. */
+const stillThere = (tx: Tx) => tx`(
+  o.priced_at IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM app.payout_line l JOIN app.payout y ON y.id = l.payout_id
+    WHERE l.order_id = o.id AND l.pays AND y.state = 'confirmed'))`;
+
+/** What the partner holds for a branch now (the contract's StudioBranchMoney): each sale in one sum, and all of them in the first. */
+export async function branchMoney(tx: Tx, branchId: string, now: ServerNow): Promise<Record<string, number>> {
+  const [sums] = await tx<Record<"ready_xof" | "on_its_way_xof" | "waiting_xof" | "blocked_xof", number>[]>`
+    SELECT coalesce(sum(s.there) FILTER (WHERE s.state = 'payable'), 0)::float8 AS ready_xof,
+           coalesce(sum(s.there) FILTER (WHERE s.state = 'in_payout'), 0)::float8 AS on_its_way_xof,
+           coalesce(sum(s.there) FILTER (WHERE s.state = 'waiting'), 0)::float8 AS waiting_xof,
+           coalesce(sum(s.there) FILTER (WHERE s.state = 'held'), 0)::float8 AS blocked_xof
+    FROM (
+      -- What the partner took back is no longer there, whoever bears it. A payout that left takes its whole sum.
+      SELECT each.state, CASE WHEN each.state = 'held' THEN greatest(each.amount_xof - each.taken_back_xof, 0)
+                              ELSE each.amount_xof END AS there
+      FROM (${salesMoney(tx, tx`o.branch_id = ${branchId} AND ${stillThere(tx)}`, now)}) each
+    ) s
+  `;
+  if (sums === undefined) throw new Error("payout-reads: a sum without a row");
+  const { ready_xof: ready, on_its_way_xof: leaving, waiting_xof: waiting, blocked_xof: blocked } = sums;
+  return { at_partner_xof: ready + leaving + waiting + blocked, ...sums };
+}
+
+/** A sale not payable yet, as of a moment. */
+export interface HeldSaleRow {
+  readonly order_id: string;
+  readonly reference: string;
+  readonly simulated: boolean;
+  readonly payment_id: string;
+  readonly branch_id: string;
+  readonly merchant_id: string;
+  readonly branch_name: string;
+  readonly zone_id: string;
+  readonly zone_name: string;
+  readonly product_title: string;
+  readonly amount_xof: number;
+  readonly state: "waiting" | "held";
+  readonly since_us: string;
+  readonly collected_us: string | null;
+  readonly payable_from_us: string | null;
+  readonly own_holds: readonly Hold[];
+  readonly shop_holds: readonly Hold[];
+}
+
+/** Those of a branch, or of all, the oldest `since` first, then id: after `after`'s place, `limit` at most. */
+export async function heldSaleRows(
+  tx: Tx,
+  of: {
+    readonly branchId: string | undefined;
+    readonly state: "waiting" | "held" | undefined;
+    readonly after: { readonly since: bigint; readonly id: string } | undefined;
+    readonly limit: number;
+  },
+  now: ServerNow,
+): Promise<HeldSaleRow[]> {
+  const which = tx`${stillThere(tx)} AND ${of.branchId === undefined ? tx`true` : tx`o.branch_id = ${of.branchId}`}`;
+  return tx<HeldSaleRow[]>`
+    SELECT s.order_id, s.reference, s.simulated, y.id AS payment_id, o.branch_id, s.merchant_id, o.branch_name,
+           o.zone_id, o.zone_name, accepted.title AS product_title, s.amount_xof, s.state, ${us(tx, tx`s.since`)} AS since_us,
+           ${us(tx, tx`s.handed_over_at`)} AS collected_us, ${us(tx, tx`s.payable_from`)} AS payable_from_us, s.own_holds,
+           s.shop_holds
+    FROM (
+      SELECT each.*, CASE WHEN each.state = 'held' THEN each.held_since ELSE each.priced_at END AS since
+      FROM (${salesMoney(tx, which, now)}) each
+      WHERE each.state = ANY (${of.state === undefined ? ["waiting", "held"] : [of.state]})
+    ) s
+    JOIN app.paid_order o ON o.id = s.order_id
+    JOIN app.payment y ON y.debit_id = o.paid_by
+    JOIN app.catalog_version accepted ON accepted.entry_id = o.variant_id AND accepted.number = o.catalog_version
+    WHERE ${
+      of.after === undefined
+        ? tx`true`
+        : tx`(s.since, s.order_id COLLATE "C") > (${pgInstant(of.after.since)}, ${of.after.id})`
+    }
+    ORDER BY s.since, s.order_id COLLATE "C" LIMIT ${of.limit}
+  `;
+}
+
+/** The contract's StudioHeldSale: every reason, each with where it's followed. */
+export const heldSale = (row: HeldSaleRow) => ({
+  sale_id: row.order_id,
+  reference: row.reference,
+  simulated: row.simulated,
+  payment_id: row.payment_id,
+  branch: branchOf(row),
+  product_title: row.product_title,
+  amount_xof: row.amount_xof,
+  state: row.state,
+  since: instantOf(row.since_us),
+  ...(row.collected_us === null ? {} : { collected_at: instantOf(row.collected_us) }),
+  ...(row.payable_from_us === null ? {} : { payable_from: instantOf(row.payable_from_us) }),
+  holds: [...row.own_holds, ...row.shop_holds]
+    .sort((a, b) => Number(BigInt(a.since_us) - BigInt(b.since_us)))
+    .map((hold) => ({
+      reason: hold.reason,
+      since: instantOf(hold.since_us),
+      ...(hold.until_us === null ? {} : { until: instantOf(hold.until_us) }),
+      ...(hold.id === null || hold.reference === null
+        ? {}
+        : { followed_in: { id: hold.id, reference: hold.reference } }),
+    })),
+});
