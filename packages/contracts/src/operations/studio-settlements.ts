@@ -3,7 +3,7 @@
 // Stage 4's contract, part 3 (`docs/plans/stage-4-contract.md`), built in `api/st4-settlements` (payouts),
 // `api/st4-reconciliation` (statements, differences), `api/st4-corrections` and `api/st4-money-health`. Finance and
 // administration alone; any other caller gets FORBIDDEN before anything is looked up (T7). Every read is
-// audited with its operator and time (spec §19).
+// audited with its operator and time (spec §19), but the measures', which name nobody: what they lead to is.
 import Type from "typebox";
 
 import { id, pageQuery } from "../common.ts";

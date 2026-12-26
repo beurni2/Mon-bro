@@ -5568,6 +5568,11 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The money's measures (spec §33; T6, T9): finance and administration alone, counts and times, and no name.
+    operationId: "getStudioMoneyHealth",
+    states: [{ name: "with money of every kind", database: "answers", cells: FINANCE_CELLS(studio(200)) }],
+  },
+  {
     // The partner's statements (S12; T7, T9, T40): finance and administration alone, each reading in the trail.
     operationId: "listStudioStatements",
     states: [

@@ -102,6 +102,7 @@ import {
   proposeStudioDifferenceCorrection,
   reconcileStudioDifference,
 } from "./studio-differences.ts";
+import { getStudioMoneyHealth } from "./studio-money-health.ts";
 import { getStudioPriceCheck, listStudioPriceChecks, recordStudioPriceCheck } from "./price-checks.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
@@ -587,15 +588,14 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   proposeStudioDifferenceCorrection,
   proposeStudioCaseCorrection,
   decideStudioCorrection,
+  getStudioMoneyHealth,
 };
 
 /**
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  getStudioMoneyHealth: "api/st4-money-health",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {
