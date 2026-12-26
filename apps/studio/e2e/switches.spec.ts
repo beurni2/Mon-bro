@@ -341,6 +341,30 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
   expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "requests", scope: "branch", scope_id: "br_boutique_awa_pissy", enabled: "false" },
   ]);
+  // One feature off among five leaves the shop's money alone.
+  await expect(what(page)).not.toContainText("aucun versement");
+});
+
+test("the switch that may suspend a shop says that its money waits (T42)", async ({ page, context }) => {
+  await open(page, context, `${HERE}?apercu=requests%3Abranch%3Abr_boutique_awa_pissy%3Aoff`, {
+    listFeatureSwitches: "example=web-switches-awa-four-off",
+    previewFeatureSwitch: "example=web-awa-branch-off",
+  });
+  await expect(title(page)).toHaveText(/^Désactiver «\sTrouve-moi ça\s»$/u);
+  await expect(what(page)).toContainText(
+    /Tant que chaque fonction est désactivée pour une boutique ou pour tout son commerce, l’argent de ses ventes en ligne attend\s: aucun versement ne part\./u,
+  );
+  await accessible(page);
+  await shoot(page, "S14-derniere-fonction");
+  // Suspended, and one turned on again: the same sentence says what the suspension's end changes.
+  await mock(context, {
+    ...SWITCHES,
+    listFeatureSwitches: "example=web-switches-awa-suspended",
+    previewFeatureSwitch: "example=web-awa-branch-on",
+  });
+  await page.goto(`${HERE}?apercu=requests%3Abranch%3Abr_boutique_awa_pissy%3Aon`);
+  await expect(title(page)).toHaveText(/^Activer «\sTrouve-moi ça\s»$/u);
+  await expect(what(page)).toContainText("aucun versement ne part.");
 });
 
 test("a merchant search that finds nothing, fails or finds more says so", async ({ page, context }) => {

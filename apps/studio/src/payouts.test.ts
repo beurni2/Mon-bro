@@ -201,7 +201,14 @@ describe("one payout", () => {
     expect(one).toMatchObject({
       amountXof: 40_000,
       feesXof: 7,
-      branchMoney: { atPartnerXof: 220_000, readyXof: 1, onItsWayXof: 0, waitingXof: 120_000, blockedXof: 20_000 },
+      branchMoney: {
+        simulated: true,
+        atPartnerXof: 220_000,
+        readyXof: 1,
+        onItsWayXof: 0,
+        waitingXof: 120_000,
+        blockedXof: 20_000,
+      },
     });
   });
 
@@ -227,7 +234,9 @@ describe("one payout", () => {
       expect(pickPayout(without(body, field)), field).toBeNull();
     }
     expect(pickPayout({ ...body, history: [{ kind: "guessed", at: "2026-12-08T06:00:00Z" }] })).toBeNull();
-    expect(pickPayout({ ...body, branch_money: without(branchMoney("to_verify"), "blocked_xof") })).toBeNull();
+    for (const field of ["blocked_xof", "simulated"]) {
+      expect(pickPayout({ ...body, branch_money: without(branchMoney("to_verify"), field) }), field).toBeNull();
+    }
   });
 
   it("keeps the reply to a question and what the partner said, apart from where the payout stands (T34)", () => {
@@ -293,6 +302,10 @@ describe("a sending", () => {
 describe("the money not payable yet", () => {
   it("names each reason, when it ends, and the record it's followed in", () => {
     const { items = [], branchMoney = null } = pickHeldPage(example("listStudioHeldSales", "branch")) ?? {};
+    expect(branchMoney?.simulated).toBe(true);
+    const body = example("listStudioHeldSales", "branch");
+    const real = { ...(body["branch_money"] as Body), simulated: false };
+    expect(pickHeldPage({ ...body, branch_money: real })?.branchMoney?.simulated).toBe(false);
     expect(branchMoney?.atPartnerXof).toEqual(expect.any(Number));
     const disputed = items.find(({ holds }) => holds.some(({ reason }) => reason === "dispute"));
     expect(disputed).toEqual({

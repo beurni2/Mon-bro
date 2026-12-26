@@ -150,6 +150,8 @@ function pickSale(value: unknown): PaidSale {
 
 /** What the partner holds for a branch now, as its shop reads it: the last four add up to the first. */
 export interface BranchMoney {
+  /** Made up (T44): these sums say so themselves, even with no sale beside them. */
+  readonly simulated: boolean;
   readonly atPartnerXof: number;
   readonly readyXof: number;
   readonly onItsWayXof: number;
@@ -159,6 +161,7 @@ export interface BranchMoney {
 function pickBranchMoney(value: unknown): BranchMoney {
   const money = record(value);
   return {
+    simulated: must(money["simulated"], flag),
     atPartnerXof: must(money["at_partner_xof"], amount),
     readyXof: must(money["ready_xof"], amount),
     onItsWayXof: must(money["on_its_way_xof"], amount),

@@ -541,6 +541,8 @@
       "effect": "Dès la confirmation",
       "published": "La page publique de la boutique devient visible.",
       "publishedMany": "Les pages publiques de ces boutiques deviennent visibles.",
+      "moneyWaits": "L’argent des ventes en ligne attend tant que la boutique est restreinte : aucun versement ne part.",
+      "noLift": "Studio ne permet pas encore de lever une restriction.",
       "rejected": "La boutique ne pourra pas renvoyer ce dossier. S’il manque une information, demandez-la plutôt.",
       "plansApart": "Les Plans d’offre demandent en plus des vérifications à part.",
       "askedShop": "La boutique peut compléter son dossier et le renvoyer.",
@@ -1895,6 +1897,7 @@
         "ai_voice": "La saisie au clavier reste disponible.",
         "ai_embeddings": "La recherche exacte et par mots-clés continue, et les indexations en attente reprendront à la réactivation."
       },
+      "moneyWaits": "Tant que chaque fonction est désactivée pour une boutique ou pour tout son commerce, l’argent de ses ventes en ligne attend : aucun versement ne part.",
       "narrowOn": "Une portée plus étroite ne peut que fermer : rien ne s’ouvrira si une portée plus large reste fermée.",
       "simulated": "Sur dev, seules des participations simulées sont possibles, avec le partenaire simulé.",
       "noReturn": "Hors dev, la réactivation est refusée jusqu’à l’accord pour la production.",
@@ -1968,7 +1971,7 @@
       "money_recovery": "Argent à récupérer",
       "shop_sale": "Question d’une boutique sur une vente",
       "shop_payout": "Question d’une boutique sur un versement",
-      "shop_restriction": "Question d’une boutique sur sa suspension"
+      "shop_restriction": "Question d’une boutique restreinte ou suspendue"
     },
     "caseState": {
       "open": "À prendre en charge",
@@ -3712,9 +3715,9 @@
     "sharePickup": "Attend le retrait du produit",
     "hold": {
       "dispute": "Un dossier est ouvert sur cet achat.",
-      "partner_difference": "Nos comptes et ceux du partenaire diffèrent.",
+      "partner_difference": "Nos comptes et ceux du partenaire diffèrent, ou une de ses réponses reste à vérifier.",
       "account_not_verified": "La boutique n’a pas de compte de versement utilisable pour l’instant.",
-      "shop_restricted": "Les activités de la boutique sont limitées.",
+      "shop_restricted": "Les activités de la boutique sont limitées ou suspendues.",
       "refund_open": "Un remboursement de cet achat n’est pas terminé.",
       "payment_reversed": "Le partenaire a repris un paiement de cet achat."
     },
@@ -4142,7 +4145,8 @@
       "colAction": "Action",
       "accountFrom": "Le compte de la boutique est vérifié. Il pourra servir à partir du {when}.",
       "account": "Son propriétaire le donne dans Espace Pro, puis le partenaire le vérifie.",
-      "restriction": "Un administrateur en voit la raison dans « Boutiques ».",
+      "difference": "Nos comptes et ceux du partenaire diffèrent.",
+      "restriction": "Un administrateur en voit la raison dans « Boutiques » ou dans l’historique de « Fonctions ».",
       "openCase": "Ouvrir le dossier {reference}",
       "openRefund": "Ouvrir le remboursement {reference}",
       "openDifference": "Ouvrir la différence {reference}",

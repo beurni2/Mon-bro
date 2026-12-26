@@ -25,7 +25,7 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
 import { placeInShops, shopHref } from "../../../../src/shops.ts";
 import { t } from "../../../../src/strings.ts";
-import { decidable } from "../../../../src/verification.ts";
+import { decidable, holdsMoney } from "../../../../src/verification.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
@@ -150,6 +150,7 @@ export default async function ShopPage({
         scope: scopeOf(verification),
         several: verification.branches.length > 1,
         plansChecked: verification.campaign_eligibility.status === "eligible",
+        moneyWaits: holdsMoney(verification.status === "restricted", verification.permitted_activities),
         naming,
       }}
       head={<ShopHead shop={shop} verification={verification} when={when} refreshed={when(shop.server_time)} />}

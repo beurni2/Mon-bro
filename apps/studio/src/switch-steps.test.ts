@@ -21,6 +21,7 @@ import {
   type FeatureSwitchListBody,
   type FeatureSwitchPreviewBody,
 } from "./api.ts";
+import type { FeatureKey, Pick } from "./switches.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
 vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
@@ -146,6 +147,33 @@ describe("a preview", () => {
     expect(stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined))).toMatchObject({ before: "none" });
     answer({ ok: true, status: 200, data: PREVIEW }, unreachable);
     expect(stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined))).toMatchObject({ before: null });
+  });
+
+  it("says that a suspended shop's money waits when the list read beside it says it may be (T42)", async () => {
+    const at = { scope: "branch", scope_id: "br_wend", scope_name: "Alimentation Wend" } as const;
+    const branch = { ok: true, status: 200, data: { ...PREVIEW, ...at } } as const;
+    const off = (key: FeatureKey) => ({ ...at, key, enabled: false, version: 1, changed_at: "2026-12-01T09:00:00Z" });
+    const others = [off("requests"), off("daily_prices"), off("offer_plans")];
+    const pick: Pick = { ...PICK, scope: "branch", scopeId: "br_wend" };
+    answer(branch, { ok: true, status: 200, data: { items: others } });
+    expect(stateIn(await previewSwitch(LIST, pick, "", "tok", undefined))).not.toHaveProperty("moneyWaits");
+    answer(branch, { ok: true, status: 200, data: { items: [...others, off("paid_joins")] } });
+    const last = stateIn(await previewSwitch(LIST, pick, "", "tok", undefined));
+    expect(last).toMatchObject({ view: "preview", moneyWaits: true });
+    // The browser sends the step back with the next press, and a send without a reason keeps it.
+    const back = stateOf(JSON.parse(JSON.stringify(last)));
+    expect(back).toMatchObject({ view: "preview", moneyWaits: true });
+    if (back.view !== "preview") throw new Error("the preview is kept");
+    expect(stateIn(await applySwitch(back, " ", "tok", undefined))).toMatchObject({
+      reasonMissing: true,
+      moneyWaits: true,
+    });
+    // The list unread: a shop's switch may be the one.
+    answer(branch, unreachable);
+    expect(stateIn(await previewSwitch(LIST, pick, "", "tok", undefined))).toMatchObject({
+      before: null,
+      moneyWaits: true,
+    });
   });
 
   it("of a switch already in place there has nothing to confirm, the list read again", async () => {

@@ -17,6 +17,7 @@ import {
   blankDraft,
   cleanOwner,
   DECISIONS,
+  holdsMoney,
   ITEMS,
   OWNER_MAX,
   type Draft,
@@ -52,6 +53,8 @@ export interface VerificationFacts {
   readonly several: boolean;
   /** The Plans d'offre's own checks are done. */
   readonly plansChecked: boolean;
+  /** The shop is restricted and its online sales' money waits. */
+  readonly moneyWaits: boolean;
   /** The owner's name can be written down, over the one there, if any; null when it can't. */
   readonly naming: { readonly current: string | null } | null;
 }
@@ -453,6 +456,10 @@ const WORDS = {
   },
 } as const;
 
+/** What a restriction does to the shop's money. */
+const waits = ({ moneyWaits }: { readonly moneyWaits: boolean }): readonly string[] =>
+  moneyWaits ? [t("verification.decide.moneyWaits")] : [];
+
 /** What a form does, to which branches, at once, and who reads the words (studio §7.2, §14.1). */
 function checkFacts(
   record: VerificationFacts,
@@ -470,7 +477,11 @@ function checkFacts(
       former === null ? null : { label: t("verification.owner.replaces"), value: former },
       {
         label: t("verification.decide.effect"),
-        value: t(former === null ? "verification.owner.effect" : "verification.owner.corrects"),
+        value: (
+          <Lines
+            lines={[t(former === null ? "verification.owner.effect" : "verification.owner.corrects"), ...waits(record)]}
+          />
+        ),
       },
       words,
     ];
@@ -493,12 +504,21 @@ function checkFacts(
     owner,
     {
       label: t("verification.decide.effect"),
-      value: t(
-        view === "reject"
-          ? "verification.decide.rejected"
-          : record.several
-            ? "verification.decide.publishedMany"
-            : "verification.decide.published",
+      value: (
+        <Lines
+          lines={[
+            t(
+              view === "reject"
+                ? "verification.decide.rejected"
+                : record.several
+                  ? "verification.decide.publishedMany"
+                  : "verification.decide.published",
+            ),
+            ...waits({ moneyWaits: holdsMoney(view === "restrict", draft.activities) }),
+            // Studio decides a file that waits for it, and no other: a restricted shop's never does again.
+            ...(view === "restrict" ? [t("verification.decide.noLift")] : []),
+          ]}
+        />
       ),
     },
     words,

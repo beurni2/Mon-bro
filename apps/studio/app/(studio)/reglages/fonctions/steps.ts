@@ -54,7 +54,7 @@ import {
   unansweredOf,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
-import { before, inverseOf, pickFrom, pickOf, type Pick } from "../../../../src/switches.ts";
+import { before, inverseOf, maySuspend, pickFrom, pickOf, type Pick } from "../../../../src/switches.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
 /** Why a step didn't go through, when the page stays where it was. */
@@ -89,6 +89,8 @@ export type SwitchState =
       readonly view: "preview";
       readonly preview: FeatureSwitchPreviewBody;
       readonly before: Before;
+      /** The change may suspend a shop, or lift its suspension: its money's wait is said (T42). */
+      readonly moneyWaits?: true;
       readonly command: CommandKey;
       /** The reason as typed, kept across a failed attempt. */
       readonly reason: string;
@@ -140,6 +142,9 @@ const KEPT_MAX = REASON_MAX + 100;
 
 /** An attempt still in doubt, as the steps after it carry it. */
 const uncertainOf = (uncertain: boolean): { uncertain?: true } => (uncertain ? { uncertain: true } : {});
+
+/** Whether a preview says what a suspension does to a shop's money, as the steps after it carry it. */
+const moneyWaitsOf = (moneyWaits: boolean): { moneyWaits?: true } => (moneyWaits ? { moneyWaits: true } : {});
 
 const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -198,7 +203,8 @@ export function stateOf(value: unknown): SwitchState {
     const command = commandOf(value["command"]);
     if (preview === null || command === null) return LIST;
     const was = beforeOf(value["before"]);
-    return { view: "preview", preview, before: was, command, reason, ...unansweredOf(value["unanswered"]) };
+    const money = moneyWaitsOf(value["moneyWaits"] === true);
+    return { view: "preview", preview, before: was, ...money, command, reason, ...unansweredOf(value["unanswered"]) };
   }
   if (value["view"] === "stale" && isRecord(value["pick"])) {
     const sent = value["pick"];
@@ -241,7 +247,8 @@ export async function previewSwitch(
   // Until a new preview says how the switch stands now, an attempt in doubt stays so.
   const uncertain = from.view === "stale" && from.uncertain === true;
   const unsure = uncertainOf(uncertain);
-  // The list is read beside the preview, for the switch's state before it (both change nothing).
+  // The list is read beside the preview, for the switch's state before it and whether it may suspend a shop (both
+  // change nothing).
   const [result, listed] = await Promise.all([
     call<FeatureSwitchPreviewBody>("previewFeatureSwitch", {
       method: "post",
@@ -268,6 +275,7 @@ export async function previewSwitch(
       view: "preview",
       preview: result.data,
       before: was,
+      ...moneyWaitsOf(maySuspend(listed.ok ? listed.data : null, previewed)),
       command: { key: randomUUID(), sentFor: null },
       reason,
     });
@@ -314,7 +322,13 @@ export async function applySwitch(
   const text = clip(typed, KEPT_MAX);
   const reason = cleanReason(text);
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
-  const kept = { view: "preview", preview: from.preview, before: from.before, reason: text } as const;
+  const kept = {
+    view: "preview",
+    preview: from.preview,
+    before: from.before,
+    ...moneyWaitsOf(from.moneyWaits === true),
+    reason: text,
+  } as const;
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.preview_id, reason };
   const command = await keyFor(from.command, await digestOf(body), press);

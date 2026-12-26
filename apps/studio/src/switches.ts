@@ -128,6 +128,25 @@ export function findSwitch(list: FeatureSwitchListBody, pick: Pick | Omit<Pick, 
   );
 }
 
+/** True when a feature's switch at a merchant or a branch may suspend a branch, or lift its suspension (T42): the
+ * four other features are off there or at one place of the other scope. A branch whose five features are off, at itself
+ * or at its merchant, is suspended, and the money of its online sales waits. The list doesn't say whose each branch is,
+ * so another shop's switches may count too: the words that go with this hold for any shop. A list that couldn't be read
+ * (null) rules nothing out. */
+export function maySuspend(list: FeatureSwitchListBody | null, pick: Pick): boolean {
+  if (pick.scope !== "merchant" && pick.scope !== "branch") return false;
+  if (list === null) return true;
+  const off = list.items.filter((item) => !item.enabled);
+  const offAt = (scope: FeatureScope, id: string) =>
+    off.filter((item) => item.scope === scope && item.scope_id === id).map(({ key }) => key);
+  const here = [pick.key, ...offAt(pick.scope, pick.scopeId)];
+  const other = pick.scope === "merchant" ? "branch" : "merchant";
+  return [
+    here,
+    ...off.filter(({ scope }) => scope === other).map((item) => [...here, ...offAt(other, item.scope_id)]),
+  ].some((keys) => FEATURES.every((key) => keys.includes(key)));
+}
+
 /** What a switch is before the change asked for: on or off when one is set there; "none" when
  * there's no switch at that scope yet, so the wider ones decide. */
 export function before(list: FeatureSwitchListBody, pick: Pick): boolean | "none" {

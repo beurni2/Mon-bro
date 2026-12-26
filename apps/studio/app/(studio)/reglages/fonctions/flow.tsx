@@ -607,6 +607,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
             ]}
           />
           <Effect pick={pick} environment={shared.environment} />
+          {state.moneyWaits === true ? <p>{t("switches.preview.moneyWaits")}</p> : null}
           <p className="secondary">{wayBackWords(pick, shared.environment)}</p>
         </section>
       </ChangeForm>

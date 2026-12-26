@@ -73,6 +73,7 @@ const SHOP: Readonly<Record<string, string>> = {
   "web-awa-approved": "web-shop-awa-let-in",
   "web-awa-after-approved": "web-shop-awa-let-in",
   "web-awa-after-restricted": "web-shop-awa-restricted",
+  "web-awa-after-restricted-plans": "web-shop-awa-restricted-plans",
   "web-awa-named": "web-shop-awa-restricted",
   "web-awa-renamed": "web-shop-awa-restricted",
   "web-awa-named-support": "web-shop-awa-restricted",
@@ -575,7 +576,15 @@ test("a restriction names what it keeps and what it takes away, and leaves out a
   await expect(box(page, "Répondre aux recherches")).toBeFocused();
   await accessible(page);
   await shoot(page, "S03-restreindre", ["1280", "390"]);
+  // With campaigns kept, the shop may be paid online: its money waits as long as it's restricted (T42).
   await box(page, "Confirmer les Prix du Jour").uncheck();
+  await toCheck(page);
+  await expect(checked(page).filter({ hasText: "Dès la confirmation" })).toHaveText(
+    /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.\s*L’argent des ventes en ligne attend tant que la boutique est restreinte\s: aucun versement ne part\.\s*Studio ne permet pas encore de lever une restriction\.$/u,
+  );
+  await accessible(page);
+  await shoot(page, "S03-restreindre-verifier");
+  await form(page).getByRole("button", { name: "Modifier" }).click();
   await box(page, "Proposer des Plans d’offre").uncheck();
   await toCheck(page);
   await expect(checked(page)).toHaveText([
@@ -583,7 +592,7 @@ test("a restriction names what it keeps and what it takes away, and leaves out a
     /^Concerne\s*Maison Awa, 2 boutiques/u,
     /^Activités conservées\s*Répondre aux recherches$/u,
     /^Activités retirées\s*Confirmer les Prix du Jour\s*Proposer des Plans d’offre$/u,
-    /^Dès la confirmation\s*Les pages publiques/u,
+    /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.\s*Studio ne permet pas encore de lever une restriction\.$/u,
     /^Motif lu par la boutique\s*Stock à vérifier avant publication\.$/u,
   ]);
   await expect(form(page)).not.toContainText("Les Plans d’offre demandent");
@@ -923,6 +932,15 @@ test("the owner's verified name is written down once the shop is let in, then co
   await expect(owner(naming)).toHaveValue("Awa Exemple");
   await expect(info).toContainText(/Nom vérifié du propriétaire\s*Awa Exemple/u);
   await accessible(page);
+  // Restricted with campaigns kept: an account in that name isn't enough for the shop to be paid (T42).
+  await openFile(page, context, "web-awa-after-restricted-plans");
+  await decision(page).locator("summary").filter({ hasText: "Enregistrer le nom du propriétaire" }).click();
+  await owner(naming).fill("Awa Exemple");
+  await naming.getByRole("textbox", { name: "Note interne" }).fill("Lu sur la carte d’identité.");
+  await naming.getByRole("button", { name: "Vérifier le nom" }).click();
+  await expect(naming.locator(".facts > div").nth(1)).toHaveText(
+    /^Dès la confirmation\s*La boutique peut donner un compte à ce nom pour être payée\.\s*L’argent des ventes en ligne attend tant que la boutique est restreinte\s: aucun versement ne part\.$/u,
+  );
 });
 
 test("while the viewer's roles can't be read, a name that came can be corrected, and nothing is said of one that didn't (spec §32)", async ({

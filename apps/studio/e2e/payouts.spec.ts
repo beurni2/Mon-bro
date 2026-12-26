@@ -742,8 +742,10 @@ test("S11 / Argent bloqué: every reason with where it's settled, and nothing th
   await mock(context, { listStudioHeldSales: "example=web-held-refund-open" });
   await page.goto(HELD);
   await expect(rows(page, "Achats dont l’argent est bloqué")).toHaveText([
-    /Un remboursement de cet achat n’est pas terminé\.\s*Ouvrir le remboursement V3PC-7HYD\s*Les activités de la boutique sont limitées\.\s*Un administrateur en voit la raison dans «\sBoutiques\s»\.\s*\d+\s+décembre à/su,
+    /Un remboursement de cet achat n’est pas terminé\.\s*Ouvrir le remboursement V3PC-7HYD\s*Les activités de la boutique sont limitées ou suspendues\.\s*Un administrateur en voit la raison dans «\sBoutiques\s» ou dans l’historique de «\sFonctions\s»\.\s*\d+\s+décembre à/su,
     /La boutique n’a pas de compte de versement utilisable pour l’instant\.\s*Son propriétaire le donne dans Espace Pro, puis le partenaire le vérifie\.\s*\d+\s+décembre à/su,
+    // With no record of a difference, it may be an answer of the partner's still to be checked.
+    /Nos comptes et ceux du partenaire diffèrent, ou une de ses réponses reste à vérifier\.\s*\d+\s+décembre à/su,
   ]);
   await accessible(page);
   await shoot(page, "S11-argent-bloque-raisons", ["390", "1280"]);
@@ -802,6 +804,20 @@ test("S11 / Argent bloqué / one shop's: what the partner holds for it, until wh
   await expect(sums).toContainText("Ces montants ne comptent pas l’argent que le partenaire a repris.");
   await accessible(page);
   await shoot(page, "S11-argent-bloque-repris", ["390", "1280"]);
+
+  // One shop's sums with no sale beside them say by themselves whether they're made up (T44).
+  for (const [name, labels] of [
+    ["none", 1],
+    ["real", 0],
+  ] as const) {
+    await mock(context, { listStudioHeldSales: `example=web-held-branch-${name}` });
+    await page.goto(`${HELD}?boutique=br_boutique_awa_pissy`);
+    await expect(section(page, "Aucun argent bloqué")).toBeVisible();
+    await expect(fact(section(page, "Argent de la boutique chez le partenaire"), "En tout")).toHaveText(
+      /^60\s000\s+F\s+CFA$/u,
+    );
+    await expect(page.getByText("Simulation — aucun argent réel")).toHaveCount(labels);
+  }
 
   await mock(context, { listStudioHeldSales: "example=none" });
   await page.goto(HELD);

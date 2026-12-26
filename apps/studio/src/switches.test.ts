@@ -19,6 +19,7 @@ import {
   inverseOf,
   isAi,
   isWidest,
+  maySuspend,
   mayTurn,
   merchantQueryOf,
   paidJoinsOpen,
@@ -26,6 +27,7 @@ import {
   pickOf,
   pickValue,
   type FeatureSwitch,
+  type Pick,
 } from "./switches.ts";
 
 const set = (
@@ -207,6 +209,61 @@ describe("a switch before a change", () => {
       scopeId: "br_wend",
       enabled: true,
     });
+  });
+});
+
+describe("the switch that may suspend a shop", () => {
+  const off = (key: FeatureSwitch["key"], scope: "merchant" | "branch", id: string) => set(key, scope, id, false);
+  const three = [
+    off("daily_prices", "branch", "br_wend"),
+    off("buying_plans", "merchant", "mer_wend"),
+    off("offer_plans", "merchant", "mer_wend"),
+  ];
+  const pick = (over: Partial<Pick> = {}): Pick => ({
+    key: "requests",
+    scope: "branch",
+    scopeId: "br_wend",
+    enabled: false,
+    ...over,
+  });
+
+  it("is the last of the five, whichever of the shop's two scopes the others are off at, and either way", () => {
+    const four = { items: [...LIST.items, ...three, off("paid_joins", "branch", "br_wend")] };
+    expect(maySuspend(four, pick())).toBe(true);
+    expect(maySuspend(four, pick({ enabled: true }))).toBe(true);
+    expect(maySuspend(four, pick({ scope: "merchant", scopeId: "mer_wend" }))).toBe(true);
+  });
+
+  it("isn't one of fewer: a zone's or a locality's closing isn't a suspension, nor is another branch's", () => {
+    // Paid joins are off at Ouagadougou alone.
+    expect(maySuspend({ items: [...LIST.items, ...three] }, pick())).toBe(false);
+    expect(maySuspend({ items: [...three, off("paid_joins", "branch", "br_other")] }, pick())).toBe(false);
+    expect(maySuspend({ items: [...three, set("paid_joins", "merchant", "mer_wend", true)] }, pick())).toBe(false);
+  });
+
+  it("isn't when the others are off at two shops, none of which has them all", () => {
+    const apart = [
+      off("daily_prices", "merchant", "mer_wend"),
+      off("buying_plans", "merchant", "mer_wend"),
+      off("offer_plans", "merchant", "mer_awa"),
+      off("paid_joins", "merchant", "mer_awa"),
+    ];
+    expect(maySuspend({ items: apart }, pick())).toBe(false);
+    const branches = apart.map((item) => ({ ...item, scope: "branch" as const }));
+    expect(maySuspend({ items: branches }, pick({ scope: "merchant", scopeId: "mer_other" }))).toBe(false);
+  });
+
+  it("may be any at a shop when the list couldn't be read, and still none at a zone", () => {
+    expect(maySuspend(null, pick())).toBe(true);
+    expect(maySuspend(null, pick({ scope: "zone", scopeId: "zone_pissy" }))).toBe(false);
+    expect(maySuspend(null, aiPick("ai_voice", false))).toBe(false);
+  });
+
+  it("is never a locality's or a zone's, nor an AI workflow's", () => {
+    const four = { items: [...three, off("paid_joins", "branch", "br_wend")] };
+    expect(maySuspend(four, pick({ scope: "zone", scopeId: "zone_pissy" }))).toBe(false);
+    expect(maySuspend(four, pick({ scope: "locality", scopeId: "loc_ouagadougou" }))).toBe(false);
+    expect(maySuspend(four, aiPick("ai_voice", false))).toBe(false);
   });
 });
 

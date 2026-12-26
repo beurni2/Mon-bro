@@ -105,6 +105,12 @@ const wholeBranch = contractExample("listStudioHeldSales", "whole_branch");
 const [poloHeld] = contractExample("listStudioHeldSales", "held")["items"] as [
   Record<string, unknown> & { readonly since: string },
 ];
+/** One shop's sums with no sale held: its money waits for the end of the 48 hours. */
+const noneHeld = {
+  ...wholeBranch,
+  items: [],
+  branch_money: { ...(wholeBranch["branch_money"] as object), at_partner_xof: 60_000, blocked_xof: 0 },
+};
 /** Held for a refund not finished, and for the shop's restriction. */
 const refundOpen = {
   ...poloHeld,
@@ -118,13 +124,27 @@ const refundOpen = {
 const takenBack = {
   ...contractExample("listStudioHeldSales", "held"),
   items: [poloHeld],
-  branch_money: { at_partner_xof: 0, ready_xof: 0, on_its_way_xof: 0, waiting_xof: 0, blocked_xof: 0 },
+  branch_money: {
+    simulated: true,
+    at_partner_xof: 0,
+    ready_xof: 0,
+    on_its_way_xof: 0,
+    waiting_xof: 0,
+    blocked_xof: 0,
+  },
 };
 /** Held because the partner has verified no account of the shop's: no date ends it. */
 const noAccount = {
   ...poloHeld,
   sale_id: "ord_polo_3",
   holds: [{ reason: "account_not_verified", since: poloHeld.since }],
+};
+
+/** Held while an answer of the partner's is still to be checked: no difference has a record for it. */
+const toCheck = {
+  ...poloHeld,
+  sale_id: "ord_polo_4",
+  holds: [{ reason: "partner_difference", since: poloHeld.since }],
 };
 
 export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
@@ -272,8 +292,13 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-held-waiting": { ...held, body: waiting(allHeld) },
   "web-held-whole-branch": { ...held, body: onlyHeld(wholeBranch) },
   "web-held-whole-branch-waiting": { ...held, body: waiting(wholeBranch) },
-  "web-held-refund-open": { ...held, body: { ...allHeld, items: [refundOpen, noAccount] } },
+  "web-held-refund-open": { ...held, body: { ...allHeld, items: [refundOpen, noAccount, toCheck] } },
   "web-held-taken-back": { ...held, body: takenBack },
+  "web-held-branch-none": { ...held, body: noneHeld },
+  "web-held-branch-real": {
+    ...held,
+    body: { ...noneHeld, branch_money: { ...noneHeld.branch_money, simulated: false } },
+  },
   "web-held-bad-cursor": {
     ...held,
     status: 422,
