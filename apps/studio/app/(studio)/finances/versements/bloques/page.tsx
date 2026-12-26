@@ -124,7 +124,7 @@ export default async function HeldMoneyPage({
     <>
       <PageHead title={t("payouts.held.title")}>
         <p>{t("payouts.held.about")}</p>
-        <Simulation on={page.items.some((item) => item.simulated)} />
+        <Simulation on={page.items.some((item) => item.simulated) || page.branchMoney?.simulated === true} />
         <p className="secondary">{t("common.refreshed", { time: when(page.serverTime) })}</p>
       </PageHead>
       {branch === null ? null : (

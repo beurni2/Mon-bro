@@ -805,6 +805,20 @@ test("S11 / Argent bloqué / one shop's: what the partner holds for it, until wh
   await accessible(page);
   await shoot(page, "S11-argent-bloque-repris", ["390", "1280"]);
 
+  // One shop's sums with no sale beside them say by themselves whether they're made up (T44).
+  for (const [name, labels] of [
+    ["none", 1],
+    ["real", 0],
+  ] as const) {
+    await mock(context, { listStudioHeldSales: `example=web-held-branch-${name}` });
+    await page.goto(`${HELD}?boutique=br_boutique_awa_pissy`);
+    await expect(section(page, "Aucun argent bloqué")).toBeVisible();
+    await expect(fact(section(page, "Argent de la boutique chez le partenaire"), "En tout")).toHaveText(
+      /^60\s000\s+F\s+CFA$/u,
+    );
+    await expect(page.getByText("Simulation — aucun argent réel")).toHaveCount(labels);
+  }
+
   await mock(context, { listStudioHeldSales: "example=none" });
   await page.goto(HELD);
   await expect(section(page, "Aucun argent bloqué")).toBeVisible();
