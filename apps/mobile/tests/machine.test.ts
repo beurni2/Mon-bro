@@ -47,7 +47,7 @@ describe("the number step", () => {
     const state = run([
       { type: "phone", phone: "00000027" },
       { type: "submitPhone", at: 1_000 },
-      { type: "failed", failure: "rateLimited", waitSeconds: 600, at: 2_000 },
+      { type: "failed", failure: "rateLimited", waitSeconds: 600, at: 2_000, failedAt: 2_000 },
     ]);
     expect(state).toMatchObject({
       step: "number",
@@ -67,7 +67,7 @@ describe("the number step", () => {
     const state = run([
       { type: "phone", phone: "00000027" },
       { type: "submitPhone", at: 0 },
-      { type: "failed", failure: "rateLimited", at: 0 },
+      { type: "failed", failure: "rateLimited", at: 0, failedAt: 0 },
     ]);
     expect(state).toMatchObject({ error: "rateLimited", blockedUntil: null });
     expect(reduce(state, { type: "submitPhone", at: 1 })).toMatchObject({ busy: true });
@@ -77,7 +77,7 @@ describe("the number step", () => {
     const state = run([
       { type: "phone", phone: "00000027" },
       { type: "submitPhone", at: 0 },
-      { type: "failed", failure: "unavailable", waitSeconds: 600, at: 0 },
+      { type: "failed", failure: "unavailable", waitSeconds: 600, at: 0, failedAt: 0 },
     ]);
     expect(state).toMatchObject({ error: "unavailable", blockedUntil: null });
   });
@@ -134,7 +134,7 @@ describe("the code step", () => {
       [
         { type: "code", code: "482916" },
         { type: "submitCode", at: 0 },
-        { type: "failed", failure: "invalid", at: 0 },
+        { type: "failed", failure: "invalid", at: 0, failedAt: 0 },
       ],
       atCode,
     );
@@ -146,7 +146,7 @@ describe("the code step", () => {
       [
         { type: "code", code: "482916" },
         { type: "submitCode", at: 0 },
-        { type: "failed", failure: "offline", at: 0 },
+        { type: "failed", failure: "offline", at: 0, failedAt: 0 },
       ],
       atCode,
     );
@@ -157,35 +157,41 @@ describe("the code step", () => {
     const sent = run([
       { type: "phone", phone: "00000027" },
       { type: "submitPhone", at: 0 },
-      { type: "failed", failure: "offline", at: 1_000 },
+      { type: "failed", failure: "offline", at: 100, failedAt: 1_000 },
     ]);
     expect(sent).toMatchObject({ error: "offline", failedAt: 1_000, failedAction: "send" });
-    expect(reduce(checking, { type: "failed", failure: "unavailable", at: 2_000 })).toMatchObject({
+    expect(reduce(checking, { type: "failed", failure: "unavailable", at: 200, failedAt: 2_000 })).toMatchObject({
       failedAt: 2_000,
       failedAction: "verify",
     });
     const resending = reduce(atCode, { type: "resend", at: 7 });
-    expect(reduce(resending, { type: "failed", failure: "offline", at: 3_000 })).toMatchObject({
+    expect(reduce(resending, { type: "failed", failure: "offline", at: 300, failedAt: 3_000 })).toMatchObject({
       failedAt: 3_000,
       failedAction: "resend",
     });
   });
 
   test("the next try, or typing, clears the failure's time and action; a rate limit's wait keeps them", () => {
-    const failed = reduce(checking, { type: "failed", failure: "offline", at: 2_000 });
+    const failed = reduce(checking, { type: "failed", failure: "offline", at: 200, failedAt: 2_000 });
     const cleared = { failedAt: null, failedAction: null };
-    expect(reduce(failed, { type: "submitCode", at: 3_000 })).toMatchObject({ busy: true, ...cleared });
-    expect(reduce(failed, { type: "resend", at: 3_000 })).toMatchObject({ resending: true, ...cleared });
+    expect(reduce(failed, { type: "submitCode", at: 300 })).toMatchObject({ busy: true, ...cleared });
+    expect(reduce(failed, { type: "resend", at: 300 })).toMatchObject({ resending: true, ...cleared });
     expect(reduce(failed, { type: "code", code: "48291" })).toMatchObject({ error: null, ...cleared });
     expect(reduce(failed, { type: "changeNumber" })).toMatchObject({ step: "number", ...cleared });
-    const limited = reduce(checking, { type: "failed", failure: "rateLimited", waitSeconds: 60, at: 2_000 });
+    const limited = reduce(checking, {
+      type: "failed",
+      failure: "rateLimited",
+      waitSeconds: 60,
+      at: 200,
+      failedAt: 2_000,
+    });
     expect(reduce(limited, { type: "code", code: "48291" })).toMatchObject({
       error: "rateLimited",
       failedAt: 2_000,
       failedAction: "verify",
     });
     expect(reduce(limited, { type: "changeNumber" })).toMatchObject({ error: "rateLimited", failedAt: 2_000 });
-    expect(reduce(limited, { type: "waitOver", at: 62_000 })).toMatchObject({ error: null, ...cleared });
+    expect(reduce(limited, { type: "waitOver", at: 60_200 })).toMatchObject({ error: null, ...cleared });
   });
 
   test("changing the number goes back to the number, keeping it", () => {
@@ -212,14 +218,14 @@ describe("the code step", () => {
       busy: false,
     });
     expect(reduce(resending, { type: "changeNumber" })).toBe(resending);
-    expect(reduce(resending, { type: "failed", failure: "offline", at: 9 })).toMatchObject({
+    expect(reduce(resending, { type: "failed", failure: "offline", at: 9, failedAt: 9 })).toMatchObject({
       resending: false,
       error: "offline",
     });
   });
 
   test("a rate limit's wait outlives a change of number", () => {
-    const limited = reduce(atCode, { type: "failed", failure: "rateLimited", waitSeconds: 60, at: 10 });
+    const limited = reduce(atCode, { type: "failed", failure: "rateLimited", waitSeconds: 60, at: 10, failedAt: 10 });
     expect(reduce(limited, { type: "changeNumber" })).toMatchObject({
       step: "number",
       error: "rateLimited",
@@ -271,7 +277,7 @@ describe("the code step", () => {
     const done = reduce(atCode, { type: "signedIn" });
     expect(done).toEqual({ step: "done" });
     expect(reduce(done, { type: "challenge", phone: "00000027", challenge, receivedAt: 6 })).toBe(done);
-    expect(reduce(done, { type: "failed", failure: "offline", at: 0 })).toBe(done);
+    expect(reduce(done, { type: "failed", failure: "offline", at: 0, failedAt: 0 })).toBe(done);
     expect(reduce(done, { type: "waitOver", at: 0 })).toBe(done);
   });
 });

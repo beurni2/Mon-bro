@@ -289,6 +289,21 @@ test("the recording stops by itself under 30 seconds, as Arrêter stops it, and 
   expect(screen.getByTestId("voice-transcript")).toBeTruthy();
 });
 
+test("the phone's clock set back while recording neither lengthens the recording nor loses it (T1)", async () => {
+  signIn({ consented: true });
+  audio.duration = null;
+  await open();
+  await record();
+  await settle(10_000);
+  jest.setSystemTime(Date.now() - 3_600_000);
+  await settle(18_400);
+  expect(screen.getByTestId("voice-left").props.accessibilityLabel).toBe(tb("voice.leftSpokenOne"));
+  await settle(1_200);
+  expect(sent("POST", RECORDINGS)).toHaveLength(1);
+  expect(declared()).toBeGreaterThanOrEqual(29_400);
+  expect(declared()).toBeLessThan(30_000);
+});
+
 test("the recorder stopping by itself keeps the recording, measured by the phone's clock", async () => {
   signIn({ consented: true });
   audio.duration = null;

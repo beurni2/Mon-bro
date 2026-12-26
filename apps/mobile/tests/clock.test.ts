@@ -1,7 +1,7 @@
 // The resend wait comes from the server's times (T1, T21): the phone's wall clock can be hours off
 // and the wait is the same.
 import { waitText } from "../src/screens/failures.ts";
-import { countdown, secondsLeft, secondsUntil } from "../src/signin/clock.ts";
+import { countdown, secondsLeft, secondsUntil, stopwatch } from "../src/signin/clock.ts";
 
 const serverTime = "2026-12-08T08:00:00.000Z";
 const resendAt = "2026-12-08T08:00:42.000Z";
@@ -22,6 +22,40 @@ describe("secondsUntil", () => {
     expect(secondsUntil(resendAt, anchor, receivedAt + 41_001)).toBe(1);
     expect(secondsUntil(resendAt, anchor, receivedAt + 42_000)).toBe(0);
     expect(secondsUntil(resendAt, anchor, receivedAt + 600_000)).toBe(0);
+  });
+});
+
+describe("stopwatch", () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: Date.parse("2026-12-08T08:00:00.000Z") });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("the phone's time set back takes nothing away: what passed is what its steady clock counted (T1)", () => {
+    const start = stopwatch();
+    jest.advanceTimersByTime(10_000);
+    expect(stopwatch() - start).toBe(10_000);
+    jest.setSystemTime(Date.now() - 3_600_000);
+    expect(stopwatch() - start).toBe(10_000);
+    jest.advanceTimersByTime(20_000);
+    expect(stopwatch() - start).toBe(30_000);
+  });
+
+  test("the phone asleep, its steady clock stopped, counts too, after its time was set back as well", () => {
+    const start = stopwatch();
+    jest.setSystemTime(Date.now() - 3_600_000);
+    expect(stopwatch() - start).toBe(0);
+    // Asleep for five minutes: only the time of day moves.
+    jest.setSystemTime(Date.now() + 300_000);
+    expect(stopwatch() - start).toBe(300_000);
+  });
+
+  test("the phone's time set forward ends a wait early, and never makes one", () => {
+    const ends = stopwatch() + 60_000;
+    jest.setSystemTime(Date.now() + 3_600_000);
+    expect(secondsLeft(ends, stopwatch())).toBe(0);
   });
 });
 

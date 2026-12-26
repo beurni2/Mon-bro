@@ -213,6 +213,36 @@ const limited = (seconds?: number) =>
     ...(seconds ? { retry_after_seconds: seconds } : {}),
   });
 
+test("the phone's clock set back an hour, by the network or by hand, lengthens neither wait (T1)", async () => {
+  const { result } = await toCode();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  jest.setSystemTime(Date.now() - 3_600_000);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(result.current.flow.resendIn).toBe(22);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(22_000);
+  });
+  expect(result.current.flow.resendIn).toBe(0);
+  answers.push(limited(60));
+  await act(() => {
+    result.current.flow.resend();
+  });
+  await settle();
+  expect(result.current.flow.waitLeft).toBe(60);
+  // « Dernier essai » shows the phone's time of day, as it reads now.
+  expect(result.current.flow.state).toMatchObject({ failedAt: Date.now() });
+  jest.setSystemTime(Date.now() - 3_600_000);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(60_000);
+  });
+  expect(result.current.flow.waitLeft).toBe(0);
+  expect(result.current.flow.state).toMatchObject({ step: "code", error: null, blockedUntil: null });
+});
+
 test("too many tries holds the number until the server's wait has run, then lets it through", async () => {
   const { result } = await askWith(limited(600));
   expect(result.current.flow.state).toMatchObject({ step: "number", error: "rateLimited", busy: false });
@@ -390,6 +420,24 @@ test("an answer that isn't JSON is the service failing, not a crash", async () =
   });
   await settle();
   expect(result.current.flow.state).toMatchObject({ error: "unavailable" });
+});
+
+test("a verification resumed keeps what's left of its wait, though the phone's clock was set back before it (T1)", async () => {
+  // The app is open, its clock already read, when the network sets the time back; then a code is asked for.
+  await setup();
+  jest.setSystemTime(Date.now() - 3_600_000);
+  await toCode();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  const { result } = await setup();
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ step: "code", resumed: true });
+  expect(result.current.flow.resendIn).toBe(32);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(32_000);
+  });
+  expect(result.current.flow.resendIn).toBe(0);
 });
 
 test("a verification left halfway resumes, until its code expires", async () => {

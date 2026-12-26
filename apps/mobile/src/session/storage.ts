@@ -72,6 +72,7 @@ export type StoredSession = {
 /** A stored session with the generation it was read in. */
 export type HeldSession = { session: StoredSession; generation: number };
 
+/** `receivedAt` is the phone's time of day (ms): the stopwatch of a launch means nothing to the next. */
 export type Pending = { phone: string; challenge: Challenge; receivedAt: number };
 
 type Fields = Record<string, unknown>;

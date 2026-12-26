@@ -34,7 +34,7 @@ import { failureOf } from "../prefs/save.ts";
 import { bodyMark } from "../requests/draft.ts";
 import { AccountCode as CodeStep, AccountNumber, AccountPage } from "../screens/PayoutAccount.tsx";
 import { installationId } from "../session/storage.ts";
-import { secondsUntil } from "../signin/clock.ts";
+import { secondsUntil, stopwatch } from "../signin/clock.ts";
 import { toE164 } from "../ui/fields.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
@@ -159,7 +159,7 @@ function Change({ context, active, read }: { context: ProContextState; active: B
   /** A change whose answer never came. The server may have made it, so the same one alone can be sent again, and the only
    * other way is the account's own page, which reads what stands. */
   const [lost, setLost] = useState<AccountChange | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(stopwatch);
   const flying = useRef(false);
 
   const left = (at: string, when: number) =>
@@ -171,7 +171,7 @@ function Change({ context, active, read }: { context: ProContextState; active: B
   useEffect(() => {
     if (!counting) return undefined;
     const timer = setInterval(() => {
-      setNow(Date.now());
+      setNow(stopwatch());
     }, 1000);
     return () => {
       clearInterval(timer);
@@ -180,9 +180,9 @@ function Change({ context, active, read }: { context: ProContextState; active: B
   useEffect(() => {
     if (!asked) return undefined;
     const { serverTime, expiresAt } = asked.code;
-    const life = secondsUntil(expiresAt, { serverTime, receivedAt: asked.receivedAt }, Date.now());
+    const life = secondsUntil(expiresAt, { serverTime, receivedAt: asked.receivedAt }, stopwatch());
     const timer = setTimeout(() => {
-      setNow(Date.now());
+      setNow(stopwatch());
     }, life * 1000);
     return () => {
       clearTimeout(timer);
@@ -281,7 +281,7 @@ function Change({ context, active, read }: { context: ProContextState; active: B
   const ask = () =>
     run("ask", async () => {
       const sent = await askAccountCode(send, merchantId, await installationId());
-      const receivedAt = Date.now();
+      const receivedAt = stopwatch();
       setNow(receivedAt);
       setAsked({ code: sent, receivedAt });
       setCode("");
@@ -302,7 +302,7 @@ function Change({ context, active, read }: { context: ProContextState; active: B
       return;
     }
     setErrors({});
-    if (asked && left(asked.code.expiresAt, Date.now()) > 0) {
+    if (asked && left(asked.code.expiresAt, stopwatch()) > 0) {
       quiet();
       setStep("code");
     } else void ask();
