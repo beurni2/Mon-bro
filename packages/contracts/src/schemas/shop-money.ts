@@ -16,6 +16,7 @@ import {
   phoneSuffix,
   serverTime,
   timedPage,
+  totalXof,
 } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { currency, moneyReference, simulated } from "./payments.ts";
@@ -28,13 +29,13 @@ const network = (description: string) => Type.String({ description: `${descripti
 
 export const BranchHoldReason = named(
   "BranchHoldReason",
-  "Why a sale's money is blocked, as its shop reads it (T42): dispute, a customer reported a problem; partner_difference, the partner names another sum; account_not_verified, the payout account waits for its check; shop_restricted; refund_open, a refund of this sale isn't settled. A payment the partner took back isn't here: that money is no longer at the partner, and the shop reads it as a case.",
+  "Why a sale's money is blocked, as its shop reads it (T42): dispute, a customer reported a problem; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, the payout account waits for its check; shop_restricted, the shop isn't approved or is restricted, or the branch is suspended; refund_open, a refund of this sale isn't settled. A payment the partner took back isn't here: that money is no longer at the partner, and the shop reads it as a case.",
   Type.Enum(["dispute", "partner_difference", "account_not_verified", "shop_restricted", "refund_open"]),
 );
 
 export const BranchWideHold = named(
   "BranchWideHold",
-  "What blocks every sale of the branch at once, and not one of them alone: account_not_verified, no payout account the partner has checked, or its 72 hours (FQ129); shop_restricted.",
+  "What blocks every sale of the branch at once, and not one of them alone: account_not_verified, no payout account the partner has checked, or its 72 hours (FQ129); shop_restricted, the shop isn't approved or is restricted, or the branch is suspended.",
   Type.Enum(["account_not_verified", "shop_restricted"]),
 );
 
@@ -51,38 +52,40 @@ export const BranchDebt = named(
 
 export const BranchFinances = named(
   "BranchFinances",
-  "« Argent de la boutique » (M18): what the partner still holds for this branch, and what it paid out. `ready_xof`, `on_its_way_xof`, `waiting_xof` and `blocked_xof` add up to `at_partner_xof`, before any payout's fees, and no sale is counted in two. The sums after them stand apart: that money isn't the shop's yet, isn't at all, or is to come back from it.",
+  "« Argent de la boutique » (M18): what the partner still holds for this branch, and what it paid out. `ready_xof`, `on_its_way_xof`, `waiting_xof` and `blocked_xof` add up to `at_partner_xof`, before any payout's fees, and no sale is counted in two. What the partner took back of a payment leaves them at once, unless a payout had left with its sale. The sums after them stand apart: that money isn't the shop's yet, isn't at all, or is to come back from it.",
   Type.Object({
     branch: BranchRef,
     simulated: simulated(),
     currency: currency(),
-    at_partner_xof: amountXof(
-      "« Fonds confirmés auprès du prestataire »: the shop's share the partner still holds, on its own word (T34).",
+    at_partner_xof: totalXof(
+      "« Fonds confirmés auprès du prestataire »: the shop's share the partner said it received (T34), until a payout with it reads `paid`: what's in a payout on its way is still in it.",
     ),
-    ready_xof: amountXof(
+    ready_xof: totalXof(
       "Ready to pay out, a payout still `preparing` included: a sale blocked since leaves it at once.",
     ),
-    on_its_way_xof: amountXof(
-      "In a payout sent, which the partner hasn't confirmed yet (`sent`, `to_verify`). Nothing blocks a sale any more once its payout is sent.",
+    on_its_way_xof: totalXof(
+      "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: nothing blocks a sale any more once its payout is sent. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`).",
     ),
-    waiting_xof: amountXof(
+    waiting_xof: totalXof(
       "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125).",
     ),
-    blocked_xof: amountXof(
+    blocked_xof: totalXof(
       "Blocked: `listBranchBlockedSales` says each sale's reasons. A sale with a reason of its own counts here until its payout is sent; one with only a branch-wide reason, once it would be ready.",
     ),
     blocked_for_all: Type.Array(BranchWideHold, {
       uniqueItems: true,
       description: "What blocks every sale of the branch now. Empty when the sales not blocked are paid as usual.",
     }),
-    paid_out_xof: amountXof(
+    paid_out_xof: totalXof(
       "« Montant réglé »: what the partner confirmed it paid the shop, the sum of its payouts `paid` (T34).",
     ),
-    undecided_xof: amountXof("Paid by customers for sales without a final price yet: not the shop's until it's set."),
-    to_give_back_xof: amountXof(
-      "Held at the partner for refunds to customers: never the shop's. A refund that waits for the shop's own money isn't in it: `to_return_xof` is that money.",
+    undecided_xof: totalXof(
+      "Paid by customers for sales without a final price yet: not the shop's until it's set. A payment whose sum isn't the one asked is in none of these sums until Mon Bro has looked into it.",
     ),
-    to_return_xof: amountXof(
+    to_give_back_xof: totalXof(
+      "Refunds to customers the partner hasn't confirmed yet: never the shop's. A refund that waits for the shop's own money isn't in it: `to_return_xof` is that money.",
+    ),
+    to_return_xof: totalXof(
       "What the shop has to give back to the partner (`debts`): it was already paid, so it's in none of the sums above, and never taken out of them by itself (FQ128).",
     ),
     debts: Type.Array(BranchDebt, {
@@ -132,13 +135,13 @@ const payoutFields = {
   reference: moneyReference("The payout's reference (« Versement »), to quote to Mon Bro."),
   simulated: simulated(),
   state: PayoutState,
-  amount_xof: amountXof("What the shop's account receives: its sales, less `fees_xof`.", 1),
-  fees_xof: amountXof("The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40)."),
+  amount_xof: totalXof("What the shop's account receives: its sales, less `fees_xof`.", 1),
+  fees_xof: totalXof("The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40)."),
   sales: count("How many sales it pays."),
   network: network("The network of the account it goes to."),
   number_suffix: phoneSuffix("The last two digits of the account it goes to: the whole number is in no answer (T13)."),
   prepared_at: instant("When it was prepared."),
-  sent_at: opt(instant("When the partner was asked. Absent while `preparing`.")),
+  sent_at: opt(instant("When it was sent. Absent while `preparing`.")),
   paid_at: opt(instant("With `paid`: when the partner says the account received it.")),
 };
 

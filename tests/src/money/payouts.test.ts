@@ -19,7 +19,7 @@ import {
 } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
-import { staff } from "../support/money-cases.ts";
+import { staff, suspended } from "../support/money-cases.ts";
 import { ask, people, readAs, refusal, someone, type Json } from "./asks.ts";
 import { removeOrders, taken, terms, wrongInTheBooks } from "./orders.ts";
 import { DAY, HOUR, MINUTE, paid, paymentWorld, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
@@ -38,6 +38,7 @@ import {
   sendNow,
   sendsOf,
   sold,
+  type PaidShop,
 } from "./payout-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
@@ -152,20 +153,26 @@ describe("prepared once a day (FQ124)", () => {
       expect(await look()).toMatchObject({ id: payout.id, state: "preparing", pays: [later.order] });
     }),
   );
-  it(
-    "drops one whose every sale is held, and makes another once one can be paid",
+  it.each<[string, (world: PaymentWorld, shop: PaidShop, on: boolean) => Promise<unknown>]>([
+    [
+      "its shop is restricted",
+      (world, { merchant }, on) =>
+        world.sql`UPDATE app.verification SET status = ${on ? "restricted" : "approved"} WHERE merchant_id = ${merchant}`,
+    ],
+    ["its branch is suspended", async (world, shop, on) => suspended(world, shop, await someone(world, "admin"), on)],
+  ])("drops one whose every sale is held while %s, and makes another once one can be paid", (_, holds) =>
     trial(async (world) => {
       const { shop, sale, payout, look } = await ready(world);
-      await world.sql`UPDATE app.verification SET status = 'restricted' WHERE merchant_id = ${shop.merchant}`;
+      await holds(world, shop, true);
       await world.pass(DAY);
       expect(await look()).toMatchObject({ id: payout.id, state: "dropped", pays: [] });
-      await world.sql`UPDATE app.verification SET status = 'approved' WHERE merchant_id = ${shop.merchant}`;
+      await holds(world, shop, false);
       await world.pass(DAY);
       expect(await payoutsOf(world, shop)).toMatchObject([
         { state: "dropped", pays: [] },
         { state: "preparing", pays: [sale.order] },
       ]);
-    }),
+    })(),
   );
   it(
     "does it once it's back when it was stopped at that hour, and twice changes nothing",
@@ -351,6 +358,7 @@ describe("sent by a person, exactly as previewed (FQ124; F14)", () => {
       (world, { shop }) =>
         world.sql`UPDATE app.verification SET status = 'restricted' WHERE merchant_id = ${shop.merchant}`,
     ],
+    ["the branch was suspended", async (world, { shop }) => suspended(world, shop, await someone(world, "admin"))],
     [
       "the partner took the payment back",
       async (world, { sale }) => {

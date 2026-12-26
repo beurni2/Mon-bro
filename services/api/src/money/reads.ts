@@ -31,14 +31,21 @@ export const recoveryAbout = (tx: Tx, payment: Sql) => tx`(
   SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'money_recovery'
   ORDER BY c.opened_at DESC, c.id LIMIT 1)`;
-export interface CaseAbout {
+/** The shop's case about the payout `payout` (a column): the last, since none opens before the one before is over; null for none. */
+export const caseAboutPayout = (tx: Tx, payout: Sql) => tx`(
+  SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')
+  FROM app.branch_case b JOIN app.support_case c ON c.id = b.case_id WHERE b.payout_id = ${payout}
+  ORDER BY c.opened_at DESC, c.id LIMIT 1)`;
+export interface CaseShown {
   readonly id: string;
   readonly reference: string;
   readonly resolved: boolean;
+}
+export interface CaseAbout extends CaseShown {
   readonly problem: string;
 }
-/** It, for Studio's page of the payment or of one of its refunds. */
-export const caseShown = (about: CaseAbout | null) =>
+/** It, for Studio's page of the payment, of one of its refunds or of a payout. */
+export const caseShown = (about: CaseShown | null) =>
   about === null ? {} : { case: { id: about.id, reference: about.reference, resolved: about.resolved } };
 
 /** The last the partner said (the contract's PartnerWord), under the field that holds it. */

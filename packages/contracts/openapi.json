@@ -13527,7 +13527,7 @@
       "post": {
         "operationId": "createBranchCase",
         "summary": "Open a case for the shop",
-        "description": "M19 / Nouveau dossier (spec §17): a case about a sale or the restriction in force, for an owner or a manager; about a payout, for an owner or a finance role; anyone else at the branch gets FORBIDDEN. It holds no money and moves none. A sale, a payout or an upload that isn't this branch's or the caller's answers NOT_FOUND naming it (T7); a photo not ready, MEDIA_NOT_READY; no restriction in force, or a subject that already has a case of this branch's not resolved, a dispute included, STATE_CONFLICT: add to that one. A retry with the same key answers the case it opened.",
+        "description": "M19 / Nouveau dossier (spec §17): a case about a sale or the restriction in force, for an owner or a manager; about a payout, for an owner or a finance role; anyone else at the branch gets FORBIDDEN. It holds no money and moves none. A sale, a payout or an upload that isn't this branch's or the caller's answers NOT_FOUND naming it (T7); a photo not ready, MEDIA_NOT_READY; no restriction in force, a payout still `preparing`, or a subject that already has a case of this branch's not resolved, a dispute included, STATE_CONFLICT: add to that one. A retry with the same key answers the case it opened.",
         "parameters": [
           {
             "name": "branch_id",
@@ -60220,6 +60220,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 0,
@@ -60266,6 +60267,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 0,
                         "ready_xof": 0,
                         "on_its_way_xof": 0,
@@ -60379,6 +60381,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 98500,
                         "ready_xof": 0,
                         "on_its_way_xof": 0,
@@ -66353,6 +66356,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 0,
@@ -66407,6 +66411,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 0,
                         "on_its_way_xof": 40000,
@@ -66474,6 +66479,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 220000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 40000,
@@ -66577,6 +66583,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 180000,
                         "ready_xof": 40000,
                         "on_its_way_xof": 0,
@@ -66661,6 +66668,7 @@
                         }
                       ],
                       "branch_money": {
+                        "simulated": true,
                         "at_partner_xof": 220000,
                         "ready_xof": 80000,
                         "on_its_way_xof": 0,
@@ -66894,6 +66902,7 @@
                           }
                         ],
                         "branch_money": {
+                          "simulated": true,
                           "at_partner_xof": 180000,
                           "ready_xof": 40000,
                           "on_its_way_xof": 0,
@@ -67003,6 +67012,7 @@
                           }
                         ],
                         "branch_money": {
+                          "simulated": true,
                           "at_partner_xof": 220000,
                           "ready_xof": 40000,
                           "on_its_way_xof": 40000,
@@ -81567,7 +81577,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "What this case blocks now of the shop's money. Absent when it blocks nothing. In whole F CFA."
+            "description": "What this case blocks now of the shop's money. Absent when it blocks nothing, as once a payout was sent with it. In whole F CFA."
           },
           "debt": {
             "$ref": "#/components/schemas/BranchDebt"
@@ -81650,7 +81660,7 @@
         }
       },
       "BranchCaseAboutPayout": {
-        "description": "A payout of the branch's: an owner's or a finance role's to ask about.",
+        "description": "A payout of the branch's, once sent: an owner's or a finance role's to ask about.",
         "type": "object",
         "required": [
           "type",
@@ -81954,7 +81964,7 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Its sum. In whole F CFA."
           }
         }
@@ -82124,7 +82134,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "What this case blocks now of the shop's money. Absent when it blocks nothing. In whole F CFA."
+            "description": "What this case blocks now of the shop's money. Absent when it blocks nothing, as once a payout was sent with it. In whole F CFA."
           },
           "debt": {
             "$ref": "#/components/schemas/BranchDebt"
@@ -82343,7 +82353,7 @@
         }
       },
       "BranchFinances": {
-        "description": "« Argent de la boutique » (M18): what the partner still holds for this branch, and what it paid out. `ready_xof`, `on_its_way_xof`, `waiting_xof` and `blocked_xof` add up to `at_partner_xof`, before any payout's fees, and no sale is counted in two. The sums after them stand apart: that money isn't the shop's yet, isn't at all, or is to come back from it.",
+        "description": "« Argent de la boutique » (M18): what the partner still holds for this branch, and what it paid out. `ready_xof`, `on_its_way_xof`, `waiting_xof` and `blocked_xof` add up to `at_partner_xof`, before any payout's fees, and no sale is counted in two. What the partner took back of a payment leaves them at once, unless a payout had left with its sale. The sums after them stand apart: that money isn't the shop's yet, isn't at all, or is to come back from it.",
         "type": "object",
         "required": [
           "branch",
@@ -82378,31 +82388,31 @@
           "at_partner_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
-            "description": "« Fonds confirmés auprès du prestataire »: the shop's share the partner still holds, on its own word (T34). In whole F CFA."
+            "maximum": 1000000000000,
+            "description": "« Fonds confirmés auprès du prestataire »: the shop's share the partner said it received (T34), until a payout with it reads `paid`: what's in a payout on its way is still in it. In whole F CFA."
           },
           "ready_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Ready to pay out, a payout still `preparing` included: a sale blocked since leaves it at once. In whole F CFA."
           },
           "on_its_way_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
-            "description": "In a payout sent, which the partner hasn't confirmed yet (`sent`, `to_verify`). Nothing blocks a sale any more once its payout is sent. In whole F CFA."
+            "maximum": 1000000000000,
+            "description": "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: nothing blocks a sale any more once its payout is sent. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`). In whole F CFA."
           },
           "waiting_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125). In whole F CFA."
           },
           "blocked_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Blocked: `listBranchBlockedSales` says each sale's reasons. A sale with a reason of its own counts here until its payout is sent; one with only a branch-wide reason, once it would be ready. In whole F CFA."
           },
           "blocked_for_all": {
@@ -82416,25 +82426,25 @@
           "paid_out_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "« Montant réglé »: what the partner confirmed it paid the shop, the sum of its payouts `paid` (T34). In whole F CFA."
           },
           "undecided_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
-            "description": "Paid by customers for sales without a final price yet: not the shop's until it's set. In whole F CFA."
+            "maximum": 1000000000000,
+            "description": "Paid by customers for sales without a final price yet: not the shop's until it's set. A payment whose sum isn't the one asked is in none of these sums until Mon Bro has looked into it. In whole F CFA."
           },
           "to_give_back_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
-            "description": "Held at the partner for refunds to customers: never the shop's. A refund that waits for the shop's own money isn't in it: `to_return_xof` is that money. In whole F CFA."
+            "maximum": 1000000000000,
+            "description": "Refunds to customers the partner hasn't confirmed yet: never the shop's. A refund that waits for the shop's own money isn't in it: `to_return_xof` is that money. In whole F CFA."
           },
           "to_return_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "What the shop has to give back to the partner (`debts`): it was already paid, so it's in none of the sums above, and never taken out of them by itself (FQ128). In whole F CFA."
           },
           "debts": {
@@ -82453,7 +82463,7 @@
         }
       },
       "BranchHoldReason": {
-        "description": "Why a sale's money is blocked, as its shop reads it (T42): dispute, a customer reported a problem; partner_difference, the partner names another sum; account_not_verified, the payout account waits for its check; shop_restricted; refund_open, a refund of this sale isn't settled. A payment the partner took back isn't here: that money is no longer at the partner, and the shop reads it as a case.",
+        "description": "Why a sale's money is blocked, as its shop reads it (T42): dispute, a customer reported a problem; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, the payout account waits for its check; shop_restricted, the shop isn't approved or is restricted, or the branch is suspended; refund_open, a refund of this sale isn't settled. A payment the partner took back isn't here: that money is no longer at the partner, and the shop reads it as a case.",
         "type": "string",
         "enum": [
           "dispute",
@@ -82735,13 +82745,13 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "What the shop's account receives: its sales, less `fees_xof`. In whole F CFA."
           },
           "fees_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40). In whole F CFA."
           },
           "sales": {
@@ -82768,7 +82778,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the partner was asked. Absent while `preparing`."
+            "description": "When it was sent. Absent while `preparing`."
           },
           "paid_at": {
             "type": "string",
@@ -82906,13 +82916,13 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "What the shop's account receives: its sales, less `fees_xof`. In whole F CFA."
           },
           "fees_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40). In whole F CFA."
           },
           "sales": {
@@ -82939,7 +82949,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the partner was asked. Absent while `preparing`."
+            "description": "When it was sent. Absent while `preparing`."
           },
           "paid_at": {
             "type": "string",
@@ -84301,7 +84311,7 @@
         }
       },
       "BranchWideHold": {
-        "description": "What blocks every sale of the branch at once, and not one of them alone: account_not_verified, no payout account the partner has checked, or its 72 hours (FQ129); shop_restricted.",
+        "description": "What blocks every sale of the branch at once, and not one of them alone: account_not_verified, no payout account the partner has checked, or its 72 hours (FQ129); shop_restricted, the shop isn't approved or is restricted, or the branch is suspended.",
         "type": "string",
         "enum": [
           "account_not_verified",
@@ -89785,7 +89795,7 @@
         }
       },
       "HoldReason": {
-        "description": "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree; account_not_verified, no payout account the partner has verified; shop_restricted; refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back.",
+        "description": "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back.",
         "type": "string",
         "enum": [
           "dispute",
@@ -96246,7 +96256,7 @@
         }
       },
       "ShareState": {
-        "description": "Where the shop's share of an order is: undecided, no final price yet; waiting, for the pickup or the time after it (FQ125); held, for the reasons beside it; payable; in_payout, sent and not answered yet; paid, on the partner's word (T34); none, all of it goes back to the buyer.",
+        "description": "Where the shop's share of an order is: undecided, no final price yet; waiting, for the pickup or the time after it (FQ125); held, for the reasons beside it; payable; in_payout, in one that reads `sent` or `to_verify`; paid, on the partner's word (T34); none, all of it goes back to the buyer.",
         "type": "string",
         "enum": [
           "undecided",
@@ -98365,7 +98375,7 @@
         }
       },
       "StudioBranchMoney": {
-        "description": "What the partner holds for the branch now, as its shop reads it (`getBranchFinances`): the four sums after the first add up to it. A payment the partner took back is in none: that money is no longer there.",
+        "description": "What the partner holds for the branch now, as its shop reads it (`getBranchFinances`): the four sums after the first add up to it. A payment the partner took back is in none, unless a payout had left with its share: that money is no longer there. `simulated` is always sent; the contract makes it required once every example of Studio's carries it.",
         "type": "object",
         "required": [
           "at_partner_xof",
@@ -98375,34 +98385,38 @@
           "blocked_xof"
         ],
         "properties": {
+          "simulated": {
+            "type": "boolean",
+            "description": "The simulated partner's money: shown with « Simulation — aucun argent réel » wherever it appears (T44; ADR-009). The screens take that label from this field alone."
+          },
           "at_partner_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "The shop's share the partner still holds. In whole F CFA."
           },
           "ready_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Ready to pay out, a payout still `preparing` included. In whole F CFA."
           },
           "on_its_way_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
-            "description": "In a payout sent, which the partner hasn't confirmed yet. In whole F CFA."
+            "maximum": 1000000000000,
+            "description": "In a payout that reads `sent` or `to_verify`. In whole F CFA."
           },
           "waiting_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125). In whole F CFA."
           },
           "blocked_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "What the partner still holds of the sales `held`: `listStudioHeldSales` says why, each. In whole F CFA."
           }
         }
@@ -100653,6 +100667,8 @@
         "required": [
           "payments_to_check",
           "refunds_to_check",
+          "payouts_to_send",
+          "payouts_to_check",
           "simulated"
         ],
         "properties": {
@@ -102508,13 +102524,13 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "What the shop's account receives: its sales, less `fees_xof`. In whole F CFA."
           },
           "fees_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40). In whole F CFA."
           },
           "sales": {
@@ -102983,13 +102999,13 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "What the shop's account receives: its sales, less `fees_xof`. In whole F CFA."
           },
           "fees_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40). In whole F CFA."
           },
           "sales": {

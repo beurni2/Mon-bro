@@ -21,7 +21,16 @@ import type { PaidOrderState } from "./paid-orders.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import { askPartner, type Asker } from "./payment-jobs.ts";
 import { partnerIsAskedOf, type PartnerStatus, type PaymentState, type StoredTrouble } from "./payments.ts";
-import { caseAbout, caseAboutForStudio, recoveryAbout, instantOf, us, type CaseAbout, type Sql } from "./reads.ts";
+import {
+  caseAbout,
+  caseAboutForStudio,
+  instantOf,
+  recoveryAbout,
+  us,
+  type CaseAbout,
+  type CaseShown,
+  type Sql,
+} from "./reads.ts";
 import { buyersRefund, moneyOf, refundsOfDebit, refundStateOf, type BuyersRefund } from "./refund-reads.ts";
 import { shareOf } from "./shares.ts";
 
@@ -108,7 +117,7 @@ export interface PaymentRow {
   /** As Studio reads it: a shop's appeal waits there. */
   readonly about_for_studio: CaseAbout | null;
   /** The case about its money to get back, Studio's alone (T9). */
-  readonly recovery: Pick<CaseAbout, "id" | "reference" | "resolved"> | null;
+  readonly recovery: CaseShown | null;
   readonly updated_us: string;
   readonly order: OrderRow | null;
 }

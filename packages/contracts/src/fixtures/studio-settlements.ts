@@ -61,6 +61,7 @@ const sentRow = summary(preparing, { state: "sent", sent_at: dec(8, "10:05") });
 const awaSentRow = { ...awaRow, state: "sent", sent_at: dec(8, "10:05") };
 
 const money = {
+  simulated: true,
   at_partner_xof: shop.finances.at_partner_xof,
   ready_xof: shop.finances.ready_xof,
   on_its_way_xof: shop.finances.on_its_way_xof,
@@ -267,7 +268,10 @@ const waitingForAll = {
   state: "waiting",
   since: dec(9, "18:00"),
 };
-const noMoney = { at_partner_xof: 0, ready_xof: 0, on_its_way_xof: 0, waiting_xof: 0, blocked_xof: 0 };
+const noMoney = {
+  simulated: true,
+  ...{ at_partner_xof: 0, ready_xof: 0, on_its_way_xof: 0, waiting_xof: 0, blocked_xof: 0 },
+};
 
 // S11: a sending.
 

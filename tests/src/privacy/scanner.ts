@@ -144,7 +144,7 @@ const SCANNED_CARD = {
   CatalogVariantRef: ["id", "title"],
 } as const;
 
-/** A shop's case, the sale it's about, and Mon Bro's question to the shop (M19): the last two the same for Studio. */
+/** A shop's case, the sale or the payout it's about, and Mon Bro's question to the shop (M19): all but the first the same for Studio. */
 const BRANCH_CASE_SUMMARY = [
   "id",
   "reference",
@@ -154,6 +154,7 @@ const BRANCH_CASE_SUMMARY = [
   "simulated",
   "problem",
   "sale",
+  "payout",
   "held_xof",
   "question",
   "opened_at",
@@ -169,7 +170,14 @@ const BRANCH_CASE_SALE = [
   "at_counter_xof",
   "collected_at",
 ] as const;
+const BRANCH_CASE_PAYOUT = ["payout_id", "reference", "state", "amount_xof"] as const;
 const BRANCH_CASE_QUESTION = ["text", "asked_at", "answer_by", "waits", "late", "answered_at"] as const;
+
+/** A payout as its shop reads it (M18): its account by two digits, and never who sent it or what the partner said. */
+const BRANCH_PAYOUT = [
+  ...["id", "reference", "simulated", "state", "amount_xof", "fees_xof", "sales", "network", "number_suffix"],
+  ...["prepared_at", "sent_at", "paid_at"],
+] as const;
 
 /** À traiter's « Finances » (S01): counts alone, for finance and administration. */
 const FINANCE_WORK = [
@@ -190,10 +198,12 @@ const PAYOUTS = {
   StudioPayoutSummary: PAYOUT,
   StudioPayout: [
     ...PAYOUT,
-    ...["currency", "provider_reference", "lines", "branch_money", "history", "can_send", "can_check", "server_time"],
+    ...["currency", "provider_reference", "lines", "branch_money", "case", "history", "can_send", "can_check"],
+    "server_time",
   ],
+  "StudioPayout.case": ["id", "reference", "resolved"],
   StudioPayoutSale: ["sale_id", "reference", "payment_id", "product_title", "amount_xof", "collected_at"],
-  StudioBranchMoney: ["at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
+  StudioBranchMoney: ["simulated", "at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
   StudioPayoutCheck: ["reply", "payout"],
   StudioHeldSalePage: ["items", "branch_money", "next_cursor", "server_time"],
   StudioHeldSale: [
@@ -1068,6 +1078,22 @@ const AUDIENCES: Readonly<
     PayoutAccountView: ["simulated", "account", "networks", "holders", "server_time"],
     PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
     PayoutNetwork: ["id", "name"],
+    // « Argent de la boutique » (M18; T9, T13, T20, T42): one branch's sums, blocked sales and payouts. Never a customer or
+    // their payment, the partner's own words or reference, nor who at Mon Bro sent a payout.
+    BranchFinances: [
+      ...["branch", "simulated", "currency", "at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof"],
+      ...["blocked_xof", "blocked_for_all", "paid_out_xof", "undecided_xof", "to_give_back_xof", "to_return_xof"],
+      ...["debts", "server_time"],
+    ],
+    BranchBlockedSalePage: ["items", "next_cursor", "server_time"],
+    BranchBlockedSale: [
+      ...["sale_id", "reference", "simulated", "product_title", "amount_xof", "collected_at", "reasons"],
+      ...["blocked_since", "case_id"],
+    ],
+    BranchPayoutPage: ["items", "next_cursor", "server_time"],
+    BranchPayoutSummary: BRANCH_PAYOUT,
+    BranchPayout: [...BRANCH_PAYOUT, "currency", "lines", "case_id", "server_time"],
+    BranchPayoutSale: ["sale_id", "reference", "product_title", "amount_xof", "collected_at"],
     BranchCasePage: ["items", "next_cursor", "server_time"],
     BranchCaseSummary: BRANCH_CASE_SUMMARY,
     BranchCase: [
@@ -1082,6 +1108,7 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     BranchCaseSale: BRANCH_CASE_SALE,
+    BranchCasePayout: BRANCH_CASE_PAYOUT,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
     BranchCaseEvent: ["kind", "at", "text", "photos"],
     BranchCaseDecision: ["outcome", "message", "decided_at", "not_paid_xof"],
@@ -1874,7 +1901,8 @@ const AUDIENCES: Readonly<
       "sent_at",
       "confirmed_at",
     ],
-    StudioCaseShop: ["branch", "simulated", "reference", "sale", "question", "evidence", "appeal"],
+    StudioCaseShop: ["branch", "simulated", "reference", "sale", "payout", "question", "evidence", "appeal"],
+    BranchCasePayout: BRANCH_CASE_PAYOUT,
     BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     BranchCaseSale: BRANCH_CASE_SALE,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,

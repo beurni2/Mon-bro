@@ -31,8 +31,8 @@ test("what the payouts wait for: the check and the 72 hours, the 72 hours alone,
   ]);
   expect(said(labAccount.waiting)?.slice(1, 3)).toEqual(["Vérifié", "Aucun versement avant le 11 décembre à 10 h."]);
   expect(said(labAccount.refused)?.slice(1, 3)).toEqual([
-    "Refusé par le prestataire",
-    "Ce compte n’est pas au nom vérifié par Mon Bro. Vos versements attendent un autre numéro.",
+    "Refusé",
+    "Vos versements attendent, car ce compte ne peut pas les recevoir. Il faut l’enregistrer de nouveau, ou en choisir un autre.",
   ]);
   expect(plain(accountPageOf(labAccount.waiting, labAccount.now).account?.waits?.spoken)).toContain(
     "vendredi 11 décembre 2026",

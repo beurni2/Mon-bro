@@ -64,7 +64,7 @@ describe("the leak scanner", () => {
       ...["StudioFinanceWork", "StudioPaymentToCheckPage", "StudioPaymentToCheck", "StudioPaymentSearchResult"],
       ...["StudioPaymentFound", "StudioPaymentCheck", "StudioPayment", "StudioPayment.check", "PartnerWord"],
       ...["MoneyEvent", "StudioRefundPage", "StudioRefundSummary", "StudioRefund", "StudioRefundCheck"],
-      ...["StudioPayment.case", "StudioPayment.recovery_case", "StudioRefund.case"],
+      ...["StudioPayment.case", "StudioPayment.recovery_case", "StudioRefund.case", "StudioPayout.case"],
       ...["StudioPayoutPage", "StudioPayoutSummary", "StudioPayout", "StudioPayoutSale", "StudioBranchMoney"],
       ...["StudioPayoutCheck", "StudioHeldSalePage", "StudioHeldSale", "StudioHold", "StudioHold.followed_in"],
       ...["StudioPayoutSendingPreview", "StudioPayoutLeftOut", "StudioPayoutSending"],
