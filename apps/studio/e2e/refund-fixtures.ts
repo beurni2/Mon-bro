@@ -112,6 +112,8 @@ const unsent = {
   trouble: "late",
   owed_since: "2026-12-03T18:00:00Z",
 };
+/** Its payment isn't in the partner's statement: it leaves once that difference is settled (S12). */
+const lacking = { difference: { id: "dif_ventilateur", reference: "K2DP-8XHT", resolved: false } };
 /** Its last word: the partner never had the instruction. */
 const notReceived = (value: Record<string, unknown>) => ({
   ...value,
@@ -155,6 +157,15 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-refund-taken-back": { ...read, body: takenBack },
   "web-refund-unsent": { ...read, body: unsent },
   "web-refund-refused-stuck": { ...read, body: refusedStuck },
+  "web-refund-held": { ...read, body: { ...contractExample("relaunchStudioRefund", "made"), ...lacking } },
+  "web-refund-held-late": { ...read, body: { ...unsent, ...lacking } },
+  "web-refund-held-not-received": { ...read, body: { ...notReceived(late), ...lacking } },
+  "web-refund-held-shop": { ...read, body: { ...refund("awaiting_recovery"), ...lacking } },
+  "web-refund-held-refused": { ...read, body: { ...without(refusedStuck, "case"), ...lacking } },
+  "web-refund-held-over": {
+    ...read,
+    body: { ...refused, difference: { ...lacking.difference, resolved: true } },
+  },
   "web-refund-again": { ...read, body: contractExample("relaunchStudioRefund", "made") },
   "web-refund-unknown-status": {
     ...read,

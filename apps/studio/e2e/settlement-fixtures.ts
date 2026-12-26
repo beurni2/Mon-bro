@@ -73,12 +73,8 @@ const followed = {
     },
   ],
 };
-/** Neither side has a reference for it: the partner can't be asked about it. */
-const unnamed = {
-  ...without(difference("not_asked"), "payment"),
-  partner: without(difference("not_asked")["partner"] as Record<string, unknown>, "reference"),
-  can_check: false,
-};
+/** Nobody here asked for it, so the partner can't be asked about it. */
+const neverAsked = { ...without(difference("not_asked"), "payment"), can_check: false };
 /** The first correction taken back and another proposed, both by somebody else. */
 const otherCorrection = (() => {
   const waiting = difference("to_decide");
@@ -192,6 +188,30 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       to_cover_xof: 0,
     },
   },
+  // Every line agrees, and one of them is of another day on our side: the two come closer, and nothing's to settle here.
+  "web-statement-other-day": {
+    ...statement,
+    status: 200,
+    body: {
+      ...contractExample("getStudioStatement", "agrees"),
+      ours: { opening_xof: 578_000, in_xof: 33_800, out_xof: 40_000, corrections_xof: 0, closing_xof: 571_800 },
+      gap_xof: -300,
+      to_cover_xof: 0,
+    },
+  },
+  // The first one apart: we learned of a movement of that day once our side of it was closed, and
+  // count it on the next.
+  "web-statement-learned-late": {
+    ...statement,
+    status: 200,
+    body: {
+      ...contractExample("getStudioStatement", "agrees"),
+      ours: { opening_xof: 577_500, in_xof: 24_000, out_xof: 40_000, corrections_xof: 0, closing_xof: 561_500 },
+      opening_gap_xof: 0,
+      gap_xof: 10_000,
+      to_cover_xof: 0,
+    },
+  },
   // The same day, still being compared: what's left at its end says nothing yet.
   "web-statement-checking-gap": {
     ...statement,
@@ -223,13 +243,18 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-difference-followed-now": { ...read, body: followed },
   "web-difference-correction-taken-back": { ...read, body: takenBack },
   "web-difference-other-correction": { ...read, body: otherCorrection },
-  "web-difference-unnamed": { ...read, body: unnamed },
+  "web-difference-never-asked": { ...read, body: neverAsked },
   "web-difference-proved": { ...read, body: withProof },
   "web-difference-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_difference_missing") },
   "web-difference-check-explained": {
     ...reconcile,
     status: 200,
     body: { reply: "answered", difference: foundByPartner },
+  },
+  "web-difference-check-still-missing": {
+    ...reconcile,
+    status: 200,
+    body: { reply: "answered", difference: difference("missing_payout") },
   },
   "web-difference-check-asked-recently": {
     ...reconcile,

@@ -14,7 +14,15 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { lookChoices } from "../../../../../src/follow.ts";
 import { endedAs, partnerWords, paymentHref, refundWords } from "../../../../../src/payments.ts";
 import { idOf } from "../../../../../src/reading.ts";
-import { isOver, listOf, pickRefund, refundHref, refundStepWords, type Refund } from "../../../../../src/refunds.ts";
+import {
+  isOver,
+  listOf,
+  pickRefund,
+  refundHref,
+  refundStepWords,
+  waitsForDifference,
+  type Refund,
+} from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
@@ -155,6 +163,13 @@ export default async function RefundPage({
  * reached the buyer, however late it is. */
 function troubleOf(refund: Refund): ReactNode {
   const { trouble, replacedBy, partner, history } = refund;
+  // The way to that difference stands under the head of the page.
+  const held = !waitsForDifference(refund) ? null : (
+    <>
+      <p>{t("refunds.page.mayLack")}</p>
+      <p>{t(trouble === "refused" ? "refunds.page.resendAfterDifference" : "refunds.page.afterDifference")}</p>
+    </>
+  );
   if (trouble !== null) {
     const late =
       trouble !== "late"
@@ -175,9 +190,15 @@ function troubleOf(refund: Refund): ReactNode {
         {ended === null ? null : (
           <p>{t(ended === "confirmed" ? "refunds.page.hadConfirmed" : "refunds.page.hadRefused")}</p>
         )}
-        <p>{t(late === null ? `refunds.meaning.${trouble}` : `refunds.page.${late}`)}</p>
-        {late === "unsent" ? <p className="secondary">{t("common.help")}</p> : null}
-        {trouble === "refused" && !refund.canResend ? (
+        {late === "unsent" || (late !== null && held !== null) ? <p>{t("refunds.page.stillWaits")}</p> : null}
+        {late === null ? (
+          <p>{t(`refunds.meaning.${trouble}`)}</p>
+        ) : held === null ? (
+          <p>{t(`refunds.page.${late}`)}</p>
+        ) : null}
+        {held}
+        {late === "unsent" && held === null ? <p className="secondary">{t("common.help")}</p> : null}
+        {trouble === "refused" && !refund.canResend && held === null ? (
           <>
             <p>{t("refunds.page.notNow")}</p>
             <Link className="link-button" href={paymentHref(refund.paymentId)} prefetch={false}>
@@ -188,10 +209,11 @@ function troubleOf(refund: Refund): ReactNode {
       </StatusPanel>
     );
   }
-  if (refund.awaitingRecovery) {
+  if (refund.awaitingRecovery || held !== null) {
     return (
       <StatusPanel tone="neutral" title={t("refunds.page.awaitingTitle")} titleId="trouble-title">
-        <p>{t("refunds.page.awaiting")}</p>
+        {/* When it waits for both, the badge under the title says it of the shop's money. */}
+        {held ?? <p>{t("refunds.page.awaiting")}</p>}
       </StatusPanel>
     );
   }

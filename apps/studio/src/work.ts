@@ -8,7 +8,9 @@ import type { OverviewBody } from "./api.ts";
 import { allows, financeAlone, type StudioOperation, type StudioRole } from "./roles.ts";
 import type { StringKey } from "./strings.ts";
 
-type Finance = NonNullable<OverviewBody["finance"]>;
+type FinanceBody = NonNullable<OverviewBody["finance"]>;
+/** The overview's `finance`: an older API leaves out a count it doesn't make. */
+type Finance = Partial<FinanceBody> & Pick<FinanceBody, "simulated">;
 /** The queues that come in the overview's `finance`: finance's own counts, one a list. */
 const FINANCE_QUEUES = [
   "payments_to_check",

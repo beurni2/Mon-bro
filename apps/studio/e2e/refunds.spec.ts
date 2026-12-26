@@ -481,12 +481,70 @@ test("S10 / Remboursement: refused, but its payment is to be looked at first; wa
   await mock(context, { getStudioRefund: "example=web-refund-unsent" });
   await page.goto(`${LIST}/ref_ben_kit_2`);
   await expect(section(page, "Pas encore envoyé après 24 heures")).toContainText(
-    "L’acheteur attend toujours son argent.",
+    /L’acheteur attend toujours son argent\.\s*L’envoi au partenaire est automatique et ne se lance pas d’ici\.\s*Si le problème continue/u,
   );
   await expect(page.locator("main").getByText("peut-être")).toHaveCount(0);
   await expect(button(page, "Vérifier le statut")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S10-remboursement-jamais-envoye", ["390", "1280"]);
+});
+
+test("S10 / Remboursement: one that waits for a difference with the partner says so, before and after a day, and refused (F13)", async ({
+  page,
+  context,
+}) => {
+  const why = "Pour cet achat, le partenaire a peut-être moins d’argent que ce que Mon Bro a noté.";
+  const waits = "Le remboursement ne peut pas partir avant que cette différence soit réglée. L’envoi est automatique.";
+  const difference = page.getByRole("link", { name: /^Différence avec le partenaire à régler\s: K2DP-8XHT$/u });
+  await signedIn(context, { getStudioRefund: "example=web-refund-held" });
+  await page.goto(`${LIST}/ref_ben_kit_2`);
+  await expect(section(page, "Pas encore parti")).toHaveText(`Pas encore parti${why}${waits}`);
+  await expect(difference).toHaveAttribute("href", "/finances/differences/dif_ventilateur");
+  await accessible(page);
+  await shoot(page, "S10-remboursement-attend-difference");
+
+  // A day later, nobody is sent to an administrator: what it waits for is known.
+  await mock(context, { getStudioRefund: "example=web-refund-held-late" });
+  await page.reload();
+  await expect(section(page, "Pas encore envoyé après 24 heures")).toHaveText(
+    `Pas encore envoyé après 24 heuresL’acheteur attend toujours son argent.${why}${waits}`,
+  );
+  await expect(difference).toBeVisible();
+  await expect(follow(page)).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S10-remboursement-attend-difference-en-retard", ["390"]);
+
+  // The partner never had it: it isn't sent again meanwhile, and nothing says that it is.
+  await mock(context, { getStudioRefund: "example=web-refund-held-not-received" });
+  await page.goto(`${LIST}/ref_debby_huile`);
+  await expect(section(page, "Pas de confirmation après 24 heures")).toHaveText(
+    `Pas de confirmation après 24 heuresL’acheteur attend toujours son argent.${why}${waits}`,
+  );
+
+  // It waits for the shop's money too: the difference comes first, and it isn't said to leave with that money.
+  await mock(context, { getStudioRefund: "example=web-refund-held-shop" });
+  await page.goto(`${LIST}/ref_debby_ventilateur_2`);
+  await expect(badge(page)).toHaveText("Attend que la boutique rende l’argent");
+  await expect(section(page, "Pas encore parti")).toHaveText(`Pas encore parti${why}${waits}`);
+
+  // Refused, no other is made meanwhile, and it isn't about a few minutes.
+  await mock(context, { getStudioRefund: "example=web-refund-held-refused" });
+  await page.goto(KIT);
+  await expect(section(page, "Refusé par le partenaire")).toHaveText(
+    `Refusé par le partenaireL’acheteur n’a rien reçu de ce remboursement.${why}On ne peut pas le relancer avant que cette différence soit réglée.`,
+  );
+  await expect(difference).toBeVisible();
+  await expect(button(page, "Vérifier la décision")).toHaveCount(0);
+  await expect(button(page, "Vérifier le statut")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S10-remboursement-refuse-difference", ["390"]);
+
+  // Settled, it may be made again.
+  await mock(context, { getStudioRefund: "example=web-refund-held-over" });
+  await page.reload();
+  await expect(page.getByRole("link", { name: /^Différence avec le partenaire réglée\s: K2DP-8XHT$/u })).toBeVisible();
+  await expect(page.locator("main").getByText(why)).toHaveCount(0);
+  await expect(button(page, "Vérifier la décision")).toBeVisible();
 });
 
 test("S10 / two forms in doubt at once: each send without an answer is named, and what's typed in one outlives the other (T54)", async ({

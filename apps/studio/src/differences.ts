@@ -227,17 +227,21 @@ export const pickDifference = (value: unknown): Difference | null =>
     };
   });
 
-/** What came of asking the partner (StudioDifferenceCheck): its reply, and whether that explained the difference. */
+/** What came of asking the partner (StudioDifferenceCheck): its reply, whether that settled the difference, and whether
+ * the partner's side of it is still empty: a statement to come may have the movement. */
 export interface AskedDifference {
   readonly reply: Reply;
   readonly settled: boolean;
+  readonly missing: boolean;
 }
 export const pickAskedDifference = (value: unknown): AskedDifference | null =>
   whole(() => {
     const check = record(value);
+    const difference = record(check["difference"]);
     return {
       reply: must(check["reply"], oneOf(REPLIES)),
-      settled: must(record(check["difference"])["state"], oneOf(DIFFERENCE_STATES)) === "settled",
+      settled: must(difference["state"], oneOf(DIFFERENCE_STATES)) === "settled",
+      missing: must(difference["kind"], oneOf(DIFFERENCE_KINDS)) === "ours_only",
     };
   });
 

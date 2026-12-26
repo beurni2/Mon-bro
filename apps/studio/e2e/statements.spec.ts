@@ -203,6 +203,23 @@ test("S12 / Relevé: a day that agrees, with a correction and what's to put back
   await expect(link(page, "Voir les différences")).toHaveAttribute("href", LIST);
   await accessible(page);
   await shoot(page, "S12-releve-difference-d-avant", ["390", "1280"]);
+  // A movement the two count on different days: said, since nothing of this day explains it.
+  await mock(context, { getStudioStatement: "example=web-statement-other-day" });
+  await page.reload();
+  await expect(badge(page)).toHaveText("Tout concorde");
+  await expect(fact(sums, "Différence à la fin du jour")).toHaveText(
+    /^300\s+F\s+CFA\s*Un même mouvement ne compte pas le même jour chez nous et chez le partenaire\.$/su,
+  );
+  await expect(link(page, "Voir les différences")).toHaveAttribute("href", LIST);
+  await accessible(page);
+  await shoot(page, "S12-releve-mouvement-autre-jour", ["390", "1280"]);
+  // The same with nothing left by the days before: there's no difference to go to.
+  await mock(context, { getStudioStatement: "example=web-statement-learned-late" });
+  await page.reload();
+  await expect(fact(sums, "Différence à la fin du jour")).toHaveText(
+    /^10\s+000\s+F\s+CFA\s*Un même mouvement ne compte pas le même jour/su,
+  );
+  await expect(link(page, "Voir les différences")).toHaveCount(0);
   await mock(context, { getStudioStatement: "example=checking" });
   await page.reload();
   await expect(badge(page)).toHaveText("Comparaison en cours");
@@ -391,14 +408,19 @@ test("S12 / Vérifier le statut: its answer settles the difference, or each othe
   await accessible(page);
   await shoot(page, "S12-difference-reglee-partenaire", ["390", "1280"]);
 
-  const ask = async (choice: string) => {
-    await mock(context, { getStudioDifference: "example=amount", reconcileStudioDifference: choice });
-    await page.goto(FAN);
+  const ask = async (choice: string, [path, example]: readonly [string, string] = [FAN, "amount"]) => {
+    await mock(context, { getStudioDifference: `example=${example}`, reconcileStudioDifference: choice });
+    await page.goto(path);
     await reason(page).fill(REASON);
     await button(page, "Vérifier le statut").click();
     await expect(panel(page)).toBeFocused();
   };
   const said = page.locator(".record-actions .status").last();
+  // Its statement lacks it, whatever it answers: the next one may have it.
+  await ask("example=web-difference-check-still-missing", [PAYOUT, "missing_payout"]);
+  await expect(said).toHaveText(
+    /^Le partenaire a répondu.*Elle ne règle pas cette différence\.\s*Un prochain relevé peut encore la régler\.$/su,
+  );
   await ask("example=unreachable");
   await expect(panel(page)).toHaveText("Le partenaire ne répond pas");
   // Not asked: the reason is still there for the next press.
@@ -466,7 +488,7 @@ test("S12 / Différence: twice at the partner, money nobody asked for, a payout 
   );
   await expect(page.locator("main")).not.toContainText(/ne reçoit pas|n’a rien reçu/u);
   await expect(link(page, "Ouvrir le versement N8PJ-4TGF")).toHaveAttribute("href", "/finances/versements/pyo_a_1210");
-  await expect(section(page, "Ce qui s’est passé")).toContainText("Pas de réponse du partenaire");
+  await expect(section(page, "Ce qui s’est passé")).toContainText("Pas de réponse claire du partenaire");
   await mock(context, { getStudioDifference: "example=wrong_amount" });
   await page.reload();
   await expect(rows(page, "Les deux côtés")).toHaveText([
@@ -475,11 +497,11 @@ test("S12 / Différence: twice at the partner, money nobody asked for, a payout 
   ]);
   await expect(standing(page)).toContainText(/3\s+000\s+F\s+CFA demandés, 2\s+500\s+F\s+CFA chez le partenaire\./u);
   await shoot(page, "S12-difference-somme-demandee", ["390"]);
-  // Neither side names it: the partner can't be asked, and the page says why.
-  await mock(context, { getStudioDifference: "example=web-difference-unnamed" });
+  // Nobody here asked for it: the partner can't be asked about it from here, and the page says what may be done.
+  await mock(context, { getStudioDifference: "example=web-difference-never-asked" });
   await page.reload();
   await expect(standing(page)).toContainText(
-    /n’a pas de référence\s: le partenaire ne peut pas être interrogé d’ici\./u,
+    /Le partenaire ne peut pas être interrogé d’ici sur ce mouvement\. Si vous avez sa réponse écrite, joignez-la dans «\sPreuves\s»\.$/u,
   );
   await expect(button(page, "Vérifier le statut")).toHaveCount(0);
   await expect(follow(page)).toBeVisible();

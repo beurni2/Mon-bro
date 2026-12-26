@@ -253,10 +253,14 @@ describe("one difference", () => {
 describe("asking the partner", () => {
   it("says its reply, and that the difference is settled only when it is", () => {
     const same = example("reconcileStudioDifference", "same");
-    expect(pickAskedDifference(same)).toEqual({ reply: "answered", settled: false });
+    expect(pickAskedDifference(same)).toEqual({ reply: "answered", settled: false, missing: false });
+    // The partner has nothing of it yet: a statement to come may.
+    const missing = { ...same, difference: example("getStudioDifference", "missing_payout") };
+    expect(pickAskedDifference(missing)).toEqual({ reply: "answered", settled: false, missing: true });
     expect(pickAskedDifference({ ...same, difference: example("getStudioDifference", "settled") })).toEqual({
       reply: "answered",
       settled: true,
+      missing: false,
     });
     for (const more of [{ reply: "maybe" }, { difference: undefined }, { difference: { state: "gone" } }]) {
       expect(pickAskedDifference({ ...same, ...more }), JSON.stringify(more)).toBeNull();
