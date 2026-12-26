@@ -1884,7 +1884,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "reference",
         "owed_xof",
         "returned_at",
-        "returned_xof",
+        "left_xof",
         "case_id",
         "correction_options",
         "options_wait_for",

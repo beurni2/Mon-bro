@@ -34,7 +34,7 @@ One statement at one moment gives them all, so no sale is in two.
 | `paid_out_xof` | The payouts that read `paid` |
 | `undecided_xof` | What customers paid for sales without a final price |
 | `to_give_back_xof` | The refunds of this branch's sales the partner hasn't confirmed, a second debit's too; not one closed because the payment was taken back first |
-| `to_return_xof`, `debts` | What the shop still owes for sales decided for their buyer after their payout, each with what came back of it (since `api/st4-paid-decisions`: `stage-4-paid-decisions.md`) |
+| `to_return_xof`, `debts` | What the shop still owes for sales decided for their buyer after their payout, each with what's left of it (since `api/st4-paid-decisions`: `stage-4-paid-decisions.md`) |
 
 **A payout received, then contradicted by the partner,** reads `to_verify`, so its sales are « on their way » again and leave « Montant réglé », here and in Studio. Before this slice a sale of it still read `paid` in Studio, while its payout read `to_verify`.
 

@@ -69,11 +69,11 @@ export const debtColumns = (tx: Tx): Sql =>
 export interface OwedRow extends DebtRow {
   readonly sale_reference: string;
 }
-/** As both read it: the reference to give, the sum, what came back of it, and when all of it was. */
+/** As both read it: the reference to give, the sum, what's left of it, and when all of it was back. */
 export const debtShown = ({ reference, owed_xof: owed, left_xof: left, returned_us }: DebtRow) => ({
   reference,
   owed_xof: owed,
-  ...(left === owed ? {} : { returned_xof: owed - left }),
+  left_xof: left,
   ...(left > 0 || returned_us === null ? {} : { returned_at: instantOf(returned_us) }),
 });
 /** For its shop (the contract's BranchDebt): never the customer, nor that a refund waits for it (T9). */

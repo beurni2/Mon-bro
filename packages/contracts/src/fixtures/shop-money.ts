@@ -293,7 +293,7 @@ const appealAnsweredPage = {
 };
 
 /** Debby's fan: the shop was already paid, so it owes that money (FQ128). */
-const DEBT = { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000 };
+const DEBT = { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: 10_000 };
 const DEBT_MESSAGE = "L’article a été remis avec une grille cassée. La somme déjà versée est à rendre au prestataire.";
 const owingQuestion = {
   text: "L’article a-t-il été contrôlé avant la remise ?",
@@ -544,7 +544,7 @@ export const SHOP_MONEY_EXAMPLES: Record<string, Examples> = {
       summary: "That money is back at the partner",
       value: {
         ...owingPage,
-        debt: { ...DEBT, returned_at: "2026-12-11T15:00:00Z" },
+        debt: { ...DEBT, left_xof: 0, returned_at: "2026-12-11T15:00:00Z" },
         can_add: false,
         updated_at: "2026-12-11T15:00:00Z",
         server_time: "2026-12-11T16:00:00Z",

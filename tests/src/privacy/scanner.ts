@@ -1086,7 +1086,7 @@ const AUDIENCES: Readonly<
       ...["blocked_xof", "blocked_for_all", "paid_out_xof", "undecided_xof", "to_give_back_xof", "to_return_xof"],
       ...["debts", "server_time"],
     ],
-    BranchDebt: ["reference", "sale_reference", "owed_xof", "returned_xof", "returned_at"],
+    BranchDebt: ["reference", "sale_reference", "owed_xof", "left_xof", "returned_at"],
     BranchBlockedSalePage: ["items", "next_cursor", "server_time"],
     BranchBlockedSale: [
       ...["sale_id", "reference", "simulated", "product_title", "amount_xof", "collected_at", "reasons"],
@@ -1893,7 +1893,7 @@ const AUDIENCES: Readonly<
       "debt",
     ],
     // What the shop owes for that sale, by our reference (FQ128): never a refund of the partner's, nor its account.
-    "StudioCaseMoney.debt": ["reference", "owed_xof", "returned_xof", "returned_at", "case_id"],
+    "StudioCaseMoney.debt": ["reference", "owed_xof", "left_xof", "returned_at", "case_id"],
     Refund: [
       "id",
       "reference",

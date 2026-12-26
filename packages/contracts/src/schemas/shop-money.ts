@@ -46,10 +46,9 @@ export const BranchDebt = named(
     reference: moneyReference("The reference to give with that money."),
     sale_reference: saleReference(),
     owed_xof: amountXof("What was to give back, whole.", 1),
-    returned_xof: opt(
+    left_xof: opt(
       amountXof(
-        "What came back of it so far, as the partner confirms it now: what's left is `owed_xof` less this. Absent when nothing did.",
-        1,
+        "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field.",
       ),
     ),
     returned_at: opt(

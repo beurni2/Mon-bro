@@ -419,7 +419,8 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
       const words = `${casesPath(its.shop)}/${its.side}/messages`;
       expect(await refusal(send(world, its.owner, words, { text: "Je l'ai rendu." }))).toEqual([409, "STATE_CONFLICT"]);
       expect((money["debts"] as object[])[0]).toEqual({
-        ...{ reference: its.debt.reference, owed_xof: 15_000, sale_reference: expect.any(String) as string },
+        ...{ reference: its.debt.reference, owed_xof: 15_000, left_xof: 15_000 },
+        sale_reference: expect.any(String) as string,
       });
       // The partner refuses it.
       const refused = { status: "failed", code: "ACCOUNT_CLOSED", effectiveAt: null } as const;

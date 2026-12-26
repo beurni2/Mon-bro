@@ -73,10 +73,10 @@ The server opens a `money_recovery` beside the decision, about the debt (`suppor
 ## 6. Who reads what (T9)
 
 - **The buyer:** that their refund waits (`awaiting_recovery`), and nothing of the shop's debt, its sum or its reference. Their payment still leads to the resolved case until the refund leaves.
-- **The shop:** the debt in its case, with what it has given back so far (`returned_xof`, absent before the first franc), for whoever may open that case; in M18, for whoever reads the branch's money. Never that a refund waits, nor the buyer.
+- **The shop:** the debt in its case, whole (`owed_xof`) and what's left to give back (`left_xof`), so that no screen takes a sum away (T38), for whoever may open that case; in M18, for whoever reads the branch's money. Never that a refund waits, nor the buyer.
 - **Studio:** both, under the case, and the refund in S10.
 
-`to_return_xof` adds up what's left of the debts that aren't whole, which `debts` lists with their sum and what came back of each. What still goes back to its buyers (`to_give_back_xof`) leaves out a refund that waits, since the debt says that sum already, and counts it once the debt is whole.
+`to_return_xof` adds up what's left of the debts that aren't whole, which `debts` lists, each with its sum and what's left of it. What still goes back to its buyers (`to_give_back_xof`) leaves out a refund that waits, since the debt says that sum already, and counts it once the debt is whole.
 
 ## 7. The preview
 
@@ -106,6 +106,6 @@ The server opens a `money_recovery` beside the decision, about the debt (`suppor
 - **Races** (F14): the decision against the payout's confirmation, a return against the refund's job, two returns at once, the shop's words against the case's end.
 - `tests/src/support/paid-decisions.test.ts`: the preview, the decision, both cases and their words, for each role; the shop's appeal against it and the buyer's, which move nothing; a payout the partner contradicts, before and after the preview.
 - `tests/src/money/debt-random.test.ts`: decisions, payouts, repayments in parts and payments taken back, in any order drawn from a run's number: at each step the shop reads what it owes, no refund leaves before its money, and in the end every franc is somewhere.
-- The privacy matrix: a shop that owes and has given a part back, its owner and its finance, its buyer, every other shop and buyer, and Studio's three roles. How much came back is read by that shop's owner and finance and by Studio, never by its buyer; the partner's reference of it, and the debt's own ids, by nobody.
+- The privacy matrix: a shop that owes and has given a part back, its owner and its finance, its buyer, every other shop and buyer, and Studio's three roles. How much is left is read by that shop's owner and finance and by Studio, never by its buyer; the partner's reference of it, and the debt's own ids, by nobody.
 - `tests/src/db/upgrade.test.ts`: the previews, refunds and cases made before 0068.
 - 8e: every way the partner's word can end, the decision against it at the same instant, the worker stopped between the two, and the payout refused then paid.

@@ -286,7 +286,7 @@ describe("what each reads once it's decided (T9)", () => {
       const { debt, owner, shop, side, admin } = its;
       const [sale] = await world.sql<[{ reference: string }]>`
         SELECT reference FROM app.paid_order WHERE id = ${its.order}`;
-      const owes = { reference: debt.reference, owed_xof: 15_000, sale_reference: sale.reference };
+      const owes = { reference: debt.reference, owed_xof: 15_000, left_xof: 15_000, sale_reference: sale.reference };
       const read = await shopsCase(world, owner, shop, side);
       expect(read).toMatchObject({
         ...{ kind: "dispute", state: "resolved", can_add: true, can_appeal: true, debt: owes },
@@ -312,7 +312,7 @@ describe("what each reads once it's decided (T9)", () => {
 
       // Part of it back: what's left, everywhere, and the debt goes on.
       await its.repay(5_000);
-      const part = { ...owes, returned_xof: 5_000 };
+      const part = { ...owes, left_xof: 10_000 };
       expect(await finances(world, finance, shop)).toMatchObject({ ...money, to_return_xof: 10_000, debts: [part] });
       const later = await shopsCase(world, owner, shop, side);
       expect(later["debt"]).toEqual(part);
@@ -322,15 +322,15 @@ describe("what each reads once it's decided (T9)", () => {
         [debt.follows, {}],
       ] as const)
         expect(((await studioCase(world, admin, id))["money"] as Json)["debt"]).toEqual({
-          ...{ reference: debt.reference, owed_xof: 15_000, returned_xof: 5_000 },
+          ...{ reference: debt.reference, owed_xof: 15_000, left_xof: 10_000 },
           ...more,
         });
-      silentAbout(await buyers(world, its), "returned_xof", debt.reference);
+      silentAbout(await buyers(world, its), "left_xof", debt.reference);
       await its.repay(10_000);
       expect(await finances(world, owner, shop)).toMatchObject({ to_return_xof: 0, debts: [] });
       const over = await shopsCase(world, owner, shop, side);
       expect(over).toMatchObject({ state: "resolved", can_add: false });
-      expect(over["debt"]).toEqual({ ...owes, returned_xof: 15_000, returned_at: at(world) });
+      expect(over["debt"]).toEqual({ ...owes, left_xof: 0, returned_at: at(world) });
       expect(await refusal(send(world, owner, `${casesPath(shop)}/${side}/messages`, ANSWER))).toEqual([
         409,
         "STATE_CONFLICT",
