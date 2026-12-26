@@ -1495,12 +1495,12 @@
     "notCollected": "Pas encore retiré",
     "wide": {
       "account_not_verified": "Les versements attendent que votre compte de versement soit prêt.",
-      "shop_restricted": "Les versements attendent la fin de la restriction de votre boutique.",
+      "shop_restricted": "Les prochains versements de cette boutique sont suspendus pour le moment.",
       "other": "Mon Bro vérifie vos versements."
     },
     "reasons": {
       "dispute": "Un client a signalé un problème.",
-      "partner_difference": "Le prestataire indique un autre montant. Mon Bro vérifie.",
+      "partner_difference": "Mon Bro vérifie cette vente avec le prestataire.",
       "refund_open": "Un remboursement n’est pas encore terminé sur cette vente.",
       "other": "Mon Bro vérifie cette vente."
     }
@@ -1516,12 +1516,12 @@
     "states": {
       "verified": "Vérifié",
       "checking": "Vérification en cours",
-      "refused": "Refusé par le prestataire"
+      "refused": "Refusé"
     },
     "waits": "Vos versements attendent cette vérification.",
     "waitsUntil": "Vos versements attendent cette vérification, et au moins jusqu’au {when}.",
     "notBefore": "Aucun versement avant le {when}.",
-    "another": "Ce compte n’est pas au nom vérifié par Mon Bro. Vos versements attendent un autre numéro.",
+    "another": "Vos versements attendent, car ce compte ne peut pas les recevoir. Il faut l’enregistrer de nouveau, ou en choisir un autre.",
     "change": "Changer de numéro",
     "changeBody": "Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.",
     "give": "Ajouter un numéro",
