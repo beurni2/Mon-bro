@@ -38,7 +38,7 @@ export interface Hold {
   readonly since_us: string;
   /** With an account the partner has verified: when its 72 hours end. */
   readonly until_us: string | null;
-  /** The case or the refund it's followed in; null for a difference before slice 9, and for the two of the whole shop. */
+  /** The case, the refund or the difference it's followed in; null for a doubt none was found of, and for the whole shop's two. */
   readonly id: string | null;
   readonly reference: string | null;
 }
@@ -116,16 +116,26 @@ const ownHolds = (tx: Tx) => tx`
   WHERE held.taken_back > 0
   UNION ALL
   -- The partner's word and ours differ, or may until its record is asked: about its payment, a refund of it, or a payout
-  -- it had refused.
-  SELECT 'partner_difference', min(differs.since), NULL, NULL, NULL FROM (
-    SELECT coalesce(p.trouble_since, p.ask_since) FROM app.payment p
+  -- it had refused. It's followed in the difference found, the first of them (F13).
+  SELECT 'partner_difference', min(differs.since), NULL, (array_agg(differs.id ORDER BY differs.since, differs.id)
+           FILTER (WHERE differs.id IS NOT NULL))[1], (array_agg(differs.reference ORDER BY differs.since, differs.id)
+           FILTER (WHERE differs.id IS NOT NULL))[1]
+  FROM (
+    SELECT coalesce(p.trouble_since, p.ask_since), NULL, NULL FROM app.payment p
     WHERE p.order_id = o.id AND (p.trouble = 'answers_disagree' OR p.ask_since IS NOT NULL)
     UNION ALL
-    SELECT coalesce(r.trouble_since, r.ask_since) FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
+    SELECT coalesce(r.trouble_since, r.ask_since), NULL, NULL FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
     WHERE x.order_id = o.id AND (r.trouble = 'mismatch' OR r.ask_since IS NOT NULL)
     UNION ALL
-    SELECT coalesce(p.trouble_since, p.ask_since) FROM ${paidAfterAll(tx, tx`o.id`)}
-  ) differs (since) HAVING count(*) > 0
+    SELECT coalesce(p.trouble_since, p.ask_since), NULL, NULL FROM ${paidAfterAll(tx, tx`o.id`)}
+    UNION ALL
+    SELECT f.opened_at, f.id::text, f.reference FROM app.payment p JOIN app.difference f ON f.payment_id = p.id
+    WHERE p.order_id = o.id AND f.settled_at IS NULL
+    UNION ALL
+    SELECT f.opened_at, f.id::text, f.reference
+    FROM app.payout_line l JOIN app.difference f ON f.payout_id = l.payout_id
+    WHERE l.order_id = o.id AND f.settled_at IS NULL
+  ) differs (since, id, reference) HAVING count(*) > 0
   UNION ALL
   (SELECT 'refund_open', r.owed_since, NULL, r.id, r.reference FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
    WHERE x.order_id = o.id AND r.state IN ('due', 'submitted', 'exception') ORDER BY r.owed_since, r.id LIMIT 1)`;

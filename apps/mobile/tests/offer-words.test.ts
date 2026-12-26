@@ -51,6 +51,8 @@ test("a price reads only as whole F CFA, spaces allowed between its digits", () 
 
 test("the server's time moves on by the phone's clock since its answer, never from the phone's date", () => {
   expect(serverNowOf("2026-12-02T09:30:00.000Z", 1_000, 61_000)).toBe(at("2026-12-02T09:31:00.000Z"));
+  // The phone's clock set back since: the answer's own time, never before it.
+  expect(serverNowOf("2026-12-02T09:30:00.000Z", 3_600_000, 1_000)).toBe(at("2026-12-02T09:30:00.000Z"));
 });
 
 test("a validity counts from the server's time, rounded up to the hour, always before the request's expiry; 'fin de la demande' is the expiry itself", () => {

@@ -183,7 +183,7 @@ const BRANCH_PAYOUT = [
 /** À traiter's « Finances » (S01): counts alone, for finance and administration. */
 const FINANCE_WORK = [
   ...["payments_to_check", "refunds_to_check", "payouts_to_send", "payouts_to_check"],
-  ...["money_cases", "simulated"],
+  ...["money_cases", "differences_to_examine", "simulated"],
 ] as const;
 /**
  * Payouts and the sales that wait (S11; T7, T9, T13, T42): each shop's sum, its account by the network and the last two
@@ -199,10 +199,11 @@ const PAYOUTS = {
   StudioPayoutSummary: PAYOUT,
   StudioPayout: [
     ...PAYOUT,
-    ...["currency", "provider_reference", "lines", "branch_money", "case", "history", "can_send", "can_check"],
-    "server_time",
+    ...["currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
+    ...["can_send", "can_check", "server_time"],
   ],
   "StudioPayout.case": ["id", "reference", "resolved"],
+  "StudioPayout.difference": ["id", "reference", "resolved"],
   StudioPayoutSale: ["sale_id", "reference", "payment_id", "product_title", "amount_xof", "collected_at"],
   StudioBranchMoney: ["simulated", "at_partner_xof", "ready_xof", "on_its_way_xof", "waiting_xof", "blocked_xof"],
   StudioPayoutCheck: ["reply", "payout"],
@@ -218,6 +219,46 @@ const PAYOUTS = {
   ],
   StudioPayoutLeftOut: ["payout_id", "reference", "branch", "why"],
   StudioPayoutSending: ["simulated", "currency", "payouts", "total_xof", "server_time"],
+} as const;
+
+/**
+ * The partner's statements and the differences with it (S12; T7, T9, T14, T40, F13): each side's sums and reference, the
+ * sales one holds with their shops' shares, who follows it and what they wrote; for finance and administration alone. Never
+ * a statement as it came, nor a buyer.
+ */
+const STATEMENT = [
+  ...["id", "simulated", "day", "received_at", "state", "lines", "same", "differences", "open_differences"],
+] as const;
+const DIFFERENCE = [
+  ...["id", "reference", "simulated", "kind", "movement", "state", "statement_id", "day", "ours", "partner"],
+  ...["gap_xof", "blocks", "assignee", "next_check_at", "opened_at", "updated_at"],
+] as const;
+const DIFFERENCE_SIDE = ["reference", "direction", "amount_xof", "times", "at"] as const;
+const DIFFERENCES = {
+  StudioStatementPage: ["items", "missing_days", "next_cursor", "server_time"],
+  StudioStatementSummary: STATEMENT,
+  StudioStatement: [
+    ...STATEMENT,
+    ...["currency", "partner", "ours", "opening_gap_xof", "gap_xof", "to_cover_xof", "server_time"],
+  ],
+  StatementSide: ["opening_xof", "in_xof", "out_xof", "corrections_xof", "closing_xof"],
+  StudioDifferencePage: ["items", "next_cursor", "server_time"],
+  StudioDifferenceSummary: DIFFERENCE,
+  "StudioDifferenceSummary.blocks": ["sale_id", "reference", "branch", "share_xof"],
+  // No correction is offered yet: `corrections` and `options` are empty.
+  StudioDifference: [
+    ...DIFFERENCE,
+    ...["currency", "payment", "refund", "payout", "settled_by", "settled_at", "proofs", "corrections", "options"],
+    ...["history", "can_check", "version", "server_time"],
+  ],
+  "StudioDifference.blocks": ["sale_id", "reference", "branch", "share_xof"],
+  "StudioDifference.payment": ["id", "reference"],
+  "StudioDifference.refund": ["id", "reference"],
+  "StudioDifference.payout": ["id", "reference"],
+  DifferenceSide: DIFFERENCE_SIDE,
+  DifferenceOurSide: [...DIFFERENCE_SIDE, "recorded"],
+  DifferenceEvent: ["kind", "at", "amount_xof", "times", "proofs", "by", "note"],
+  StudioDifferenceCheck: ["reply", "difference"],
 } as const;
 
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
@@ -2039,6 +2080,7 @@ const AUDIENCES: Readonly<
     StudioPaymentCheck: ["reply", "payment"],
     StudioPayment: [
       "case",
+      "difference",
       "recovery_case",
       "id",
       "reference",
@@ -2073,6 +2115,8 @@ const AUDIENCES: Readonly<
     "StudioPayment.case": ["id", "reference", "resolved"],
     "StudioPayment.recovery_case": ["id", "reference", "resolved"],
     "StudioRefund.case": ["id", "reference", "resolved"],
+    "StudioPayment.difference": ["id", "reference", "resolved"],
+    "StudioRefund.difference": ["id", "reference", "resolved"],
     // Refunds (S10; T7, T9, T41): what the partner said, who follows each and why someone asked or made another.
     StudioRefundPage: ["items", "next_cursor", "server_time"],
     StudioRefundSummary: [
@@ -2097,6 +2141,7 @@ const AUDIENCES: Readonly<
     ],
     StudioRefund: [
       "case",
+      "difference",
       "id",
       "reference",
       "payment_id",
@@ -2136,6 +2181,7 @@ const AUDIENCES: Readonly<
     ],
     StudioRefundCheck: ["reply", "refund"],
     ...PAYOUTS,
+    ...DIFFERENCES,
     PartnerWord: ["status", "heard_at", "effective_at"],
     MoneyEvent: ["kind", "at", "said", "effective_at", "amount_xof", "by", "note"],
     StudioPaidOrder: [
@@ -2279,6 +2325,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   StudioPaymentCheck: ["reply", "payment"],
   StudioPayment: [
     "case",
+    "difference",
     "recovery_case",
     "id",
     "reference",
@@ -2313,6 +2360,8 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   "StudioPayment.case": ["id", "reference", "resolved"],
   "StudioPayment.recovery_case": ["id", "reference", "resolved"],
   "StudioRefund.case": ["id", "reference", "resolved"],
+  "StudioPayment.difference": ["id", "reference", "resolved"],
+  "StudioRefund.difference": ["id", "reference", "resolved"],
   StudioRefundPage: ["items", "next_cursor", "server_time"],
   StudioRefundSummary: [
     "id",
@@ -2336,6 +2385,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   ],
   StudioRefund: [
     "case",
+    "difference",
     "id",
     "reference",
     "payment_id",
@@ -2375,6 +2425,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   ],
   StudioRefundCheck: ["reply", "refund"],
   ...PAYOUTS,
+  ...DIFFERENCES,
   PartnerWord: ["status", "heard_at", "effective_at"],
   MoneyEvent: ["kind", "at", "said", "effective_at", "amount_xof", "by", "note"],
 };
@@ -2506,17 +2557,16 @@ const caseEvidence = (audience: ScannerAudience): SignedPlace => ({
   kind: "read",
   object: { sibling: "id" },
 });
+/** A proof an operator attached: its own checked file, a photo or a PDF (T14). */
+const PROOFS: SignedPlace = {
+  ...{ audience: "studio", path: ["proofs", "[]", "url"], kind: "by type", object: { sibling: "id" } },
+};
 /**
  * A case's photos in Studio: its own and its shop's; about a payment, its product at the version accepted (T72); and the
  * proofs an operator attached, whose files support never reads (`NOT_FOR_SUPPORT`; S07; T14).
  */
 const studioCaseUrls: SignedPlace[] = [
-  {
-    audience: "studio",
-    path: ["proofs", "[]", "url"],
-    kind: "by type",
-    object: { sibling: "id" },
-  },
+  PROOFS,
   caseEvidence("studio"),
   { audience: "studio", path: ["shop", "evidence", "[]", "url"], kind: "read", object: { sibling: "id" } },
   squares("studio", "money", "order", "for", "variant", "image"),
@@ -2646,6 +2696,11 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listMyPayments: [squares("self", "items", "[]", "for", "variant", "image")],
   getPaymentAttempt: [squares("self", "for", "variant", "image")],
   checkPaymentAttempt: [squares("self", "payment", "for", "variant", "image")],
+  // A difference's proofs, each its own checked file (S12; T14).
+  getStudioDifference: [PROOFS],
+  followStudioDifference: [PROOFS],
+  addStudioDifferenceProofs: [PROOFS],
+  reconcileStudioDifference: [{ ...PROOFS, path: ["difference", ...PROOFS.path] }],
   getStudioPayment: [squares("studio", "order", "for", "variant", "image")],
   checkStudioPayment: [squares("studio", "payment", "order", "for", "variant", "image")],
   // A purchase's product on the counter's board, at the version reserved (M16; T72): its variant's squares.

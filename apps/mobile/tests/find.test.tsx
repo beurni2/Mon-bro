@@ -471,6 +471,32 @@ test("under the count limit, B05 under the composer reads nothing until it's sho
   expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 4 }));
 });
 
+test("the phone's clock set back while B05 is under the composer: its counts are read again after the server's wait, not an hour on (T1)", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2 };
+  await open("/accueil");
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  await search("hisense");
+  reply("POST /v1/catalog/counts", limited(300));
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  jest.setSystemTime(Date.now() - 3_600_000);
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(countReads()).toBe(2);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(301_000);
+  });
+  expect(countReads()).toBe(3);
+});
+
 test("a guest's search sends no count and shows none", async () => {
   world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2 };
   await open();

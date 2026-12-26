@@ -54,7 +54,6 @@ import {
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useSession } from "../session/SessionProvider.tsx";
-import { secondsLeft } from "../signin/clock.ts";
 import {
   productLine,
   SuggestContact,
@@ -70,6 +69,7 @@ import {
   type SuggestStopped,
   type When,
 } from "../screens/Suggest.tsx";
+import { useWaitDown } from "../ui/useWaitDown.ts";
 import { bodyMark, useFindDraft, waitsOn, type FindDraft, type Pending, type PendingSuggestion } from "./draft.ts";
 import { countText, quantityOf } from "./terms.ts";
 
@@ -152,32 +152,18 @@ function fieldOf(param: string | null): keyof SuggestErrors | null {
   return name === "product_name" ? "name" : name === "brand" ? "brand" : name === "details" ? "details" : null;
 }
 
-/** Trop d'essais counts the server's wait down (handoff 4's part 3 F17, part 4's F41), from when
- * it's drawn, ticking only while it runs; the send button waits for its end. Then the notice goes:
- * nothing went, so the form is as before; or, after a try with no answer, that try may have gone,
- * and the form says so with « Réessayer » (F15, F40), the same words under the same key. Answers the
- * problem as it shows now. */
+/** Trop d'essais counts the server's wait down (handoff 4's part 3 F17, part 4's F41); the send
+ * button waits for its end. Then the notice goes: nothing went, so the form is as before; or, after a
+ * try with no answer, that try may have gone, and the form says so with « Réessayer » (F15, F40), the
+ * same words under the same key. Answers the problem as it shows now. */
 function useCountedDown(
   stopped: SuggestStopped | null,
   setStopped: (next: SuggestStopped | null) => void,
 ): SuggestStopped | null {
   const tooMany = stopped?.kind === "rateLimited" && stopped.wait != null ? stopped : null;
-  const [countdown, setCountdown] = useState<{ of: SuggestStopped; left: number } | null>(null);
-  useEffect(() => {
-    if (tooMany?.wait == null) return;
-    const ends = Date.now() + tooMany.wait * 1000;
-    const timer = setInterval(() => {
-      const left = secondsLeft(ends, Date.now());
-      setCountdown({ of: tooMany, left });
-      if (left > 0) return;
-      clearInterval(timer);
-      setStopped(tooMany.held ? { kind: "lost" } : null);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [tooMany, setStopped]);
-  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : tooMany.wait) : null;
+  const waitLeft = useWaitDown(tooMany, (ended) => {
+    setStopped(ended.held ? { kind: "lost" } : null);
+  });
   return tooMany && waitLeft !== null ? { ...tooMany, wait: waitLeft } : stopped;
 }
 

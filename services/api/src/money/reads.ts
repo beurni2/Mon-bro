@@ -47,6 +47,14 @@ export const caseAboutPayout = (tx: Tx, payout: Sql) => tx`(
   SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')
   FROM app.branch_case b JOIN app.support_case c ON c.id = b.case_id WHERE b.payout_id = ${payout}
   ORDER BY c.opened_at DESC, c.id LIMIT 1)`;
+/**
+ * The difference with the partner that `which` chooses (a condition on `f`), about a payment and its refunds, a refund or a
+ * payout: the one not settled, else the last; null for none.
+ */
+export const differenceAbout = (tx: Tx, which: Sql) => tx`(
+  SELECT json_build_object('id', f.id, 'reference', f.reference, 'resolved', f.settled_at IS NOT NULL)
+  FROM app.difference f WHERE ${which}
+  ORDER BY f.settled_at IS NOT NULL, f.opened_at DESC, f.id COLLATE "C" LIMIT 1)`;
 export interface CaseShown {
   readonly id: string;
   readonly reference: string;
@@ -58,6 +66,10 @@ export interface CaseAbout extends CaseShown {
 /** It, for Studio's page of the payment, of one of its refunds or of a payout. */
 export const caseShown = (about: CaseShown | null) =>
   about === null ? {} : { case: { id: about.id, reference: about.reference, resolved: about.resolved } };
+
+/** A difference, for the same pages. */
+export const differenceShown = (its: CaseShown | null) =>
+  its === null ? {} : { difference: { id: its.id, reference: its.reference, resolved: its.resolved } };
 
 /** The last the partner said (the contract's PartnerWord), under the field that holds it. */
 export const wordOf = (row: {

@@ -10,10 +10,11 @@
 
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
-import { jobDue } from "../jobs.ts";
+import { jobAt } from "../jobs.ts";
 import { openRecovery, recovered } from "../money-recovery.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
+import { examinePayments, strayLock } from "./differences.ts";
 import { heldOf, post } from "./journal.ts";
 import { endTakenBack, lockOrder, recordDebit, type PaidOrder } from "./paid-orders.ts";
 import { RECORD_LAG_MS, type Answer, type Word } from "./partner-talk.ts";
@@ -88,9 +89,13 @@ const agrees = (held: Case, payment: Payment, movement: Movement): boolean =>
 
 /**
  * Applies the partner's word to a payment we asked for. Money that moved is recorded, whoever says so. The rest is the
- * record's to say: a message only has it asked.
+ * record's to say: a message only has it asked. What then differs between the two is a difference (F13).
  */
 export async function applyWord(tx: Tx, held: Case, word: Word): Promise<void> {
+  await hearWord(tx, held, word);
+  await examinePayments(tx, held.partner, await lockPayments(tx, held.payments[0].id), held.now, word);
+}
+async function hearWord(tx: Tx, held: Case, word: Word): Promise<void> {
   /** The case after what was just done: every lock is held, so nobody else changed it. */
   const hearing = async (): Promise<Hearing> => {
     const order = await lockOrder(tx, held.order.id);
@@ -110,12 +115,13 @@ export async function applyWord(tx: Tx, held: Case, word: Word): Promise<void> {
 }
 
 /**
- * Has the partner's record asked about a payment, as soon as it may be. It's written on the payment, so an answer to a
- * question already asked, which knows nothing of what we just heard, doesn't pass for the last word.
+ * Has the partner's record asked about a payment, as soon as it may be, or in `afterMs` when someone asks it at once. It's
+ * written on the payment, so an answer to a question already asked, which knows nothing of what we just heard, doesn't pass
+ * for the last word.
  */
-export async function askRecord(tx: Tx, payment: Payment, now: ServerNow): Promise<void> {
+export async function askRecord(tx: Tx, payment: Payment, now: ServerNow, afterMs = 0): Promise<void> {
   await changePayment(tx, payment, now, { ask_since: moment(now) });
-  await jobDue(tx, "payment.follow", payment.id, newId("job"), now);
+  await jobAt(tx, "payment.follow", payment.id, newId("job"), later(now, afterMs), now);
 }
 
 /** Keeps what one movement says, and records the money it moved. True when only the record can settle what it says. */
@@ -452,6 +458,16 @@ async function takeBackUnasked(tx: Tx, partner: Partner, movement: Movement, now
     await takeBack(tx, null, payment, movement, now, lastWord("reversed", movement, now));
 }
 
+/** Locks a debit nobody asked for, then its payment, and reads the clock (T1): it has no order to lock before. */
+export async function lockUnasked(
+  tx: Tx,
+  clock: Clock,
+  paymentId: string,
+): Promise<{ readonly payments: Case["payments"]; readonly now: ServerNow }> {
+  await tx`SELECT 1 FROM app.debit WHERE id = (SELECT debit_id FROM app.payment WHERE id = ${paymentId}) FOR UPDATE`;
+  return { payments: await lockPayments(tx, paymentId), now: await clock.sample(tx) };
+}
+
 /**
  * Applies a message about money that no payment of ours asked for (F13). A debit is recorded as what it is, unexplained,
  * in a payment that has no order, and a person looks. False when nothing here can say what it is.
@@ -465,10 +481,9 @@ export async function hearUnasked(
 ): Promise<boolean> {
   const { provider, environment } = partner;
   // Two messages about it, one after the other, whether its payment is written yet or not.
-  const key = `partner ${provider} ${environment} ${movement.providerReference}`;
-  await tx`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(${key}, 0))`;
-  const [known] = await tx<{ id: string; debit_id: string }[]>`
-    SELECT id, debit_id FROM app.payment
+  await strayLock(tx, partner, movement.providerReference);
+  const [known] = await tx<{ id: string }[]>`
+    SELECT id FROM app.payment
     WHERE provider = ${provider} AND environment = ${environment} AND order_id IS NULL
       AND provider_reference = ${movement.providerReference}
   `;
@@ -482,11 +497,10 @@ export async function hearUnasked(
     providerReference,
   } as const;
   if (known !== undefined) {
-    await tx`SELECT 1 FROM app.debit WHERE id = ${known.debit_id} FOR UPDATE`;
-    await lockPayments(tx, known.id);
-    const now = await clock.sample(tx);
+    const { now } = await lockUnasked(tx, clock, known.id);
     await addStep(tx, known.id, heard, now);
     await takeBackUnasked(tx, partner, movement, now);
+    await examinePayments(tx, partner, await lockPayments(tx, known.id), now);
     return true;
   }
   if (!moved(movement)) return status !== "unknown";
@@ -504,5 +518,6 @@ export async function hearUnasked(
   });
   await addStep(tx, id, heard, now);
   await taken(tx, null, (await lockPayments(tx, id))[0], movement, now);
+  await examinePayments(tx, partner, await lockPayments(tx, id), now);
   return true;
 }

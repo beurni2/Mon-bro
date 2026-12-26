@@ -90,6 +90,7 @@ import {
   recordingPath,
 } from "@monbro/api/testing";
 import {
+  addDifferenceStep,
   addEvent,
   addPayoutStep,
   answerFromSide,
@@ -99,10 +100,13 @@ import {
   askPartner,
   askPayout,
   askRefund,
+  attachDifferenceProofs,
   attachEvidence,
   attachProofs,
   backNow,
   bumpCase,
+  changeDifference,
+  compareStatement,
   decideSide,
   equivalenceKey,
   fakeEmbedding,
@@ -112,6 +116,7 @@ import {
   insertCase,
   keepMessage,
   keepPreview,
+  keepStatement,
   lockOrder,
   makePayout,
   newSecret,
@@ -142,6 +147,7 @@ import {
   type Movement,
   type PartnerAdapter,
   type RecordingSms,
+  type StatementLine,
   type VariantFacts,
 } from "@monbro/api/testing";
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
@@ -345,6 +351,8 @@ export type RefundOf = "given" | "refused" | "others" | "waiting";
 /** Which planted payout (`PlantedWorld["payouts"]`). */
 export type PayoutOf =
   "kept" | "finance" | "admin" | "emptied" | "sent" | "doubtful" | "refused" | "paid" | ShopsPayoutOf;
+/** Which planted difference with the partner (`PlantedWorld["differences"]`). */
+export type DifferenceOf = "held" | "fee" | "wrong" | "unasked" | "refund" | "payout";
 /** Those of the owner's shop that's paid (M18). */
 export type ShopsPayoutOf = "received" | "returned" | "leaving" | "prepared" | "recorded";
 /** A payment, by its id and each reference Studio may search it by. */
@@ -834,7 +842,20 @@ export interface PlantedWorld extends World {
     readonly spare: Readonly<Record<StudioWorldRole, string>>;
     readonly other: Readonly<Record<StudioWorldRole, string>>;
     readonly waiting: Readonly<Record<StudioWorldRole, string>>;
+    /** Two for a difference (S12): each caller's own, ready. */
+    readonly differences: Readonly<Record<StudioWorldRole, string>>;
   };
+  /**
+   * Differences with the partner (`plantDifferences`; S12; 0070): `held`, a sale of the owner's shop that's paid, handed
+   * over, which its day's statement doesn't have, so its share is held; `fee`, which that statement has and nothing here
+   * explains; two found in the partner's own words, of the payments `wrong` and `unasked`; and a `refund` and a `payout`
+   * that moved twice, the refund's settled since. Finance and the admin asked about `held`, follow it and attached a proof.
+   */
+  readonly differences: Readonly<Record<DifferenceOf, string>>;
+  /** That day's statement, of an account of this world's own. */
+  readonly statement: string;
+  /** A difference's version now. */
+  differenceVersion(id: string): Promise<number>;
   /** The sale a payment is of, by the id its shop knows it by. */
   saleOf(payment: PaymentOf): Promise<string>;
   /** A refund's version now. */
@@ -1487,6 +1508,14 @@ const ONE_PAYOUT_READS = ["getStudioPayout", "reconcileStudioPayout"];
 export const ONE_PAYOUT = inS09(...ONE_PAYOUT_READS);
 const PAYOUTS = inS09("listStudioPayouts", "previewStudioPayouts", "sendStudioPayouts", ...ONE_PAYOUT_READS);
 const HELD_SALES = inS09("listStudioHeldSales");
+/** Where they read the partner's statements (S12): the days, or one with both sides' sums; and the differences, or one. */
+const STATEMENTS = inS09("listStudioStatements", "getStudioStatement");
+const ONE_STATEMENT = inS09("getStudioStatement");
+const ONE_DIFFERENCE_READS = [
+  ...["getStudioDifference", "reconcileStudioDifference", "followStudioDifference", "addStudioDifferenceProofs"],
+];
+export const ONE_DIFFERENCE = inS09(...ONE_DIFFERENCE_READS);
+const DIFFERENCES = inS09("listStudioDifferences", ...ONE_DIFFERENCE_READS);
 
 /** A reported request's id: in every S05 answer. */
 export const STUDIO_REQUESTS: Reading = inS05(...STUDIO_REQUEST_READS);
@@ -1746,14 +1775,28 @@ const RESERVING_READS: readonly string[] = [
 const RESERVED_READS: readonly string[] = ["getReservation", "listMyReservations", "getPurchase", "listMyPurchases"];
 
 /**
+ * How the instants an answer may show start when a list's `next_cursor` writes them in microseconds: 1798282343000000 for
+ * 26 December 2026 at 10 h 52. Those of a run share their first eight digits for a hundred seconds, so a code in them is
+ * in every cursor of that moment (`ci` run 51937224601): 798282, or 982823. They're the world's fixed days, and from
+ * three days before the run to eight after it. A cursor's last digits can still hold a code by chance: about one
+ * code and one cursor in 125 000 (docs/LIMITATIONS.md, 26 December 2026).
+ */
+const DATES: readonly string[] = [
+  ...[DAY_BEFORE, AT, PRICED_AT].map((at) => Date.parse(at)),
+  ...Array.from({ length: 11 * 864 }, (_, step) => Date.now() + (step - 3 * 864) * 100_000),
+].map((at) => String(Math.floor(at / 100_000)));
+const inDates = (digits: string): boolean => DATES.some((date) => date.includes(digits));
+
+/**
  * A sign-in code no answer can carry by chance: its first two digits 6 to 9, so it can't sit inside
- * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait;
- * never a number's last six digits; and the world's ids and names hold no digit (`random`).
+ * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait,
+ * nor in the date of one in microseconds (`inDates`); never a number's last six digits; and the
+ * world's ids and names hold no digit (`random`).
  */
 export function plantedCode(): string {
   let code: string;
   do code = `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
-  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code) || inSums(code));
+  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code) || inSums(code) || inDates(code));
   PLANTED_CODES.add(code);
   return code;
 }
@@ -2453,7 +2496,16 @@ export async function plantWorld(
     owner: staffUsers["staff.owner"],
     readers: ["staff.owner", "staff.finance"],
     status: "approved",
-    branchTo: [PAYOUTS, MONEY_CASES, PAYMENTS, REFUNDS, { roles: ["buyer.owner"], onlyIn: MY_PAYMENTS }, OWNER_CASES],
+    branchTo: [
+      PAYOUTS,
+      HELD_SALES,
+      DIFFERENCES,
+      MONEY_CASES,
+      PAYMENTS,
+      REFUNDS,
+      { roles: ["buyer.owner"], onlyIn: MY_PAYMENTS },
+      OWNER_CASES,
+    ],
   });
   const verifiedOwner = nameSentinel("the name of the owner of the shop that's paid, as Studio verified it", []);
   const account = random("pac");
@@ -2640,9 +2692,9 @@ export async function plantWorld(
             alsoTo: [
               { roles: [own], onlyIn: ["getStudioOverview"] },
               // Who asked the partner about a payment is in its history (S09), who did anything about a refund in its own
-              // (S10), and who follows it beside it, and who sent a payout or asked about it in its own (S11); support
-              // does nothing there.
-              ...(role === "support" ? [] : [ONE_PAYMENT, REFUNDS, ONE_PAYOUT]),
+              // (S10), and who follows it beside it, and who sent a payout or asked about it in its own (S11); the same of
+              // a difference with the partner (S12). Support does nothing there.
+              ...(role === "support" ? [] : [ONE_PAYMENT, REFUNDS, ONE_PAYOUT, DIFFERENCES]),
               // Each may act in a case about money, whose history all three read (S07).
               MONEY_CASES,
             ],
@@ -2690,7 +2742,7 @@ export async function plantWorld(
     label: "studio.admin's id",
     forms: [studioUsers["studio.admin"]],
     visibleTo: ["studio.admin", "studio.support"],
-    alsoTo: [ONE_PAYMENT, REFUNDS, MONEY_CASES],
+    alsoTo: [ONE_PAYMENT, REFUNDS, MONEY_CASES, DIFFERENCES],
   });
 
   const catalog = await plantCatalog();
@@ -2738,18 +2790,19 @@ export async function plantWorld(
     }),
   };
   const checks = await plantChecks(prices);
-  const { payments, payouts, repaid, ...paying } = await plantPayments({ ...paid, account });
+  const { payments, payouts, differences, statement, repaid, ...paying } = await plantPayments({ ...paid, account });
   const cases = await plantCases();
   const { moneyCases, waiting } = await plantMoneyCases();
   const refunds = { ...paying.refunds, waiting };
-  const proofsOf = async (type: "application/pdf" | "image/jpeg", ready: boolean) => ({
-    "studio.support": await plantProof("studio.support", type, ready),
-    "studio.finance": await plantProof("studio.finance", type, ready),
-    "studio.admin": await plantProof("studio.admin", type, ready),
+  const proofsOf = async (type: "application/pdf" | "image/jpeg", ready: boolean, where?: Reading) => ({
+    "studio.support": await plantProof("studio.support", type, ready, where),
+    "studio.finance": await plantProof("studio.finance", type, ready, where),
+    "studio.admin": await plantProof("studio.admin", type, ready, where),
   });
   const proofs = {
     ...{ spare: await proofsOf("application/pdf", true), other: await proofsOf("application/pdf", true) },
     waiting: await proofsOf("image/jpeg", false),
+    differences: await proofsOf("application/pdf", true, ONE_DIFFERENCE),
   };
   const accounts = await plantAccesses();
   const following = {
@@ -6101,7 +6154,7 @@ export async function plantWorld(
    * among it, is for nobody (T13, T56).
    */
   async function plantPayments(whose: Readonly<Record<"merchant" | "branch" | "account", string>>): Promise<
-    Pick<PlantedWorld, "payments" | "payouts"> & {
+    Pick<PlantedWorld, "payments" | "payouts" | "differences" | "statement"> & {
       readonly refunds: Omit<PlantedWorld["refunds"], "waiting">;
       /** A message of the partner's about what a shop gives back, kept and applied (0068). */
       readonly repaid: (debt: string, shop: string) => Promise<void>;
@@ -6120,8 +6173,8 @@ export async function plantWorld(
     const raw = JSON.stringify({ payer: payer.e164 });
     const adapter = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
     /** A partner that answers a payment's start with `movements`. */
-    const saying = (movements: readonly Movement[]): PartnerAdapter => ({
-      ...adapter,
+    const saying = (movements: readonly Movement[], partner = adapter): PartnerAdapter => ({
+      ...partner,
       startCollection: () => Promise.resolve({ movements, declined: null, raw }),
       requestRefund: () => Promise.resolve({ movements, declined: null, raw }),
       lookupPayout: () => Promise.resolve({ movements, declined: null, raw }),
@@ -6152,6 +6205,13 @@ export async function plantWorld(
     };
     const tell = (reference: string, movementAt: (now: ServerNow) => Movement) =>
       told({ kind: "collection", reference }, movementAt);
+    /** A value planted already that one more answer shows. */
+    const alsoRead = (value: string, reading: Reading): void => {
+      const place = sentinels.findIndex(({ forms }) => forms.includes(value));
+      const its = sentinels[place];
+      if (its === undefined) throw new Error("privacy: a value that isn't planted");
+      sentinels[place] = { ...its, alsoTo: [...[its.alsoTo ?? []].flat(), reading] };
+    };
     const read =
       (roles: readonly Role[], onlyIn: readonly string[], ...alsoTo: readonly Reading[]) =>
       (sentinel: Sentinel) =>
@@ -6205,15 +6265,17 @@ export async function plantWorld(
         readonly branch: string;
         readonly merchant: string;
         readonly clock: Clock;
-        /** What its shop was paid before: read with this one, as a sum that holds no planted number or code (`drawnBeside`). */
-        readonly before?: number;
+        /** A sum an answer makes of what it asked: it holds no planted number or code (`drawnBeside`). */
+        readonly sum?: (asked: number) => number;
+        /** Another partner than the one the others are asked of. */
+        readonly partner?: PartnerAdapter;
       } = { branch, merchant, clock },
     ) => {
       const theirs = theirsOf(label);
       const readers = buyer === null ? [] : [buyer];
-      const { before } = at;
+      const { sum, partner = adapter } = at;
       const draw = () => priceSentinel(`what ${label} asked`, [], true);
-      const asked = before === undefined ? draw() : drawnBeside(draw, (amount) => before + amount);
+      const asked = sum === undefined ? draw() : drawnBeside(draw, sum);
       read(readers, MY_PAYMENTS, PAYMENTS, REFUNDS, ...(more.payment ?? []), ...(more.sum ?? []))(asked);
       const buyerId = { "buyer.owner": owner, "buyer.other": other, nobody }[buyer ?? "nobody"];
       const [order, payment] = await sql.begin(async (tx) => {
@@ -6227,7 +6289,7 @@ export async function plantWorld(
           },
           now,
         );
-        const started = await startPayment(tx, await lockOrder(tx, id), adapter, now);
+        const started = await startPayment(tx, await lockOrder(tx, id), partner, now);
         if (started.outcome !== "started") throw new Error(`privacy: ${label} wasn't started`);
         return [id, started.paymentId] as const;
       });
@@ -6238,7 +6300,7 @@ export async function plantWorld(
         ...{ code: "DONE", amount: asked.amount, currency: "XOF", merchant: at.merchant, network: "Réseau A" },
         ...{ effectiveAt: epochMicroseconds, reversedAt: null },
       };
-      await askPartner({ sql, clock: at.clock }, saying(said(movement)), payment, "worker");
+      await askPartner({ sql, clock: at.clock }, saying(said(movement), partner), payment, "worker");
       return { ...shown, orderId: order, asked: asked.amount };
     };
 
@@ -6290,9 +6352,14 @@ export async function plantWorld(
                 SELECT id, 'asked', updated_at, ${studioUsers[role]} FROM app.payment WHERE id = ${waiting.id}`;
     const otherSum = priceSentinel("the other sum the partner took", []);
     read(["buyer.owner"], MY_PAYMENT, PAYMENTS)(otherSum);
-    const wrong = await pays("the owning buyer's payment of another sum", "buyer.owner", (movement) => [
-      { ...movement, amount: otherSum.amount },
-    ]);
+    const wrong = await pays(
+      "the owning buyer's payment of another sum",
+      "buyer.owner",
+      (movement) => [{ ...movement, amount: otherSum.amount }],
+      {},
+      // What the partner has more or less, in the difference about it.
+      { branch, merchant, clock, sum: (asked) => Math.abs(otherSum.amount - asked) },
+    );
     const reversed = await pays("the owning buyer's payment taken back", "buyer.owner", (movement) => [
       { ...movement, status: "reversed", code: "TAKEN_BACK", reversedAt: movement.effectiveAt },
     ]);
@@ -6410,7 +6477,7 @@ export async function plantWorld(
       which: PayoutOf,
       says?: { status: Movement["status"]; code: string },
       ours?: typeof whose,
-      given?: { readonly before: number; readonly waits?: true },
+      given?: { readonly sum: (asked: number) => number; readonly waits?: true },
     ) => {
       const label = `the ${which} payout`;
       const heldAgain = which === "emptied";
@@ -6479,10 +6546,12 @@ export async function plantWorld(
       return { id, branch: shop.branch, sale };
     };
     const received = await paidOut("received", { status: "confirmed", code: "DONE" }, whose);
-    const before = received.sale.asked;
-    const givenBack = await paidOut("returned", { status: "confirmed", code: "DONE" }, whose, { before });
+    // What their shop was paid before is read with each, as one sum.
+    const givenBack = await paidOut("returned", { status: "confirmed", code: "DONE" }, whose, {
+      sum: (asked) => received.sale.asked + asked,
+    });
     const leaving = await paidOut("leaving", { status: "pending", code: "IN_PROGRESS" }, whose);
-    const onItsWay = { before: leaving.sale.asked, waits: true } as const;
+    const onItsWay = { sum: (asked: number) => leaving.sale.asked + asked, waits: true } as const;
     const payouts = {
       kept: await paidOut("kept"),
       finance: await paidOut("finance"),
@@ -6498,8 +6567,178 @@ export async function plantWorld(
       prepared: await paidOut("prepared", undefined, whose),
       recorded: await paidOut("recorded", { status: "pending", code: "IN_PROGRESS" }, whose, onItsWay),
     };
+    /**
+     * The partner's statement of the day of a sale it doesn't have, with a fee of its own (`PlantedWorld["differences"]`;
+     * S12; 0070), kept and compared by the server's own code: of an account of this world's own, since a day has one
+     * statement for every world here.
+     */
+    const plantDifferences = async () => {
+      const partner = { ...adapter, environment: `matrix_${String(share.part)}_${letters(8).toLowerCase()}` };
+      const theirs = { ...whose, clock: threeDaysAgo, partner };
+      const held = await pays(
+        "the payment its day's statement lacks",
+        null,
+        (movement) => [movement],
+        {
+          ...{ payment: [DIFFERENCES], sale: [BLOCKED_SALES], share: [HELD_SALES, DIFFERENCES] },
+          sum: [SHOPS_SUMS, BLOCKED_SALES, HELD_SALES, ONE_PAYOUT, DIFFERENCES, ONE_STATEMENT],
+        },
+        theirs,
+      );
+      const { epochMicroseconds } = await sql.begin(async (tx) => {
+        const collected = await threeDaysAgo.sample(tx);
+        await setFinalPrice(tx, await lockOrder(tx, held.orderId), held.asked, collected);
+        await handOver(tx, await lockOrder(tx, held.orderId), collected);
+        return collected;
+      });
+      const fee = priceSentinel("a fee of the partner's", []);
+      const opening = drawnBeside(
+        () =>
+          drawnBeside(
+            () => priceSentinel("what the partner held at the start of that day", []),
+            (amount) => Math.abs(amount - fee.amount),
+          ),
+        (amount) => Math.abs(amount - fee.amount - held.asked),
+      );
+      const closing = opening.amount - fee.amount;
+      const feesOwn = `SIM-${letters(16)}`;
+      sentinels.push(
+        ...[
+          { ...fee, alsoTo: [DIFFERENCES, ONE_STATEMENT] },
+          { ...opening, alsoTo: ONE_STATEMENT },
+        ],
+        { ...shopSentinel("the partner's reference of its fee", [feesOwn], []), alsoTo: DIFFERENCES },
+      );
+      for (const [label, sum] of [
+        ["at its end", closing],
+        ["less what we have", closing - held.asked],
+      ] as const)
+        sentinels.push({
+          ...shopSentinel(`what the partner held that day, ${label}`, [String(Math.abs(sum))], []),
+          alsoTo: ONE_STATEMENT,
+        });
+      const deps = { sql, clock, storage, embedding: fakeEmbedding() };
+      const at = Number(epochMicroseconds / 1000n);
+      const line: StatementLine = {
+        ...{ kind: "fee", direction: "out", currency: "XOF", merchant: null, reference: null },
+        ...{ providerReference: feesOwn, amount: fee.amount, effectiveAt: epochMicroseconds },
+      };
+      const day = new Date(at).toISOString().slice(0, 10);
+      const its = { day, opening: opening.amount, closing, lines: [line], raw };
+      await sql.begin((tx) => keepStatement(tx, clock, partner, its));
+      const [job] = await sql<{ id: string; subject_id: string }[]>`
+        UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
+        FROM app.partner_statement s
+        WHERE s.id = j.subject_id AND j.kind = 'statement.compare' AND s.environment = ${partner.environment}
+        RETURNING j.id, j.subject_id`;
+      if (job === undefined) throw new Error("privacy: no job for the partner's statement");
+      const { id, subject_id: subjectId } = job;
+      await compareStatement(deps, {
+        ...{ id, kind: "statement.compare", subjectId, claim: 1, attempt: 1, crashes: 0 },
+      });
+      sentinels.push({ ...shopSentinel("the statement's id", [subjectId], []), alsoTo: [STATEMENTS, DIFFERENCES] });
+
+      /** That a refund or a payout moved twice, as a statement would show it; the refund's is settled since. */
+      const twice = async (table: "refund" | "payout", its: string) => {
+        const made = random("dif");
+        await sql.begin(async (tx) => {
+          const now = await clock.sample(tx);
+          const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
+          const refunds = table === "refund";
+          const [moved] = await tx<{ reference: string; theirs: string; amount: string; payment: string | null }[]>`
+            INSERT INTO app.difference (id, reference, provider, environment, simulated, movement, provider_reference,
+                                        direction, kind, payment_id, refund_id, payout_id, day, ours_reference, ours_xof,
+                                        ours_at, ours_recorded, partner_xof, partner_times, partner_at, opened_at,
+                                        updated_at, version)
+            SELECT ${made}, ${referenceSentinel("a difference", []).reference}, i.provider, i.environment, i.simulated, ${table}, i.provider_reference,
+                   'out', 'twice', ${refunds ? tx`(SELECT p.id FROM app.payment p WHERE p.debit_id = i.debit_id)` : null},
+                   ${refunds ? its : null}, ${refunds ? null : its}, i.confirmed_at::date, i.provider_reference,
+                   i.amount_xof, i.confirmed_at, true, i.amount_xof, 2, i.confirmed_at, x.at, x.at, 1
+            FROM app.${tx(table)} i CROSS JOIN (SELECT ${at}::timestamptz AS at) x
+            WHERE i.id = ${its} AND i.state = 'confirmed'
+            RETURNING provider_reference AS theirs, ours_xof::text AS amount, payment_id AS payment,
+                      (SELECT i.reference FROM app.${tx(table)} i WHERE i.id = ${its}) AS reference`;
+          if (moved === undefined) throw new Error(`privacy: no ${table} that moved`);
+          await addDifferenceStep(tx, made, { kind: "found" }, now);
+          if (refunds) {
+            await changeDifference(tx, { id: made, version: 1 }, now, { settled_at: at, settled_by: "partner" });
+            await addDifferenceStep(tx, made, { kind: "settled" }, now);
+          }
+          for (const value of [its, moved.reference, moved.theirs, moved.amount]) alsoRead(value, DIFFERENCES);
+          if (moved.payment !== null) for (const value of [paid.id, paid.reference]) alsoRead(value, DIFFERENCES);
+        });
+        return made;
+      };
+      const difference = async (of: DifferenceOf, label: string, about: PendingQuery<Row[]>, ...pages: Reading[]) => {
+        const rows = await sql<{ id: string; reference: string }[]>`
+          SELECT f.id, f.reference FROM app.difference f WHERE ${about}`;
+        const [row] = rows;
+        if (row === undefined || rows.length > 1) throw new Error(`privacy: ${String(rows.length)} of ${label}`);
+        for (const [what, value] of Object.entries(row))
+          sentinels.push({ ...shopSentinel(`${label}'s ${what}`, [value], []), alsoTo: [DIFFERENCES, ...pages] });
+        return [of, row.id] as const;
+      };
+      const found = Object.fromEntries([
+        await difference(
+          "held",
+          "the difference that holds a sale",
+          sql`f.payment_id = ${held.id}`,
+          ONE_PAYMENT,
+          HELD_SALES,
+        ),
+        await difference("fee", "the fee's difference", sql`f.provider_reference = ${feesOwn}`),
+        await difference("wrong", "the other sum's difference", sql`f.payment_id = ${wrong.id}`, ONE_PAYMENT),
+        await difference("unasked", "the unasked debit's difference", sql`f.payment_id = ${unasked.id}`, ONE_PAYMENT),
+        await difference(
+          "refund",
+          "the refund's difference",
+          sql`f.id = ${await twice("refund", refunds.given.id)}`,
+          ONE_PAYMENT,
+          ONE_REFUND,
+        ),
+        await difference(
+          "payout",
+          "the payout's difference",
+          sql`f.id = ${await twice("payout", payouts.paid.id)}`,
+          ONE_PAYOUT,
+        ),
+      ]) as Record<DifferenceOf, string>;
+      // What each says of its payment: its ids and references, and the sum on each side.
+      const shown = [held, wrong, unasked].flatMap(({ id: payment, reference, theirs: own }) => [
+        payment,
+        reference,
+        own,
+      ]);
+      for (const value of [...shown, String(wrong.asked), String(otherSum.amount), String(nobodys.amount)])
+        alsoRead(value, DIFFERENCES);
+
+      // Asked about, followed and proved by both operators who may, each in their own words.
+      for (const role of ["studio.finance", "studio.admin"] as const) {
+        const operator = studioUsers[role];
+        const words = (what: string) => {
+          const note = nameSentinel(`what ${role} wrote ${what} a difference`, []);
+          sentinels.push({ ...note, alsoTo: ONE_DIFFERENCE });
+          return note.name;
+        };
+        const proof = await plantProof(role, "application/pdf", true, ONE_DIFFERENCE);
+        await sql.begin(async (tx) => {
+          const now = await clock.sample(tx);
+          const step = (kind: "asked" | "followed" | "proof_added", note: string, proofs?: number) =>
+            addDifferenceStep(tx, found.held, { kind, byOperator: operator, note, ...(proofs && { proofs }) }, now);
+          await step("asked", words("asking about"));
+          await step("followed", words("following"));
+          const eventSeq = await step("proof_added", words("with a proof of"), 1);
+          await attachDifferenceProofs(tx, found.held, [proof], { eventSeq, operatorId: operator }, now);
+          const [row] = await tx<[{ version: number }]>`SELECT version FROM app.difference WHERE id = ${found.held}`;
+          await changeDifference(tx, { id: found.held, version: row.version }, now, { assignee_id: operator });
+        });
+      }
+      return { held, found, statement: subjectId };
+    };
+    const { held, found: differences, statement } = await plantDifferences();
+
     // Nothing asks about them again: no worker runs here with a partner.
-    const made = [paid, waiting, wrong, reversed, others, sold, returned, judged, agreed, lost, undone, ...sales];
+    const made = [paid, waiting, wrong, reversed, others, sold, returned, judged, agreed, lost, undone, held, ...sales];
     const asks = [...made, ...Object.values(refunds), ...Object.values(payouts), ...(gone === undefined ? [] : [gone])];
     await sql`DELETE FROM app.job WHERE kind IN ('payment.follow', 'refund.follow', 'payout.follow')
               AND subject_id = ANY(${asks.map(({ id }) => id)})`;
@@ -6523,6 +6762,8 @@ export async function plantWorld(
       },
       refunds,
       payouts,
+      differences,
+      statement,
       /**
        * The partner says a shop gave back a part of what it owes for `returned`'s sale, the sum it was paid: it reads that
        * and what's left where it reads what it owes, and Studio in the case. The partner's reference of it is for nobody.
@@ -6550,17 +6791,18 @@ export async function plantWorld(
     };
   }
 
-  /** A proof `role` uploaded (S07; 0064), its own to ask about; one checked is Studio's three to read, once attached. */
+  /** A proof `role` uploaded (S07; 0064), its own to ask about; one checked is read where it's attached, `where`. */
   async function plantProof(
     role: StudioWorldRole,
     type: "application/pdf" | "image/jpeg",
     ready: boolean,
+    where: Reading = ONE_MONEY_CASE,
   ): Promise<string> {
     const id = random("upl");
     const photo = ready && type === "image/jpeg";
     const label = `a proof of ${role} (${type}, ${ready ? "ready" : "waiting"})`;
     const its: Reading = { roles: [role], onlyIn: ["getStudioProofUpload"] };
-    sentinels.push({ ...shopSentinel(label, [id], []), alsoTo: ready ? [its, ONE_MONEY_CASE] : [its] });
+    sentinels.push({ ...shopSentinel(label, [id], []), alsoTo: ready ? [its, where] : [its] });
     await sql`
       INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
                               width, height, url_expires_at, created_at, ready_at, updated_at)
@@ -7458,6 +7700,8 @@ export async function plantWorld(
     payments,
     refunds,
     payouts,
+    differences,
+    statement,
     moneyCases,
     proofs,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
@@ -7468,6 +7712,10 @@ export async function plantWorld(
       const [row] = await sql<{ sale: string }[]>`
         SELECT order_id AS sale FROM app.payment WHERE id = ${payments[which].id}`;
       return row?.sale ?? "";
+    },
+    async differenceVersion(id) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.difference WHERE id = ${id}`;
+      return row?.version ?? 0;
     },
     async refundVersion(refundId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.refund WHERE id = ${refundId}`;

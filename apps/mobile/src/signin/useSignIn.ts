@@ -9,21 +9,25 @@ import { requestCode, verifyCode, type Result } from "../session/api.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import { clearPending, installationId, readPending, savePending } from "../session/storage.ts";
 import { toE164 } from "../ui/fields.ts";
-import { secondsLeft, secondsUntil } from "./clock.ts";
+import { secondsLeft, secondsUntil, stopwatch } from "./clock.ts";
 import { failureOf, initial, reduce, type Failure } from "./machine.ts";
 
 /** `onDone` runs once signed in, with the step still busy, so it can read what it needs before the
  * screen leaves (the profile, for B03). */
 export function useSignIn(onDone: () => void | Promise<void>) {
   const [state, dispatch] = useReducer(reduce, undefined, () => initial());
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(stopwatch);
   const { signedIn } = useSession();
 
   useEffect(() => {
     let live = true;
     readPending().then(
       (pending) => {
-        if (live && pending) dispatch({ type: "resume", ...pending });
+        if (!live || !pending) return;
+        // Kept by the time of day (storage.ts): what passed since then is taken off the stopwatch.
+        const at = stopwatch();
+        setNow(at);
+        dispatch({ type: "resume", ...pending, receivedAt: at - (Date.now() - pending.receivedAt) });
       },
       () => undefined,
     );
@@ -39,7 +43,7 @@ export function useSignIn(onDone: () => void | Promise<void>) {
   useEffect(() => {
     if (resendIn <= 0 && !waitRuns) return;
     const timer = setInterval(() => {
-      setNow(Date.now());
+      setNow(stopwatch());
     }, 1000);
     return () => {
       clearInterval(timer);
@@ -51,9 +55,9 @@ export function useSignIn(onDone: () => void | Promise<void>) {
   }, [waitRuns, waitLeft, now]);
 
   const fail = useCallback((failure: Failure, waitSeconds?: number) => {
-    const at = Date.now();
+    const at = stopwatch();
     setNow(at);
-    dispatch({ type: "failed", failure, waitSeconds: waitSeconds ?? null, at });
+    dispatch({ type: "failed", failure, waitSeconds: waitSeconds ?? null, at, failedAt: Date.now() });
   }, []);
 
   const refused = useCallback(
@@ -74,9 +78,10 @@ export function useSignIn(onDone: () => void | Promise<void>) {
           refused(result);
           return;
         }
-        const receivedAt = Date.now();
+        const receivedAt = stopwatch();
         setNow(receivedAt);
-        await savePending({ phone: national, challenge: result.value, receivedAt }).catch(() => undefined);
+        // Kept with the time of day: the next launch counts from there (storage.ts).
+        await savePending({ phone: national, challenge: result.value, receivedAt: Date.now() }).catch(() => undefined);
         dispatch({ type: "challenge", phone: national, challenge: result.value, receivedAt });
       } catch {
         fail("unavailable");
@@ -86,14 +91,14 @@ export function useSignIn(onDone: () => void | Promise<void>) {
   );
 
   const submitPhone = useCallback(() => {
-    const at = Date.now();
+    const at = stopwatch();
     if (state.step !== "number" || state.busy || secondsLeft(state.blockedUntil, at) > 0) return;
     dispatch({ type: "submitPhone", at });
     if (toE164(state.phone)) void ask(state.phone);
   }, [state, ask]);
 
   const resend = useCallback(() => {
-    const at = Date.now();
+    const at = stopwatch();
     if (state.step !== "code" || state.busy || state.resending || resendIn > 0) return;
     if (secondsLeft(state.blockedUntil, at) > 0) return;
     dispatch({ type: "resend", at });
@@ -101,7 +106,7 @@ export function useSignIn(onDone: () => void | Promise<void>) {
   }, [state, ask, resendIn]);
 
   const submitCode = useCallback(async () => {
-    const at = Date.now();
+    const at = stopwatch();
     if (state.step !== "code" || state.busy || state.resending) return;
     if (secondsLeft(state.blockedUntil, at) > 0) return;
     dispatch({ type: "submitCode", at });

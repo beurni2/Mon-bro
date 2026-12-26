@@ -57,7 +57,7 @@ describe("the leak scanner", () => {
     expect(await findings((app) => app.get("/v1/health", (_request, reply) => json(reply, OK)))).toEqual([]);
   });
 
-  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment, a refund or a payout (S09 to S11) but the sale a case is about (S07), and a proof's file", () => {
+  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment, a refund, a payout or a difference (S09 to S12) but the sale a case is about (S07), and a proof's file", () => {
     const { studio, "studio.support": support } = SCANNER_WHITELISTS;
     const FINANCES = ["ai_spending", "finance"];
     const OF_PAYMENTS = [
@@ -68,6 +68,12 @@ describe("the leak scanner", () => {
       ...["StudioPayoutPage", "StudioPayoutSummary", "StudioPayout", "StudioPayoutSale", "StudioBranchMoney"],
       ...["StudioPayoutCheck", "StudioHeldSalePage", "StudioHeldSale", "StudioHold", "StudioHold.followed_in"],
       ...["StudioPayoutSendingPreview", "StudioPayoutLeftOut", "StudioPayoutSending"],
+      ...["StudioPayment.difference", "StudioRefund.difference", "StudioPayout.difference"],
+      ...["StudioStatementPage", "StudioStatementSummary", "StudioStatement", "StatementSide"],
+      ...["StudioDifferencePage", "StudioDifferenceSummary", "StudioDifferenceSummary.blocks", "StudioDifference"],
+      ...["StudioDifference.blocks", "StudioDifference.payment", "StudioDifference.refund"],
+      ...["StudioDifference.payout", "DifferenceSide", "DifferenceOurSide", "DifferenceEvent"],
+      "StudioDifferenceCheck",
     ];
     const OF_PROOFS = ["url", "url_expires_at"];
     expect(Object.keys(support).sort()).toEqual(Object.keys(studio).sort());

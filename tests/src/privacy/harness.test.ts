@@ -682,6 +682,12 @@ describe("the world's numbers", () => {
     }
     expect([...codes].filter((code) => endings.has(code))).toEqual([]);
   });
+  it("never hold a code that a list's cursor holds in its date, which every page of that moment then seemed to leak", () => {
+    // From a day before now to a day after, as a cursor writes an instant: in microseconds.
+    const cursors = Array.from({ length: 2 * 864 }, (_, step) => `${String(Date.now() + (step - 864) * 100_000)}000`);
+    const codes = Array.from({ length: 3000 }, plantedCode);
+    expect(codes.filter((code) => cursors.some((cursor) => cursor.slice(0, 8).includes(code)))).toEqual([]);
+  });
 });
 
 describe("the world's amounts", () => {
@@ -749,9 +755,14 @@ describe("a sum of two planted amounts", () => {
       expect(held.size).toBeGreaterThan(4_000);
       for (let draw = 0; draw < 200; draw += 1)
         expect(held.has(phoneSentinel("a drawn number").e164.slice(-8))).toBe(false);
-      // And one in sixteen of every code: those that start with 66.
-      for (let ending = 0; ending < 10_000; ending += 1) beside(`166${String(ending).padStart(4, "0")}23`, "0");
-      for (let draw = 0; draw < 200; draw += 1) expect(plantedCode().startsWith("66")).toBe(false);
+      // And nearly one in sixteen of every code: those that start with 66, but where the sum would hold a code drawn before.
+      const codes = new Set<string>();
+      for (let ending = 0; ending < 10_000; ending += 1) {
+        const code = `66${String(ending).padStart(4, "0")}`;
+        if (beside(`1${code}23`, "0") > 0) codes.add(code);
+      }
+      expect(codes.size).toBeGreaterThan(9_000);
+      for (let draw = 0; draw < 200; draw += 1) expect(codes.has(plantedCode())).toBe(false);
     } finally {
       drawNumbersFrom(0, 1);
     }
