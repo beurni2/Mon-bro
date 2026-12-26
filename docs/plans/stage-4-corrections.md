@@ -1,6 +1,6 @@
-# Stage 4, slices 9b to 9d: what a person may do about a difference, or a payment taken back
+# Stage 4, slices 9b to 9e: what a person may do about a difference, or a payment taken back
 
-The api lane's plan for slices 9b to 9d (`docs/plans/stage-4-reconciliation.md` section 1; the contract is `docs/plans/stage-4-contract.md` section 3). Spec §15, §16, §17, §19; ux S07, S12, M19; F10, F13, F14; T7, T9, T14, T24, T34, T35, T38 to T43, T54; FQ125, FQ127; ADR-077.
+The api lane's plan for slices 9b to 9e (`docs/plans/stage-4-reconciliation.md` section 1; the contract is `docs/plans/stage-4-contract.md` section 3). Spec §15, §16, §17, §19; ux S07, S12, M19; F10, F13, F14; T7, T9, T14, T24, T34, T35, T38 to T43, T54; FQ125, FQ127; ADR-077.
 
 ## 1. Each step, a pull request
 
@@ -9,8 +9,9 @@ The api lane's plan for slices 9b to 9d (`docs/plans/stage-4-reconciliation.md` 
 | 1 | `api/st4-give-back` | « Rendre cet argent »: money nobody asked for, or of another sum than asked, goes back to whoever paid it. One person starts it: no sum is typed, and the money can only go where it came from | 0071 |
 | 2 | `api/st4-corrections` | A correction of a difference, which one person proposes and another approves (FQ127): what our books take of the partner's side, or that ours is right | 0072 |
 | 3 | `api/st4-case-corrections` | The same for a payment taken back (S07; section 5): its shop bears it, or it's lost | 0073 |
+| 4 | `api/st4-late-evidence` | What the partner's books say after a message, or against what a decision needs, and what waits for a real partner (section 6) | 0074 |
 
-The partner's late word (`api/st4-late-evidence`) and the measures then take the next numbers.
+The measures then take the next number.
 
 ## 2. Giving back money nobody asked for
 
@@ -31,7 +32,7 @@ The partner's late word (`api/st4-late-evidence`) and the measures then take the
 
 **Also here, what 0070 missed:** what a shop gave back of its debt, which a message told and its day's statement leaves out, opened no difference, since the message counted as the partner's word beside the statement (`gapsOfDebt`, `services/api/src/money/differences.ts`). Now only a statement stands for a statement there, as it does for a payment, a refund and a payout. A word of another sum, or of one nobody could count, still shows at once.
 
-What waits for `api/st4-late-evidence`:
+What waits for the partner's contract (section 6):
 - a statement whose line has more than the payment we recorded (the rest would have to be recorded first, then given back);
 - a refund that stays due because the partner denied its debit after the step: our books still owe it, and only the partner's evidence can end it;
 - a debit nobody asked for that a message denied and a later statement has all the same: until the partner says it again in a message, it isn't offered.
@@ -86,7 +87,7 @@ Two things open again all the same:
 
 **The database says so too** (0072): two people for each approval, one that waits and one approved a difference, the sum its effect says; at the commit, an approved one posted exactly that, once, and settled its difference, and no fee, loss or matched payment is posted by anything else.
 
-**Known limits, for `api/st4-late-evidence` unless said:**
+**Known limits** (section 6 says what waits for the partner's contract):
 - a fee or a loss the partner gives back later has nothing to undo it yet: it opens a difference, which only our side kept answers;
 - the loss of a refund sent twice while another refund waits;
 - a second refund that left and came back, beside ours: ours stays to verify, with no difference open, unless something of it was corrected;
@@ -132,7 +133,7 @@ A payment taken back takes first what the sale still held of it, and opens a cas
 **When it's offered.** All of these at once:
 - a statement of the partner's that was compared has the payment taken back, or two people kept our side of a difference about that: a message can still be taken back;
 - something is missing;
-- the partner isn't heard again about that payment: no difference about it is open, and its record isn't being asked. Its last word may be that the payment stands;
+- the partner isn't heard again about that payment: no difference about it is open, and its record isn't being asked. Its last word may be that the payment stands, so meanwhile `options_wait_for` names that payment (9e);
 - nothing else comes first (`options_wait_for`): a refund of it still owed, which may give its buyer some of that money again; then the payout with its shop's share, as long as only the partner can say whether it was made (ADR-077), or while a difference about that payout is open: its shop would owe what it may never have had.
 
 A proposal made before the partner has to say more of that payment or that payout **stands**, as long as it would still do what was shown: nobody approves it meanwhile, and anyone of finance may refuse it. It doesn't come and go with each message of the partner's.
@@ -157,12 +158,42 @@ It needs no proof: the statement is one. A second debit of an order, or one nobo
 
 **The database says so too** (0073): one that waits a case, each kind approved once; at the commit, an approved one posted exactly what it says on that payment's debit, and its case and its shop's side say so; and nothing else posts such an entry, decides such a case or tells its shop who bears it.
 
-**Known limits,** for `api/st4-late-evidence`:
-- a payment that the partner's record or a later statement says stands after all: it's asked and heard, but no difference is opened about it, so the statement that has it taken back still counts, before two people settle who bears it as after;
-- a dispute's decision about a sale whose payout its statements lack doesn't wait for that difference (`unsurePayout`, `backNow`), as this does.
+**Known limit** (section 6):
+- a payment that the partner's record or a later statement says stands after all: it's asked and heard, but no difference is opened about it, so the statement that has it taken back still counts, before two people settle who bears it as after.
 
 **Tests:**
 - `tests/src/support/case-corrections.test.ts`: what's offered, and when; each kind to the franc, before and after the handover, before and after the payout; a part left; the debt and its case; the shop's words, and its contesting, before the case's end too; a second debit; who's refused; what a proposal does while something comes first; the payment's last word when a report is decided beside it; an answer kept for someone who left finance; the races with another answer, a decision for the buyer and the partner's word.
 - `tests/src/db/case-corrections.test.ts`: what 0073 refuses.
 - `tests/src/money/statement-random.test.ts`: two people settle it at any moment of the made-up weeks.
 - The privacy matrix: the proposal for every role on each kind of case, and the approval of a loss. Three cases are planted with their words: one refused and one that waits, for finance and administration alone; and one approved twice, whose words to its shop are the shop's and support's too.
+
+## 6. The partner's late word (9e)
+
+**A statement is the partner's own books,** so its line settles what kept us from counting money a shop gave back (0074 `app.repayment_denied`): a message, heard before the line, that said it was refused, for more than it owed, or another shop's. Nobody can ask the partner about that money, so without this it would never count, and the shop would go on owing what it gave back. « Before » is when each came to us, whichever day the statement is of. The limits:
+- a message that says the money was taken back still counts against the line, which may be older;
+- what a message says after the line counts against it as before, and two people settle it (section 3);
+- once a message made some of it count, no line adds to it or takes from it: what differs is a difference. When a message then refuses what it had confirmed, two people settle it with the partner's written answer, though its books have the money.
+
+A statement whose line no message told of was already heard as the partner's word since 9a (`hearLines`, `money/statements.ts`).
+
+**Where a sale's money is has to be certain before a decision moves it.** A dispute's decision about a sale whose payout has a difference that isn't settled is now recorded and waits, as it does for a payout on its way, and as who bears a payment taken back does (`unsurePayout`, `money/payouts.ts`). Settled by two people, it's applied at once; by a later statement, within the hour. Until then S12 lists the difference, and the case says only that the decision waits.
+
+**What waits for the partner's contract** (FQ21, T44). In each of these the partner contradicts what its own record had confirmed, or refused for good. The simulated partner never does by itself, and only a contract says whether a real one can, how it says it, and until when. So nothing is guessed: what's here is the safe side. It's a difference, or it reads « À vérifier »; nothing leaves twice; and no shop or buyer is told anything that isn't so. It stays there until the partner puts its books or its record right, or, where S12 offers it (`keep_ours`), until two people settle that our side is right, with the partner's written answer.
+
+| The partner says later that | Today | With its contract |
+|---|---|---|
+| A refund or a payout it confirmed never left, or came back | It stays confirmed, and nothing is sent again. A decision that needs to know whether the shop was paid waits | The buyer is owed again, or the sale is payable again, by a new entry (T40), and a debt about it ends |
+| A payment it confirmed took less, never happened, or was taken back in part | The sale is held. Its own word that the whole was taken back applies at once | A part taken back |
+| A payment it confirmed took more | The sale is held | The rest is recorded, then given back |
+| A payment was taken back for more than it took, or twice | Only one for exactly what it took applies | What's too much is money we're owed |
+| A payment it took back stands after all | It's asked and heard; who bears it goes on as before | The order has its money again |
+| A payout its record had refused was made after all, or a refund that another took the place of | The payout's sales aren't paid again meanwhile | It's confirmed after all, or a loss when it was made twice |
+| A fee, or a loss written off, comes back | Nothing undoes the first entry | A new entry does |
+| A debit nobody asked for, already given back, was never taken | The refund stays due, and isn't sent | It's cancelled |
+| A shop gave back more than a message had said, or more than it owes; or its line names no shop, or comes after a message that it was taken back | What a message made count stands. The shop still owes the rest | The rest is counted, or goes back to the shop |
+
+`docs/plans/stage-4-contract.md` section 3 promised some of these ends: its table now says which wait. The questions sent to partners ask whether a confirmed payment can be cancelled later; FQ21 now asks the same of a refund and a payout.
+
+**Tests:**
+- `tests/src/money/statements.test.ts`: money a shop gave back that a message first refused, or told for another sum, for another shop or in a code nobody mapped, and that the day's statement has; denied again after it; and one that a message took back.
+- `tests/src/support/waiting-decisions.test.ts`: a decision about a sale whose payout its statement lacks waits, then applies once two people settled it.

@@ -53316,7 +53316,7 @@
       "post": {
         "operationId": "decideStudioCorrection",
         "summary": "Approve or refuse a correction",
-        "description": "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN naming `decision`, where a role's refusal names nothing: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment, its shop reads it, and it resolves, unless `left_xof` waits for another correction. What the shop then owes is followed in a case of its own. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or that would no longer do what was shown, answers PREVIEW_STALE and moves nothing; one already decided, or approved while `options_wait_for` is there or while the partner is heard again about the payment, STATE_CONFLICT. A retry with the same key answers the same decision. Studio roles: finance, admin.",
+        "description": "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN naming `decision`, where a role's refusal names nothing: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment, its shop reads it, and it resolves, unless `left_xof` waits for another correction. What the shop then owes is followed in a case of its own. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or that would no longer do what was shown, answers PREVIEW_STALE and moves nothing; one already decided, or approved while `options_wait_for` is there, STATE_CONFLICT. A retry with the same key answers the same decision. Studio roles: finance, admin.",
         "x-studio-roles": [
           "finance",
           "admin"
@@ -74310,7 +74310,7 @@
       "post": {
         "operationId": "decideStudioCase",
         "summary": "Decide a case about a shop's money",
-        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back that `waits_for_payout` leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word. On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, was used, or whose sums, `waits_for_payout` or `still_held_by` moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
+        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back that `waits_for_payout` leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word, or until the difference about that payout is settled (S12). On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, was used, or whose sums, `waits_for_payout` or `still_held_by` moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -87482,7 +87482,7 @@
         }
       },
       "CorrectionWait": {
-        "description": "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way. Never the one that's to be corrected, nor one it answered already and that waits for a person too; but who bears a payment taken back waits for any refund of it still owed, one that waits for a person included, and for a payout of that sale about which a difference is open (S12). One proposed before the partner had to say more of that payout waits too: nobody approves it meanwhile, and it can be refused. Nothing has to come before the correction of a payout.",
+        "description": "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way; or, on a money_recovery case alone, `payment`, the payment it's about, while the partner is asked about it again or a difference about it is open (S12), before anything else is. Never the one that's to be corrected, nor one it answered already and that waits for a person too; but who bears a payment taken back waits for any refund of it still owed, one that waits for a person included, and for a payout of that sale about which a difference is open (S12). One proposed before the partner had to say more of that payment or payout waits too: nobody approves it meanwhile, and it can be refused. Nothing has to come before the correction of a payout.",
         "type": "object",
         "required": [
           "kind",
@@ -87494,7 +87494,8 @@
             "type": "string",
             "enum": [
               "refund",
-              "payout"
+              "payout",
+              "payment"
             ]
           },
           "id": {
@@ -98573,7 +98574,7 @@
             "minLength": 1,
             "maxLength": 1000,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
-            "description": "What the shop reads in its own case once approved: never the buyer's words, name or number (T9)."
+            "description": "What the shop reads in its own case once approved: never the buyer's words, name or number (T9). On a case without a shop's side, such as a second debit's, the case's conclusion, which Studio alone reads."
           }
         },
         "additionalProperties": false
@@ -98723,7 +98724,7 @@
           },
           "waits_for_payout": {
             "type": "boolean",
-            "description": "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about), so the decision is recorded now, and applied once it has said (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed."
+            "description": "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about, or whose difference isn't settled), so the decision is recorded now, and applied once it has said, or that difference is settled (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed."
           },
           "still_held_by": {
             "type": "array",
@@ -98859,7 +98860,7 @@
           "decision_waiting": {
             "type": "string",
             "const": "given_back",
-            "description": "Decided, while only the partner could say whether the shop was paid for this sale (`waits_for_payout`): the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner has said. Then it resolves, at that time and in the same words, with the refund or the shop's `debt`, if anything is left to give back (ADR-077)."
+            "description": "Decided, while only the partner could say whether the shop was paid for this sale (`waits_for_payout`): the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner has said, or until the difference about that payout is settled (S12), which two people may have to do. Then it resolves, at that time and in the same words, with the refund or the shop's `debt`, if anything is left to give back (ADR-077)."
           },
           "debt": {
             "type": "object",
@@ -98904,7 +98905,7 @@
             "items": {
               "$ref": "#/components/schemas/CorrectionOption"
             },
-            "description": "On a money_recovery about a payment taken back, for finance and administration: who may be made to bear it, each with what it would move, for `proposeStudioCaseCorrection`. Empty until a statement of the partner's has the payment taken back, or two people settled that it was; while a difference about that payment is open (S12), or the partner is asked about it again; while a correction waits; while `options_wait_for` is there; and once resolved. Both are absent on any other case, and for support."
+            "description": "On a money_recovery about a payment taken back, for finance and administration: who may be made to bear it, each with what it would move, for `proposeStudioCaseCorrection`. Empty until a statement of the partner's has the payment taken back, or two people settled that it was; while something comes first (`options_wait_for`), such as an open difference about that payment; while a correction waits; and once resolved. Both are absent on any other case, and for support."
           },
           "options_wait_for": {
             "$ref": "#/components/schemas/CorrectionWait"
@@ -105330,6 +105331,10 @@
               "loss_not_to_shop"
             ],
             "description": "What this case decided about the shop's money (FQ127, FQ128). `money.decision` is the payment's last, which a later case may have made. Absent when nothing about the shop was decided."
+          },
+          "rest_lost": {
+            "type": "boolean",
+            "description": "With loss_to_shop on a payment taken back, true when its shop bore only a part and the rest is lost, which Mon Bro bears: `message` is about that rest. Absent otherwise."
           },
           "message": {
             "type": "string",

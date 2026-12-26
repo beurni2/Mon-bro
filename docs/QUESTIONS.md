@@ -122,6 +122,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - protected collections, and full and partial returns;
         - conditional settlement and statements;
         - written terms, sandbox scenarios, and a controlled live debit, refund, partial refund and settlement.
+    - Its contract also has to say whether a payment, a refund or a payout it confirmed can still change afterwards, until when, and how it tells us. Until it does, such a word opens a difference or leaves the record « À vérifier », for a person to look into, and nothing leaves twice (`docs/plans/stage-4-corrections.md` section 6).
     - **Default:** the simulated partner in `dev`, and paid joins off everywhere else (T44, ADR-009). Claude Code can help the founder with the technical due diligence when he has candidates.
     - Needed by: Stage 8 for the adapter; Gate E for the pilot.
 - **FQ22. Counsel's review.**

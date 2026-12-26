@@ -152,7 +152,7 @@ export async function decideStudioCorrection(
     const may = await its.may(now);
     if (may.proposed?.id !== id) return { refusal: "PREVIEW_STALE" };
     if (decision === "refuse") await its.refuse(held, said, now);
-    else if (may.waitsFor !== null || may.unsure) return { refusal: "STATE_CONFLICT" };
+    else if (may.waitsFor !== null) return { refusal: "STATE_CONFLICT" };
     else await its.approve(held, said, now);
     await audit(tx, {
       actorId: operator.userId,

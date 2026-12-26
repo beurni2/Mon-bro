@@ -216,7 +216,6 @@ export async function correcting(tx: Tx, row: DifferenceRead, now: ServerNow): P
   return {
     offers,
     waitsFor: offers.length === 0 ? null : facts.waits_for,
-    unsure: false,
     proposed: standing(facts.proposal, offers),
   };
 }

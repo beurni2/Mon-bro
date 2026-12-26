@@ -51,6 +51,7 @@ export type CaseCorrectionKind = Extract<CorrectionKind, "shop_bears" | "loss">;
 /** The payment taken back that a case is about, while it goes on. */
 interface TakenBack {
   readonly debit_id: string;
+  readonly payment: { readonly id: string; readonly reference: string };
   /** The sale that debit paid for; none for a second debit, or one nobody asked for: no shop had anything of it. */
   readonly sale: ({ readonly id: string; readonly reference: string } & Parameters<typeof branchOf>[0]) | null;
   /** Whether a statement of the partner's has it taken back, or two people settled that it was. */
@@ -64,7 +65,7 @@ interface TakenBack {
 }
 async function takenBack(tx: Tx, caseId: string): Promise<TakenBack | undefined> {
   const [row] = await tx<TakenBack[]>`
-    SELECT p.debit_id,
+    SELECT p.debit_id, json_build_object('id', p.id, 'reference', p.reference) AS payment,
            (SELECT json_build_object('id', o.id, 'reference', o.reference, 'branch_id', b.id, 'merchant_id', b.merchant_id,
                                      'branch_name', o.branch_name, 'zone_id', o.zone_id, 'zone_name', o.zone_name)
             FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id WHERE o.paid_by = p.debit_id) AS sale,
@@ -92,14 +93,15 @@ async function takenBack(tx: Tx, caseId: string): Promise<TakenBack | undefined>
  */
 export async function correctingCase(tx: Tx, caseId: string, now: ServerNow): Promise<Correcting> {
   const its = await takenBack(tx, caseId);
-  if (its === undefined || !(its.on_statement || its.settled)) return NOTHING_TO_CORRECT;
+  if (its === undefined) return NOTHING_TO_CORRECT;
   const held = await heldOf(tx, its.debit_id);
   const left = held.reversals_to_allocate ?? 0;
   if (left === 0) return NOTHING_TO_CORRECT;
-  const [waitsFor, { unsure }] = [await comesFirst(tx, its), its];
+  if (!(its.on_statement || its.settled)) return { ...NOTHING_TO_CORRECT, waitsFor: itsOwnWord(its) };
+  const waitsFor = itsOwnWord(its) ?? (await comesFirst(tx, its));
   // What's still its buyer's covers what was taken back first, so nobody knows yet what's left to bear.
   const { unexplained_funds: nobodys = 0, customer_funds_pending: pending = 0, buyer_refund_payable: owed = 0 } = held;
-  if (Math.max(nobodys, 0) + pending + owed > 0) return { ...NOTHING_TO_CORRECT, waitsFor, unsure };
+  if (Math.max(nobodys, 0) + pending + owed > 0) return { ...NOTHING_TO_CORRECT, waitsFor };
   const share = (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0);
   const kept = its.sale === null ? 0 : await keptOf(tx, its.debit_id);
   const offers: Offer[] = [];
@@ -113,24 +115,22 @@ export async function correctingCase(tx: Tx, caseId: string, now: ServerNow): Pr
   }
   const frees = share === 0 || its.sale === null ? [] : [await freed(tx, its.sale, share, now)];
   offers.push(offer("loss", left, { lost_xof: left, frees }));
-  return { offers, waitsFor, unsure, proposed: standing(its.proposal, offers) };
+  return { offers, waitsFor, proposed: standing(its.proposal, offers) };
 }
+
+/** The payment itself, while its own last word may still be that it stands. */
+const itsOwnWord = ({ unsure, payment }: TakenBack): Correcting["waitsFor"] =>
+  unsure ? { kind: "payment", ...payment } : null;
 
 /**
  * Whose the money is, and where, is certain first: a refund still owed; then a payout with its shop's share, as long as
- * only the partner can say whether it was made (ADR-077), or its statements don't say what we have of it (S12).
+ * it's in doubt whether it was made (ADR-077; S12).
  */
 async function comesFirst(tx: Tx, { sale, refund }: TakenBack): Promise<Correcting["waitsFor"]> {
   if (refund !== null) return { kind: "refund", ...refund };
   if (sale === null) return null;
-  const [differs] = await tx<{ id: string; reference: string }[]>`
-    SELECT p.id, p.reference FROM app.payout_line l JOIN app.payout p ON p.id = l.payout_id
-    WHERE l.order_id = ${sale.id}
-      AND EXISTS (SELECT 1 FROM app.difference f WHERE f.payout_id = p.id AND f.settled_at IS NULL)
-    ORDER BY p.created_at, p.id COLLATE "C" LIMIT 1
-  `;
-  const payout = (await unsurePayout(tx, sale.id)) ?? differs;
-  return payout === undefined ? null : { kind: "payout", ...payout };
+  const payout = await unsurePayout(tx, sale.id);
+  return payout === null ? null : { kind: "payout", ...payout };
 }
 
 const offer = (kind: CaseCorrectionKind, amount: number, effect: Partial<Effect>): Offer => ({
@@ -179,6 +179,14 @@ export async function caseCorrections(
     ...waits,
     corrections: await correctionsOf(tx, { case: caseId }, may, viewer, now),
   };
+}
+
+/** Whether what its shop didn't bear is lost: a second correction of the case said so. */
+export async function restIsLost(tx: Tx, caseId: string): Promise<boolean> {
+  const [lost] = await tx`
+    SELECT 1 FROM app.correction WHERE case_id = ${caseId} AND kind = 'loss' AND state = 'approved'
+  `;
+  return lost !== undefined;
 }
 
 /** Those of these cases about which one that still does what was shown waits for another person. */

@@ -128,7 +128,9 @@ describe("who may be made to bear it (spec §17; F10; T34, T39, T43)", () => {
         loss: { ...NOTHING, amount_xof: 5_000, lost_xof: 5_000 },
       });
       await settledOn(world, its, id, "loss");
-      expect(await studioCase(world, its.author, id)).toMatchObject({ state: "resolved" });
+      const over = await studioCase(world, its.author, id);
+      expect(over).toMatchObject({ state: "resolved", resolution: { decision: "loss_not_to_shop" } });
+      expect(over["resolution"]).not.toHaveProperty("rest_lost");
       const theirs = await shopsOf(world, its.owner, its.shop);
       expect(theirs).toMatchObject({
         ...{ state: "resolved", can_appeal: false, decision: { outcome: "loss_not_to_shop", message: TOLD.loss } },
@@ -299,9 +301,13 @@ describe("the shop bears it (spec §17; F10, F14; T38 to T43)", () => {
       await settledOn(world, its, id, "loss");
       const over = await studioCase(world, author, id);
       expect(over).toMatchObject({
-        ...{ state: "resolved", resolution: { decision: "loss_to_shop", message: TOLD.loss } },
+        ...{ state: "resolved", resolution: { decision: "loss_to_shop", rest_lost: true, message: TOLD.loss } },
         money: { decision: "loss_to_shop", corrections: [{ kind: "loss" }, { kind: "shop_bears" }] },
       });
+      // Support reads neither correction, and that it was shared.
+      const helped = await studioCase(world, await someone(world, "support"), id);
+      expect(helped["resolution"]).toMatchObject({ decision: "loss_to_shop", rest_lost: true });
+      expect(helped["money"]).not.toHaveProperty("corrections");
       expect(stepsOf(over).slice(-2)).toEqual([
         ["shop_message", TOLD.shop_bears],
         ["resolved", TOLD.loss],
@@ -788,8 +794,10 @@ describe("two people, and exactly what was shown (T1, T7, T24, T43, T54; FQ127)"
       await world.hint(payment);
       await world.work();
       const asked = await moneyOf(world, approver, id);
-      expect(asked).toMatchObject({ correction_options: [], corrections: [{ state: "proposed", can_approve: false }] });
-      expect(asked).not.toHaveProperty("options_wait_for");
+      expect(asked).toMatchObject({
+        ...{ correction_options: [], corrections: [{ state: "proposed", can_approve: false }] },
+        options_wait_for: { kind: "payment", id: payment.id, reference: payment.reference },
+      });
       expect(await refusal(deciding(world, approver, waiting["id"], "approve"))).toEqual([409, "STATE_CONFLICT"]);
       await world.pass(10 * MINUTE);
       expect(await decided(world, approver, waiting["id"], "approve")).toMatchObject({ state: "approved" });
@@ -809,8 +817,10 @@ describe("two people, and exactly what was shown (T1, T7, T24, T43, T54; FQ127)"
       expect(differs).toBeDefined();
       const id = await recoveryOf(world, author, payment.id);
       const { version, money } = await studioCase(world, author, id);
-      expect(money).toMatchObject({ correction_options: [], corrections: [] });
-      expect(money).not.toHaveProperty("options_wait_for");
+      expect(money).toMatchObject({
+        ...{ correction_options: [], corrections: [] },
+        options_wait_for: { kind: "payment", id: payment.id, reference: payment.reference },
+      });
       expect(await refusal(proposingOn(world, author, id, "loss", version))).toEqual([409, "STATE_CONFLICT"]);
       // A manager of the shop's reads the same as its owner, who bears nothing yet.
       const manager = await staff(world, its.shop, "manager");

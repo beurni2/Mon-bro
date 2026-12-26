@@ -2251,6 +2251,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     StudioSupportResolution: [
       "outcome",
       "decision",
+      "rest_lost",
       "product",
       "message",
       "shop_message",

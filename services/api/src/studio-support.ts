@@ -24,7 +24,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST, type Actor } from "./authz/actor.ts";
 import { decide, type Refusal } from "./authz/decide.ts";
-import { caseCorrections, casesCorrectionWaits } from "./case-corrections.ts";
+import { caseCorrections, casesCorrectionWaits, restIsLost } from "./case-corrections.ts";
 import {
   audit,
   idempotencyKey,
@@ -163,6 +163,7 @@ export async function studioCase(
           resolution: {
             outcome: row.outcome,
             ...(row.decision === null ? {} : { decision: row.decision }),
+            ...(row.decision === "loss_to_shop" && (await restIsLost(tx, caseId)) ? { rest_lost: true } : {}),
             // One without a buyer says it in `message`.
             ...(row.decision === null || row.opened_by !== "buyer" ? {} : await toShop(tx, caseId)),
             ...(row.product === null ? {} : { product: row.product }),

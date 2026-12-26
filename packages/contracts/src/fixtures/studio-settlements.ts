@@ -812,6 +812,19 @@ const reversalWaits = {
     options_wait_for: { kind: "payout", id: "pyo_awa_1207", reference: "F2KV-8TNB" },
   },
 };
+/** The partner is asked about that payment again, or a difference about it is open: that comes before anything. */
+const reversalDoubted = {
+  ...reversalOpen,
+  money: {
+    ...reversalOpen.money,
+    correction_options: [],
+    options_wait_for: {
+      kind: "payment",
+      id: reversal.money.payment_id,
+      reference: reversal.money.payment_reference,
+    },
+  },
+};
 const reversalProposed = {
   ...reversalOpen,
   state: "in_review",
@@ -893,6 +906,7 @@ const reversalPartLost = {
   resolution: {
     outcome: "closed",
     decision: "loss_to_shop",
+    rest_lost: true,
     message: restLost.shop_message,
     reason: restLost.reference,
     by: second,
@@ -909,6 +923,7 @@ export const STUDIO_CORRECTION_CASES = {
   open: reversalOpen,
   part: reversalPart,
   waits: reversalWaits,
+  doubted: reversalDoubted,
   proposed: reversalProposed,
   settled: reversalSettled,
   part_borne: reversalPartBorne,

@@ -61,15 +61,16 @@ export interface Proposal {
 export interface Correcting {
   /** Each correction there is for it, whatever else is still waited for. */
   readonly offers: readonly Offer[];
-  /** Another refund or payout of the same sale, on its way: its word comes first (ADR-077). */
-  readonly waitsFor: (Named & { readonly kind: "refund" | "payout" }) | null;
-  /** Whether the partner is heard again about what it's about: nobody proposes or approves anything meanwhile. */
-  readonly unsure: boolean;
+  /**
+   * What the partner's word has to settle first (ADR-077): another refund or payout of the same sale, or a case's own
+   * payment. Nobody proposes or approves anything meanwhile.
+   */
+  readonly waitsFor: (Named & { readonly kind: "payment" | "refund" | "payout" }) | null;
   /** The one proposed that would still do what was shown then, and what holds the sales it frees by now. */
   readonly proposed: { readonly id: string; readonly effect: Effect } | null;
 }
 /** Nothing: it's settled, or there's nothing to correct. */
-export const NOTHING_TO_CORRECT: Correcting = { offers: [], waitsFor: null, unsure: false, proposed: null };
+export const NOTHING_TO_CORRECT: Correcting = { offers: [], waitsFor: null, proposed: null };
 
 /** `proposal`, if one of `offers` still does what it was shown to. */
 export function standing(proposal: Proposal | null, offers: readonly Offer[]): Correcting["proposed"] {
@@ -133,7 +134,7 @@ interface Row {
 export async function correctionsOf(
   tx: Tx,
   about: CorrectionAbout,
-  { proposed, waitsFor, unsure }: Correcting,
+  { proposed, waitsFor }: Correcting,
   viewer: Actor,
   now: ServerNow,
 ): Promise<readonly Record<string, unknown>[]> {
@@ -170,15 +171,15 @@ export async function correctionsOf(
             decided_at: instantOf(row.decided_us),
             decision_note: row.decision_note,
           }),
-      can_approve: waits && waitsFor === null && !unsure && mayApprove(viewer, row.by_operator, now),
+      can_approve: waits && waitsFor === null && mayApprove(viewer, row.by_operator, now),
       version: row.version,
     };
   });
 }
 
 /** What may be proposed about it now, and what comes first (the contract's options and `options_wait_for`). */
-export const optionsOf = ({ offers, waitsFor, unsure, proposed }: Correcting) => ({
-  options: proposed === null && waitsFor === null && !unsure ? offers : [],
+export const optionsOf = ({ offers, waitsFor, proposed }: Correcting) => ({
+  options: proposed === null && waitsFor === null ? offers : [],
   waits: waitsFor === null ? {} : { options_wait_for: waitsFor },
 });
 

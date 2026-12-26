@@ -93,9 +93,10 @@ export async function mayBePaidOut(tx: Tx, orderId: string): Promise<boolean> {
 }
 
 /**
- * The payout by which only the partner can say where an order's money is, read under the order's lock: one with it is on
- * its way, or the partner says otherwise than we hold of one it paid or refused, or has something to say of it still, in a
- * message that waits for its turn, under our reference or its own, or in its record. None when it's certain.
+ * The payout that leaves in doubt where an order's money is, read under the order's lock: one with it is on its way, or
+ * the partner says otherwise than we hold of one it paid or refused, or has something to say of it still, in a message that
+ * waits for its turn, under our reference or its own, or in its record; or a difference about it isn't settled (F13), which
+ * holds as much: its statement may not have what its message said. None when it's certain.
  */
 export async function unsurePayout(
   tx: Tx,
@@ -105,6 +106,7 @@ export async function unsurePayout(
     SELECT p.id, p.reference FROM app.payout_line l JOIN app.payout p ON p.id = l.payout_id
     WHERE l.order_id = ${orderId}
       AND (p.trouble IS NOT NULL OR p.ask_since IS NOT NULL OR (l.pays AND p.state = 'submitted')
+           OR EXISTS (SELECT 1 FROM app.difference f WHERE f.payout_id = p.id AND f.settled_at IS NULL)
            OR EXISTS (SELECT 1 FROM app.partner_message m
                       WHERE m.handled_at IS NULL
                         AND m.provider = p.provider AND m.environment = p.environment

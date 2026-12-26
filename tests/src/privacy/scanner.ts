@@ -1997,6 +1997,7 @@ const AUDIENCES: Readonly<
     StudioSupportResolution: [
       "outcome",
       "decision",
+      "rest_lost",
       "product",
       "message",
       "shop_message",

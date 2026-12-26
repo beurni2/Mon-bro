@@ -3,11 +3,12 @@
 // docs/plans/stage-4-paid-decisions.md section 8): recorded, and read by Studio alone; then applied as the partner's word
 // has it, whatever that is. ./paid-decisions.test.ts has those made once the shop was paid.
 import { randomUUID } from "node:crypto";
-import { MAX_ATTEMPTS, PartnerUnreachable, type OutcomeName } from "@monbro/api/testing";
+import { MAX_ATTEMPTS, PartnerUnreachable, type OutcomeName, type StatementLine } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
-import { ask, people, readAs, refusal, type Json } from "../money/asks.ts";
+import { ask, people, readAs, refusal, someone, type Json } from "../money/asks.ts";
+import { correct, open as openDifference } from "../money/correction-world.ts";
 import { removeOrders } from "../money/orders.ts";
 import { DAY, HOUR, inTurn, MINUTE, trialOn, type PaymentWorld } from "../money/payment-world.ts";
 import {
@@ -22,6 +23,7 @@ import {
   sold,
 } from "../money/payout-world.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
+import { amend, differencesOf, nextDay, today } from "../money/statement-world.ts";
 import {
   answerShop,
   casesPath,
@@ -47,7 +49,9 @@ import {
 import { answeredCase, debtOf, givenBack, paidOut } from "./paid-cases.ts";
 
 const sql = appSql(10);
-beforeAll(() => newBooks(sql));
+// A statement's day holds nothing of another test, nor of another file.
+beforeAll(() => removeOrders(sql));
+beforeEach(() => newBooks(sql));
 // The payouts' preparation reads every shop, and each test starts its clock again.
 afterEach(async () => {
   await sql`DELETE FROM app.job`;
@@ -453,6 +457,53 @@ describe("once the partner has said (`case_decision.apply`; T34, T38, T41, T42)"
       expect(job).toEqual({ state: "queued", last_error: null });
       await expect(debtOf(world, its.payment.debit)).rejects.toThrow("or none");
       expect(await refunds(world, its)).toEqual([]);
+    }),
+  );
+  it(
+    "waits for a payout that a statement of its day lacks, until two people settle that difference (F13, S12)",
+    trial(async (world) => {
+      const sale = await paidOut(world);
+      const its = { ...sale, ...(await answeredCase(world, sale)) };
+      const pair = { author: await someone(world, "finance"), approver: its.admin };
+      await world.plays.misstate((await onlyPayout(world, its.shop)).theirs ?? "", "payout", null);
+      await nextDay(world);
+      const differs = await openDifference(world);
+      expect(differs).toMatchObject({ movement: "payout", kind: "ours_only" });
+      // Its record says as we do: nothing but the statement leaves it in doubt.
+      expect(await onlyPayout(world, its.shop)).toMatchObject({ state: "confirmed", trouble: null, asks: false });
+      expect(((await previewed(world, its.admin, its.caseId))["ends"] as Json[]).at(-1)).toMatchObject({
+        ...{ decision: "given_back", waits_for_payout: true, shop_loses_xof: 0, shop_owes_xof: 15_000 },
+      });
+      expect(await givenBack(world, its)).toMatchObject({ money: { decision_waiting: "given_back" } });
+      await world.pass(2 * HOUR);
+      expect(await waits(world, its.caseId)).toEqual([true]);
+      await expect(debtOf(world, its.payment.debit)).rejects.toThrow("or none");
+      await correct(world, pair, differs.id, "keep_ours");
+      await world.work();
+      expect(await waits(world, its.caseId)).toEqual([false]);
+      expect(await debtOf(world, its.payment.debit)).toMatchObject({ owed: 15_000, left: 15_000 });
+    }),
+  );
+  it(
+    "is applied within the hour once a later statement has that payout",
+    trial(async (world) => {
+      const sale = await paidOut(world);
+      const its = { ...sale, ...(await answeredCase(world, sale)) };
+      let left: StatementLine | undefined;
+      amend(world, today(world), (lines) => {
+        left = lines.find(({ kind }) => kind === "payout");
+        return lines.filter((line) => line !== left);
+      });
+      await nextDay(world);
+      expect(await givenBack(world, its)).toMatchObject({ money: { decision_waiting: "given_back" } });
+      if (left === undefined) throw new Error("no line of it");
+      const line = { ...left, effectiveAt: world.now().epochMicroseconds };
+      amend(world, today(world), (lines) => [...lines, line]);
+      await nextDay(world);
+      expect(await differencesOf(world)).toMatchObject([{ movement: "payout", settled: true }]);
+      await world.pass(HOUR);
+      expect(await waits(world, its.caseId)).toEqual([false]);
+      expect(await debtOf(world, its.payment.debit)).toMatchObject({ owed: 15_000, left: 15_000 });
     }),
   );
   it(

@@ -1852,6 +1852,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...of("StudioSupportResolution", [
         "outcome",
         "decision",
+        "rest_lost",
         "message",
         "shop_message",
         "product",
