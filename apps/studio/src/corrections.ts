@@ -67,6 +67,8 @@ export interface Effect {
   readonly lostXof: number;
   /** What nobody would bear yet. */
   readonly leftXof: number;
+  /** Of a refund or a payout that still waits for the partner's word: our sum, which it's then confirmed for. */
+  readonly confirmsXof: number | null;
   /** The order a payment would be counted for, by its reference. */
   readonly order: string | null;
   readonly frees: readonly Freed[];
@@ -89,6 +91,7 @@ function pickEffect(value: unknown): Effect {
     shopOwesXof: must(effect["shop_owes_xof"], amount),
     lostXof: must(effect["lost_xof"], amount),
     leftXof: must(effect["left_xof"], amount),
+    confirmsXof: may(effect["confirms_xof"], amount),
     order: may(effect["order"], (order) => must(record(order)["reference"], ours)),
     frees: each(effect["frees"], pickFreed, FREES_MAX),
   };
@@ -141,7 +144,7 @@ export interface Correction {
   readonly decidedBy: string | null;
   readonly decidedAt: string | null;
   readonly note: string | null;
-  /** It waits, and somebody else proposed it (FQ127). */
+  /** It waits, somebody else proposed it (FQ127), and nothing has to come first (`Correcting.waitsFor`). */
   readonly canApprove: boolean;
   readonly version: number;
 }
@@ -185,10 +188,12 @@ const withAmount = (key: StringKey, xof: number): readonly string[] =>
 
 /** What a correction would do, a line for each thing; what it frees is `freedLines`'s. */
 export function effectLines(kind: CorrectionKind, effect: Effect): readonly string[] {
-  const { amountXof, refundXof, shopLosesXof, shopOwesXof, lostXof, leftXof, order } = effect;
+  const { amountXof, refundXof, shopLosesXof, shopOwesXof, lostXof, leftXof, confirmsXof, order } = effect;
   const what: readonly string[] =
     kind === "keep_ours"
-      ? [t("corrections.effect.keep_ours")]
+      ? confirmsXof === null
+        ? [t("corrections.effect.keep_ours")]
+        : []
       : kind === "partner_fee"
         ? [t("corrections.effect.partner_fee", { amount: formatAmount(amountXof) })]
         : kind === "match_payment"
@@ -199,6 +204,7 @@ export function effectLines(kind: CorrectionKind, effect: Effect): readonly stri
             ]
           : [];
   return [
+    ...withAmount("corrections.effect.confirms", confirmsXof ?? 0),
     ...what,
     ...withAmount("corrections.effect.refund", refundXof),
     ...withAmount("corrections.effect.shopLoses", shopLosesXof),

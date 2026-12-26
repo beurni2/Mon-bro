@@ -89,7 +89,7 @@ test("S12 / Corriger nos comptes: what happened and why, proposed once, with wha
   ).toBeVisible();
   await expect(choices(page)).toHaveText([
     /^Frais gardés par le partenaire\s*Mon Bro paie 500\sF\sCFA de frais\.$/u,
-    /^Nos comptes sont justes\s*Rien ne change chez nous\s: c’est au partenaire de corriger son côté\.\s*Il faut d’abord joindre la réponse écrite du partenaire\.$/u,
+    /^Nos comptes sont justes\s*Nos comptes ne changent pas\s: c’est au partenaire de corriger son côté\.\s*Il faut d’abord joindre la réponse écrite du partenaire\.$/u,
     /^Perte à la charge de Mon Bro\s*Mon Bro perd 500\sF\sCFA\. Ni l’acheteur ni la boutique ne les paient\.$/u,
   ]);
   // What all of them would free is said once, under them.
@@ -136,7 +136,7 @@ test("S12 / Corriger nos comptes: what each kind of difference offers, in the se
   // Received with more than was asked: the payment counts for its order, and the rest goes back.
   await open(page, context, `${LIST}/dif_trop/corriger`, read("too_much"));
   await expect(choices(page)).toHaveText([
-    /^Compter ce paiement pour son achat\s*Les 3\s500\sF\sCFA reçus comptent pour l’achat W4BZ-9KPS\.\s*500\sF\sCFA de trop sont à rendre à l’acheteur\.$/u,
+    /^Compter ce paiement pour son achat\s*Ce paiement de 3\s500\sF\sCFA compte pour l’achat W4BZ-9KPS\.\s*500\sF\sCFA de trop sont à rendre à l’acheteur\.$/u,
   ]);
   await shoot(page, "S12-corriger-paiement-en-trop", ["390", "1280"]);
 
@@ -156,6 +156,46 @@ test("S12 / Corriger nos comptes: what each kind of difference offers, in the se
   await expect(link(page, "Joindre une preuve")).toHaveAttribute("href", `${LIST}/dif_versement/preuve?curseur=page-2`);
   await accessible(page);
   await shoot(page, "S12-corriger-preuve-d-abord");
+
+  // A payout of which a message alone says another sum: a statement may give more to choose from.
+  await mock(context, read("web-difference-before-statement"));
+  await page.goto(`${LIST}/dif_versement`);
+  await expect(section(page, "Montants différents")).toContainText(
+    "Les choix pour régler cette différence peuvent s’afficher ici après un prochain relevé ou une réponse du partenaire.",
+  );
+  await expect(link(page, "Corriger nos comptes")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S12-difference-avant-le-releve", ["390", "1280"]);
+  // Then our side stands with the partner's written answer, and that says the payout is confirmed: something changes.
+  await mock(context, read("web-difference-other-sum"));
+  await page.goto(`${LIST}/dif_versement`);
+  await expect(page.locator("main")).not.toContainText("après un prochain relevé");
+  await link(page, "Corriger nos comptes").click();
+  await expect(choices(page)).toHaveText([/^Nos comptes sont justes\s*45\s000\sF\sCFA comptent comme envoyés\.$/u]);
+  await accessible(page);
+  await shoot(page, "S12-corriger-versement-confirme", ["390", "1280"]);
+  // The partner sent it all, in parts: the sums don't differ, and two people still have to say that it's whole.
+  await mock(context, read("web-difference-in-parts"));
+  await page.goto(`${LIST}/dif_versement`);
+  await expect(section(page, "En plusieurs fois chez le partenaire")).toContainText(
+    /Versement à une boutique\s: 45\s000\sF\sCFA demandés\. Le partenaire a la même somme, en plusieurs fois\./u,
+  );
+  await expect(page.locator("main")).not.toContainText(/Montants différents|Montant de la différence/u);
+  await expect(link(page, "Corriger nos comptes")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S12-difference-en-plusieurs-fois", ["390", "1280"]);
+  // Sent twice, says the partner, and its statement has it once: only our side may stand yet, and more may come.
+  await mock(context, read("web-difference-stated-once"));
+  await page.goto(`${LIST}/dif_versement`);
+  const twice = section(page, "En double chez le partenaire");
+  const more = "D’autres choix peuvent s’ajouter après un prochain relevé ou une réponse du partenaire.";
+  await expect(twice).toContainText(more);
+  await expect(link(page, "Corriger nos comptes")).toBeVisible();
+  // Once a statement has both, a loss may be chosen, and nothing more is announced.
+  await mock(context, read("twice"));
+  await page.reload();
+  await expect(twice).toBeVisible();
+  await expect(twice).not.toContainText(more);
 
   // A refund the partner has still to answer about comes first.
   await mock(context, read("waits"));
@@ -249,6 +289,44 @@ test("S12 / Correction à approuver: whoever proposed it can only take it back (
   await expect(page.locator("main")).not.toContainText(/Correction refusée|Refusée par/u);
   await accessible(page);
   await shoot(page, "S12-difference-correction-annulee", ["390", "1280"]);
+});
+
+test("S12 / Correction à approuver: nobody approves it while the partner has to answer about something else first", async ({
+  page,
+  context,
+}) => {
+  const wait = "Avant de corriger nos comptes, il faut la réponse du partenaire sur le remboursement B7RX-5NJD.";
+  await open(page, context, FAN, {
+    ...read("web-difference-correction-waits"),
+    decideStudioCorrection: "example=refused",
+  });
+  const way = section(page, "Correction à approuver");
+  await expect(way).toContainText(wait);
+  await expect(way.getByRole("link")).toHaveText(["Ouvrir le remboursement B7RX-5NJD", "Lire la correction"]);
+  await way.getByRole("link", { name: "Lire la correction" }).click();
+  await expect(title(page)).toHaveText("Correction à approuver");
+  await expect(page.getByText(wait)).toBeVisible();
+  await expect(link(page, "Ouvrir le remboursement B7RX-5NJD")).toBeVisible();
+  // Whose it is, the answer doesn't tell: nobody reads that it's theirs, and anyone may refuse it.
+  await expect(page.locator("main")).not.toContainText("Vous l’avez proposée");
+  await expect(button(page, "Approuver la correction")).toHaveCount(0);
+  await expect(button(page, "Annuler ma proposition")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S12-correction-attend-le-partenaire", ["390", "1280"]);
+  await note(page).fill("Ce n’est plus la bonne.");
+  await button(page, "Refuser la correction").click();
+  await expect(panel(page)).toHaveText("Correction refusée");
+  expect((await sent("/corrections/cor_frais/decision"))[0]).toMatchObject({ body: { decision: "refuse" } });
+
+  // Its author may do so too: the answer says that it was theirs.
+  await mock(context, {
+    ...read("web-difference-correction-waits"),
+    decideStudioCorrection: "example=withdrawn",
+  });
+  await page.goto(`${FAN}/corriger`);
+  await note(page).fill("Proposée par erreur.");
+  await button(page, "Refuser la correction").click();
+  await expect(panel(page)).toHaveText("Proposition annulée");
 });
 
 test("S12 / Rendre cet argent: money no order holds goes back to whoever paid it, and leads to its refund", async ({
@@ -376,7 +454,7 @@ test("S12 / Corriger nos comptes: a lost answer is asked again under its own key
   await note(page).fill("Vu avec le relevé.");
   await mock(context, { ...read("outdated"), decideStudioCorrection: "code=409, example=PREVIEW_STALE" });
   await button(page, "Approuver la correction").click();
-  await expect(panel(page)).toHaveText("Cette correction n’est plus possible");
+  await expect(panel(page)).toHaveText("La situation a changé");
   await expect(title(page)).toHaveText("Corriger nos comptes");
   // The words of that decision are kept to copy, and never become the reason of a new proposal.
   await expect(fact(page, "Motif")).toHaveText("Vu avec le relevé.");

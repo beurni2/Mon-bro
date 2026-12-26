@@ -91,8 +91,39 @@ const otherSum = (() => {
     ours: { ...without(own, "reference"), recorded: false },
     partner: { ...without(own, "recorded"), amount_xof: 44_500 },
     gap_xof: 500,
+    options: [],
   };
 })();
+/** The same once its day's statement has come, with the partner's written answer: our side may stand, and what waited for a
+ * word is then confirmed, at our sum. */
+const otherSumStated = (() => {
+  const { version, statement_id, options, blocks, history } = difference("missing_payout");
+  const [proof] = difference("proposed")["proofs"] as readonly [Record<string, unknown>];
+  const [at, by] = ["2026-11-25T07:30:00Z", proof["by"]];
+  const [first] = options as readonly [Record<string, unknown>];
+  const effect = { ...(first["effect"] as object), confirms_xof: 45_000 };
+  return {
+    ...otherSum,
+    version: Number(version) + 1,
+    updated_at: at,
+    statement_id,
+    blocks,
+    options: [{ ...first, effect, needs_proof: false }],
+    proofs: [{ ...proof, added_at: at, url_expires_at: "2026-11-25T09:00:00Z" }],
+    history: [
+      ...(history as object[]),
+      { kind: "proof_added", at, proofs: 1, by, note: "Réponse écrite du partenaire." },
+    ],
+  };
+})();
+/** Sent twice by its messages, once by its statement: only our side may stand yet. */
+const statedOnce = (() => {
+  const twice = difference("twice");
+  const options = twice["options"] as readonly Record<string, unknown>[];
+  return { ...twice, options: options.filter(({ kind }) => kind === "keep_ours") };
+})();
+/** The partner has it all, but its statements have it in parts: two people say that it's whole. */
+const inParts = { ...otherSumStated, partner: { ...otherSumStated.partner, amount_xof: 45_000 }, gap_xof: 0 };
 const found = (() => {
   const at = "2026-11-25T08:01:00Z";
   const asked = askedAt(difference("missing_payout"), at, 45_000);
@@ -144,6 +175,38 @@ const takenBack = (() => {
     history: (refused["history"] as readonly Record<string, unknown>[]).map((step) =>
       step["kind"] === "refused" ? { ...step, by, note: "Proposée par erreur." } : step,
     ),
+  };
+})();
+/** One that waits, while the partner has to answer about another refund first: nobody approves it, its author no more than others. */
+const waitsFirst = {
+  ...difference("proposed"),
+  options_wait_for: difference("waits")["options_wait_for"],
+};
+/** A payment of more, counted for its order by a proposal, whose partner was asked again since: until its record has caught
+ * up, nothing may be done about it, and the proposal hasn't ended. */
+const paused = (() => {
+  const more = difference("too_much");
+  const [first] = difference("proposed")["corrections"] as readonly [Record<string, unknown>];
+  const [option] = more["options"] as readonly [Record<string, unknown>];
+  const [at, by, reason] = ["2026-12-09T15:10:00Z", first["by"], "L’acheteur a payé 500 F de trop."];
+  const steps = [...(more["history"] as object[]), { kind: "proposed", at, by, note: reason }];
+  return {
+    ...without(more, "give_back_xof"),
+    ...askedAt({ ...more, version: 2, history: steps }, "2026-12-09T15:20:00Z", 3500),
+    options: [],
+    corrections: [
+      {
+        ...first,
+        id: "cor_trop",
+        reference: "T7NB-4WQL",
+        difference_id: more["id"],
+        kind: "match_payment",
+        effect: option["effect"],
+        state: "outdated",
+        reason,
+        proposed_at: at,
+      },
+    ],
   };
 })();
 const withProof = contractExample("addStudioDifferenceProofs", "attached");
@@ -292,6 +355,12 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-difference-followed-now": { ...read, body: followed },
   "web-difference-correction-taken-back": { ...read, body: takenBack },
   "web-difference-other-correction": { ...read, body: otherCorrection },
+  "web-difference-correction-paused": { ...read, body: paused },
+  "web-difference-correction-waits": { ...read, body: waitsFirst },
+  "web-difference-before-statement": { ...read, body: otherSum },
+  "web-difference-stated-once": { ...read, body: statedOnce },
+  "web-difference-in-parts": { ...read, body: inParts },
+  "web-difference-other-sum": { ...read, body: otherSumStated },
   "web-difference-never-asked": { ...read, body: neverAsked },
   "web-difference-shop-return-missing": { ...read, body: shopReturnMissing },
   "web-difference-proved": { ...read, body: withProof },

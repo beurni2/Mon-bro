@@ -52,8 +52,10 @@ export type Job =
       readonly shopMessage: string | null;
       /** The record has proofs to read first. */
       readonly proofs: boolean;
-      /** Somebody else proposed it (FQ127). */
+      /** Somebody else proposed it (FQ127), and nothing has to come first. */
       readonly canApprove: boolean;
+      /** What has to come first, whoever proposed it; null when nothing does. */
+      readonly waitsFor: WaitsFor | null;
     }
   | { readonly act: "giveBack"; readonly version: number; readonly amount: string }
   /** Nothing to do now: no correction, or, on « Rendre cet argent », no money to give back. */
@@ -108,6 +110,7 @@ export function correctionJob(
       shopMessage,
       proofs,
       canApprove,
+      waitsFor: waitsFor(correcting),
     };
   }
   const { options } = correcting;

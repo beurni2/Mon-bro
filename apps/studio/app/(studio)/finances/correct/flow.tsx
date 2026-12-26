@@ -30,6 +30,7 @@ import { StatusPanel } from "../../status.tsx";
 import { correctStep } from "./actions.ts";
 import type { Job } from "./job.ts";
 import type { CorrectState, Ending } from "./steps.ts";
+import { Waited } from "./waited.tsx";
 
 /** What the record is called: once it's gone, once it changed, and on the way back to it. */
 const RECORD_WORDS = {
@@ -183,12 +184,7 @@ export function CorrectFlow({
           title={t(job.giveBack === true ? "corrections.back.noneTitle" : words.noneTitle)}
           titleId="none-title"
         >
-          <p>{waitsFor === null ? t(words.none) : waitsFor.said}</p>
-          {waitsFor === null ? null : (
-            <Link className="link-button" href={waitsFor.href} prefetch={false}>
-              {waitsFor.open}
-            </Link>
-          )}
+          {waitsFor === null ? <p>{t(words.none)}</p> : <Waited wait={waitsFor} />}
         </StatusPanel>
         <Unsaved typed={unsaved} />
         {toRecord}
@@ -415,7 +411,11 @@ function Fields({
               : null,
           ]}
         />
-        {job.canApprove ? null : <p>{t("corrections.decide.own")}</p>}
+        {job.waitsFor !== null ? (
+          <Waited wait={job.waitsFor} />
+        ) : job.canApprove ? null : (
+          <p>{t("corrections.decide.own")}</p>
+        )}
         {why}
       </>
     );
@@ -527,6 +527,8 @@ function Buttons({
   if (job.act === "propose") {
     return mayPropose(job) ? one(t("corrections.propose")) : null;
   }
+  // While something has to come first, nobody approves it: whose it is isn't said, and anyone may refuse it.
+  const own = !job.canApprove && job.waitsFor === null;
   return (
     <>
       {job.canApprove ? (
@@ -538,10 +540,10 @@ function Buttons({
         type="submit"
         name="decision"
         value="refuse"
-        className={job.canApprove ? "secondary-button" : "primary"}
+        className={own ? "primary" : "secondary-button"}
         disabled={pending}
       >
-        {t(job.canApprove ? "corrections.decide.refuse" : "corrections.decide.cancel")}
+        {t(own ? "corrections.decide.cancel" : "corrections.decide.refuse")}
       </button>
     </>
   );

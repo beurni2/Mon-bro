@@ -255,6 +255,8 @@ export const headWords = (refund: Pick<RefundRow, "trouble" | "state" | "awaitin
 /** What a step of a refund's history says; what the partner said and what it was asked, as a payment's do. */
 export function refundStepWords(step: Step): string {
   switch (step.kind) {
+    case "confirmed":
+      return t("refunds.step.refund.confirmed");
     case "created":
     case "failed":
     case "reversed":

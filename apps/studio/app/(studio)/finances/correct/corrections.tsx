@@ -14,6 +14,7 @@ import {
 import { t } from "../../../../src/strings.ts";
 import { Facts, Lines } from "../../facts.tsx";
 import { waitsFor } from "./job.ts";
+import { Waited } from "./waited.tsx";
 
 /** What may be done now; nothing when nothing may. */
 export function CorrectLinks({
@@ -39,8 +40,14 @@ export function CorrectLinks({
     return (
       <section className="stack" aria-labelledby="correct-title">
         <h2 id="correct-title">{t("corrections.decide.pageTitle")}</h2>
-        <p>{t(waiting.canApprove ? "corrections.record.waits" : "corrections.decide.own")}</p>
-        {button(href, t(waiting.canApprove ? "corrections.record.decide" : "corrections.record.own"))}
+        {waiting.canApprove ? (
+          <p>{t("corrections.record.waits")}</p>
+        ) : wait === null ? (
+          <p>{t("corrections.decide.own")}</p>
+        ) : (
+          <Waited wait={wait} />
+        )}
+        {button(href, t(`corrections.record.${waiting.canApprove ? "decide" : wait === null ? "own" : "read"}`))}
       </section>
     );
   }
@@ -52,14 +59,7 @@ export function CorrectLinks({
       {correcting.options.length === 0
         ? null
         : button(href, t(about === "case" ? "corrections.case.pageTitle" : "corrections.pageTitle"))}
-      {wait === null ? null : (
-        <>
-          <p>{wait.said}</p>
-          <Link className="link-button" href={wait.href} prefetch={false}>
-            {wait.open}
-          </Link>
-        </>
-      )}
+      {wait === null ? null : <Waited wait={wait} />}
     </section>
   );
 }
