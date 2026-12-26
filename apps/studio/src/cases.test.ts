@@ -285,7 +285,7 @@ describe("what a case and a role allow", () => {
       answerAppeal: false,
       answerShop: false,
       decide: false,
-      decisionForAdmin: true,
+      forAdmin: "decision",
       endsAlone: false,
     });
   });
@@ -296,7 +296,7 @@ describe("what a case and a role allow", () => {
       take: false,
       resolve: ["hold_lifted", "reservation_cancelled"],
       answerAppeal: false,
-      decisionForAdmin: false,
+      forAdmin: null,
     });
     expect(allowedFor({ ...c, onHold: false }, ["admin", "support"]).resolve).toEqual(["closed"]);
     expect(outcomesFor(true)).toEqual(["hold_lifted", "reservation_cancelled"]);
@@ -308,7 +308,7 @@ describe("what a case and a role allow", () => {
     expect(allowedFor(c, null)).toEqual(allowedFor(c, ["admin"]));
     expect(allowedFor({ ...c, state: "appealed" }, null)).toMatchObject({
       answerAppeal: true,
-      decisionForAdmin: false,
+      forAdmin: null,
     });
   });
 
@@ -331,10 +331,10 @@ describe("what a case and a role allow", () => {
       answerAppeal: false,
       answerShop: false,
       decide: false,
-      decisionForAdmin: false,
+      forAdmin: null,
       endsAlone: false,
     });
-    expect(allowedFor(c, ["support"]).decisionForAdmin).toBe(false);
+    expect(allowedFor(c, ["support"]).forAdmin).toBeNull();
   });
 
   it("never writes to the buyer of a case Studio opened: they never read it", () => {

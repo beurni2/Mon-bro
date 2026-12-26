@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   effectLines,
   freedLines,
+  ownProposal,
   proposedIn,
   type Corrected,
   type Correcting,
@@ -22,39 +23,49 @@ export function CorrectLinks({
   correcting,
   href,
   giveBackHref,
+  said = [],
+  viewer = null,
 }: {
   readonly about: Corrected;
   readonly correcting: Correcting;
   /** The page that corrects, and the one that gives the money back; null when none of it may go back. */
   readonly href: string;
   readonly giveBackHref: string | null;
+  /** What's left to settle, and when it may be. */
+  readonly said?: readonly string[];
+  /** The operator's own name, on a case: whether the proposal is theirs. */
+  readonly viewer?: string | null;
 }) {
   const waiting = proposedIn(correcting);
-  const wait = waitsFor(correcting);
+  const wait = waitsFor(about, correcting);
   const button = (to: string, words: string) => (
     <Link className="secondary-button" href={to} prefetch={false}>
       {words}
     </Link>
   );
   if (waiting !== null) {
+    const own = ownProposal(about, correcting, waiting, viewer);
     return (
       <section className="stack" aria-labelledby="correct-title">
         <h2 id="correct-title">{t("corrections.decide.pageTitle")}</h2>
         {waiting.canApprove ? (
           <p>{t("corrections.record.waits")}</p>
-        ) : wait === null ? (
-          <p>{t("corrections.decide.own")}</p>
-        ) : (
+        ) : wait !== null ? (
           <Waited wait={wait} />
+        ) : (
+          <p>{t(own ? "corrections.decide.own" : "corrections.decide.notNow")}</p>
         )}
-        {button(href, t(`corrections.record.${waiting.canApprove ? "decide" : wait === null ? "own" : "read"}`))}
+        {button(href, t(`corrections.record.${waiting.canApprove ? "decide" : own ? "own" : "read"}`))}
       </section>
     );
   }
-  if (giveBackHref === null && correcting.options.length === 0 && wait === null) return null;
+  if (giveBackHref === null && correcting.options.length === 0 && wait === null && said.length === 0) return null;
   return (
     <section className="stack" aria-labelledby="correct-title">
       <h2 id="correct-title">{t(about === "case" ? "corrections.case.recordTitle" : "corrections.record.title")}</h2>
+      {said.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
       {giveBackHref === null ? null : button(giveBackHref, t("corrections.back.pageTitle"))}
       {correcting.options.length === 0
         ? null

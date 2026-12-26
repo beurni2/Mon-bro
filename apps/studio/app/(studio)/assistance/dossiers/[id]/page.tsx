@@ -25,12 +25,15 @@ import {
   aboutMoney,
   allowedFor,
   appealChanged,
+  decidedLater,
   holdsTheShare,
+  leftToSettle,
   newsDue,
   outcomeWords,
   pickCase,
   purchaseWords,
   readerOf,
+  sharedLoss,
   shopAnswer,
   simulatedCase,
   reservationWords,
@@ -46,7 +49,7 @@ import { lookChoices } from "../../../../../src/follow.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../../src/support.ts";
-import { viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerName, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Facts, type Fact } from "../../../facts.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -75,7 +78,7 @@ export default async function CasePage({
   if (session === null) redirect("/connexion");
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const caseId = caseIdOf(id);
-  const [result, roles] = await Promise.all([
+  const [result, roles, viewer] = await Promise.all([
     caseId === null
       ? null
       : call<SupportCaseBody>("getStudioSupportCase", {
@@ -85,6 +88,7 @@ export default async function CasePage({
           mock: await mockCookie(),
         }),
     viewerRoles(),
+    viewerName(),
   ]);
   if (result !== null && !result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
@@ -134,6 +138,7 @@ export default async function CasePage({
   const cursor = cursorOf(query);
   const answer = c.shop === null ? null : shopAnswer(c.shop, c.history);
   const correcting = c.money?.correcting ?? null;
+  const leftXof = leftToSettle(c);
   const canAttach = takesProofs(c) && (roles === null || allows(roles, "addStudioCaseProofs"));
   return (
     <CaseFlow
@@ -194,6 +199,11 @@ export default async function CasePage({
                 correcting={correcting}
                 href={correctHref(c.id, filter, cursor)}
                 giveBackHref={null}
+                said={[
+                  ...(leftXof === null ? [] : [t("corrections.case.left", { amount: formatAmount(leftXof) })]),
+                  ...(decidedLater(c) ? [t("corrections.case.soon")] : []),
+                ]}
+                viewer={viewer}
               />
               <Corrections corrections={correcting.corrections} when={when} />
             </>
@@ -447,7 +457,7 @@ function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reade
   const { newDeadline, shopMessage } = resolution;
   // About a payment, its sums are in « L'argent de ce dossier », as they stand now.
   const money = c.money === null ? resolution.money : null;
-  const end = resolution.decision;
+  const end = sharedLoss(c) ? "shared" : resolution.decision;
   return (
     <section className="card stack" aria-labelledby="resolution-title">
       <h2 id="resolution-title">{t("cases.case.resolutionTitle")}</h2>

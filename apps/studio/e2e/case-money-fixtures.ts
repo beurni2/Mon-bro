@@ -35,6 +35,11 @@ const toShopAppeal = {
   method: "POST",
   path: `${one}/shop-appeal-answers`,
 } as const;
+const toDecision = {
+  operation: "decideStudioCorrection",
+  method: "POST",
+  path: "/v1/studio/corrections/{correction_id}/decision",
+} as const;
 const news = { operation: "promiseStudioCaseNews", method: "POST", path: `${one}/next-news` } as const;
 
 const error = (code: ErrorCodeName, request_id: string, param?: string) => ({
@@ -407,6 +412,9 @@ const covered: Case = {
   can_ask_shop: false,
   money: {
     ...without(polo["money"] as Case, "at_counter_xof"),
+    // Nothing was ever to decide, for finance either.
+    correction_options: [],
+    corrections: [],
     order: {
       ...without((polo["money"] as Case)["order"] as Case, "final_price_xof", "collected_at"),
       state: "cancelled",
@@ -444,14 +452,51 @@ const poloOpen: Case = {
     corrections: [],
   },
 };
-/** Of 3 000 taken back, the shop bore its 2 500: 500 stay to settle. */
+/** Before the partner's statement has it: nobody may say yet who bears it. */
+const poloSoon: Case = {
+  ...polo,
+  money: { ...(polo["money"] as Case), correction_options: [], corrections: [] },
+};
+const poloApproved = example("decideStudioCorrection", "case_approved");
+const decidedStep = (kind: string, { shop_message: text, decided_at: at, decided_by: by }: Case): Case => ({
+  kind,
+  at,
+  text,
+  by,
+  evidence: [],
+});
+/** Of 3 000 taken back, the shop bore its 2 500: 500 stay to settle, and it was told so. */
+const partBorne: Case = {
+  ...poloApproved,
+  effect: { ...shopBears, amount_xof: 3_000, shop_loses_xof: 2_500, left_xof: 500 },
+};
 const poloPart: Case = {
   ...polo,
+  state: "in_review",
+  assignee: poloProposed["assignee"],
+  can_ask_shop: false,
   money: {
     ...without(polo["money"] as Case, "at_counter_xof"),
     received_xof: 3_000,
     taken_back_xof: 3_000,
+    // Its buyer had the 500 back before, when its price came down.
+    confirmed_back_xof: 500,
+    refunds: [
+      {
+        id: "ref_ben_polo_prix",
+        reference: "V7DN-3KRC",
+        amount_xof: 500,
+        reason: "price_difference",
+        late: false,
+        awaiting_recovery: false,
+        state: "confirmed",
+        owed_since: "2026-12-04T17:30:00Z",
+        sent_at: "2026-12-04T17:35:00Z",
+        confirmed_at: "2026-12-04T17:50:00Z",
+      },
+    ],
     order: { ...poloOrder, share: { amount_xof: 0, state: "none", reasons: [] } },
+    decision: "loss_to_shop",
     correction_options: [
       {
         kind: "loss",
@@ -459,14 +504,117 @@ const poloPart: Case = {
         needs_proof: false,
       },
     ],
+    corrections: [partBorne],
+  },
+  history: [...steps(poloProposed), decidedStep("shop_message", poloApproved)],
+  updated_at: poloApproved["decided_at"],
+  version: 4,
+  server_time: poloApproved["decided_at"],
+};
+/** Then Mon Bro bore the 500, which ended the case: its shop read each in turn. */
+const restLost: Case = {
+  ...poloApproved,
+  id: "cor_polo_reste",
+  reference: "W4ND-9RKC",
+  kind: "loss",
+  effect: { ...shopBears, amount_xof: 500, shop_loses_xof: 0, lost_xof: 500 },
+  reason: "Déjà rendu à l’acheteur avant la reprise.",
+  shop_message: "Le reste du paiement repris n’est pas à la charge de la boutique.",
+  proposed_at: "2026-12-09T14:30:00.000Z",
+  decided_at: "2026-12-09T15:00:00.000Z",
+};
+/** The rest, proposed by one person and read by another. */
+const poloRestToDecide: Case = {
+  ...poloPart,
+  money: {
+    ...(poloPart["money"] as Case),
+    correction_options: [],
     corrections: [
       {
-        ...example("decideStudioCorrection", "case_approved"),
-        effect: { ...shopBears, amount_xof: 3_000, shop_loses_xof: 2_500, left_xof: 500 },
+        ...without(restLost, "decided_by", "decided_at", "decision_note"),
+        state: "proposed",
+        can_approve: true,
+        version: 1,
+      },
+      partBorne,
+    ],
+  },
+  version: 5,
+  server_time: restLost["proposed_at"],
+};
+const endedBy = (correction: Case, decision: string): Case => ({
+  outcome: "closed",
+  decision,
+  message: correction["shop_message"],
+  reason: correction["reference"],
+  by: correction["decided_by"],
+  decided_at: correction["decided_at"],
+});
+const poloPartLost: Case = {
+  ...poloPart,
+  state: "resolved",
+  money: { ...(poloPart["money"] as Case), correction_options: [], corrections: [restLost, partBorne] },
+  resolution: endedBy(restLost, "loss_to_shop"),
+  history: [...steps(poloPart), decidedStep("resolved", restLost)],
+  updated_at: restLost["decided_at"],
+  version: 6,
+  server_time: restLost["decided_at"],
+};
+/** The same, while its shop contests its part. */
+const poloPartContested: Case = {
+  ...poloPartLost,
+  state: "appealed",
+  shop: {
+    ...(poloPartLost["shop"] as Case),
+    appeal: { statement: "Le client est parti avec le polo.", sent_at: "2026-12-09T14:10:00Z" },
+  },
+  can_ask_shop: true,
+};
+/** The second debit, which no shop had anything of: Mon Bro alone can bear it, and nobody but the team reads why. */
+const secondLoss = { ...shopBears, amount_xof: 1_000, shop_loses_xof: 0, lost_xof: 1_000 };
+const secondOpen: Case = {
+  ...secondTakenBack,
+  money: {
+    ...(secondTakenBack["money"] as Case),
+    correction_options: [{ kind: "loss", effect: secondLoss, needs_proof: false }],
+    corrections: [],
+  },
+};
+const secondLost: Case = {
+  ...poloApproved,
+  id: "cor_polo_double",
+  reference: "Q3TB-8LWH",
+  kind: "loss",
+  effect: secondLoss,
+  reason: "Payé deux fois, remboursé, puis repris.",
+  shop_message: "Paiement fait en double : la perte est pour Mon Bro.",
+};
+const secondToDecide: Case = {
+  ...secondOpen,
+  money: {
+    ...(secondOpen["money"] as Case),
+    correction_options: [],
+    corrections: [
+      {
+        ...without(secondLost, "decided_by", "decided_at", "decision_note"),
+        state: "proposed",
+        can_approve: true,
+        version: 1,
       },
     ],
   },
-  version: 4,
+  version: 2,
+  server_time: poloProposed["server_time"],
+};
+const secondSettled: Case = {
+  ...secondOpen,
+  state: "resolved",
+  money: { ...(secondOpen["money"] as Case), correction_options: [], corrections: [secondLost] },
+  resolution: endedBy(secondLost, "loss_not_to_shop"),
+  history: [...steps(secondOpen), decidedStep("resolved", secondLost)],
+  updated_at: secondLost["decided_at"],
+  version: 3,
+  server_time: secondLost["decided_at"],
 };
 /** Its payout is on its way: the partner answers about it first (ADR-077). */
 const poloWaits: Case = {
@@ -478,13 +626,21 @@ const poloWaits: Case = {
     corrections: [],
   },
 };
-/** Proposed by Ben, read by somebody else. */
-const poloToDecide: Case = {
+/** Proposed by Ben, read by Ben, then by somebody else. */
+const poloBy = (over: Case): Case => ({
   ...poloProposed,
-  money: { ...poloMoney, corrections: [{ ...poloCorrection, can_approve: true }] },
+  money: { ...poloMoney, corrections: [{ ...poloCorrection, ...over }] },
+});
+const poloOwn = poloBy({ by: { ...(poloCorrection["by"] as Case), display_name: "Ben" } });
+const poloToDecide = poloBy({ can_approve: true });
+/** Proposed by Fatou, then the partner is asked about the taking back again: nobody may approve it meanwhile. */
+const poloAskedAgain = poloBy({ by: { user_id: "usr_finance", display_name: "Fatou" } });
+/** A part borne by its shop, and the partner asked again about the rest. */
+const poloPartAskedAgain: Case = {
+  ...poloPart,
+  money: { ...(poloPart["money"] as Case), correction_options: [] },
 };
 /** Approved: the shop bears it, and the case ended with the words it reads. */
-const poloApproved = example("decideStudioCorrection", "case_approved");
 const poloSettled: Case = {
   ...poloProposed,
   state: "resolved",
@@ -494,25 +650,9 @@ const poloSettled: Case = {
     decision: "loss_to_shop",
     corrections: [poloApproved],
   },
-  resolution: {
-    outcome: "closed",
-    decision: "loss_to_shop",
-    message: poloApproved["shop_message"],
-    reason: poloApproved["reference"],
-    by: poloApproved["decided_by"],
-    decided_at: poloApproved["decided_at"],
-  },
+  resolution: endedBy(poloApproved, "loss_to_shop"),
   can_ask_shop: false,
-  history: [
-    ...steps(poloProposed),
-    {
-      kind: "resolved",
-      at: poloApproved["decided_at"],
-      text: poloApproved["shop_message"],
-      by: poloApproved["decided_by"],
-      evidence: [],
-    },
-  ],
+  history: [...steps(poloProposed), decidedStep("resolved", poloApproved)],
   updated_at: poloApproved["decided_at"],
   version: Number(poloProposed["version"]) + 1,
   server_time: poloApproved["decided_at"],
@@ -645,9 +785,20 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
     },
   },
   "web-correct-case": { ...read, body: poloOpen },
+  "web-correct-case-soon": { ...read, body: poloSoon },
   "web-correct-case-part": { ...read, body: poloPart },
+  "web-correct-case-rest-to-decide": { ...read, body: poloRestToDecide },
+  "web-correct-case-part-lost": { ...read, body: poloPartLost },
+  "web-correct-case-part-contested": { ...read, body: poloPartContested },
+  "web-correct-second": { ...read, body: secondOpen },
+  "web-correct-second-to-decide": { ...read, body: secondToDecide },
+  "web-correct-second-settled": { ...read, body: secondSettled },
+  "web-correct-rest-approved": { ...toDecision, status: 201, body: restLost },
+  "web-correct-second-approved": { ...toDecision, status: 201, body: secondLost },
   "web-correct-case-waits": { ...read, body: poloWaits },
-  "web-correct-case-own": { ...read, body: poloProposed },
+  "web-correct-case-own": { ...read, body: poloOwn },
+  "web-correct-case-asked-again": { ...read, body: poloAskedAgain },
+  "web-correct-case-part-asked-again": { ...read, body: poloPartAskedAgain },
   "web-correct-case-to-decide": { ...read, body: poloToDecide },
   "web-correct-case-settled": { ...read, body: poloSettled },
   "web-money-proof-closed": { ...read, body: closed },

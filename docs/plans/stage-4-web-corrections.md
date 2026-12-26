@@ -9,7 +9,7 @@ Only the partner says that money moved (T34). When its word doesn't explain a di
 - **« Corriger nos comptes »,** `/finances/differences/<id>/corriger`, from the difference's page: one of the corrections offered, each with what it would do in the server's own sums, and why. Nothing moves yet.
 - **The same page, once a correction waits:** « Correction à approuver »: what it would do, who proposed it and why, the proofs when there are some, then « Approuver la correction » or « Refuser la correction ». Whoever proposed it can't approve it: they may only take it back.
 - **« Rendre cet argent »,** `/finances/differences/<id>/rendre`: money that no order holds goes back to whoever paid it, by a refund that S10 follows. One person does it.
-- **A payment the partner took back** (S07): `/assistance/dossiers/<id>/corriger`, the same page for who bears it, the shop or Mon Bro, with the words the shop will read once it's approved. When an earlier correction settled part of it, the page says what's left.
+- **A payment the partner took back** (S07): `/assistance/dossiers/<id>/corriger`, the same page for who bears it, the shop or Mon Bro, with the words the shop will read once it's approved; or, for a payment no shop had anything of, the case's conclusion, which the team alone reads. When an earlier correction settled part of it, the page says what's left.
 - **In « Dossiers »,** the case whose correction waits says « Correction à approuver » (`correction_waits`), so whoever may approve it finds it.
 
 ## 2. The words
@@ -27,7 +27,7 @@ Only the partner says that money moved (T34). When its word doesn't explain a di
 - **What a refused, outdated or taken-back one would have done** stands under « Ce qui était proposé », since it never happened.
 - **The shop's share on a payment taken back** says « Rien » alone, on S07 and S09: « tout revient à l'acheteur » is wrong once the partner itself took the money back.
 - **One that needs the partner's written answer** can't be chosen: it says so, with the way to « Joindre une preuve ».
-- **While another refund or payout must be answered first** (`options_wait_for`), the record's page says which one, with its link.
+- **While another refund or payout must be answered first** (`options_wait_for`), the record's page says which one, with its link. On a payment taken back, the payment itself may come first: while the partner is asked about it again, nobody approves a correction, and whoever didn't propose it reads « Vous ne pouvez pas approuver cette correction pour le moment. » Until the API names the payment there (its next slice, which Studio reads already), the page tells one's own proposal by the operator's name.
 
 ## 3. Choices
 

@@ -21,6 +21,7 @@ import {
   type Proof,
   type ShopSide,
 } from "./case-money.ts";
+import { proposedIn } from "./corrections.ts";
 import { lookAt, type Look } from "./follow.ts";
 import { pickPlace, type Place } from "./payments.ts";
 import { each, whole } from "./reading.ts";
@@ -389,6 +390,8 @@ export interface CaseResolution {
   /** What it decided about the shop (FQ128), or who bears a payment taken back (FQ127); null when it's neither. The
    * payment's own last decision may be a later case's. */
   readonly decision: End | null;
+  /** With a loss to the shop: it bore only a part, and Mon Bro the rest. The API says so from its next slice on. */
+  readonly restLost: boolean;
   /** What the buyer reads; on a case without a buyer, what the shop reads. */
   readonly message: string;
   /** What the shop reads, with a decision about its money. */
@@ -425,10 +428,14 @@ function pickResolution(value: unknown): CaseResolution | null {
   if (outcome === null || by === null || deadline === undefined || money === undefined) return null;
   const product = optional(value["product"], (v) => oneOf(PRODUCT_ENDS, v));
   const decision = optional(value["decision"], (v) => oneOf(ENDS, v));
-  if (shopMessage === undefined || product === undefined || decision === undefined) return null;
+  const restLost = optional(value["rest_lost"], (v) => (typeof v === "boolean" ? v : null));
+  if (shopMessage === undefined || product === undefined || decision === undefined || restLost === undefined) {
+    return null;
+  }
   return {
     outcome,
     decision,
+    restLost: restLost === true,
     message: value["message"],
     shopMessage,
     reason: value["reason"],
@@ -598,9 +605,9 @@ export interface Allowed {
   readonly answerShop: boolean;
   /** Deciding about what the shop supplied (FQ128), on its own page. */
   readonly decide: boolean;
-  /** Whether a decision, or the answer to an appeal, would be the case's next step, but not this operator's to
-   * take. */
-  readonly decisionForAdmin: boolean;
+  /** What an administrator alone does next here, for an operator who isn't one: the decision, or the answer to an
+   * appeal; or only the answer to the shop, while finance may still say who bears the rest (FQ71, FQ127). */
+  readonly forAdmin: "decision" | "shopAnswer" | null;
   /** Whether the case ends by itself: nobody closes one about money to get back. */
   readonly endsAlone: boolean;
 }
@@ -618,6 +625,43 @@ export const holdsTheShare = (c: Pick<SupportCase, "kind" | "money" | "state">):
 /** Whether its money is the simulated partner's (T44): the payment's, or, for a shop's own question, the shop's. */
 export const simulatedCase = ({ money, shop }: Pick<SupportCase, "money" | "shop">): boolean =>
   money?.simulated === true || shop?.simulated === true;
+
+/** Whether it ended once, by a decision or by itself, when no resolution says so: a shop that contests it reads
+ * « Contesté » all the same. */
+const ended = ({ history }: Pick<SupportCase, "history">): boolean => history.some(({ kind }) => kind === "resolved");
+
+/** Of a payment the partner took back, what somebody still has to bear, the server's own sum (T38, T43): what may be
+ * decided now, else what the last correction approved left. Null while it's all of it, and once none is left. */
+export function leftToSettle({ money, history }: Pick<SupportCase, "money" | "history">): number | null {
+  const correcting = money?.correcting ?? null;
+  if (correcting === null || ended({ history })) return null;
+  const asked = proposedIn(correcting) ?? correcting.options[0];
+  if (asked !== undefined) return asked.effect.amountXof === money?.takenBackXof ? null : asked.effect.amountXof;
+  // The last comes first.
+  const leftXof = correcting.corrections.find(({ state }) => state === "approved")?.effect.leftXof ?? 0;
+  return leftXof === 0 ? null : leftXof;
+}
+
+/** Whether nobody may say yet who bears it, and nothing else says why: no statement of the partner's has it, or that
+ * payment is being checked again (FQ127). */
+export function decidedLater({ money, history }: Pick<SupportCase, "money" | "history">): boolean {
+  const correcting = money?.correcting ?? null;
+  return (
+    !ended({ history }) &&
+    correcting !== null &&
+    correcting.options.length === 0 &&
+    correcting.waitsFor === null &&
+    proposedIn(correcting) === null
+  );
+}
+
+/** Whether its shop bore a part of it, and Mon Bro the rest: by the decision, or, until the API says it there, by the
+ * corrections, which support doesn't get. */
+export function sharedLoss({ money, resolution }: Pick<SupportCase, "money" | "resolution">): boolean {
+  if (resolution?.restLost === true) return true;
+  const approved = (money?.correcting?.corrections ?? []).filter(({ state }) => state === "approved");
+  return (["shop_bears", "loss"] as const).every((kind) => approved.some((correction) => correction.kind === kind));
+}
 
 /** The date given to the buyer for their next news, until their case is resolved. */
 export const newsDue = ({ state, nextNewsAt }: Pick<CaseSummary, "state" | "nextNewsAt">): string | null =>
@@ -675,7 +719,7 @@ export function allowedFor(
     answerAppeal: admin && answerable,
     answerShop: admin && shopWaits,
     decide: admin && c.canDecide,
-    decisionForAdmin: !admin && (closable || answerable || c.canDecide || shopWaits),
+    forAdmin: admin ? null : closable || answerable || c.canDecide ? "decision" : shopWaits ? "shopAnswer" : null,
     endsAlone: unresolved && c.kind === "money_recovery",
   };
 }

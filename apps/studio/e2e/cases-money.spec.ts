@@ -456,7 +456,9 @@ test("S07 / Dossier: the shop was already paid, and owes that money, which its o
   // Nobody closes it: it ends with the partner's word, or a correction.
   await expect(offered(page)).toHaveText(["Ajouter une note interne", "Écrire à la boutique"]);
   await expect(
-    actions(page).getByText(/^Vous n’avez pas à fermer ce dossier\s*: il se ferme seul quand l’argent est revenu/u),
+    actions(page).getByText(
+      /^Vous n’avez pas à fermer ce dossier\s*: il se ferme seul quand toute la somme est réglée\.$/u,
+    ),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Ouvrir le dossier de cette somme" })).toHaveCount(0);
   await accessible(page);
@@ -717,6 +719,8 @@ test("S07 / Dossier: a payment the partner took back after the handover", async 
   await expect(history(page).last()).toHaveText(/^Dossier résolu\s*Fermé automatiquement par Mon Bro · /u);
   await expect(offered(page)).toHaveText(["Ajouter une note interne"]);
   await expect(actions(page).getByText(/^Vous n’avez pas à fermer ce dossier/u)).toHaveCount(0);
+  // Nor may anyone still: finance reads neither what's left nor when.
+  await expect(page.getByRole("heading", { name: "Argent repris par le partenaire", exact: true })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S07-paiement-repris-couvert", ["390", "1280"]);
 });

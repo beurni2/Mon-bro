@@ -30,6 +30,9 @@ import { Simulation } from "../simulation.tsx";
 import { CorrectFlow } from "./flow.tsx";
 import { correctionJob, type Job } from "./job.ts";
 
+/** A correction approved settles its difference, whatever the difference's new read gives. */
+const APPROVED = [t("corrections.done.approvedDifference")];
+
 const NotFound = () => (
   <PageHead title={t("differences.page.notFoundTitle")}>
     <p>{t("differences.page.notFound")}</p>
@@ -82,6 +85,7 @@ export async function CorrectDifference({
         about="difference"
         recordId={differenceId}
         job={{ act: "none", waitsFor: null }}
+        approved={APPROVED}
         back={back}
         head={goneHead}
         goneHead={goneHead}
@@ -124,11 +128,10 @@ export async function CorrectDifference({
     ? giveBackXof === null
       ? { act: "none", waitsFor: null, giveBack: true }
       : { act: "giveBack", version: difference.version, amount: formatAmount(giveBackXof) }
-    : correctionJob(difference, {
+    : correctionJob("difference", difference, {
         version: difference.version,
         proofs: difference.proofs.length > 0,
         proofHref: differenceProofHref(difference.id, ...place),
-        withShop: false,
         when,
       });
   const title = giveBack
@@ -143,6 +146,7 @@ export async function CorrectDifference({
       about="difference"
       recordId={difference.id}
       job={job}
+      approved={APPROVED}
       back={back}
       goneHead={goneHead}
       head={

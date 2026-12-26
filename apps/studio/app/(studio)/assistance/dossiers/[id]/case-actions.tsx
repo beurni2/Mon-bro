@@ -757,7 +757,9 @@ export function CaseFlow({
             </div>
           )}
           {refusal === null && allowed.endsAlone ? <p>{t("cases.actions.endsAlone")}</p> : null}
-          {refusal === null && allowed.decisionForAdmin ? <p>{t("cases.actions.adminOnly")}</p> : null}
+          {refusal === null && allowed.forAdmin !== null ? (
+            <p>{t(allowed.forAdmin === "decision" ? "cases.actions.adminOnly" : "cases.actions.adminAnswers")}</p>
+          ) : null}
           {refusal === null && unread !== null ? <p className="secondary">{t(unread)}</p> : null}
         </section>
         <div className="record-history">{history}</div>

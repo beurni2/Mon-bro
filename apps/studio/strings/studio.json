@@ -2273,6 +2273,7 @@
       "reasonHelp": "Conservé avec la décision, jamais montré à l’acheteur.",
       "appealHelp": "La décision reste en place et rien n’est défait : notez dans la réponse toute solution convenue.",
       "adminOnly": "Seul un administrateur peut décider de ce dossier.",
+      "adminAnswers": "Seul un administrateur peut répondre à la boutique qui conteste.",
       "sending": "Envoi…",
       "missingText": "Saisissez le texte.",
       "missingMessage": "Indiquez ce que lira l’acheteur.",
@@ -2321,7 +2322,7 @@
       "newsHelp": "L’acheteur lit cette date dans son dossier. Elle promet une nouvelle, jamais un remboursement.",
       "newsSubmit": "Donner cette date",
       "doneNews": "Date donnée à l’acheteur",
-      "endsAlone": "Vous n’avez pas à fermer ce dossier : il se ferme seul quand l’argent est revenu, ou quand une correction est approuvée.",
+      "endsAlone": "Vous n’avez pas à fermer ce dossier : il se ferme seul quand toute la somme est réglée.",
       "buyerHelp": "Ne dites pas ce que la boutique a répondu : l’acheteur ne le lit pas.",
       "decide": "Décider",
       "decideHelp": "Vous verrez d’abord ce que chaque décision change.",
@@ -2379,7 +2380,8 @@
       "supplied_as_agreed": "Remis comme convenu",
       "given_back": "Pas fourni comme convenu",
       "loss_to_shop": "La perte est pour la boutique",
-      "loss_not_to_shop": "La perte n’est pas pour la boutique"
+      "loss_not_to_shop": "La perte est pour Mon Bro",
+      "shared": "La boutique paie une partie, Mon Bro paie le reste"
     },
     "money": {
       "title": "L’argent de ce dossier",
@@ -4425,6 +4427,7 @@
       "pageTitle": "Correction à approuver",
       "what": "Correction",
       "by": "Proposée par",
+      "notNow": "Vous ne pouvez pas approuver cette correction pour le moment.",
       "own": "Vous l’avez proposée : une autre personne doit l’approuver.",
       "proofs": "Lire les preuves jointes",
       "reason": "Votre motif",
@@ -4445,6 +4448,8 @@
       "approvedTitle": "Correction approuvée",
       "approvedDifference": "Cette différence est réglée.",
       "approvedCase": "La boutique peut lire votre décision dans son dossier.",
+      "caseEnded": "Ce dossier est résolu.",
+      "caseContested": "On sait maintenant qui paie toute la somme. Il reste à répondre à la boutique qui conteste.",
       "refusedTitle": "Correction refusée",
       "refused": "Nos comptes n’ont pas changé.",
       "withdrawnTitle": "Proposition annulée",
@@ -4471,7 +4476,7 @@
       "own": "Voir ma proposition",
       "read": "Lire la correction",
       "waitsRefund": "Avant de corriger nos comptes, il faut la réponse du partenaire sur le remboursement {reference}.",
-      "waitsPayout": "Avant de corriger nos comptes, il faut la réponse du partenaire sur le versement {reference}.",
+      "waitsPayout": "Avant de corriger nos comptes, il faut vérifier le versement {reference} avec le partenaire.",
       "title": "Régler cette différence"
     },
     "case": {
@@ -4480,7 +4485,12 @@
       "missingKind": "Choisissez qui paie cette somme.",
       "recordTitle": "Argent repris par le partenaire",
       "record": "Le partenaire a repris {amount}.",
-      "left": "Il reste {amount} à régler."
+      "left": "Il reste {amount} à régler.",
+      "soon": "Vous pourrez décider qui paie quand ce paiement sera vérifié avec le partenaire.",
+      "waitsPayment": "Avant de décider qui paie, il faut vérifier le paiement {reference} avec le partenaire.",
+      "waitsRefund": "Avant de décider qui paie, il faut savoir si le remboursement {reference} est bien arrivé.",
+      "waitsPayout": "Avant de décider qui paie, il faut vérifier le versement {reference} avec le partenaire.",
+      "missingEnd": "Indiquez la conclusion du dossier."
     }
   },
   "waiting": {
