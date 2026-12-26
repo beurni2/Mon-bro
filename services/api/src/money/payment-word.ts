@@ -443,8 +443,8 @@ async function takeBack(
 }
 
 /**
- * What's left to bear of a payment taken back, once a decision took it from its shop's share: nothing, and it's no
- * longer in doubt. The order is locked, and the money posted.
+ * What's left to bear of a payment taken back, once a decision took it from its shop's share, or two people settled who
+ * bears it: nothing, and it's no longer in doubt. The order is locked, and the money posted.
  */
 export async function bornByShare(tx: Tx, debitId: string, now: ServerNow): Promise<void> {
   if (((await heldOf(tx, debitId)).reversals_to_allocate ?? 0) > 0) return;

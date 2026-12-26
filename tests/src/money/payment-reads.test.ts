@@ -14,7 +14,6 @@ import {
   asked,
   HOUR,
   inTurn,
-  lost,
   MINUTE,
   paid,
   SECOND,
@@ -867,7 +866,8 @@ describe("the shop's share, and what holds it (spec §16; T42, T43; FQ125)", () 
     }),
   );
   it(
-    "is held once the partner took the payment back, until it's settled who bears it (spec §17)",
+    // Until it's settled who bears it: ../support/case-corrections.test.ts.
+    "is held once the partner took the payment back (spec §17)",
     trial(async (world) => {
       const finance = await someone(world, "finance");
       const { payment, order, ...acts } = await paid(world);
@@ -882,9 +882,6 @@ describe("the shop's share, and what holds it (spec §16; T42, T43; FQ125)", () 
         order: { share: { amount_xof: 15_000, state: "held", reasons: ["payment_reversed"] } },
       });
       expect(here(world, await toCheck(world, finance))).toMatchObject([{ id: payment.id, trouble: "taken_back" }]);
-      await lost(world, payment.debit);
-      await world.work();
-      expect(await share(world, finance, payment)).toMatchObject({ amount_xof: 15_000, state: "waiting", reasons: [] });
     }),
   );
 });

@@ -16,6 +16,7 @@ import { ensurePayouts, reasonsOf, saleMoney, type StatementLine } from "@monbro
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { operator } from "../support/money-cases.ts";
+import { moneyOf, offeredOn, proposedOn, type Bears } from "../support/recovery-cases.ts";
 import { answered, people, refusal, type Json } from "./asks.ts";
 import { attachAnswer, decided, offered, proposed, readDifference } from "./correction-world.ts";
 import { drawn, type Draw } from "./drawn.ts";
@@ -39,7 +40,7 @@ afterAll(async () => {
 });
 
 const [FROM = 1, TO = 40] = (process.env["STATEMENT_RUNS"] ?? "1-8").split("-").map(Number);
-const DAYS = 6;
+const DAYS = 7;
 /** What the runs came across: runs where nothing goes wrong would prove nothing. */
 const met = new Map<string, number>();
 const meet = (what: string, times = 1) => void met.set(what, (met.get(what) ?? 0) + times);
@@ -97,7 +98,7 @@ describe("made-up days, each with its statement", () => {
     for (const what of [
       ...["a payment told by a statement", "a refund", "a payout", "taken back", "late", "left out", "misstated"],
       ...["ours_only", "partner_only", "amount", "given back", "corrected: refused", "corrected: keep_ours"],
-      ...["corrected: a fee or a loss", "put right", "brought back"],
+      ...["corrected: a fee or a loss", "put right", "brought back", "borne: shop_bears", "borne: loss"],
     ])
       expect(met.get(what) ?? 0, what).toBeGreaterThan(0);
   });
@@ -145,6 +146,9 @@ async function play(world: PaymentWorld, run: number, hears: { messages: boolean
     Promise.resolve(its === null ? null : withMore(its, broughtBefore(day), of(day)));
   await nextDay(world);
   await nextDay(world);
+  // By now their statements have each taking back.
+  for (let left = (await missing(world)).length; left > 0; left -= 1) await bearOne(world, draw, { admin, finance });
+  await nextDay(world);
 
   const last = await compared(world, today(world, -1));
   expect(last).toMatchObject({ compared: true });
@@ -158,6 +162,7 @@ async function play(world: PaymentWorld, run: number, hears: { messages: boolean
       AND NOT EXISTS (SELECT 1 FROM app.payment p JOIN app.difference f ON f.payment_id = p.id
                       WHERE p.debit_id = d.id AND f.movement = 'payment' AND f.settled_at IS NULL)`;
   expect(stuck.map(({ id }) => id)).toEqual([]);
+  await borneOrWaits(world, finance);
   const kinds = await world.sql<{ kind: string; n: number }[]>`
     SELECT kind, count(*)::int AS n FROM app.difference GROUP BY kind`;
   for (const { kind, n } of kinds) meet(kind, n);
@@ -179,11 +184,15 @@ const KINDS = [
   "start",
   "start",
   "start",
+  "start",
+  "start",
   "end",
   "hand over",
   "hand over",
   "hand over",
   "hand over",
+  "hand over",
+  "take back",
   "take back",
   "unasked",
   "unasked",
@@ -192,6 +201,8 @@ const KINDS = [
   "correct",
   "correct",
   "correct",
+  "bear",
+  "bear",
   "fee",
   "fee",
   "send",
@@ -229,16 +240,23 @@ async function act(
       await acts(world, order).handOver();
     }
   } else if (kind === "take back") {
-    const rows = await world.sql<{ ref: string }[]>`
-      SELECT provider_reference AS ref FROM app.simulated_movement
-      WHERE kind = 'collection' AND settles_as = 'confirmed' AND settles_at <= ${micros(world)} AND taken_back_at IS NULL
-      ORDER BY settles_at, provider_reference`;
+    const rows = await world.sql<{ ref: string; sold: boolean }[]>`
+      SELECT m.provider_reference AS ref, EXISTS (
+               SELECT 1 FROM app.debit d JOIN app.paid_order o ON o.paid_by = d.id
+               WHERE d.provider_reference = m.provider_reference AND o.handed_over_at IS NOT NULL) AS sold
+      FROM app.simulated_movement m
+      WHERE m.kind = 'collection' AND m.settles_as = 'confirmed' AND m.settles_at <= ${micros(world)}
+        AND m.taken_back_at IS NULL
+      ORDER BY m.settles_at, m.provider_reference`;
+    // Of one handed over, more often than not, something is missing.
+    const sold = rows.filter((row) => row.sold);
     if (rows.length === 0 || draw.chance(0.5)) return;
-    await world.plays.takeBack(draw.one(rows).ref);
+    await world.plays.takeBack(draw.one(sold.length > 0 && draw.chance(0.7) ? sold : rows).ref);
     meet("taken back");
   } else if (kind === "unasked") await world.plays.debitUnasked(null, 1_000 * (1 + draw.upTo(9)));
   else if (kind === "give back") await giveBack(world, its.admin);
   else if (kind === "correct") await correctOne(world, draw, its);
+  else if (kind === "bear") await bearOne(world, draw, its);
   else if (kind === "put right") await putRight(world, draw, its.more);
   else if (kind === "fee")
     await (draw.chance(0.5)
@@ -298,16 +316,22 @@ const listed = async (world: PaymentWorld, who: string, state: string): Promise<
   const page = await answered(world, who, "listStudioDifferences", `/v1/studio/differences?state=${state}&limit=100`);
   return (page["items"] as Json[]).map(({ id }) => String(id));
 };
-/**
- * What it said it would do is what it does: each sale it frees is then held by what it said, and by nothing that didn't
- * hold it before.
- */
 async function decideOne(world: PaymentWorld, draw: Draw, { finance }: Two): Promise<boolean> {
   const waiting = await listed(world, finance, "correction_proposed");
   if (waiting.length === 0) return false;
   const { corrections } = await readDifference(world, finance, draw.one(waiting));
   const [its] = corrections as Json[];
   if (its?.["can_approve"] !== true) return false;
+  const decision = await decideAsSaid(world, draw, finance, its);
+  const kind = its["kind"] === "partner_fee" || its["kind"] === "loss" ? "a fee or a loss" : String(its["kind"]);
+  meet(`corrected: ${decision === "refuse" ? "refused" : kind}`);
+  return true;
+}
+/**
+ * What it said it would do is what it does: each sale it frees is then held by what it said, and by nothing that didn't
+ * hold it before.
+ */
+async function decideAsSaid(world: PaymentWorld, draw: Draw, who: string, its: Json): Promise<"approve" | "refuse"> {
   const decision = draw.chance(0.8) ? "approve" : "refuse";
   const { frees } = its["effect"] as { frees: { sale_id: string; still_held_by: string[] }[] };
   const heldNow = (sale: string) =>
@@ -317,16 +341,56 @@ async function decideOne(world: PaymentWorld, draw: Draw, { finance }: Two): Pro
     });
   const before = new Map<string, readonly string[]>();
   for (const { sale_id: sale } of frees) before.set(sale, await heldNow(sale));
-  await decided(world, finance, its["id"], decision);
-  const kind = its["kind"] === "partner_fee" || its["kind"] === "loss" ? "a fee or a loss" : String(its["kind"]);
-  meet(`corrected: ${decision === "refuse" ? "refused" : kind}`);
-  if (decision === "refuse") return true;
+  await decided(world, who, its["id"], decision);
+  if (decision === "refuse") return decision;
   for (const { sale_id: sale, still_held_by: said } of frees) {
     const held = await heldNow(sale);
     expect([...held].sort()).toEqual([...said].sort());
     expect(before.get(sale)).toEqual(expect.arrayContaining([...held]));
   }
-  return true;
+  return decision;
+}
+/** The cases of payments taken back of which something is missing. */
+const missing = (world: PaymentWorld) =>
+  world.sql<{ id: string; payment: string }[]>`
+    SELECT c.id, c.payment_id AS payment FROM app.support_case c JOIN app.payment p ON p.id = c.payment_id
+    JOIN app.debit d ON d.id = p.debit_id
+    WHERE c.kind = 'money_recovery' AND c.debt_id IS NULL AND c.state <> 'resolved' ORDER BY d.provider_reference`;
+/** Who bears one of them: two people decide what one proposed before, or one proposes it, decided at once or later. */
+async function bearOne(world: PaymentWorld, draw: Draw, { admin, finance }: Two): Promise<void> {
+  const cases = await missing(world);
+  if (cases.length === 0) return;
+  const { id } = draw.one(cases);
+  const decideIt = async (): Promise<boolean> => {
+    const [its] = (await moneyOf(world, finance, id))["corrections"] as Json[];
+    if (its?.["can_approve"] !== true) return false;
+    const decision = await decideAsSaid(world, draw, finance, its);
+    meet(`borne: ${decision === "refuse" ? "refused" : String(its["kind"])}`);
+    // It ends with what's left, and not before.
+    const { left_xof: left } = its["effect"] as { left_xof: number };
+    const ended = !(await missing(world)).some((each) => each.id === id);
+    expect(ended).toBe(decision === "approve" && left === 0);
+    return true;
+  };
+  if (draw.chance(0.7) && (await decideIt())) return;
+  const kinds = Object.keys(await offeredOn(world, admin, id)) as Bears[];
+  if (kinds.length === 0) return;
+  await proposedOn(world, admin, id, draw.one(kinds));
+  if (draw.chance(0.6)) await decideIt();
+}
+/** In the end each of them can be settled, or says what comes first: the partner's word, or a difference with it. */
+async function borneOrWaits(world: PaymentWorld, who: string): Promise<void> {
+  for (const { id, payment } of await missing(world)) {
+    const money = await moneyOf(world, who, id);
+    const [{ differs }] = await world.sql<[{ differs: boolean }]>`
+      SELECT EXISTS (SELECT 1 FROM app.difference WHERE payment_id = ${payment} AND settled_at IS NULL) AS differs`;
+    const waits = (money["corrections"] as Json[]).some(({ state }) => state === "proposed");
+    const offers = (money["correction_options"] as Json[]).length > 0;
+    expect({ id, now: offers || waits || differs || money["options_wait_for"] !== undefined }).toEqual({
+      id,
+      now: true,
+    });
+  }
 }
 /** One of those that a difference offers: of the first that a correction may settle, from one drawn on. */
 async function proposeOne(world: PaymentWorld, draw: Draw, { admin }: Two): Promise<boolean> {

@@ -2148,6 +2148,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "subject_title",
       "simulated",
       "waits_for_shop",
+      "correction_waits",
       "next_news_at",
       "on_hold",
       "assignee:Operator",
@@ -2194,7 +2195,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "deadline",
     ],
     // About a payment (S07; T9, T34, T43): its money and the shop's share by our references alone, whoever reads the
-    // case, since support does too; and the shop's side, its photos signed for this operator (T14).
+    // case, since support does too; the shop's side, its photos signed for this operator (T14); and, for finance and
+    // administration alone, who may bear a payment taken back (../case-corrections.ts).
     StudioCaseMoney: [
       "payment_id",
       "payment_reference",
@@ -2211,6 +2213,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "decision",
       "decision_waiting",
       "debt:StudioCaseDebt",
+      "correction_options:CorrectionOption[]",
+      "options_wait_for:CorrectionWait",
+      "corrections:StudioCorrection[]",
     ],
     StudioCaseDebt: ["reference", "owed_xof", "left_xof", "returned_at", "case_id"],
     Refund: [
@@ -2672,10 +2677,12 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "reference",
       "simulated",
       "difference_id",
+      "case_id",
       "kind",
       "effect:CorrectionEffect",
       "state",
       "reason",
+      "shop_message",
       "by:Operator",
       "proposed_at",
       "decided_by:Operator",

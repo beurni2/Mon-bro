@@ -55,6 +55,7 @@ import {
   SHOP_PROBLEMS,
   sideCaseOf,
   sideOf,
+  type Bearer,
   type CaseDecision,
 } from "./shop-side.ts";
 import { shopAppeals } from "./side-state.ts";
@@ -113,7 +114,7 @@ export interface CaseRow {
   readonly resolved_us: string | null;
   readonly new_deadline_us: string | null;
   /** What it decided about the shop's money, what went back then, and what became of the product (FQ128). */
-  readonly decision: CaseDecision | null;
+  readonly decision: CaseDecision | Bearer | null;
   readonly given_back_xof: number | null;
   readonly product: "returned" | "never_received" | null;
   /** Whether a decision for its buyer waits for the partner's word on a payout: Studio's to know alone (T9). */
@@ -142,9 +143,13 @@ const seenAt = (tx: postgres.TransactionSql) =>
   tx`(SELECT max(e.at) FROM app.support_case_event e
       WHERE e.case_id = c.id AND e.kind = ANY(${[...BUYER_EVENTS, "news_promised"]}))`;
 
-/** The state of `c` as Studio reads it (`CaseRow.studio_state`). */
+/**
+ * The state of `c` as Studio reads it (`CaseRow.studio_state`). Of a payment taken back, the shop may contest what it was
+ * told it bears while the case goes on for the rest.
+ */
 export const studioState = (tx: postgres.TransactionSql) =>
-  tx`(CASE WHEN c.state = 'resolved' AND ${shopAppeals(tx)} THEN 'appealed' ELSE c.state END)`;
+  tx`(CASE WHEN (c.state = 'resolved' OR c.kind = 'money_recovery') AND ${shopAppeals(tx)} THEN 'appealed'
+           ELSE c.state END)`;
 
 /** Whether a decision waits to be applied to the case `c` (./case-decisions.ts). */
 const decisionWaits = (tx: postgres.TransactionSql) =>
@@ -342,14 +347,20 @@ export async function historyOf(
     ? tx`${written} AND s.position > (SELECT max(d.position) FROM app.branch_case_event d
                                       WHERE d.branch_case_id = b.id AND d.kind = 'decided')
          AND s.at <= coalesce((SELECT c.resolved_at FROM app.support_case c WHERE c.id = ${caseId}), 'infinity')`
-    : tx`(${written} OR s.kind IN ('appealed', 'appeal_answered')
+    : tx`(s.kind IN ('appealed', 'appeal_answered')
+          -- What someone told it that it bears of a payment taken back is a step of its own, unless the case ended with
+          -- those words. What the server says to it as it ends one by itself isn't.
+          OR ((${written} OR (s.kind = 'decided' AND b.kind = 'payment_taken_back' AND s.operator_id IS NOT NULL))
+              AND NOT EXISTS (SELECT 1 FROM app.support_case_event t
+                              WHERE t.case_id = b.case_id AND t.kind = 'resolved' AND t.at = s.at AND t.text = s.text))
           OR (s.kind = 'taken' AND NOT EXISTS (SELECT 1 FROM app.support_case_event t
                                                WHERE t.case_id = b.case_id AND t.kind = 'taken'
                                                  AND t.position = s.position - 1 AND t.at = s.at)))`;
   const shops = studio
     ? tx`UNION ALL
          SELECT s.position, CASE s.kind WHEN 'question' THEN 'shop_asked' WHEN 'answer' THEN 'shop_answered'
-                                        WHEN 'taken' THEN 'taken' ELSE 'shop_' || s.kind END,
+                                        WHEN 'taken' THEN 'taken' WHEN 'decided' THEN 'shop_message'
+                                        ELSE 'shop_' || s.kind END,
                 s.at, s.text, s.photos, 0, s.operator_id, NULL, true
          FROM app.branch_case_event s JOIN app.branch_case b ON b.id = s.branch_case_id
          WHERE b.case_id = ${decidedCase} AND ${theirs}`
@@ -1008,7 +1019,7 @@ export interface LockedCase {
   readonly opened_by: CaseOpener;
   readonly kind: CaseKind;
   readonly problem: PaymentProblem | null;
-  readonly decision: CaseDecision | null;
+  readonly decision: CaseDecision | Bearer | null;
   /** Whether another decision waits to be applied: nothing else ends the case meanwhile. */
   readonly decision_waits: boolean;
 }

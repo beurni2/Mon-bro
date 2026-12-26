@@ -186,7 +186,7 @@ export const SupportEventKind = named(
 
 export const StudioSupportEventKind = named(
   "StudioSupportEventKind",
-  "One step of a case's history, as Studio reads it: the buyer's eight (`SupportEventKind`); note (internal, never the buyer's or the shop's) and account_action (an access, a session revocation, a request recorded); shop_asked, a question to the shop, and shop_message, words written to it; shop_answered; shop_appealed and shop_appeal_answered; news_promised, a date for the buyer's next news; decision_recorded, a decision that waits for the partner's word on a payout; money_returned, the partner confirmed that the shop's money came back.",
+  "One step of a case's history, as Studio reads it: the buyer's eight (`SupportEventKind`); note (internal, never the buyer's or the shop's) and account_action (an access, a session revocation, a request recorded); shop_asked, a question to the shop, and shop_message, words written to it, or what it was told that it bears of a payment taken back while the case goes on for the rest; shop_answered; shop_appealed and shop_appeal_answered; news_promised, a date for the buyer's next news; decision_recorded, a decision that waits for the partner's word on a payout; money_returned, the partner confirmed that the shop's money came back.",
   Type.Enum([
     "opened",
     "evidence_added",
@@ -591,7 +591,7 @@ export const StudioCaseMoney = named(
     correction_options: opt(
       Type.Array(CorrectionOption, {
         description:
-          "On a money_recovery about a payment taken back, for finance and administration: who may be made to bear it, each with what it would move, for `proposeStudioCaseCorrection`. Empty while a correction waits, while `options_wait_for` is there, and once resolved. Both are absent on any other case, and for support.",
+          "On a money_recovery about a payment taken back, for finance and administration: who may be made to bear it, each with what it would move, for `proposeStudioCaseCorrection`. Empty until a statement of the partner's has the payment taken back, or two people settled that it was; while a difference about that payment is open (S12), or the partner is asked about it again; while a correction waits; while `options_wait_for` is there; and once resolved. Both are absent on any other case, and for support.",
       }),
     ),
     options_wait_for: opt(CorrectionWait),
@@ -621,7 +621,7 @@ export const StudioCaseShop = named(
 
 export const StudioSupportResolution = named(
   "StudioSupportResolution",
-  "A resolution as Studio recorded it: what the buyer reads, what the shop reads, and the internal reason. A money_recovery has one only when a correction ended it, by whoever approved it: ended by the partner's word that the money is back, or because what the sale still held covered all of it, it has none.",
+  "A resolution as Studio recorded it: what the buyer reads, what the shop reads, and the internal reason. A money_recovery has one only when a correction ended it, by whoever approved it, with what that one says to the shop; when the shop had already borne a part, `decision` stays loss_to_shop, and what it was told then is a shop_message of `history`. Ended by the partner's word that the money is back, or because what the sale still held covered all of it, it has none.",
   Type.Object({
     outcome: SupportOutcome,
     decision: opt(

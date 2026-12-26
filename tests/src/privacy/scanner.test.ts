@@ -57,9 +57,14 @@ describe("the leak scanner", () => {
     expect(await findings((app) => app.get("/v1/health", (_request, reply) => json(reply, OK)))).toEqual([]);
   });
 
-  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment, a refund, a payout or a difference (S09 to S12) or its corrections but the sale a case is about (S07), and a proof's file", () => {
+  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment, a refund, a payout or a difference (S09 to S12) or its corrections but the sale a case is about (S07), a proof's file, and who may bear what a case is about (FQ127)", () => {
     const { studio, "studio.support": support } = SCANNER_WHITELISTS;
-    const FINANCES = ["ai_spending", "finance"];
+    const LESS: Readonly<Record<string, readonly string[]>> = {
+      StudioOverview: ["ai_spending", "finance"],
+      StudioProof: ["url", "url_expires_at"],
+      StudioCaseMoney: ["correction_options", "options_wait_for", "corrections"],
+      StudioSupportCaseSummary: ["correction_waits"],
+    };
     const OF_PAYMENTS = [
       ...["StudioFinanceWork", "StudioPaymentToCheckPage", "StudioPaymentToCheck", "StudioPaymentSearchResult"],
       ...["StudioPaymentFound", "StudioPaymentCheck", "StudioPayment", "StudioPayment.check", "PartnerWord"],
@@ -76,21 +81,13 @@ describe("the leak scanner", () => {
       ...["StudioDifferenceCheck", "StudioCorrection", "CorrectionOption", "CorrectionWait", "CorrectionEffect"],
       ...["CorrectionOrder", "CorrectionEffect.frees"],
     ];
-    const OF_PROOFS = ["url", "url_expires_at"];
     expect(Object.keys(support).sort()).toEqual(Object.keys(studio).sort());
-    for (const [schema, fields] of Object.entries(studio)) {
+    for (const [schema, fields] of Object.entries(studio))
       expect(support[schema], schema).toEqual(
-        schema === "StudioOverview"
-          ? fields.filter((field) => !FINANCES.includes(field))
-          : schema === "StudioProof"
-            ? fields.filter((field) => !OF_PROOFS.includes(field))
-            : OF_PAYMENTS.includes(schema)
-              ? []
-              : fields,
+        OF_PAYMENTS.includes(schema) ? [] : fields.filter((field) => !(LESS[schema] ?? []).includes(field)),
       );
-    }
-    expect(studio["StudioOverview"]).toEqual(expect.arrayContaining(FINANCES));
-    expect(studio["StudioProof"]).toEqual(expect.arrayContaining(OF_PROOFS));
+    for (const [schema, less] of Object.entries(LESS))
+      expect(studio[schema], schema).toEqual(expect.arrayContaining([...less]));
     for (const schema of OF_PAYMENTS) expect(studio[schema], schema).not.toEqual([]);
   });
 

@@ -22,8 +22,9 @@ import { HOLD_LIFETIME, holdDeadline, type OpeningPeriod } from "@monbro/domain/
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { GUEST } from "./authz/actor.ts";
+import { GUEST, type Actor } from "./authz/actor.ts";
 import { decide, type Refusal } from "./authz/decide.ts";
+import { caseCorrections, casesCorrectionWaits } from "./case-corrections.ts";
 import {
   audit,
   idempotencyKey,
@@ -122,6 +123,11 @@ export async function studioCase(
   const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
   const its = await sideCaseOf(tx, caseId);
   const follows = its === caseId ? undefined : { endedAt: fromMicros(row.resolved_us) };
+  // Who bears a payment taken back is for finance and administration to read, and to settle (FQ127).
+  const corrections =
+    row.kind === "money_recovery" && follows === undefined && mayCorrect(request, now)
+      ? await caseCorrections(tx, caseId, viewerOf(request), now)
+      : {};
   const side = await sideOf(tx, its);
   const proofs = await proofsOf(tx, caseId);
   return {
@@ -132,7 +138,7 @@ export async function studioCase(
     opened_by: row.opened_by,
     ...accountOf(row),
     ...(subject === null ? {} : { subject }),
-    ...(money === null ? {} : { money }),
+    ...(money === null ? {} : { money: { ...money, ...corrections } }),
     ...(side === undefined
       ? {}
       : { shop: await shopOfCase(tx, deps, its, now, follows), can_ask_shop: mayAsk(side, its !== caseId) }),
@@ -156,7 +162,9 @@ export async function studioCase(
       : {
           resolution: {
             outcome: row.outcome,
-            ...(row.decision === null ? {} : { decision: row.decision, ...(await toShop(tx, caseId)) }),
+            ...(row.decision === null ? {} : { decision: row.decision }),
+            // One without a buyer says it in `message`.
+            ...(row.decision === null || row.opened_by !== "buyer" ? {} : await toShop(tx, caseId)),
             ...(row.product === null ? {} : { product: row.product }),
             message: row.resolution_message,
             reason: row.resolution_reason,
@@ -187,6 +195,14 @@ export const mayDecide = ({
   !waits &&
   aboutShop(problem) &&
   (state === "open" || state === "in_review" || (state === "appealed" && decision === "supplied_as_agreed"));
+
+/** What a case's money says of who bears a payment taken back, for whoever may settle it (`caseCorrections`). */
+const CORRECTING: ReadonlySet<string> = new Set(["correction_options", "options_wait_for", "corrections"]);
+/** Whether the caller may read and settle who bears a payment taken back. */
+const mayCorrect = (request: FastifyRequest, now: ServerNow): boolean =>
+  !("refusal" in studioActor(request, "proposeStudioCaseCorrection", now));
+/** Whoever asks, as the authorization module knows them. */
+export const viewerOf = (request: FastifyRequest): Actor => request.authenticated?.actor ?? GUEST;
 
 /** What the shop reads of a decision, beside what its buyer does. */
 async function toShop(tx: postgres.TransactionSql, caseId: string): Promise<{ readonly shop_message: string }> {
@@ -254,6 +270,13 @@ const filesIn = (part: unknown, field: "evidence" | "proofs"): readonly Record<s
 export function finishForOperator(deps: Deps, request: FastifyRequest, operationId: string, caseId: string) {
   return async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
     const out = structuredClone(answer) as Record<string, unknown>;
+    // A receipt kept what its caller read of who bears a payment taken back: one who's no longer finance doesn't (FQ127).
+    const money = Object.entries((out["money"] as Record<string, unknown> | undefined) ?? {});
+    if (money.some(([field]) => CORRECTING.has(field))) {
+      const now = await deps.sql.begin((tx) => deps.clock.sample(tx));
+      if (!mayCorrect(request, now))
+        out["money"] = Object.fromEntries(money.filter(([field]) => !CORRECTING.has(field)));
+    }
     const sides = [out, out["shop"] as Record<string, unknown> | undefined].filter(
       (side) => side !== undefined && filesIn(side, "evidence").length > 0,
     );
@@ -364,10 +387,9 @@ export async function listStudioSupportCases(
     );
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
-    const lines = await moneyLines(
-      tx,
-      shown.map(({ id }) => id),
-    );
+    const ids = shown.map(({ id }) => id);
+    const lines = await moneyLines(tx, ids);
+    const corrected = mayCorrect(request, now) ? await casesCorrectionWaits(tx, ids, now) : [];
     const items = [];
     for (const row of shown) {
       const { subject } = await subjectOf(tx, row, now, true);
@@ -385,6 +407,7 @@ export async function listStudioSupportCases(
         ...(title === null ? {} : { subject_title: title }),
         ...(line === undefined || line.simulated === null ? {} : { simulated: line.simulated }),
         ...(line === undefined || line.waits === null ? {} : { waits_for_shop: line.waits }),
+        ...(corrected.includes(row.id) ? { correction_waits: true } : {}),
         ...nextNewsOf(row),
         on_hold: row.on_hold,
         ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),

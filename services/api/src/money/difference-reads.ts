@@ -8,7 +8,8 @@ import { operatorOf } from "../operators.ts";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant } from "../time/instants.ts";
-import { correcting, correctionsOf, type Correcting } from "./corrections.ts";
+import { correctionsOf, optionsOf, type Correcting } from "./correction-records.ts";
+import { correcting } from "./corrections.ts";
 import type { DifferenceKind, DifferenceMovement, SettledBy } from "./differences.ts";
 import { givesBackXof } from "./give-back.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
@@ -338,6 +339,7 @@ export async function studioDifference(
   const row = await differenceRow(tx, id, now);
   const may = await correcting(tx, row, now);
   const back = mayGiveBack(row, may);
+  const { options, waits } = optionsOf(may);
   return {
     ...differenceSummary(row, may.proposed !== null),
     currency: "XOF",
@@ -349,9 +351,9 @@ export async function studioDifference(
       : { settled_by: row.settled_by, settled_at: instantOf(row.settled_us) }),
     proofs,
     ...(back === null ? {} : { give_back_xof: back }),
-    corrections: await correctionsOf(tx, id, may, viewer, now),
-    options: may.proposed === null && may.waitsFor === null ? may.offers : [],
-    ...(may.waitsFor === null ? {} : { options_wait_for: may.waitsFor }),
+    corrections: await correctionsOf(tx, { difference: id }, may, viewer, now),
+    options,
+    ...waits,
     history: await stepsOf(tx, id),
     can_check: row.settled_us === null && row.asked_for,
     version: row.version,

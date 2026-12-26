@@ -394,7 +394,7 @@ export async function addBranchCaseMessage(
 
 /**
  * « Contester cette décision » (appealBranchCase; M19; FQ128), as one command (T54): the case locked; the policy again,
- * at the clock after it. Once, and only a decision that gave its sale's money back, else STATE_CONFLICT. It moves no
+ * at the clock after it. Once, and only a decision by which it loses its sale's money, else STATE_CONFLICT. It moves no
  * money, and the customer isn't told (T9).
  */
 export async function appealBranchCase(

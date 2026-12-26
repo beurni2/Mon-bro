@@ -219,7 +219,7 @@ export const STUDIO_SETTLEMENT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}/corrections",
     summary: "Propose who bears a payment taken back",
     description:
-      "S07 (spec §17: a signed adjustment; FQ127): one of the case's `correction_options`, with why and what the shop will read. Nothing moves, and the shop reads nothing of it, before another person approves it. A case of another kind answers STATE_CONFLICT, and NOT_FOUND to finance when it isn't about money (FQ71); so does a correction that isn't one of them now. A retry with the same key answers the case as it left it.",
+      "S07 (spec §17: a signed adjustment; FQ127): one of the case's `correction_options`, with why and what the shop will read. Nothing moves, and the shop reads nothing of it, before another person approves it. A case of another kind answers STATE_CONFLICT, and NOT_FOUND to finance when it isn't about money (FQ71); so does a correction that isn't one of them now, and none is while another waits. A retry with the same key answers the case as it left it.",
     studioRoles: FINANCE,
     idempotent: true,
     versioned: true,
@@ -233,7 +233,7 @@ export const STUDIO_SETTLEMENT_OPERATIONS: Operation[] = [
     path: "/v1/studio/corrections/{correction_id}/decision",
     summary: "Approve or refuse a correction",
     description:
-      "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN naming `decision`, where a role's refusal names nothing: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment and its shop reads it, and it resolves, unless the shop then owes money, which it waits for, or `left_xof` waits for another correction. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or that would no longer do what was shown, answers PREVIEW_STALE and moves nothing; one already decided, or approved while `options_wait_for` is there, STATE_CONFLICT. A retry with the same key answers the same decision.",
+      "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN naming `decision`, where a role's refusal names nothing: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment, its shop reads it, and it resolves, unless `left_xof` waits for another correction. What the shop then owes is followed in a case of its own. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or that would no longer do what was shown, answers PREVIEW_STALE and moves nothing; one already decided, or approved while `options_wait_for` is there or while the partner is heard again about the payment, STATE_CONFLICT. A retry with the same key answers the same decision.",
     studioRoles: FINANCE,
     idempotent: true,
     versioned: true,

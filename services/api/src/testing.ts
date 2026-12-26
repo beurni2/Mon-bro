@@ -64,6 +64,7 @@ export {
 export { addEvent, attachEvidence, bumpCase, insertCase } from "./support-cases.ts";
 export { backNow, keepPreview, recordDecision } from "./case-decisions.ts";
 export { openDebtCase, recovered } from "./money-recovery.ts";
+export { approveForCase, proposeForCase, refuseForCase } from "./case-corrections.ts";
 export { attachProofs } from "./studio-proofs.ts";
 export { gapMs, PATIENCE_MS, type PartnerReply } from "./money/partner-talk.ts";
 export { askPartner } from "./money/payment-jobs.ts";
@@ -71,6 +72,7 @@ export { askRefund } from "./money/refund-jobs.ts";
 export { askPayout, ensurePayouts } from "./money/payout-jobs.ts";
 export { addDifferenceStep, changeDifference } from "./money/differences.ts";
 export { differenceRow } from "./money/difference-reads.ts";
+export { lockCorrection } from "./money/correction-records.ts";
 export { propose as proposeCorrection } from "./money/corrections.ts";
 export { compareStatement, daysToAsk, ensureStatements, keepStatement, missingDays } from "./money/statements.ts";
 export { attachDifferenceProofs } from "./studio-proofs.ts";

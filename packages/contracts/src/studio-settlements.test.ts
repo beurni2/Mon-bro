@@ -476,13 +476,20 @@ describe("the statements' and differences' examples", () => {
       ...pages.flatMap(({ where, value }) =>
         list(value.options).map((one) => ({ where, one, value, gap: Math.abs(num(value.gap_xof)) })),
       ),
-      ...[STUDIO_CORRECTION_CASES.open, STUDIO_CORRECTION_CASES.part].flatMap(({ money }) =>
-        list(money.correction_options).map((one) => ({
-          where: "case",
-          one,
-          value: undefined,
-          gap: money.taken_back_xof,
-        })),
+      ...[STUDIO_CORRECTION_CASES.open, STUDIO_CORRECTION_CASES.part, STUDIO_CORRECTION_CASES.part_borne].flatMap(
+        ({ money }) =>
+          list(money.correction_options).map((one) => ({
+            where: "case",
+            one,
+            value: undefined,
+            // Whatever was taken back, but what its shop bears already.
+            gap:
+              money.taken_back_xof -
+              sum(
+                list(money.corrections).map(({ effect }) => effect as JsonObject),
+                "shop_loses_xof",
+              ),
+          })),
       ),
     ];
     expect(new Set(effects.map(({ one }) => one.kind))).toEqual(new Set(enumOf("CorrectionKind")));
@@ -526,7 +533,9 @@ describe("the statements' and differences' examples", () => {
   it("have two people in a correction, and its decision's words only once it's decided (FQ127)", () => {
     const corrections = [
       ...objects([...READS, "decideStudioCorrection", "proposeStudioCaseCorrection"], "proposed_at", "effect"),
-      ...list(STUDIO_CORRECTION_CASES.settled.money.corrections).map((value) => ({ where: "case", value })),
+      ...[STUDIO_CORRECTION_CASES.settled, STUDIO_CORRECTION_CASES.part_lost].flatMap(({ money }) =>
+        list(money.corrections).map((value) => ({ where: "case", value })),
+      ),
     ];
     expect(corrections.length).toBeGreaterThan(5);
     for (const { where, value } of corrections) {
@@ -588,6 +597,22 @@ describe("a payment taken back, in its case (spec §17; FQ127)", () => {
     // Support reads the resolution, and none of the correction: its reasons may quote the partner.
     expect(settled.resolution.reason).toBe(settled.money.corrections[0]?.reference);
     expect(settled.resolution.decided_at).toBe(settled.money.corrections[0]?.decided_at);
+  });
+
+  it("goes on for what the shop never had, until a loss of the rest ends it; the shop's part stays its own", () => {
+    const { part_borne: borne, part_lost: over } = STUDIO_CORRECTION_CASES;
+    const [shops] = borne.money.corrections;
+    expect(borne).not.toHaveProperty("resolution");
+    expect(borne.money.decision).toBe("loss_to_shop");
+    expect(borne.money.correction_options.map(({ kind }) => kind)).toEqual(["loss"]);
+    expect(borne.money.correction_options[0]?.effect.amount_xof).toBe(shops?.effect.left_xof);
+    // What each says to the shop is one step of the case.
+    expect(borne.history.at(-1)).toMatchObject({ kind: "shop_message", text: shops?.shop_message });
+    const [rest] = over.money.corrections;
+    expect(over.history.at(-1)).toMatchObject({ kind: "resolved", text: rest?.shop_message });
+    expect(over.resolution).toMatchObject({
+      ...{ decision: "loss_to_shop", message: rest?.shop_message, reason: rest?.reference },
+    });
   });
 });
 

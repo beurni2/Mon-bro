@@ -256,35 +256,50 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (state === "confirmed" && !heard) wrong.push(`${id}: confirmed, and the partner never said so`);
     if (replaced !== (state === "resolved_unpaid")) wrong.push(`${id}: replaced or not, it's ${state}`);
   }
-  // A fee, a loss and a payment matched are two people's word, each posted once at the sum they approved.
-  const corrections = await tx<{ id: string; kind: string; amount: string; two: boolean; settled: boolean }[]>`
-    SELECT c.id, c.kind, c.amount_xof AS amount, c.decided_by <> c.by_operator AS two, f.settled_by = 'correction' AS settled
-    FROM app.correction c JOIN app.difference f ON f.id = c.difference_id WHERE c.state = 'approved'`;
-  const POSTS: Record<string, string> = {
-    match_payment: "unexplained_matched",
-    partner_fee: "partner_fee",
-    loss: "money_out_lost",
-  };
-  const said = lines.filter((row) => row.account === "partner_clearing" || row.kind === "unexplained_matched");
-  for (const { id, kind, amount, two, settled } of corrections) {
-    if (!two || !settled) wrong.push(`${id}: approved by one person, or its difference goes on`);
+  // A fee, a loss, a payment matched, and who bears one taken back are two people's word, each posted once: at the sum they
+  // approved, less what they left for another.
+  const corrections = await tx<
+    { id: string; posts: string | null; amount: string; two: boolean; settled: boolean; about: string | null }[]
+  >`
+    SELECT c.id, c.decided_by <> c.by_operator AS two, c.case_id AS about,
+           c.amount_xof - (c.effect ->> 'left_xof')::bigint AS amount,
+           CASE WHEN c.case_id IS NULL THEN f.settled_by = 'correction' ELSE its.decision IS NOT NULL END AS settled,
+           CASE c.kind WHEN 'match_payment' THEN 'unexplained_matched' WHEN 'partner_fee' THEN 'partner_fee'
+                       WHEN 'shop_bears' THEN 'taken_back_borne_by_shop'
+                       WHEN 'loss' THEN CASE WHEN c.case_id IS NULL THEN 'money_out_lost' ELSE 'taken_back_lost' END
+                       WHEN 'keep_ours' THEN NULL ELSE '?' END AS posts
+    FROM app.correction c LEFT JOIN app.difference f ON f.id = c.difference_id
+    LEFT JOIN app.support_case its ON its.id = c.case_id WHERE c.state = 'approved'`;
+  const POSTED = [
+    "unexplained_matched",
+    "partner_fee",
+    "money_out_lost",
+    "taken_back_borne_by_shop",
+    "taken_back_lost",
+  ];
+  const said = lines.filter((row) => row.account === "partner_clearing" || POSTED.includes(row.kind));
+  for (const { id, posts, amount, two, settled } of corrections) {
+    if (!two || !settled) wrong.push(`${id}: approved by one person, or what it's about goes on without it`);
     const own = [...new Set(said.filter((row) => row.source === id).map((row) => `${row.kind} ${row.moved}`))];
-    const right = kind === "keep_ours" ? [] : [`${POSTS[kind] ?? "?"} ${amount}`];
-    if (own.join() !== right.join()) wrong.push(`${id}: ${kind} ${amount}, and it posted ${own.join()}`);
+    if (own.join() !== (posts === null ? "" : `${posts} ${amount}`))
+      wrong.push(`${id}: ${posts ?? "nothing"} ${amount}, and it posted ${own.join()}`);
   }
   const approved = new Set(corrections.map(({ id }) => id));
   for (const { entry, kind, source } of lines)
-    if (Object.values(POSTS).includes(kind) && !approved.has(source)) wrong.push(`${entry}: ${kind}, by nobody's word`);
-  // What a shop owes is what it was paid for a sale given back, and the refund that waits for it leaves after its money.
-  const debts = await tx<{ id: string; debit: string; owed: number; back: number; over: boolean; left: boolean }[]>`
-    SELECT s.id, s.debit_id AS debit, s.owed_xof::float8 AS owed, s.returned_at IS NOT NULL AS over,
+    if (POSTED.includes(kind) && !approved.has(source)) wrong.push(`${entry}: ${kind}, by nobody's word`);
+  // What a shop owes is what it was paid for a sale given back, or that the partner took back, and the refund that waits for it leaves after its money.
+  const debts = await tx<
+    { id: string; debit: string; owed: number; back: number; over: boolean; left: boolean; decided: string }[]
+  >`
+    SELECT s.id, s.debit_id AS debit, s.decided_case_id AS decided, s.owed_xof::float8 AS owed, s.returned_at IS NOT NULL AS over,
            (SELECT coalesce(sum(b.returned_xof), 0)::float8 FROM app.shop_debt_return b WHERE b.debt_id = s.id) AS back,
            EXISTS (SELECT 1 FROM app.refund r WHERE r.waits_for = s.id
                    AND (s.returned_at IS NULL AND r.sent_at IS NOT NULL OR r.first_sent_at < s.returned_at)) AS left
     FROM app.shop_debt s`;
-  for (const { id, debit, owed, back, over, left } of debts) {
+  for (const { id, debit, owed, back, over, left, decided } of debts) {
     const own = (byDebit.get(debit) ?? []).filter((row) => row.account === "merchant_receivable");
-    const charged = own.filter((row) => row.source === id).reduce((sum, row) => sum + Number(row.amount), 0);
+    const by = [id, ...corrections.filter(({ about }) => about === decided).map((each) => each.id)];
+    const charged = own.filter((row) => by.includes(row.source)).reduce((sum, row) => sum + Number(row.amount), 0);
     if (charged !== owed) wrong.push(`${id}: ${String(owed)} is owed by a shop, and ${String(charged)} is posted`);
     if (back > owed || over !== (back === owed)) wrong.push(`${id}: ${String(back)} came back of ${String(owed)}`);
     if (left) wrong.push(`${id}: a refund left before its shop's money was back`);

@@ -5,7 +5,7 @@
 import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
 import { branchOf } from "../reservations.ts";
-import type { CaseDecision } from "../shop-side.ts";
+import type { Bearer, CaseDecision } from "../shop-side.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { paymentRows, problemsOf, studioOrder, type PaymentProblem, type PaymentRow } from "./payment-reads.ts";
 import { buyersRefund } from "./refund-reads.ts";
@@ -18,7 +18,7 @@ interface About {
   readonly id: string;
   readonly payment_id: string | null;
   readonly problem: PaymentProblem | null;
-  readonly decision: CaseDecision | null;
+  readonly decision: CaseDecision | Bearer | null;
   /** What the decision gave back, as it was then. */
   readonly given_back_xof: number | null;
   /** Whether one that gives back waits for the partner's word on a payout. */
@@ -67,9 +67,11 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
   if (about.payment_id === null) return null;
   const row = await paymentAt(tx, about.payment_id, now);
   // The payment's last, which a later case may have made (StudioCaseMoney.decision).
-  const [last] = await tx<{ decision: CaseDecision }[]>`
-    SELECT decision FROM app.support_case WHERE payment_id = ${about.payment_id} AND decision IS NOT NULL
-    ORDER BY resolved_at DESC, id LIMIT 1
+  const [last] = await tx<{ decision: CaseDecision | Bearer }[]>`
+    SELECT c.decision FROM app.support_case c WHERE c.payment_id = ${about.payment_id} AND c.decision IS NOT NULL
+    -- Who bears one taken back is said by its correction: before the case ends, when some is left to bear.
+    ORDER BY coalesce((SELECT max(k.decided_at) FROM app.correction k WHERE k.case_id = c.id AND k.state = 'approved'),
+                      c.resolved_at) DESC, c.id COLLATE "C" LIMIT 1
   `;
   // What its shop owes, or gave back since, and the case that follows it.
   const [debt] = await tx<(DebtRow & { case_id: string })[]>`

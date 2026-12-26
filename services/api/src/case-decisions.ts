@@ -14,7 +14,7 @@ import { finishJob, jobAt, waitJob, type ClaimedJob, type WorkerDeps } from "./j
 import { openDebtCase } from "./money-recovery.ts";
 import { giveBack, lockOrder, wouldGiveBack, type GivesBack, type PaidOrder } from "./money/paid-orders.ts";
 import { bornByShare } from "./money/payment-word.ts";
-import { payoutUnsure } from "./money/payouts.ts";
+import { unsurePayout } from "./money/payouts.ts";
 import type { HoldReason } from "./money/shares.ts";
 import { decideSide, sideOf, type CaseDecision, type HeldSide } from "./shop-side.ts";
 import { addEvent, bumpCase, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
@@ -36,7 +36,7 @@ export interface Back extends GivesBack {
  * what the decision does if it is.
  */
 export async function backNow(tx: Tx, order: PaidOrder): Promise<Back> {
-  const waits = await payoutUnsure(tx, order.id);
+  const waits = (await unsurePayout(tx, order.id)) !== null;
   return { ...(await wouldGiveBack(tx, order, waits)), waits };
 }
 

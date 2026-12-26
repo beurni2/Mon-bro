@@ -15,9 +15,7 @@ import {
   openOrder,
   PartnerUnreachable,
   payoutKeys,
-  post,
   recordingSms,
-  recovered,
   setFinalPrice,
   SIGNATURE_HEADER,
   simulatedAdapter,
@@ -40,7 +38,6 @@ import type { Sql, TransactionSql } from "postgres";
 import { expect } from "vitest";
 import { buyerOf } from "./asks.ts";
 import { holds, OPENED, terms, wrongInTheBooks } from "./orders.ts";
-import { randomId } from "../random.ts";
 
 export const SECOND = 1_000;
 export const MINUTE = 60 * SECOND;
@@ -480,19 +477,6 @@ export async function inTurn(
   });
   await Promise.all(all);
 }
-
-/**
- * What the partner took back of a debit is borne by nobody, as `api/st4-reconciliation` will write it: the job that ends
- * its case is due, and not run yet.
- */
-export const lost = ({ sql, now }: PaymentWorld, debit: string | null) =>
-  sql.begin(async (tx) => {
-    const at = now();
-    if (debit === null) throw new Error("no debit to settle");
-    await post(tx, debit, { kind: "taken_back_lost" }, { id: randomId("los"), happenedAt: at.epochMicroseconds }, at);
-    const [its] = await tx<[{ id: string }]>`SELECT id FROM app.payment WHERE debit_id = ${debit}`;
-    await recovered(tx, its.id, at);
-  });
 
 /** An order whose payment the partner was asked for, and of which it says only what a test tells. */
 export async function asked(world: PaymentWorld, over: Partial<OrderTerms> = {}) {

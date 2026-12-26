@@ -19,7 +19,7 @@ import {
 } from "../support/money-cases.ts";
 import { people, someone } from "./asks.ts";
 import { removeOrders } from "./orders.ts";
-import { acts, asked, DAY, HOUR, lost, MINUTE, paid, trialOn, type PaymentWorld } from "./payment-world.ts";
+import { acts, asked, DAY, HOUR, MINUTE, paid, trialOn, type PaymentWorld } from "./payment-world.ts";
 import { verifiedAccount } from "./payout-rows.ts";
 import { onlyPayout, paidShop, payoutMovement, prepare, recordPayout, sendNow, sold } from "./payout-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
@@ -213,7 +213,8 @@ describe("what holds it (T42), since when, and where it's followed", () => {
     }),
   );
   it(
-    "a payment the partner took back, followed in its case, until it's settled who bears it",
+    // Until it's settled who bears it: ../support/case-corrections.test.ts.
+    "a payment the partner took back, followed in its case",
     trial(async (world) => {
       const shop = await paidShop(world);
       const sale = await sold(world, shop);
@@ -224,8 +225,6 @@ describe("what holds it (T42), since when, and where it's followed", () => {
       expect(recovery).toBeDefined();
       expect(await holds(world, sale.order)).toMatchObject([{ reason: "payment_reversed", ...recovery }]);
       expect(await share(world, sale.order)).toMatchObject({ state: "held", reasons: ["payment_reversed"] });
-      await lost(world, sale.payment.debit);
-      expect(await share(world, sale.order)).toMatchObject({ state: "waiting", reasons: [] });
     }),
   );
   it(
