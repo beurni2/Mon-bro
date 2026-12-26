@@ -244,23 +244,27 @@ describe("the preparation, when something goes wrong", () => {
       expect(await nextPreparation(world)).toBeLessThan(six + day + SECOND);
     }),
   );
+  // Its tables grow from nothing in seconds, faster than the database counts them again: a connection that planned to
+  // read them whole goes on doing so, which took from 2 to 24 seconds. Here they're read by their indexes throughout.
+  const indexed = appSql(8, { enable_seqscan: "off", jit: "off" });
+  afterAll(() => indexed.end({ timeout: 5 }));
   it("puts two hundred sales in one payout, the first collected, and the next in another", async () => {
-    const world = await paymentWorld(sql);
+    const world = await paymentWorld(indexed);
     const { finance, shop, sale, payout } = await ready(world);
     const orders = [sale.order];
     // Written straight in our books, without their payments, which would take the partner half a minute.
-    const of = await sql.begin((tx) => terms(tx, { branchId: shop.branch, variantId: shop.variant }));
-    for (let count = 0; count < 200; count += 1) {
-      world.clock.advance(1);
-      await sql.begin(async (tx) => {
+    await indexed.begin(async (tx) => {
+      const of = await terms(tx, { branchId: shop.branch, variantId: shop.variant });
+      for (let count = 0; count < 200; count += 1) {
+        world.clock.advance(1);
         const now = world.now();
         const id = await openOrder(tx, of, now);
         await recordDebit(tx, await lockOrder(tx, id), taken(now, 15_000), now);
         await setFinalPrice(tx, await lockOrder(tx, id), 15_000, now);
         await handOver(tx, await lockOrder(tx, id), now);
         orders.push(id);
-      });
-    }
+      }
+    });
     await world.pass(HELD_FOR);
     await prepare(world);
     const [first, second, ...others] = await payoutsOf(world, shop);

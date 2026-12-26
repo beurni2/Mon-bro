@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-26 05:22 UTC, api/st4-paid-decisions
+**Updated:** 2026-12-26 05:50 UTC, api/st4-paid-decisions
 
 - **PRs:**
     - `api/st4-paid-decisions` (from `main` at `e989b03`), its PR next: Stage 4's slice 8d: a decision for the buyer once the shop was paid (`docs/plans/stage-4-paid-decisions.md`). Migration 0068.
