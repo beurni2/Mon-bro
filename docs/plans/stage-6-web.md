@@ -63,7 +63,7 @@ The same page, changed in one place, in four cases:
 |---|---|
 | Succeeded | « Prix final », how many buyers, « Prix fixé le 4 décembre à 18:06. », and the days of collection |
 | Too few buyers | « Minimum non atteint », « 7 acheteurs sur les 10 nécessaires »; when someone had paid, that the money comes back |
-| Cancelled, at any time before the close | That the plan was cancelled; when someone had paid, that the money comes back |
+| Cancelled, at any time before the decision | That the plan was cancelled; when someone had paid, that the money comes back |
 
 **When there's nothing to show:** an unknown, a private or a malformed address gives the site's one missing page (T7); a server that doesn't answer, « Service indisponible ».
 
@@ -104,11 +104,11 @@ It has three forms. Until the decision, the one above, « Ouvre le… » taking 
 - **Pickups:** handed over, waited for, not supplied, not collected, with the way to the cases.
 - **Counts, on purpose, where spec §19 says "roster":** no buyer is named, and no payment's reference. A person's purchase is read from their payment or their case.
 
-**What can be done:** « Arrêter les nouvelles participations », and « Reprendre les participations ». Each on a page of its own, with what it does said before, a reason, one button and « Annuler », one command per press (T54). Those who paid keep their place, the close goes on, and buyers read that the plan takes nobody new, not why (A14).
+**What can be done,** each on a page of its own, with what it does said before, a reason, one button and « Annuler », one command per press (T54):
+- **« Arrêter les nouvelles participations »,** and « Reprendre les participations ». Those who paid keep their place, the close goes on, and buyers read that the plan takes nobody new, not why (A14).
+- **« Annuler le plan »** (FQ143's default). The page says first how many buyers get their money back, and how much in all; beside its button, « Garder le plan ».
 
-If the founder's answer to FQ143 lets Studio cancel the plan of a shop it restricted, that page comes in a branch of its own, once the API has the command: how many buyers get their money back and how much in all, said first, and « Garder le plan » beside the button.
-
-**Who:** the contract's three roles. Asked of the api lane: administrators act; support and finance read, since a caller's question starts at support and the money's at finance.
+**Who:** administrators act; support and finance read, since a caller's question starts at support and the money's at finance.
 
 Changing a price, a date, a place or a close: never.
 
@@ -131,7 +131,7 @@ One branch and one pull request each, through the usual loop, one web pull reque
 | 3 | `web/st6-share-image` | **The share image,** with W01's title and description | 2a | Its three forms, and a long product name, under 300 KB; the founder's approval of the picture, on the slice's card |
 | 4 | `web/st6-shop-plans` | **W03's plans** | The shop's open plans in its public page's answer | None, one, several; no section when the answer doesn't say |
 | 5 | `web/st6-studio-plans` | **S06, to read:** the list, one plan in each state, the delay of a close | 2c | No buyer and no reference in any answer the page accepts; the three figures add up; « Prix final » after the decision alone |
-| 6 | `web/st6-studio-stop` | **S06, to act:** stopping and resuming new places | 2c | One command per press; a plan that closed meanwhile; a refused role |
+| 6 | `web/st6-studio-acts` | **S06, to act:** stopping and resuming new places, cancelling a plan | 2c | One command per press; a plan that closed meanwhile; a refused role |
 | 7 | `web/st6-plan-words` | **The words elsewhere in Studio:** S03, S07, S09 to S12, with the way to a plan | 4b for S03, 7b for the money, 8b for the cases; in two pull requests if they come apart | Each new word said in French; none shown as unknown |
 | 8 | `web/st6-dev` | **Everything on `dev`,** with the sample buyers (api slice 11), beside the app's tries | 9, 11 | The fan's example read on W01, its image, W03 and S06 at each step, and what that finds corrected |
 
@@ -146,7 +146,7 @@ At 1280, 390, 320 and 200 % text, with axe and the keyboard. W01 is also read wi
 - **W01:** Campagne (running, deposit); Paiement intégral; Avec des frais; Aucun acheteur; Dernier palier atteint; Pas encore ouvert; Complet pour le moment; Sans nouvelles places; Vérification des derniers paiements, and the same when it lasts; Clôturée (succeeded); Minimum non atteint; Annulée, with and without buyers; Indisponible; Bureau. Its missing page is the site's.
 - **The image:** before the opening, running with a deposit, running with a full payment, final, failed, cancelled, a long name.
 - **W03 / Plans d'offre:** one, several, none.
-- **S06:** the list running, finished, empty, a close that waits; Édition (a plan running); Complet; Liste de clôture (being checked, then decided); Minimum non atteint; Annulé; Suspension (stop, resume, recorded, changed meanwhile, no answer); on each page, the server that doesn't answer and a role that may not.
+- **S06:** the list running, finished, empty, a close that waits; Édition (a plan running); Complet; Liste de clôture (being checked, then decided); Minimum non atteint; Annulé; Suspension (stop, resume) and Annulation (what goes back, to whom), each recorded, changed meanwhile and with no answer; on each page, the server that doesn't answer and a role that may not.
 
 ## 6. Tests
 
@@ -177,18 +177,18 @@ One of the web's own; the api lane's FQ140 to FQ143 and the app lane's FQ131 to 
 - **R2. A messenger that shows no image.** Each has its own limits of size and time, and the site asks robots to stay away until its own domain exists (`apps/site/app/robots.ts`, FQ15). Slice 3 lets the messengers' previews read these pages and nothing index them, and is tried by the founder on a real conversation.
 - **R3. A link and the app that disagree.** Both read the same server, and W01 has the app's words and order. The two examples of B16 are tests on both sides.
 - **R4. A busy link.** Every opening reads the server, on a machine that sleeps on `dev`. The page is light and written on the server; Stage 8's load test includes it.
-- **R5. Stopping a plan on `dev`** changes what the founder's test buyers see: it needs their own yes and a `dev` claim.
+- **R5. Stopping or cancelling a plan on `dev`** changes what the founder's test buyers see, and a cancellation can't be undone: each needs their own yes and a `dev` claim.
 
 ## 9. The other lanes
 
-- **api:** asked on 26 December (23:26 UTC), beyond what its draft already answers: the shop's open plans in its public page's answer; the shop's public id, the address and landmark, the approved photo, the sum left at pickup at most, both hours of the price and `server_time` in the public plan's; four counts of pickups in Studio's, support as a reader, and FQ143's cancellation with its preview if the founder wants it; what a shop lacks before it can publish, in the merchant's; and word before a closed list that Studio reads grows. None of these is agreed yet: a slice whose need isn't in the contract waits or leaves it out. Already agreed: every amount from the server; a public reference of a plan's own; the close's record for Studio without a buyer; both ways to stop new places.
+- **api:** its plan (sections 9 and 10 of its draft of 23:34 UTC on 26 December) gives everything the pages above need: every amount from the server; a plan's public reference, with the shop's own, the address and landmark, the approved photo, the sum left at pickup at most, the hour of the price and `server_time`; a shop's open plans in its public page's answer; for Studio, the three figures, the stock, the close without a buyer and four counts of pickups, read by all three roles, and three acts, each previewed; what a shop lacks before it can publish. How many payments are under way is said to the shop and to Studio alone (T10), so the public page never has it. It tells the web lane before a closed list that Studio reads grows. Still asked: the shared formatter's « vendredi 4 décembre à 18 h », « 5 décembre » and « 18:10 » (T48), which W01 and the app's B16 both need.
 - **app:** W01 follows B16 and B21 with the differences D3 to D6, D8, D15 and D20 of handoff 8's check; D17's cancellation is a line of the page. « Partager » appears in the app once W01 answers on `dev`; the web lane says when, with the address.
 
 ## 10. What's needed from the founder
 
 1. This plan's approval, with FQ144's default or another answer.
 2. After slice 3, on `dev`: one link sent on WhatsApp, to see its image and open it.
-3. Later: their own yes before a plan is stopped on `dev`.
+3. Later: their own yes before a plan is stopped or cancelled on `dev`.
 
 ## 11. What stays outside
 
@@ -198,5 +198,5 @@ Plans d'achat's public page and image (W04, Stage 7); links that open the app, t
 
 One fresh subagent read the first draft against the specifications, the invariants, the frames and the two sibling plans on 26 December 2026 (23:27 to 23:30 UTC): 5 must-fix, 10 should-fix, 8 small, all fixed or answered.
 - **What was missing:** when a buyer can cancel; the photo's label; the minutes between the last instant and the decision, and a check that lasts; a plan nobody has joined; the words of the states no frame shows (now in FQ144).
-- **What was wrong:** the ladder taken away from a plan that's full or not open yet; invitations left where nobody can join; a cancellation by Studio that the api lane's draft doesn't have; a rule for W03 that `main` alone couldn't keep.
-- **Simpler:** no photo on the share image, as in the founder's template; no cancellation page before FQ143's answer; the guided terms' words aren't a slice.
+- **What was wrong:** the ladder taken away from a plan that's full or not open yet; invitations left where nobody can join; a cancellation by Studio that the api lane's draft didn't have, and has since; a rule for W03 that `main` alone couldn't keep.
+- **Simpler:** no photo on the share image, as in the founder's template; the guided terms' words aren't a slice.
