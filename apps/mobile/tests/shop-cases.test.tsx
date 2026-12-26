@@ -819,7 +819,15 @@ describe("the answer", () => {
     await press("case-send");
     expect(mine().history.at(-1)).toMatchObject({ kind: "answer", text: "Oui, ce matin." });
     expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.answer.sent"));
-    mine().debt = { ...debt, returned_at: before(0) };
+    // A part of it is back: what's left, and of how much.
+    mine().debt = { ...debt, left_xof: 6_000 };
+    await readAgain();
+    expect(screen.getByTestId("shop-case-money")).toHaveTextContent(
+      /^Encore 6.000.F CFA à rendre au prestataire, sur 10.000.F CFA$/u,
+    );
+    expect(label("shop-case-money")).toBe("Encore 6000 francs CFA à rendre au prestataire, sur 10000 francs CFA");
+    expect(label("shop-case-to-return")).toContain("R 6 Y B, 2 K V N");
+    mine().debt = { ...debt, left_xof: 0, returned_at: before(0) };
     await readAgain();
     expect(screen.getByTestId("shop-case-money")).toHaveTextContent(/rendus au prestataire le/u);
     expect(screen.queryByTestId("shop-case-to-return")).toBeNull();

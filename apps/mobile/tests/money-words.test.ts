@@ -84,7 +84,7 @@ test("no sum anywhere is said in one sentence; any one of the five is enough not
     ]);
 });
 
-test("what the shop has to give back: its sum as sent, and each debt with the reference to give (FQ128)", () => {
+test("what the shop has to give back: its sum as sent, and what's left of each debt with the reference to give (FQ128)", () => {
   expect(moneyViewOf(labMoney.drawn).owes).toBeNull();
   const one = moneyViewOf(labMoney.owes).owes;
   expect(plain(one?.amount.text ?? "")).toBe("10 000 F CFA");
@@ -93,13 +93,10 @@ test("what the shop has to give back: its sum as sent, and each debt with the re
     ["Vente V5KD-8HWN", null, "Référence à donner : R6YB-2KVN"],
   ]);
   expect(one?.debts[0]?.reference.spoken).toContain("R 6 Y B");
-  const debts = [
-    { reference: "R6YB-2KVN", sale: "V5KD-8HWN", amount: 10_000 },
-    { reference: "K8PM-4TCX", sale: "H6WN-2PQD", amount: 2_500 },
-  ];
+  const { debts } = labMoney.owesTwo.sums;
   const two = moneyViewOf(money({ toReturn: 9, debts })).owes;
   expect(plain(two?.amount.text ?? "")).toBe("9 F CFA");
-  expect(two?.debts.map(({ amount }) => plain(amount?.text ?? ""))).toEqual(["10 000 F CFA", "2 500 F CFA"]);
+  expect(two?.debts.map(({ amount }) => plain(amount?.text ?? ""))).toEqual(["6 000 F CFA", "12 500 F CFA"]);
 });
 
 test("each sale's reason, and that the others are paid as usual (F09, T42)", () => {

@@ -110,3 +110,13 @@ One new Lab state, `B08-service-indisponible`. Tests in `tests/server-down.test.
 Nothing else changes: no read, no sum, no right. A payout the partner refused is never under « Montant réglé », and the finance role still gets no way into a sale's case (T20, FQ71).
 
 **After the independent review** (one fresh subagent, against the server's code): no must-fix, two should-fix. The suspension's first wording denied a payout already sent, hence « prochains ». The refused account's sent an owner to check a name that may be right, spoke of « Le propriétaire » to the owner, and no longer said that payouts wait. Five small points in these documents. All fixed.
+
+## A part of the money given back
+
+`app/st4-debt-left`. The api lane's slice 8d (`api/st4-paid-decisions`) fills what a shop owes once a sale already paid out is given back to its buyer (FQ128). Its 21 sample answers, the buyer's and the shop's, went through the app's guards and their pages were drawn: just decided, Mon Bro asking about that money in the resolved case, a part of it back, all of it back, the refund confirmed, the shop's appeal. All fit, and all read right but one moment: a part back. « Argent de la boutique » said what was left, while the case and its line in « Assistance » still said the whole sum. By the code, two debts would have had the same fault, their lines adding up to more than the total.
+
+- **The server says what's left of each debt** (`left_xof`, asked for here: the app takes nothing away, T38). A server that doesn't say it yet leaves the whole sum, as before.
+- **The case:** « Encore 6 000 F CFA à rendre au prestataire, sur 10 000 F CFA » once a part is back; the whole sum before, its day after (T34), both unchanged. Its line in « Assistance », and each sale's under « À rendre au prestataire » when there are several: what's left.
+- **Two new Lab states,** `M19-decision-argent-rendu-en-partie` and `M18-argent-a-rendre-deux-ventes`, built from the components.
+
+**After the independent review** (one fresh subagent, with 11 deliberate faults): no must-fix, one should-fix (an answer that contradicts itself, such as nothing left and no day of return, was shown: it's refused now), small points (two debts were never drawn; a comment and a sentence here). All fixed.

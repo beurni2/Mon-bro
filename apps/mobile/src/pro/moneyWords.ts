@@ -91,7 +91,7 @@ export function moneyViewOf({ sums, payouts }: Pick<ShopMoney, "sums" | "payouts
               id: one.reference,
               sale: withReference("money.sale", one.sale),
               // One alone is the sum above.
-              amount: sums.debts.length > 1 ? amountOf(one.amount) : null,
+              amount: sums.debts.length > 1 ? amountOf(one.left) : null,
               reference: withReference("money.toReturnWith", one.reference),
             })),
           }

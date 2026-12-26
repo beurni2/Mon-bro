@@ -2191,6 +2191,17 @@ export const HOLD_REASONS = [
 ] as const;
 export const WIDE_HOLDS = ["account_not_verified", "shop_restricted"] as const;
 
+/** What a shop owes for a sale, and what's left of it to give back: nothing once the partner has it all, whose time is
+ * then there (T34). */
+const isOwed = (value: Fields) =>
+  isWhole(value.owed_xof, 1) &&
+  isOptional(value.returned_at, isInstant) &&
+  isOptional(
+    value.left_xof,
+    (left) =>
+      isWhole(left, 0) && Number(left) <= Number(value.owed_xof) && (left === 0) === (value.returned_at !== undefined),
+  );
+
 /** `GET /v1/branches/{branch_id}/finances` (M18). Its sums are read as sent: nobody here adds them (T38). */
 export const isBranchFinances = (value: unknown): value is BranchFinancesBody =>
   isObject(value) &&
@@ -2208,10 +2219,7 @@ export const isBranchFinances = (value: unknown): value is BranchFinancesBody =>
     value.to_give_back_xof,
     value.to_return_xof,
   ].every((sum) => isWhole(sum, 0)) &&
-  isListOf(
-    value.debts,
-    (one) => isObject(one) && isText(one.reference) && isText(one.sale_reference) && isWhole(one.owed_xof, 1),
-  ) &&
+  isListOf(value.debts, (one) => isObject(one) && isText(one.reference) && isText(one.sale_reference) && isOwed(one)) &&
   isListOf(value.blocked_for_all, isText) &&
   isInstant(value.server_time);
 
@@ -2244,11 +2252,7 @@ const isBranchCasePayout = (value: unknown) =>
   isObject(value) && isText(value.payout_id) && isMoneyReference(value.reference) && isWhole(value.amount_xof, 1);
 
 const isBranchCaseDebt = (value: unknown) =>
-  isObject(value) &&
-  isMoneyReference(value.reference) &&
-  isMoneyReference(value.sale_reference) &&
-  isWhole(value.owed_xof, 1) &&
-  isOptional(value.returned_at, isInstant);
+  isObject(value) && isMoneyReference(value.reference) && isMoneyReference(value.sale_reference) && isOwed(value);
 
 const isBranchCaseQuestion = (value: unknown) =>
   isObject(value) &&

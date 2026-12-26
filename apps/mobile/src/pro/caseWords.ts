@@ -74,7 +74,7 @@ function rowOf(one: ShopCaseSummary, now: string): CaseRow {
       ? plain(tp("cases.lateRow"))
       : dated("cases.answerBy", question.answerBy, now)
     : debt
-      ? summed("cases.toReturn", debt.amount)
+      ? summed("cases.toReturn", debt.left)
       : plain(tp(`cases.statuses.${one.state}`));
   return {
     id: one.id,
@@ -172,7 +172,15 @@ function moneyOf(one: ShopCase, now: string): Said[] {
     ];
   }
   const debt = owes(one);
-  if (debt) return [summed("cases.toReturn", debt.amount)];
+  if (debt)
+    return [
+      debt.left === debt.amount
+        ? summed("cases.toReturn", debt.left)
+        : {
+            text: tp("cases.toReturnPart", { left: formatAmount(debt.left), amount: formatAmount(debt.amount) }),
+            spoken: tp("cases.toReturnPart", { left: spokenAmount(debt.left), amount: spokenAmount(debt.amount) }),
+          },
+    ];
   return one.decision?.outcome === "supplied_as_agreed" ? [plain(tp("cases.freed"))] : [];
 }
 

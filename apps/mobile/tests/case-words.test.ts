@@ -11,7 +11,7 @@ const viewOf = (one: ShopCase, now = one.serverTime) => words.shopCaseViewOf(one
 const OWNER = ["manage_branches", "view_settlements"];
 const listOf = (cases: readonly ShopCaseSummary[], capabilities = OWNER, now: string = labShopCases.now) =>
   words.caseListOf(cases, capabilities, now);
-const { asked, late, answered, givenBack, agreed, owes, returned, again, takenBack, list } = labShopCases;
+const { asked, late, answered, givenBack, agreed, owes, owesLess, returned, again, takenBack, list } = labShopCases;
 
 test("who reads which: a payout's for whoever follows the money, any other for whoever manages the branch (T20)", () => {
   const read = (capabilities: string[]) =>
@@ -111,6 +111,12 @@ test("each end in its own words, with its sum as the server says it (F12, T34, T
   ]);
   expect(said(agreed)).toEqual(["La vente est conforme", "Ce dossier ne bloque plus l’argent de cette vente."]);
   expect(said(owes)).toEqual(["L’argent sera rendu au client", "10 000 F CFA à rendre au prestataire"]);
+  // A part of it is back: what's left, here and in the list.
+  expect(said(owesLess)).toEqual([
+    "L’argent sera rendu au client",
+    "Encore 6 000 F CFA à rendre au prestataire, sur 10 000 F CFA",
+  ]);
+  expect(listOf([owesLess]).rows.map(({ status }) => plain(status))).toEqual(["6 000 F CFA à rendre au prestataire"]);
   expect(said(returned)).toEqual([
     "L’argent sera rendu au client",
     "10 000 F CFA rendus au prestataire le 11 décembre à 15 h",
