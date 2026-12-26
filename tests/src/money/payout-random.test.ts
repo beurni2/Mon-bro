@@ -4,18 +4,20 @@
 // order, its record is up to a hundred seconds behind, and it's silent or unreadable for a while. Meanwhile shops sell
 // from two branches, buyers open disputes, Studio restricts a shop, the partner can't pay an account any more and its
 // owner gives another, and finance sends whatever is ready and asks about what isn't settled. No sale is ever on its way
-// or paid twice, none was held when it left, and in the end every sale that nothing holds was paid once.
+// or paid twice, none was held when it left, and in the end every sale that nothing holds was paid once. At each step what
+// a shop reads of its money adds up to its sales, each counted once (M18).
 //
 // The second partner also goes back on its word, a payout it had failed going after all, and takes payments back. It may
 // then pay a sale twice, whoever asks. What holds is that nothing leaves once it told us of money that may have, and that
 // whatever it did is in our books or before a person.
 //
-// Each run is drawn from its number, so one that fails is played again by it: `PAYOUT_RUNS=17-17`.
+// Each run is drawn from its number, so one that fails is played again by it: `PAYOUT_RUNS=17-17`. The partner's part in
+// each payout is drawn apart, since the payouts' ids, new each time, decide whose turn comes first.
 import { PartnerUnreachable, PartnerUnreadable, salesMoney, type Movement } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
-import { report } from "../support/money-cases.ts";
-import { ask, people, someone } from "./asks.ts";
+import { report, staff } from "../support/money-cases.ts";
+import { ask, people, readAs, someone, type Json } from "./asks.ts";
 import { drawn, type Draw } from "./drawn.ts";
 import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, MINUTE, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
@@ -62,7 +64,23 @@ async function sentWith({ sql: own }: PaymentWorld, order: string): Promise<{ re
   ];
 }
 
-function aPartner(world: PaymentWorld, sales: readonly Sale[], { upTo, chance, one }: Draw, turns: boolean) {
+function aPartner(
+  world: PaymentWorld,
+  sales: readonly Sale[],
+  { run, shops, turns }: { readonly run: number; readonly shops: readonly PaidShop[]; readonly turns: boolean },
+) {
+  /** What's drawn for each payout, by its reference: from the run's number, its shop and its place among that shop's. */
+  const draws = new Map<string, Draw>();
+  async function numbers() {
+    for (const [at, shop] of shops.entries())
+      for (const [nth, { reference }] of (await payoutsOf(world, shop)).entries())
+        if (!draws.has(reference)) draws.set(reference, drawn(run * 100_000 + at * 1_000 + nth));
+  }
+  function drawnFor(ours: string): Draw {
+    const draw = draws.get(ours);
+    if (draw === undefined) throw new Error("a payout nobody sent");
+    return draw;
+  }
   /** By our references: what it holds of each instruction, as it was after each change. */
   const held = new Map<string, { readonly at: bigint; readonly movement: Movement }[]>();
   const asked = new Map<string, unknown>();
@@ -76,6 +94,7 @@ function aPartner(world: PaymentWorld, sales: readonly Sale[], { upTo, chance, o
   const truth = (ours: string) => held.get(ours)?.at(-1)?.movement;
 
   function becomes(ours: string, movement: Movement) {
+    const { chance, one, upTo } = drawnFor(ours);
     held.set(ours, [...(held.get(ours) ?? []), { at: now(), movement }]);
     for (let copies = chance(0.3) ? 2 : 1; copies > 0; copies -= 1)
       messages.push({
@@ -88,6 +107,7 @@ function aPartner(world: PaymentWorld, sales: readonly Sale[], { upTo, chance, o
     for (const ours of held.keys()) {
       const movement = truth(ours);
       if (movement === undefined) continue;
+      const { chance } = drawnFor(ours);
       const again = turns && !kind && movement.status === "failed" && chance(0.3);
       if (!again && (movement.status !== "pending" || (!kind && chance(0.3)))) continue;
       const done = kind || chance(0.5);
@@ -113,6 +133,8 @@ function aPartner(world: PaymentWorld, sales: readonly Sale[], { upTo, chance, o
     // The same instruction each time (T41).
     expect(asked.get(reference) ?? instruction).toEqual(instruction);
     asked.set(reference, instruction);
+    if (!draws.has(reference)) await numbers();
+    const { chance } = drawnFor(reference);
     const isHeld = held.has(reference);
     // The money leaves now: for none of its sales may anything it told us of have left already.
     if (!isHeld)
@@ -133,7 +155,7 @@ function aPartner(world: PaymentWorld, sales: readonly Sale[], { upTo, chance, o
     if (!kind && chance(0.3)) throw new PartnerUnreachable("a lost answer");
     return answer(reference, 0);
   };
-  world.partner.lookupPayout = (reference) => answer(reference, kind ? 0 : upTo(LAG));
+  world.partner.lookupPayout = (reference) => answer(reference, kind ? 0 : drawnFor(reference).upTo(LAG));
 
   /** No sale is on its way, or paid, twice; and a payout that ended says what the partner holds of it. */
   async function check() {
@@ -190,9 +212,17 @@ const runs = (turns: boolean) => {
           const first = await paidShop(world);
           const shops = [first, await paidShop(world, { of: first }), await paidShop(world)];
           const merchants = [...new Set(shops.map(({ merchant }) => merchant))];
+          const owners = new Map<string, string>();
+          for (const shop of [shops[0], shops[2]])
+            if (shop !== undefined) owners.set(shop.merchant, await staff(world, shop, "owner"));
+          const reads = async (shop: PaidShop | undefined) => {
+            if (shop === undefined) return;
+            const its = sales.filter((sale) => sale.shop.branch === shop.branch);
+            await addsUp(world, owners.get(shop.merchant) ?? "", shop, its);
+          };
           const sales: Sale[] = [];
           const [disputed, restricted, takenBack] = [new Set<string>(), new Set<string>(), new Set<string>()];
-          const theirs = aPartner(world, sales, draw, turns);
+          const theirs = aPartner(world, sales, { run, shops, turns });
           const sells = async () => {
             const shop = draw.one(shops);
             sales.push({ ...(await sold(world, shop, draw.one([4_000, 9_000, 15_000]))), shop });
@@ -252,7 +282,10 @@ const runs = (turns: boolean) => {
             if (step === "settles" || step === "days") theirs.settles();
             if (step === "accounts") await accounts();
             if (step === "asks") {
-              const sentOnes = (await payoutsOf(world)).filter(({ amount }) => amount !== null);
+              // Shop by shop: whichever was made first of two made together.
+              const sentOnes = (await Promise.all(shops.map((shop) => payoutsOf(world, shop))))
+                .flat()
+                .filter(({ amount }) => amount !== null);
               if (sentOnes.length > 0) {
                 const path = `/v1/studio/payouts/${draw.one(sentOnes).id}/reconcile`;
                 const { statusCode } = await ask(world, finance, "POST", path, { reason: "Une vérification." });
@@ -281,6 +314,7 @@ const runs = (turns: boolean) => {
               takenBack.add(order);
             }
             await theirs.goes(step === "days" ? DAY : draw.one([0, 20 * SECOND, 3 * MINUTE, 2 * HOUR]));
+            await reads(shops[left % shops.length]);
           }
 
           // Nothing holds a shop any more, and the partner does all it's asked.
@@ -297,6 +331,7 @@ const runs = (turns: boolean) => {
           }
           theirs.settles();
           await theirs.goes(DAY);
+          for (const shop of shops) await reads(shop);
 
           // In the end, what the partner did is in our books, or waits before a person; and nothing else is.
           const payouts = await payoutsOf(world);
@@ -330,6 +365,42 @@ function isSettled({ reference, state, trouble, asks }: SeenPayout, movement: Mo
   // One that ended without paying, and whose money went after all.
   else expect([reference, trouble]).toEqual([reference, went && turns ? "mismatch" : null]);
   if (!turns) expect([reference, went]).toEqual([reference, state === "confirmed"]);
+}
+/**
+ * What the shop reads of its money (getBranchFinances). A sale's share is at the partner until a payout is received that
+ * the partner neither contradicts nor leaves in doubt for a day, and nothing is once it took the payment back, unless a
+ * payout had left with it. The sums within add up, and so do the pages they name.
+ */
+async function addsUp(world: PaymentWorld, owner: string, shop: PaidShop, sales: readonly Sale[]) {
+  const read = async (operation: string, page: string) =>
+    readAs(operation, await ask(world, owner, "GET", `/v1/branches/${shop.branch}/${page}`));
+  const money = (await read("getBranchFinances", "finances")) as Record<string, number>;
+  const expected = { at_partner_xof: 0, paid_out_xof: 0, to_give_back_xof: 0 };
+  const at = new Date(Number(world.now().epochMicroseconds / 1000n)).toISOString();
+  for (const { order, xof } of sales) {
+    const [its] = await world.sql<{ gone: boolean; sent: boolean; received: boolean; owes: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM app.payment y WHERE y.debit_id = o.paid_by AND y.state = 'reversed') AS gone,
+             p.id IS NOT NULL AS sent,
+             coalesce(p.state = 'confirmed' AND p.trouble IS NULL
+                      AND coalesce(${at}::timestamptz - p.ask_since < interval '1 day', true), false) AS received,
+             -- What it was paid above its price, until the partner gave it back.
+             NOT EXISTS (SELECT 1 FROM app.refund r WHERE r.debit_id = o.paid_by AND r.state IN ('confirmed', 'cancelled')) AS owes
+      FROM app.paid_order o
+      LEFT JOIN (app.payout_line l JOIN app.payout p ON p.id = l.payout_id AND p.sent_at IS NOT NULL)
+        ON l.order_id = o.id AND l.pays
+      WHERE o.id = ${order}`;
+    if (its === undefined) throw new Error("no such sale");
+    if (its.received) expected.paid_out_xof += xof;
+    else if (its.sent || !its.gone) expected.at_partner_xof += xof;
+    if (its.owes) expected.to_give_back_xof += 15_000 - xof;
+  }
+  expect(money).toMatchObject({ ...expected, undecided_xof: 0, to_return_xof: 0 });
+  const { ready_xof: ready = 0, on_its_way_xof: leaving = 0, waiting_xof: waiting = 0, blocked_xof: held = 0 } = money;
+  expect(ready + leaving + waiting + held).toBe(expected.at_partner_xof);
+  const total = (page: Json) =>
+    (page["items"] as { amount_xof: number }[]).reduce((sum, one) => sum + one.amount_xof, 0);
+  expect(total(await read("listBranchBlockedSales", "blocked-sales?limit=100"))).toBe(held);
+  expect(total(await read("listBranchPayouts", "payouts?limit=100&state=paid"))).toBe(expected.paid_out_xof);
 }
 /** Whether its forty-eight hours had gone by, and its payment stood, when it was sent. */
 async function sentOrNot({ sql: own }: PaymentWorld, order: string) {

@@ -8,7 +8,7 @@ Three pull requests, since one would be too much for a review. This file is the 
 | 7b | `api/st4-decisions` | A decision about a shop's money, previewed then made; both appeals | 0063 |
 | 7c | `api/st4-recovery` | A payment taken back: the server's case and the shop's; Studio's proofs | 0064 |
 
-What needs a payout already sent (a shop's debt, a decision that waits for the partner, a case about a payout) comes with the payouts (slice 8b); an approved correction, with slice 9. The payout account's migration becomes 0065, and those after it move by two.
+What needs a payout already sent comes after the payouts: a case about one with `api/st4-shop-finances` (slice 8c), a shop's debt and a decision that waits for the partner with `api/st4-paid-decisions` (slice 8d); an approved correction, with slice 9. The payout account's migration becomes 0065, and those after it move by two.
 
 Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14, T24, T34, T42, T43, T54; F14's first half; FQ71, FQ72, FQ125, FQ128; ADR-057, ADR-077; `stage-4-api.md` section 8; `stage-4-contract.md` section 2.
 
@@ -56,10 +56,10 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 ## 5. Who reads and does what
 
 - **The buyer** (B30): their case with its payment, by our reference; Mon Bro's words; a date for news. Never that the shop was written to, nor what it answered.
-- **The shop** (M19), at that branch alone (T20): an owner reads every case; a manager those about a sale, a dispute, a payment taken back or a restriction; a finance role those about a payout, of which there are none yet. A case of the branch that isn't theirs to read is missing; staff who may read none are refused.
+- **The shop** (M19), at that branch alone (T20): an owner reads every case; a manager those about a sale, a dispute, a payment taken back or a restriction; a finance role those about a payout (since slice 8c). A case of the branch that isn't theirs to read is missing; staff who may read none are refused.
 - **A question** gives the shop two days by the server's clock. An answer after that still counts until the decision.
 - **A shop's case** is about a sale whose final price is set, or the restriction in force. One open case for each, a dispute included.
-- **Studio:** finance joins the four operations of S04, for the cases about money alone (`payment_problem`, `shop_sale`, `money_recovery`; later `shop_payout`): another kind is missing to it. Support and administration read every kind. A case about one of the four problems isn't resolved by hand (7b decides it); any other is, by an administrator.
+- **Studio:** finance joins the four operations of S04, for the cases about money alone (`payment_problem`, `shop_sale`, `money_recovery`, and since slice 8c `shop_payout`): another kind is missing to it. Support and administration read every kind. A case about one of the four problems isn't resolved by hand (7b decides it); any other is, by an administrator.
 - **What was done through a buyer's account** (S04) is in the history of whoever may open an account, never in finance's.
 - **The shop's share** in its case is what the journal holds for it, and none once the money went back.
 - **The money of a case** (S07) is the payment's own, by our references: support reads it too, and not the partner's references.
@@ -97,7 +97,7 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 **Two cases about one sale** may each be contested at once: one found supplied as agreed that its buyer contests, one given back that its shop contests. So the rule of one open dispute for a sale counts `open` and `in_review` alone.
 
 **What waits for later:**
-- A decision while a payout is on its way, and one after it: slice 8b.
+- A decision while a payout is on its way, and one after it: slice 8d.
 - With a price below what was paid, whose difference already went back, a payment that the partner then takes back whole leaves that difference to settle: slice 9.
 
 ## 8. 7b's tests

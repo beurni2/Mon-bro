@@ -11,6 +11,7 @@ import { outbox } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "./intents.ts";
+import { leftWith, payoutStateAt, type PayoutState } from "./money/payouts.ts";
 import { instantOf, us, type Sql } from "./money/reads.ts";
 import { heldForShop } from "./money/shares.ts";
 import { readBranchRef } from "./reservations.ts";
@@ -20,8 +21,8 @@ import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.t
 
 type Tx = postgres.TransactionSql;
 
-/** The contract's BranchCaseKind that a side can have now: a payout comes with its slice. */
-export type SideKind = "dispute" | "sale" | "restriction" | "payment_taken_back";
+/** The contract's BranchCaseKind. */
+export type SideKind = "dispute" | "sale" | "payout" | "restriction" | "payment_taken_back";
 export type SideState = "open" | "in_review" | "resolved" | "appealed";
 /** How it ended: what was decided about the shop's money (FQ128), or `closed` for one that decided nothing about it. */
 export type SideOutcome = "closed" | CaseDecision;
@@ -56,7 +57,7 @@ export interface HeldSide {
   readonly id: string;
   readonly caseId: string;
   readonly merchantId: string;
-  /** The sale it's about; none for a restriction. */
+  /** The sale it's about; none for a payout or a restriction. */
   readonly orderId: string | null;
   readonly state: SideState;
   readonly askedAt: bigint | null;
@@ -187,6 +188,7 @@ export interface NewSide {
   readonly branch: { readonly id: string; readonly merchantId: string };
   readonly kind: SideKind;
   readonly orderId: string | null;
+  readonly payoutId?: string | null;
   readonly shops?: { readonly staffId: string; readonly statement: string; readonly photoIds: readonly string[] };
 }
 
@@ -206,6 +208,7 @@ export async function openSide(tx: Tx, side: NewSide, requestId: string, now: Se
         branch_id: branch.id,
         kind: side.kind,
         order_id: side.orderId,
+        payout_id: side.payoutId ?? null,
         state: "open",
         version: 1,
         opened_at: at,
@@ -390,15 +393,21 @@ interface SideRow {
   readonly paid_by: string | null;
   readonly handed_over_us: string | null;
   readonly product: VersionJson;
+  /** Null for one about no payout, with what it reads as now. */
+  readonly payout_id: string | null;
+  readonly payout_reference: string;
+  readonly payout_state: PayoutState;
+  readonly payout_xof: number;
 }
 
 /**
  * What the case blocks of its sale: a dispute's, or a payment's taken back until it's settled who bears it; of the two at
- * once, the dispute alone says so, since it's the same money (M19).
+ * once, the dispute alone says so, since it's the same money (M19). Nothing once a payout left with it (F14).
  */
-const blocks = (tx: Tx) => tx`(${sideHolds(tx)} OR (b.kind = 'payment_taken_back' AND b.state <> 'resolved'
+const blocks = (tx: Tx) => tx`((${sideHolds(tx)} OR (b.kind = 'payment_taken_back' AND b.state <> 'resolved'
   AND NOT EXISTS (SELECT 1 FROM app.branch_case d
-                  WHERE d.order_id = b.order_id AND d.kind = 'dispute' AND d.state IN ('open', 'in_review'))))`;
+                  WHERE d.order_id = b.order_id AND d.kind = 'dispute' AND d.state IN ('open', 'in_review'))))
+  AND NOT EXISTS (SELECT 1 FROM ${leftWith(tx, tx`b.order_id`)}))`;
 
 /** The words of the side's last step of `kind`: only this side's own (T9). */
 const lastWords = (tx: Tx, kind: StepKind) =>
@@ -412,7 +421,7 @@ const lastAt = (tx: Tx, kind: StepKind) =>
  * The sides `rest` selects (a fragment after `WHERE`, on `b`, with its order and limit). Of the support case it reads one
  * word alone: the problem, in our words.
  */
-export function sideRows(tx: Tx, rest: Sql) {
+export function sideRows(tx: Tx, rest: Sql, now: ServerNow) {
   return tx<SideRow[]>`
     SELECT b.id, b.case_id, b.reference, b.kind, b.state, b.branch_id, b.merchant_id,
            c.problem, ${us(tx, tx`b.asked_at`)} AS asked_us, ${us(tx, tx`b.answered_at`)} AS answered_us,
@@ -423,12 +432,16 @@ export function sideRows(tx: Tx, rest: Sql) {
            ${lastWords(tx, "appeal_answered")} AS appeal_answer, ${lastAt(tx, "appeal_answered")} AS appeal_answered_us,
            ${us(tx, tx`b.opened_at`)} AS opened_us, ${us(tx, tx`b.updated_at`)} AS updated_us,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state,
-           (SELECT p.simulated FROM app.payment p WHERE p.order_id = o.id ORDER BY p.started_at, p.id LIMIT 1) AS simulated,
+           coalesce((SELECT p.simulated FROM app.payment p WHERE p.order_id = o.id ORDER BY p.started_at, p.id LIMIT 1),
+                    p.simulated) AS simulated,
            o.condition, o.due_now_xof::int4 AS due_now_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
-           ${us(tx, tx`o.handed_over_at`)} AS handed_over_us, accepted.version AS product
+           ${us(tx, tx`o.handed_over_at`)} AS handed_over_us, accepted.version AS product,
+           p.id AS payout_id, p.reference AS payout_reference, p.amount_xof::float8 AS payout_xof,
+           ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} AS payout_state
     FROM app.branch_case b
     JOIN app.support_case c ON c.id = b.case_id
     LEFT JOIN app.paid_order o ON o.id = b.order_id
+    LEFT JOIN app.payout p ON p.id = b.payout_id
     LEFT JOIN LATERAL (${versionNumbered(tx, tx`o.variant_id`, tx`o.catalog_version`)}) accepted ON true
     WHERE ${rest}
   `;
@@ -455,6 +468,19 @@ function saleOf(row: SideRow, share: number): Record<string, unknown> {
     ...(collected === null ? {} : { collected_at: instantOf(collected) }),
   };
 }
+
+/** The payout a case is about, as it reads now (the contract's BranchCasePayout); nothing for any other. */
+const payoutOf = (row: SideRow): Record<string, unknown> =>
+  row.payout_id === null
+    ? {}
+    : {
+        payout: {
+          payout_id: row.payout_id,
+          reference: row.payout_reference,
+          state: row.payout_state,
+          amount_xof: row.payout_xof,
+        },
+      };
 
 /** Mon Bro's last question to the shop, and whether it still waits (the contract's BranchCaseQuestion). */
 function questionOf(row: SideRow, now: ServerNow): Record<string, unknown> | null {
@@ -493,6 +519,7 @@ export async function sideSummary(
     simulated: row.simulated ?? deps.partner?.simulated ?? false,
     ...(row.problem === null ? {} : { problem: row.problem }),
     ...(row.order_id === null ? {} : { sale: saleOf(row, share) }),
+    ...payoutOf(row),
     ...(held === 0 ? {} : { held_xof: held }),
     ...(question === null ? {} : { question }),
     opened_at: instantOf(row.opened_us),
@@ -542,7 +569,7 @@ export async function branchCase(
   sideId: string,
   now: ServerNow,
 ): Promise<Record<string, unknown>> {
-  const [row] = await sideRows(tx, tx`b.id = ${sideId}`);
+  const [row] = await sideRows(tx, tx`b.id = ${sideId}`, now);
   if (row === undefined) throw new Error("shop-side: a shop's case went missing in its own transaction");
   const steps = await tx<{ kind: StepKind; at_us: string; text: string | null; photos: number }[]>`
     SELECT kind, ${us(tx, tx`at`)} AS at_us, text, photos FROM app.branch_case_event
@@ -573,7 +600,7 @@ export async function shopOfCase(
   caseId: string,
   now: ServerNow,
 ): Promise<Record<string, unknown> | null> {
-  const [row] = await sideRows(tx, tx`b.case_id = ${caseId}`);
+  const [row] = await sideRows(tx, tx`b.case_id = ${caseId}`, now);
   if (row === undefined) return null;
   const question = questionOf(row, now);
   return {
@@ -582,6 +609,7 @@ export async function shopOfCase(
     reference: row.reference,
     // For a case about a payment, the sale is its order's, in `money`.
     ...(row.kind === "sale" ? { sale: saleOf(row, await shareAt(tx, row)) } : {}),
+    ...payoutOf(row),
     ...(question === null ? {} : { question }),
     evidence: await photosOf(tx, row.id),
     ...appealOf(row),

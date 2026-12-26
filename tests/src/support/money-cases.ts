@@ -1,6 +1,7 @@
 // Who writes in a case about money, and what the server answers them (docs/plans/stage-4-disputes.md section 6): its
 // buyer, the people of its shop and Studio's operators, over a payment's world (../money/payment-world.ts).
 import { randomInt, randomUUID } from "node:crypto";
+import { lockSwitches } from "@monbro/api/testing";
 import { expect } from "vitest";
 import { removeSwitches } from "../accounts.ts";
 import { ask, people, readAs, someone, type Json, type StudioRole } from "../money/asks.ts";
@@ -49,30 +50,51 @@ export async function dossier(world: PaymentWorld, shop: Shop, status: "approved
 
 /** Studio's five switches, which off together at a branch suspend it (0013). */
 const FEATURES = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"] as const;
-/** The branch suspended, or its switches taken away again. */
-export async function suspended(world: PaymentWorld, { merchant, branch }: Shop, admin: string, on = true) {
-  await world.sql.begin(async (tx) => {
-    if (!on) return removeSwitches(tx, [], [merchant]);
-    for (const key of FEATURES) {
-      const [preview, change, one] = [randomId("fsp"), randomId("fsc"), randomId("fsw")];
+type Feature = (typeof FEATURES)[number];
+/** Features switched off, or on again, at the branch or its whole shop now, under the lock the server takes (S14). */
+export const switched = (
+  world: PaymentWorld,
+  shop: Shop,
+  admin: string,
+  enabled: boolean,
+  keys: readonly Feature[] = FEATURES,
+  scope: "merchant" | "branch" = "branch",
+) =>
+  world.sql.begin(async (tx) => {
+    const now = new Date(Number(world.now().epochMicroseconds / 1000n));
+    const at = shop[scope];
+    const column = tx(`${scope}_id`);
+    await lockSwitches(tx, "whole");
+    for (const key of keys) {
+      const [was] = await tx<{ id: string; version: number }[]>`
+        SELECT id, version FROM app.feature_switch WHERE ${column} = ${at} AND key = ${key}`;
+      const [preview, one, version] = [randomId("fsp"), was?.id ?? randomId("fsw"), (was?.version ?? 0) + 1];
       await tx`
         INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
                                                 impact_branches, impact_buyers, impact_open_requests, created_at, expires_at)
-        VALUES (${preview}, ${admin}, ${key}, 'branch', ${branch}, false, 0, 1, 0, 0, ${OPENED}, '2099-01-01T00:00:00Z')`;
+        VALUES (${preview}, ${admin}, ${key}, ${scope}, ${at}, ${enabled}, ${version - 1}, 1, 0, 0, ${OPENED}, '2099-01-01T00:00:00Z')`;
       await tx`
         INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name,
                                                scope_zone_id, scope_zone_name, enabled, reason, operator_id,
                                                impact_branches, impact_buyers, impact_open_requests, version,
                                                effective_at)
-        SELECT ${change}, ${preview}, ${one}, ${key}, 'branch', b.id, b.name, z.id, z.name, false,
-               'Essai du matin', ${admin}, 1, 0, 0, 1, ${OPENED}
-        FROM app.branch b JOIN app.zone z ON z.id = b.zone_id WHERE b.id = ${branch}`;
-      await tx`
-        INSERT INTO app.feature_switch (id, key, scope, scope_id, branch_id, enabled, version, created_at, changed_at)
-        VALUES (${one}, ${key}, 'branch', ${branch}, ${branch}, false, 1, ${OPENED}, ${OPENED})`;
+        SELECT ${randomId("fsc")}, ${preview}, ${one}, ${key}, ${scope}, ${at},
+               ${scope === "branch" ? tx`b.name, z.id, z.name` : tx`m.business_name, NULL, NULL`}, ${enabled},
+               'Essai du matin', ${admin}, 1, 0, 0, ${version}, ${now}
+        FROM app.branch b JOIN app.zone z ON z.id = b.zone_id JOIN app.merchant m ON m.id = b.merchant_id
+        WHERE b.id = ${shop.branch}`;
+      await (was === undefined
+        ? tx`
+            INSERT INTO app.feature_switch (id, key, scope, scope_id, ${column}, enabled, version, created_at, changed_at)
+            VALUES (${one}, ${key}, ${scope}, ${at}, ${at}, ${enabled}, 1, ${now}, ${now})`
+        : tx`
+            UPDATE app.feature_switch SET enabled = ${enabled}, version = ${version}, changed_at = ${now}
+            WHERE id = ${one}`);
     }
   });
-}
+/** The branch suspended now, or its switches taken away again. */
+export const suspended = (world: PaymentWorld, shop: Shop, admin: string, on = true) =>
+  on ? switched(world, shop, admin, false) : world.sql.begin((tx) => removeSwitches(tx, [], [shop.merchant]));
 
 /** A photo `owner` sent as a case's evidence: their own as a buyer, or for `merchant`; its checked copy is there. */
 export async function evidence(

@@ -236,6 +236,7 @@ import {
   getBranchCase,
   listBranchCases,
 } from "./branch-cases.ts";
+import { getBranchFinances, getBranchPayout, listBranchBlockedSales, listBranchPayouts } from "./branch-money.ts";
 import { getBranchDashboard } from "./dashboard.ts";
 import { addStudioCaseProofs, promiseStudioCaseNews, writeToStudioCaseShop } from "./studio-cases.ts";
 import { answerStudioShopAppeal, decideStudioCase, previewStudioCaseDecision } from "./studio-decisions.ts";
@@ -549,6 +550,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   reconcileStudioRefund,
   followStudioRefund,
   relaunchStudioRefund,
+  getBranchFinances,
+  listBranchBlockedSales,
+  listBranchPayouts,
+  getBranchPayout,
   getPayoutAccount,
   requestPayoutAccountCode,
   changePayoutAccount,
@@ -566,10 +571,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  getBranchFinances: "api/st4-shop-finances",
-  listBranchBlockedSales: "api/st4-shop-finances",
-  listBranchPayouts: "api/st4-shop-finances",
-  getBranchPayout: "api/st4-shop-finances",
   listStudioStatements: "api/st4-reconciliation",
   getStudioStatement: "api/st4-reconciliation",
   listStudioDifferences: "api/st4-reconciliation",

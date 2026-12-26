@@ -2,12 +2,12 @@
 // docs/plans/stage-4-settlements.md sections 3 to 5), on connections of their own: whatever would hold a sale, a second
 // sending or the daily preparation, against a sending; and a message against a question. Whichever comes first, the
 // partner is never told to pay a sale that something held, and never twice.
-import { PartnerUnreachable, type Heard } from "@monbro/api/testing";
+import { lockSwitches, PartnerUnreachable, type Heard } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { randomId } from "../random.ts";
-import { reporting, reportPath, send as write } from "../support/money-cases.ts";
+import { reporting, reportPath, send as write, suspended } from "../support/money-cases.ts";
 import { answered, ask, people, someone } from "./asks.ts";
 import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, inTurn, MINUTE, trialOn, type PaymentWorld } from "./payment-world.ts";
@@ -94,6 +94,11 @@ const HOLDS: readonly (readonly [string, string, (world: PaymentWorld, its: Its)
     },
   ],
   [
+    "its branch is suspended",
+    "switches",
+    async (world, { shop }) => suspended(world, shop, await someone(world, "admin")),
+  ],
+  [
     "its shop's name is corrected",
     "verification",
     (world, { shop }) =>
@@ -113,16 +118,18 @@ const HOLDS: readonly (readonly [string, string, (world: PaymentWorld, its: Its)
       }),
   ],
 ];
-/** Locks the row of `table` that both wait for. */
+/** Locks what both wait for: the row of `table`, or the switches. */
 const row =
   (table: string, { shop, sale }: Its) =>
-  (tx: TransactionSql) =>
-    table === "paid_order"
-      ? tx`SELECT 1 FROM app.paid_order WHERE id = ${sale.order} FOR UPDATE`
-      : table === "verification"
-        ? tx`SELECT 1 FROM app.verification WHERE merchant_id = ${shop.merchant} FOR UPDATE`
-        : // Weaker, so that nothing waits for it by a foreign key alone.
-          tx`SELECT 1 FROM app.payout_account WHERE id = ${shop.account} FOR NO KEY UPDATE`;
+  (tx: TransactionSql): Promise<unknown> =>
+    table === "switches"
+      ? lockSwitches(tx, "whole")
+      : table === "paid_order"
+        ? tx`SELECT 1 FROM app.paid_order WHERE id = ${sale.order} FOR UPDATE`
+        : table === "verification"
+          ? tx`SELECT 1 FROM app.verification WHERE merchant_id = ${shop.merchant} FOR UPDATE`
+          : // Weaker, so that nothing waits for it by a foreign key alone.
+            tx`SELECT 1 FROM app.payout_account WHERE id = ${shop.account} FOR NO KEY UPDATE`;
 
 describe("whatever would hold a sale, against a sending (F14)", () => {
   it.each(HOLDS)("%s first: nothing leaves", (_, table, holds) =>

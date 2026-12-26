@@ -187,7 +187,7 @@ describe("the authorization module", () => {
   describe("a case in Studio, by its kind (S04, S07; spec §32; FQ71; T7)", () => {
     const EVERY = [
       ...["pickup_problem", "purchase_problem", "payment_problem", "account_recovery", "deletion_request", "other"],
-      ...["shop_sale", "shop_restriction", "money_recovery"],
+      ...["shop_sale", "shop_payout", "shop_restriction", "money_recovery"],
     ];
     const read = (actor: Person | StudioStaff) =>
       EVERY.filter((kind) => decide(actor, { action: "case.studio", kind }, NOW).allowed);
@@ -195,7 +195,7 @@ describe("the authorization module", () => {
     it("is support's and administration's, whatever it's about; finance's about money alone, and any other missing to it", () => {
       expect(read(studio(["support"]))).toEqual(EVERY);
       expect(read(studio(["admin"]))).toEqual(EVERY);
-      expect(read(studio(["finance"]))).toEqual(["payment_problem", "shop_sale", "money_recovery"]);
+      expect(read(studio(["finance"]))).toEqual(["payment_problem", "shop_sale", "shop_payout", "money_recovery"]);
       expect(read(studio(["finance", "support"]))).toEqual(EVERY);
       for (const kind of ["pickup_problem", "a kind that doesn't exist yet"])
         expect(decide(studio(["finance"]), { action: "case.studio", kind }, NOW), kind).toEqual(NOT_FOUND);

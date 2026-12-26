@@ -32,6 +32,7 @@ import {
   random,
   referenceSentinel,
   SECOND_BRANCH_STAFF,
+  PAYOUT_CASES,
   SHOP_CASES,
   PRICE_CHECK,
   STUDIO_MODERATION,
@@ -753,6 +754,18 @@ function submissionRequest(kind: "replay" | "again" | "incomplete" | "misplaced"
     return { body, headers, sentinels: [note] };
   };
 }
+
+/** The first branch's money (M18): its owner's and its finance's; its other staff FORBIDDEN; to anyone else it isn't there. The shop that's paid has `paidCells`. */
+const moneyCells = (allowed: Cell) =>
+  shopCells({
+    "staff.owner": allowed,
+    "staff.finance": allowed,
+    "staff.manager": FORBIDDEN_PRO,
+    "seller.eligible_branch": FORBIDDEN_PRO,
+    "cashier.branch": FORBIDDEN_PRO,
+  });
+/** The second's, whose cashier alone is told it's not theirs; the first's finance reads nothing of it (T20). */
+const secondMoneyCells = (owner: Cell) => shopCells({ "staff.owner": owner, "cashier.other_branch": FORBIDDEN_PRO });
 
 /** A shop's payout account (M18; FQ129): the owner's shop that's paid, the world's, which Studio hasn't approved, or none. */
 const accountAt = (which: "paid" | "merchant" | "competitor" | "unknown") => (world: World) => ({
@@ -4365,16 +4378,18 @@ function caseDecision(
 
 /** A case about a sale of the world's (`moneyCases`), for Studio's path. */
 const moneyCaseAt = (which: MoneyCaseOf) => (world: World) => ({ case_id: planted(world).moneyCases[which].id });
-/** The branch whose cases are asked for (M19). */
+/** The branch whose money or cases are asked for (M18, M19): the first, the merchant's second, or the shop's that's paid. */
+type BranchAt = "first" | "second" | "paid" | "unknown";
 const branchCasesAt =
-  (at: "first" | "second" | "unknown") =>
+  (at: BranchAt) =>
   (world: World): { branch_id: string } => {
-    const { branch, otherBranch } = planted(world).shops;
-    return { branch_id: at === "unknown" ? unknownId("brn") : at === "first" ? branch : otherBranch };
+    const { shops, payouts } = planted(world);
+    const { branch: first, otherBranch: second } = shops;
+    return { branch_id: { first, second, paid: payouts.received.branch, unknown: unknownId("brn") }[at] };
   };
-/** The shop's side of one, or one that isn't there, at the first branch or asked for at the second (M19). */
+/** The shop's side of one, or one that isn't there, at the first branch or asked for elsewhere (M19). */
 const branchCaseAt =
-  (which: MoneyCaseOf | "unknown", at: "first" | "second" = "first") =>
+  (which: MoneyCaseOf | "unknown", at: BranchAt = "first") =>
   (world: World) => ({
     ...branchCasesAt(at)(world),
     case_id: which === "unknown" ? unknownId("bca") : planted(world).moneyCases[which].side,
@@ -4403,6 +4418,22 @@ function paymentReport(which: "paid" | "waiting" | "unknown") {
     const id = which === "unknown" ? unknownId("pay") : planted(world).payments[which].id;
     return Promise.resolve({
       body: { kind: "payment_problem", payment: { payment_id: id, problem: "other" }, statement: statement.name },
+      headers: keyed(false).headers,
+      sentinels: [statement],
+    });
+  };
+}
+/** A payout of the shop that's paid, or one that isn't there, or isn't from that branch, for the path (M18). */
+const branchPayoutAt =
+  (which: PayoutOf | "unknown", at: BranchAt = "paid") =>
+  (world: World) => ({ ...branchCasesAt(at)(world), ...payoutAt(which)(world) });
+/** The shop's own case about a payout the cell's caller opens (createBranchCase; M19). */
+function payoutsCase(which: PayoutOf | "unknown") {
+  return ({ world, role }: CellContext): Promise<Prepared> => {
+    const statement = caseWords(`the statement ${role} writes for the shop (${which})`, [], PAYOUT_CASES);
+    const about = { type: "payout", ...payoutAt(which)(world) };
+    return Promise.resolve({
+      body: { about, statement: statement.name },
       headers: keyed(false).headers,
       sentinels: [statement],
     });
@@ -5285,7 +5316,7 @@ export const MATRIX: readonly Row[] = [
     // account's number, nor who bought. One with nothing left to pay reads as one that never was.
     operationId: "getStudioPayout",
     states: [
-      ...(["kept", "sent", "doubtful", "refused", "paid"] as const).map((which) => ({
+      ...(["kept", "sent", "doubtful", "refused", "paid", "received"] as const).map((which) => ({
         name: `the payout: ${which}`,
         database: "answers" as const,
         params: payoutAt(which),
@@ -5378,7 +5409,7 @@ export const MATRIX: readonly Row[] = [
     // « Vérifier le statut » (S11; T41; F16), with a reason, under the operator's name in the history. It sends nothing.
     operationId: "reconcileStudioPayout",
     states: [
-      ...(["kept", "sent", "doubtful", "paid"] as const).map((which) => ({
+      ...(["kept", "sent", "doubtful", "paid", "received"] as const).map((which) => ({
         name: `the payout: ${which}`,
         database: "answers" as const,
         params: payoutAt(which),
@@ -5980,6 +6011,131 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ merchant_id: planted(world).shops.competitor }),
         request: submissionRequest("incomplete"),
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+    ],
+  },
+  {
+    // « Argent de la boutique » (M18; T7, T9, T20): the branch's sums alone, for its owner and its finance.
+    operationId: "getBranchFinances",
+    states: [
+      {
+        name: "the first branch's",
+        database: "answers",
+        params: branchCasesAt("first"),
+        cells: moneyCells(ofBranch(200)),
+      },
+      {
+        name: "the shop's that's paid",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "the merchant's second branch's",
+        database: "answers",
+        params: branchCasesAt("second"),
+        cells: secondMoneyCells(ofBranch(200)),
+      },
+      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // « Bloqué » (M18; T7, T9, T20, T42): each sale with every reason. Never the customer, their words, payment or case; the
+    // shop's own case about it, for the owner alone.
+    operationId: "listBranchBlockedSales",
+    states: [
+      {
+        name: "the first branch's",
+        database: "answers",
+        params: branchCasesAt("first"),
+        cells: moneyCells(ofBranch(200)),
+      },
+      {
+        name: "the first two",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: queried({ limit: "2" }),
+        cells: moneyCells(ofBranch(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: queried({ cursor: "not a place" }),
+        cells: moneyCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the merchant's second branch's",
+        database: "answers",
+        params: branchCasesAt("second"),
+        cells: secondMoneyCells(ofBranch(200)),
+      },
+      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // The branch's payouts (M18; T7, T9, T13, T20): their sums and the account by two digits, never who sent them or what the
+    // partner said.
+    operationId: "listBranchPayouts",
+    states: [
+      {
+        name: "the first branch's",
+        database: "answers",
+        params: branchCasesAt("first"),
+        cells: moneyCells(ofBranch(200)),
+      },
+      {
+        name: "the shop's that's paid",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "those paid, one at a time",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: queried({ state: "paid", limit: "1" }),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: queried({ cursor: "not a place" }),
+        cells: moneyCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the merchant's second branch's",
+        database: "answers",
+        params: branchCasesAt("second"),
+        cells: secondMoneyCells(ofBranch(200)),
+      },
+      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // One of them (M18; T7, T20), with its sales; another branch's, or another shop's, isn't there.
+    operationId: "getBranchPayout",
+    states: [
+      ...(["received", "leaving", "prepared"] as const).map((which) => ({
+        name: `the shop's that's paid: ${which}`,
+        database: "answers" as const,
+        params: branchPayoutAt(which),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      })),
+      ...(["paid", "emptied", "unknown"] as const).map((which) => ({
+        name: { paid: "another shop's", emptied: "another shop's, whose sale waits again", unknown: "an unknown one" }[
+          which
+        ],
+        database: "answers" as const,
+        params: branchPayoutAt(which),
+        cells: shopCells({}),
+      })),
+      {
+        name: "the owner's other shop's, asked for at the first branch",
+        database: "answers",
+        params: branchPayoutAt("received", "first"),
+        cells: moneyCells(NOT_FOUND_PRO),
       },
     ],
   },
@@ -15319,8 +15475,8 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
-    // The branch's cases (M19; T7, T9, T20): its owner's and its managers', finance's those about a payout, of which there
-    // are none; its counter's FORBIDDEN, and the branch missing to anyone else. Never a customer's words, photos or name.
+    // The branch's cases (M19; T7, T9, T20): its owner's all, its manager's those about a sale, finance's those about a
+    // payout; its counter's FORBIDDEN, and the branch missing to anyone else. Never a customer's words, photos or name.
     operationId: "listBranchCases",
     states: [
       {
@@ -15328,6 +15484,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: branchCasesAt("first"),
         cells: branchCaseCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "the shop's that's paid",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
       },
       {
         name: "those resolved, one at a time",
@@ -15363,6 +15525,19 @@ export const MATRIX: readonly Row[] = [
         cells: branchCaseCells(which === "unknown" ? NOT_FOUND_PRO : ofBranch(200)),
       })),
       {
+        name: "one about a payout",
+        database: "answers",
+        params: branchCaseAt("payout", "paid"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        // The finance of both is told it isn't this one's.
+        name: "one about a payout, asked for at the first branch",
+        database: "answers",
+        params: branchCaseAt("payout"),
+        cells: branchCaseCells(NOT_FOUND_PRO),
+      },
+      {
         name: "the first branch's dispute, asked for at the second",
         database: "answers",
         params: branchCaseAt("dispute", "second"),
@@ -15372,8 +15547,8 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // « Nouveau dossier » (M19; T7, T14, T54): about a sale of the branch's, once; about the restriction while there's one;
-    // about a payout, of which there are none. A manager opens the one about the `sold` sale, then the owner is told it's
-    // there. A sale or a payout that isn't there answers NOT_FOUND naming about, which a guessed branch's answer doesn't:
+    // about a payout once it's sent, for the owner and finance. A manager opens the one about the `sold` sale, and the
+    // owner the one about the payout that's leaving, then the other is told it's there. A sale or a payout that isn't there answers NOT_FOUND naming about, which a guessed branch's answer doesn't:
     // the database suite proves it, and that another branch's is the same (tests/src/support/branch-cases.test.ts).
     operationId: "createBranchCase",
     states: [
@@ -15407,6 +15582,27 @@ export const MATRIX: readonly Row[] = [
         params: branchCasesAt("first"),
         request: shopsCase("restriction"),
         cells: branchCaseCells(ofBranch(409, "STATE_CONFLICT"), FORBIDDEN_PRO),
+      },
+      {
+        name: "a payout, which the owner writes about before its finance",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: payoutsCase("leaving"),
+        cells: paidCells(ofBranch(201), ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a payout that has its case",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: payoutsCase("received"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT"), ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a payout that isn't sent yet",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: payoutsCase("prepared"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT"), ofBranch(409, "STATE_CONFLICT")),
       },
       {
         name: "an unknown branch",
@@ -15650,8 +15846,8 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: CASE_CELLS(studio(200)),
       },
-      ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered"] as const).map((which) => ({
-        name: `the case about a sale: ${which}`,
+      ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "payout"] as const).map((which) => ({
+        name: which === "payout" ? "the shop's case about its payout" : `the case about a sale: ${which}`,
         database: "answers" as const,
         params: moneyCaseAt(which),
         cells: MONEY_CASE_CELLS(studio(200)),
@@ -16248,8 +16444,11 @@ export const MATRIX: readonly Row[] = [
         params: moneyCaseAt(which),
         cells: buyerCells(self(200)),
       })),
-      ...(["sale", "recovering", "recovered"] as const).map((which) => ({
-        name: which === "sale" ? "the shop's own case about a sale" : `the owning buyer's payment taken back: ${which}`,
+      ...(["sale", "payout", "recovering", "recovered"] as const).map((which) => ({
+        name:
+          which === "sale" || which === "payout"
+            ? `the shop's own case about a ${which}`
+            : `the owning buyer's payment taken back: ${which}`,
         database: "answers" as const,
         params: moneyCaseAt(which),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),

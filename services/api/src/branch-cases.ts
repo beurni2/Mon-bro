@@ -1,10 +1,11 @@
 // A shop's cases, for whoever may read them at its branch (the contract's listBranchCases, createBranchCase,
 // getBranchCase, addBranchCaseMessage and appealBranchCase; M19; spec §17, §18, §19; T1, T6, T7, T9, T14, T20, T24, T54; FQ128;
 // docs/plans/stage-4-disputes.md). An owner reads them all; a manager those about a sale, a dispute or a restriction; a
-// finance role those about a payout, of which there are none yet. What a side holds and says is ./shop-side.ts's.
+// finance role those about a payout (docs/plans/stage-4-shop-finances.md section 5). What a side holds and says is ./shop-side.ts's.
 //
 // Locks (T24, ADR-057, ADR-077): an answer takes its support case `FOR UPDATE`, its order, then the uploads. A new case takes the
-// order it's about, or its branch when it's about the restriction, so two can't both be the first; then the uploads. The
+// order or the payout it's about, or its branch when it's about the restriction, so two can't both be the first; then the
+// uploads. The
 // clock and the policy, its grants held, come after them (T1).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -23,6 +24,7 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { payoutRows } from "./money/payout-reads.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -48,9 +50,8 @@ const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
 const CONFLICT: Refused = { refusal: "STATE_CONFLICT" };
 const ABOUT_NOTHING: Refused = { refusal: "NOT_FOUND", facts: { param: "about" } };
 
-/** The kinds a side has now. Those about a payout, which finance reads, come with the payouts. */
-const KINDS: readonly SideKind[] = ["dispute", "sale", "restriction", "payment_taken_back"];
-const EVERY_KIND: readonly BranchCaseKind[] = [...KINDS, "payout"];
+/** Every kind a side has. */
+const KINDS: readonly SideKind[] = ["dispute", "sale", "payout", "restriction", "payment_taken_back"];
 
 interface AtBranch {
   readonly person: Person;
@@ -79,7 +80,7 @@ async function may(
 /** Who may read some of the branch's cases, and which kinds: staff who may read none are refused (FORBIDDEN). */
 async function mayRead(deps: Deps, tx: Tx, request: FastifyRequest, branchId: string, hold: boolean) {
   let refused: Refused = NOT_FOUND;
-  for (const kind of EVERY_KIND) {
+  for (const kind of KINDS) {
     const who = await may(deps, tx, request, branchId, kind, hold);
     if ("refusal" in who) {
       refused = who;
@@ -153,6 +154,7 @@ export async function listBranchCases(deps: Deps, request: FastifyRequest, reply
       tx`b.branch_id = ${branchId} AND b.kind = ANY (${who.kinds})
          AND ${query.state === undefined ? tx`true` : tx`b.state = ${query.state}`} AND ${after}
          ORDER BY ${place} LIMIT ${limit + 1}`,
+      who.now,
     );
     const branch = await readBranchRef(tx, branchId);
     const items = [];
@@ -191,7 +193,7 @@ export async function questionsWaiting(
   now: ServerNow,
 ): Promise<number | null> {
   const reads = (kind: BranchCaseKind) => decide(person, { action: "branch.case", branch, kind }, now).allowed;
-  if (!EVERY_KIND.some(reads)) return null;
+  if (!KINDS.some(reads)) return null;
   const [row] = await tx<{ n: number }[]>`
     SELECT count(*)::int4 AS n FROM app.branch_case b
     WHERE b.branch_id = ${branch.id} AND b.kind = ANY (${KINDS.filter(reads)}) AND ${GROUP(tx)} = 0
@@ -250,12 +252,18 @@ interface Create {
   readonly photo_upload_ids?: readonly string[];
 }
 
+/** Of the branch's cases `b`: those about the same thing. */
+const SAME_THING = (tx: Tx, about: Create["about"]) => {
+  if (about.type === "sale") return tx`b.order_id = ${about.sale_id}`;
+  return about.type === "payout" ? tx`b.payout_id = ${about.payout_id}` : tx`b.kind = 'restriction'`;
+};
+
 /**
  * « Nouveau dossier » (createBranchCase; M19), as one command (T54): the policy on what it's about; then the lock that
- * makes one case the first, the order's or the branch's; the uploads; the policy again, at the clock after them. A sale
- * of this branch's with its final price, else missing, naming `about`, as is a payout: there are none yet. The
- * restriction in force, and nothing open about the same thing, a dispute included, else STATE_CONFLICT. It holds no
- * money.
+ * makes one case the first, the order's, the payout's or the branch's; the uploads; the policy again, at the clock after
+ * them. A sale of this branch's with its final price, or a payout of its own that it may read, else missing, naming
+ * `about`. A payout that was sent: until then its sales may all leave it. The restriction in force, and nothing open about
+ * the same thing, a dispute included, else STATE_CONFLICT. It holds no money.
  */
 export async function createBranchCase(
   deps: Deps,
@@ -278,13 +286,19 @@ export async function createBranchCase(
       const { merchantId } = first.branch;
       if (about.type === "sale")
         await tx`SELECT 1 FROM app.paid_order WHERE id = ${about.sale_id} AND branch_id = ${branchId} FOR UPDATE`;
+      if (about.type === "payout")
+        await tx`SELECT 1 FROM app.payout WHERE id = ${about.payout_id} AND branch_id = ${branchId} FOR UPDATE`;
       if (about.type === "restriction") await branchFacts(tx, branchId, true);
       await lockUploads(tx, merchantId, photoIds);
       const who = await may(deps, tx, request, branchId, about.type, true);
       if ("refusal" in who) return who;
       const { person, now } = who;
 
-      if (about.type === "payout") return ABOUT_NOTHING;
+      if (about.type === "payout") {
+        const [payout] = await payoutRows(tx, tx`p.id = ${about.payout_id} AND p.branch_id = ${branchId}`, now, false);
+        if (payout === undefined) return ABOUT_NOTHING;
+        if (payout.state === "preparing") return CONFLICT;
+      }
       if (about.type === "sale") {
         const [sale] = await tx`
           SELECT 1 FROM app.paid_order
@@ -300,7 +314,7 @@ export async function createBranchCase(
                             WHERE v.merchant_id = ${merchantId} AND v.status = 'restricted') AS restricted,
                EXISTS (SELECT 1 FROM app.branch_case b
                        WHERE b.branch_id = ${branchId} AND b.state <> 'resolved'
-                         AND ${about.type === "sale" ? tx`b.order_id = ${about.sale_id}` : tx`b.kind = 'restriction'`}) AS open
+                         AND ${SAME_THING(tx, about)}) AS open
       `;
       if (facts?.open !== false || (about.type === "restriction" && !facts.restricted)) return CONFLICT;
 
@@ -310,7 +324,7 @@ export async function createBranchCase(
         id: caseId,
         openedBy: "shop",
         openerId: person.userId,
-        kind: about.type === "sale" ? "shop_sale" : "shop_restriction",
+        kind: `shop_${about.type}`,
         statement,
         at,
       });
@@ -320,6 +334,7 @@ export async function createBranchCase(
         branch: who.branch,
         kind: about.type,
         orderId: about.type === "sale" ? about.sale_id : null,
+        payoutId: about.type === "payout" ? about.payout_id : null,
         shops: { staffId: person.userId, statement, photoIds },
       };
       const value = await branchCase(tx, deps, await openSide(tx, side, request.id, now), now);

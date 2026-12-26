@@ -395,7 +395,7 @@ describe("a case the shop opens (createBranchCase; M19)", () => {
     }),
   );
   it(
-    "isn't about a sale with a dispute, one of another branch's or one that isn't there, nor a payout, of which there are none yet (T7)",
+    "isn't about a sale with a dispute, one of another branch's, or a sale or a payout that isn't there (T7)",
     trial(async (world) => {
       const { shop, owner, order } = await disputed(world);
       const [cashier, finance] = [await staff(world, shop, "cashier"), await staff(world, shop, "finance")];

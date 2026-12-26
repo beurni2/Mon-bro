@@ -13,6 +13,7 @@ import { problem } from "./answers.ts";
 import {
   audit,
   idempotencyKey,
+  lockSwitches,
   requestHash,
   runCommand,
   type Outcome,
@@ -29,14 +30,14 @@ import {
   branchMoney,
   heldSale,
   heldSaleRows,
-  isListed,
+  payoutPage,
   payoutRows,
   payoutSummary,
+  placeOf,
   studioPayout,
   type PayoutRow,
-  type PayoutState,
 } from "./money/payout-reads.ts";
-import { addPayoutStep, changePayout, lockPayouts } from "./money/payouts.ts";
+import { addPayoutStep, changePayout, lockPayouts, type PayoutState } from "./money/payouts.ts";
 import { us } from "./money/reads.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -68,13 +69,6 @@ const record = (
     now,
   });
 
-/** A row's place in a list: its instant and its id, so one that moves meanwhile makes no other be skipped. */
-const CURSOR = /^(\d{1,17})\.([A-Za-z0-9_-]{1,64})$/u;
-const placeOf = (cursor: string) => {
-  const [, micros, id] = CURSOR.exec(cursor) ?? [];
-  return micros === undefined || id === undefined ? undefined : { since: BigInt(micros), id };
-};
-
 /** S11's list (listStudioPayouts): the last prepared first. */
 export async function listStudioPayouts(
   deps: Deps,
@@ -89,24 +83,7 @@ export async function listStudioPayouts(
     const operator = studioActor(request, "listStudioPayouts", now);
     if ("refusal" in operator) return operator;
     if (query.cursor !== undefined && after === undefined) return { invalid: "cursor" };
-    const rows = await payoutRows(
-      tx,
-      // An array: chosen first, then read by their ids.
-      tx`p.id = ANY (ARRAY(
-           SELECT p.id FROM app.payout p
-           WHERE ${isListed(tx, query.state, now)}
-             AND ${query.branch_id === undefined ? tx`true` : tx`p.branch_id = ${query.branch_id}`}
-             AND ${
-               after === undefined
-                 ? tx`true`
-                 : tx`(p.created_at < ${pgInstant(after.since)}
-                       OR (p.created_at = ${pgInstant(after.since)} AND p.id COLLATE "C" > ${after.id}))`
-             }
-           ORDER BY p.created_at DESC, p.id COLLATE "C" LIMIT ${limit + 1}))
-         ORDER BY p.created_at DESC, p.id COLLATE "C"`,
-      now,
-      false,
-    );
+    const rows = await payoutPage(tx, { branchId: query.branch_id, states: query.state, after, limit: limit + 1 }, now);
     await record(tx, request, operator.userId, "payout.list", null, null, now);
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
@@ -172,7 +149,7 @@ export async function listStudioHeldSales(
     return {
       page: {
         items: shown.map(heldSale),
-        ...(branch === undefined ? {} : { branch_money: await branchMoney(tx, branch.id, now) }),
+        ...(branch === undefined ? {} : { branch_money: await branchMoney(tx, branch.id, deps.partner, now) }),
         ...(last === undefined ? {} : { next_cursor: `${last.since_us}.${last.order_id}` }),
         server_time: contractInstant(now.epochMicroseconds),
       },
@@ -283,12 +260,14 @@ async function previewOf(tx: Tx, previewId: string, operatorId: string) {
 }
 
 /**
- * Locks what decides what these payouts pay (ADR-077): each shop's verification, the sales put aside, the shops'
- * accounts, then the payouts. Whatever would hold one of those sales waits for this sending, or was waited for (F14).
+ * Locks what decides what these payouts pay (ADR-077): the feature switches, whose lock comes before any row's, each
+ * shop's verification, the sales put aside, the shops' accounts, then the payouts. Whatever would hold one of those
+ * sales waits for this sending, or was waited for (F14).
  */
 async function lockToSend(tx: Tx, payoutIds: readonly string[]) {
   const ids = [...payoutIds];
   const shops = tx`ARRAY(SELECT p.merchant_id FROM app.payout p WHERE p.id = ANY (${ids}))`;
+  await lockSwitches(tx, "shared");
   await tx`SELECT 1 FROM app.verification WHERE merchant_id = ANY (${shops}) ORDER BY merchant_id COLLATE "C" FOR SHARE`;
   await tx`
     SELECT 1 FROM app.paid_order

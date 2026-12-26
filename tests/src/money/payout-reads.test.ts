@@ -95,7 +95,7 @@ describe("one payout (getStudioPayout; S11)", () => {
         ...{ network: "Réseau A", number_suffix: "12", holder: "shop" },
         ...{ can_send: true, can_check: false },
         branch: { id: shop.branch, merchant_id: shop.merchant },
-        branch_money: { at_partner_xof: 21_000, ready_xof: 15_000, on_its_way_xof: 0, ...waiting },
+        branch_money: { simulated: true, at_partner_xof: 21_000, ready_xof: 15_000, on_its_way_xof: 0, ...waiting },
         lines: [{ sale_id: first.order, payment_id: first.payment.id, amount_xof: 15_000 }],
       });
       for (const none of ["sent_at", "paid_at", "trouble", "refusal", "provider_reference", "partner"])
@@ -287,6 +287,7 @@ describe("the sales that can't be paid yet (listStudioHeldSales; S11; T42)", () 
       const mine = await heldSales(world, finance, `?branch_id=${shop.branch}`);
       expect(items(mine).map((each) => each["sale_id"])).toEqual([waits.order, priced.order]);
       expect(mine["branch_money"]).toEqual({
+        simulated: true,
         ...{ at_partner_xof: 37_000, ready_xof: 15_000, on_its_way_xof: 0, waiting_xof: 22_000, blocked_xof: 0 },
       });
       expect(await heldSales(world, finance, "?branch_id=brn_none")).not.toHaveProperty("branch_money");
@@ -337,7 +338,8 @@ describe("the sales that can't be paid yet (listStudioHeldSales; S11; T42)", () 
           holds: [{ reason: "payment_reversed", since }],
         },
       ]);
-      expect(page["branch_money"]).toMatchObject({ at_partner_xof: 0, blocked_xof: 0, ready_xof: 0 });
+      // The partner holds nothing any more, and these sums still say that they're made up (T44).
+      expect(page["branch_money"]).toMatchObject({ simulated: true, at_partner_xof: 0, blocked_xof: 0, ready_xof: 0 });
     }),
   );
 });

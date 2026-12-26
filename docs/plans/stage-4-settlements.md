@@ -2,7 +2,7 @@
 
 Branch `api/st4-settlements`, migration 0066. It builds S11: what a shop can be paid, the payouts the server prepares each day, their sending by a person, and their follow-up until the partner says how they ended. Its sources: spec §12, §13, §16, §19, §27, §32; ux S11; T1, T6, T7, T9, T13, T20, T24, T32, T34, T38, T40 to T44, T54 to T56, T59; F14 and F16's payout half; FQ23, FQ124, FQ125, FQ126, FQ129; ADR-076, ADR-077; `docs/plans/stage-4-api.md` section 9; `docs/plans/stage-4-contract.md` section 3; `docs/plans/stage-4-web-payouts.md`.
 
-The plan's slice 8b is three pull requests, since one would be too much for a review:
+The payouts are three pull requests, slices 8b, 8c and 8d, since one would be too much for a review:
 
 | Branch | What | Migration |
 |---|---|---|
@@ -34,7 +34,7 @@ One question, asked in SQL for one sale or for many, and never stored: a hold is
 | `none` | The partner holds nothing for the shop: given back, or taken back |
 | `held` | A reason of its own: `dispute`, `payment_reversed`, `partner_difference`, `refund_open` |
 | `waiting` | Not collected, or its time isn't over: 48 hours after the pickup, or after a dispute found supplied as agreed when that's later (FQ125) |
-| `held` | Its time is over, and what holds the whole shop does: `account_not_verified`, `shop_restricted` |
+| `held` | Its time is over, and what holds the whole shop does: `account_not_verified`, or `shop_restricted` (not approved, restricted, or, since `api/st4-shop-finances`, a branch suspended from S14) |
 | `payable` | Nothing does |
 
 - **FQ125's time is one of the order's terms,** written when it's made and kept (T59): a change of the rule never touches an order already made. The orders made before this slice get 48 hours, which they were read with.
@@ -65,7 +65,7 @@ One branch's, to its merchant's one account (FQ124). Its lines are whole sales: 
 ## 4. Sending (FQ124)
 
 - **A preview,** the operator's own, for ten minutes: what each payout would pay now, sale by sale. It keeps a digest of it: the payouts, their accounts, their sales and sums.
-- **The sending** locks each shop's verification, then the sales, the accounts and the payouts (ADR-077), reads the clock (T1), and works the same digest out again. The same: every payout leaves. Anything else, a sale held, one that became payable, another sum, another account, a payout sent meanwhile, or ten minutes over: `PREVIEW_STALE`, and nothing leaves.
+- **The sending** locks the switches, shared, then each shop's verification, then the sales, the accounts and the payouts (ADR-077; the switches since slice 8c), reads the clock (T1), and works the same digest out again. The same: every payout leaves. Anything else, a sale held, one that became payable, another sum, another account, a payout sent meanwhile, or ten minutes over: `PREVIEW_STALE`, and nothing leaves.
 - **From then on nothing holds those sales** (F14): a dispute opened a moment before the sending has the sum, one opened a moment after doesn't.
 - **The worker sends the instruction,** under the payout's reference, with no transaction open (T24, T41), and names the account by the reference it was checked under. Before the first call, the journal says that each share is ready to be paid (`share_payable`).
 - **A call without an answer is asked about, never sent as another.** One the partner never had is sent again, the same. « Vérifier le statut » asks at most once every 15 seconds, with a reason, and sends nothing (F16).
@@ -97,7 +97,7 @@ As a refund's, by the same code (`docs/plans/stage-4-refunds.md` section 4): con
 - `tests/src/money/shares.test.ts`: each state and each reason, alone and together, its date and where it's followed; the bounds of the 48 and 72 hours, to the microsecond; an order whose terms say another time; one sale and many give the same answer.
 - `tests/src/money/payouts.test.ts`, on the simulated partner and a fake clock: the daily preparation (new sales, held ones, two hundred and one, a shop with two branches); the preview, and each thing that makes it stale; each way the partner can answer; an account refused; the journal and the partner's books compared at the end.
 - `tests/src/money/payout-doubts.test.ts`: a payout refused, then said to be paid, whatever the partner's record says of it: neither the next payout, sent or not, nor a refund, decided or asked for again, takes that money; what Studio reads of it, and of one paid that the partner then denies.
-- Races on two connections: a dispute, a restriction, a corrected name, another account, a refund's doubt and a second sending, each against a sending; two previews of one payout; the preparation against a sending; a message against a lookup; and the clock, read after each wait.
+- Races on two connections: a dispute, a restriction, a suspension (slice 8c), a corrected name, another account, a refund's doubt and a second sending, each against a sending; two previews of one payout; the preparation against a sending; a message against a lookup; and the clock, read after each wait.
 - `tests/src/money/payout-random.test.ts`: twenty runs (`PAYOUT_RUNS=1-80` plays more) of a partner that's late, silent, repeats itself, refuses and goes back on its word, with sales disputed and shops restricted meanwhile: no sale is ever on its way or paid twice, none was held when it left, and what's paid is what the partner's books say.
 - `tests/src/db/payouts.test.ts`: what the database refuses by itself.
 - The refunds' own tests, unchanged, over the code they now share with payouts.
