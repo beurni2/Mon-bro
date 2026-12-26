@@ -11,9 +11,11 @@
 import type postgres from "postgres";
 import { endOrder, handOver, lockOrder, openOrder, setFinalPrice, type EndedBecause } from "../money/paid-orders.ts";
 import { startPayment } from "../money/payments.ts";
+import { us } from "../money/reads.ts";
 import { canPlay, OUTCOME_NAMES, type OutcomeName } from "../money/simulated-outcomes.ts";
 import { SIMULATED, type SimulatedPlays } from "../money/simulated-partner.ts";
 import type { Clock } from "../time/clock.ts";
+import { dayOf } from "../time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -36,6 +38,7 @@ const ACTS = {
   end: ["order", "because"],
   "hand-over": ["order"],
   "take-back": ["payment"],
+  misstate: ["payment", "amount"],
   debit: ["branch", "amount"],
   payout: ["branch", "outcome"],
   show: ["order"],
@@ -221,17 +224,30 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
         break;
       }
       case "take-back": {
-        const reference = need("payment").toUpperCase();
-        const [row] = await sql<{ theirs: string | null }[]>`
-          SELECT provider_reference AS theirs FROM app.payment WHERE reference = ${reference}`;
-        if (row?.theirs == null)
-          throw new MoneyScriptError("take-back: the partner knows no payment of that reference");
-        await plays.takeBack(row.theirs).catch((error: unknown) => {
-          // The partner's own refusal, in its module's words.
-          const refused = error instanceof Error && error.message.startsWith("simulated partner: ");
-          throw refused ? new MoneyScriptError(`take-back: ${error.message.slice(19)}`) : error;
-        });
+        const { reference, theirs } = await paymentOf(sql, name, need("payment"));
+        await plays.takeBack(theirs).catch(refusedBy(name));
         say(`take-back: the partner took back ${reference}, and will say so`);
+        break;
+      }
+      case "misstate": {
+        const amount = francs("amount");
+        const { reference, theirs } = await paymentOf(sql, name, need("payment"));
+        const { movement, now } = await sql.begin(async (tx) => {
+          const [movement] = await tx<{ amount: number; settles_us: string; wrong: boolean }[]>`
+            SELECT m.amount_xof::float8 AS amount, ${us(tx, tx`m.settles_at`)} AS settles_us, x.line IS NOT NULL AS wrong
+            FROM app.simulated_movement m
+            LEFT JOIN app.simulated_misstatement x ON x.provider_reference = m.provider_reference AND x.line = 'collection'
+            WHERE m.provider_reference = ${theirs}`;
+          return { movement, now: (await clock.sample(tx)).epochMicroseconds };
+        });
+        if (movement?.wrong === true)
+          throw new MoneyScriptError("misstate: its statement already has a wrong sum for it");
+        if (movement?.amount === amount) throw new MoneyScriptError("misstate: that's the sum it took: give another");
+        // Its statement may come, or be compared, from the next day on.
+        if (movement === undefined || dayOf(BigInt(movement.settles_us)) !== dayOf(now))
+          throw new MoneyScriptError("misstate: only on the day of the payment, before its statement");
+        await plays.misstate(theirs, "collection", amount).catch(refusedBy(name));
+        say(`misstate: the partner's statement will have ${String(amount)} F CFA for ${reference}`);
         break;
       }
       case "debit": {
@@ -257,6 +273,20 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
     }
   }
 }
+
+/** A payment by our reference, and the partner's own. */
+async function paymentOf(sql: postgres.Sql, act: string, given: string) {
+  const reference = given.toUpperCase();
+  const [row] = await sql<{ theirs: string | null }[]>`
+    SELECT provider_reference AS theirs FROM app.payment WHERE reference = ${reference}`;
+  if (row?.theirs == null) throw new MoneyScriptError(`${act}: the partner knows no payment of that reference`);
+  return { reference, theirs: row.theirs };
+}
+/** The partner's own refusal, in its module's words; any other error as it is. */
+const refusedBy = (act: string) => (error: unknown) => {
+  const refused = error instanceof Error && error.message.startsWith("simulated partner: ");
+  throw refused ? new MoneyScriptError(`${act}: ${error.message.slice(19)}`) : error;
+};
 
 /** A branch by its storefront's own public id. Who may sell what to whom is for Stage 6 to ask, not for this script. */
 async function branchOf(tx: Tx | postgres.Sql, act: string, publicId: string) {

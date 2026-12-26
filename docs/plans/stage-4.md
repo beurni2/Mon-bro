@@ -68,7 +68,7 @@ The campaign halves of F04, F12, F13, F14 and F16 come in Stage 6, as `docs/MILE
 | 2 | Now | **The three plans,** each approved in its own thread. With the api lane's: ADR-076 (money hangs from a paid order, before Les bons plans exist) and ADR-077 (the order in which money's records are locked) | all |
 | 3 | With this plan | **FQ124 to FQ129,** each with a default that stands until answered | all |
 | 4 | When the app lane's handoff is ready | **The stage's design handoff,** pasted into Claude Design, the export attached in the app thread | app |
-| 5 | Once slice 5 is on `dev`, then before Gate B | **A yes to each run of the script `money`,** with the test account and the shop to use; and to a second made-up operator, with the finance role, who approves a correction of the accounts (FQ127) | api |
+| 5 | Once slice 5 is on `dev`, then before Gate B | **A yes to what the script `money` plays,** with the test account and the shop to use: once for the first payment (given on 25 December), once for the whole list of Gate B (`docs/plans/stage-4-gate-b.md` section 3); and to a second made-up operator, with the finance role, who approves a correction of the accounts (FQ127) | api |
 | 6 | Before any real money | **Counsel** (FQ22): refund deadlines, a buyer who never comes, who may pay; **an accountant,** for the accounts, the fees and the taxes (spec §16) | the founder |
 
 Nothing to add in GitHub, Fly, Supabase, Expo or Cloudflare for this stage.
