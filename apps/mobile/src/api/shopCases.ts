@@ -57,8 +57,9 @@ export type ShopCaseSummary = {
   payout: { reference: string; amount: number } | null;
   /** What the case blocks now of the shop's money. */
   held: number | null;
-  /** What the shop has to give back for this sale, and when the partner confirmed it came back (T34). */
-  debt: { reference: string; amount: number; returnedAt: string | null } | null;
+  /** What the shop has to give back for this sale, what's left of it, and when the partner confirmed all of it came
+   * back (T34). */
+  debt: { reference: string; amount: number; left: number; returnedAt: string | null } | null;
   question: ShopCaseQuestion | null;
 };
 
@@ -90,7 +91,12 @@ const summaryOf = (body: BranchCaseSummaryBody): ShopCaseSummary => ({
   payout: body.payout ? { reference: body.payout.reference, amount: body.payout.amount_xof } : null,
   held: body.held_xof ?? null,
   debt: body.debt
-    ? { reference: body.debt.reference, amount: body.debt.owed_xof, returnedAt: body.debt.returned_at ?? null }
+    ? {
+        reference: body.debt.reference,
+        amount: body.debt.owed_xof,
+        left: body.debt.left_xof ?? body.debt.owed_xof,
+        returnedAt: body.debt.returned_at ?? null,
+      }
     : null,
   question: body.question
     ? { text: body.question.text, answerBy: body.question.answer_by, waits: body.question.waits }

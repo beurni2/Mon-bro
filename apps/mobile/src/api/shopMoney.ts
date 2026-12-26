@@ -41,8 +41,8 @@ export type ShopSums = {
   toReturn: number;
   debts: Debt[];
 };
-/** `reference`: the debt's own; `sale`: the sale's. */
-export type Debt = { reference: string; sale: string; amount: number };
+/** `reference`: the debt's own; `sale`: the sale's; `left`: what the shop still has to give back of it. */
+export type Debt = { reference: string; sale: string; left: number };
 
 export type Payout = { id: string; amount: number; paidAt: string };
 export type ShopMoney = { sums: ShopSums; payouts: Payout[]; serverTime: string };
@@ -77,7 +77,7 @@ const sumsOf = (body: BranchFinancesBody, lines: readonly { simulated: boolean }
   debts: body.debts.map((one) => ({
     reference: one.reference,
     sale: one.sale_reference,
-    amount: one.owed_xof,
+    left: one.left_xof ?? one.owed_xof,
   })),
 });
 

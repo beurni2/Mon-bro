@@ -2181,6 +2181,9 @@
     "id": "M18-argent-a-rendre"
   },
   {
+    "id": "M18-argent-a-rendre-deux-ventes"
+  },
+  {
     "id": "M18-nombreux-versements"
   },
   {
@@ -2315,6 +2318,9 @@
   },
   {
     "id": "M19-decision-argent-a-rendre"
+  },
+  {
+    "id": "M19-decision-argent-rendu-en-partie"
   },
   {
     "id": "M19-decision-argent-rendu"

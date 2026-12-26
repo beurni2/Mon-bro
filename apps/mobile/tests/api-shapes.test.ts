@@ -1740,6 +1740,9 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
     { debts: undefined },
     { debts: [{ reference: "R6YB-2KVN", owed_xof: 10_000 }] },
     { debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 0 }] },
+    ...[-1, 0, 10_001].map((left) => ({
+      debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: left }],
+    })),
     { server_time: undefined },
   ])
     expect([bad, isBranchFinances({ ...some, ...bad })]).toEqual([bad, false]);
@@ -1782,8 +1785,12 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
     finances: {
       ...some,
       blocked_for_all: ["later"],
-      to_return_xof: 10_000,
-      debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, ...more }],
+      to_return_xof: 14_000,
+      debts: [
+        { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: 4_000, ...more },
+        // A server that doesn't say what's left yet: all of it.
+        { reference: "K8PM-4TCX", sale_reference: "H6WN-2PQD", owed_xof: 10_000, ...more },
+      ],
       ...more,
     },
     payouts: one([
@@ -1795,7 +1802,10 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
   const read = [(await shopMoneyQuery(send, "br_1")()).data, (await blockedMoneyQuery(send, "br_1")()).data] as const;
   expect(JSON.stringify(read)).not.toContain("SENTINEL");
   expect(read[0].sums.wide).toEqual([null]);
-  expect(read[0].sums.debts).toEqual([{ reference: "R6YB-2KVN", sale: "V5KD-8HWN", amount: 10_000 }]);
+  expect(read[0].sums.debts).toEqual([
+    { reference: "R6YB-2KVN", sale: "V5KD-8HWN", left: 4_000 },
+    { reference: "K8PM-4TCX", sale: "H6WN-2PQD", left: 10_000 },
+  ]);
   expect(read[0].payouts.map(({ amount }) => amount)).toEqual([paid?.amount_xof]);
   expect(read[1].sales.map(({ reasons }) => reasons)).toEqual([[null, "dispute"]]);
 });
@@ -1811,6 +1821,7 @@ test("a shop's cases are read as the contract gives them: what Mon Bro asks and 
   const [asked] = read;
   const decided = read.find((one) => one.state === "resolved");
   const owing = read.find((one) => one.debt !== undefined);
+  const owes = { ...(owing?.debt as Body), returned_at: undefined } as Body;
   const about = examples("createBranchCase") as Body[];
   const payout = about.find((one) => one.payout !== undefined);
   const question = asked?.question as Body;
@@ -1839,6 +1850,11 @@ test("a shop's cases are read as the contract gives them: what Mon Bro asks and 
     [decided, { decision: { ...(decided?.decision as Body), not_paid_xof: 0 } }],
     [decided, { decision: { ...(decided?.decision as Body), decided_at: undefined } }],
     [owing, { debt: { ...(owing?.debt as Body), owed_xof: 0 } }],
+    [owing, { debt: { ...(owing?.debt as Body), left_xof: 0.5 } }],
+    // Nothing left without the day it all came back, or that day with something left; more left than was owed.
+    [owing, { debt: { ...owes, left_xof: 0 } }],
+    [owing, { debt: { ...owes, left_xof: 1, returned_at: asked?.server_time } }],
+    [owing, { debt: { ...owes, left_xof: Number(owes.owed_xof) + 1 } }],
     [owing, { debt: { ...(owing?.debt as Body), returned_at: "hier" } }],
     [payout, { payout: { ...(payout?.payout as Body), amount_xof: 0 } }],
   ] as const) {

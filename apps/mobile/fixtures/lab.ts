@@ -2742,7 +2742,20 @@ export const labMoney = {
   },
   /** A dispute decided for the buyer once the shop had been paid (FQ128). */
   owes: {
-    sums: { ...shopSums, toReturn: 10_000, debts: [{ reference: "R6YB-2KVN", sale: "V5KD-8HWN", amount: 10_000 }] },
+    sums: { ...shopSums, toReturn: 10_000, debts: [{ reference: "R6YB-2KVN", sale: "V5KD-8HWN", left: 10_000 }] },
+    payouts: shopPayouts,
+    serverTime: moneyReadAt,
+  },
+  /** Two of them, a part of the first already back. */
+  owesTwo: {
+    sums: {
+      ...shopSums,
+      toReturn: 18_500,
+      debts: [
+        { reference: "R6YB-2KVN", sale: "V5KD-8HWN", left: 6_000 },
+        { reference: "K8PM-4TCX", sale: "H6WN-2PQD", left: 12_500 },
+      ],
+    },
     payouts: shopPayouts,
     serverTime: moneyReadAt,
   },
@@ -2870,7 +2883,7 @@ const caseEnds = (
   canAppeal: outcome !== "supplied_as_agreed",
   serverTime: "2026-12-10T12:00:00.000Z",
 });
-const caseDebt = { reference: "R6YB-2KVN", amount: 10_000, returnedAt: null as string | null };
+const caseDebt = { reference: "R6YB-2KVN", amount: 10_000, left: 10_000, returnedAt: null as string | null };
 const agreedCase = { ...answeredCase, ...caseEnds("supplied_as_agreed", "La remise était conforme.") };
 const owingCase = {
   ...answeredCase,
@@ -2958,9 +2971,11 @@ export const labShopCases = {
   },
   agreed: agreedCase,
   owes: owingCase,
+  /** A part of it is back at the partner. */
+  owesLess: { ...owingCase, debt: { ...caseDebt, left: 6_000 } },
   returned: {
     ...owingCase,
-    debt: { ...caseDebt, returnedAt: "2026-12-11T15:00:00.000Z" },
+    debt: { ...caseDebt, left: 0, returnedAt: "2026-12-11T15:00:00.000Z" },
     canAdd: false,
     serverTime: "2026-12-11T16:00:00.000Z",
   },
