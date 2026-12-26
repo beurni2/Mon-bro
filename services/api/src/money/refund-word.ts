@@ -11,16 +11,19 @@ import { applyInstructionWord, askItsRecord, type InstructionCase, type Instruct
 import { heldOf, post, type Source } from "./journal.ts";
 import { lockOrder, type PaidOrder } from "./paid-orders.ts";
 import type { Word } from "./partner-talk.ts";
-import { changePayment, lockPayments, type Partner, type Payment } from "./payments.ts";
+import { changePayment, deniedUnasked, lockPayments, type Partner, type Payment } from "./payments.ts";
 import { mayBePaidOut } from "./payouts.ts";
 import { addRefundStep, changeRefund, isOwed, lockRefunds, mayBePaid, type HeldRefund } from "./refunds.ts";
 
 type Tx = postgres.TransactionSql;
 
-/** What decides about a refund, locked: its order, the payment it gives back from, and that debit's refunds. */
+/**
+ * What decides about a refund, locked: its order, the payment it gives back from, and that debit's refunds. A debit nobody
+ * asked for has no order, nor a shop we named: it decides itself.
+ */
 export interface RefundCase extends InstructionCase {
   readonly partner: Partner;
-  readonly order: PaidOrder;
+  readonly order: PaidOrder | null;
   /** The payment whose debit it is: its own when the partner debited twice. */
   readonly payment: Payment;
   /** Whether that debit is in doubt, or its record is still to be asked: it then may never have been taken. */
@@ -37,29 +40,30 @@ export interface RefundCase extends InstructionCase {
 
 /**
  * Locks the order, then the debit, its payment and its refunds (ADR-077), and reads the clock (T1). Only a refund of
- * this partner's, in this environment (T34). A debit nobody asked for has no order, nor a shop we know: it's given back
- * by slice 9.
+ * this partner's, in this environment (T34).
  */
 export async function lockRefund(tx: Tx, clock: Clock, partner: Partner, refundId: string): Promise<RefundCase> {
   const [of] = await tx<
-    { debit_id: string; order_id: string; asked_for: string; collection: string; merchant: string }[]
+    { debit_id: string; order_id: string | null; asked_for: string; collection: string; merchant: string | null }[]
   >`
     SELECT r.debit_id, d.order_id, coalesce(p.repeats, p.id) AS asked_for, d.provider_reference AS collection,
            b.merchant_id AS merchant
     FROM app.refund r JOIN app.debit d ON d.id = r.debit_id JOIN app.payment p ON p.debit_id = d.id
-    JOIN app.paid_order o ON o.id = d.order_id JOIN app.branch b ON b.id = o.branch_id
+    LEFT JOIN app.paid_order o ON o.id = d.order_id LEFT JOIN app.branch b ON b.id = o.branch_id
     WHERE r.id = ${refundId} AND r.provider = ${partner.provider} AND r.environment = ${partner.environment}
   `;
-  if (of === undefined) throw new Error("refund-word: no such refund of an order at this partner");
+  if (of === undefined) throw new Error("refund-word: no such refund at this partner");
   const { debit_id: debitId, collection, merchant } = of;
-  const order = await lockOrder(tx, of.order_id);
-  await tx`SELECT 1 FROM app.debit WHERE id = ${debitId} FOR NO KEY UPDATE`;
+  const order = of.order_id === null ? null : await lockOrder(tx, of.order_id);
+  await tx`SELECT 1 FROM app.debit WHERE id = ${debitId} FOR ${order === null ? tx`UPDATE` : tx`NO KEY UPDATE`}`;
   const payments = await lockPayments(tx, of.asked_for);
   const payment = payments.find((each) => each.debitId === debitId);
   if (payment === undefined) throw new Error("refund-word: a debit without its payment");
-  const paymentDoubted = payment.state !== "confirmed" || payments[0].askSince !== null;
+  const [last] = await tx<[{ denied: boolean }]>`
+    SELECT ${deniedUnasked(tx)} AS denied FROM app.debit d JOIN app.payment p ON p.debit_id = d.id WHERE d.id = ${debitId}`;
+  const paymentDoubted = payment.state !== "confirmed" || payments[0].askSince !== null || last.denied;
   // A payout pays the shop with the debit that paid the order: another debit's money has nothing to do with it.
-  const paidOut = order.paidBy === debitId && (await mayBePaidOut(tx, order.id));
+  const paidOut = order?.paidBy === debitId && (await mayBePaidOut(tx, order.id));
   const own = named(await lockRefunds(tx, debitId), refundId);
   const lacking = await mayLack(tx, debitId);
   const now = await clock.sample(tx);
@@ -137,7 +141,7 @@ export async function coverTakenBack(
 async function closeTakenBack(tx: Tx, { its: refund, payment, order, now }: RefundCase): Promise<void> {
   if (payment.state !== "reversed" || !isOwed(refund) || mayBePaid(refund)) return;
   const source = { id: refund.id, happenedAt: now.epochMicroseconds };
-  const left = await coverTakenBack(tx, refund.debitId, order.handedOver, source, now);
+  const left = await coverTakenBack(tx, refund.debitId, order?.handedOver ?? false, source, now);
   if (left > 0 || payment.trouble !== "taken_back") return;
   await changePayment(tx, payment, now, { trouble: null, trouble_since: null });
   await recovered(tx, payment.id, now);

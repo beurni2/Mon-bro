@@ -2655,6 +2655,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       // Both empty until the slice that corrects them (`api/st4-corrections`), which names what they hold.
       "corrections:StudioCorrection[]",
       "options:CorrectionOption[]",
+      "give_back_xof",
       "history:DifferenceEvent[]",
       "can_check",
       "version",

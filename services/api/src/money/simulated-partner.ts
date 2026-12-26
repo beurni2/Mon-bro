@@ -230,7 +230,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
    */
   async function instruct(
     kind: InstructionKind,
-    { reference, amount, merchant }: CollectionInstruction,
+    { reference, amount, merchant }: Pick<RefundInstruction, "reference" | "amount" | "merchant">,
     collection: string | null,
   ): Promise<string> {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("simulated partner: a whole number of francs");
@@ -238,7 +238,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
     const heard = await sql.begin(async (tx) => {
       // One key at a time, whether it has a row yet or not.
       await tx`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(${`simulated ${what}`}, 0))`;
-      const subjects = [reference, ...(kind === "payout" ? [merchant] : [])];
+      const subjects = [reference, ...(kind === "payout" && merchant !== null ? [merchant] : [])];
       if (collection !== null) {
         const [of] = await tx<{ reference: string | null }[]>`
           SELECT reference FROM app.simulated_movement WHERE provider_reference = ${collection}`;

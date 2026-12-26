@@ -29,8 +29,8 @@ type Tx = postgres.TransactionSql;
 export interface InstructionCase {
   readonly partner: Partner;
   readonly its: HeldInstruction & { readonly amountXof: number };
-  /** The shop it names to the partner. */
-  readonly merchant: string;
+  /** The shop it names to the partner; null for none, when it gives back a debit nobody asked for. */
+  readonly merchant: string | null;
   readonly now: ServerNow;
 }
 
@@ -57,7 +57,7 @@ export interface InstructionKind<Case extends InstructionCase> {
 const asAsked = (table: InstructionTable, { its, merchant }: InstructionCase, movement: Movement): boolean =>
   movement.kind === table &&
   movement.currency === "XOF" &&
-  movement.merchant === merchant &&
+  (merchant === null || movement.merchant === merchant) &&
   movement.reference === its.reference &&
   movement.amount === its.amountXof;
 /** Whether it's the movement that paid it. */

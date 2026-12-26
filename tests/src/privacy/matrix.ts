@@ -4930,6 +4930,21 @@ function differenceProofs(
     };
   };
 }
+/** « Rendre cet argent », as the difference reads now, or as only `sees` saw it, with the caller's reason. */
+function givingBack(which: DifferenceOf | "unknown", sees: "everyone" | ActiveRole = "everyone", keyless = false) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const version = await planted(world).differenceVersion(differenceAt(which)(world).difference_id);
+    const reason = s12Words(`the reason ${role} gives giving back the money of a difference`);
+    // One still asked about can't go back; an earlier row's question had no answer here.
+    if (which === "wrong") await planted(world).recordAnswers("wrong");
+    const saw = sees === "everyone" || sees === role ? current(version) : another(version);
+    return {
+      body: { reason: reason.name },
+      headers: { ...keyed(keyless).headers, "if-match": saw },
+      sentinels: [reason],
+    };
+  };
+}
 /** The payouts to read once more before they leave. */
 const toSend =
   (...which: readonly (PayoutOf | "unknown")[]) =>
@@ -5668,6 +5683,55 @@ export const MATRIX: readonly Row[] = [
         params: differenceAt("held"),
         request: differenceProofs("held"),
         cells: FINANCE_CELLS(studio(201)),
+      },
+    ],
+  },
+  {
+    // « Rendre cet argent » (S12; spec §17; T39, T43, T54): money nobody asked for, or of another sum than asked, once.
+    operationId: "giveBackStudioDifference",
+    states: [
+      {
+        name: "without a key",
+        database: "answers",
+        params: differenceAt("unasked"),
+        request: givingBack("unasked", "everyone", true),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      ...(["held", "fee", "refund", "payout"] as const).map((which) => ({
+        name: `a difference whose money isn't nobody's: ${which}`,
+        database: "answers" as const,
+        params: differenceAt(which),
+        request: givingBack(which),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      })),
+      {
+        name: "a debit nobody asked for, which finance gives back before the admin tries",
+        database: "answers",
+        params: differenceAt("unasked"),
+        request: givingBack("unasked"),
+        cells: studioCells({
+          finance: studio(201),
+          admin: studio(409, "STATE_CONFLICT"),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "a buyer's, of another sum than asked, which only the admin saw as it is now",
+        database: "answers",
+        params: differenceAt("wrong"),
+        request: givingBack("wrong", "studio.admin"),
+        cells: studioCells({
+          finance: studio(409, "VERSION_CONFLICT"),
+          admin: studio(201),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "an unknown difference",
+        database: "answers",
+        params: differenceAt("unknown"),
+        request: givingBack("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
       },
     ],
   },

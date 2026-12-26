@@ -856,6 +856,8 @@ export interface PlantedWorld extends World {
   readonly statement: string;
   /** A difference's version now. */
   differenceVersion(id: string): Promise<number>;
+  /** The partner's record says of a payment what we hold: nothing is left to ask of it. */
+  recordAnswers(payment: PaymentOf): Promise<void>;
   /** The sale a payment is of, by the id its shop knows it by. */
   saleOf(payment: PaymentOf): Promise<string>;
   /** A refund's version now. */
@@ -1513,6 +1515,7 @@ const STATEMENTS = inS09("listStudioStatements", "getStudioStatement");
 const ONE_STATEMENT = inS09("getStudioStatement");
 const ONE_DIFFERENCE_READS = [
   ...["getStudioDifference", "reconcileStudioDifference", "followStudioDifference", "addStudioDifferenceProofs"],
+  "giveBackStudioDifference",
 ];
 export const ONE_DIFFERENCE = inS09(...ONE_DIFFERENCE_READS);
 const DIFFERENCES = inS09("listStudioDifferences", ...ONE_DIFFERENCE_READS);
@@ -7716,6 +7719,10 @@ export async function plantWorld(
     async differenceVersion(id) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.difference WHERE id = ${id}`;
       return row?.version ?? 0;
+    },
+    async recordAnswers(payment) {
+      await sql`UPDATE app.payment SET ask_since = NULL, version = version + 1
+                WHERE id = ${payments[payment].id} AND ask_since IS NOT NULL`;
     },
     async refundVersion(refundId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.refund WHERE id = ${refundId}`;

@@ -522,12 +522,13 @@ async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise
       SELECT c.provider_reference,
              CASE WHEN c.taken_back_at IS NULL THEN coalesce((
                -- A statement with another sum was its first word: the books have what it said, and someone is to look, for
-               -- its record says otherwise.
+               -- its record says otherwise, or gave back what it said.
                SELECT d.taken_xof FROM app.debit d JOIN app.simulated_misstatement x USING (provider_reference)
                JOIN app.payment p ON p.debit_id = d.id
                WHERE d.provider_reference = c.provider_reference AND x.line = c.kind AND x.amount_xof = d.taken_xof
                  AND (p.trouble = 'answers_disagree' OR EXISTS (
-                        SELECT 1 FROM app.difference f WHERE f.payment_id = p.id AND f.settled_at IS NULL))
+                        SELECT 1 FROM app.difference f
+                        WHERE f.payment_id = p.id AND (f.settled_at IS NULL OR f.settled_by = 'given_back')))
              ), c.amount_xof) ELSE 0 END
                - coalesce((SELECT sum(r.amount_xof) FROM done r WHERE r.kind = 'refund' AND r.collection = c.provider_reference), 0)
                - coalesce((SELECT sum(l.amount_xof) FROM done v JOIN app.payout p ON p.reference = v.reference

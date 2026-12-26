@@ -461,14 +461,16 @@ async function gapsOfDebt(tx: Tx, partner: Partner, debtId: string): Promise<Loo
     denied,
   }));
   const names = ours.map(({ reference }) => reference);
+  const words = await inMessages(
+    tx,
+    partner,
+    "repayment",
+    tx`m.said ->> 'reference' = ${debt.reference} OR m.said ->> 'providerReference' = ANY (${names})`,
+  );
   const theirs = withWords(
     await inStatements(tx, partner, "repayment", names, debt.reference, debt.merchant_id),
-    await inMessages(
-      tx,
-      partner,
-      "repayment",
-      tx`m.said ->> 'reference' = ${debt.reference} OR m.said ->> 'providerReference' = ANY (${names})`,
-    ),
+    // The word we counted it on doesn't stand for the statement that lacks it: only one of another sum, or not counted.
+    words.filter((word) => !ours.some((its) => its.reference === word.reference && its.amountXof === word.amountXof)),
   );
   const others = await tx<{ named: string }[]>`
     SELECT provider_reference AS named FROM app.shop_debt_return
@@ -557,7 +559,7 @@ const saysSo = (row: Row, gap: Gap, now: ServerNow): boolean => {
 
 /** One step of a difference's history (the contract's DifferenceEvent). */
 export interface DifferenceStep {
-  readonly kind: "found" | "asked" | "answered" | "no_answer" | "followed" | "proof_added" | "settled";
+  readonly kind: "found" | "asked" | "answered" | "no_answer" | "followed" | "proof_added" | "given_back" | "settled";
   readonly amountXof?: number;
   readonly times?: number;
   readonly proofs?: number;
@@ -597,6 +599,20 @@ export async function changeDifference(
     WHERE id = ${its.id} AND version = ${its.version}
   `;
   if (moved.count !== 1) throw new Error("differences: the difference moved since it was read");
+}
+
+/** What settles one: the partner's word, or a later statement; or its money going back to whoever paid it (./give-back.ts). */
+export type SettledBy = "partner" | "given_back";
+/** Settles one, as its lock found it. */
+export async function settleDifference(
+  tx: Tx,
+  its: { readonly id: string; readonly version: number },
+  by: SettledBy,
+  now: ServerNow,
+): Promise<void> {
+  await changeDifference(tx, its, now, { settled_at: pgInstant(now.epochMicroseconds), settled_by: by });
+  await addDifferenceStep(tx, its.id, { kind: "settled" }, now);
+  await said(tx, its.id, "settled", its.version + 1, now);
 }
 
 const said = (tx: Tx, id: string, event: "opened" | "settled", version: number, now: ServerNow) =>
@@ -705,9 +721,7 @@ async function bring(
     const gap = byKey.get(key);
     byKey.delete(key);
     if (gap === undefined) {
-      await change({ settled_at: pgInstant(now.epochMicroseconds), settled_by: "partner" });
-      await addDifferenceStep(tx, row.id, { kind: "settled" }, now);
-      await said(tx, row.id, "settled", version, now);
+      await settleDifference(tx, { id: row.id, version }, "partner", now);
       continue;
     }
     if (!saysSo(row, gap, now))

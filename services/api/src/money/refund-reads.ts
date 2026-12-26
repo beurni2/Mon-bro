@@ -8,7 +8,7 @@ import { branchOf } from "../reservations.ts";
 import { operatorOf } from "../operators.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
-import type { PartnerStatus } from "./payments.ts";
+import { deniedUnasked, type PartnerStatus } from "./payments.ts";
 import { paidAfterAll } from "./payouts.ts";
 import {
   caseAboutForStudio,
@@ -167,7 +167,7 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
            ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
            r.state AS stored_state, r.ask_since IS NOT NULL AS asking,
-           p.state <> 'confirmed' OR first.ask_since IS NOT NULL
+           p.state <> 'confirmed' OR first.ask_since IS NOT NULL OR ${deniedUnasked(tx)}
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
                           AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL))
              OR (o.paid_by = d.id AND EXISTS (SELECT 1 FROM ${paidAfterAll(tx, tx`o.id`)}))

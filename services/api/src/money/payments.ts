@@ -108,6 +108,17 @@ export const partnerIsAskedOf = (tx: Tx) => tx`(
   w.state = 'pending' OR (w.state = 'to_verify' AND (w.debit_id IS NULL OR w.trouble = 'answers_disagree'))
   OR w.ask_since IS NOT NULL)`;
 
+/**
+ * Whether the partner's last word of a debit nobody asked for, `d` in the payment `p`, isn't what it took: it failed, or
+ * another sum went back. Its record can't be asked, having no reference of ours, so nothing leaves it meanwhile. One in
+ * progress, or in a code nobody mapped, says nothing of what moved.
+ */
+export const deniedUnasked = (tx: Tx) => tx`(
+  p.order_id IS NULL AND NOT coalesce((
+    SELECT e.said = 'confirmed' AND e.amount_xof = d.taken_xof FROM app.payment_event e
+    WHERE e.payment_id = p.id AND e.provider_reference = p.provider_reference AND e.said NOT IN ('pending', 'unknown')
+    ORDER BY e.seq DESC LIMIT 1), false))`;
+
 /** What a payment's row is given. */
 export type Columns = Readonly<Record<string, string | number | boolean | null>>;
 
