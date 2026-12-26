@@ -21,6 +21,7 @@ import {
   nameSentinel,
   OFFER_SELLERS,
   ONE_MONEY_CASE,
+  CASE_CORRECTIONS,
   CORRECTIONS,
   ONE_DIFFERENCE,
   ONE_PAYOUT,
@@ -4970,6 +4971,26 @@ function correcting(
     };
   };
 }
+/** Who bears a payment the partner took back, proposed on its case as it reads now or before, with what its shop will read. */
+function bearing(
+  which: MoneyCaseOf | "reviewed",
+  kind: "shop_bears" | "loss",
+  at: "current" | "stale" | "keyless" = "current",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.caseVersion(which === "reviewed" ? w.cases.reviewed : w.moneyCases[which].id);
+    const words = (what: string) =>
+      nameSentinel(`${what} ${role} writes proposing who bears a payment (${which}, ${kind}, ${at})`, []);
+    const [reason, message] = [words("the reason"), words("the words to the shop")];
+    return {
+      body: { kind, reason: reason.name, shop_message: message.name },
+      headers: { ...keyed(at === "keyless").headers, "if-match": at === "stale" ? another(version) : current(version) },
+      // Its shop reads nothing of it before another person approves it.
+      sentinels: [reason, message].map((each) => ({ ...each, alsoTo: CASE_CORRECTIONS })),
+    };
+  };
+}
 /** A correction of one, or one that never was, for the path (S12). */
 const correctionAt = (which: CorrectionOf | "unknown") => (world: World) => ({
   correction_id: which === "unknown" ? unknownId("cor") : planted(world).corrections[which],
@@ -4989,7 +5010,7 @@ function decidingCorrection(
         ...keyed(kind === "keyless").headers,
         "if-match": kind === "stale" ? another(version) : current(version),
       },
-      sentinels: [{ ...note, alsoTo: [ONE_DIFFERENCE, CORRECTIONS] }],
+      sentinels: [{ ...note, alsoTo: [which === "onCase" ? CASE_CORRECTIONS : ONE_DIFFERENCE, CORRECTIONS] }],
     };
   };
 }
@@ -5841,6 +5862,71 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Who bears a payment the partner took back (S07; spec §17; FQ127; T43, T54): once its statement has it. It moves nothing.
+    operationId: "proposeStudioCaseCorrection",
+    states: [
+      {
+        name: "without a key",
+        database: "answers",
+        params: moneyCaseAt("bearing"),
+        request: bearing("bearing", "loss", "keyless"),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "on a case that changed since",
+        database: "answers",
+        params: moneyCaseAt("bearing"),
+        request: bearing("bearing", "loss", "stale"),
+        cells: FINANCE_CELLS(studio(409, "VERSION_CONFLICT")),
+      },
+      ...(
+        [
+          ["before a statement of the partner's has it", "recovering"],
+          ["of one whose money is all back", "recovered"],
+          ["on a case about something else", "dispute"],
+          ["while another waits", "borne"],
+          ["once it's settled", "settled"],
+        ] as const
+      ).map(([name, which]) => ({
+        name,
+        database: "answers" as const,
+        params: moneyCaseAt(which),
+        request: bearing(which, "loss"),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      })),
+      {
+        name: "its shop, which finance proposes before the admin tries",
+        database: "answers",
+        params: moneyCaseAt("bearing"),
+        request: bearing("bearing", "shop_bears"),
+        cells: studioCells({
+          finance: studio(201),
+          admin: studio(409, "STATE_CONFLICT"),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        // Finance works the cases about money alone: another is missing to it (T7).
+        name: "on a case that isn't about money",
+        database: "answers",
+        params: caseAt("reviewed"),
+        request: bearing("reviewed", "loss"),
+        cells: studioCells({
+          finance: studio(404, "NOT_FOUND"),
+          admin: studio(409, "STATE_CONFLICT"),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "on an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        request: bearing("bearing", "loss"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
     // « Approuver » or « Refuser » (S12; spec §16; FQ127; T7, T40, T54): another person than its author approves it, once.
     operationId: "decideStudioCorrection",
     states: [
@@ -5870,6 +5956,17 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: correctionAt("waiting"),
         request: decidingCorrection("waiting", "approve"),
+        cells: studioCells({
+          finance: { ...FORBIDDEN_STUDIO, beforeLookup: false },
+          admin: studio(201),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "the loss of a payment taken back, which the admin approves: its shop then reads it",
+        database: "answers",
+        params: correctionAt("onCase"),
+        request: decidingCorrection("onCase", "approve"),
         cells: studioCells({
           finance: { ...FORBIDDEN_STUDIO, beforeLookup: false },
           admin: studio(201),
@@ -15978,7 +16075,12 @@ export const MATRIX: readonly Row[] = [
     // One of them (M19; T7, T9, T14): its shop's own words and photos, and what Mon Bro wrote to it.
     operationId: "getBranchCase",
     states: [
-      ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "unknown"] as const).map((which) => ({
+      ...(
+        [
+          ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered"] as const),
+          ...(["bearing", "borne", "settled", "unknown"] as const),
+        ] as const
+      ).map((which) => ({
         name: which === "unknown" ? "an unknown case" : `the first branch's: ${which}`,
         database: "answers" as const,
         params: branchCaseAt(which),
@@ -16355,8 +16457,8 @@ export const MATRIX: readonly Row[] = [
         cells: CASE_CELLS(studio(200)),
       },
       ...[
-        ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "payout"] as const),
-        ...(["owing", "following", "recorded"] as const),
+        ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "bearing", "borne"] as const),
+        ...(["settled", "payout", "owing", "following", "recorded"] as const),
       ].map((which) => ({
         name: which === "payout" ? "the shop's case about its payout" : `the case about a sale: ${which}`,
         database: "answers" as const,
@@ -17017,18 +17119,23 @@ export const MATRIX: readonly Row[] = [
         params: moneyCaseAt(which),
         cells: buyerCells(self(200)),
       })),
-      ...(["sale", "payout", "recovering", "recovered", "following"] as const).map((which) => ({
-        name: {
-          sale: "the shop's own case about a sale",
-          payout: "the shop's own case about a payout",
-          recovering: "the owning buyer's payment taken back: recovering",
-          recovered: "the owning buyer's payment taken back: recovered",
-          following: "what the shop owes for the owning buyer's payment",
-        }[which],
-        database: "answers" as const,
-        params: moneyCaseAt(which),
-        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
-      })),
+      ...(["sale", "payout", "recovering", "recovered", "bearing", "borne", "settled", "following"] as const).map(
+        (which) => ({
+          name: {
+            sale: "the shop's own case about a sale",
+            payout: "the shop's own case about a payout",
+            recovering: "the owning buyer's payment taken back: recovering",
+            recovered: "the owning buyer's payment taken back: recovered",
+            bearing: "the owning buyer's payment taken back: bearing",
+            borne: "the owning buyer's payment taken back: borne",
+            settled: "the owning buyer's payment taken back: settled",
+            following: "what the shop owes for the owning buyer's payment",
+          }[which],
+          database: "answers" as const,
+          params: moneyCaseAt(which),
+          cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+        }),
+      ),
       {
         name: "an unknown case",
         database: "answers",

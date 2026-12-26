@@ -1,22 +1,30 @@
 // The corrections of our accounts about a difference with the partner (the contract's StudioCorrection; spec §16, §19;
 // S12; F13; T1, T24, T34, T38 to T43; FQ127; ADR-077; docs/plans/stage-4-corrections.md section 3). One person proposes
-// one of those the server offers, with what it would do, each sum worked out here; another approves exactly that. None
-// says that the partner moved money, or didn't: only its evidence does. An approved one says what our books take of it,
-// and then the same words of the partner's about the same movement open no difference again (./differences.ts).
-//
-// What a correction would do is worked out at each read. One proposed before something changed it no longer holds: it reads
-// `outdated`, and whoever comes next writes so.
+// one of those the server offers, with what it would do, each sum worked out here; another approves exactly that
+// (./correction-records.ts). None says that the partner moved money, or didn't: only its evidence does. An approved one
+// says what our books take of it, and then the same words of the partner's about the same movement open no difference
+// again (./differences.ts).
 
-import { isDeepStrictEqual } from "node:util";
 import type postgres from "postgres";
-import type { Actor } from "../authz/actor.ts";
-import { decide } from "../authz/decide.ts";
-import { newId } from "../ids.ts";
-import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
-import { operatorOf } from "../operators.ts";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
-import { fromMicros, pgInstant } from "../time/instants.ts";
+import { fromMicros } from "../time/instants.ts";
+import {
+  decided,
+  keepProposed,
+  mayPropose,
+  NOTHING_TO_CORRECT,
+  proposalOf,
+  standing,
+  type Correcting,
+  type CorrectionKind,
+  type Effect,
+  type HeldCorrection,
+  type Named,
+  type Offer,
+  type Proposal,
+  type Said,
+} from "./correction-records.ts";
 import type { DifferenceRead } from "./difference-reads.ts";
 import { KIND_OF, type HeldDifference, type HeldSubject } from "./difference-subjects.ts";
 import {
@@ -31,48 +39,10 @@ import type { InstructionTable } from "./instructions.ts";
 import { post, postOutside } from "./journal.ts";
 import { payWith } from "./payment-word.ts";
 import type { Partner } from "./payments.ts";
-import { instantOf, us, type Sql } from "./reads.ts";
-import { reasonsOf, salesMoney, type Corrected, type HoldReason, type SaleMoney } from "./shares.ts";
+import type { Sql } from "./reads.ts";
+import { reasonsOf, salesMoney, type Corrected, type SaleMoney } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
-
-/** Those of a difference (the contract's CorrectionKind; `shop_bears` is a case's). */
-export type CorrectionKind = "keep_ours" | "match_payment" | "partner_fee" | "loss";
-
-interface Named {
-  readonly id: string;
-  readonly reference: string;
-}
-/** What one would do (the contract's CorrectionEffect). A type alias: it's kept as JSON. */
-type Effect = Readonly<
-  Record<"amount_xof" | "refund_xof" | "shop_loses_xof" | "shop_owes_xof" | "lost_xof" | "left_xof", number>
-> & {
-  readonly order?: Named;
-  /** Of a refund or a payout still waiting: the sum it's then confirmed for, ours. */
-  readonly confirms_xof?: number;
-  readonly frees: readonly {
-    readonly sale_id: string;
-    readonly reference: string;
-    readonly branch: ReturnType<typeof branchOf>;
-    readonly share_xof: number;
-    readonly still_held_by: readonly HoldReason[];
-  }[];
-};
-interface Offer {
-  readonly kind: CorrectionKind;
-  readonly effect: Effect;
-  readonly needs_proof: boolean;
-}
-
-/** What two people may do about a difference now. */
-export interface Correcting {
-  /** Each correction there is for it, whatever else is still waited for. */
-  readonly offers: readonly Offer[];
-  /** Another refund or payout of the same sale, on its way: its word comes first (ADR-077). */
-  readonly waitsFor: (Named & { readonly kind: "refund" | "payout" }) | null;
-  /** The one proposed that would still do what was shown then, and what holds the sales it frees by now. */
-  readonly proposed: { readonly id: string; readonly effect: Effect } | null;
-}
 
 /** What says which corrections `f` has, beside what's read of it (./difference-reads.ts). */
 interface Facts extends Partner {
@@ -93,7 +63,7 @@ interface Facts extends Partner {
     /** Whether the partner refused it for good. */
     readonly failed: boolean;
   } | null;
-  readonly proposal: { readonly id: string; readonly kind: CorrectionKind; readonly effect: Effect } | null;
+  readonly proposal: Proposal | null;
 }
 async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
   // Its answer has come, and says another sum than ours: that one waits for people too, and not for a word.
@@ -128,8 +98,7 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
            EXISTS (SELECT 1 FROM app.partner_statement s WHERE s.provider = f.provider AND s.environment = f.environment
                      AND s.day = f.day AND s.compared_at IS NOT NULL) AS day_compared,
            i.its,
-           (SELECT json_build_object('id', c.id, 'kind', c.kind, 'effect', c.effect) FROM app.correction c
-            WHERE c.difference_id = f.id AND c.state = 'proposed') AS proposal
+           ${proposalOf(tx, { difference: id })} AS proposal
     FROM app.difference f LEFT JOIN app.payment p ON p.id = f.payment_id
     LEFT JOIN LATERAL (${instruction("refund")} UNION ALL ${instruction("payout")}) i ON true
     WHERE f.id = ${id}
@@ -241,114 +210,22 @@ async function freed(
 
 /** What two people may do about `row` at `now`. Nothing, once it's settled. */
 export async function correcting(tx: Tx, row: DifferenceRead, now: ServerNow): Promise<Correcting> {
-  if (row.settled_us !== null) return { offers: [], waitsFor: null, proposed: null };
+  if (row.settled_us !== null) return NOTHING_TO_CORRECT;
   const facts = await factsOf(tx, row);
   const offers = await offersOf(tx, row, facts, now);
-  const { proposal } = facts;
-  const same = offers.find(({ kind }) => kind === proposal?.kind);
   return {
     offers,
     waitsFor: offers.length === 0 ? null : facts.waits_for,
-    proposed:
-      proposal !== null && same !== undefined && doesWhatWasShown(same.effect, proposal.effect)
-        ? { id: proposal.id, effect: same.effect }
-        : null,
+    unsure: false,
+    proposed: standing(facts.proposal, offers),
   };
-}
-
-/**
- * Whether what one would do now is what was shown when it was proposed: the same sums, order and sales. A sale that something
- * else holds since, such as its payment being asked about again, is freed no more than was said; one that something no longer
- * holds would be, so that's another effect.
- */
-function doesWhatWasShown(now: Effect, then: Effect): boolean {
-  const asThen = now.frees.map((sale, at) => {
-    const held = then.frees[at]?.still_held_by ?? [];
-    return held.every((reason) => sale.still_held_by.includes(reason)) ? { ...sale, still_held_by: held } : sale;
-  });
-  return isDeepStrictEqual({ ...now, frees: asThen }, then);
-}
-
-/** Whether someone who reads corrections may approve one of `authorId`'s: another person may (FQ127). */
-export const mayApprove = (actor: Actor, authorId: string, now: ServerNow): boolean =>
-  decide(actor, { action: "correction.approve", authorId }, now).allowed;
-
-// ---- As Studio reads them.
-
-interface Row {
-  readonly id: string;
-  readonly reference: string;
-  readonly simulated: boolean;
-  readonly difference_id: string;
-  readonly kind: CorrectionKind;
-  readonly effect: Effect;
-  readonly state: "proposed" | "approved" | "refused" | "outdated";
-  readonly reason: string;
-  readonly by_operator: string;
-  readonly by_name: string | null;
-  readonly proposed_us: string;
-  readonly decided_by: string | null;
-  readonly decided_name: string | null;
-  readonly decided_us: string | null;
-  readonly decision_note: string | null;
-  readonly version: number;
-}
-/**
- * Every one proposed about a difference, the last first (the contract's StudioCorrection), as `viewer` reads them: the one
- * that waits with what holds its sales now.
- */
-export async function correctionsOf(
-  tx: Tx,
-  differenceId: string,
-  { proposed, waitsFor }: Correcting,
-  viewer: Actor,
-  now: ServerNow,
-): Promise<readonly Record<string, unknown>[]> {
-  const rows = await tx<Row[]>`
-    SELECT c.id, c.reference, f.simulated, c.difference_id, c.kind, c.effect, c.state, c.reason, c.by_operator,
-           u.display_name AS by_name, ${us(tx, tx`c.proposed_at`)} AS proposed_us, c.decided_by,
-           d.display_name AS decided_name, ${us(tx, tx`c.decided_at`)} AS decided_us, c.decision_note, c.version
-    FROM app.correction c JOIN app.difference f ON f.id = c.difference_id JOIN app.app_user u ON u.id = c.by_operator
-    LEFT JOIN app.app_user d ON d.id = c.decided_by
-    WHERE c.difference_id = ${differenceId} ORDER BY c.proposed_at DESC, c.id COLLATE "C" DESC
-  `;
-  return rows.map((row) => {
-    const waits = row.id === proposed?.id;
-    return {
-      id: row.id,
-      reference: row.reference,
-      simulated: row.simulated,
-      difference_id: row.difference_id,
-      kind: row.kind,
-      effect: waits ? proposed.effect : row.effect,
-      state: row.state === "proposed" && !waits ? "outdated" : row.state,
-      reason: row.reason,
-      by: operatorOf(row.by_operator, row.by_name),
-      proposed_at: instantOf(row.proposed_us),
-      ...(row.decided_by === null || row.decided_us === null || row.decision_note === null
-        ? {}
-        : {
-            decided_by: operatorOf(row.decided_by, row.decided_name),
-            decided_at: instantOf(row.decided_us),
-            decision_note: row.decision_note,
-          }),
-      can_approve: waits && waitsFor === null && mayApprove(viewer, row.by_operator, now),
-      version: row.version,
-    };
-  });
 }
 
 // ---- Proposed, then decided.
 
-/** Who says so, and why. */
-interface Said {
-  readonly operatorId: string;
-  readonly reason: string;
-}
-
 /**
- * Proposes the correction `kind` of a difference, as `now` offers it: false when it doesn't, when its proof is missing, or
- * while another waits. What the difference is about is locked, then itself, and the clock read after (T1). It moves nothing.
+ * Proposes the correction `kind` of a difference, as `now` offers it: its id, or none when it doesn't, when its proof is
+ * missing, or while another waits. What the difference is about is locked, then itself, and the clock read after (T1). It moves nothing.
  */
 export async function propose(
   tx: Tx,
@@ -356,77 +233,29 @@ export async function propose(
   kind: CorrectionKind,
   by: Said,
   now: ServerNow,
-): Promise<{ readonly id: string } | null> {
-  const { offers, waitsFor, proposed } = await correcting(tx, row, now);
-  const offer = offers.find((each) => each.kind === kind);
-  if (offer === undefined || offer.needs_proof || waitsFor !== null || proposed !== null) return null;
+): Promise<string | null> {
+  const offer = mayPropose(await correcting(tx, row, now), kind);
+  if (offer === null) return null;
   // One that no longer holds ends first.
   const version = row.version + (await outdateProposed(tx, row, now));
-  const id = newId("cor");
-  const at = pgInstant(now.epochMicroseconds);
-  let made = 0;
-  for (let draw = 0; draw < REFERENCE_DRAWS && made === 0; draw += 1)
-    ({ count: made } = await tx`
-      INSERT INTO app.correction ${tx({
-        id,
-        reference: drawReference(),
-        difference_id: row.id,
-        kind,
-        amount_xof: offer.effect.amount_xof,
-        effect: tx.json(offer.effect),
-        state: "proposed",
-        reason: by.reason,
-        by_operator: by.operatorId,
-        proposed_at: at,
-        updated_at: at,
-        version: 1,
-      })} ON CONFLICT (reference) DO NOTHING
-    `);
-  if (made === 0) throw new Error("corrections: no free reference after every draw");
+  const id = await keepProposed(tx, { difference: row.id }, offer, by, now);
   await addDifferenceStep(tx, row.id, { kind: "proposed", byOperator: by.operatorId, note: by.reason }, now);
   await changeDifference(tx, { id: row.id, version }, now, {});
-  return { id };
+  return id;
 }
 
-/** A correction, locked after its difference (ADR-077). */
-export interface HeldCorrection {
-  readonly id: string;
-  readonly difference_id: string;
-  readonly state: Row["state"];
-  readonly kind: CorrectionKind;
-  readonly amount_xof: number;
-  readonly by_operator: string;
-  readonly version: number;
-}
-export async function lockCorrection(tx: Tx, id: string): Promise<HeldCorrection | undefined> {
-  const [row] = await tx<HeldCorrection[]>`
-    SELECT id, difference_id, state, kind, amount_xof::float8 AS amount_xof, by_operator, version
-    FROM app.correction WHERE id = ${id} FOR UPDATE
-  `;
-  return row;
-}
-/** The difference one is about; none for one that doesn't exist. */
-export async function correctedDifference(tx: Tx, id: string): Promise<string | undefined> {
-  const [row] = await tx<{ difference_id: string }[]>`SELECT difference_id FROM app.correction WHERE id = ${id}`;
-  return row?.difference_id;
-}
-
-async function decided(
+/** Another person's word on one, in its difference's history too. */
+async function saysSo(
   tx: Tx,
   its: HeldCorrection,
   state: "approved" | "refused",
+  { id }: HeldDifference,
   by: Said,
   now: ServerNow,
-  stated: boolean | null = null,
+  stated?: boolean,
 ): Promise<void> {
-  const at = pgInstant(now.epochMicroseconds);
-  const moved = await tx`
-    UPDATE app.correction SET state = ${state}, decided_by = ${by.operatorId}, decided_at = ${at},
-           decision_note = ${by.reason}, stated = ${stated}, updated_at = ${at}, version = version + 1
-    WHERE id = ${its.id} AND version = ${its.version}
-  `;
-  if (moved.count !== 1) throw new Error("corrections: the correction moved since it was read");
-  await addDifferenceStep(tx, its.difference_id, { kind: state, byOperator: by.operatorId, note: by.reason }, now);
+  await decided(tx, its, state, by, now, stated);
+  await addDifferenceStep(tx, id, { kind: state, byOperator: by.operatorId, note: by.reason }, now);
 }
 
 /** Refuses one: nothing moves, and another may be proposed. */
@@ -437,7 +266,7 @@ export async function refuse(
   by: Said,
   now: ServerNow,
 ): Promise<void> {
-  await decided(tx, its, "refused", by, now);
+  await saysSo(tx, its, "refused", difference, by, now);
   await changeDifference(tx, difference, now, {});
 }
 
@@ -476,7 +305,7 @@ export async function approve(
     if (given === undefined) await postOutside(tx, difference, event, source, now);
     else await post(tx, given.debit_id, event, source, now);
   }
-  await decided(tx, its, "approved", by, now, stated);
+  await saysSo(tx, its, "approved", difference, by, now, stated);
   await settleDifference(tx, difference, "correction", now);
   await subject.corrected(now);
 }

@@ -26,12 +26,14 @@ type Tx = postgres.TransactionSql;
 export type SideKind = "dispute" | "sale" | "payout" | "restriction" | "payment_taken_back";
 export type SideState = "open" | "in_review" | "resolved" | "appealed";
 /** How it ended: what was decided about the shop's money (FQ128), or `closed` for one that decided nothing about it. */
-export type SideOutcome = "closed" | CaseDecision;
+export type SideOutcome = "closed" | CaseDecision | Bearer;
 type StepKind =
   "opened" | "taken" | "question" | "message" | "answer" | "decided" | "reopened" | "appealed" | "appeal_answered";
 
 /** The two ends of a case about a problem with a shop (FQ128). */
 export type CaseDecision = "supplied_as_agreed" | "given_back";
+/** Those of a payment the partner took back, once two people settled who bears it (FQ127; ./case-corrections.ts). */
+export type Bearer = "loss_to_shop" | "loss_not_to_shop";
 
 /** What a buyer may report about the shop: a case about one of these has its side, and holds its money (T42). */
 export const SHOP_PROBLEMS = ["not_supplied", "asked_more", "defective", "different"] as const;
@@ -352,9 +354,9 @@ export async function paidBackSide(tx: Tx, side: HeldSide, requestId: string, no
   await told(tx, "updated", side.id, await change(tx, side, {}, now), requestId, now);
 }
 
-/** Whether the shop may contest: a decision that gave its sale's money back, and once (FQ128). */
+/** Whether the shop may contest: a decision by which it loses its sale's money, and once (FQ128). */
 const mayAppeal = (state: SideState, outcome: SideOutcome | null, appealed: boolean): boolean =>
-  state === "resolved" && outcome === "given_back" && !appealed;
+  state === "resolved" && (outcome === "given_back" || outcome === "loss_to_shop") && !appealed;
 
 /** « Contester cette décision »: false when there's none to contest, or it was contested already. It moves no money. */
 export async function appealSide(
@@ -434,7 +436,7 @@ interface SideRow {
  * What the case blocks of its sale: a dispute's, or a payment's taken back until it's settled who bears it; of the two at
  * once, the dispute alone says so, since it's the same money (M19). Nothing once a payout left with it (F14).
  */
-const blocks = (tx: Tx) => tx`((${sideHolds(tx)} OR (b.kind = 'payment_taken_back' AND b.state <> 'resolved'
+const blocks = (tx: Tx) => tx`((${sideHolds(tx)} OR (b.kind = 'payment_taken_back' AND b.outcome IS NULL
   AND NOT EXISTS (SELECT 1 FROM app.branch_case d
                   WHERE d.order_id = b.order_id AND d.kind = 'dispute' AND d.state IN ('open', 'in_review'))))
   AND NOT EXISTS (SELECT 1 FROM ${leftWith(tx, tx`b.order_id`)}))`;

@@ -37,11 +37,17 @@ const aboutUntil = (tx: Tx, payment: Sql, resolved: Sql) => tx`(
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
   ORDER BY ${resolved}, NOT ${resolved} AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
            c.opened_at DESC, c.id LIMIT 1)`;
-/** The case the server opened about money of `payment` to get back (../money-recovery.ts): the last that goes on, else the last. */
-export const recoveryAbout = (tx: Tx, payment: Sql) => tx`(
-  SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')
+/**
+ * The case the server opened about money of `payment` to get back (../money-recovery.ts): the last that goes on, else the
+ * last. One goes on too while its shop contests what it was told it bears.
+ */
+export const recoveryAbout = (tx: Tx, payment: Sql) => {
+  const resolved = tx`(c.state = 'resolved' AND NOT ${shopAppeals(tx)})`;
+  return tx`(
+  SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', ${resolved})
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'money_recovery'
-  ORDER BY c.state = 'resolved', c.opened_at DESC, c.id LIMIT 1)`;
+  ORDER BY ${resolved}, c.opened_at DESC, c.id LIMIT 1)`;
+};
 /** The shop's case about the payout `payout` (a column): the last, since none opens before the one before is over; null for none. */
 export const caseAboutPayout = (tx: Tx, payout: Sql) => tx`(
   SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')

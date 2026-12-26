@@ -90,9 +90,9 @@ import {
   reconcileStudioPayout,
   sendStudioPayouts,
 } from "./studio-payouts.ts";
+import { decideStudioCorrection, proposeStudioCaseCorrection } from "./studio-corrections.ts";
 import {
   addStudioDifferenceProofs,
-  decideStudioCorrection,
   giveBackStudioDifference,
   followStudioDifference,
   getStudioDifference,
@@ -585,6 +585,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   addStudioDifferenceProofs,
   giveBackStudioDifference,
   proposeStudioDifferenceCorrection,
+  proposeStudioCaseCorrection,
   decideStudioCorrection,
 };
 
@@ -593,7 +594,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  proposeStudioCaseCorrection: "api/st4-case-corrections",
   getStudioMoneyHealth: "api/st4-money-health",
 };
 

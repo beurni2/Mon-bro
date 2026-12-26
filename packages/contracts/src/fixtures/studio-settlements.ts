@@ -786,6 +786,7 @@ const poloCorrection = {
   version: 1,
 };
 const reversalOpen = { ...reversal, money: { ...reversal.money, correction_options: poloOptions, corrections: [] } };
+const partSums = { amount_xof: 3_000, shop_loses_xof: 2_500, left_xof: 500 };
 /** Paid whole, 500 already given back, then all 3 000 taken back: the shop can bear its 2 500, and 500 stay open. */
 const reversalPart = {
   ...reversalOpen,
@@ -796,7 +797,7 @@ const reversalPart = {
     confirmed_back_xof: 500,
     order: { ...reversal.money.order, share: { ...reversal.money.order.share, amount_xof: 2_500 } },
     correction_options: [
-      option("shop_bears", { amount_xof: 3_000, shop_loses_xof: 2_500, left_xof: 500 }),
+      option("shop_bears", partSums),
       option("loss", { amount_xof: 3_000, lost_xof: 3_000, ...frees({ ...POLO, share_xof: 2_500 }) }),
     ],
   },
@@ -853,6 +854,56 @@ const reversalSettled = {
   server_time: shop.loss.at,
 };
 
+/** The part it had, borne: the case goes on for the 500 it never had, and what it was told is a step of its own. */
+const partBorne = { ...poloApproved, effect: option("shop_bears", partSums).effect };
+const reversalPartBorne = {
+  ...reversalPart,
+  state: "in_review",
+  assignee: founder,
+  money: {
+    ...reversalPart.money,
+    order: reversalSettled.money.order,
+    decision: "loss_to_shop",
+    correction_options: [option("loss", { amount_xof: 500, lost_xof: 500 })],
+    corrections: [partBorne],
+  },
+  can_ask_shop: false,
+  history: [...reversalProposed.history, step("shop_message", shop.loss.at, { text: shop.loss.text, by: second })],
+  updated_at: shop.loss.at,
+  version: 4,
+  server_time: shop.loss.at,
+};
+/** Then nobody bears the rest, which ends the case: what the shop bears stays its own. */
+const REST_AT = dec(9, "15:00");
+const restLost = {
+  ...poloApproved,
+  id: "cor_polo_reste",
+  reference: "W4ND-9RKC",
+  kind: "loss",
+  effect: option("loss", { amount_xof: 500, lost_xof: 500 }).effect,
+  reason: "Déjà rendu à l’acheteur avant la reprise.",
+  shop_message: "Le reste du paiement repris n’est pas à la charge de la boutique.",
+  proposed_at: dec(9, "14:30"),
+  decided_at: REST_AT,
+};
+const reversalPartLost = {
+  ...reversalPartBorne,
+  state: "resolved",
+  money: { ...reversalPartBorne.money, correction_options: [], corrections: [restLost, partBorne] },
+  resolution: {
+    outcome: "closed",
+    decision: "loss_to_shop",
+    message: restLost.shop_message,
+    reason: restLost.reference,
+    by: second,
+    decided_at: REST_AT,
+  },
+  history: [...reversalPartBorne.history, step("resolved", REST_AT, { text: restLost.shop_message, by: second })],
+  updated_at: REST_AT,
+  version: 6,
+  server_time: REST_AT,
+};
+
 /** The money_recovery case with its corrections, as `getStudioSupportCase` will answer it (../studio-settlements.test.ts). */
 export const STUDIO_CORRECTION_CASES = {
   open: reversalOpen,
@@ -860,6 +911,8 @@ export const STUDIO_CORRECTION_CASES = {
   waits: reversalWaits,
   proposed: reversalProposed,
   settled: reversalSettled,
+  part_borne: reversalPartBorne,
+  part_lost: reversalPartLost,
 };
 
 const health = {

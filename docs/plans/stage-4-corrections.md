@@ -1,6 +1,6 @@
-# Stage 4, slices 9b and 9c: what a person may do about a difference
+# Stage 4, slices 9b to 9d: what a person may do about a difference, or a payment taken back
 
-The api lane's plan for slices 9b and 9c (`docs/plans/stage-4-reconciliation.md` section 1; the contract is `docs/plans/stage-4-contract.md` section 3). Spec §15, §16, §17, §19; ux S12; F13; T7, T9, T14, T24, T34, T35, T38 to T43, T54; FQ125, FQ127; ADR-077.
+The api lane's plan for slices 9b to 9d (`docs/plans/stage-4-reconciliation.md` section 1; the contract is `docs/plans/stage-4-contract.md` section 3). Spec §15, §16, §17, §19; ux S07, S12, M19; F10, F13, F14; T7, T9, T14, T24, T34, T35, T38 to T43, T54; FQ125, FQ127; ADR-077.
 
 ## 1. Each step, a pull request
 
@@ -8,7 +8,7 @@ The api lane's plan for slices 9b and 9c (`docs/plans/stage-4-reconciliation.md`
 |---|---|---|---|
 | 1 | `api/st4-give-back` | « Rendre cet argent »: money nobody asked for, or of another sum than asked, goes back to whoever paid it. One person starts it: no sum is typed, and the money can only go where it came from | 0071 |
 | 2 | `api/st4-corrections` | A correction of a difference, which one person proposes and another approves (FQ127): what our books take of the partner's side, or that ours is right | 0072 |
-| 3 | `api/st4-case-corrections` | The same for a payment taken back (S07): its shop bears it, or it's lost | the next |
+| 3 | `api/st4-case-corrections` | The same for a payment taken back (S07; section 5): its shop bears it, or it's lost | 0073 |
 
 The partner's late word (`api/st4-late-evidence`) and the measures then take the next numbers.
 
@@ -119,3 +119,50 @@ Two things open again all the same:
 - `tests/src/db/give-back.test.ts`: what 0071 refuses.
 - `tests/src/money/statements.test.ts`: what a shop gave back, left out by its statement though a message told of it, then in a later one; and more than it owed, which nobody could count.
 - The privacy matrix: the command for every role, on each difference its world holds: a debit nobody asked for, a payment of another sum, one still held, a fee, a refund, a payout; its reason planted, for finance and administration alone.
+
+## 5. Who bears a payment the partner took back
+
+A payment taken back takes first what the sale still held of it, and opens a case of Studio's when that isn't enough (0064; `services/api/src/money-recovery.ts`): `reversals_to_allocate` is what's missing. Two people now say on that case who bears it (`proposeStudioCaseCorrection`, `decideStudioCorrection`; `services/api/src/case-corrections.ts`, `studio-corrections.ts`).
+
+| Kind | When | What our books take |
+|---|---|---|
+| `shop_bears` | Its shop had something of that sale: its share, still held, or a payout | `taken_back_borne_by_shop`: out of its share while the partner holds it, else what it owes. Never for more than it had: the rest is `left_xof` |
+| `loss` | Always | `taken_back_lost`: all that's missing. The sale's share is its shop's again, for a next payout |
+
+**When it's offered.** All of these at once:
+- a statement of the partner's that was compared has the payment taken back, or two people kept our side of a difference about that: a message can still be taken back;
+- something is missing;
+- the partner isn't heard again about that payment: no difference about it is open, and its record isn't being asked. Its last word may be that the payment stands;
+- nothing else comes first (`options_wait_for`): a refund of it still owed, which may give its buyer some of that money again; then the payout with its shop's share, as long as only the partner can say whether it was made (ADR-077), or while a difference about that payout is open: its shop would owe what it may never have had.
+
+A proposal made before the partner has to say more of that payment or that payout **stands**, as long as it would still do what was shown: nobody approves it meanwhile, and anyone of finance may refuse it. It doesn't come and go with each message of the partner's.
+
+It needs no proof: the statement is one. A second debit of an order, or one nobody asked for, has a loss alone: no shop had anything of it. So has a payment taken back before the handover, when a refund had left: the order ended, and its shop's share with it.
+
+**Two people**, as for a difference (section 3): the server works out the sums, shows them, and does exactly that or nothing. The author writes why, for Studio, and what the shop will read. The shop reads nothing of it before the approval.
+
+**What an approval does,** in one transaction, after the case, its order, the payment and the correction are locked in that order (ADR-077):
+- it posts its entry, with the correction as its source;
+- the case says who bears it (`decision`: `loss_to_shop` or `loss_not_to_shop`), and so does its shop's side, with the words written for it and the sum it won't be paid;
+- the case ends, unless some is left to bear. Then it goes on, and a loss of the rest ends it: the shop reads that as a message beside what it was told first. Studio's history has what the shop was told of its part as a step of its own, `shop_message`;
+- what its shop then owes is a debt, followed in a case of its own as after a dispute's decision (0068): this one doesn't wait for it.
+
+**Its shop may contest it, once,** as a dispute's decision, and while the case goes on for the rest too; answering it moves no money (FQ128).
+
+**Finance and administration alone read it** (FQ127): the options, what waits and what was written aren't on the case for support, nor in an answer kept for whoever has left finance since (T9). What an approved one says to the shop, and its reference, are the case's, for support as well.
+
+**Beside a buyer's report about the same sale** both go on. Whichever is decided first moves what's there, and the other then does what's left: a proposal that no longer does what was shown is out of date, and moves nothing.
+
+**The case still ends by itself** when nothing is missing any more: a refund on its way gave nothing back after all, or a decision for the buyer took the shop's share. A proposal that waited is then out of date.
+
+**The database says so too** (0073): one that waits a case, each kind approved once; at the commit, an approved one posted exactly what it says on that payment's debit, and its case and its shop's side say so; and nothing else posts such an entry, decides such a case or tells its shop who bears it.
+
+**Known limits,** for `api/st4-late-evidence`:
+- a payment that the partner's record or a later statement says stands after all: it's asked and heard, but no difference is opened about it, so the statement that has it taken back still counts, before two people settle who bears it as after;
+- a dispute's decision about a sale whose payout its statements lack doesn't wait for that difference (`unsurePayout`, `backNow`), as this does.
+
+**Tests:**
+- `tests/src/support/case-corrections.test.ts`: what's offered, and when; each kind to the franc, before and after the handover, before and after the payout; a part left; the debt and its case; the shop's words, and its contesting, before the case's end too; a second debit; who's refused; what a proposal does while something comes first; the payment's last word when a report is decided beside it; an answer kept for someone who left finance; the races with another answer, a decision for the buyer and the partner's word.
+- `tests/src/db/case-corrections.test.ts`: what 0073 refuses.
+- `tests/src/money/statement-random.test.ts`: two people settle it at any moment of the made-up weeks.
+- The privacy matrix: the proposal for every role on each kind of case, and the approval of a loss. Three cases are planted with their words: one refused and one that waits, for finance and administration alone; and one approved twice, whose words to its shop are the shop's and support's too.

@@ -31,8 +31,11 @@ interface Step {
     | "support_case.write_to_shop"
     | "support_case.promise_news"
     | "support_case.answer_shop_appeal"
+    | "support_case.propose_correction"
     | "support_case.add_proofs";
   readonly reason?: string;
+  /** What it locks after the case and its order, when it moves that money (ADR-077). */
+  readonly lock?: (tx: Tx) => Promise<void>;
   /** The operator's own uploads it attaches: the last of its locks (T24). */
   readonly uploads?: readonly string[];
   /** What it does, under the case's lock: a refusal, or the case one version up. */
@@ -44,7 +47,7 @@ export async function stepOnCase(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
-  { operationId, action, reason, uploads, run }: Step,
+  { operationId, action, reason, lock, uploads, run }: Step,
 ): Promise<FastifyReply> {
   const { case_id: caseId } = request.params as { case_id: string };
   const prepared = await studioReceipt(deps, request, reply, operationId, caseId);
@@ -59,6 +62,7 @@ export async function stepOnCase(
       if ("refusal" in first) return first;
       const held = await lockCaseAndOrder(tx, caseId);
       if (held === undefined) return { refusal: "NOT_FOUND" };
+      await lock?.(tx);
       await lockMyUploads(tx, first.userId, uploads);
       const now = await deps.clock.sample(tx);
       const operator = caseOperator(request, operationId, held.kind, now);

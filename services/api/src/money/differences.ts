@@ -18,6 +18,7 @@ import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { dayOf, fromMicros, pgInstant } from "../time/instants.ts";
+import { outdate } from "./correction-records.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { heldOfEach } from "./journal.ts";
 import type { Word } from "./partner-talk.ts";
@@ -869,12 +870,7 @@ export async function outdateProposed(
   its: { readonly id: string; readonly version: number },
   now: ServerNow,
 ): Promise<number> {
-  const gone = await tx`
-    UPDATE app.correction SET state = 'outdated', version = version + 1,
-           updated_at = greatest(updated_at, ${pgInstant(now.epochMicroseconds)}::timestamptz)
-    WHERE difference_id = ${its.id} AND state = 'proposed'
-  `;
-  if (gone.count === 0) return 0;
+  if (!(await outdate(tx, { difference: its.id }, now))) return 0;
   await addDifferenceStep(tx, its.id, { kind: "outdated" }, now);
   await changeDifference(tx, its, now, {});
   return 1;

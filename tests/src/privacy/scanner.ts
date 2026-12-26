@@ -262,8 +262,19 @@ const DIFFERENCES = {
   StudioDifferenceCheck: ["reply", "difference"],
   // What two people decide of one, with what they wrote, and what it would do: the order it pays, the sales it frees.
   StudioCorrection: [
-    ...["id", "reference", "simulated", "difference_id", "kind", "effect", "state", "reason", "by", "proposed_at"],
-    ...["decided_by", "decided_at", "decision_note", "can_approve", "version"],
+    ...[
+      "id",
+      "reference",
+      "simulated",
+      "difference_id",
+      "case_id",
+      "kind",
+      "effect",
+      "state",
+      "reason",
+      "shop_message",
+    ],
+    ...["by", "proposed_at", "decided_by", "decided_at", "decision_note", "can_approve", "version"],
   ],
   CorrectionOption: ["kind", "effect", "needs_proof"],
   CorrectionWait: ["kind", "id", "reference"],
@@ -1893,6 +1904,7 @@ const AUDIENCES: Readonly<
       "branch",
       "simulated",
       "waits_for_shop",
+      "correction_waits",
       "next_news_at",
       "on_hold",
       "assignee",
@@ -1939,7 +1951,8 @@ const AUDIENCES: Readonly<
       "deadline",
     ],
     // About a payment (S07; T9, T34): its money by our references, support's to read too; and the shop's side beside its
-    // buyer's. Never the partner's reference, a message of its, or a fee.
+    // buyer's. Never the partner's reference, a message of its, or a fee. Who may bear a payment taken back, and what two
+    // people wrote of it, for finance and administration alone (FQ127).
     StudioCaseMoney: [
       "payment_id",
       "payment_reference",
@@ -1956,6 +1969,7 @@ const AUDIENCES: Readonly<
       "decision",
       "decision_waiting",
       "debt",
+      ...["correction_options", "options_wait_for", "corrections"],
     ],
     // What the shop owes for that sale, by our reference (FQ128): never a refund of the partner's, nor its account.
     "StudioCaseMoney.debt": ["reference", "owed_xof", "left_xof", "returned_at", "case_id"],
@@ -2315,6 +2329,8 @@ const AUDIENCES: Readonly<
 const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   StudioOverview: ["ai_spending", "finance"],
   StudioProof: ["url", "url_expires_at"],
+  StudioCaseMoney: ["correction_options", "options_wait_for", "corrections"],
+  StudioSupportCaseSummary: ["correction_waits"],
   StudioFinanceWork: FINANCE_WORK,
   StudioPaymentToCheckPage: ["items", "next_cursor", "server_time"],
   StudioPaymentToCheck: [

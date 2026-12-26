@@ -13,6 +13,7 @@
 import type postgres from "postgres";
 import { newId } from "./ids.ts";
 import { finishJob, jobDue, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
+import { outdate } from "./money/correction-records.ts";
 import { heldOf } from "./money/journal.ts";
 import type { PaidOrder } from "./money/paid-orders.ts";
 import { decideSide, openSide, paidBackSide, sideOf } from "./shop-side.ts";
@@ -70,9 +71,12 @@ export async function recovered(tx: Tx, paymentId: string, now: ServerNow): Prom
 
 /** Ends it, and says so to its shop in our own words: nobody decided anything. Its lock is held, or it's just made. */
 async function end(tx: Tx, caseId: string, handedOver: boolean, now: ServerNow): Promise<void> {
+  // What was proposed about who bears it ends with it.
+  await outdate(tx, { case: caseId }, now);
   await addEvent(tx, caseId, { kind: "resolved", text: null, photos: 0, operatorId: null }, now);
   const side = await sideOf(tx, caseId);
-  if (side !== undefined) {
+  // A shop that already read who bears it, for a part, keeps that.
+  if (side?.outcome === null) {
     // One already paid, and told by a decision to give that money back, isn't told that it owes nothing while it does.
     const [owes] = await tx`
       SELECT 1 FROM app.shop_debt s JOIN app.debit d ON d.id = s.debit_id

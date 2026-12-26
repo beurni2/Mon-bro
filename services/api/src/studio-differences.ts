@@ -1,18 +1,18 @@
 // The partner's statements and the differences with it (the contract's listStudioStatements, getStudioStatement,
 // listStudioDifferences, getStudioDifference, reconcileStudioDifference, followStudioDifference, addStudioDifferenceProofs,
-// giveBackStudioDifference, proposeStudioDifferenceCorrection and decideStudioCorrection; S12; spec §16, §17, §19, §32;
+// giveBackStudioDifference and proposeStudioDifferenceCorrection; S12; spec §16, §17, §19, §32;
 // F13; T1, T7, T9, T14, T24, T34, T39, T40, T43, T54, T56; FQ127; docs/plans/stage-4-reconciliation.md sections 3 to 6,
 // stage-4-corrections.md). For finance and administration alone. Every read, question and step is in the audit trail: who,
 // when and, but for the lists, about which one.
 //
 // Nobody uploads a statement, writes what the partner says, or says that a difference is settled: they ask the partner
 // about it, follow it and attach what it wrote, give back money that nobody asked for, or propose a correction of our
-// accounts, which another person approves.
+// accounts, which another person approves (./studio-corrections.ts).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { GUEST, type Actor } from "./authz/actor.ts";
+import type { Actor } from "./authz/actor.ts";
 import {
   audit,
   idempotencyKey,
@@ -24,17 +24,8 @@ import {
   type Refusing,
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
-import {
-  approve,
-  correctedDifference,
-  correcting,
-  correctionsOf,
-  lockCorrection,
-  mayApprove,
-  propose,
-  refuse,
-  type CorrectionKind,
-} from "./money/corrections.ts";
+import type { CorrectionKind } from "./money/correction-records.ts";
+import { correcting, propose } from "./money/corrections.ts";
 import {
   differenceKept,
   lockDifference,
@@ -65,6 +56,7 @@ import { missingDays } from "./money/statements.ts";
 import type { Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { attachDifferenceProofs, differenceProofsOf, opensProofs, proofsRefused, signProofs } from "./studio-proofs.ts";
+import { viewerOf } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, later, pgInstant, requestedInstant } from "./time/instants.ts";
@@ -89,9 +81,7 @@ const record = (
     | "difference.add_proofs"
     | "difference.give_back"
     | "difference.proof_read"
-    | "difference.propose_correction"
-    | "correction.approve"
-    | "correction.refuse",
+    | "difference.propose_correction",
   targetId: string | null,
   reason: string | null,
   now: ServerNow,
@@ -99,14 +89,7 @@ const record = (
   audit(tx, {
     actorId: operatorId,
     action,
-    targetType:
-      targetId === null
-        ? null
-        : action === "statement.read"
-          ? "statement"
-          : action === "correction.approve" || action === "correction.refuse"
-            ? "correction"
-            : "difference",
+    targetType: targetId === null ? null : action === "statement.read" ? "statement" : "difference",
     targetId,
     reason,
     requestId: request.id,
@@ -240,9 +223,6 @@ export async function listStudioDifferences(
   if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
   return send(reply, 200, "studio", "StudioDifferencePage", answer.page);
 }
-
-/** Whoever asks, as the authorization module knows them. */
-const viewerOf = (request: FastifyRequest): Actor => request.authenticated?.actor ?? GUEST;
 
 /** One at one instant, held still while its rows are read one after the other, the clock after (T1). */
 async function readOne(tx: Tx, deps: Pick<Deps, "clock">, id: string, viewer: Actor) {
@@ -550,80 +530,4 @@ async function step(
     },
     finish(deps, request, operationId, id),
   );
-}
-
-// ---- Corrections.
-
-/**
- * « Approuver » or « Refuser » (decideStudioCorrection; spec §16; FQ127; T40, T43): one correction, once. Approving is
- * another person's than its author, and does exactly what was shown, or nothing. Refusing is open to its author too.
- */
-export async function decideStudioCorrection(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<FastifyReply> {
-  const operationId = "decideStudioCorrection";
-  const { correction_id: id } = request.params as { correction_id: string };
-  const { decision, note } = request.body as { readonly decision: "approve" | "refuse"; readonly note: string };
-  const mayReplay = async (tx: Tx): Promise<Refusing> => {
-    const operator = studioActor(request, operationId, await deps.clock.sample(tx));
-    if ("refusal" in operator) return operator;
-    return (await correctedDifference(tx, id)) === undefined ? { refusal: "NOT_FOUND" } : undefined;
-  };
-  const key = idempotencyKey(request.headers["idempotency-key"]);
-  if (key === undefined) {
-    const refused = await deps.sql.begin(mayReplay);
-    if (refused) return problem(reply, refused.refusal);
-    return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
-  }
-  const actor = request.authenticated?.actor;
-  const callerId = actor?.kind === "studio" ? actor.userId : "";
-  const hash = requestHash(request.method, request.url, request.body);
-  return runCommand(deps, reply, { callerId, operationId, key, hash, mayReplay }, async (tx): Promise<Outcome> => {
-    const first = studioActor(request, operationId, await deps.clock.sample(tx));
-    if ("refusal" in first) return first;
-    const differenceId = await correctedDifference(tx, id);
-    const before = differenceId === undefined ? undefined : await differenceKept(tx, differenceId);
-    if (before === undefined) return { refusal: "NOT_FOUND" };
-    // What it's about, then the difference, then the correction (ADR-077).
-    const subject = await lockSubject(tx, deps.clock, before, await subjectOfDifference(tx, before));
-    const difference = await lockDifference(tx, before.id);
-    const held = await lockCorrection(tx, id);
-    if (difference === undefined || held === undefined)
-      throw new Error("studio-differences: a correction went missing");
-    const now = await deps.clock.sample(tx);
-    const operator = studioActor(request, operationId, now);
-    if ("refusal" in operator) return operator;
-    const expected = ifMatch(request.headers["if-match"]);
-    if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
-    if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
-    if (held.state === "outdated") return { refusal: "PREVIEW_STALE" };
-    if (held.state !== "proposed") return { refusal: "STATE_CONFLICT" };
-    const said = { operatorId: operator.userId, reason: note };
-    // A role's refusal names nothing: this one says that it's the decision, of whoever proposed it.
-    if (decision === "approve" && !mayApprove(viewerOf(request), held.by_operator, now))
-      return { refusal: "FORBIDDEN", facts: { param: "decision" } };
-    const row = await differenceRow(tx, difference.id, now);
-    const may = await correcting(tx, row, now);
-    if (may.proposed?.id !== id) return { refusal: "PREVIEW_STALE" };
-    if (decision === "refuse") await refuse(tx, held, difference, said, now);
-    else if (may.waitsFor !== null) return { refusal: "STATE_CONFLICT" };
-    else await approve(tx, held, row, { difference, subject }, said, now);
-    await record(
-      tx,
-      request,
-      operator.userId,
-      decision === "approve" ? "correction.approve" : "correction.refuse",
-      id,
-      note,
-      now,
-    );
-    const nothingWaits = { offers: [], waitsFor: null, proposed: null };
-    const value = (await correctionsOf(tx, difference.id, nothingWaits, viewerOf(request), now)).find(
-      (each) => each["id"] === id,
-    );
-    if (value === undefined) throw new Error("studio-differences: a correction went missing");
-    return { ok: { status: 201, audience: "studio", schema: "StudioCorrection", value, now } };
-  });
 }

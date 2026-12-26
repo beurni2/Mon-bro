@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { ask, people, readAs, refusal, type Json } from "../money/asks.ts";
 import { removeOrders } from "../money/orders.ts";
-import { DAY, HOUR, inTurn, lost, MINUTE, paid, trialOn, type PaymentWorld } from "../money/payment-world.ts";
+import { DAY, HOUR, inTurn, MINUTE, paid, trialOn, type PaymentWorld } from "../money/payment-world.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import {
   answerShop,
@@ -74,6 +74,14 @@ async function sold(world: PaymentWorld, price: number | null, handedOver = fals
     await world.pass(MINUTE);
   };
   return { ...sale, shop, owner, finance, back };
+}
+/** Its buyer's report about it, that its shop answered: an administrator may decide it. */
+async function disputed(world: PaymentWorld, { buyer, payment, shop, owner }: Awaited<ReturnType<typeof sold>>) {
+  const admin = await operator(world, "admin");
+  const dispute = (await report(world, buyer, payment.id, "defective"))["id"] as string;
+  await studioStep(world, admin, dispute, "shop-messages", { text: "Que s'est-il passé ?", question: true });
+  await answerShop(world, owner, shop, (await onlyCase(world, owner, shop))["id"] as string, { text: SHOPS_WORDS });
+  return { admin, dispute };
 }
 /** What the worker's job about the case came to: done, so it never runs again by itself. */
 const endedBy = async (world: PaymentWorld, caseId: string) => {
@@ -259,11 +267,7 @@ describe("a payment taken back after the handover (spec §17; T40, T42)", () => 
     trial(async (world) => {
       const held = await sold(world, 15_000, true);
       const { finance, owner, shop, payment, back } = held;
-      const admin = await operator(world, "admin");
-      const dispute = (await report(world, held.buyer, payment.id, "defective"))["id"] as string;
-      await studioStep(world, admin, dispute, "shop-messages", { text: "Que s'est-il passé ?", question: true });
-      const side = (await onlyCase(world, owner, shop))["id"] as string;
-      await answerShop(world, owner, shop, side, { text: SHOPS_WORDS });
+      const { admin, dispute } = await disputed(world, held);
       await back();
       const { id } = await recovery(world, finance, payment.id);
       // Two cases about one share: the customer's report says that it's blocked, once.
@@ -384,11 +388,15 @@ describe("the end of the case, beside what else happens to it (T24, T54; ADR-077
     "is one end, whichever of the worker and an operator comes first, and the other finds the case as it left it",
     trial(async (world) => {
       for (const first of ["worker", "operator"] as const) {
-        const { finance, payment, back, shop, owner } = await sold(world, 15_000, true);
+        const sale = await sold(world, 15_000, true);
+        const { finance, payment, back, shop, owner } = sale;
+        const { admin, dispute } = await disputed(world, sale);
         await back();
         const { id } = await recovery(world, finance, payment.id);
         const version = (await studioCase(world, finance, id))["version"] as number;
-        await lost(world, payment.debit);
+        // The decision for its buyer takes the shop's share, which covers it.
+        const ends = deciding(await previewed(world, admin, dispute), "given_back", { product: "returned" });
+        expect(await studioStep(world, admin, dispute, "decision", ends)).toMatchObject({ state: "resolved" });
         const answers: number[] = [];
         const take = async () => {
           const path = `${studioPath}/${id}/actions`;
@@ -401,7 +409,12 @@ describe("the end of the case, beside what else happens to it (T24, T54; ADR-077
         const read = await studioCase(world, finance, id);
         expect(read, first).toMatchObject({ state: "resolved" });
         expect(kinds(read), first).toEqual(["opened", ...(first === "worker" ? [] : ["taken"]), "resolved"]);
-        expect(await shops(world, owner, shop)).toMatchObject({ state: "resolved", decision: { message: AFTER } });
+        const theirs = ((await shopsCases(world, owner, shop))["items"] as Json[]).find(
+          ({ kind }) => kind === "payment_taken_back",
+        );
+        expect(await shopsCase(world, owner, shop, theirs?.["id"] as string)).toMatchObject({
+          ...{ state: "resolved", decision: { message: AFTER } },
+        });
         // Asked for again, it changes nothing.
         await world.sql.begin((tx) => jobDue(tx, "money_recovery.end", id, randomId("job"), world.now()));
         await world.work();

@@ -776,8 +776,10 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
     await tx`DELETE FROM app.branch_case_event WHERE branch_case_id IN (${sides})`;
     await tx`DELETE FROM app.branch_case WHERE case_id = ANY(${ids})`;
   });
-  await unkept(tx, ["support_case_proof"], async () => {
+  // What was attached to it, and what two people decided there.
+  await unkept(tx, ["support_case_proof", "correction"], async () => {
     await tx`DELETE FROM app.support_case_proof WHERE case_id = ANY(${ids})`;
+    await tx`DELETE FROM app.correction WHERE case_id = ANY(${ids})`;
   });
   await tx`ALTER TABLE app.support_case_photo DISABLE TRIGGER support_case_photo_kept`;
   await tx`DELETE FROM app.support_case_photo WHERE case_id = ANY(${ids})`;
