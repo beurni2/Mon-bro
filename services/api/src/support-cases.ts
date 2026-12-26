@@ -116,6 +116,8 @@ export interface CaseRow {
   readonly decision: CaseDecision | null;
   readonly given_back_xof: number | null;
   readonly product: "returned" | "never_received" | null;
+  /** Whether a decision for its buyer waits for the partner's word on a payout: Studio's to know alone (T9). */
+  readonly decision_waits: boolean;
   readonly appeal_statement: string | null;
   readonly appealed_us: string | null;
   readonly appeal_answer: string | null;
@@ -144,11 +146,16 @@ const seenAt = (tx: postgres.TransactionSql) =>
 export const studioState = (tx: postgres.TransactionSql) =>
   tx`(CASE WHEN c.state = 'resolved' AND ${shopAppeals(tx)} THEN 'appealed' ELSE c.state END)`;
 
+/** Whether a decision waits to be applied to the case `c` (./case-decisions.ts). */
+const decisionWaits = (tx: postgres.TransactionSql) =>
+  tx`EXISTS (SELECT 1 FROM app.waiting_decision w WHERE w.case_id = c.id AND w.applied_at IS NULL)`;
+
 /** The cases `rest` selects (a fragment after `WHERE`, on the case `c`, with its order and limit). */
 export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
   return tx<CaseRow[]>`
     SELECT c.id, c.reference, c.user_id, c.opened_by, c.kind, c.state, ${studioState(tx)} AS studio_state,
            c.reservation_id, c.purchase_id, c.intent_id, c.decision, c.given_back_xof::int4 AS given_back_xof, c.product,
+           ${decisionWaits(tx)} AS decision_waits,
            c.payment_id, c.problem, c.statement, c.assignee_id, au.display_name AS assignee_name, c.outcome, c.resolution_message,
            c.resolution_reason, c.resolved_by, ru.display_name AS resolver_name, ${us(tx, tx`c.resolved_at`)} AS resolved_us,
            ${us(tx, tx`c.new_deadline`)} AS new_deadline_us, c.appeal_statement,
@@ -1002,6 +1009,8 @@ export interface LockedCase {
   readonly kind: CaseKind;
   readonly problem: PaymentProblem | null;
   readonly decision: CaseDecision | null;
+  /** Whether another decision waits to be applied: nothing else ends the case meanwhile. */
+  readonly decision_waits: boolean;
 }
 
 /**
@@ -1033,11 +1042,16 @@ export async function lockCaseAndOrder(tx: postgres.TransactionSql, caseId: stri
 
 /** Locks the case `FOR UPDATE` (ADR-057), with its shop's side behind it, and reads its state. */
 export async function lockCase(tx: postgres.TransactionSql, caseId: string): Promise<LockedCase | undefined> {
-  const [row] = await tx<LockedCase[]>`
+  const [row] = await tx<Omit<LockedCase, "decision_waits">[]>`
     SELECT state, version, user_id, opened_by, kind, problem, decision
     FROM app.support_case WHERE id = ${caseId} FOR UPDATE
   `;
-  return row;
+  if (row === undefined) return undefined;
+  // Read once the lock is held: whoever held it before may have recorded one.
+  const [its] = await tx<{ waits: boolean }[]>`
+    SELECT ${decisionWaits(tx)} AS waits FROM app.support_case c WHERE c.id = ${caseId}
+  `;
+  return { ...row, decision_waits: its?.waits === true };
 }
 
 /** Moves the case one version up at `now`, with `set` (a fragment of assignments, or none). */

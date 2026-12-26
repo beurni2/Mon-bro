@@ -176,9 +176,15 @@ export async function studioCase(
 
 /**
  * Whether a decision about the shop's money is open (StudioSupportCase.can_decide; FQ128): a problem with the shop that
- * nothing decided, or that was found supplied as agreed and that its buyer contests.
+ * nothing decided, or that was found supplied as agreed and that its buyer contests; and no decision waits there.
  */
-export const mayDecide = ({ problem, state, decision }: Pick<LockedCase, "problem" | "state" | "decision">): boolean =>
+export const mayDecide = ({
+  problem,
+  state,
+  decision,
+  decision_waits: waits,
+}: Pick<LockedCase, "problem" | "state" | "decision" | "decision_waits">): boolean =>
+  !waits &&
   aboutShop(problem) &&
   (state === "open" || state === "in_review" || (state === "appealed" && decision === "supplied_as_agreed"));
 
@@ -643,7 +649,7 @@ export async function resolveStudioSupportCase(
       const at = pgInstant(now.epochMicroseconds);
 
       if (body.action === "answer_appeal") {
-        if (locked.state !== "appealed") return { refusal: "STATE_CONFLICT" };
+        if (locked.state !== "appealed" || locked.decision_waits) return { refusal: "STATE_CONFLICT" };
         await addEvent(
           tx,
           caseId,
@@ -733,13 +739,13 @@ export async function resolveStudioSupportCase(
  * A decision's audit row, with its internal reason, and its event with ids only (T46, T55); none for a case Studio or a
  * shop opened, which has no buyer to tell (StudioSupportCase.opened_by).
  */
-export async function decided(
+async function decided(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   operatorId: string,
   locked: Pick<LockedCase, "opened_by">,
   caseId: string,
-  action: "support_case.resolve" | "support_case.answer_appeal" | "support_case.decide",
+  action: "support_case.resolve" | "support_case.answer_appeal",
   reason: string,
   version: number,
   now: ServerNow,

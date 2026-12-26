@@ -1890,6 +1890,7 @@ const AUDIENCES: Readonly<
       "at_counter_xof",
       "order",
       "decision",
+      "decision_waiting",
       "debt",
     ],
     // What the shop owes for that sale, by our reference (FQ128): never a refund of the partner's, nor its account.

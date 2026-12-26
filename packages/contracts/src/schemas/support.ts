@@ -562,7 +562,7 @@ export const StudioCaseMoney = named(
     decision_waiting: opt(
       Type.Literal("given_back", {
         description:
-          "Decided, while a payout with this sale was on its way: the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner says what became of that payout. Then it resolves, at that time, and the refund or the shop's `debt` appears (ADR-077).",
+          "Decided, while only the partner could say whether the shop was paid for this sale (`waits_for_payout`): the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner has said. Then it resolves, at that time and in the same words, with the refund or the shop's `debt`, if anything is left to give back (ADR-077).",
       }),
     ),
     debt: opt(
@@ -669,7 +669,7 @@ export const StudioSupportCase = named(
     can_ask_shop: opt(
       Type.Boolean({
         description:
-          "The shop may be written to now (`writeToStudioCaseShop`): no question waits (`question.waits`), and the shop can answer (`BranchCase.can_add`), its own case with Mon Bro not being resolved. Once that one is, about what it owes alone, from the money_recovery that follows the debt until it's resolved: so false on the case that decided it, also while its buyer appeals. Absent without a shop's side.",
+          "The shop may be written to now (`writeToStudioCaseShop`): no question waits (`question.waits`), and the shop can answer (`BranchCase.can_add`), its own case with Mon Bro not being resolved. Once that one is, about what it owes alone, from the money_recovery that follows the debt until it's resolved: so false on the case that decided it, also while its buyer appeals. While a `decision_waiting`, a message only, never a question. Absent without a shop's side.",
       }),
     ),
     can_decide: opt(
@@ -824,7 +824,7 @@ export const StudioCaseEnd = named(
     ),
     waits_for_payout: Type.Boolean({
       description:
-        "With given_back: a payout with this sale is on its way, so the decision is recorded now, and applied once the partner has said what became of it (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed.",
+        "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about), so the decision is recorded now, and applied once it has said (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed.",
     }),
     still_held_by: Type.Array(HoldReason, {
       uniqueItems: true,

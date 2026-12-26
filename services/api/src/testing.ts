@@ -62,6 +62,7 @@ export {
   writeToSide,
 } from "./shop-side.ts";
 export { addEvent, attachEvidence, bumpCase, insertCase } from "./support-cases.ts";
+export { backNow, keepPreview, recordDecision } from "./case-decisions.ts";
 export { openDebtCase, recovered } from "./money-recovery.ts";
 export { attachProofs } from "./studio-proofs.ts";
 export { gapMs, PATIENCE_MS, type PartnerReply } from "./money/partner-talk.ts";

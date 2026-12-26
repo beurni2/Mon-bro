@@ -3,6 +3,8 @@
 // every sale's share leaves, or none does; and one the partner refused is closed, so its sales join another.
 
 import type postgres from "postgres";
+import { newId } from "../ids.ts";
+import { jobDue } from "../jobs.ts";
 import type { Clock } from "../time/clock.ts";
 import { applyInstructionWord, askItsRecord, type InstructionCase, type InstructionKind } from "./instruction-word.ts";
 import { postEach } from "./journal.ts";
@@ -90,6 +92,16 @@ export const PAYOUT: InstructionKind<PayoutCase> = {
     const refusal = code !== null && partner.refusesAccount(code) ? "account" : "other";
     await changePayout(tx, its, now, { ...columns, state: "refused", refusal, trouble: null, to_send: false });
     await tx`UPDATE app.payout_line SET pays = false WHERE payout_id = ${its.id}`;
+  },
+  // A decision that waits to know where a sale's money is looks at once, in a transaction of its own: its case is locked
+  // before any order (../case-decisions.ts; ADR-077).
+  heard: async (tx, { its, now }) => {
+    const waiting = await tx<{ case_id: string }[]>`
+      SELECT w.case_id FROM app.payout_line l JOIN app.branch_case b ON b.order_id = l.order_id
+      JOIN app.waiting_decision w ON w.case_id = b.case_id AND w.applied_at IS NULL
+      WHERE l.payout_id = ${its.id} ORDER BY w.case_id COLLATE "C"
+    `;
+    for (const { case_id: caseId } of waiting) await jobDue(tx, "case_decision.apply", caseId, newId("job"), now);
   },
 };
 

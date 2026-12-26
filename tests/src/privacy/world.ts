@@ -101,6 +101,7 @@ import {
   askRefund,
   attachEvidence,
   attachProofs,
+  backNow,
   bumpCase,
   decideSide,
   equivalenceKey,
@@ -110,12 +111,14 @@ import {
   handOver,
   insertCase,
   keepMessage,
+  keepPreview,
   lockOrder,
   makePayout,
   newSecret,
   openDebtCase,
   openOrder,
   openSide,
+  recordDecision,
   reopenSide,
   pickupDigest,
   codeHash,
@@ -309,7 +312,8 @@ export type PaymentOf =
   | "agreed"
   | "lost"
   | "undone"
-  | "paidOut";
+  | "paidOut"
+  | "recorded";
 /** Which planted case about a sale (`PlantedWorld["moneyCases"]`). */
 export type MoneyCaseOf =
   | "dispute"
@@ -321,7 +325,8 @@ export type MoneyCaseOf =
   | "recovered"
   | "payout"
   | "owing"
-  | "following";
+  | "following"
+  | "recorded";
 /**
  * What else reads a payment: a case, its values and its sale's, the order and its final price; and S11, the `share` of
  * the shop's it became, the payment's id, the order and the final price, and its `sum`, of one that's no role's. Where its
@@ -341,7 +346,7 @@ export type RefundOf = "given" | "refused" | "others" | "waiting";
 export type PayoutOf =
   "kept" | "finance" | "admin" | "emptied" | "sent" | "doubtful" | "refused" | "paid" | ShopsPayoutOf;
 /** Those of the owner's shop that's paid (M18). */
-export type ShopsPayoutOf = "received" | "returned" | "leaving" | "prepared";
+export type ShopsPayoutOf = "received" | "returned" | "leaving" | "prepared" | "recorded";
 /** A payment, by its id and each reference Studio may search it by. */
 export interface PlantedPayment {
   readonly id: string;
@@ -527,7 +532,7 @@ export interface PlantedWorld extends World {
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
   caseVersion(caseId: string): Promise<number>;
-  /** The preview that decided a case about a shop's money, or nothing (0063). */
+  /** The preview that decided a case about a shop's money, or whose decision waits there (0063, 0069). */
   decidedBy(caseId: string): Promise<string>;
   /** The owning buyer's account as Studio finds and opens it (`Accounts`; slice 8's part 2). */
   readonly accounts: Accounts;
@@ -788,7 +793,8 @@ export interface PlantedWorld extends World {
    * for less, so a part is owed back, with the `second` debit the partner made of it; one `waiting` for its answer; one
    * `wrong`, of which it took another sum; one `reversed` before it paid for anything; `lost`, taken back once a part of
    * it was refunded, and `undone`, taken back whole. Then the `others` buyer's, paid, and another beside it, `sold`; and an `unasked` debit, no buyer's.
-   * And `paidOut`, the owning buyer's at the owner's shop that's paid, which the partner paid its share of (0068).
+   * And two of the owning buyer's at the owner's shop that's paid: `paidOut`, which the partner paid its share of (0068),
+   * and `recorded`, whose payout the partner hasn't answered (0069).
    */
   readonly payments: Readonly<Record<PaymentOf, PlantedPayment>>;
   /**
@@ -800,10 +806,10 @@ export interface PlantedWorld extends World {
   /**
    * Payouts (`plantPayments`; S11; 0066), each its own shop's, of one sale to someone who's no role: `kept` and those
    * `finance` and the `admin` send are being prepared; so is `emptied`, but its sale has to wait again; and of those sent
-   * already, `sent` has no answer yet, `doubtful` has one nobody mapped, and `refused` and `paid` ended. Four more are
+   * already, `sent` has no answer yet, `doubtful` has one nobody mapped, and `refused` and `paid` ended. Five more are
    * of the owner's shop that's paid, for them and its finance to read (M18): `received`, with the shop's case about it;
-   * `returned`, of `paidOut`, whose money a decision gave back to its buyer since;
-   * `leaving`, sent, which it has no case about yet; and `prepared`.
+   * `returned`, of `paidOut`, whose money a decision gave back to its buyer since; `leaving`, sent, which it has no case
+   * about yet; `prepared`; and `recorded`, sent, of the sale whose decision waits for the partner's answer.
    */
   readonly payouts: Readonly<Record<PayoutOf, { readonly id: string; readonly branch: string }>>;
   /**
@@ -815,7 +821,9 @@ export interface PlantedWorld extends World {
    * their buyer never reads: `recovering`, of `lost`, whose money isn't all back; and `recovered`, of `undone`, over at once.
    * And `payout`, about the payout `received` (0067), which the finance of the shop that's paid opened. Then `owing`, the
    * owning buyer's about `paidOut`, given back though its shop had been paid, which owes it since, a part of it back;
-   * and `following`, Studio's alone, about that debt (0068): its shop reads it in `owing`, the only side of both.
+   * and `following`, Studio's alone, about that debt (0068): its shop reads it in `owing`, the only side of both. Last,
+   * `recorded`, the owning buyer's about the sale of that name: a decision to give back waits there, whose words neither
+   * side reads yet, nor that there is one (0069).
    */
   readonly moneyCases: Readonly<Record<MoneyCaseOf, { readonly id: string; readonly side: string }>>;
   /**
@@ -6363,28 +6371,28 @@ export async function plantWorld(
     /**
      * A payout, and the one sale it's made of, collected three days ago or now: of a shop of its own, with an account the
      * partner verified, or of `ours`, the owner's. Sent by finance when the partner says something of it. The sale is to
-     * nobody's role, or to the owning buyer, `theirs`, whose case is decided since (`plantMoneyCases`): what the shop was
-     * paid for it is what it owes, and what goes back.
+     * nobody's role, or to the owning buyer, `given`, whose case is decided since (`plantMoneyCases`): what the shop was
+     * paid for it is what it owes, and what goes back; once the partner has said, if the decision `waits`.
      */
     const paidOut = async (
       which: PayoutOf,
       says?: { status: Movement["status"]; code: string },
       ours?: typeof whose,
-      given?: { readonly before: number },
+      given?: { readonly before: number; readonly waits?: true },
     ) => {
       const label = `the ${which} payout`;
-      const waits = which === "emptied";
+      const heldAgain = which === "emptied";
       const shop =
         ours === undefined
           ? await plantShop({
               ...{ label: `the shop of ${label}`, readers: [], status: "approved" },
-              branchTo: waits ? [PAYOUTS, HELD_SALES] : [PAYOUTS],
+              branchTo: heldAgain ? [PAYOUTS, HELD_SALES] : [PAYOUTS],
             })
           : { branch: ours.branch, merchant: ours.merchant };
       // The shop's own readings of it, and once it's sent, those of a case about it.
       const theirs =
         ours === undefined ? [] : [SHOPS_PAYOUTS, ...(says === undefined ? [] : [PAYOUT_CASES, ONE_MONEY_CASE])];
-      const reads: MoreReadings = waits
+      const reads: MoreReadings = heldAgain
         ? { share: [HELD_SALES], sum: [HELD_SALES] }
         : {
             ...(given === undefined ? {} : { payment: [OWNER_CASES, ONE_MONEY_CASE] }),
@@ -6393,13 +6401,13 @@ export async function plantWorld(
               ...(ours === undefined ? [] : [SHOPS_PAYOUT]),
               ...(given === undefined ? [] : [OWNERS_CASES, ONE_MONEY_CASE]),
             ],
-            named: given === undefined ? [] : [SHOPS_SUMS],
+            named: given === undefined || given.waits ? [] : [SHOPS_SUMS],
             sum: [
               ...[PAYOUTS, ...theirs, ...(ours === undefined ? [] : [SHOPS_SUMS])],
               ...(given === undefined ? [] : [OWNERS_CASES, ONE_MONEY_CASE]),
             ],
           };
-      const place = { ...shop, clock: waits ? clock : threeDaysAgo, ...given };
+      const place = { ...shop, clock: heldAgain ? clock : threeDaysAgo, ...given };
       const buyer = given === undefined ? null : "buyer.owner";
       const sale = await pays(`the payment of ${label}`, buyer, (movement) => [movement], reads, place);
       sales.push(sale);
@@ -6441,6 +6449,8 @@ export async function plantWorld(
     const received = await paidOut("received", { status: "confirmed", code: "DONE" }, whose);
     const before = received.sale.asked;
     const givenBack = await paidOut("returned", { status: "confirmed", code: "DONE" }, whose, { before });
+    const leaving = await paidOut("leaving", { status: "pending", code: "IN_PROGRESS" }, whose);
+    const onItsWay = { before: leaving.sale.asked, waits: true } as const;
     const payouts = {
       kept: await paidOut("kept"),
       finance: await paidOut("finance"),
@@ -6452,8 +6462,9 @@ export async function plantWorld(
       paid: await paidOut("paid", { status: "confirmed", code: "DONE" }),
       received,
       returned: givenBack,
-      leaving: await paidOut("leaving", { status: "pending", code: "IN_PROGRESS" }, whose),
+      leaving,
       prepared: await paidOut("prepared", undefined, whose),
+      recorded: await paidOut("recorded", { status: "pending", code: "IN_PROGRESS" }, whose, onItsWay),
     };
     // Nothing asks about them again: no worker runs here with a partner.
     const made = [paid, waiting, wrong, reversed, others, sold, returned, judged, agreed, lost, undone, ...sales];
@@ -6476,6 +6487,7 @@ export async function plantWorld(
         lost,
         undone,
         paidOut: givenBack.sale,
+        recorded: payouts.recorded.sale,
       },
       refunds,
       payouts,
@@ -6739,7 +6751,25 @@ export async function plantWorld(
       const text = said("Mon Bro's question about what the shop owes", OWNERS_CASES);
       await writeToSide(tx, await held(tx, owing.id), { text, question: true, ...byAdmin }, now);
     });
-    // No worker runs here with a partner: what's owed back is never sent.
+    // Given back while only the partner can say whether its shop was paid: the decision waits, and only Studio reads it.
+    const recorded = await answered("recorded", payments.recorded, paysBack);
+    await sql.begin(async (tx) => {
+      const { now } = await at(tx);
+      const back = await backNow(tx, await lockOrder(tx, recorded.order));
+      if (!back.waits) throw new Error("privacy: the partner has said whether the shop was paid");
+      const preview = { caseId: recorded.id, operatorId: admin, back, stillHeldBy: null };
+      const { id: previewId } = await keepPreview(tx, preview, now);
+      // Studio reads the first in the case's history; the others are for nobody until the decision is applied.
+      const message = said("what the buyer will read of the decision that waits");
+      const shops = nameSentinel("what the shop will read of the decision that waits", []);
+      const why = nameSentinel("why the decision that waits was made", []);
+      sentinels.push(shops, why);
+      const words = { message, shopMessage: shops.name, reason: why.name };
+      const decision = { decision: "given_back", previewId, operatorId: admin, product: "returned" } as const;
+      await recordDecision(tx, recorded.id, { ...decision, ...words }, now);
+    });
+    // No worker runs here with a partner: what's owed back is never sent, and nothing is said of that payout.
+    await sql`DELETE FROM app.job WHERE kind = 'case_decision.apply' AND subject_id = ${recorded.id}`;
     await sql`DELETE FROM app.job WHERE kind = 'refund.follow' AND subject_id IN (
       SELECT r.id FROM app.refund r JOIN app.payment p ON p.debit_id = r.debit_id
       WHERE p.id IN (${payments.returned.id}, ${payments.paidOut.id}))`;
@@ -6814,7 +6844,7 @@ export async function plantWorld(
       known(
         label,
         id,
-        id === owing.id
+        id === owing.id || id === recorded.id
           ? { shops: OWNERS_CASES }
           : { shops: SHOP_CASES, ...(more.length === 0 ? {} : { beside: BLOCKED_CASES }) },
         { roles: ["buyer.owner"], onlyIn: [...OWNER_CASE_READS, ...MY_PAYMENT] },
@@ -6852,6 +6882,7 @@ export async function plantWorld(
       ),
       owing: owes,
       following: { id: owed.follows, side: owes.side },
+      recorded: await owners("the owning buyer's case whose decision waits", recorded.id),
     };
     return { moneyCases, waiting: { id: owed.refund, reference: owed.ours } };
   }
@@ -7482,7 +7513,8 @@ export async function plantWorld(
     accounts,
     async decidedBy(caseId) {
       const [row] = await sql<{ preview: string | null }[]>`
-        SELECT decision_preview_id AS preview FROM app.support_case WHERE id = ${caseId}`;
+        SELECT COALESCE(c.decision_preview_id, w.preview_id) AS preview
+        FROM app.support_case c LEFT JOIN app.waiting_decision w ON w.case_id = c.id WHERE c.id = ${caseId}`;
       return row?.preview ?? "";
     },
     async caseVersion(caseId) {

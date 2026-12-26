@@ -430,9 +430,9 @@ describe("0066 on the orders and refunds of the slices before it (T42, T59; FQ12
   );
 });
 
-describe("0068 on the refunds, cases and previews of the slices before it (T38, T39, T59; FQ128; docs/plans/stage-4-paid-decisions.md)", () => {
+describe("0068 and 0069 on the refunds, cases and previews before them (T38, T39, T59; FQ128; docs/plans/stage-4-paid-decisions.md)", () => {
   it(
-    "reads each preview as leaving its shop nothing to give back, and lets each refund leave as before",
+    "read each preview as leaving its shop nothing to give back, and as waiting for nothing, and let each refund leave as before",
     onScratch(async (sql) => {
       await migrate(sql, await migrationsUpTo(67));
       await newBooks(sql);
@@ -461,7 +461,7 @@ describe("0068 on the refunds, cases and previews of the slices before it (T38, 
             VALUES (${randomId("dpv")}, ${caseId}, ${operator}, ${refunded ?? null}, ${loses ?? null}, '{}', ${LATER},
                     ${LAST})`;
       });
-      await migrate(sql, MIGRATIONS);
+      await migrate(sql, await migrationsUpTo(68));
       const previews = await sql`
         SELECT shop_loses_xof::int AS loses, shop_owes_xof::int AS owes FROM app.case_decision_preview
         ORDER BY shop_loses_xof`;
@@ -481,10 +481,21 @@ describe("0068 on the refunds, cases and previews of the slices before it (T38, 
         UPDATE app.refund SET ${sql({ ...sent, version: 2 })} WHERE id = ${refund} RETURNING state`;
       expect(left).toEqual({ state: "submitted" });
       expect([...(await sql`SELECT debt_id FROM app.support_case`)]).toEqual([{ debt_id: null }]);
+
+      await migrate(sql, MIGRATIONS);
+      // The server before 0069 says what the shop would owe, and nothing of a payout: it never offers to wait for one.
+      await sql`
+        INSERT INTO app.case_decision_preview (id, case_id, operator_id, refund_xof, shop_loses_xof, shop_owes_xof,
+                                               still_held_by, created_at, expires_at)
+        SELECT ${randomId("dpv")}, case_id, operator_id, 15000, 0, 15000, '{}', created_at, expires_at
+        FROM app.case_decision_preview WHERE refund_xof IS NULL`;
+      const waiting = await sql`SELECT waits_for_payout AS waits, count(*)::int AS previews
+                                FROM app.case_decision_preview GROUP BY 1`;
+      expect([...waiting]).toEqual([{ waits: false, previews: 4 }]);
     }),
   );
   it(
-    "leaves a case already decided for its buyer as it was, and lets it be contested and answered",
+    "leave a case already decided for its buyer as it was, and let it be contested and answered",
     onScratch(async (sql) => {
       await migrate(sql, await migrationsUpTo(67));
       await newBooks(sql);

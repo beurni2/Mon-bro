@@ -27,6 +27,7 @@ interface Step {
   readonly operationId: string;
   /** What it did, for the audit trail, unless `run` writes it there. */
   readonly action?:
+    | "support_case.decide"
     | "support_case.write_to_shop"
     | "support_case.promise_news"
     | "support_case.answer_shop_appeal"
@@ -85,7 +86,8 @@ export async function stepOnCase(
 
 /**
  * A message to the shop, or a question with its two days (writeToStudioCaseShop): on a case with a shop's side, while
- * the shop can answer in its own and no question waits, else STATE_CONFLICT. In a case that follows what the shop owes,
+ * the shop can answer in its own and no question waits, else STATE_CONFLICT; and so for a question where a decision waits
+ * for the partner, since it may be applied before the shop's two days (FQ128). In a case that follows what the shop owes,
  * the words land in the shop's only one, and both of Studio's move. Its buyer reads nothing of it, and isn't told (T9).
  */
 export async function writeToStudioCaseShop(
@@ -98,7 +100,8 @@ export async function writeToStudioCaseShop(
   return stepOnCase(deps, request, reply, {
     operationId: "writeToStudioCaseShop",
     action: "support_case.write_to_shop",
-    run: async (tx, _, operatorId, now) => {
+    run: async (tx, held, operatorId, now) => {
+      if (words.question && held.decision_waits) return { refusal: "STATE_CONFLICT" };
       const its = await sideCaseOf(tx, caseId);
       const side = await sideOf(tx, its);
       if (side === undefined || !mayAsk(side, its !== caseId)) return { refusal: "STATE_CONFLICT" };

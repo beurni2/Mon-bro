@@ -74306,7 +74306,7 @@
       "post": {
         "operationId": "decideStudioCase",
         "summary": "Decide a case about a shop's money",
-        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back while a payout with this sale is on its way leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word. On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, was used, or whose sums or `still_held_by` moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
+        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back that `waits_for_payout` leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word. On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, was used, or whose sums, `waits_for_payout` or `still_held_by` moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -77033,7 +77033,7 @@
       "post": {
         "operationId": "writeToStudioCaseShop",
         "summary": "Write to the shop about a case",
-        "description": "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so, else STATE_CONFLICT. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it. Studio roles: support, finance, admin.",
+        "description": "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so, else STATE_CONFLICT; and so for a question while a `decision_waiting`, which may apply before those two days. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it. Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
           "finance",
@@ -98713,7 +98713,7 @@
           },
           "waits_for_payout": {
             "type": "boolean",
-            "description": "With given_back: a payout with this sale is on its way, so the decision is recorded now, and applied once the partner has said what became of it (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed."
+            "description": "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about), so the decision is recorded now, and applied once it has said (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed."
           },
           "still_held_by": {
             "type": "array",
@@ -98849,7 +98849,7 @@
           "decision_waiting": {
             "type": "string",
             "const": "given_back",
-            "description": "Decided, while a payout with this sale was on its way: the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner says what became of that payout. Then it resolves, at that time, and the refund or the shop's `debt` appears (ADR-077)."
+            "description": "Decided, while only the partner could say whether the shop was paid for this sale (`waits_for_payout`): the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner has said. Then it resolves, at that time and in the same words, with the refund or the shop's `debt`, if anything is left to give back (ADR-077)."
           },
           "debt": {
             "type": "object",
@@ -104979,7 +104979,7 @@
           },
           "can_ask_shop": {
             "type": "boolean",
-            "description": "The shop may be written to now (`writeToStudioCaseShop`): no question waits (`question.waits`), and the shop can answer (`BranchCase.can_add`), its own case with Mon Bro not being resolved. Once that one is, about what it owes alone, from the money_recovery that follows the debt until it's resolved: so false on the case that decided it, also while its buyer appeals. Absent without a shop's side."
+            "description": "The shop may be written to now (`writeToStudioCaseShop`): no question waits (`question.waits`), and the shop can answer (`BranchCase.can_add`), its own case with Mon Bro not being resolved. Once that one is, about what it owes alone, from the money_recovery that follows the debt until it's resolved: so false on the case that decided it, also while its buyer appeals. While a `decision_waiting`, a message only, never a question. Absent without a shop's side."
           },
           "can_decide": {
             "type": "boolean",

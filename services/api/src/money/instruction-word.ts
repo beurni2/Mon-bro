@@ -47,6 +47,8 @@ export interface InstructionKind<Case extends InstructionCase> {
   refuse(tx: Tx, held: Case, columns: Columns, code: string | null): Promise<void>;
   /** Once its record was heard to the end. */
   concluded?(tx: Tx, held: Case): Promise<void>;
+  /** After any word of the partner's about it, a message's or its record's. */
+  heard?(tx: Tx, held: Case): Promise<void>;
 }
 
 /** Whether a movement is the one we asked for. */
@@ -63,8 +65,17 @@ const paid = (table: InstructionTable, held: InstructionCase, movement: Movement
   movement.status === "confirmed" &&
   asAsked(table, held, movement);
 
-/** Applies the partner's word to an instruction we sent. */
+/** Applies the partner's word to an instruction we sent, then has what waited for it look. */
 export async function applyInstructionWord<Case extends InstructionCase>(
+  tx: Tx,
+  kind: InstructionKind<Case>,
+  held: Case,
+  word: Word,
+): Promise<void> {
+  await applyWord(tx, kind, held, word);
+  await kind.heard?.(tx, held);
+}
+async function applyWord<Case extends InstructionCase>(
   tx: Tx,
   kind: InstructionKind<Case>,
   first: Case,
