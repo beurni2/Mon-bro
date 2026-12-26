@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-26 06:49 UTC, api/st4-waiting-decisions
+**Updated:** 2026-12-26 07:06 UTC, api/st4-waiting-decisions
 
 - **PRs:**
     - `api/st4-waiting-decisions` (from `main` at `e1809c3`), its PR next: Stage 4's slice 8e: the same decision while only the partner can say whether the shop was paid (the same plan, section 8). Migration 0069.
