@@ -107,11 +107,16 @@ describe("workGroups", () => {
         ],
       },
     ]);
-    // An API that doesn't count the payouts, the differences or the cases (an administrator's are in « Dossiers à
-    // résoudre »): no line for them, never a count of none that wasn't counted.
-    expect(shown(["finance"], { payments_to_check: 3, refunds_to_check: 2, simulated: true })).toMatchObject([
-      { rows: [{ queue: "payments_to_check" }, { queue: "refunds_to_check" }] },
-    ]);
+    // An API that doesn't count the differences or the cases (an administrator's are in « Dossiers à résoudre »): no
+    // line for them, never a count of none that wasn't counted.
+    const counted = {
+      payments_to_check: 3,
+      refunds_to_check: 2,
+      payouts_to_send: 2,
+      payouts_to_check: 1,
+      simulated: true,
+    };
+    expect(shown(["finance"], counted)).toEqual([{ ...group, rows: rows.slice(0, 4) }]);
     // Until the API counts them, there's no group: never a count of none that wasn't counted.
     expect(workGroups(all(1), ["finance"])).toEqual([]);
   });

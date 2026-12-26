@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import {
   ACTORS,
+  endedAs,
   EVENT_KINDS,
   HOLD_REASONS,
   ORDER_STATES,
@@ -109,6 +110,15 @@ describe("the contract's closed lists", () => {
     for (const kind of ["created", "sent", "asked", "no_answer", "followed"] as const) {
       expect(stepWords({ kind, said: null } as Step)).not.toMatch(/confirm|rembours|versé|débité/iu);
     }
+  });
+});
+
+describe("how the partner had ended one", () => {
+  const ended = (...kinds: readonly Step["kind"][]) => endedAs(kinds.map((kind) => ({ kind })));
+  it("is read in its history, whatever the partner said since", () => {
+    expect(ended("created", "sent", "answered")).toBeNull();
+    expect(ended("created", "sent", "heard", "confirmed", "heard", "asked", "answered")).toBe("confirmed");
+    expect(ended("created", "sent", "heard", "failed", "heard")).toBe("failed");
   });
 });
 

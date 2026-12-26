@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { call, type RefundBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { lookChoices } from "../../../../../src/follow.ts";
-import { partnerWords, paymentHref, refundWords } from "../../../../../src/payments.ts";
+import { endedAs, partnerWords, paymentHref, refundWords } from "../../../../../src/payments.ts";
 import { idOf } from "../../../../../src/reading.ts";
 import { isOver, listOf, pickRefund, refundHref, refundStepWords, type Refund } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
@@ -154,7 +154,7 @@ export default async function RefundPage({
  * goes its way. One that never left, or that the partner never had, isn't said to have maybe
  * reached the buyer, however late it is. */
 function troubleOf(refund: Refund): ReactNode {
-  const { trouble, replacedBy, partner } = refund;
+  const { trouble, replacedBy, partner, history } = refund;
   if (trouble !== null) {
     const late =
       trouble !== "late"
@@ -164,12 +164,17 @@ function troubleOf(refund: Refund): ReactNode {
           : partner?.status === "not_received"
             ? "notReceived"
             : null;
+    // « Remboursé » may stand above: it's said first how the partner had ended it (F13).
+    const ended = trouble === "mismatch" ? endedAs(history) : null;
     return (
       <StatusPanel
         tone="critical"
         title={t(late === "unsent" ? "refunds.page.unsentTitle" : `refunds.trouble.${trouble}`)}
         titleId="trouble-title"
       >
+        {ended === null ? null : (
+          <p>{t(ended === "confirmed" ? "refunds.page.hadConfirmed" : "refunds.page.hadRefused")}</p>
+        )}
         <p>{t(late === null ? `refunds.meaning.${trouble}` : `refunds.page.${late}`)}</p>
         {late === "unsent" ? <p className="secondary">{t("common.help")}</p> : null}
         {trouble === "refused" && !refund.canResend ? (

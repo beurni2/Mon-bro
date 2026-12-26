@@ -10,10 +10,13 @@ import { Facts } from "../../facts.tsx";
 export function ShopMoney({
   title,
   money,
+  note,
   children,
 }: {
   readonly title: string;
   readonly money: BranchMoney;
+  /** What the sums leave out. */
+  readonly note?: string;
   /** The way to the sales behind them. */
   readonly children?: ReactNode;
 }) {
@@ -30,6 +33,7 @@ export function ShopMoney({
           sum(t("payouts.page.blocked"), money.blockedXof),
         ]}
       />
+      {note === undefined ? null : <p className="secondary">{note}</p>}
       {children === undefined ? null : <div className="actions-row">{children}</div>}
     </section>
   );

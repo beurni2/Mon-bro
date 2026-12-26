@@ -133,6 +133,8 @@ export default async function HeldMoneyPage({
             <ShopMoney
               title={first === undefined ? t("payouts.page.moneyTitle") : shopName(first.place)}
               money={page.branchMoney}
+              // The list still shows a sale whose money the partner took back.
+              {...(page.items.some(takenBack) ? { note: t("payouts.held.takenBackApart") } : {})}
             />
           )}
           <Link className="link-button" href={heldHref({ state, branch: null })} prefetch={false}>
@@ -184,6 +186,8 @@ export default async function HeldMoneyPage({
     </>
   );
 }
+
+const takenBack = ({ holds }: HeldSale): boolean => holds.some(({ reason }) => reason === "payment_reversed");
 
 function Row({ item, withShop, when }: { readonly item: HeldSale; readonly withShop: boolean; readonly when: When }) {
   const { place, state, payableFrom, holds } = item;

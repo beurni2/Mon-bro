@@ -418,6 +418,13 @@ export function heldQuery({ state, branch }: HeldFilter, cursor: string | null):
   return query.toString();
 }
 
+/** Whether the partner has said otherwise of one it had refused, and is still to say which is right: until then its sales
+ * are held (F13). Its last word alone doesn't tell: it may repeat the refusal before its record is sure. */
+export function refusalInDoubt({ canCheck, history }: Pick<Payout, "canCheck" | "history">): boolean {
+  const since = history.slice(history.findLastIndex(({ kind }) => kind === "failed") + 1);
+  return canCheck && since.some(({ said }) => said !== null && said !== "failed" && said !== "not_received");
+}
+
 // ---- Words ----
 
 /** "Réglé", for a payout the partner confirmed and no other (T34). */
