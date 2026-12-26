@@ -251,11 +251,16 @@ export async function payoutsWaiting(
 
 // ---- The branch's money, and its sales not payable yet.
 
-/** Whether `o` has its final price, and no payout that reads paid has its share: what's still at the partner for a shop. */
-const stillThere = (tx: Tx, now: ServerNow) => tx`(
-  o.priced_at IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM app.payout_line l JOIN app.payout p ON p.id = l.payout_id
-    WHERE l.order_id = o.id AND l.pays AND ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} = 'paid'))`;
+/**
+ * Whether `o`, of all the shops or of one branch, has its final price and no payout that reads paid has its share: what's
+ * still at the partner for a shop. They're chosen first, since working out a sale's money costs far more than choosing it.
+ */
+const stillThere = (tx: Tx, now: ServerNow, branchId?: string) => tx`o.id = ANY (ARRAY(
+  SELECT x.id FROM app.paid_order x
+  WHERE x.priced_at IS NOT NULL AND ${branchId === undefined ? tx`true` : tx`x.branch_id = ${branchId}`}
+    AND NOT EXISTS (
+      SELECT 1 FROM app.payout_line l JOIN app.payout p ON p.id = l.payout_id
+      WHERE l.order_id = x.id AND l.pays AND ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} = 'paid')))`;
 /** What's there now of a sale `each`: what the partner took back no longer is, whoever bears it. A payout that left takes its whole sum. */
 const thereNow = (tx: Tx) =>
   tx`CASE WHEN each.state = 'held' THEN greatest(each.amount_xof - each.taken_back_xof, 0) ELSE each.amount_xof END`;
@@ -281,7 +286,7 @@ export const branchSums = (tx: Tx, branchId: string, like: MadeUp, now: ServerNo
            coalesce((SELECT bool_or(d.simulated) FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id
                      WHERE o.branch_id = ${branchId}), ${like?.simulated ?? false}) AS simulated
     FROM (SELECT each.state, ${thereNow(tx)} AS there
-          FROM (${salesMoney(tx, tx`o.branch_id = ${branchId} AND ${stillThere(tx, now)}`, now)}) each) s`;
+          FROM (${salesMoney(tx, stillThere(tx, now, branchId), now)}) each) s`;
 /** The same (the contract's StudioBranchMoney). */
 export async function branchMoney(tx: Tx, branchId: string, like: MadeUp, now: ServerNow): Promise<BranchMoney> {
   const [sums] = await tx<BranchMoney[]>`${branchSums(tx, branchId, like, now)}`;
@@ -327,13 +332,12 @@ export async function heldSaleRows(
   },
   now: ServerNow,
 ): Promise<HeldSaleRow[]> {
-  const which = tx`${stillThere(tx, now)} AND ${of.branchId === undefined ? tx`true` : tx`o.branch_id = ${of.branchId}`}`;
   return tx<HeldSaleRow[]>`
     -- Read once, whatever its orders are.
     WITH sale AS MATERIALIZED (
       SELECT each.*, ${thereNow(tx)}::float8 AS there_xof,
              CASE WHEN each.state = 'held' THEN each.held_since ELSE each.priced_at END AS since
-      FROM (${salesMoney(tx, which, now)}) each
+      FROM (${salesMoney(tx, stillThere(tx, now, of.branchId), now)}) each
       WHERE each.state = ANY (${of.state === undefined ? ["waiting", "held"] : [of.state]})
     )
     SELECT s.order_id, s.reference, s.simulated, y.id AS payment_id, o.branch_id, s.merchant_id, o.branch_name,
@@ -353,6 +357,12 @@ export async function heldSaleRows(
     ORDER BY s.since, s.order_id COLLATE "C" LIMIT ${of.limit}
   `;
 }
+
+/** How many payouts are to be sent, and how many sales are held, of all the shops (spec §33): what the two lists show. */
+export const payoutsToSend = (tx: Tx, now: ServerNow) =>
+  tx`(SELECT count(*) FROM app.payout p WHERE ${isListed(tx, ["preparing"], now)})::int4`;
+export const salesHeld = (tx: Tx, now: ServerNow) =>
+  tx`(SELECT count(*) FROM (${salesMoney(tx, stillThere(tx, now), now)}) each WHERE each.state = 'held')::int4`;
 
 /** The contract's StudioHeldSale: every reason, each with where it's followed. */
 export const heldSale = (row: HeldSaleRow) => ({

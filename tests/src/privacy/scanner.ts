@@ -234,7 +234,26 @@ const DIFFERENCE = [
   ...["gap_xof", "blocks", "assignee", "next_check_at", "opened_at", "updated_at"],
 ] as const;
 const DIFFERENCE_SIDE = ["reference", "direction", "amount_xof", "times", "at"] as const;
+/** The first of what waits, in the money's measures (spec §33; T9). */
+const OLDEST = ["id", "reference", "since"] as const;
 const DIFFERENCES = {
+  // Counts, times and references: never a sum or a name.
+  StudioMoneyHealth: [
+    ...[
+      "simulated",
+      "unresolved_payments",
+      "oldest_unresolved_payment",
+      "waiting_messages",
+      "oldest_waiting_message_at",
+    ],
+    ...["open_refunds", "oldest_open_refund", "payouts_to_send", "unanswered_payouts", "payouts_to_check"],
+    ...["oldest_unsettled_payout", "held_sales", "open_differences", "oldest_open_difference", "last_statement"],
+    ...["missing_statements", "server_time"],
+  ],
+  "StudioMoneyHealth.oldest_unresolved_payment": OLDEST,
+  "StudioMoneyHealth.oldest_open_refund": OLDEST,
+  "StudioMoneyHealth.oldest_unsettled_payout": OLDEST,
+  "StudioMoneyHealth.oldest_open_difference": OLDEST,
   StudioStatementPage: ["items", "missing_days", "next_cursor", "server_time"],
   StudioStatementSummary: STATEMENT,
   StudioStatement: [

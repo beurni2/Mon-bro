@@ -1,7 +1,7 @@
 // Studio's payouts, the partner's statements and the differences between its books and ours (spec §16, §19,
 // §33; ux S11, S12; F13, F14; T7, T9, T13, T34, T40 to T44; FQ23, FQ124, FQ125). Declared in Stage 4's
 // contract, part 3 (`docs/plans/stage-4-contract.md`); the corrections are in ./studio-corrections.ts. Finance
-// and administration read them, each read audited. Every sum is given, so Studio adds none up (T38), and
+// and administration read them, each read audited but the measures'. Every sum is given, so Studio adds none up (T38), and
 // nobody types one or releases a held one (T43): money leaves by a payout as previewed, or goes back to
 // whoever paid it.
 import Type from "typebox";

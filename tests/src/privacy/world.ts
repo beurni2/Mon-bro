@@ -1549,6 +1549,8 @@ export const ONE_DIFFERENCE = inS09(...ONE_DIFFERENCE_READS);
 /** Where they read one correction alone, decided (S12): what it does, and what its two people wrote. */
 export const CORRECTIONS = inS09("decideStudioCorrection");
 const DIFFERENCES = inS09("listStudioDifferences", ...ONE_DIFFERENCE_READS);
+/** Where they read the first of each that waits, and the last statement: the money's measures (spec §33). */
+const MEASURES = inS09("getStudioMoneyHealth");
 
 /** A reported request's id: in every S05 answer. */
 export const STUDIO_REQUESTS: Reading = inS05(...STUDIO_REQUEST_READS);
@@ -6533,7 +6535,8 @@ export async function plantWorld(
       await tx`DELETE FROM app.job WHERE kind = 'statement.compare' AND subject_id = ${statement.id}`;
       sentinels.push({
         ...shopSentinel("the id of the statement of what was taken back", [statement.id], []),
-        alsoTo: STATEMENTS,
+        // Of the same day as the differences' one: the measures name either as the last.
+        alsoTo: [STATEMENTS, MEASURES],
       });
     });
     // Asked about by both, each with their reason, in the refund's history alone.
@@ -6614,7 +6617,7 @@ export async function plantWorld(
       its(shopSentinel(`${label}'s id`, [id], []));
       its(shopSentinel(`${label}'s reference`, [reference], []));
       if (ours === undefined) sentinels.push(shopSentinel(`the account of ${label}`, [account], []));
-      if (says === undefined) return { id, branch: shop.branch, sale };
+      if (says === undefined) return { id, reference, branch: shop.branch, sale };
       const finance = studioUsers["studio.finance"];
       const { epochMicroseconds: sent } = await sql.begin(async (tx) => {
         const now = await clock.sample(tx);
@@ -6632,7 +6635,7 @@ export async function plantWorld(
       const why = nameSentinel(`why ${label} was asked about`, []);
       sentinels.push({ ...why, alsoTo: ONE_PAYOUT });
       await askPayout({ sql, clock }, saying([movement]), id, { operatorId: finance, reason: why.name });
-      return { id, branch: shop.branch, sale };
+      return { id, reference, branch: shop.branch, sale };
     };
     const received = await paidOut("received", { status: "confirmed", code: "DONE" }, whose);
     // What their shop was paid before is read with each, as one sum.
@@ -6730,7 +6733,10 @@ export async function plantWorld(
       await compareStatement(deps, {
         ...{ id, kind: "statement.compare", subjectId, claim: 1, attempt: 1, crashes: 0 },
       });
-      sentinels.push({ ...shopSentinel("the statement's id", [subjectId], []), alsoTo: [STATEMENTS, DIFFERENCES] });
+      sentinels.push({
+        ...shopSentinel("the statement's id", [subjectId], []),
+        alsoTo: [STATEMENTS, DIFFERENCES, MEASURES],
+      });
 
       /** That a refund or a payout moved twice, as a statement would show it; the refund's is settled since. */
       const twice = async (table: "refund" | "payout", its: string) => {
@@ -6781,7 +6787,7 @@ export async function plantWorld(
           HELD_SALES,
         ),
         await difference("fee", "the fee's difference", sql`f.provider_reference = ${feesOwn}`, CORRECTIONS),
-        await difference("wrong", "the other sum's difference", sql`f.payment_id = ${wrong.id}`, ONE_PAYMENT),
+        await difference("wrong", "the other sum's difference", sql`f.payment_id = ${wrong.id}`, ONE_PAYMENT, MEASURES),
         await difference("unasked", "the unasked debit's difference", sql`f.payment_id = ${unasked.id}`, ONE_PAYMENT),
         await difference(
           "refund",
@@ -6805,6 +6811,9 @@ export async function plantWorld(
       ]);
       for (const value of [...shown, String(wrong.asked), String(otherSum.amount), String(nobodys.amount)])
         alsoRead(value, DIFFERENCES);
+      // What has waited longest, for the partner or for someone here.
+      for (const { id: its, reference } of [waiting, refunds.refused, payouts.leaving])
+        for (const value of [its, reference]) alsoRead(value, MEASURES);
 
       // Asked about, followed and proved by both operators who may, each in their own words.
       for (const role of ["studio.finance", "studio.admin"] as const) {
