@@ -659,6 +659,8 @@ describe("what its record has settled since (T34)", () => {
       const { author } = await two(world);
       const { refund, say } = await refunded(world);
       await world.tell(say({ providerReference: "AAA-FIRST-BY-NAME", amount: 700 }));
+      // Heard before the record loses the refund: of two messages due at once, the worker may take either first.
+      await world.pass(0);
       world.recordRefund();
       await world.hint(refund, "refund");
       await world.pass(HOUR);
