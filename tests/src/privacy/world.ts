@@ -1586,7 +1586,10 @@ export function drawNumbersFrom(part: number, of: number): void {
 const TAKEN_ENDINGS = new Set<string>();
 const PLANTED_CODES = new Set<string>();
 
-/** Every sum worked out from two planted ones, as an answer writes it: no number or code drawn later is in one. */
+/**
+ * Every sum worked out from two planted ones in this process, as an answer writes it: no number or
+ * code drawn here later is in one. Another part's are drawn in its own (docs/LIMITATIONS.md, 26 December 2026).
+ */
 const DRAWN_SUMS: string[] = [];
 const inSums = (digits: string): boolean => DRAWN_SUMS.some((sum) => sum.includes(digits));
 
@@ -6202,7 +6205,7 @@ export async function plantWorld(
         readonly branch: string;
         readonly merchant: string;
         readonly clock: Clock;
-        /** What its shop was paid before: read with this one, as a sum that holds no other planted value (`drawnBeside`). */
+        /** What its shop was paid before: read with this one, as a sum that holds no planted number or code (`drawnBeside`). */
         readonly before?: number;
       } = { branch, merchant, clock },
     ) => {
@@ -6526,7 +6529,7 @@ export async function plantWorld(
        */
       repaid: (reference: string, shop: string) => {
         const owed = givenBack.sale.asked;
-        // What's left is read too, and holds no other planted value.
+        // What's left is read too, and holds no planted number or code.
         const part = drawnBeside(
           () => priceSentinel("what a shop gave back of what it owes, so far", []),
           (amount) => owed - amount,
@@ -6933,7 +6936,7 @@ export async function plantWorld(
     const elsewhere = requests.offerShops["seller.offer_holder_lost_eligibility"].branch;
     const theirs = { roles: ["buyer.owner"], onlyIn: ["getMySavings"] } as const;
     const label = "what the owning buyer saved";
-    // The price it makes, a sum, holds no other planted value.
+    // The price it makes, a sum, holds no planted number or code.
     const saved = drawnBeside(
       () => amountSentinel(label, ["buyer.owner"]),
       (amount) => Number(bought.paid) + amount,
