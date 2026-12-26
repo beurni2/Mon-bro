@@ -11,7 +11,7 @@ import {
 } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
-import { ENDS, PROBLEMS, reportsTheShop } from "./case-money.ts";
+import { ENDS, PROBLEMS, reportsTheShop, saleSaid } from "./case-money.ts";
 import {
   actionBody,
   allowedFor,
@@ -33,6 +33,7 @@ import {
   waitingDecision,
 } from "./cases.ts";
 import { contractExample as example } from "./contract-examples.ts";
+import { SHARE_STATES, type Sale, type ShareState } from "./payments.ts";
 import { PAYOUT_STATES, payoutWords } from "./payouts.ts";
 import { t } from "./strings.ts";
 import { caseKindWords } from "./support.ts";
@@ -140,7 +141,7 @@ describe("a case about a payment", () => {
     expect(picked(owing()).money).toMatchObject({
       open: [{ state: "due", awaitingRecovery: true }],
       owedXof: 10_000,
-      debt: { owedXof: 10_000, returnedAt: null, caseId: "cas_recovery_ventilateur" },
+      debt: { owedXof: 10_000, leftXof: 10_000, returnedAt: null, caseId: "cas_recovery_ventilateur" },
     });
     expect(picked(attached()).proofs).toEqual([
       {
@@ -308,6 +309,20 @@ describe("a case about a payment", () => {
   });
 });
 
+describe("a sale while nobody knows whether its shop was paid", () => {
+  it("isn't said to be paid, and says anything else as it is (T34)", () => {
+    const { sale } = picked(waiting()).money ?? {};
+    if (sale === undefined || sale === null) throw new Error("the case should have a sale");
+    const at = (state: ShareState): Sale => ({ ...sale, share: { ...sale.share, state } });
+    expect(saleSaid(at("paid"), true)).toEqual(at("in_payout"));
+    expect(saleSaid(at("paid"), false)).toEqual(at("paid"));
+    for (const state of SHARE_STATES.filter((one) => one !== "paid")) {
+      expect(saleSaid(at(state), true)).toEqual(at(state));
+    }
+    expect(saleSaid(null, true)).toBeNull();
+  });
+});
+
 describe("the queue's line", () => {
   it("names the shop of a case without a buyer, a question that waits and a date promised", () => {
     const base = {
@@ -395,8 +410,15 @@ describe("what a case about a payment allows", () => {
       expect(reportsTheShop({ ...held, problem })).toBe(false);
     }
     expect(reportsTheShop(null)).toBe(false);
-    // Decided and waiting for a payout, or holding no money: still never simply closed.
-    expect(allowedFor(picked(waiting()), ["admin"])).toMatchObject({ decide: false, resolve: [] });
+    // Decided and waiting for a payout, or holding no money: still never simply closed. Its shop may be written to,
+    // but asked nothing: the decision may apply before its two days end.
+    expect(allowedFor({ ...picked(waiting()), canAskShop: true }, ["admin"])).toMatchObject({
+      decide: false,
+      resolve: [],
+      shop: true,
+      shopQuestion: false,
+    });
+    expect(allowedFor({ ...c, canAskShop: true }, ["admin"])).toMatchObject({ shop: true, shopQuestion: true });
     // The others end as any case does, but money to get back, which ends by itself.
     expect(allowedFor(picked(attached()), ["admin"])).toMatchObject({ decide: false, resolve: ["closed"] });
     expect(allowedFor(picked(shopQuestion()), ["admin"])).toMatchObject({ decide: false, resolve: ["closed"] });

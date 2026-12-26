@@ -449,7 +449,7 @@ test("S10 / Remboursement: refused, but its payment is to be looked at first; wa
   await page.goto(`${LIST}/ref_debby_ventilateur_2`);
   await expect(badge(page)).toHaveText("Attend que la boutique rende l’argent");
   await expect(section(page, "Pas encore parti")).toContainText(
-    "Le remboursement part dès que le partenaire l’a récupéré.",
+    "Le remboursement part dès que le partenaire a tout récupéré.",
   );
   await expect(page.locator(".record-actions form")).toHaveCount(0);
   await expect(fact(section(page, "Ce remboursement"), "Raison")).toHaveText("Dossier décidé pour l’acheteur");

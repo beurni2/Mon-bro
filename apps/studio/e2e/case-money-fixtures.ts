@@ -91,6 +91,16 @@ const owing = example("decideStudioCase", "shop_owes");
 const attached = example("addStudioCaseProofs", "attached");
 const contested = example("answerStudioShopAppeal", "answered");
 const waiting = example("decideStudioCase", "waiting");
+/** Its payout was confirmed, then the partner said otherwise: the share reads paid until its record is asked. */
+const waitingMoney = waiting["money"] as Case;
+const waitingSale = waitingMoney["order"] as Case;
+const waitingDoubted: Case = {
+  ...waiting,
+  money: {
+    ...waitingMoney,
+    order: { ...waitingSale, share: { ...(waitingSale["share"] as Case), state: "paid" } },
+  },
+};
 const changed = example("decideStudioCase", "appeal_upheld");
 
 /** Decided for the shop, and Ben contests it before its payout. */
@@ -265,13 +275,19 @@ const recovery: Case = {
   updated_at: "2026-12-10T11:30:00Z",
   server_time: "2026-12-10T11:30:00Z",
 };
+/** Some of it came back: the refund waits for the rest. */
+const partBack: Case = {
+  ...recovery,
+  money: { ...owed, debt: { ...without(debt, "case_id"), left_xof: 4_000 } },
+  version: 3,
+};
 /** The partner confirmed that the shop's money came back (T34). */
 const recovered: Case = {
   ...recovery,
   money: {
     ...owed,
     refunds: (owed["refunds"] as readonly Case[]).map((refund) => ({ ...refund, awaiting_recovery: false })),
-    debt: { ...without(debt, "case_id"), returned_at: "2026-12-11T09:00:00Z" },
+    debt: { ...without(debt, "case_id"), left_xof: 0, returned_at: "2026-12-11T09:00:00Z" },
   },
   history: [...steps(recovery), { kind: "money_returned", at: "2026-12-11T09:00:00Z" }],
   version: 3,
@@ -580,6 +596,7 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // The shop has answered; then a message to it shows.
   "web-money-case-answered": { ...read, body: answered, inTurn: [answered, messaged] },
   "web-money-case-waiting": { ...read, body: waiting },
+  "web-money-case-waiting-doubted": { ...read, body: waitingDoubted },
   "web-money-case-changed": { ...read, body: changed },
   "web-money-case-appealed": { ...read, body: appealed },
   "web-money-case-appealed-unasked": { ...read, body: unasked },
@@ -589,6 +606,7 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-case-decided": { ...read, body: decided },
   "web-money-case-contested": { ...read, body: contested },
   "web-money-case-owing": { ...read, body: owing },
+  "web-money-part-back": { ...read, body: partBack },
   "web-money-case-refund": { ...read, body: attached },
   "web-money-case-two-proofs": { ...read, body: twoProofs },
   // Joining a proof: the case before it, where to put the file, its check, then the proof.

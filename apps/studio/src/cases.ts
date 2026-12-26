@@ -587,6 +587,8 @@ export interface Allowed {
   readonly message: boolean;
   /** Writing to the shop, a question or a message: while the API says it may be. */
   readonly shop: boolean;
+  /** Whether it may be a question: not while a decision waits, which may apply before the shop's two days end. */
+  readonly shopQuestion: boolean;
   /** A date for the buyer's next news. */
   readonly news: boolean;
   /** The outcomes "Résoudre le dossier" offers; none when it isn't offered. */
@@ -659,12 +661,15 @@ export function allowedFor(
   const closable = unresolved && c.kind !== "money_recovery" && !decides(c);
   // Answering a buyer who contests « Remis comme convenu » keeps it, and lets the shop's money go: it's one of the
   // choices of the decision's page, never offered here alone.
-  const answerable = c.state === "appealed" && buyers && !c.canDecide && waitingDecision(c) === null;
+  const waits = waitingDecision(c) !== null;
+  const answerable = c.state === "appealed" && buyers && !c.canDecide && !waits;
+  const shop = !decided && c.shop !== null && c.canAskShop;
   return {
     take: c.state === "open" || c.state === "appealed",
     note: true,
     message: buyers && c.openedBy === "buyer",
-    shop: !decided && c.shop !== null && c.canAskShop,
+    shop,
+    shopQuestion: shop && !waits,
     news: buyers && c.kind === "payment_problem" && c.openedBy === "buyer",
     resolve: admin && closable ? outcomesFor(c.onHold) : [],
     answerAppeal: admin && answerable,

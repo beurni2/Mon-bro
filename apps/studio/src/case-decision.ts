@@ -5,7 +5,7 @@
 // src/case-decision.test.ts tests this.
 import { formatAmount } from "@monbro/domain/format";
 
-import type { MoneySide } from "./case-money.ts";
+import { saleSaid, type MoneySide } from "./case-money.ts";
 import { PRODUCT_ENDS, TEXT_MAX, textOf, type ProductEnd } from "./cases.ts";
 import { clip, REASON_MAX } from "./command.ts";
 import { HOLD_REASONS, type HoldReason, type Sale } from "./payments.ts";
@@ -128,12 +128,16 @@ export function offersOf(
   money: Pick<MoneySide, "sale">,
   contested: { readonly decidedAt: string } | null,
 ): readonly Offer[] {
-  const ends = preview.ends.map((end) => ({ choice: end.decision, lines: linesOf(end, money.sale) }));
+  const sale = saleSaid(
+    money.sale,
+    preview.ends.some((end) => end.waitsForPayout),
+  );
+  const ends = preview.ends.map((end) => ({ choice: end.decision, lines: linesOf(end, sale) }));
   if (contested === null) return ends;
   // What else holds the shop's money, but this case.
-  const others = (money.sale?.share.reasons ?? []).filter((reason) => reason !== "dispute");
+  const others = (sale?.share.reasons ?? []).filter((reason) => reason !== "dispute");
   return [
-    { choice: "keep", lines: [t("cases.decide.noRefund"), ...shopKeeps(money.sale, others, contested.decidedAt)] },
+    { choice: "keep", lines: [t("cases.decide.noRefund"), ...shopKeeps(sale, others, contested.decidedAt)] },
     ...ends,
   ];
 }
