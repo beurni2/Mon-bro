@@ -41,7 +41,7 @@ const NOTHING: Effect = {
   order: null,
   frees: [],
 };
-const AT = { version: 7, proofs: false, proofHref: "/preuve", withShop: false, when: (at: string) => at };
+const AT = { version: 7, proofs: false, proofHref: "/preuve", when: (at: string) => at };
 const enumOf = (schema: unknown): readonly string[] =>
   (schema as { readonly properties: { readonly kind: { readonly enum: readonly string[] } } }).properties.kind.enum;
 
@@ -118,7 +118,7 @@ describe("what's open now", () => {
     if (first === undefined) throw new Error("no option");
     const differ = [{ ...first, effect: { ...first.effect, frees: [] } }, ...others];
     expect(freedAlike(differ)).toBeNull();
-    const job = correctionJob({ options: differ, waitsFor: null, corrections: [] }, AT);
+    const job = correctionJob("difference", { options: differ, waitsFor: null, corrections: [] }, AT);
     if (job.act !== "propose") throw new Error(job.act);
     expect(job.freed).toEqual([]);
     expect(job.choices.map(({ lines }) => lines.length)).toEqual([1, 2, 2]);
@@ -128,29 +128,51 @@ describe("what's open now", () => {
     const waiting = difference("to_decide");
     const [option] = difference("amount").options;
     const correcting: Correcting = { ...waiting, options: option === undefined ? [] : [option] };
-    expect(correctionJob(correcting, AT)).toMatchObject({
+    expect(correctionJob("difference", correcting, AT)).toMatchObject({
       act: "decide",
       correctionId: "cor_frais",
       version: proposedIn(waiting)?.version,
       name: "Frais gardés par le partenaire",
       canApprove: true,
     });
-    expect(correctionJob(correcting, { ...AT, proofs: true })).toMatchObject({ proofs: true });
+    expect(correctionJob("difference", correcting, { ...AT, proofs: true })).toMatchObject({ proofs: true });
     // Whoever proposed it can't approve it (FQ127).
-    expect(correctionJob(difference("proposed"), AT)).toMatchObject({
+    expect(correctionJob("difference", difference("proposed"), AT)).toMatchObject({
       act: "decide",
       canApprove: false,
+      own: true,
       waitsFor: null,
     });
     // Nor can anyone while the partner has to answer first: what's waited for is said, not whose it is.
     const waits = { ...difference("proposed"), waitsFor: difference("waits").waitsFor };
-    expect(correctionJob(waits, AT)).toMatchObject({ act: "decide", canApprove: false, waitsFor: waitsFor(waits) });
-    expect(waitsFor(waits)).not.toBeNull();
+    expect(correctionJob("difference", waits, AT)).toMatchObject({
+      act: "decide",
+      canApprove: false,
+      own: false,
+      waitsFor: waitsFor("difference", waits),
+    });
+    expect(waitsFor("difference", waits)).not.toBeNull();
     for (const over of ["settled", "refused", "outdated"]) expect(proposedIn(difference(over)), over).toBeNull();
   });
 
+  it("is its author's to cancel, by their name on a case, where the partner may also have to confirm it first", () => {
+    const proposed = difference("proposed");
+    const by = (name: string): Correcting => ({
+      ...proposed,
+      corrections: proposed.corrections.map((correction) => ({ ...correction, by: name })),
+    });
+    const own = (correcting: Correcting, viewer: string | null) =>
+      correctionJob("case", correcting, { ...AT, viewer }) as { readonly own?: boolean };
+    expect(own(by("Awa"), "Awa").own).toBe(true);
+    expect(own(by("Awa"), "Ben").own).toBe(false);
+    expect(own(by("Awa"), null).own).toBe(false);
+    expect(own(by(""), null).own).toBe(true);
+    // Somebody else's, which they may approve.
+    expect(own(difference("to_decide"), "Awa").own).toBe(false);
+  });
+
   it("is a proposal at the record's version, with what still needs the partner's written answer", () => {
-    const job = correctionJob(difference("amount"), AT);
+    const job = correctionJob("difference", difference("amount"), AT);
     if (job.act !== "propose") throw new Error(job.act);
     expect(job.version).toBe(7);
     expect(job.choices.map(({ kind, needsProof }) => [kind, needsProof])).toEqual([
@@ -162,21 +184,52 @@ describe("what's open now", () => {
 
   it("is nothing, with what's waited for, while the partner has another refund or payout to answer about", () => {
     const waits = difference("waits");
-    expect(correctionJob(waits, AT)).toEqual({ act: "none", waitsFor: waitsFor(waits) });
-    expect(waitsFor(waits)).toMatchObject({
+    expect(correctionJob("difference", waits, AT)).toEqual({ act: "none", waitsFor: waitsFor("difference", waits) });
+    expect(waitsFor("difference", waits)).toMatchObject({
       href: "/finances/remboursements/ref_ventilateur_ecart_2",
       open: "Ouvrir le remboursement B7RX-5NJD",
     });
-    expect(waitsFor({ ...waits, waitsFor: { kind: "payout", id: "po_1", reference: "T9CD-3WXK" } })).toMatchObject({
+    const payout: Correcting = { ...waits, waitsFor: { kind: "payout", id: "po_1", reference: "T9CD-3WXK" } };
+    expect(waitsFor("difference", payout)).toMatchObject({
       href: "/finances/versements/po_1",
       open: "Ouvrir le versement T9CD-3WXK",
     });
-    expect(correctionJob(difference("settled"), AT)).toEqual({ act: "none", waitsFor: null });
+    // The same wait, in the words of what's decided there: who pays.
+    expect(waitsFor("case", payout)).toEqual({
+      said: "Avant de décider qui paie, il faut vérifier le versement T9CD-3WXK avec le partenaire.",
+      href: "/finances/versements/po_1",
+      open: "Ouvrir le versement T9CD-3WXK",
+    });
+    expect(waitsFor("case", waits)?.said).toBe(
+      "Avant de décider qui paie, il faut savoir si le remboursement B7RX-5NJD est bien arrivé.",
+    );
+    expect(waitsFor("case", { ...waits, waitsFor: { kind: "payment", id: "pay_1", reference: "F6MQ-7HPA" } })).toEqual({
+      said: "Avant de décider qui paie, il faut vérifier le paiement F6MQ-7HPA avec le partenaire.",
+      href: "/finances/paiements/pay_1",
+      open: "Ouvrir le paiement F6MQ-7HPA",
+    });
+    expect(correctionJob("difference", difference("settled"), AT)).toEqual({ act: "none", waitsFor: null });
+  });
+
+  it("asks for a message on a case alone, and says when there will be something to decide while there's nothing", () => {
+    const { options } = difference("amount");
+    const offered: Correcting = { options, waitsFor: null, corrections: [] };
+    expect(correctionJob("case", offered, AT)).toMatchObject({ act: "propose", withMessage: true });
+    expect(correctionJob("difference", offered, AT)).toMatchObject({ act: "propose", withMessage: false });
+    const none: Correcting = { ...offered, options: [] };
+    expect(correctionJob("case", none, { ...AT, soon: "Bientôt." })).toEqual({
+      act: "none",
+      waitsFor: null,
+      soon: "Bientôt.",
+    });
+    expect(correctionJob("case", none, AT)).toEqual({ act: "none", waitsFor: null });
   });
 
   it("names nobody but operators, by their names: no id of a person, a shop or a sale reaches the page (T9)", () => {
     for (const name of ["amount", "to_decide", "proposed", "too_much"]) {
-      expect(JSON.stringify(correctionJob(difference(name), AT))).not.toMatch(/(usr|br|mer|ord|sal|pay)_/u);
+      expect(JSON.stringify(correctionJob("difference", difference(name), AT))).not.toMatch(
+        /(usr|br|mer|ord|sal|pay)_/u,
+      );
     }
   });
 });

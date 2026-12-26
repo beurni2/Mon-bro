@@ -113,16 +113,17 @@ export function pickOption(value: unknown): Option {
   };
 }
 
-/** The refund or the payout of the same sale the partner has to answer about first (ADR-077). */
+/** What the partner has to answer about first (ADR-077): a refund or a payout of the same sale, or, on a case alone, the
+ * payment it took back. */
 export interface Wait {
-  readonly kind: "refund" | "payout";
+  readonly kind: "refund" | "payout" | "payment";
   readonly id: string;
   readonly reference: string;
 }
 export function pickWait(value: unknown): Wait {
   const wait = record(value);
   return {
-    kind: must(wait["kind"], oneOf(["refund", "payout"])),
+    kind: must(wait["kind"], oneOf(["refund", "payout", "payment"])),
     id: must(wait["id"], idOf),
     reference: must(wait["reference"], ours),
   };
@@ -180,6 +181,15 @@ export interface Correcting {
 /** The one that waits for somebody else; at most one at a time. */
 export const proposedIn = ({ corrections }: Correcting): Correction | null =>
   corrections.find(({ state }) => state === "proposed") ?? null;
+/** Whether the operator who reads it, by their own name, proposed the one that waits. The API says only that they can't
+ * approve it: for a difference, that's its author alone; on a payment taken back, it's everyone while that payment is
+ * being checked with the partner, so the name tells them apart. */
+export const ownProposal = (
+  about: Corrected,
+  { waitsFor }: Correcting,
+  { canApprove, by }: Correction,
+  viewer: string | null,
+): boolean => !canApprove && waitsFor === null && (about === "difference" || by === (viewer ?? ""));
 
 // ---- Words ----
 

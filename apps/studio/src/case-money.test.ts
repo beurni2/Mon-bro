@@ -16,6 +16,7 @@ import {
   actionBody,
   allowedFor,
   appealChanged,
+  decidedLater,
   CASE_ACTIONS,
   CASE_KINDS,
   EVENT_KINDS,
@@ -24,7 +25,9 @@ import {
   pickCase,
   pickSummary,
   PRODUCT_ENDS,
+  leftToSettle,
   readerOf,
+  sharedLoss,
   shopAnswer,
   simulatedCase,
   shows,
@@ -384,7 +387,7 @@ describe("what a case about a payment allows", () => {
       "answer_shop",
     ]);
     // Answering a shop is an administrator's too (FQ71): support reads whose it is.
-    expect(allowedFor(shop, ["support"])).toMatchObject({ answerShop: false, decisionForAdmin: true });
+    expect(allowedFor(shop, ["support"])).toMatchObject({ answerShop: false, forAdmin: "shopAnswer" });
     const buyer = picked(buyerContests());
     // Answering alone would keep « Remis comme convenu » and let the shop's money go: a decision, on its own page.
     expect(allowedFor(buyer, ["admin"])).toMatchObject({ message: true, news: true, answerAppeal: false });
@@ -395,7 +398,7 @@ describe("what a case about a payment allows", () => {
     expect(allowedFor({ ...buyer, canDecide: false }, ["admin"]).answerAppeal).toBe(true);
     const recorded = { ...buyer, canDecide: false, money: { ...money, decisionWaits: true } };
     expect(allowedFor(recorded, ["admin"])).toMatchObject({ answerAppeal: false, decide: false });
-    expect(allowedFor(recorded, ["support"]).decisionForAdmin).toBe(false);
+    expect(allowedFor(recorded, ["support"]).forAdmin).toBeNull();
   });
 
   it("isn't closed while the shop's money waits for a decision (FQ128), whoever reads it", () => {
@@ -403,9 +406,9 @@ describe("what a case about a payment allows", () => {
     const held = c.money;
     if (held === null) throw new Error("the case should hold money");
     expect(reportsTheShop(held)).toBe(true);
-    expect(allowedFor(c, ["admin"])).toMatchObject({ decide: true, resolve: [], decisionForAdmin: false });
+    expect(allowedFor(c, ["admin"])).toMatchObject({ decide: true, resolve: [], forAdmin: null });
     expect(allowedFor(c, null)).toMatchObject({ decide: true, resolve: [] });
-    expect(allowedFor(c, ["support"])).toMatchObject({ decide: false, resolve: [], decisionForAdmin: true });
+    expect(allowedFor(c, ["support"])).toMatchObject({ decide: false, resolve: [], forAdmin: "decision" });
     for (const problem of ["not_confirmed", "refund_missing", "other"] as const) {
       expect(reportsTheShop({ ...held, problem })).toBe(false);
     }
@@ -427,9 +430,72 @@ describe("what a case about a payment allows", () => {
         decide: false,
         resolve: [],
         endsAlone: true,
-        decisionForAdmin: false,
+        forAdmin: null,
       });
     }
+  });
+
+  it("says what's left of a payment taken back, when it may be decided, and who bore what (FQ127)", () => {
+    const proposed = example("proposeStudioCaseCorrection", "proposed") as Case;
+    const held = without(proposed["money"] as Case, "correction_options", "corrections");
+    const read = (money: Case, over: Case = {}) => picked({ ...proposed, ...over, money: { ...held, ...money } });
+    const [correction] = (proposed["money"] as Case)["corrections"] as readonly [Case];
+    const whole = correction["effect"] as Case;
+    const option = (xof: number) => ({
+      kind: "loss",
+      effect: { ...whole, amount_xof: xof, shop_loses_xof: 0, lost_xof: xof },
+      needs_proof: false,
+    });
+    const took = (proposed["money"] as Case)["taken_back_xof"] as number;
+    // All of it is what the page says already; a part is said beside it, the server's own sum (T38).
+    expect(leftToSettle(read({ correction_options: [option(took)] }))).toBeNull();
+    expect(leftToSettle(read({ correction_options: [option(took - 1)] }))).toBe(took - 1);
+    const waiting = { ...correction, effect: { ...whole, amount_xof: took - 2 } };
+    expect(leftToSettle(read({ correction_options: [], corrections: [waiting] }))).toBe(took - 2);
+    // Nobody may decide the rest now: what the last one approved left is still said, and none once it left nothing.
+    const bore = {
+      ...(example("decideStudioCorrection", "case_approved") as Case),
+      effect: { ...whole, left_xof: 500 },
+    };
+    const rest = { ...bore, id: "cor_reste", kind: "loss", effect: { ...whole, left_xof: 0 } };
+    const refused = { ...rest, state: "refused" };
+    expect(leftToSettle(read({ correction_options: [], corrections: [refused, bore] }))).toBe(500);
+    expect(leftToSettle(read({ correction_options: [], corrections: [rest, bore] }))).toBeNull();
+    // Nor once it ended, by itself too, when no resolution says so.
+    const ended = { history: [{ kind: "resolved", at: READ }] };
+    expect(
+      leftToSettle(read({ correction_options: [], corrections: [bore] }, { ...ended, state: "resolved" })),
+    ).toBeNull();
+    // What support reads has neither (T9).
+    expect(leftToSettle(read({}))).toBeNull();
+
+    const nothing = { correction_options: [], corrections: [] };
+    expect(decidedLater(read(nothing))).toBe(true);
+    expect(decidedLater(read({}))).toBe(false);
+    expect(decidedLater(read({ ...nothing, correction_options: [option(took)] }))).toBe(false);
+    expect(decidedLater(read({ ...nothing, corrections: [correction] }))).toBe(false);
+    const wait = { kind: "payout", id: "pyo_1", reference: "F2KV-8TNB" };
+    expect(decidedLater(read({ ...nothing, options_wait_for: wait }))).toBe(false);
+    // Its shop contests a part of it, or what ended it.
+    expect(decidedLater(read(nothing, { state: "appealed" }))).toBe(true);
+    for (const state of ["resolved", "appealed"]) {
+      expect(decidedLater(read(nothing, { ...ended, state })), state).toBe(false);
+    }
+
+    const approved = example("decideStudioCorrection", "case_approved") as Case;
+    const lost = { ...approved, id: "cor_reste", kind: "loss" };
+    expect(sharedLoss(read({ correction_options: [], corrections: [lost, approved] }))).toBe(true);
+    expect(sharedLoss(read({ correction_options: [], corrections: [approved] }))).toBe(false);
+    expect(sharedLoss(read({ correction_options: [], corrections: [lost] }))).toBe(false);
+    const undecided = without(lost, "decided_by", "decided_at");
+    for (const over of [
+      { ...undecided, state: "proposed" },
+      { ...undecided, state: "outdated" },
+      { ...lost, state: "refused" },
+    ]) {
+      expect(sharedLoss(read({ correction_options: [], corrections: [over, approved] })), over.state).toBe(false);
+    }
+    expect(sharedLoss(read({}))).toBe(false);
   });
 
   it("writes to a buyer who has one only, and says who reads the decision", () => {

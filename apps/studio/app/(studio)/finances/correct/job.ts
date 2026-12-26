@@ -5,13 +5,17 @@ import {
   effectLines,
   freedAlike,
   freedLines,
+  ownProposal,
   proposedIn,
+  type Corrected,
   type Correcting,
   type CorrectionKind,
+  type Wait,
 } from "../../../../src/corrections.ts";
+import { paymentHref } from "../../../../src/payments.ts";
 import { payoutHref } from "../../../../src/payouts.ts";
 import { refundHref } from "../../../../src/refunds.ts";
-import { t } from "../../../../src/strings.ts";
+import { t, type StringKey } from "../../../../src/strings.ts";
 
 /** One correction offered: what happened, and what it would change. */
 export interface Choice {
@@ -21,7 +25,7 @@ export interface Choice {
   /** The partner's written answer has to be attached first. */
   readonly needsProof: boolean;
 }
-/** The refund or the payout the partner has to answer about first. */
+/** The refund, the payout or the payment the partner has to answer about first. */
 export interface WaitsFor {
   readonly said: string;
   readonly href: string;
@@ -37,8 +41,8 @@ export type Job =
       readonly freed: readonly string[];
       /** Where the partner's written answer is attached. */
       readonly proofHref: string;
-      /** Whether the shop reads a message once it's approved. */
-      readonly withShop: boolean;
+      /** Whether a message goes with it: what the shop reads once it's approved, or the case's end when it has none. */
+      readonly withMessage: boolean;
     }
   | {
       readonly act: "decide";
@@ -54,44 +58,60 @@ export type Job =
       readonly proofs: boolean;
       /** Somebody else proposed it (FQ127), and nothing has to come first. */
       readonly canApprove: boolean;
+      /** This operator proposed it: they may only take it back. */
+      readonly own: boolean;
       /** What has to come first, whoever proposed it; null when nothing does. */
       readonly waitsFor: WaitsFor | null;
     }
   | { readonly act: "giveBack"; readonly version: number; readonly amount: string }
-  /** Nothing to do now: no correction, or, on « Rendre cet argent », no money to give back. */
-  | { readonly act: "none"; readonly waitsFor: WaitsFor | null; readonly giveBack?: true };
+  /** Nothing to do now: no correction, or, on « Rendre cet argent », no money to give back; `soon`, when there will be. */
+  | { readonly act: "none"; readonly waitsFor: WaitsFor | null; readonly giveBack?: true; readonly soon?: string };
 
-export function waitsFor({ waitsFor: wait }: Correcting): WaitsFor | null {
+/** What has to come first, in the words of what's corrected. */
+const WAIT_WORDS = {
+  case: {
+    refund: "corrections.case.waitsRefund",
+    payout: "corrections.case.waitsPayout",
+    payment: "corrections.case.waitsPayment",
+  },
+  difference: {
+    refund: "corrections.record.waitsRefund",
+    payout: "corrections.record.waitsPayout",
+    // Never sent for a difference: its own words are a case's.
+    payment: "corrections.case.waitsPayment",
+  },
+} as const satisfies Readonly<Record<Corrected, Readonly<Record<Wait["kind"], StringKey>>>>;
+
+export function waitsFor(about: Corrected, { waitsFor: wait }: Correcting): WaitsFor | null {
   if (wait === null) return null;
-  const { id, reference } = wait;
-  return wait.kind === "refund"
-    ? {
-        said: t("corrections.record.waitsRefund", { reference }),
-        href: refundHref(id),
-        open: t("payouts.held.openRefund", { reference }),
-      }
-    : {
-        said: t("corrections.record.waitsPayout", { reference }),
-        href: payoutHref(id),
-        open: t("differences.page.openPayout", { reference }),
-      };
+  const { id, kind, reference } = wait;
+  const said = t(WAIT_WORDS[about][kind], { reference });
+  if (kind === "refund") return { said, href: refundHref(id), open: t("payouts.held.openRefund", { reference }) };
+  return kind === "payout"
+    ? { said, href: payoutHref(id), open: t("differences.page.openPayout", { reference }) }
+    : { said, href: paymentHref(id), open: t("differences.page.openPayment", { reference }) };
 }
 
 /** What's to be done about the corrections of a record at `version`. */
 export function correctionJob(
+  about: Corrected,
   correcting: Correcting,
   {
     version,
     proofs,
     proofHref,
-    withShop,
+    soon = null,
+    viewer = null,
     when,
   }: {
     readonly version: number;
     /** Whether proofs are attached to the record. */
     readonly proofs: boolean;
     readonly proofHref: string;
-    readonly withShop: boolean;
+    /** When there will be something to decide, said while there's nothing. */
+    readonly soon?: string | null;
+    /** The operator's own name, on a case: whether the proposal is theirs. */
+    readonly viewer?: string | null;
     readonly when: (at: string) => string;
   },
 ): Job {
@@ -110,11 +130,14 @@ export function correctionJob(
       shopMessage,
       proofs,
       canApprove,
-      waitsFor: waitsFor(correcting),
+      own: ownProposal(about, correcting, waiting, viewer),
+      waitsFor: waitsFor(about, correcting),
     };
   }
   const { options } = correcting;
-  if (options.length === 0) return { act: "none", waitsFor: waitsFor(correcting) };
+  if (options.length === 0) {
+    return { act: "none", waitsFor: waitsFor(about, correcting), ...(soon === null ? {} : { soon }) };
+  }
   const alike = freedAlike(options);
   return {
     act: "propose",
@@ -127,6 +150,6 @@ export function correctionJob(
     })),
     freed: alike ?? [],
     proofHref,
-    withShop,
+    withMessage: about === "case",
   };
 }

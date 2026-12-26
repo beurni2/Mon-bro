@@ -10,13 +10,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type SupportCaseBody } from "../../../../../../src/api.ts";
-import { pickCase, simulatedCase } from "../../../../../../src/cases.ts";
+import { decidedLater, leftToSettle, pickCase, simulatedCase } from "../../../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
-import { proposedIn } from "../../../../../../src/corrections.ts";
 import { idOf } from "../../../../../../src/reading.ts";
 import { allows, type StudioOperation } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
-import { viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerName, viewerRoles } from "../../../../../../src/viewer.ts";
 import { CorrectFlow } from "../../../../finances/correct/flow.tsx";
 import { correctionJob, type Job } from "../../../../finances/correct/job.ts";
 import { Simulation } from "../../../../finances/simulation.tsx";
@@ -87,6 +86,8 @@ export default async function CorrectCasePage({
         about="case"
         recordId={caseId}
         job={{ act: "none", waitsFor: null }}
+        // Whether its shop reads it, or some is left, isn't known now.
+        approved={[]}
         back={back}
         head={goneHead}
         goneHead={goneHead}
@@ -116,17 +117,17 @@ export default async function CorrectCasePage({
   const when = (at: string) => formatDateTime(at, { now: c.serverTime });
   const correcting = c.money?.correcting ?? null;
   const takenBackXof = c.money?.takenBackXof ?? null;
-  // An earlier correction may have settled part of it: the sum this one is about is the server's own.
-  const asked = correcting === null ? null : (proposedIn(correcting) ?? correcting.options[0] ?? null);
-  const leftXof = asked?.effect.amountXof ?? null;
+  const leftXof = leftToSettle(c);
+  const left = leftXof === null ? [] : [t("corrections.case.left", { amount: formatAmount(leftXof) })];
   const job: Job =
     correcting === null
       ? { act: "none", waitsFor: null }
-      : correctionJob(correcting, {
+      : correctionJob("case", correcting, {
           version: c.version,
           proofs: c.proofs.length > 0,
           proofHref: proofHref(c.id, ...place),
-          withShop: true,
+          soon: decidedLater(c) ? t("corrections.case.soon") : null,
+          viewer: await viewerName(),
           when,
         });
   return (
@@ -136,6 +137,13 @@ export default async function CorrectCasePage({
       about="case"
       recordId={c.id}
       job={job}
+      messageFor={c.shop === null ? "case" : "shop"}
+      approved={[
+        ...(c.shop === null ? [] : [t("corrections.done.approvedCase")]),
+        ...(c.resolution === null
+          ? left
+          : [t(c.state === "resolved" ? "corrections.done.caseEnded" : "corrections.done.caseContested")]),
+      ]}
       back={back}
       goneHead={goneHead}
       head={
@@ -150,9 +158,9 @@ export default async function CorrectCasePage({
       record={
         <>
           {takenBackXof === null ? null : <p>{t("corrections.case.record", { amount: formatAmount(takenBackXof) })}</p>}
-          {leftXof === null || leftXof === takenBackXof ? null : (
-            <p>{t("corrections.case.left", { amount: formatAmount(leftXof) })}</p>
-          )}
+          {left.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
           {job.act === "propose" ? <p>{t("corrections.about")}</p> : null}
         </>
       }

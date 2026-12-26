@@ -39,7 +39,6 @@ const RECORD_WORDS = {
     gone: "cases.actions.gone",
     changedTitle: "cases.actions.changedTitle",
     back: "cases.decide.toCase",
-    approved: "corrections.done.approvedCase",
     question: "corrections.case.question",
     missingKind: "corrections.case.missingKind",
     noneTitle: "cases.decide.nothingTitle",
@@ -50,13 +49,23 @@ const RECORD_WORDS = {
     gone: "differences.page.notFound",
     changedTitle: "differences.changedTitle",
     back: "differences.page.back",
-    approved: "corrections.done.approvedDifference",
     question: "corrections.question",
     missingKind: "corrections.missingKind",
     noneTitle: "corrections.none.title",
     none: "corrections.none.body",
   },
 } as const satisfies Readonly<Record<Corrected, Readonly<Record<string, StringKey>>>>;
+
+/** Who the message is for: a case's shop, or, for one without a shop, the case itself, whose end it says. */
+type MessageFor = "shop" | "case";
+const MESSAGE_WORDS = {
+  shop: {
+    label: "cases.actions.shopMessageLabel",
+    help: "cases.actions.shopHelp",
+    missing: "cases.actions.missingShopMessage",
+  },
+  case: { label: "cases.case.studioMessage", help: null, missing: "corrections.case.missingEnd" },
+} as const satisfies Readonly<Record<MessageFor, Readonly<Record<string, StringKey | null>>>>;
 
 const FIELD_IDS: Readonly<Record<Missing, string>> = {
   kind: "kind-legend",
@@ -73,6 +82,8 @@ export function CorrectFlow({
   about,
   recordId,
   job,
+  approved,
+  messageFor = "shop",
   back,
   head,
   goneHead,
@@ -82,6 +93,9 @@ export function CorrectFlow({
   readonly about: Corrected;
   readonly recordId: string;
   readonly job: Job;
+  /** What an approval has done, as the record's new read says; nothing when that read gave nothing. */
+  readonly approved: readonly string[];
+  readonly messageFor?: MessageFor;
   /** The record's page, as it was left. */
   readonly back: string;
   readonly head: ReactNode;
@@ -151,7 +165,7 @@ export function CorrectFlow({
     return (
       <>
         {head}
-        <DonePanel ending={ending} approved={words.approved} />
+        <DonePanel ending={ending} approved={approved} />
         <div className="actions-row">
           {ending.what === "givenBack" && ending.refund !== null ? (
             <Link className="primary" href={refundHref(ending.refund.id)} prefetch={false}>
@@ -184,9 +198,9 @@ export function CorrectFlow({
           title={t(job.giveBack === true ? "corrections.back.noneTitle" : words.noneTitle)}
           titleId="none-title"
         >
-          {waitsFor === null ? <p>{t(words.none)}</p> : <Waited wait={waitsFor} />}
+          {waitsFor === null ? <p>{job.soon ?? t(words.none)}</p> : <Waited wait={waitsFor} />}
         </StatusPanel>
-        <Unsaved typed={unsaved} />
+        <Unsaved typed={unsaved} messageFor={messageFor} />
         {toRecord}
       </>
     );
@@ -197,7 +211,7 @@ export function CorrectFlow({
     <>
       {head}
       {panel}
-      <Unsaved typed={unsaved} />
+      <Unsaved typed={unsaved} messageFor={messageFor} />
       {record}
       <form action={act} onSubmit={send satisfies Submit} className="edit-form" noValidate>
         <PressKey />
@@ -210,6 +224,7 @@ export function CorrectFlow({
           job={job}
           back={back}
           words={words}
+          messageWords={MESSAGE_WORDS[messageFor]}
           typed={held === null ? typed : held.typed}
           onType={(next) => {
             setTyping((before) => ({ ...before, [step]: next }));
@@ -228,10 +243,10 @@ export function CorrectFlow({
 }
 
 /** What was typed for steps that are no longer there. */
-function Unsaved({ typed }: { readonly typed: readonly Typed[] }) {
+function Unsaved({ typed, messageFor }: { readonly typed: readonly Typed[]; readonly messageFor: MessageFor }) {
   const texts = typed
     .flatMap(({ shopMessage, reason }) => [
-      ["cases.actions.shopMessageLabel", shopMessage] as const,
+      [MESSAGE_WORDS[messageFor].label, shopMessage] as const,
       ["refunds.reason.label", reason] as const,
     ])
     .filter(([, text]) => text.trim() !== "");
@@ -255,13 +270,15 @@ function DonePanel({
   approved,
 }: {
   readonly ending: Extract<Ending, { readonly kind: "done" }>;
-  readonly approved: StringKey;
+  readonly approved: readonly string[];
 }) {
   const { what } = ending;
-  const said: StringKey = what === "approved" ? approved : `corrections.done.${what}`;
+  const lines = what === "approved" ? approved : [t(`corrections.done.${what}`)];
   return (
     <StatusPanel tone="confirmed" title={t(`corrections.done.${what}Title`)} role="status" titleId="result-title">
-      <p>{t(said)}</p>
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
     </StatusPanel>
   );
 }
@@ -320,6 +337,7 @@ function Fields({
   job,
   back,
   words,
+  messageWords,
   typed,
   onType,
   lacks,
@@ -329,6 +347,7 @@ function Fields({
   readonly job: Open;
   readonly back: string;
   readonly words: (typeof RECORD_WORDS)[Corrected];
+  readonly messageWords: (typeof MESSAGE_WORDS)[MessageFor];
   readonly typed: Typed;
   readonly onType: (typed: Typed) => void;
   readonly lacks: (field: Missing) => boolean;
@@ -338,7 +357,6 @@ function Fields({
   readonly held: boolean;
 }) {
   const { kind, reason, shopMessage } = typed;
-  const withShop = job.act === "propose" && job.withShop;
   const why = (
     <div className="fieldbox">
       <ReasonField
@@ -395,7 +413,7 @@ function Fields({
             job.shopMessage === null
               ? null
               : {
-                  label: t("cases.actions.shopMessageLabel"),
+                  label: t(messageWords.label),
                   value: <span className="kept-text">{job.shopMessage}</span>,
                   long: true,
                 },
@@ -414,7 +432,7 @@ function Fields({
         {job.waitsFor !== null ? (
           <Waited wait={job.waitsFor} />
         ) : job.canApprove ? null : (
-          <p>{t("corrections.decide.own")}</p>
+          <p>{t(job.own ? "corrections.decide.own" : "corrections.decide.notNow")}</p>
         )}
         {why}
       </>
@@ -471,19 +489,19 @@ function Fields({
       {job.freed.length === 0 ? null : (
         <Facts facts={[{ label: t("corrections.freesTitle"), value: <Lines lines={job.freed} />, long: true }]} />
       )}
-      {open && withShop ? (
+      {open && job.withMessage ? (
         <div className="fieldbox">
           <TextField
             id="field-shop-message"
             name="shop-message"
-            label={t("cases.actions.shopMessageLabel")}
-            help={t("cases.actions.shopHelp")}
+            label={t(messageWords.label)}
+            help={messageWords.help === null ? null : t(messageWords.help)}
             missing={
               !lacks("shopMessage")
                 ? null
                 : shopMessage.trim().length > TEXT_MAX
                   ? t("cases.actions.tooLong", { max: TEXT_MAX })
-                  : t(refused ? "review.textRefused" : "cases.actions.missingShopMessage")
+                  : t(refused ? "review.textRefused" : messageWords.missing)
             }
             value={shopMessage}
             readOnly={held}
@@ -528,7 +546,7 @@ function Buttons({
     return mayPropose(job) ? one(t("corrections.propose")) : null;
   }
   // While something has to come first, nobody approves it: whose it is isn't said, and anyone may refuse it.
-  const own = !job.canApprove && job.waitsFor === null;
+  const { own } = job;
   return (
     <>
       {job.canApprove ? (

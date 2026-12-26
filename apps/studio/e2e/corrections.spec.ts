@@ -45,6 +45,12 @@ const sent = async (path: string) =>
   (await seenByApi()).filter((r) => r.method === "POST" && r.path === `${API}${path}`);
 const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const panel = (page: Page) => page.locator("#result-title");
+/** What was just done, under its title. */
+const said = (page: Page) =>
+  page
+    .getByRole("status")
+    .filter({ has: panel(page) })
+    .locator("p");
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
 const reason = (page: Page) => page.getByRole("textbox", { name: "Motif", exact: true });
@@ -523,7 +529,7 @@ test("S07 / Décider qui paie: a payment the partner took back is the shop's or 
   await note(page).fill("Vu avec le partenaire.");
   await button(page, "Approuver la correction").click();
   await expect(panel(page)).toHaveText("Correction approuvée");
-  await expect(page.getByText("La boutique peut lire votre décision dans son dossier.")).toBeVisible();
+  await expect(said(page)).toHaveText(["La boutique peut lire votre décision dans son dossier."]);
 
   // Read again, the case is over, and says what was decided and by whom.
   await mock(context, readCase("web-correct-case-settled"));
@@ -543,19 +549,59 @@ test("S07 / Décider qui paie: what's waited for, one's own proposal, and no suc
 }) => {
   await open(page, context, POLO, readCase("web-correct-case-waits"));
   await expect(section(page, "Argent repris par le partenaire")).toContainText(
-    "Avant de corriger nos comptes, il faut la réponse du partenaire sur le versement F2KV-8TNB.",
+    "Avant de décider qui paie, il faut vérifier le versement F2KV-8TNB avec le partenaire.",
   );
   await expect(link(page, "Décider qui paie")).toHaveCount(0);
+  // Before the partner's statement has it, nothing may be decided: both pages say when it may.
+  await mock(context, readCase("web-correct-case-soon"));
+  await page.goto(POLO);
+  const soon = "Vous pourrez décider qui paie quand ce paiement sera vérifié avec le partenaire.";
+  await expect(section(page, "Argent repris par le partenaire")).toHaveText(
+    new RegExp(`^Argent repris par le partenaire\\s*${soon}$`, "u"),
+  );
+  await accessible(page);
+  await shoot(page, "S07-argent-repris-avant-le-releve", ["390", "1280"]);
+  await page.goto(`${POLO}/corriger`);
+  await expect(page.locator("#none-title")).toHaveText("Rien à décider ici");
+  await expect(page.getByText(soon, { exact: true })).toBeVisible();
   // Part of it settled already: the sum asked about is what's left.
   await mock(context, readCase("web-correct-case-part"));
+  await page.goto(POLO);
+  await expect(section(page, "Argent repris par le partenaire")).toHaveText(
+    /^Argent repris par le partenaire\s*Il reste 500\sF\sCFA à régler\.\s*Décider qui paie$/u,
+  );
+  await shoot(page, "S07-argent-repris-en-partie", ["390", "1280"]);
   await page.goto(`${POLO}/corriger`);
   await expect(page.getByText(/^Il reste 500\sF\sCFA à régler\.$/u)).toBeVisible();
   await expect(choices(page)).toHaveText([/^Perte à la charge de Mon Bro\s*Mon Bro perd 500\sF\sCFA\./u]);
   await shoot(page, "S07-decider-qui-paie-le-reste", ["390"]);
+  // The partner is asked about it again meanwhile: what's left is still said, and when it may be decided.
+  await mock(context, readCase("web-correct-case-part-asked-again"));
+  await page.goto(POLO);
+  await expect(section(page, "Argent repris par le partenaire")).toHaveText(
+    new RegExp(`^Argent repris par le partenaire\\s*Il reste 500\\sF\\sCFA à régler\\.\\s*${soon}$`, "u"),
+  );
+
+  // One's own proposal, by one's name; and somebody else's, which nobody may approve while the partner is asked again.
   await mock(context, readCase("web-correct-case-own"));
-  await page.goto(`${POLO}/corriger`);
+  await page.goto(POLO);
+  const waiting = section(page, "Correction à approuver");
+  await expect(waiting).toContainText(/Vous l’avez proposée\s: une autre personne doit l’approuver\./u);
+  await waiting.getByRole("link", { name: "Voir ma proposition" }).click();
   await expect(button(page, "Approuver la correction")).toHaveCount(0);
   await expect(button(page, "Annuler ma proposition")).toBeVisible();
+  await mock(context, readCase("web-correct-case-asked-again"));
+  await page.goto(POLO);
+  const later = "Vous ne pouvez pas approuver cette correction pour le moment.";
+  await expect(waiting).toContainText(later);
+  await waiting.getByRole("link", { name: "Lire la correction" }).click();
+  await expect(page.getByText(later, { exact: true })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Vous l’avez proposée");
+  await expect(button(page, "Approuver la correction")).toHaveCount(0);
+  await expect(button(page, "Annuler ma proposition")).toHaveCount(0);
+  await expect(button(page, "Refuser la correction")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S07-correction-pas-encore-approuvable", ["390", "1280"]);
 
   // What support reads has neither the choices nor the corrections, and its page says who may.
   await mock(context, { ...readCase("web-money-taken-back"), getStudioOverview: "example=support" });
@@ -564,4 +610,105 @@ test("S07 / Décider qui paie: what's waited for, one's own proposal, and no suc
   await page.goto(`${POLO}/corriger`);
   await expect(title(page)).toHaveText(/refusé/iu);
   await expect(page.locator("form.edit-form")).toHaveCount(0);
+});
+
+test("S07 / Décider qui paie: a part is borne by the shop, then the rest by Mon Bro, and the case says both", async ({
+  page,
+  context,
+}) => {
+  const approve = async (receipt: string, after: Readonly<Record<string, string>>) => {
+    await note(page).fill("Vu avec le partenaire.");
+    await mock(context, { ...after, decideStudioCorrection: `example=${receipt}` });
+    await button(page, "Approuver la correction").click();
+    await expect(panel(page)).toHaveText("Correction approuvée");
+  };
+  await open(page, context, `${POLO}/corriger`, readCase("web-correct-case-to-decide"));
+  await approve("case_approved", readCase("web-correct-case-part"));
+  // It isn't over: what's left is said with what was done.
+  await expect(said(page)).toHaveText([
+    "La boutique peut lire votre décision dans son dossier.",
+    /^Il reste 500\sF\sCFA à régler\.$/u,
+  ]);
+  await shoot(page, "S07-correction-approuvee-en-partie", ["390"]);
+  // The rest waits in its turn: what it is, and how much.
+  await mock(context, readCase("web-correct-case-rest-to-decide"));
+  await page.goto(`${POLO}/corriger`);
+  await expect(page.getByText(/^Il reste 500\sF\sCFA à régler\.$/u)).toBeVisible();
+  await expect(fact(page.locator("form.edit-form"), "Correction")).toHaveText("Perte à la charge de Mon Bro");
+  await approve("web-correct-rest-approved", readCase("web-correct-case-part-lost"));
+  await expect(said(page)).toHaveText([
+    "La boutique peut lire votre décision dans son dossier.",
+    "Ce dossier est résolu.",
+  ]);
+  await link(page, "Revenir au dossier").click();
+  await expect(section(page, "Décision").locator("p.strong")).toHaveText(
+    "La boutique paie une partie, Mon Bro paie le reste",
+  );
+  await expect(section(page, "Corrections").getByRole("heading", { level: 3 })).toHaveText([
+    "Perte à la charge de Mon Bro",
+    "À la charge de la boutique",
+  ]);
+  await expect(section(page, "Argent repris par le partenaire")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S07-argent-repris-partage", ["390", "1280"]);
+
+  // Its shop contests its part meanwhile: all is settled, and an administrator still answers.
+  await mock(context, readCase("web-correct-case-rest-to-decide"));
+  await page.goto(`${POLO}/corriger`);
+  await approve("web-correct-rest-approved", readCase("web-correct-case-part-contested"));
+  await expect(said(page)).toHaveText([
+    "La boutique peut lire votre décision dans son dossier.",
+    "On sait maintenant qui paie toute la somme. Il reste à répondre à la boutique qui conteste.",
+  ]);
+  // The case can't be read again: what was done is said, and nothing of what it left.
+  await mock(context, readCase("web-correct-case-rest-to-decide"));
+  await page.goto(`${POLO}/corriger`);
+  await approve("web-correct-rest-approved", { getStudioSupportCase: "code=502" });
+  await expect(said(page)).toHaveCount(0);
+});
+
+test("S07 / Décider qui paie: a payment no shop had anything of asks for the case's end, and names no shop", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, `${POLO}/corriger`, {
+    ...readCase("web-correct-second"),
+    proposeStudioCaseCorrection: "code=409, example=STATE_CONFLICT",
+  });
+  await expect(choices(page)).toHaveText([/^Perte à la charge de Mon Bro\s*Mon Bro perd 1\s000\sF\sCFA\./u]);
+  const end = page.getByRole("textbox", { name: "Conclusion du dossier", exact: true });
+  await expect(page.getByText(/ce que lira la boutique|la boutique ne les voit pas/iu)).toHaveCount(0);
+  await choice(page, "Perte à la charge de Mon Bro").check();
+  await reason(page).fill("Payé deux fois, remboursé, puis repris.");
+  await button(page, "Proposer la correction").click();
+  await expect(errors(page)).toHaveText(["Indiquez la conclusion du dossier."]);
+  await expect(end).toBeFocused();
+  await accessible(page);
+  await shoot(page, "S07-decider-qui-paie-sans-boutique", ["390", "1280"]);
+  const words = "Paiement fait en double : la perte est pour Mon Bro.";
+  await end.fill(words);
+  await button(page, "Proposer la correction").click();
+  await expect(panel(page)).toHaveText("Le dossier a changé");
+  const [only, ...others] = await sent("/support-cases/cas_recovery_polo/corrections");
+  expect(others).toEqual([]);
+  expect(only).toMatchObject({ body: { kind: "loss", shop_message: words } });
+
+  await mock(context, {
+    ...readCase("web-correct-second-to-decide"),
+    decideStudioCorrection: "example=web-correct-second-approved",
+  });
+  await page.goto(`${POLO}/corriger`);
+  await expect(fact(page.locator("form.edit-form"), "Conclusion du dossier")).toHaveText(/^Paiement fait en double/u);
+  await expect(page.getByText("Ce que lira la boutique")).toHaveCount(0);
+  await note(page).fill("Vu avec le partenaire.");
+  await mock(context, {
+    ...readCase("web-correct-second-settled"),
+    decideStudioCorrection: "example=web-correct-second-approved",
+  });
+  await button(page, "Approuver la correction").click();
+  await expect(panel(page)).toHaveText("Correction approuvée");
+  await expect(said(page)).toHaveText(["Ce dossier est résolu."]);
+  await link(page, "Revenir au dossier").click();
+  await expect(section(page, "Décision").locator("p.strong")).toHaveText("La perte est pour Mon Bro");
+  await expect(fact(section(page, "Décision"), "Conclusion du dossier")).toHaveText(/^Paiement fait en double/u);
 });
