@@ -209,6 +209,7 @@ describe("in Studio (S07; FQ71)", () => {
   it(
     "is a case about money that finance reads too: it asks the shop and attaches a proof, and an administrator ends it with an answer",
     trial(async (world) => {
+      const another = await leaving(world);
       const { shop, owner, finance, admin, id, reference } = await leaving(world);
       const [clerk, support] = [await operator(world, "finance"), await operator(world, "support")];
       const work = async () => {
@@ -216,8 +217,8 @@ describe("in Studio (S07; FQ71)", () => {
         return (readAs("getStudioOverview", seen)["finance"] as Json)["money_cases"];
       };
       // Finance reaches it from the payout's own page (S11).
-      const onPayout = async () =>
-        readAs("getStudioPayout", await ask(world, clerk, "GET", `/v1/studio/payouts/${id}`))["case"];
+      const onPayout = async (payout = id) =>
+        readAs("getStudioPayout", await ask(world, clerk, "GET", `/v1/studio/payouts/${payout}`))["case"];
       expect(await onPayout()).toBeUndefined();
       const before = (await work()) as number;
       const side = readAs("createBranchCase", await open(world, finance, shop, id))["id"] as string;
@@ -283,6 +284,8 @@ describe("in Studio (S07; FQ71)", () => {
       const checking = { reason: "Le partenaire a-t-il répondu ?" };
       const checked = await ask(world, clerk, "POST", `/v1/studio/payouts/${id}/reconcile`, checking);
       expect(readAs("reconcileStudioPayout", checked)).toMatchObject({ payout: { case: { id: next?.id } } });
+      // Another payout's page has none of it.
+      expect(await onPayout(another.id)).toBeUndefined();
     }),
   );
 });

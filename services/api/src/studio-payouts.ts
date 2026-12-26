@@ -149,9 +149,7 @@ export async function listStudioHeldSales(
     return {
       page: {
         items: shown.map(heldSale),
-        ...(branch === undefined
-          ? {}
-          : { branch_money: await branchMoney(tx, branch.id, deps.partner?.simulated ?? false, now) }),
+        ...(branch === undefined ? {} : { branch_money: await branchMoney(tx, branch.id, deps.partner, now) }),
         ...(last === undefined ? {} : { next_cursor: `${last.since_us}.${last.order_id}` }),
         server_time: contractInstant(now.epochMicroseconds),
       },

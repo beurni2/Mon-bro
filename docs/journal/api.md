@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-26 02:38 UTC, api/st4-shop-finances
+**Updated:** 2026-12-26 02:47 UTC, api/st4-shop-finances
 
 - **PRs:**
     - `api/st4-shop-finances` (from `main` at `ac5df48`), its PR next: Stage 4's slice 8c: what a shop reads of its money, and its question about a payout (`docs/plans/stage-4-shop-finances.md`). Migration 0067.

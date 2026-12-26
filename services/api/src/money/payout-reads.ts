@@ -208,7 +208,7 @@ export async function studioPayout(
       amount_xof: line.amount_xof,
       collected_at: instantOf(line.collected_us),
     })),
-    branch_money: await branchMoney(tx, row.branch_id, row.simulated, now),
+    branch_money: await branchMoney(tx, row.branch_id, row, now),
     ...caseShown(asked?.about ?? null),
     history: await historyOf(tx, "payout", row.id),
     can_send: row.state === "preparing",
@@ -242,22 +242,32 @@ const thereNow = (tx: Tx) =>
   tx`CASE WHEN each.state = 'held' THEN greatest(each.amount_xof - each.taken_back_xof, 0) ELSE each.amount_xof END`;
 
 export type BranchMoney = Readonly<
-  Record<"at_partner_xof" | "ready_xof" | "on_its_way_xof" | "waiting_xof" | "blocked_xof", number>
+  { simulated: boolean } & Record<
+    "at_partner_xof" | "ready_xof" | "on_its_way_xof" | "waiting_xof" | "blocked_xof",
+    number
+  >
 >;
-/** What the partner holds for a branch now, in one row whose columns are `BranchMoney`'s: each sale in one sum, and all of them in the first. */
-export const branchSums = (tx: Tx, branchId: string, now: ServerNow) => tx`
+/** Whether money is made up (T44): the partner of this environment's, or a payout's. */
+type MadeUp = { readonly simulated: boolean } | undefined;
+/**
+ * What the partner holds for a branch now, in one row whose columns are `BranchMoney`'s: each sale in one sum, and all of
+ * them in the first. Whether it's made up is its own payments' word, and `like`'s for a branch that has none.
+ */
+export const branchSums = (tx: Tx, branchId: string, like: MadeUp, now: ServerNow) => tx`
     SELECT coalesce(sum(s.there) FILTER (WHERE s.state IN ('payable', 'in_payout', 'waiting', 'held')), 0)::float8 AS at_partner_xof,
            coalesce(sum(s.there) FILTER (WHERE s.state = 'payable'), 0)::float8 AS ready_xof,
            coalesce(sum(s.there) FILTER (WHERE s.state = 'in_payout'), 0)::float8 AS on_its_way_xof,
            coalesce(sum(s.there) FILTER (WHERE s.state = 'waiting'), 0)::float8 AS waiting_xof,
-           coalesce(sum(s.there) FILTER (WHERE s.state = 'held'), 0)::float8 AS blocked_xof
+           coalesce(sum(s.there) FILTER (WHERE s.state = 'held'), 0)::float8 AS blocked_xof,
+           coalesce((SELECT bool_or(d.simulated) FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id
+                     WHERE o.branch_id = ${branchId}), ${like?.simulated ?? false}) AS simulated
     FROM (SELECT each.state, ${thereNow(tx)} AS there
           FROM (${salesMoney(tx, tx`o.branch_id = ${branchId} AND ${stillThere(tx, now)}`, now)}) each) s`;
-/** The same (the contract's StudioBranchMoney), and whether it's made up (T44), since no sale beside it may say so. */
-export async function branchMoney(tx: Tx, branchId: string, simulated: boolean, now: ServerNow) {
-  const [sums] = await tx<BranchMoney[]>`${branchSums(tx, branchId, now)}`;
+/** The same (the contract's StudioBranchMoney). */
+export async function branchMoney(tx: Tx, branchId: string, like: MadeUp, now: ServerNow): Promise<BranchMoney> {
+  const [sums] = await tx<BranchMoney[]>`${branchSums(tx, branchId, like, now)}`;
   if (sums === undefined) throw new Error("payout-reads: a sum without a row");
-  return { simulated, ...sums };
+  return sums;
 }
 
 /** A sale not payable yet, as of a moment. */

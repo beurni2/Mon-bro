@@ -242,6 +242,18 @@ describe("the branch's sums (getBranchFinances; M18)", () => {
       expect(await finances(without, owner, shop)).toMatchObject({ ...NOTHING, simulated: false });
       await world.sql`UPDATE app.verification SET status = 'restricted' WHERE merchant_id = ${shop.merchant}`;
       expect(await finances(without, owner, shop)).toMatchObject({ ...NOTHING, blocked_for_all: ["shop_restricted"] });
+
+      // Money taken while there was one keeps its own word, here and in Studio.
+      await sold(world, shop, 15_000);
+      expect(await finances(without, owner, shop)).toMatchObject({ at_partner_xof: 15_000, simulated: true });
+      const page = await ask(
+        without,
+        await someone(world, "admin"),
+        "GET",
+        `/v1/studio/held-sales?branch_id=${shop.branch}`,
+      );
+      const its = readAs("listStudioHeldSales", page)["branch_money"];
+      expect(its).toMatchObject({ at_partner_xof: 15_000, simulated: true });
     }),
   );
   it(

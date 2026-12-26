@@ -63,7 +63,7 @@ export async function getBranchFinances(
     if ("refusal" in who) return who;
     const at = tx`${pgInstant(who.now.epochMicroseconds)}::timestamptz`;
     // What holds every sale: the account, as the partner that would hold their money knows it (T44), and the shop.
-    const { provider = null, environment = null, simulated = false } = deps.partner ?? {};
+    const { provider = null, environment = null } = deps.partner ?? {};
     const of = {
       merchant: tx`${who.branch.merchantId}`,
       branch: tx`${branchId}`,
@@ -89,14 +89,13 @@ export async function getBranchFinances(
               FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id JOIN app.refund r ON r.debit_id = d.id
               WHERE o.branch_id = ${branchId} AND r.state IN ('due', 'submitted', 'exception')) AS to_give_back_xof,
              ARRAY(SELECT hold.reason FROM (${shopHolds(tx, of, at)}) hold (reason, since, until, id, reference)) AS wide
-      FROM (${branchSums(tx, branchId, who.now)}) there
+      FROM (${branchSums(tx, branchId, deps.partner, who.now)}) there
     `;
     if (sums === undefined) throw new Error("branch-money: a sum without a row");
     const { wide, ...money } = sums;
     return {
       value: {
         branch: await readBranchRef(tx, branchId),
-        simulated,
         currency: "XOF",
         ...money,
         blocked_for_all: wide
