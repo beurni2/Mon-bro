@@ -496,6 +496,12 @@ describe("what a case about a payment allows", () => {
       expect(sharedLoss(read({ correction_options: [], corrections: [over, approved] })), over.state).toBe(false);
     }
     expect(sharedLoss(read({}))).toBe(false);
+    // The decision says it by itself, to support too; a value that isn't one leaves the case unread.
+    const { resolution } = agreed();
+    const decided = (over: Case) => read({}, { resolution: { ...(resolution as Case), ...over } });
+    expect(sharedLoss(decided({ decision: "loss_to_shop", rest_lost: true }))).toBe(true);
+    expect(sharedLoss(decided({ decision: "loss_to_shop" }))).toBe(false);
+    expect(() => decided({ decision: "loss_to_shop", rest_lost: "true" })).toThrow();
   });
 
   it("writes to a buyer who has one only, and says who reads the decision", () => {

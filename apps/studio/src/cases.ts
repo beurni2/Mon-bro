@@ -390,6 +390,8 @@ export interface CaseResolution {
   /** What it decided about the shop (FQ128), or who bears a payment taken back (FQ127); null when it's neither. The
    * payment's own last decision may be a later case's. */
   readonly decision: End | null;
+  /** With a loss to the shop: it bore only a part, and Mon Bro the rest. The API says so from its next slice on. */
+  readonly restLost: boolean;
   /** What the buyer reads; on a case without a buyer, what the shop reads. */
   readonly message: string;
   /** What the shop reads, with a decision about its money. */
@@ -426,10 +428,14 @@ function pickResolution(value: unknown): CaseResolution | null {
   if (outcome === null || by === null || deadline === undefined || money === undefined) return null;
   const product = optional(value["product"], (v) => oneOf(PRODUCT_ENDS, v));
   const decision = optional(value["decision"], (v) => oneOf(ENDS, v));
-  if (shopMessage === undefined || product === undefined || decision === undefined) return null;
+  const restLost = optional(value["rest_lost"], (v) => (typeof v === "boolean" ? v : null));
+  if (shopMessage === undefined || product === undefined || decision === undefined || restLost === undefined) {
+    return null;
+  }
   return {
     outcome,
     decision,
+    restLost: restLost === true,
     message: value["message"],
     shopMessage,
     reason: value["reason"],
@@ -649,8 +655,10 @@ export function decidedLater({ money, history }: Pick<SupportCase, "money" | "hi
   );
 }
 
-/** Whether its shop bore a part of it, and Mon Bro the rest: the case's own decision names the shop alone. */
-export function sharedLoss({ money }: Pick<SupportCase, "money">): boolean {
+/** Whether its shop bore a part of it, and Mon Bro the rest: by the decision, or, until the API says it there, by the
+ * corrections, which support doesn't get. */
+export function sharedLoss({ money, resolution }: Pick<SupportCase, "money" | "resolution">): boolean {
+  if (resolution?.restLost === true) return true;
   const approved = (money?.correcting?.corrections ?? []).filter(({ state }) => state === "approved");
   return (["shop_bears", "loss"] as const).every((kind) => approved.some((correction) => correction.kind === kind));
 }
