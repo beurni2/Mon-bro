@@ -1,6 +1,6 @@
 # Gate B: the app lane's part
 
-This part covers `main` at `7cf47a4` (PR #417, merged at 03:12 UTC on 26 December 2026). The app lane wrote it in the thread "Run Stage 0 app lane". It covers the "app" lines of Stages 3 and 4 in `docs/MILESTONES.md`, and what the app gained between Gate A and Stage 3:
+This part covers `main` at `ee4f7d1` (PR #421, merged at 07:15 UTC on 26 December 2026). The app lane wrote it in the thread "Run Stage 0 app lane". It covers the "app" lines of Stages 3 and 4 in `docs/MILESTONES.md`, and what the app gained between Gate A and Stage 3:
 
 - **Stage 3, Le Prix du Jour.** The buyer: the packs followed (B10), a pack's prices in their zones (B11), « Demander le prix » (B12), reserving at a price (B22), alerts (B25), favourites (B26), savings (B27), and searching in their own words or aloud (B10). Espace Pro: « Confirmer mes prix » (M08) and the prices asked for (M09).
 - **Stage 4, money, with the simulated partner.** The buyer: « Mes paiements » (B28) and help from a payment (B30). Espace Pro: « Argent de la boutique », « Bloqué » and « Compte de versement » (M18), and the shop's cases (M19).
@@ -8,18 +8,18 @@ This part covers `main` at `7cf47a4` (PR #417, merged at 03:12 UTC on 26 Decembe
 
 ## In short
 
-- **Built and merged:** 28 pull requests for Stages 3 and 4, from #325 (Stage 3's plan) to #417.
+- **Built and merged:** 29 pull requests for Stages 3 and 4, from #325 (Stage 3's plan) to #421.
 - **Every Gate B check the app has a part in has its screens and its tests** (section 1).
 - **On the money pages, every sum is the server's,** and « Remboursé », « Paiement confirmé » or « Montant réglé » come only from the partner's evidence (section 2).
 - **All of it was tested against a stand-in for the server** (a fake API that follows the contract, with clocks the tests set), and seen on Android's emulator. No app test talks to the real server or to a phone (section 8).
 - **« Simulation — aucun argent réel » stands over every simulated amount,** on the word of the server alone (section 2).
 - **Nothing private stays on the phone where it shouldn't** (section 3). Each write happens once (section 4).
-- **The tests pass on `main` at `7cf47a4`** (section 5): 4,303 app tests, the type check, the lint, the copy lint, the Expo Go check and the release check.
+- **The tests pass on `main` at `ee4f7d1`** (section 5): 4,309 app tests, the type check, the lint, the copy lint, the Expo Go check and the release check.
 - **On `dev`:** the server answers every Stage 3 page; tried signed in, on a phone, they wait for your walk. It answers every money page's reads too, the buyer's and the shop's, and every answer of the same server's code that the app was given reads right (section 7).
 
 ## 1. The Gate B checks, screen by screen
 
-The checks are `docs/MILESTONES.md`'s, "Gate B". The pictures are the `app` workflow's, on `main` at `7cf47a4`, in section 9.
+The checks are `docs/MILESTONES.md`'s, "Gate B". The pictures are the `app` workflow's, on `main` at `ee4f7d1`, in section 9.
 
 | Gate B check | The app's screens (Lab states) | The tests | PRs |
 |---|---|---|---|
@@ -27,8 +27,8 @@ The checks are `docs/MILESTONES.md`'s, "Gate B". The pictures are the `app` work
 | A private answer beside a public quote, each labelled (A07) | M09 / Un client; B12 / Réponse privée, then Prix publié | `tests/ask.test.tsx`: "a public price since stands apart from the private answer, each labelled, with the way to them all in the zones asked (Gate B)"; `tests/answer.test.tsx`: "the first buyer alone is answered: the amount for them, nothing published, and the other still waits (A07, T11)" | #347, #350 |
 | The simulated partner: a debit; a timeout and its recovery; a duplicate callback; a partial and a full refund, one timing out and retried with the same instruction | B28 / En attente, Vérification sans réponse, Confirmé, Remboursement partiel, Remboursement confirmé | `tests/payments.test.tsx`: "Accueil's card is there while a payment is being checked, and leaves with the partner's answer (T33, T34)"; "« Vérifier le statut »: asked once a press, nothing else sent, and the page says what came of it (T41)"; `tests/payment-words.test.ts`: "nothing is « confirmé » or « remboursé » but what the partner confirmed; « en cours », only what it has (T34, T41)". The duplicate callback and the refund retried with the same instruction happen on the server: the api lane's proof | #374 |
 | A statement with a mismatch that blocks a payout (F13) | M18 / Bloqué, its second sale: « Mon Bro vérifie cette vente avec le prestataire. » | `tests/money-words.test.ts`: "each sale's reason, and that the others are paid as usual (F09, T42)"; `tests/shop-money.test.tsx`: "a payout the partner hasn't confirmed never shows as paid, even answered among them (T34)". Finding the mismatch is the api lane's proof | #380, #417 |
-| A dispute that holds a settlement (F14) | M18 / Bloqué; M19 / Preuves, Décision, Recours; B30 / Paiement, dossier ouvert | `tests/shop-cases.test.tsx`: "« Bloqué »: « Voir le dossier » on a disputed sale alone, over Ventes, so Back leads to the money (F09)"; `tests/payment-help.test.tsx`: "a refund decided that waits says what it waits for: never that it's on its way, nor back (T34, T41)" | #377, #380, #385, #389, #417 |
-| Every screen marked as synthetic | B28, B30, M18 and M19, each with « Simulation — aucun argent réel » | `tests/payments.test.tsx`: "« Simulation — aucun argent réel » is the server's word, on every amount of the simulated partner's and no other (T44)"; the same in `tests/payment-help.test.tsx`, `tests/shop-money.test.tsx`, `tests/payout-account.test.tsx` and `tests/shop-cases.test.tsx` | #374 to #417 |
+| A dispute that holds a settlement (F14) | M18 / Bloqué; M19 / Preuves, Décision, Recours; B30 / Paiement, dossier ouvert | `tests/shop-cases.test.tsx`: "« Bloqué »: « Voir le dossier » on a disputed sale alone, over Ventes, so Back leads to the money (F09)"; `tests/payment-help.test.tsx`: "a refund decided that waits says what it waits for: never that it's on its way, nor back (T34, T41)" | #377, #380, #385, #389, #417, #421 |
+| Every screen marked as synthetic | B28, B30, M18 and M19, each with « Simulation — aucun argent réel » | `tests/payments.test.tsx`: "« Simulation — aucun argent réel » is the server's word, on every amount of the simulated partner's and no other (T44)"; the same in `tests/payment-help.test.tsx`, `tests/shop-money.test.tsx`, `tests/payout-account.test.tsx` and `tests/shop-cases.test.tsx` | #374 to #421 |
 
 The journal balanced at every step is the api lane's evidence, and S10's refund investigation the web lane's.
 
@@ -52,11 +52,11 @@ The journal balanced at every step is the api lane's evidence, and S10's refund 
 
 Every command that creates or decides something goes under one key until its answer is known: a price confirmed or answered, a request for a price, an alert, a favourite, a reservation at a price, a case, a shop's answer, an appeal, a new payout account. Each has a test that loses the answer and sends it again: one effect. Those that may be repeated without harm carry no key: « Vérifier le statut », a new SMS code, changing or deleting an alert, removing a favourite.
 
-## 5. Tests and screenshots on `main` at `7cf47a4`
+## 5. Tests and screenshots on `main` at `ee4f7d1`
 
-- **[`ci` run 51888691860](https://github.com/beurni2/Mon-bro/actions/runs/51888691860)**, job "mobile": the type check; 4,303 tests passed; the bundles' export, the Expo Go check and the release check. Green at its first run.
-- **[`app` run 51888691889](https://github.com/beurni2/Mon-bro/actions/runs/51888691889)**, green: 2,049 screenshots of 683 states on [`evidence`](https://github.com/beurni2/Mon-bro/tree/evidence/main/7cf47a4/app), under `main/7cf47a4/app/`, each at 390 points, at 320 points and with 200 % text; a contact sheet per screen family, and a picture of each state beside its final frame where one exists.
-- **The design.** Of `design/reference/INVENTORY.md`'s 684 app states, 382 are built from their final frame and 216 from the brand's components, each marked so for the next handoff.
+- **[`ci` run 51914222790](https://github.com/beurni2/Mon-bro/actions/runs/51914222790)**, job "mobile": the type check; 4,309 tests passed; the bundles' export, the Expo Go check and the release check. Green at its first run.
+- **[`app` run 51914222793](https://github.com/beurni2/Mon-bro/actions/runs/51914222793)**, green: 2,055 screenshots of 685 states on [`evidence`](https://github.com/beurni2/Mon-bro/tree/evidence/main/ee4f7d1/app), under `main/ee4f7d1/app/`, each at 390 points, at 320 points and with 200 % text; a contact sheet per screen family, and a picture of each state beside its final frame where one exists.
+- **The design.** Of `design/reference/INVENTORY.md`'s 686 app states, 382 are built from their final frame and 218 from the brand's components, each marked so for the next handoff.
 
 ## 6. Measured times
 
@@ -72,12 +72,12 @@ Each page started cold, 20 times, by its own link, the caches emptied before eac
 
 ## 7. On `dev`
 
-On 26 December at 03:41 UTC, asked without an account (an address the server doesn't have answers 404):
+On 26 December at 07:16 UTC, asked without an account (an address the server doesn't have answers 404):
 
 - **Every Stage 3 read is served.** The list of packs and a pack's prices answer; on 25 December at 12:52 they passed the app's own checks (`src/api/shapes.ts`). « Confirmer mes prix », the prices asked for, « Demander le prix », alerts, favourites, savings and reservations answer 401: they're there, and ask for an account. The search in words or aloud is on; on `dev` a test stand-in reads the words, not a real AI.
 - **Every money page's reads are served,** and answer 401 without an account: « Mes paiements », a payment's page with its refunds, « Assistance » and reports about a payment for the buyer; « Argent de la boutique », « Bloqué », « Compte de versement » and « Assistance » for the shop.
 - **One made-up payment is on `dev`** since 25 December, 17:55 UTC, the only one you allowed: reference QKZ5-C4GT, 146 500 F CFA paid in full for the Hisense 43 pouces Wi-Fi at Boutique Awa, no final price yet. It belongs to `dev`'s first test number. No payout is on `dev`.
-- **What the app makes of the real server's answers.** `dev` answers that payment to its buyer alone, so its own answers can't be read here. The api lane ran the same server's code on throwaway databases and gave the app lane its answers, not `dev`'s own: 20 about a payment and its cases, 24 about decisions, appeals and payments taken back, 29 about a shop's money, its account and its cases. All 73 passed the app's checks, and the pages drawn from them in a test are in `logs/server-answers.txt`, word for word. They showed five things to say better, all corrected since: which problem each case is about, and why each refund was decided (PR #411); why a sale or every payout is held, and why an account is refused (PR #417).
+- **What the app makes of the real server's answers.** `dev` answers that payment to its buyer alone, so its own answers can't be read here. The api lane ran the same server's code on throwaway databases and gave the app lane its answers, not `dev`'s own: 20 about a payment and its cases, 24 about decisions, appeals and payments taken back, 29 about a shop's money, its account and its cases, 21 about money a shop gives back after its payout. All 94 passed the app's checks, and the pages drawn from them in a test are in `logs/server-answers.txt`, word for word. They showed six things to say better, all corrected since: which problem each case is about, and why each refund was decided (PR #411); why a sale or every payout is held, and why an account is refused (PR #417); what's left to give back once a part is back (PR #421).
 - **Signed in, nothing here was tried by the app lane:** it has no phone and no account on `dev`, and that number's code is a secret that no lane holds. You can see both pages on your iPhone: sign in with that number, then Moi, « Mes paiements », and the payment. Your other tries are in section 8. Their steps are in the project's files, under `app/dev-tries/`: `prices-on-dev.md`, `ask-on-dev.md`, `reserve-price-on-dev.md`, `alerts-favourites-savings-on-dev.md`, `price-in-words-on-dev.md` and `simple-apps-on-dev.md`.
 - The sample prices ended on 25 December at 20:05 UTC: until they're renewed, which waits for your yes, Le Prix du Jour on `dev` shows no current price.
 
@@ -91,7 +91,7 @@ On 26 December at 03:41 UTC, asked without an account (an address the server doe
 
 ## 9. Pictures
 
-Each picture shows the build on the left, on Android's emulator at 390 points, from `main` at `7cf47a4`, and its final frame on the right. A difference between the two is noted on the state's row in `design/reference/INVENTORY.md`.
+Each picture shows the build on the left, on Android's emulator at 390 points, from `main` at `ee4f7d1`, and its final frame on the right. A difference between the two is noted on the state's row in `design/reference/INVENTORY.md`.
 
 **B11-plusieurs-prix:** a price of the day, each shop with its hour (A06).
 
@@ -156,6 +156,6 @@ Each picture shows the build on the left, on Android's emulator at 390 points, f
 ## Files
 
 - `app-part.md`: this part.
-- `beside/`: the pictures of section 9, copied from `main/7cf47a4/app/`.
-- `logs/ci-mobile-7cf47a4.txt`: `ci`'s "mobile" job on `main` at `7cf47a4`.
+- `beside/`: the pictures of section 9, copied from `main/ee4f7d1/app/`.
+- `logs/ci-mobile-ee4f7d1.txt`: `ci`'s "mobile" job on `main` at `ee4f7d1`.
 - `logs/server-answers.txt`: what the app shows for the server's own answers (section 7).

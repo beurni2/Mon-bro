@@ -834,7 +834,7 @@ Vente P2HA⁠-⁠LFF9
 Terminé le 25 décembre à 20:43
 Le prestataire de paiement a repris l’argent de cette vente. La vente est annulée : gardez le produit, vous n’avez rien à rembourser.
 
-THE SHOP'S MONEY (29 answers of the api lane's api/st4-shop-finances, from its payment world). All 29 pass the app's checks. Some pages join answers of two moments, so a day and a total may not match.
+THE SHOP'S MONEY (29 answers of the api lane's PR #418, from its payment world). All 29 pass the app's checks. Some pages join answers of two moments, so a day and a total may not match.
 
 NOTHING (OWNER)
 Espace Pro · Propriétaire
@@ -1225,3 +1225,403 @@ Vos versements attendent cette vérification.
 Enregistré le 7 janvier à 10:03
 Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.
 Changer de numéro
+
+MONEY A SHOP GIVES BACK AFTER ITS PAYOUT (21 answers of the same server's code, api's PR #420, 26 December: owed, asked for, a part back, all back, refunded, contested). All 21 pass the app's checks.
+
+90-OWES-BUYER-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement à venir
+15 000 F CFA
+Il partira quand la boutique aura rendu l’argent.
+Paiement intégral
+15 000 F CFA
+Prix final
+15 000 F CFA
+Décision de Mon Bro en ta faveur
+Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+4 janvier à 8 h
+Moyen de paiement
+Réseau A
+Référence
+SKRE⁠-⁠7NBN
+Suivre mon dossier
+
+90-OWES-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier PH7D⁠-⁠U5VF
+Résolu
+Paiement SKRE⁠-⁠7NBN · Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+L’article a un défaut
+Décision de Mon Bro en ta faveur
+La boutique vous a bien fourni le ventilateur demandé.
+Décision du 6 janvier à 10:03
+Conséquences de la décision
+Payé en ligne
+15 000 F CFA
+Payé au comptoir
+0 F CFA
+Remboursement décidé
+15 000 F CFA
+Il partira quand la boutique aura rendu l’argent.
+Historique du dossier
+6 janvier à 10:01
+Dossier envoyé
+Le ventilateur ne marche pas. Appelez-moi au numéro que vous avez.
+6 janvier à 10:03
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+92-PART-BUYER-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement à venir
+15 000 F CFA
+Il partira quand la boutique aura rendu l’argent.
+Paiement intégral
+15 000 F CFA
+Prix final
+15 000 F CFA
+Décision de Mon Bro en ta faveur
+Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+4 janvier à 8 h
+Moyen de paiement
+Réseau A
+Référence
+SKRE⁠-⁠7NBN
+Suivre mon dossier
+
+92-PART-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier PH7D⁠-⁠U5VF
+Résolu
+Paiement SKRE⁠-⁠7NBN · Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+L’article a un défaut
+Décision de Mon Bro en ta faveur
+La boutique vous a bien fourni le ventilateur demandé.
+Décision du 6 janvier à 10:03
+Conséquences de la décision
+Payé en ligne
+15 000 F CFA
+Payé au comptoir
+0 F CFA
+Remboursement décidé
+15 000 F CFA
+Il partira quand la boutique aura rendu l’argent.
+Historique du dossier
+6 janvier à 10:01
+Dossier envoyé
+Le ventilateur ne marche pas. Appelez-moi au numéro que vous avez.
+6 janvier à 10:03
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+93-BACK-BUYER-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement en cours
+15 000 F CFA
+Décision de Mon Bro en ta faveur
+Paiement intégral
+15 000 F CFA
+Prix final
+15 000 F CFA
+Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+4 janvier à 8 h
+Moyen de paiement
+Réseau A
+Référence
+SKRE⁠-⁠7NBN
+Obtenir de l’aide
+
+93-BACK-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier PH7D⁠-⁠U5VF
+Résolu
+Paiement SKRE⁠-⁠7NBN · Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+L’article a un défaut
+Décision de Mon Bro en ta faveur
+La boutique vous a bien fourni le ventilateur demandé.
+Décision du 6 janvier à 10:03
+Conséquences de la décision
+Payé en ligne
+15 000 F CFA
+Payé au comptoir
+0 F CFA
+Remboursement décidé
+15 000 F CFA
+Historique du dossier
+6 janvier à 10:01
+Dossier envoyé
+Le ventilateur ne marche pas. Appelez-moi au numéro que vous avez.
+6 janvier à 10:03
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+94-REFUNDED-BUYER-PAYMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Remboursement confirmé
+15 000 F CFA remboursés
+Aujourd’hui à 12:05
+Paiement intégral
+15 000 F CFA
+Prix final
+15 000 F CFA
+Décision de Mon Bro en ta faveur
+Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+4 janvier à 8 h
+Moyen de paiement
+Réseau A
+Référence
+SKRE⁠-⁠7NBN
+Obtenir de l’aide
+
+94-REFUNDED-BUYER-CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier PH7D⁠-⁠U5VF
+Résolu
+Paiement SKRE⁠-⁠7NBN · Riz parfumé, sac de 25 kg
+Maison Awa · Gounghin
+L’article a un défaut
+Décision de Mon Bro en ta faveur
+La boutique vous a bien fourni le ventilateur demandé.
+Décision du 6 janvier à 10:03
+Conséquences de la décision
+Payé en ligne
+15 000 F CFA
+Payé au comptoir
+0 F CFA
+Remboursement décidé
+15 000 F CFA
+Historique du dossier
+6 janvier à 10:01
+Dossier envoyé
+Le ventilateur ne marche pas. Appelez-moi au numéro que vous avez.
+6 janvier à 10:03
+Décision enregistrée
+Contester cette décision
+Voir le paiement
+
+90-OWES-FINANCES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+À rendre au prestataire
+15 000 F CFA
+Cet argent vous avait déjà été versé.
+Vente T6AR⁠-⁠67WB
+Référence à donner : WGBD⁠-⁠QNK9
+Fonds confirmés auprès du prestataire
+0 F CFA
+Montant réglé
+15 000 F CFA
+Compte de versement
+
+90-OWES-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier ZP86⁠-⁠7YVB
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+15 000 F CFA à rendre au prestataire
+Cet argent vous avait déjà été versé.
+Référence à donner : WGBD⁠-⁠QNK9
+Décision du 6 janvier à 10:03
+Le dossier est clos : le ventilateur est conforme.
+Contester cette décision
+Vous pouvez contester cette décision une seule fois.
+Ajouter une précision
+
+90-OWES-SHOP-CASES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Assistance
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+15 000 F CFA à rendre au prestataire
+
+91-ASKED-FINANCES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+À rendre au prestataire
+15 000 F CFA
+Cet argent vous avait déjà été versé.
+Vente T6AR⁠-⁠67WB
+Référence à donner : WGBD⁠-⁠QNK9
+Fonds confirmés auprès du prestataire
+0 F CFA
+Montant réglé
+15 000 F CFA
+Compte de versement
+
+91-ASKED-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier ZP86⁠-⁠7YVB
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+15 000 F CFA à rendre au prestataire
+Cet argent vous avait déjà été versé.
+Référence à donner : WGBD⁠-⁠QNK9
+Décision du 6 janvier à 10:03
+Le dossier est clos : le ventilateur est conforme.
+Quand pensez-vous rendre cette somme ?
+Votre réponse
+Ajouter une photo
+Prendre une photo
+Répondez avant le 8 janvier à 10:04.
+Contester cette décision
+Vous pouvez contester cette décision une seule fois.
+Envoyer ma réponse
+
+91-ASKED-SHOP-CASES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Assistance
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+Répondez avant le 8 janvier à 10:04.
+
+92-PART-FINANCES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+À rendre au prestataire
+11 000 F CFA
+Cet argent vous avait déjà été versé.
+Vente T6AR⁠-⁠67WB
+Référence à donner : WGBD⁠-⁠QNK9
+Fonds confirmés auprès du prestataire
+0 F CFA
+Montant réglé
+15 000 F CFA
+Compte de versement
+
+92-PART-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier ZP86⁠-⁠7YVB
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+Encore 11 000 F CFA à rendre au prestataire, sur 15 000 F CFA
+Cet argent vous avait déjà été versé.
+Référence à donner : WGBD⁠-⁠QNK9
+Décision du 6 janvier à 10:03
+Le dossier est clos : le ventilateur est conforme.
+Question de Mon Bro · 6 janvier à 10:04
+Quand pensez-vous rendre cette somme ?
+Votre réponse · 6 janvier à 10:05
+Demain matin, en deux fois.
+Contester cette décision
+Vous pouvez contester cette décision une seule fois.
+Ajouter une précision
+
+92-PART-SHOP-CASES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Assistance
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+11 000 F CFA à rendre au prestataire
+
+93-BACK-FINANCES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Argent de la boutique
+Fonds confirmés auprès du prestataire
+0 F CFA
+Montant réglé
+15 000 F CFA
+À rembourser aux clients
+15 000 F CFA
+Compte de versement
+
+93-BACK-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier ZP86⁠-⁠7YVB
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+15 000 F CFA rendus au prestataire le 6 janvier à 12:05
+Décision du 6 janvier à 10:03
+Le dossier est clos : le ventilateur est conforme.
+Question de Mon Bro · 6 janvier à 10:04
+Quand pensez-vous rendre cette somme ?
+Votre réponse · 6 janvier à 10:05
+Demain matin, en deux fois.
+Contester cette décision
+Vous pouvez contester cette décision une seule fois.
+
+93-BACK-SHOP-CASES
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+Assistance
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+Terminé
+
+95-CONTESTED-SHOP-CASE
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+Simulation — aucun argent réel
+L’argent sera rendu au client
+Dossier ZP86⁠-⁠7YVB
+Riz parfumé, sac de 25 kg
+Vente T6AR⁠-⁠67WB
+15 000 F CFA rendus au prestataire le 6 janvier à 12:05
+Décision du 6 janvier à 10:03
+Le dossier est clos : le ventilateur est conforme.
+Question de Mon Bro · 6 janvier à 10:04
+Quand pensez-vous rendre cette somme ?
+Votre réponse · 6 janvier à 10:05
+Demain matin, en deux fois.
+Votre recours · 6 janvier à 13:05
+Le client a gardé le ventilateur.
+Mon Bro relit votre recours.
+La décision s’applique en attendant.
+Ajouter une précision

@@ -1,0 +1,576 @@
+﻿2026-12-26T07:15:44.6216840Z Current runner version: '2.338.2'
+2026-12-26T07:15:44.6253963Z ##[group]Runner Image Provisioner
+2026-12-26T07:15:44.6255301Z Hosted Compute Agent
+2026-12-26T07:15:44.6256841Z Version: 20261111.635
+2026-12-26T07:15:44.6258024Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-26T07:15:44.6259475Z Build Date: 2026-11-11T01:49:01Z
+2026-12-26T07:15:44.6260778Z Worker ID: {ff0989d8-8ab6-4cc6-8d15-c58cfaa707d1}
+2026-12-26T07:15:44.6262120Z Region: centralus
+2026-12-26T07:15:44.6263333Z Cloud: Azure
+2026-12-26T07:15:44.6264265Z ##[endgroup]
+2026-12-26T07:15:44.6266956Z ##[group]Operating System
+2026-12-26T07:15:44.6268086Z Ubuntu
+2026-12-26T07:15:44.6268970Z 24.04.5
+2026-12-26T07:15:44.6270096Z LTS
+2026-12-26T07:15:44.6271087Z ##[endgroup]
+2026-12-26T07:15:44.6272045Z ##[group]Runner Image
+2026-12-26T07:15:44.6273210Z Image: ubuntu-24.04
+2026-12-26T07:15:44.6274234Z Version: 20261129.29.1
+2026-12-26T07:15:44.6276729Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-26T07:15:44.6279327Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-26T07:15:44.6281039Z ##[endgroup]
+2026-12-26T07:15:44.6282763Z ##[group]GITHUB_TOKEN Permissions
+2026-12-26T07:15:44.6286414Z Contents: read
+2026-12-26T07:15:44.6287372Z Metadata: read
+2026-12-26T07:15:44.6288322Z ##[endgroup]
+2026-12-26T07:15:44.6291709Z Secret source: Actions
+2026-12-26T07:15:44.6293302Z Cache mode: write
+2026-12-26T07:15:44.6295076Z Prepare workflow directory
+2026-12-26T07:15:44.6722050Z Prepare all required actions
+2026-12-26T07:15:44.6794295Z Getting action download info
+2026-12-26T07:15:44.9878137Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-26T07:15:45.1510089Z Download action repository 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce' (SHA:8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce)
+2026-12-26T07:15:45.6667205Z Complete job name: mobile
+2026-12-26T07:15:45.7548497Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-26T07:15:45.7549610Z with:
+2026-12-26T07:15:45.7550226Z   persist-credentials: false
+2026-12-26T07:15:45.7550920Z   repository: beurni2/Mon-bro
+2026-12-26T07:15:45.7554959Z   token: ***
+2026-12-26T07:15:45.7555408Z   ssh-strict: true
+2026-12-26T07:15:45.7556105Z   ssh-user: git
+2026-12-26T07:15:45.7556632Z   clean: true
+2026-12-26T07:15:45.7557091Z   sparse-checkout-cone-mode: true
+2026-12-26T07:15:45.7557634Z   fetch-depth: 1
+2026-12-26T07:15:45.7558070Z   fetch-tags: false
+2026-12-26T07:15:45.7558529Z   show-progress: true
+2026-12-26T07:15:45.7558991Z   lfs: false
+2026-12-26T07:15:45.7559412Z   submodules: false
+2026-12-26T07:15:45.7559862Z   set-safe-directory: true
+2026-12-26T07:15:45.7560374Z   allow-unsafe-pr-checkout: false
+2026-12-26T07:15:45.7561246Z ##[endgroup]
+2026-12-26T07:15:46.0369140Z Syncing repository: beurni2/Mon-bro
+2026-12-26T07:15:46.0371747Z ##[group]Getting Git version info
+2026-12-26T07:15:46.0373281Z Working directory is '/home/runner/work/Mon-bro/Mon-bro'
+2026-12-26T07:15:46.0374472Z [command]/usr/bin/git version
+2026-12-26T07:15:46.0449218Z git version 2.56.1
+2026-12-26T07:15:46.0476985Z ##[endgroup]
+2026-12-26T07:15:46.0488777Z Temporarily overriding HOME='/home/runner/work/_temp/d20c5008-2983-4ebd-8ffa-2e1cddefc210' before making global git config changes
+2026-12-26T07:15:46.0490982Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T07:15:46.0495771Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Mon-bro/Mon-bro
+2026-12-26T07:15:46.0551276Z Deleting the contents of '/home/runner/work/Mon-bro/Mon-bro'
+2026-12-26T07:15:46.0567863Z ##[group]Determining repository object format
+2026-12-26T07:15:46.0569544Z ##[endgroup]
+2026-12-26T07:15:46.0570857Z ##[group]Initializing the repository
+2026-12-26T07:15:46.0572562Z [command]/usr/bin/git init /home/runner/work/Mon-bro/Mon-bro
+2026-12-26T07:15:46.0689910Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T07:15:46.0691940Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T07:15:46.0693898Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T07:15:46.0707046Z hint: call:
+2026-12-26T07:15:46.0708248Z hint:
+2026-12-26T07:15:46.0709547Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T07:15:46.0711018Z hint:
+2026-12-26T07:15:46.0712401Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T07:15:46.0714893Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T07:15:46.0716817Z hint:
+2026-12-26T07:15:46.0718192Z hint: 	git branch -m <name>
+2026-12-26T07:15:46.0719260Z hint:
+2026-12-26T07:15:46.0720443Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T07:15:46.0722293Z Initialized empty Git repository in /home/runner/work/Mon-bro/Mon-bro/.git/
+2026-12-26T07:15:46.0725725Z [command]/usr/bin/git remote add origin https://github.com/beurni2/Mon-bro
+2026-12-26T07:15:46.0797732Z ##[endgroup]
+2026-12-26T07:15:46.0805281Z ##[group]Disabling automatic garbage collection
+2026-12-26T07:15:46.0806855Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-26T07:15:46.0839775Z ##[endgroup]
+2026-12-26T07:15:46.0842167Z ##[group]Setting up auth
+2026-12-26T07:15:46.0843848Z Removing SSH command configuration
+2026-12-26T07:15:46.0849174Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T07:15:46.0948637Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T07:15:46.1319983Z Removing HTTP extra header
+2026-12-26T07:15:46.1327722Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T07:15:46.1377110Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T07:15:46.1648799Z Removing includeIf entries pointing to credentials config files
+2026-12-26T07:15:46.1654025Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T07:15:46.1701750Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T07:15:46.1945210Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T07:15:46.2001947Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path /home/runner/work/_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:46.2050476Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:46.2098147Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:46.2146168Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:46.2188427Z ##[endgroup]
+2026-12-26T07:15:46.2189285Z ##[group]Fetching the repository
+2026-12-26T07:15:46.2195375Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +ee4f7d1a82fc8208a8aa6011196e73eff6f40fec:refs/remotes/origin/main
+2026-12-26T07:15:51.0640780Z From https://github.com/beurni2/Mon-bro
+2026-12-26T07:15:51.0641504Z  * [new ref]         ee4f7d1a82fc8208a8aa6011196e73eff6f40fec -> origin/main
+2026-12-26T07:15:51.0650434Z [command]/usr/bin/git branch --list --remote origin/main
+2026-12-26T07:15:51.0698807Z   origin/main
+2026-12-26T07:15:51.0708766Z [command]/usr/bin/git rev-parse refs/remotes/origin/main
+2026-12-26T07:15:51.0746178Z ee4f7d1a82fc8208a8aa6011196e73eff6f40fec
+2026-12-26T07:15:51.0750944Z ##[endgroup]
+2026-12-26T07:15:51.0751671Z ##[group]Determining the checkout info
+2026-12-26T07:15:51.0752254Z ##[endgroup]
+2026-12-26T07:15:51.0759060Z [command]/usr/bin/git sparse-checkout disable
+2026-12-26T07:15:51.0826189Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T07:15:51.0870458Z ##[group]Checking out the ref
+2026-12-26T07:15:51.0875531Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-26T07:15:52.1661907Z Updating files:  48% (3004/6223)
+2026-12-26T07:15:52.1849114Z Updating files:  49% (3050/6223)
+2026-12-26T07:15:52.2444543Z Updating files:  50% (3112/6223)
+2026-12-26T07:15:52.2534227Z Updating files:  51% (3174/6223)
+2026-12-26T07:15:52.3312416Z Updating files:  52% (3236/6223)
+2026-12-26T07:15:52.3561109Z Updating files:  53% (3299/6223)
+2026-12-26T07:15:52.3952967Z Updating files:  54% (3361/6223)
+2026-12-26T07:15:52.4180154Z Updating files:  55% (3423/6223)
+2026-12-26T07:15:52.4586402Z Updating files:  56% (3485/6223)
+2026-12-26T07:15:52.5082541Z Updating files:  57% (3548/6223)
+2026-12-26T07:15:52.5568641Z Updating files:  58% (3610/6223)
+2026-12-26T07:15:52.6039969Z Updating files:  59% (3672/6223)
+2026-12-26T07:15:52.6465186Z Updating files:  60% (3734/6223)
+2026-12-26T07:15:52.7012125Z Updating files:  61% (3797/6223)
+2026-12-26T07:15:52.7385147Z Updating files:  62% (3859/6223)
+2026-12-26T07:15:52.8006129Z Updating files:  63% (3921/6223)
+2026-12-26T07:15:52.8904641Z Updating files:  64% (3983/6223)
+2026-12-26T07:15:52.9767636Z Updating files:  65% (4045/6223)
+2026-12-26T07:15:53.0361176Z Updating files:  66% (4108/6223)
+2026-12-26T07:15:53.0617943Z Updating files:  67% (4170/6223)
+2026-12-26T07:15:53.0644494Z Updating files:  68% (4232/6223)
+2026-12-26T07:15:53.0675507Z Updating files:  69% (4294/6223)
+2026-12-26T07:15:53.0704542Z Updating files:  70% (4357/6223)
+2026-12-26T07:15:53.0737920Z Updating files:  71% (4419/6223)
+2026-12-26T07:15:53.0767413Z Updating files:  72% (4481/6223)
+2026-12-26T07:15:53.0794933Z Updating files:  73% (4543/6223)
+2026-12-26T07:15:53.0825017Z Updating files:  74% (4606/6223)
+2026-12-26T07:15:53.0854541Z Updating files:  75% (4668/6223)
+2026-12-26T07:15:53.0883627Z Updating files:  76% (4730/6223)
+2026-12-26T07:15:53.0911306Z Updating files:  77% (4792/6223)
+2026-12-26T07:15:53.0940498Z Updating files:  78% (4854/6223)
+2026-12-26T07:15:53.0966749Z Updating files:  79% (4917/6223)
+2026-12-26T07:15:53.0972952Z Updating files:  80% (4979/6223)
+2026-12-26T07:15:53.0995226Z Updating files:  80% (4992/6223)
+2026-12-26T07:15:53.1024320Z Updating files:  81% (5041/6223)
+2026-12-26T07:15:53.1068337Z Updating files:  82% (5103/6223)
+2026-12-26T07:15:53.1117960Z Updating files:  83% (5166/6223)
+2026-12-26T07:15:53.1216851Z Updating files:  84% (5228/6223)
+2026-12-26T07:15:53.1300580Z Updating files:  85% (5290/6223)
+2026-12-26T07:15:53.1357537Z Updating files:  86% (5352/6223)
+2026-12-26T07:15:53.1615289Z Updating files:  87% (5415/6223)
+2026-12-26T07:15:53.1738404Z Updating files:  88% (5477/6223)
+2026-12-26T07:15:53.1798503Z Updating files:  89% (5539/6223)
+2026-12-26T07:15:53.1862330Z Updating files:  90% (5601/6223)
+2026-12-26T07:15:53.1924525Z Updating files:  91% (5663/6223)
+2026-12-26T07:15:53.1978547Z Updating files:  92% (5726/6223)
+2026-12-26T07:15:53.2026627Z Updating files:  93% (5788/6223)
+2026-12-26T07:15:53.2083071Z Updating files:  94% (5850/6223)
+2026-12-26T07:15:53.2155167Z Updating files:  95% (5912/6223)
+2026-12-26T07:15:53.2216538Z Updating files:  96% (5975/6223)
+2026-12-26T07:15:53.2306782Z Updating files:  97% (6037/6223)
+2026-12-26T07:15:53.2389763Z Updating files:  98% (6099/6223)
+2026-12-26T07:15:53.2480150Z Updating files:  99% (6161/6223)
+2026-12-26T07:15:53.2480623Z Updating files: 100% (6223/6223)
+2026-12-26T07:15:53.2481072Z Updating files: 100% (6223/6223), done.
+2026-12-26T07:15:53.2549251Z Switched to a new branch 'main'
+2026-12-26T07:15:53.2552583Z branch 'main' set up to track 'origin/main'.
+2026-12-26T07:15:53.2607777Z ##[endgroup]
+2026-12-26T07:15:53.2666541Z [command]/usr/bin/git log -1 --format=%H
+2026-12-26T07:15:53.2705138Z ee4f7d1a82fc8208a8aa6011196e73eff6f40fec
+2026-12-26T07:15:53.2714347Z ##[group]Removing auth
+2026-12-26T07:15:53.2714797Z Removing SSH command configuration
+2026-12-26T07:15:53.2720208Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T07:15:53.2765165Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T07:15:53.3016329Z Removing HTTP extra header
+2026-12-26T07:15:53.3021466Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T07:15:53.3067103Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T07:15:53.3314827Z Removing includeIf entries pointing to credentials config files
+2026-12-26T07:15:53.3319193Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T07:15:53.3357731Z includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path
+2026-12-26T07:15:53.3358603Z includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path
+2026-12-26T07:15:53.3359196Z includeif.gitdir:/github/workspace/.git.path
+2026-12-26T07:15:53.3359570Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-26T07:15:53.3367857Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path
+2026-12-26T07:15:53.3411330Z /home/runner/work/_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:53.3420924Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-05c887aa\-dd24\-4029\-a8cd\-af82ff7e9f8c\.config
+2026-12-26T07:15:53.3466881Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path
+2026-12-26T07:15:53.3503119Z /home/runner/work/_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:53.3513329Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Mon-bro/Mon-bro/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-05c887aa\-dd24\-4029\-a8cd\-af82ff7e9f8c\.config
+2026-12-26T07:15:53.3560641Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-26T07:15:53.3597087Z /github/runner_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:53.3608236Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-05c887aa\-dd24\-4029\-a8cd\-af82ff7e9f8c\.config
+2026-12-26T07:15:53.3655397Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-26T07:15:53.3696878Z /github/runner_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config
+2026-12-26T07:15:53.3715614Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-05c887aa\-dd24\-4029\-a8cd\-af82ff7e9f8c\.config
+2026-12-26T07:15:53.3756953Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T07:15:53.4027461Z Removing credentials config '/home/runner/work/_temp/git-credentials-05c887aa-dd24-4029-a8cd-af82ff7e9f8c.config'
+2026-12-26T07:15:53.4037098Z ##[endgroup]
+2026-12-26T07:15:53.4366869Z ##[group]Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+2026-12-26T07:15:53.4367293Z with:
+2026-12-26T07:15:53.4367492Z   node-version: 26
+2026-12-26T07:15:53.4367722Z   package-manager-cache: false
+2026-12-26T07:15:53.4367969Z   check-latest: false
+2026-12-26T07:15:53.4368188Z   allow-alpha: false
+2026-12-26T07:15:53.4370846Z   token: ***
+2026-12-26T07:15:53.4371047Z ##[endgroup]
+2026-12-26T07:15:53.5679060Z Found in cache @ /opt/hostedtoolcache/node/26.13.1/x64
+2026-12-26T07:15:53.6575582Z ##[group]Environment details
+2026-12-26T07:15:54.5335440Z node: v26.13.1
+2026-12-26T07:15:54.5336297Z npm: 11.20.0
+2026-12-26T07:15:54.5336666Z yarn: 1.22.22
+2026-12-26T07:15:54.5337547Z ##[endgroup]
+2026-12-26T07:15:54.5493202Z ##[group]Run python3 tools/ci/ci_steps.py setup-pnpm
+2026-12-26T07:15:54.5493681Z [36;1mpython3 tools/ci/ci_steps.py setup-pnpm[0m
+2026-12-26T07:15:54.5543051Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-26T07:15:54.5543421Z ##[endgroup]
+2026-12-26T07:15:54.6356381Z + npm pack --loglevel=error --pack-destination /tmp/pnpm-tarballs-k7dxlx9_ pnpm@12.26.0 @pnpm/exe.linux-x64@12.26.0
+2026-12-26T07:15:56.9128723Z pnpm-12.26.0.tgz
+2026-12-26T07:15:56.9135597Z pnpm-exe.linux-x64-12.26.0.tgz
+2026-12-26T07:15:57.0117036Z + npm install --global --offline /tmp/pnpm-tarballs-k7dxlx9_/pnpm-12.26.0.tgz /tmp/pnpm-tarballs-k7dxlx9_/pnpm-exe.linux-x64-12.26.0.tgz
+2026-12-26T07:15:59.3759520Z 
+2026-12-26T07:15:59.3760206Z added 2 packages in 2s
+2026-12-26T07:15:59.3777419Z npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+2026-12-26T07:15:59.3778901Z npm warn install-scripts   pnpm@12.26.0 (preinstall: node install.js; postinstall: node install.js)
+2026-12-26T07:15:59.3779808Z npm warn install-scripts
+2026-12-26T07:15:59.3781378Z npm warn install-scripts Run `npm install -g --allow-scripts=pnpm` to allow these scripts once, or `npm config set allow-scripts=pnpm --location=user` to allow them for all global installs.
+2026-12-26T07:16:00.1227786Z ##[group]Run python3 tools/ci/ci_steps.py install
+2026-12-26T07:16:00.1228201Z [36;1mpython3 tools/ci/ci_steps.py install[0m
+2026-12-26T07:16:00.1272269Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-26T07:16:00.1272616Z ##[endgroup]
+2026-12-26T07:16:00.2273479Z + pnpm install --frozen-lockfile
+2026-12-26T07:16:00.3618385Z Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-12-26T07:16:00.5652036Z Packages are hard linked from the content-addressable store to the virtual store.
+2026-12-26T07:16:00.5666146Z   Content-addressable store is at: /home/runner/.local/share/pnpm/store/v11
+2026-12-26T07:16:00.5694719Z   Virtual store is at:             node_modules/.pnpm
+2026-12-26T07:16:01.1257339Z Downloading expo-file-system@58.0.16: 8.78 MB/8.78 MB, done
+2026-12-26T07:16:01.1798417Z Downloading react-native-worklets@0.14.1: 7.56 MB/7.56 MB, done
+2026-12-26T07:16:01.4757663Z Downloading @rolldown/binding-linux-x64-gnu@1.3.4: 9.44 MB/9.44 MB, done
+2026-12-26T07:16:01.8417935Z Downloading @img/sharp-libvips-linux-x64@1.3.5: 8.32 MB/8.32 MB, done
+2026-12-26T07:16:02.6428253Z Downloading @expo/modules-macros-linux-x64@0.33.0: 9.09 MB/9.09 MB, done
+2026-12-26T07:16:03.0297793Z Downloading hermes-compiler@260318099.0.5: 19.35 MB/19.35 MB, done
+2026-12-26T07:16:03.0379258Z Downloading @next/swc-linux-x64-gnu@16.5.0: 37.30 MB/37.30 MB, done
+2026-12-26T07:16:03.0484212Z Downloading expo-modules-macros@0.33.0: 6.40 MB/6.40 MB, done
+2026-12-26T07:16:03.7573762Z Downloading expo-image@58.0.19: 24.70 MB/24.70 MB, done
+2026-12-26T07:16:04.1087216Z Downloading next@16.5.0: 45.50 MB/45.50 MB, done
+2026-12-26T07:16:04.6747466Z Downloading expo-modules-core@58.2.1: 35.56 MB/35.56 MB, done
+2026-12-26T07:16:05.6737493Z Progress: resolved 1136, reused 0, downloaded 934, added 934
+2026-12-26T07:16:06.6937531Z Progress: resolved 1136, reused 0, downloaded 1092, added 1091
+2026-12-26T07:16:07.0333193Z Progress: resolved 1136, reused 0, downloaded 1136, added 1136, done
+2026-12-26T07:16:07.0334236Z Packages: +1136 (100% downloaded)
+2026-12-26T07:16:07.0335378Z ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+2026-12-26T07:16:07.2452072Z 
+2026-12-26T07:16:07.2459944Z ✓ Lockfile passes supply-chain policies
+2026-12-26T07:16:07.2461047Z · Lockfile is up to date, resolution step is skipped
+2026-12-26T07:16:07.2471946Z 
+2026-12-26T07:16:07.2472427Z Done in 7s using pnpm v12.26.0
+2026-12-26T07:16:07.2837193Z ##[group]Run python3 tools/ci/ci_steps.py app
+2026-12-26T07:16:07.2837571Z [36;1mpython3 tools/ci/ci_steps.py app[0m
+2026-12-26T07:16:07.2880406Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-26T07:16:07.2880760Z ##[endgroup]
+2026-12-26T07:16:07.3871878Z ci: app: `test:app` in apps/mobile
+2026-12-26T07:16:07.3872574Z + pnpm -r run test:app
+2026-12-26T07:16:07.4059552Z Scope: 9 of 10 workspace projects
+2026-12-26T07:16:07.4146290Z $ node scripts/test-app.mts
+2026-12-26T07:16:13.2499596Z PASS tests/api-shapes.test.ts
+2026-12-26T07:17:01.3002487Z PASS tests/screens.test.tsx (52.738 s)
+2026-12-26T07:17:07.8686292Z PASS tests/pro.test.tsx (54.599 s)
+2026-12-26T07:17:08.0528460Z PASS tests/shop-cases.test.tsx (59.58 s)
+2026-12-26T07:17:16.3561613Z PASS tests/catalog.test.tsx (14.489 s)
+2026-12-26T07:17:22.2525173Z PASS tests/products.test.tsx (14.175 s)
+2026-12-26T07:17:30.5759495Z PASS tests/offers.test.tsx (22.237 s)
+2026-12-26T07:17:30.9648065Z PASS tests/proposals.test.tsx (14.593 s)
+2026-12-26T07:17:36.0517955Z PASS tests/support.test.tsx (13.343 s)
+2026-12-26T07:17:39.4917498Z PASS tests/day-guide.test.tsx (8.898 s)
+2026-12-26T07:17:41.3132426Z PASS tests/guided.test.tsx (9.858 s)
+2026-12-26T07:17:50.4926530Z PASS tests/suggest.test.tsx (10.556 s)
+2026-12-26T07:17:50.5867447Z PASS tests/reserve-price.test.tsx (14.509 s)
+2026-12-26T07:17:52.0197256Z PASS tests/alerts.test.tsx (10.692 s)
+2026-12-26T07:17:58.4697446Z PASS tests/publish.test.tsx (7.966 s)
+2026-12-26T07:18:01.1489330Z PASS tests/compare.test.tsx (9.118 s)
+2026-12-26T07:18:04.2872606Z PASS tests/edit.test.tsx (13.688 s)
+2026-12-26T07:18:07.6343531Z PASS tests/saved.test.tsx (9.151 s)
+2026-12-26T07:18:13.4891775Z PASS tests/answer.test.tsx (11.95 s)
+2026-12-26T07:18:14.5691285Z PASS tests/pickup.test.tsx (9.754 s)
+2026-12-26T07:18:19.5825833Z PASS tests/find.test.tsx (5.003 s)
+2026-12-26T07:18:20.6217462Z PASS tests/offer-guide.test.tsx (12.974 s)
+2026-12-26T07:18:24.1854987Z PASS tests/compose.test.tsx
+2026-12-26T07:18:29.3217169Z PASS tests/payout-account.test.tsx (15.813 s)
+2026-12-26T07:18:33.1965190Z PASS tests/pro-guide.test.tsx (11.941 s)
+2026-12-26T07:18:34.1137702Z PASS tests/prices.test.tsx (9.903 s)
+2026-12-26T07:18:39.5910848Z PASS tests/staff.test.tsx (9.853 s)
+2026-12-26T07:18:41.5908073Z PASS tests/manage.test.tsx (8.37 s)
+2026-12-26T07:18:44.6920806Z PASS tests/threads.test.tsx (10.141 s)
+2026-12-26T07:18:45.7108732Z PASS tests/reserve.test.tsx (6.107 s)
+2026-12-26T07:18:47.9609734Z PASS tests/counter.test.tsx (6.362 s)
+2026-12-26T07:18:49.4497633Z PASS tests/receipt.test.tsx
+2026-12-26T07:18:52.4049232Z PASS tests/ask.test.tsx (6.685 s)
+2026-12-26T07:18:54.8093333Z PASS tests/payment-help.test.tsx (5.345 s)
+2026-12-26T07:19:01.0527191Z PASS tests/moi.test.tsx (12.72 s)
+2026-12-26T07:19:01.9966427Z PASS tests/storefront.test.tsx (9.581 s)
+2026-12-26T07:19:03.8309365Z PASS tests/thread-report.test.tsx (8.574 s)
+2026-12-26T07:19:06.0449933Z PASS tests/shop-reservations.test.tsx
+2026-12-26T07:19:09.8471088Z PASS tests/leads.test.tsx (6.009 s)
+2026-12-26T07:19:10.0972184Z PASS tests/voice.test.tsx (7.561 s)
+2026-12-26T07:19:11.1384008Z PASS tests/lab.test.ts
+2026-12-26T07:19:12.7158950Z PASS tests/payments.test.tsx (6.664 s)
+2026-12-26T07:19:14.3150580Z PASS tests/preferences.test.tsx
+2026-12-26T07:19:15.9663663Z PASS tests/my-reservations.test.tsx
+2026-12-26T07:19:17.1742677Z PASS tests/uploads.test.ts
+2026-12-26T07:19:17.5816285Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:17.5818384Z 
+2026-12-26T07:19:17.5818847Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:17.5819358Z [39m
+2026-12-26T07:19:17.5856977Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:17.5858001Z 
+2026-12-26T07:19:17.5858364Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:17.5858858Z [39m
+2026-12-26T07:19:17.5904483Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:17.5907430Z 
+2026-12-26T07:19:17.5908282Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:17.5909055Z [39m
+2026-12-26T07:19:17.5949667Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:17.5953857Z 
+2026-12-26T07:19:17.5954634Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:17.5955530Z [39m
+2026-12-26T07:19:17.6036836Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:17.6039761Z 
+2026-12-26T07:19:17.6040467Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:17.6041289Z [39m
+2026-12-26T07:19:18.2366893Z PASS tests/lead-thread.test.tsx
+2026-12-26T07:19:21.5603008Z PASS tests/daily.test.tsx
+2026-12-26T07:19:21.5769992Z PASS tests/shop.test.tsx
+2026-12-26T07:19:22.0960659Z PASS tests/guided-terms.test.ts
+2026-12-26T07:19:22.3867721Z PASS tests/api-cache.test.ts (11.237 s)
+2026-12-26T07:19:25.7218686Z PASS tests/routes.test.tsx
+2026-12-26T07:19:26.1922806Z PASS tests/offer-words.test.ts
+2026-12-26T07:19:26.8071188Z PASS tests/request-news.test.tsx (5.219 s)
+2026-12-26T07:19:28.2588002Z PASS tests/pro-home.test.tsx (6.147 s)
+2026-12-26T07:19:30.0477285Z PASS tests/reservation-words.test.ts
+2026-12-26T07:19:30.8102021Z PASS tests/thread-list.test.tsx
+2026-12-26T07:19:31.0460510Z PASS tests/support-words.test.ts
+2026-12-26T07:19:32.6779773Z PASS tests/match-words.test.ts
+2026-12-26T07:19:33.0628351Z PASS tests/shop-money.test.tsx (6.246 s)
+2026-12-26T07:19:33.2867745Z PASS tests/signin.test.tsx
+2026-12-26T07:19:33.8340820Z PASS tests/day-guided.test.ts
+2026-12-26T07:19:34.2657303Z PASS tests/case-words.test.ts
+2026-12-26T07:19:34.7515814Z PASS tests/mine.test.tsx
+2026-12-26T07:19:37.2219263Z PASS tests/propose.test.tsx
+2026-12-26T07:19:37.4902815Z PASS tests/payment-words.test.ts
+2026-12-26T07:19:37.6522034Z PASS tests/api-session.test.ts
+2026-12-26T07:19:37.7738401Z PASS tests/edit-rules.test.ts
+2026-12-26T07:19:38.2811360Z [33m  ▲ fireEvent: "layout" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.2824942Z 
+2026-12-26T07:19:38.2825830Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.2828183Z [39m
+2026-12-26T07:19:38.2830026Z [33m  ▲ fireEvent: "scroll" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.2832563Z 
+2026-12-26T07:19:38.2833184Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.2833991Z [39m
+2026-12-26T07:19:38.2835705Z [33m  ▲ fireEvent: "layout" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.2842158Z 
+2026-12-26T07:19:38.2842851Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.2843656Z [39m
+2026-12-26T07:19:38.2937946Z [33m  ▲ fireEvent: "layout" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3029379Z 
+2026-12-26T07:19:38.3039341Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3040315Z [39m
+2026-12-26T07:19:38.3042246Z [33m  ▲ fireEvent: "layout" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3043469Z 
+2026-12-26T07:19:38.3044518Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3045278Z [39m
+2026-12-26T07:19:38.3047191Z [33m  ▲ fireEvent: "layout" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3048353Z 
+2026-12-26T07:19:38.3048870Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3049576Z [39m
+2026-12-26T07:19:38.3051651Z [33m  ▲ fireEvent: "scroll" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3052908Z 
+2026-12-26T07:19:38.3053486Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3054326Z [39m
+2026-12-26T07:19:38.3056161Z [33m  ▲ fireEvent: "layout" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3057318Z 
+2026-12-26T07:19:38.3057902Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3058695Z [39m
+2026-12-26T07:19:38.3060497Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3061790Z 
+2026-12-26T07:19:38.3062365Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3063172Z [39m
+2026-12-26T07:19:38.3064940Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3066401Z 
+2026-12-26T07:19:38.3066998Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3067797Z [39m
+2026-12-26T07:19:38.3069540Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3070806Z 
+2026-12-26T07:19:38.3071372Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3072177Z [39m
+2026-12-26T07:19:38.3073912Z [33m  ▲ fireEvent: "contentSizeChange" does not bubble in React Native. fireEvent will stop bubbling it in the next major version. Fire it on:
+2026-12-26T07:19:38.3075176Z 
+2026-12-26T07:19:38.3075745Z       [36m<RCTScrollView />[33m
+2026-12-26T07:19:38.3076781Z [39m
+2026-12-26T07:19:38.3077525Z PASS tests/thread-words.test.tsx
+2026-12-26T07:19:38.4230705Z PASS tests/terms.test.ts
+2026-12-26T07:19:38.6434812Z PASS tests/receipt-words.test.ts
+2026-12-26T07:19:39.3720193Z PASS tests/lead-report.test.tsx (5.1 s)
+2026-12-26T07:19:42.1118055Z PASS tests/home-prices.test.tsx
+2026-12-26T07:19:43.4537340Z PASS tests/pro-guided.test.ts
+2026-12-26T07:19:44.0117268Z PASS tests/lead-words.test.ts
+2026-12-26T07:19:44.1669915Z PASS tests/machine.test.ts
+2026-12-26T07:19:44.3671493Z PASS tests/day-words.test.ts
+2026-12-26T07:19:44.5459298Z PASS tests/prefs.test.ts
+2026-12-26T07:19:44.7133173Z PASS tests/ask-words.test.ts
+2026-12-26T07:19:46.6617215Z PASS tests/release-check.test.ts
+2026-12-26T07:19:46.8881992Z PASS tests/money-words.test.ts
+2026-12-26T07:19:47.2546494Z PASS tests/shop-words.test.ts
+2026-12-26T07:19:47.4027239Z PASS tests/counter-words.test.ts
+2026-12-26T07:19:47.5321529Z PASS tests/pickup-words.test.ts
+2026-12-26T07:19:48.3021799Z PASS tests/expo-go-check.test.ts
+2026-12-26T07:19:48.4197017Z PASS tests/pro-words.test.ts
+2026-12-26T07:19:49.7502721Z PASS tests/data-session.test.tsx
+2026-12-26T07:19:50.0777344Z PASS tests/foreground.test.tsx
+2026-12-26T07:19:50.1258918Z PASS tests/offer-guided.test.ts
+2026-12-26T07:19:50.2153929Z PASS tests/asked-words.test.ts
+2026-12-26T07:19:50.2262112Z PASS tests/price-words.test.ts
+2026-12-26T07:19:50.3415011Z PASS tests/hours.test.ts
+2026-12-26T07:19:50.3463125Z PASS tests/alert-words.test.ts
+2026-12-26T07:19:50.4506839Z PASS tests/home-words.test.ts
+2026-12-26T07:19:50.4665782Z PASS tests/api-commands.test.ts
+2026-12-26T07:19:50.5529917Z PASS tests/api-http.test.ts
+2026-12-26T07:19:50.6245068Z PASS tests/api-failures.test.ts
+2026-12-26T07:19:50.6987573Z PASS tests/storage.test.ts
+2026-12-26T07:19:50.8777475Z PASS tests/lab-data.test.tsx
+2026-12-26T07:19:50.9799781Z PASS tests/saved-words.test.ts
+2026-12-26T07:19:51.0286963Z PASS tests/news-words.test.ts
+2026-12-26T07:19:51.1000355Z PASS tests/account-words.test.ts
+2026-12-26T07:19:51.5857305Z PASS tests/edges.test.tsx
+2026-12-26T07:19:51.6433385Z PASS tests/clock.test.ts
+2026-12-26T07:19:51.7142908Z PASS tests/counts-kept.test.ts
+2026-12-26T07:19:52.3596857Z PASS tests/server-down.test.tsx (17.126 s)
+2026-12-26T07:19:52.7735084Z PASS tests/no-inline-copy.test.ts
+2026-12-26T07:19:53.2136697Z PASS tests/copy.test.ts
+2026-12-26T07:19:53.3322080Z PASS tests/api-online.test.ts
+2026-12-26T07:19:53.4057793Z PASS tests/fields.test.ts
+2026-12-26T07:19:53.4778598Z PASS tests/reference.test.ts
+2026-12-26T07:19:53.5711425Z PASS tests/badge.test.ts
+2026-12-26T07:19:53.6657741Z PASS tests/brand.test.ts
+2026-12-26T07:19:53.8539045Z PASS tests/last-word.test.tsx
+2026-12-26T07:19:58.0667203Z PASS tests/metro-config.test.ts (7.609 s)
+2026-12-26T07:19:58.2694655Z 
+2026-12-26T07:19:58.2699085Z Test Suites: 114 passed, 114 total
+2026-12-26T07:19:58.2699805Z Tests:       4309 passed, 4309 total
+2026-12-26T07:19:58.2700424Z Snapshots:   0 total
+2026-12-26T07:19:58.2700830Z Time:        230.209 s
+2026-12-26T07:19:58.2701290Z Ran all test suites.
+2026-12-26T07:19:58.7789354Z Expo Autolinking module resolution enabled
+2026-12-26T07:19:59.4677912Z Starting Metro Bundler
+2026-12-26T07:19:59.4678276Z 
+2026-12-26T07:20:42.6886940Z iOS Bundled 43147ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1809 modules)
+2026-12-26T07:20:57.0924160Z Android Bundled 57552ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1804 modules)
+2026-12-26T07:20:57.0994466Z 
+2026-12-26T07:20:57.1000385Z › Assets (49):
+2026-12-26T07:20:57.1110743Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight_Italic/SourceSans3_200ExtraLight_Italic.ttf (236KB)
+2026-12-26T07:20:57.1113327Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight/SourceSans3_200ExtraLight.ttf (375KB)
+2026-12-26T07:20:57.1116128Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light_Italic/SourceSans3_300Light_Italic.ttf (237KB)
+2026-12-26T07:20:57.1118533Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light/SourceSans3_300Light.ttf (376KB)
+2026-12-26T07:20:57.1120581Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular_Italic/SourceSans3_400Regular_Italic.ttf (237KB)
+2026-12-26T07:20:57.1121874Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular/SourceSans3_400Regular.ttf (381KB)
+2026-12-26T07:20:57.1123137Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium_Italic/SourceSans3_500Medium_Italic.ttf (237KB)
+2026-12-26T07:20:57.1124386Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium/SourceSans3_500Medium.ttf (381KB)
+2026-12-26T07:20:57.1125652Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold_Italic/SourceSans3_600SemiBold_Italic.ttf (237KB)
+2026-12-26T07:20:57.1128290Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold/SourceSans3_600SemiBold.ttf (381KB)
+2026-12-26T07:20:57.1130583Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold_Italic/SourceSans3_700Bold_Italic.ttf (237KB)
+2026-12-26T07:20:57.1131829Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold/SourceSans3_700Bold.ttf (381KB)
+2026-12-26T07:20:57.1133080Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold_Italic/SourceSans3_800ExtraBold_Italic.ttf (237KB)
+2026-12-26T07:20:57.1136072Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold/SourceSans3_800ExtraBold.ttf (381KB)
+2026-12-26T07:20:57.1137979Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black_Italic/SourceSans3_900Black_Italic.ttf (236KB)
+2026-12-26T07:20:57.1139248Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black/SourceSans3_900Black.ttf (379KB)
+2026-12-26T07:20:57.1140342Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_down.png (9.5KB)
+2026-12-26T07:20:57.1141339Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_right.xml (307B)
+2026-12-26T07:20:57.1142356Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/checkmark.xml (312B)
+2026-12-26T07:20:57.1143314Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/error.png (469B)
+2026-12-26T07:20:57.1144242Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/file.png (138B)
+2026-12-26T07:20:57.1145185Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/forward.png (188B)
+2026-12-26T07:20:57.1146387Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/pkg.png (364B)
+2026-12-26T07:20:57.1147501Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon-mask.png (653B)
+2026-12-26T07:20:57.1148785Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon.png (8 variations | 359B)
+2026-12-26T07:20:57.1150116Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/clear-icon.png (4 variations | 425B)
+2026-12-26T07:20:57.1151446Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/close-icon.png (4 variations | 235B)
+2026-12-26T07:20:57.1152765Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/search-icon.png (7 variations | 592B)
+2026-12-26T07:20:57.1153883Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/sitemap.png (465B)
+2026-12-26T07:20:57.1154859Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/unmatched.png (4.8KB)
+2026-12-26T07:20:57.1155352Z 
+2026-12-26T07:20:57.1155678Z › ios bundles (2):
+2026-12-26T07:20:57.1156316Z _expo/static/js/ios/entry-d66db0202bdbc9e8641955201a63efe2.hbc (4.9MB)
+2026-12-26T07:20:57.1272265Z _expo/static/js/ios/entry-d66db0202bdbc9e8641955201a63efe2.hbc.map (12MB)
+2026-12-26T07:20:57.1272840Z 
+2026-12-26T07:20:57.1273281Z › android bundles (2):
+2026-12-26T07:20:57.1274082Z _expo/static/js/android/entry-87f0de60c4eca69dc4a4bc7818ddc961.hbc (4.8MB)
+2026-12-26T07:20:57.1417090Z _expo/static/js/android/entry-87f0de60c4eca69dc4a4bc7818ddc961.hbc.map (12MB)
+2026-12-26T07:20:57.1417898Z 
+2026-12-26T07:20:57.1418372Z › Files (1):
+2026-12-26T07:20:57.1418869Z metadata.json (5.3KB)
+2026-12-26T07:20:57.1661373Z 
+2026-12-26T07:20:57.1666775Z Exported: /tmp/monbro-export-SDjfQt
+2026-12-26T07:20:57.7317319Z expo-go check: passed: expo-go.json's packages, and the 56 packages in the bundle
+2026-12-26T07:20:58.0290463Z release check: passed, 2 bundle(s) and 2 source map(s) read: every bundle keeps the Lab, and the check finds it
+2026-12-26T07:20:58.5261977Z Expo Autolinking module resolution enabled
+2026-12-26T07:20:59.2125178Z Starting Metro Bundler
+2026-12-26T07:20:59.2125528Z 
+2026-12-26T07:21:15.2779583Z Android Bundled 15987ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1794 modules)
+2026-12-26T07:21:29.1018503Z iOS Bundled 29810ms node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/entry.js (1799 modules)
+2026-12-26T07:21:29.1102783Z 
+2026-12-26T07:21:29.1127078Z › Assets (49):
+2026-12-26T07:21:29.1198624Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight_Italic/SourceSans3_200ExtraLight_Italic.ttf (236KB)
+2026-12-26T07:21:29.1224295Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/200ExtraLight/SourceSans3_200ExtraLight.ttf (375KB)
+2026-12-26T07:21:29.1238031Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light_Italic/SourceSans3_300Light_Italic.ttf (237KB)
+2026-12-26T07:21:29.1240706Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/300Light/SourceSans3_300Light.ttf (376KB)
+2026-12-26T07:21:29.1245727Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular_Italic/SourceSans3_400Regular_Italic.ttf (237KB)
+2026-12-26T07:21:29.1248753Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/400Regular/SourceSans3_400Regular.ttf (381KB)
+2026-12-26T07:21:29.1251507Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium_Italic/SourceSans3_500Medium_Italic.ttf (237KB)
+2026-12-26T07:21:29.1254039Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/500Medium/SourceSans3_500Medium.ttf (381KB)
+2026-12-26T07:21:29.1256869Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold_Italic/SourceSans3_600SemiBold_Italic.ttf (237KB)
+2026-12-26T07:21:29.1259540Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/600SemiBold/SourceSans3_600SemiBold.ttf (381KB)
+2026-12-26T07:21:29.1262134Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold_Italic/SourceSans3_700Bold_Italic.ttf (237KB)
+2026-12-26T07:21:29.1264565Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/700Bold/SourceSans3_700Bold.ttf (381KB)
+2026-12-26T07:21:29.1267405Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold_Italic/SourceSans3_800ExtraBold_Italic.ttf (237KB)
+2026-12-26T07:21:29.1270067Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/800ExtraBold/SourceSans3_800ExtraBold.ttf (381KB)
+2026-12-26T07:21:29.1272627Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black_Italic/SourceSans3_900Black_Italic.ttf (236KB)
+2026-12-26T07:21:29.1275106Z ../../node_modules/.pnpm/@expo-google-fonts+source-sans-3@0.4.2/node_modules/@expo-google-fonts/source-sans-3/900Black/SourceSans3_900Black.ttf (379KB)
+2026-12-26T07:21:29.1277559Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_down.png (9.5KB)
+2026-12-26T07:21:29.1279636Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/arrow_right.xml (307B)
+2026-12-26T07:21:29.1281695Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/checkmark.xml (312B)
+2026-12-26T07:21:29.1284218Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/error.png (469B)
+2026-12-26T07:21:29.1286383Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/file.png (138B)
+2026-12-26T07:21:29.1288658Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/forward.png (188B)
+2026-12-26T07:21:29.1290710Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/pkg.png (364B)
+2026-12-26T07:21:29.1293166Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon-mask.png (653B)
+2026-12-26T07:21:29.1296331Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/back-icon.png (8 variations | 359B)
+2026-12-26T07:21:29.1299173Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/clear-icon.png (4 variations | 425B)
+2026-12-26T07:21:29.1301907Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/close-icon.png (4 variations | 235B)
+2026-12-26T07:21:29.1304736Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/react-navigation/elements/search-icon.png (7 variations | 592B)
+2026-12-26T07:21:29.1307353Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/sitemap.png (465B)
+2026-12-26T07:21:29.1309553Z ../../node_modules/.pnpm/expo-router@58.0.34_00f60dc9c7b0fa3de768072571a8ad97/node_modules/expo-router/assets/unmatched.png (4.8KB)
+2026-12-26T07:21:29.1310706Z 
+2026-12-26T07:21:29.1311369Z › android bundles (2):
+2026-12-26T07:21:29.1312403Z _expo/static/js/android/entry-dbcc38fb6ed5e0142016a8f1beb3b04c.hbc (4.6MB)
+2026-12-26T07:21:29.1386186Z _expo/static/js/android/entry-dbcc38fb6ed5e0142016a8f1beb3b04c.hbc.map (12MB)
+2026-12-26T07:21:29.1386882Z 
+2026-12-26T07:21:29.1387332Z › ios bundles (2):
+2026-12-26T07:21:29.1388098Z _expo/static/js/ios/entry-2ffd05318d22ddd2f18b863212eb0d95.hbc (4.6MB)
+2026-12-26T07:21:29.1532728Z _expo/static/js/ios/entry-2ffd05318d22ddd2f18b863212eb0d95.hbc.map (12MB)
+2026-12-26T07:21:29.1533650Z 
+2026-12-26T07:21:29.1534342Z › Files (1):
+2026-12-26T07:21:29.1535208Z metadata.json (5.3KB)
+2026-12-26T07:21:29.1891771Z 
+2026-12-26T07:21:29.1904790Z Exported: /tmp/monbro-export-prod-qZtev6
+2026-12-26T07:21:29.6267193Z release check: passed, 2 bundle(s) and 2 source map(s) read: no Lab file in a source map and none of the Lab's marks in a bundle
+2026-12-26T07:21:29.6780284Z Post job cleanup.
+2026-12-26T07:21:29.8132311Z Post job cleanup.
+2026-12-26T07:21:29.9073643Z [command]/usr/bin/git version
+2026-12-26T07:21:29.9123593Z git version 2.56.1
+2026-12-26T07:21:29.9195011Z Temporarily overriding HOME='/home/runner/work/_temp/b9736897-e839-48fc-900d-7a98ab70d5b7' before making global git config changes
+2026-12-26T07:21:29.9196971Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T07:21:29.9201232Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Mon-bro/Mon-bro
+2026-12-26T07:21:29.9241990Z Removing SSH command configuration
+2026-12-26T07:21:29.9249570Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T07:21:29.9291848Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T07:21:29.9587269Z Removing HTTP extra header
+2026-12-26T07:21:29.9588165Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T07:21:29.9630545Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T07:21:30.0021075Z Removing includeIf entries pointing to credentials config files
+2026-12-26T07:21:30.0029573Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T07:21:30.0109842Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T07:21:30.0635824Z Cleaning up orphan processes
