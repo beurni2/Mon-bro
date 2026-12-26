@@ -16,10 +16,10 @@ Branch `app/st4-shop-money`. The stage's plan is `docs/plans/stage-4-app.md`: th
 | Why | Words |
 |---|---|
 | `dispute` | Un client a signalé un problème. |
-| `partner_difference` | Le prestataire indique un autre montant. Mon Bro vérifie. |
+| `partner_difference` | Mon Bro vérifie cette vente avec le prestataire. |
 | `refund_open` | Un remboursement n'est pas encore terminé sur cette vente. |
 | `account_not_verified`, every sale | Les versements attendent que votre compte de versement soit prêt. |
-| `shop_restricted`, every sale | Les versements attendent la fin de la restriction de votre boutique. |
+| `shop_restricted`, every sale | Les prochains versements de cette boutique sont suspendus pour le moment. |
 | one a later version adds | Mon Bro vérifie cette vente. / Mon Bro vérifie vos versements. |
 
 - **While something holds every payout,** nothing says « Peut être versé 48 heures après le retrait. ».
@@ -98,3 +98,15 @@ It covers Accueil and the cashier's, Demandes, « Prix demandés », Offres, Ven
 One new Lab state, `B08-service-indisponible`. Tests in `tests/server-down.test.tsx`.
 
 **After the independent review** (one fresh subagent, with probes and deliberate faults): two must-fix (the Lab's list, a type), three should-fix (a conversation's panel that came and went with its older messages, « Ma réservation » that said nothing, two untrue sentences here), small points. All fixed but two, left as they are offline too: « Réessayer » shows nothing while it reads, and a first message whose first read fails has the panel without a time.
+
+## Read against the server's own answers
+
+`app/st4-shop-money-words`. The api lane's slice 8c (`api/st4-shop-finances`) answers M18's reads. It gave 35 sample answers, taken from its payment world. The 29 the app reads went through its guards (the other six are single payouts, `getBranchPayout`, which it never asks for), and the pages that read them were drawn as the owner, and as the finance role where it has its own answer: nothing yet, waiting, being prepared, sent, paid, everything at once, a payout the partner contradicts, one it refused, a suspended branch, and the account in each of its states. All fit. Three sentences said more than the server knows:
+
+- **`partner_difference`** is any disagreement between Mon Bro's record and the partner's, or an answer still to be asked: a payout refused then said paid, for one. It isn't always a sum. « Le prestataire indique un autre montant. Mon Bro vérifie. » becomes « Mon Bro vérifie cette vente avec le prestataire. ». F09 of handoff 7 draws the old sentence; its frame stays as delivered.
+- **`shop_restricted`** is also a branch Mon Bro suspended, and a shop not approved yet. « Les versements attendent la fin de la restriction de votre boutique. » becomes « Les prochains versements de cette boutique sont suspendus pour le moment. »: true of the three, no end is promised, and a payout that left before (« En cours de versement ») isn't stopped.
+- **A refused payout account** is also one the partner couldn't pay: `docs/plans/stage-4-app-payout-account.md` has its words.
+
+Nothing else changes: no read, no sum, no right. A payout the partner refused is never under « Montant réglé », and the finance role still gets no way into a sale's case (T20, FQ71).
+
+**After the independent review** (one fresh subagent, against the server's code): no must-fix, two should-fix. The suspension's first wording denied a payout already sent, hence « prochains ». The refused account's sent an owner to check a name that may be right, spoke of « Le propriétaire » to the owner, and no longer said that payouts wait. Five small points in these documents. All fixed.

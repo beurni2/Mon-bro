@@ -113,7 +113,7 @@ test("each sale's reason, and that the others are paid as usual (F09, T42)", () 
   ]);
   expect(view.sales.map(({ reasons }) => reasons)).toEqual([
     ["Un client a signalé un problème."],
-    ["Le prestataire indique un autre montant. Mon Bro vérifie."],
+    ["Mon Bro vérifie cette vente avec le prestataire."],
   ]);
   expect(plain(view.sales[0]?.collected.spoken ?? "")).toBe("Retiré le samedi 5 décembre 2026 à 11 h");
   expect(view.sales[0]?.reference.spoken).toContain("V 5 K D");
@@ -121,7 +121,7 @@ test("each sale's reason, and that the others are paid as usual (F09, T42)", () 
 
 test("what blocks every sale is said once, in place of the others being paid, and each keeps its own reason", () => {
   const view = blockedViewOf(labMoney.blockedAll);
-  expect(view.said).toEqual(["Les versements attendent la fin de la restriction de votre boutique."]);
+  expect(view.said).toEqual(["Les prochains versements de cette boutique sont suspendus pour le moment."]);
   expect(view.sales.map(({ reasons }) => reasons)).toEqual([
     ["Un remboursement n’est pas encore terminé sur cette vente."],
     [],

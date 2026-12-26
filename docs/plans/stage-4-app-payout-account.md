@@ -9,7 +9,7 @@ Branch `app/st4-payout-account`. The stage's plan is `docs/plans/stage-4-app.md`
 ## What a shop sees
 
 - **The way in.** « Argent de la boutique » gets one line under its sums, « Compte de versement », for whoever reads that page: the owner and the finance role.
-- **« Compte de versement ».** One account: its network and its last two digits, « Vérifié », « Vérification en cours » or « Refusé par le prestataire », one sentence when payouts wait for something, and when it was given, so that an owner sees a change they didn't make. Whoever follows several branches of the shop reads « Un seul compte pour toutes les boutiques de l'entreprise. »: the page stands under one of them.
+- **« Compte de versement ».** One account: its network and its last two digits, « Vérifié », « Vérification en cours » or « Refusé », one sentence when payouts wait for something, and when it was given, so that an owner sees a change they didn't make. Whoever follows several branches of the shop reads « Un seul compte pour toutes les boutiques de l'entreprise. »: the page stands under one of them.
 
 | The account | What the payouts wait for |
 |---|---|
@@ -17,7 +17,7 @@ Branch `app/st4-payout-account`. The stage's plan is `docs/plans/stage-4-app.md`
 | verified, before | Aucun versement avant le 11 décembre à 10 h. |
 | being checked, before the 72 hours | Vos versements attendent cette vérification, et au moins jusqu'au 11 décembre à 10 h. |
 | being checked, after | Vos versements attendent cette vérification. |
-| refused | Ce compte n'est pas au nom vérifié par Mon Bro. Vos versements attendent un autre numéro. |
+| refused: the partner said it isn't in the verified name, it couldn't pay it since, or Mon Bro corrected the name since; the answer doesn't say which | Vos versements attendent, car ce compte ne peut pas les recevoir. Il faut l'enregistrer de nouveau, ou en choisir un autre. |
 
 - **« Changer de numéro »** (« Ajouter un numéro » for a first one) is there for an owner alone. The finance role reads the page without it. An owner who can't give one yet reads why in its place: « Votre boutique doit d'abord être vérifiée. » (no verified name), or « Aucun réseau mobile money n'est disponible pour le moment. » Before the change, one sentence says its cost: a code by SMS, then payouts that wait for the check, and 72 hours at least.
 - **The change, in two steps:**
@@ -39,7 +39,7 @@ Branch `app/st4-payout-account`. The stage's plan is `docs/plans/stage-4-app.md`
 
 ## Words no source gives
 
-For the founder to read in the pull request. F10 and the stage's plan give the page's names and « Vérifié ». New here: « Enregistré le … », the table's five sentences, « Refusé par le prestataire », « Aucun numéro pour le moment. », « Ajouter un numéro », « Nouveau numéro », « Numéro mobile money », « Titulaire du compte », « Le compte doit être au nom vérifié par Mon Bro. », « Le propriétaire », « La boutique », « Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures. », « Un seul compte pour toutes les boutiques de l'entreprise. », « Aucun réseau mobile money n'est disponible pour le moment. », « Au nom du propriétaire », « Au nom de la boutique », « Modifier ce numéro », « Voir le compte actuel », « Confirmer ce numéro », and what each refusal says (`strings/pro.json`, `account`).
+For the founder to read in the pull request. F10 and the stage's plan give the page's names and « Vérifié ». New here: « Enregistré le … », the table's five sentences, « Refusé », « Aucun numéro pour le moment. », « Ajouter un numéro », « Nouveau numéro », « Numéro mobile money », « Titulaire du compte », « Le compte doit être au nom vérifié par Mon Bro. », « Le propriétaire », « La boutique », « Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures. », « Un seul compte pour toutes les boutiques de l'entreprise. », « Aucun réseau mobile money n'est disponible pour le moment. », « Au nom du propriétaire », « Au nom de la boutique », « Modifier ce numéro », « Voir le compte actuel », « Confirmer ce numéro », and what each refusal says (`strings/pro.json`, `account`).
 
 ## Tests
 
