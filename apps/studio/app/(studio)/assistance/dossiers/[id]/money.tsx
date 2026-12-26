@@ -4,7 +4,15 @@
 import { formatAmount } from "@monbro/domain/format";
 import Link from "next/link";
 
-import type { CaseRefund, Debt, MoneySide, Proof, Question, ShopSide } from "../../../../../src/case-money.ts";
+import {
+  saleSaid,
+  type CaseRefund,
+  type Debt,
+  type MoneySide,
+  type Proof,
+  type Question,
+  type ShopSide,
+} from "../../../../../src/case-money.ts";
 import type { CaseEvent } from "../../../../../src/cases.ts";
 import { paymentHref, paymentWords, refundWords } from "../../../../../src/payments.ts";
 import { t } from "../../../../../src/strings.ts";
@@ -36,7 +44,8 @@ export function MoneySection({
   readonly caseLink: (id: string) => string;
   readonly when: When;
 }) {
-  const { sale, debt } = money;
+  const { debt } = money;
+  const sale = saleSaid(money.sale, money.decisionWaits);
   return (
     <section className="card stack" aria-labelledby="money-title">
       <h2 id="money-title">{t("cases.money.title")}</h2>
@@ -100,18 +109,34 @@ export const counterFact = ({ atCounterXof }: Pick<MoneySide, "atCounterXof">): 
         ),
       };
 
+/** What the shop owes, what's left of it once some came back, or when the whole of it did. */
+function debtWords(debt: Debt, when: When): { readonly label: string; readonly xof: number; readonly note: string } {
+  const { owedXof, leftXof, returnedAt } = debt;
+  if (returnedAt !== null) {
+    return {
+      label: t("cases.money.shopReturned"),
+      xof: owedXof,
+      note: t("cases.money.returned", { when: when(returnedAt) }),
+    };
+  }
+  return leftXof < owedXof
+    ? {
+        label: t("cases.money.shopStillOwes"),
+        xof: leftXof,
+        note: t("cases.money.partReturned", { amount: formatAmount(owedXof) }),
+      }
+    : { label: t("cases.money.shopOwes"), xof: owedXof, note: t("cases.money.notReturned") };
+}
+
 function debtFacts(debt: Debt, caseLink: (id: string) => string, when: When): readonly Fact[] {
+  const { label, xof, note } = debtWords(debt, when);
   return [
     {
-      label: t(debt.returnedAt === null ? "cases.money.shopOwes" : "cases.money.shopReturned"),
+      label,
       value: (
         <>
-          <span className="block">{formatAmount(debt.owedXof)}</span>
-          <span className="block">
-            {debt.returnedAt === null
-              ? t("cases.money.notReturned")
-              : t("cases.money.returned", { when: when(debt.returnedAt) })}
-          </span>
+          <span className="block">{formatAmount(xof)}</span>
+          <span className="block">{note}</span>
           {debt.caseId === null ? null : (
             <span className="fact-actions">
               <Link className="link-button" href={caseLink(debt.caseId)} prefetch={false}>

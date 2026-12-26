@@ -155,6 +155,13 @@ describe("what each choice says it moves", () => {
     });
   });
 
+  it("a payout confirmed, then said otherwise of: neither end says that the shop was paid (T34)", () => {
+    const lines = said(read("payout_on_its_way"), moneyAt("paid"), { decidedAt: "2026-12-05T10:00:00Z" });
+    expect(lines["supplied_as_agreed"]).toEqual([t("cases.decide.noRefund"), t("cases.decide.shopInPayout")]);
+    expect(lines["keep"]).toEqual([t("cases.decide.noRefund"), t("cases.decide.shopInPayout")]);
+    expect(lines["given_back"]).toContain(t("cases.decide.shopMayOwe", { amount: TEN }));
+  });
+
   it("says when nothing is left to give back", () => {
     const preview = read("appeal");
     const nothing: Preview = {

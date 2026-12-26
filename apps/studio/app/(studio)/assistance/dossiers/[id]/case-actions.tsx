@@ -689,18 +689,22 @@ export function CaseFlow({
                         value={toShop}
                         onChange={setToShop}
                       />
-                      <label className="choice">
-                        <input
-                          type="checkbox"
-                          name="question"
-                          value="yes"
-                          checked={asks}
-                          onChange={(event) => {
-                            setAsks(event.target.checked);
-                          }}
-                        />
-                        <span>{t("cases.actions.shopAsks")}</span>
-                      </label>
+                      {allowed.shopQuestion ? (
+                        <label className="choice">
+                          <input
+                            type="checkbox"
+                            name="question"
+                            value="yes"
+                            checked={asks}
+                            onChange={(event) => {
+                              setAsks(event.target.checked);
+                            }}
+                          />
+                          <span>{t("cases.actions.shopAsks")}</span>
+                        </label>
+                      ) : (
+                        <p className="secondary">{t("cases.actions.shopNoQuestion")}</p>
+                      )}
                       <button type="submit" className="primary" disabled={pending}>
                         <Doing pending={sending("shop")} busy={t("cases.actions.sending")}>
                           {t("cases.actions.shopSubmit")}

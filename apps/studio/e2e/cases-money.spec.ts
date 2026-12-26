@@ -437,7 +437,7 @@ test("S07 / Dossier: the shop was already paid, and owes that money, which its o
 }) => {
   await open(page, context, "web-money-case-owing");
   await expect(fact(money(page), "Reste à rendre à l’acheteur")).toHaveText(
-    /^10\s000\sF\sCFA\s*Partira quand l’argent de la boutique sera revenu chez le partenaire\.$/u,
+    /^10\s000\sF\sCFA\s*Partira quand la boutique aura tout rendu\.$/u,
   );
   await expect(fact(money(page), "À rendre par la boutique")).toHaveText(
     /^10\s000\sF\sCFA\s*Pas encore revenu chez le partenaire\.\s*Ouvrir le dossier de cette somme$/u,
@@ -461,6 +461,15 @@ test("S07 / Dossier: the shop was already paid, and owes that money, which its o
   await expect(page.getByRole("link", { name: "Ouvrir le dossier de cette somme" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S07-argent-a-recuperer");
+
+  // Some of it came back: what's left, of the whole it owed.
+  await open(page, context, "web-money-part-back");
+  await expect(fact(money(page), "Reste à rendre par la boutique")).toHaveText(
+    /^4\s000\sF\sCFA\s*Sur 10\s000\sF\sCFA\s: une partie est déjà revenue chez le partenaire\.$/u,
+  );
+  await expect(fact(money(page), "Référence à donner par la boutique")).toHaveText("R6YB-2KVN");
+  await expect(money(page).getByText("À rendre par la boutique", { exact: true })).toHaveCount(0);
+  await shoot(page, "S07-argent-revenu-en-partie", ["390", "1280"]);
 
   await open(page, context, "web-money-recovered");
   await expect(fact(money(page), "Rendu par la boutique")).toHaveText(
@@ -527,7 +536,7 @@ test("S07 / Dossier: a decision that waits for a payout is read by no one yet, a
   await expect(decision).toHaveCount(0);
   await expect(section(page, "Décision en attente").locator("p")).toHaveText([
     "Pas fourni comme convenu",
-    "Un versement à la boutique est en cours. La décision s’appliquera quand le partenaire aura dit s’il est arrivé. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
+    "On ne sait pas encore si la boutique a été payée. La décision s’appliquera dès qu’on le saura. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
   ]);
   await expect(history(page).last()).toHaveText(
     /^Décision enregistrée · Pas encore lue par l’acheteur\s*Par Ben.*La décision est en ta faveur\.$/su,
@@ -536,8 +545,46 @@ test("S07 / Dossier: a decision that waits for a payout is read by no one yet, a
   await expect(row(page, "Résoudre le dossier")).toHaveCount(0);
   await expect(actions(page).getByRole("link", { name: "Décider" })).toHaveCount(0);
   await expect(money(page).getByText("Reste à rendre à l’acheteur")).toHaveCount(0);
+  // The shop may be written to, but asked nothing: the decision may apply before its two days end.
+  await row(page, "Écrire à la boutique").click();
+  await expect(actions(page).getByRole("textbox", { name: "Visible par la boutique" })).toBeVisible();
+  await expect(actions(page).getByRole("checkbox")).toHaveCount(0);
+  await expect(actions(page)).toContainText(
+    "Une décision est en attente. La boutique recevra un message, pas une question.",
+  );
   await accessible(page);
   await shoot(page, "S07-dossier-decision-en-attente");
+
+  // Confirmed, then said otherwise: the shop isn't said to be paid beside a decision that waits to know (T34).
+  await open(page, context, "web-money-case-waiting-doubted");
+  await expect(fact(money(page), "Argent de la boutique")).toHaveText(/^10\s000\sF\sCFA · En cours de versement$/u);
+
+  // A question typed before the decision came to wait: it's refused, and the words left go as a message, which is said.
+  await open(page, context, "web-money-case-answered", { writeToStudioCaseShop: "example=web-money-ask-state" });
+  await row(page, "Écrire à la boutique").click();
+  const words = page.getByRole("textbox", { name: "Message · Visible par la boutique" });
+  await words.fill(QUESTION);
+  await expect(page.getByRole("checkbox", { name: /^J’attends une réponse/u })).toBeChecked();
+  await mock(context, {
+    getStudioSupportCase: "example=web-money-case-waiting",
+    writeToStudioCaseShop: "example=web-money-ask-state",
+  });
+  await button(page, "Envoyer à la boutique").click();
+  await expect(result(page)).toHaveText("Action impossible");
+  await expect(words).toHaveValue(QUESTION);
+  await expect(actions(page)).toContainText("La boutique recevra un message, pas une question.");
+  await mock(context, {
+    getStudioSupportCase: "example=web-money-case-waiting",
+    writeToStudioCaseShop: "example=web-money-messaged",
+  });
+  await button(page, "Envoyer à la boutique").click();
+  await expect(result(page)).toHaveText("Message envoyé à la boutique");
+  // The contract's case with a decision that waits is another one's, so the second write names it.
+  const [question] = await sent(`${API}/cas_ben_ventilateur/shop-messages`, "POST");
+  expect(question?.body).toEqual({ text: QUESTION, question: true });
+  const [message, ...more] = await sent(`${API}/cas_debby_ventilateur/shop-messages`, "POST");
+  expect(message?.body).toEqual({ text: QUESTION, question: false });
+  expect(more).toHaveLength(0);
 
   await open(page, context, "web-money-case-changed");
   await expect(decision.locator("p").first()).toHaveText(/^Pas fourni comme convenu/u);

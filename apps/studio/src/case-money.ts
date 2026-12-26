@@ -43,6 +43,8 @@ export interface Debt {
   /** The reference it gives with that money. */
   readonly reference: string;
   readonly owedXof: number;
+  /** What hasn't come back yet, on the partner's word: the same until some of it does, 0 once it's whole (T34). */
+  readonly leftXof: number;
   /** When the partner confirmed that the whole of it came back; null until then (T34). */
   readonly returnedAt: string | null;
   /** The case that follows it; null on that case itself. */
@@ -101,6 +103,7 @@ function pickDebt(value: unknown): Debt {
   return {
     reference: must(debt["reference"], ours),
     owedXof: must(debt["owed_xof"], amount),
+    leftXof: must(debt["left_xof"], amount),
     returnedAt: may(debt["returned_at"], instant),
     caseId: may(debt["case_id"], idOf),
   };
@@ -108,6 +111,15 @@ function pickDebt(value: unknown): Debt {
 
 /** More refunds than one payment ever has: a longer list isn't one. */
 const REFUNDS_MAX = 100;
+
+/**
+ * A sale as it's said while nobody knows whether its shop was paid (`unsure`): a payout the partner confirmed, then said
+ * otherwise of, reads paid until its record is asked, and it isn't said beside that doubt (T34).
+ */
+export const saleSaid = (sale: Sale | null, unsure: boolean): Sale | null =>
+  sale !== null && unsure && sale.share.state === "paid"
+    ? { ...sale, share: { ...sale.share, state: "in_payout" } }
+    : sale;
 
 /** A case's money (StudioCaseMoney). Read with src/reading.ts, inside its `whole`. */
 export function pickMoneySide(value: unknown): MoneySide {

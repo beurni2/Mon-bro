@@ -196,10 +196,16 @@ test("S07 / Décider: a shop already paid would owe that money, and a payout on 
   await open(page, context, "web-decide-paying-case", "web-decide-paying", {
     decideStudioCase: "example=web-decided-waiting",
   });
-  await expect(effects(page, "Remis comme convenu").last()).toHaveText("Le versement en cours à la boutique continue.");
-  await expect(effects(page, "Pas fourni comme convenu").last()).toHaveText(
-    "La décision s’appliquera quand le partenaire aura répondu. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
+  await expect(effects(page, "Remis comme convenu").last()).toHaveText(
+    "Cette décision ne change rien au versement de la boutique.",
   );
+  // On its way, or contradicted: nobody knows yet whether the shop was paid (T34).
+  await expect(effects(page, "Pas fourni comme convenu")).toHaveText([
+    "Pas fourni comme convenu",
+    /^10\s000\sF\sCFA à rendre à l’acheteur\.$/u,
+    /^On ne sait pas encore si la boutique a été payée\. Si oui, elle devra rendre 10\s000\sF\sCFA\s; sinon, cette somme sera retirée de son argent\.$/u,
+    "La décision s’appliquera dès qu’on le saura. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
+  ]);
   await choice(page, "Pas fourni comme convenu").check();
   await page.getByRole("radio", { name: "Jamais reçu par l’acheteur" }).check();
   await write(page);
@@ -207,7 +213,7 @@ test("S07 / Décider: a shop already paid would owe that money, and a payout on 
   await button(page, /^Confirmer\s: pas fourni comme convenu$/u).click();
   await expect(result(page)).toHaveText("Décision enregistrée");
   // Nobody is said to read it yet (ADR-077).
-  await expect(page.getByText(/^Elle s’appliquera quand le partenaire aura répondu/u)).toBeVisible();
+  await expect(page.getByText(/^Elle s’appliquera dès qu’on saura si la boutique a été payée/u)).toBeVisible();
   await expect(page.getByText("peuvent la lire")).toHaveCount(0);
   await shoot(page, "S07-decider-en-attente");
 });
@@ -316,7 +322,7 @@ test("S07 / Décider: sums that moved, or a case decided meanwhile, decide nothi
   await write(page);
   await review(page);
   await button(page, /^Confirmer/u).click();
-  await expect(result(page)).toHaveText("Les montants ont été mis à jour");
+  await expect(result(page)).toHaveText("La situation a changé");
   await expect(result(page)).toBeFocused();
   // Read again: the shop was paid meanwhile, and the check is made anew.
   await expect(page.getByText(/^La boutique a déjà été payée/u)).toBeVisible();

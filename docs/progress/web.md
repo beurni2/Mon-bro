@@ -118,7 +118,8 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #412, merged on 2026-12-25 (`7b52da530`): a payment taken back and the proofs read against the real server.
     - PR #414, merged on 2026-12-25 (`8706636d3`): the shop owner's name as on the identity document, written down in Studio.
     - PR #416, merged on 2026-12-26 (`ac5df48dd`): Versements read against the real server, and what that found, corrected.
-- **In progress:** `web/st4-suspended-shops`: what a restriction or a suspension does to a shop's money, said before the decision; built and reviewed, PR #419, waiting for its approval.
+    - PR #419, merged on 2026-12-26 (`e989b03a2`): what a restriction or a suspension does to a shop's money, said before the decision.
+- **In progress:** `web/st4-debts-read`: what a shop still owes once part of it came back, and a decision made while nobody knows whether the shop was paid; built and reviewed, its PR to open.
 - **Next:** this branch's PR, then `web/st4-gate-b`, Gate B's web part on `dev`, once the api lane's slices are there; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
