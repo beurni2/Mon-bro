@@ -1,0 +1,44 @@
+# api/st4-reconciliation at 506713e: the web apps' screenshots
+
+Taken by the `web` workflow (https://github.com/beurni2/Mon-bro/actions/runs/51937224576) at commit `506713e819d00a97be99a5dba5c044cf873cb621`: each app's Playwright smoke tests (`apps/<app>/e2e/`) against the built app and, for Studio, the contract's mock. Each state at 390 and 320 points, 390 with 200 % text, and 1280, unless its test names fewer.
+
+- `site/`: 72 screenshots of 18 states.
+- `studio/`: 1662 screenshots of 608 states.
+- `contact-site-1280.jpg`: a contact sheet.
+- `contact-site-390.jpg`: a contact sheet.
+- `contact-site-320.jpg`: a contact sheet.
+- `contact-site-390-200.jpg`: a contact sheet.
+- `contact-studio-1280-p1.jpg`: a contact sheet.
+- `contact-studio-1280-p2.jpg`: a contact sheet.
+- `contact-studio-1280-p3.jpg`: a contact sheet.
+- `contact-studio-1280-p4.jpg`: a contact sheet.
+- `contact-studio-1280-p5.jpg`: a contact sheet.
+- `contact-studio-1280-p6.jpg`: a contact sheet.
+- `contact-studio-1280-p7.jpg`: a contact sheet.
+- `contact-studio-1280-p8.jpg`: a contact sheet.
+- `contact-studio-1280-p9.jpg`: a contact sheet.
+- `contact-studio-390-p1.jpg`: a contact sheet.
+- `contact-studio-390-p2.jpg`: a contact sheet.
+- `contact-studio-390-p3.jpg`: a contact sheet.
+- `contact-studio-390-p4.jpg`: a contact sheet.
+- `contact-studio-390-p5.jpg`: a contact sheet.
+- `contact-studio-390-p6.jpg`: a contact sheet.
+- `contact-studio-390-p7.jpg`: a contact sheet.
+- `contact-studio-390-p8.jpg`: a contact sheet.
+- `contact-studio-390-p9.jpg`: a contact sheet.
+- `contact-studio-320-p1.jpg`: a contact sheet.
+- `contact-studio-320-p2.jpg`: a contact sheet.
+- `contact-studio-320-p3.jpg`: a contact sheet.
+- `contact-studio-320-p4.jpg`: a contact sheet.
+- `contact-studio-320-p5.jpg`: a contact sheet.
+- `contact-studio-390-200-p1.jpg`: a contact sheet.
+- `contact-studio-390-200-p2.jpg`: a contact sheet.
+- `contact-studio-390-200-p3.jpg`: a contact sheet.
+- `contact-studio-390-200-p4.jpg`: a contact sheet.
+- `contact-studio-390-200-p5.jpg`: a contact sheet.
+- `contact-studio-390-200-p6.jpg`: a contact sheet.
+- `contact-studio-390-200-p7.jpg`: a contact sheet.
+- `contact-studio-390-200-p8.jpg`: a contact sheet.
+- `contact-studio-390-200-p9.jpg`: a contact sheet.
+- `contact-studio-390-200-p10.jpg`: a contact sheet.
+- `contact-studio-390-200-p11.jpg`: a contact sheet.
