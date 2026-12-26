@@ -562,7 +562,7 @@ export const StudioCaseMoney = named(
     decision_waiting: opt(
       Type.Literal("given_back", {
         description:
-          "Decided, while only the partner could say whether the shop was paid for this sale (`waits_for_payout`): the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner has said. Then it resolves, at that time and in the same words, with the refund or the shop's `debt`, if anything is left to give back (ADR-077).",
+          "Decided, while only the partner could say whether the shop was paid for this sale (`waits_for_payout`): the case keeps the state it had, and the buyer and the shop read nothing of it, until the partner has said, or until the difference about that payout is settled (S12), which two people may have to do. Then it resolves, at that time and in the same words, with the refund or the shop's `debt`, if anything is left to give back (ADR-077).",
       }),
     ),
     debt: opt(
@@ -591,7 +591,7 @@ export const StudioCaseMoney = named(
     correction_options: opt(
       Type.Array(CorrectionOption, {
         description:
-          "On a money_recovery about a payment taken back, for finance and administration: who may be made to bear it, each with what it would move, for `proposeStudioCaseCorrection`. Empty until a statement of the partner's has the payment taken back, or two people settled that it was; while a difference about that payment is open (S12), or the partner is asked about it again; while a correction waits; while `options_wait_for` is there; and once resolved. Both are absent on any other case, and for support.",
+          "On a money_recovery about a payment taken back, for finance and administration: who may be made to bear it, each with what it would move, for `proposeStudioCaseCorrection`. Empty until a statement of the partner's has the payment taken back, or two people settled that it was; while something comes first (`options_wait_for`), such as an open difference about that payment; while a correction waits; and once resolved. Both are absent on any other case, and for support.",
       }),
     ),
     options_wait_for: opt(CorrectionWait),
@@ -628,6 +628,12 @@ export const StudioSupportResolution = named(
       Type.Enum(["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop"], {
         description:
           "What this case decided about the shop's money (FQ127, FQ128). `money.decision` is the payment's last, which a later case may have made. Absent when nothing about the shop was decided.",
+      }),
+    ),
+    rest_lost: opt(
+      Type.Boolean({
+        description:
+          "With loss_to_shop on a payment taken back, true when its shop bore only a part and the rest is lost, which Mon Bro bears: `message` is about that rest. Absent otherwise.",
       }),
     ),
     message: Type.String({ description: "What the buyer reads; on a case without a buyer, what the shop reads." }),
@@ -824,7 +830,7 @@ export const StudioCaseEnd = named(
     ),
     waits_for_payout: Type.Boolean({
       description:
-        "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about), so the decision is recorded now, and applied once it has said (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed.",
+        "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about, or whose difference isn't settled), so the decision is recorded now, and applied once it has said, or that difference is settled (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed.",
     }),
     still_held_by: Type.Array(HoldReason, {
       uniqueItems: true,

@@ -78,9 +78,9 @@ export const CorrectionOption = named(
 
 export const CorrectionWait = named(
   "CorrectionWait",
-  "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way. Never the one that's to be corrected, nor one it answered already and that waits for a person too; but who bears a payment taken back waits for any refund of it still owed, one that waits for a person included, and for a payout of that sale about which a difference is open (S12). One proposed before the partner had to say more of that payout waits too: nobody approves it meanwhile, and it can be refused. Nothing has to come before the correction of a payout.",
+  "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way; or, on a money_recovery case alone, `payment`, the payment it's about, while the partner is asked about it again or a difference about it is open (S12), before anything else is. Never the one that's to be corrected, nor one it answered already and that waits for a person too; but who bears a payment taken back waits for any refund of it still owed, one that waits for a person included, and for a payout of that sale about which a difference is open (S12). One proposed before the partner had to say more of that payment or payout waits too: nobody approves it meanwhile, and it can be refused. Nothing has to come before the correction of a payout.",
   Type.Object({
-    kind: Type.Enum(["refund", "payout"]),
+    kind: Type.Enum(["refund", "payout", "payment"]),
     id: id(),
     reference: moneyReference("Its reference."),
   }),
@@ -130,7 +130,7 @@ export const StudioCaseCorrectionProposal = named(
     reason: reason(),
     shop_message: noteText(
       1000,
-      "What the shop reads in its own case once approved: never the buyer's words, name or number (T9).",
+      "What the shop reads in its own case once approved: never the buyer's words, name or number (T9). On a case without a shop's side, such as a second debit's, the case's conclusion, which Studio alone reads.",
     ),
   }),
 );

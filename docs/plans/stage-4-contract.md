@@ -87,7 +87,7 @@ Twenty operations. The other half of what was part 2, Studio's payouts and state
 - **Commands of their own.** The four operations Studio already uses keep their bodies and roles: adding a field there would have reached today's API, which would have dropped a proof silently, or sent a question for the shop to the buyer.
 - **A decision about a shop's money** is previewed, then applied exactly as previewed, or refused as PREVIEW_STALE. The preview gives, for each end, what the buyer would be owed, what the shop would lose or owe, whether a payout is on its way, and what would still hold the money. No amount is typed (T43).
 - **Giving back has two conditions** (spec §17; FQ128): the shop answered the last question asked or had its two days (`given_back_waits_for` says what's missing; STATE_CONFLICT otherwise), and, for a sale handed over, `product` says it was returned or never received.
-- **While a payout with the sale is on its way,** giving back is recorded and waits (ADR-077). The case keeps its state, with `decision_waiting`, which Studio alone reads: the buyer and the shop learn the end once it applies, so nobody reads a refund that may wait for the shop's money (T34).
+- **While a payout with the sale is on its way,** giving back is recorded and waits (ADR-077). The case keeps its state, with `decision_waiting`, which Studio alone reads: the buyer and the shop learn the end once it applies, so nobody reads a refund that may wait for the shop's money (T34). It waits too while a difference about that payout is open (S12), which two people may have to settle.
 - **A buyer's appeal upheld** gives a second resolution in place of the first, which stays in the history. A resolution carries its own `decision`: the payment's last one, `money.decision`, may come from a later case. Refused, it's answered as before (`resolveStudioSupportCase`), the money is released from the case again, and the shop reads its decision a second time.
 - **`can_ask_shop` and `can_decide`** say what's open now (the web lane's ask), so Studio never works FQ128's rules out: the shop is written to only while it can answer, and once giving back is recorded and waits, nothing else decides the case. A payment_problem about the shop is always decided, never resolved by hand, even once its money is paid out.
 - **Two texts,** one for each side, and an internal reason.
@@ -148,30 +148,32 @@ Eighteen operations, all Studio's, for finance and administration alone:
 |---|---|---|
 | A debit nobody asked for | Recorded as it came | Give it back |
 | A payment for another sum than asked | Recorded as it came | Give it back; or, for more than asked and only while its order still waits for that payment, `match_payment`: the order is named, and the rest goes back |
-| A payment we recorded: the partner took more | The rest is recorded as it came | Give the rest back |
+| A payment we recorded: the partner took more | ¹ The rest is recorded as it came | ¹ Give the rest back |
 | … it took it twice | The second is a payment of its own, given back by the rule (T35, F12): nothing waits for a person | |
-| … it has less, or doesn't have it | Its answer applies: taken back, whole or in part, whose case opens | `keep_ours` |
-| A payment taken back that we didn't know of, for more, or a second time | It applies, and its case opens | |
-| … that we recorded, and it doesn't have, or has for less | Its answer applies: that money is the order's again, or its buyer's if the order is over, and what the case or its correction did is undone by a new entry | `keep_ours` |
+| … it has less, or doesn't have it | Its answer applies: taken back whole, whose case opens; ¹ or in part | `keep_ours` |
+| A payment taken back that we didn't know of; ¹ for more than it took, or a second time | It applies, and its case opens | |
+| … that we recorded, and it doesn't have, or has for less | ¹ Its answer applies: that money is the order's again, or its buyer's if the order is over, and what the case or its correction did is undone by a new entry | `keep_ours` |
 | A refund or a payout without news, that its statement has | Its evidence applies: `confirmed` or `paid`, and no difference opens | |
 | … that it confirms for another sum than asked (`mismatch`): less | It sends the rest, or says it did | `keep_ours` |
 | … more | | `keep_ours`, and once a statement has it `partner_fee` or `loss`: any of them confirms it at our sum |
-| A refund it had refused, that it made | It becomes `confirmed`, and the one that was to take its place is cancelled. If that one already left, it's `twice` | `keep_ours`; then `loss` for the second |
-| A payout it had refused, that it made | It applies sale by sale: not paid since, this payout settles it; paid again since, it's `twice` for that share alone; its money gone back to its buyer since, the shop owes it, with its case (FQ128). Until then, each sale not paid again waits | `keep_ours`; then `loss` for the shares paid twice |
-| A refund or a payout we recorded, that it doesn't have | Its answer applies: a refund that failed is made again from S10 (« Relancer »), a payout refused gives its sales back to a later one, and a debt about them ends | `keep_ours` |
+| A refund it had refused, that it made | It becomes `confirmed` while none took its place; ¹ else the one that was to is cancelled. If that one already left, it's `twice` | `keep_ours`; ¹ then `loss` for the second |
+| A payout it had refused, that it made | ¹ It applies sale by sale: not paid since, this payout settles it; paid again since, it's `twice` for that share alone; its money gone back to its buyer since, the shop owes it, with its case (FQ128). Until then, each sale not paid again waits | `keep_ours`; ¹ then `loss` for the shares paid twice |
+| A refund or a payout we recorded, that it doesn't have | ¹ Its answer applies: a refund that failed is made again from S10 (« Relancer »), a payout refused gives its sales back to a later one, and a debt about them ends | `keep_ours` |
 | … it has less | It sends the rest, or says it did | `keep_ours` |
 | … it has more | | `partner_fee`, `loss`, `keep_ours` |
 | … it sent it twice | | `loss`, `keep_ours` |
 | Its own fee, or money out that nothing of ours explains | | `partner_fee`, `loss`, `keep_ours`, the first two once a statement has it |
-| What a shop gave back: only the partner has it, or for more | Recorded as it came, up to the debt | |
-| … it has less, or doesn't have it | Its answer applies: the debt, and its case, open again for what's missing | `keep_ours` |
+| What a shop gave back: only the partner has it, ¹ or for more | Recorded as it came, when it's no more than the debt; ¹ else up to it | |
+| … it has less, or doesn't have it | When a message says it, the debt and its case are open again for the whole of it; ¹ when only the statement does, or for a part | `keep_ours` |
+
+¹ Not built: it waits for the partner's contract, which says whether it can contradict what its own record confirmed or refused, and how (`stage-4-corrections.md` section 6). Until then the difference stays open, or the record « À vérifier », and what it's about is held.
 
 - **Giving back** (`give_back_xof`) is a refund by section 8's rule of the plan, of what no order holds in that very debit and never more than it took (T39), so one person starts it, once they've looked into it.
 - **Nothing but `match_payment` and giving back is offered before the statement of the difference's day has been compared:** until then the partner may still say otherwise.
 - **`keep_ours` always needs the partner's written answer, attached.** Of money received that matched nothing, it's offered only when the statement of its day lacks it, and settles that it's there: whose it is stays to settle, since that money is somebody's. When the partner then puts its books right under the same reference, nothing opens; when a later statement still says otherwise, its day reads as settled. A line under another reference is a difference of its own.
 - **Afterwards,** a refund or a payout is `confirmed` or `paid`, with our sum after `keep_ours` and `partner_fee`. After `loss`, all that reached the buyer counts as given back to them; a payout keeps its sales, and the shop owes nothing for the partner's mistake.
 - **A dispute won after a loss** takes the shop's whole share, as the journal's rules do: what the loss already gave the buyer pays the loss back first, and the buyer is owed the rest (T39). So the shop may lose more than the refund.
-- **Before anything is corrected,** the partner's word on another refund or payout of the same sale, on its way: `options_wait_for` names it (ADR-077).
+- **Before anything is corrected,** the partner's word on another refund or payout of the same sale, on its way, or, on a case, on its payment itself: `options_wait_for` names it (ADR-077).
 - **What stays open on purpose,** since only the partner can end it: money in that's no payment, what a shop gave back beyond its debt, a refund or a payout it won't complete, and a payout or a refund it sent to another account than ours (`to_verify`). The partner's contract may bring what's missing here (FQ21).
 
 **A payment taken back (spec §17)**

@@ -30,10 +30,11 @@ const sql = appSql(8);
 // A statement has everything its partner did: what another file left would be in it, and each test starts its clock again.
 beforeAll(() => removeOrders(sql));
 beforeEach(() => newBooks(sql));
-afterEach(async () => {
+const takeAway = async () => {
   await sql`DELETE FROM app.job`;
   await removeOrders(sql, people.splice(0));
-});
+};
+afterEach(takeAway);
 afterAll(async () => {
   await dropBooks(sql);
   await sql.end({ timeout: 5 });
@@ -84,24 +85,30 @@ async function explained({ sql: own }: PaymentWorld): Promise<number> {
   return row.xof;
 }
 
+/** Its days, drawn from its number. */
+const week = (run: number): (() => Promise<void>) => {
+  const hears = { messages: true, answers: true };
+  return trialOn(sql)((world) => play(world, run, hears), hears);
+};
+
 describe("made-up days, each with its statement", () => {
-  for (let run = FROM; run <= TO; run += 1) {
-    const hears = { messages: true, answers: true };
-    it(
-      `run ${String(run)}`,
-      trialOn(sql)((world) => play(world, run, hears), hears),
-      120_000,
-    );
-  }
-  it("some lost, some late, some wrong", () => {
+  for (let run = FROM; run <= TO; run += 1) it(`run ${String(run)}`, week(run), 120_000);
+  it("some lost, some late, some wrong", async () => {
     if (process.env["STATEMENT_RUNS"] !== undefined) return;
-    for (const what of [
+    const all = [
       ...["a payment told by a statement", "a refund", "a payout", "taken back", "late", "left out", "misstated"],
       ...["ours_only", "partner_only", "amount", "given back", "corrected: refused", "corrected: keep_ours"],
       ...["corrected: a fee or a loss", "put right", "brought back", "borne: shop_bears", "borne: loss"],
-    ])
-      expect(met.get(what) ?? 0, what).toBeGreaterThan(0);
-  });
+    ];
+    const lacking = () => all.filter((what) => (met.get(what) ?? 0) === 0);
+    // A run's ids are new each time, and what it comes across with them: until all of it came, others follow.
+    for (let run = TO + 1; lacking().length > 0 && run <= 5 * TO; run += 1) {
+      await week(run)();
+      await takeAway();
+      await newBooks(sql);
+    }
+    expect(lacking()).toEqual([]);
+  }, 240_000);
 });
 
 async function play(world: PaymentWorld, run: number, hears: { messages: boolean; answers: boolean }): Promise<void> {
@@ -147,7 +154,8 @@ async function play(world: PaymentWorld, run: number, hears: { messages: boolean
   await nextDay(world);
   await nextDay(world);
   // By now their statements have each taking back.
-  for (let left = (await missing(world)).length; left > 0; left -= 1) await bearOne(world, draw, { admin, finance });
+  for (let left = 2 * (await missing(world)).length; left > 0; left -= 1)
+    await bearOne(world, draw, { admin, finance });
   await nextDay(world);
 
   const last = await compared(world, today(world, -1));

@@ -20,7 +20,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { appSql } from "../database.ts";
 import { operator } from "../support/money-cases.ts";
 import { debtOf, owing } from "../support/paid-cases.ts";
-import { people, refusal } from "./asks.ts";
+import { people, refusal, someone } from "./asks.ts";
+import { readDifference } from "./correction-world.ts";
 import { entriesOf, removeOrders } from "./orders.ts";
 import { acts, asked, DAY, HOUR, inTurn, MINUTE, paid, trialOn, type PaymentWorld } from "./payment-world.ts";
 import {
@@ -423,6 +424,87 @@ describe("what a statement alone tells is the partner's word (T34, T42, T55)", (
       expect(await refund()).toMatchObject({ state: "confirmed" });
       expect(await differencesOf(world)).toEqual([]);
     }, losing.hears),
+  );
+  /** A shop's money the partner says it was given, by the message `over` says, then by its statement. */
+  const toldFirst = (
+    over: (world: PaymentWorld) => Partial<Movement>,
+    body: (world: PaymentWorld, its: ToldFirst) => Promise<void>,
+    counted = { back: 0, left: 15_000 },
+  ) => {
+    const { hears, quiet } = quietening();
+    return trialOn(sql)(
+      async (world) => {
+        await ensureStatements(world);
+        const its = await owing(world);
+        await nextDay(world);
+        quiet();
+        const providerReference = await world.plays.repay(its.debt.reference, its.shop.merchant, 15_000);
+        const back: Movement = {
+          ...world.movement(its.debt, its.shop.merchant),
+          ...{ kind: "repayment", providerReference },
+        };
+        await world.tell({ ...back, ...over(world) });
+        await world.pass(HOUR);
+        expect(await debtOf(world, its.payment.debit)).toMatchObject(counted);
+        await nextDay(world);
+        await body(world, { ...its, back });
+      },
+      hears,
+      false,
+    );
+  };
+  type ToldFirst = Awaited<ReturnType<typeof owing>> & { readonly back: Movement };
+  it.each<[string, Partial<Movement>]>([
+    ["was refused", { status: "failed", code: "REFUSED", effectiveAt: null }],
+    ["was of another sum", { amount: 15_500 }],
+    ["was another shop's", { merchant: "mer_another" }],
+    ["came in a code nobody mapped", { status: "unknown", code: "WHO_KNOWS", effectiveAt: null }],
+  ])("what a shop gave back, that a message first said %s: its books say what's true (T34)", (_, over) =>
+    toldFirst(
+      () => over,
+      async (world, { payment, refund, back }) => {
+        expect(await debtOf(world, payment.debit)).toMatchObject({ back: 15_000, left: 0, over: true });
+        expect(await refund()).toMatchObject({ state: "submitted" });
+        expect((await differencesOf(world)).filter(({ settled }) => !settled)).toEqual([]);
+        // What it says after its books says otherwise again: the shop owes it, and a person looks.
+        await world.tell({ ...back, status: "failed", code: "REFUSED", effectiveAt: null });
+        await world.pass(HOUR);
+        expect(await debtOf(world, payment.debit)).toMatchObject({ back: 15_000, left: 15_000 });
+        expect((await differencesOf(world)).filter(({ settled }) => !settled)).toMatchObject([
+          { movement: "shop_return", kind: "ours_only", ours: 15_000, theirs: null },
+        ]);
+      },
+    )(),
+  );
+  it(
+    "what a shop gave back, that a message said it took back: its books may be older, so a person looks",
+    toldFirst(
+      (world) => ({ status: "reversed", code: "TAKEN_BACK", reversedAt: world.now().epochMicroseconds }),
+      async (world, { payment, refund }) => {
+        expect(await debtOf(world, payment.debit)).toMatchObject({ back: 0, left: 15_000, over: false });
+        expect(await refund()).toMatchObject({ state: "due" });
+        const found = await onlyDifference(world);
+        expect(found).toMatchObject({
+          ...{ movement: "shop_return", kind: "partner_only", ours: null, theirs: 15_000, settled: false },
+        });
+        // Only the partner can end it.
+        expect(await readDifference(world, await someone(world, "finance"), found.id)).toMatchObject({ options: [] });
+      },
+    ),
+  );
+  it(
+    "what a shop gave back, that a message said was less: what it said counts, and the rest is a difference (F13)",
+    toldFirst(
+      () => ({ amount: 10_000 }),
+      async (world, { payment, refund }) => {
+        expect(await debtOf(world, payment.debit)).toMatchObject({ back: 10_000, left: 5_000, over: false });
+        expect(await refund()).toMatchObject({ state: "due" });
+        expect(await onlyDifference(world)).toMatchObject({
+          ...{ movement: "shop_return", kind: "amount", ours: 10_000, theirs: 15_000, settled: false },
+        });
+      },
+      { back: 10_000, left: 5_000 },
+    ),
   );
   const unasked = quietening();
   it(

@@ -6681,12 +6681,17 @@ export async function plantWorld(
         return collected;
       });
       const fee = priceSentinel("a fee of the partner's", []);
+      // The day ends with what's between the two. A few digits alone would be in some request's random id by chance, so it
+      // has seven at least; eight is more than some parts' share of the amounts leaves room for.
+      const startsAt = () => {
+        for (let tries = 0; tries < 1_000; tries += 1) {
+          const drawn = priceSentinel("what the partner held at the start of that day", []);
+          if (Math.abs(drawn.amount - fee.amount) >= 1_000_000) return drawn;
+        }
+        throw new Error("privacy: no sum far enough from the partner's fee");
+      };
       const opening = drawnBeside(
-        () =>
-          drawnBeside(
-            () => priceSentinel("what the partner held at the start of that day", []),
-            (amount) => Math.abs(amount - fee.amount),
-          ),
+        () => drawnBeside(startsAt, (amount) => Math.abs(amount - fee.amount)),
         (amount) => Math.abs(amount - fee.amount - held.asked),
       );
       const closing = opening.amount - fee.amount;

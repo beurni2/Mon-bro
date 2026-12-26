@@ -12,7 +12,7 @@ One would be too much for a review, so:
 | 9b | `api/st4-give-back` | What one person may do: give back money nobody asked for, or of another sum than asked | 0071 |
 | 9c | `api/st4-corrections` | What takes two: propose a correction and have it approved by someone else, about a difference (FQ127) | 0072 |
 | 9d | `api/st4-case-corrections` | The same about a payment the partner took back: who bears it | 0073 |
-| 9e | `api/st4-late-evidence` | The partner's word that comes after ours was settled: a refund or a payout it had refused and made, or made for another sum, or twice; a payment it no longer has; what a shop gave back and nobody could apply | 0074 |
+| 9e | `api/st4-late-evidence` | The partner's word that comes late: its statement against an earlier message about money a shop gives back; a decision that needs a payout with a difference; and what waits for its contract (`stage-4-corrections.md`, section 6) | 0074 |
 
 Slice 10's measures then take the next number. Until 9b and 9c, a difference offers no correction (`options` empty, no `give_back_xof`), so one that only a person can end stays open, and its sale stays held. That's the safe side: nothing leaves.
 

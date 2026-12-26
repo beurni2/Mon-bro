@@ -54,10 +54,11 @@ Anything else is kept `unread`, for a person and the statement (slice 9): more t
 
 **A code nobody mapped, told before the partner confirms,** is a doubt that its next word settles: confirmed, it counts. Told after, it says otherwise, as above.
 
-**Until slice 9 no screen shows a message nobody could apply:** more than is owed, another shop's, or one that says otherwise. The refund goes on waiting, and « À rendre » says the sum. Slice 9 owes:
-- each of them in the differences, with the debt it names, and a way for a person to say which word is right; `app.repayment_denied` and `app.debt_left` then read that answer;
-- the refund's job and the case's end made due again by it, or a case opened again where the first had ended;
-- FQ126's 24 hours from that answer: `returned_at` keeps the first time the whole was back.
+**A message nobody could apply is a difference** (0070), with the debt it names: more than is owed, another shop's, or one that says otherwise. The refund goes on waiting, and « À rendre » says the sum.
+- What was counted and then denied counts again once two people settled so (0072 `app.repayment_denied`, `app.debt_left`); the refund's job and the case's end are then due again.
+- What was never counted, because a message said otherwise first, counts once a statement has it (0074; `stage-4-corrections.md` section 6).
+- More than is owed stays open: that money is the shop's, at the partner, which alone can give it back.
+- FQ126's 24 hours run from the first time the whole was back (`returned_at`), so a refund whose money was denied, then settled, may read as late a little early.
 
 When the sum is whole: the refund's job, and the case's end.
 
