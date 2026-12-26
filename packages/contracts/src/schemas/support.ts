@@ -569,11 +569,23 @@ export const StudioCaseMoney = named(
       Type.Object(
         {
           reference: moneyReference("The reference the shop gives with that money."),
-          owed_xof: amountXof("What the shop has to give back to the partner.", 1),
-          returned_at: opt(instant("When the partner confirmed the whole of it came back.")),
+          owed_xof: amountXof("What the shop had to give back to the partner, whole.", 1),
+          left_xof: opt(
+            amountXof(
+              "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field.",
+            ),
+          ),
+          returned_at: opt(
+            instant(
+              "When the partner had confirmed the whole of it. Absent until then, and again if it takes some of it back.",
+            ),
+          ),
           case_id: opt(id("The money_recovery case that follows it. Absent on that case itself.")),
         },
-        { description: "What the shop owes. Absent when it owes nothing. Never taken from its payouts by itself." },
+        {
+          description:
+            "What the shop owes, or owed until `returned_at`. Absent when it never did. Never taken from its payouts by itself.",
+        },
       ),
     ),
     correction_options: opt(
@@ -657,7 +669,7 @@ export const StudioSupportCase = named(
     can_ask_shop: opt(
       Type.Boolean({
         description:
-          "The shop may be written to now (`writeToStudioCaseShop`): this case isn't resolved, the shop may write in its own (`BranchCase.can_add`), so it can answer, and no question waits (`question.waits`). Absent without a shop's side.",
+          "The shop may be written to now (`writeToStudioCaseShop`): no question waits (`question.waits`), and the shop can answer (`BranchCase.can_add`), its own case with Mon Bro not being resolved. Once that one is, about what it owes alone, from the money_recovery that follows the debt until it's resolved: so false on the case that decided it, also while its buyer appeals. Absent without a shop's side.",
       }),
     ),
     can_decide: opt(
@@ -697,7 +709,10 @@ export const StudioSupportCaseSummary = named(
       Type.Boolean({ description: "With a case about money: whether it's the simulated partner's (T44)." }),
     ),
     waits_for_shop: opt(
-      Type.Boolean({ description: "A question to the shop waits for its answer (`question.waits`)." }),
+      Type.Boolean({
+        description:
+          "A question to the shop waits for its answer (`question.waits`). About what it owes, it's said on the money_recovery that follows the debt, while that isn't resolved.",
+      }),
     ),
     correction_waits: opt(
       Type.Boolean({

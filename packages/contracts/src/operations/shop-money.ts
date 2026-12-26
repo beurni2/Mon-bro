@@ -143,7 +143,7 @@ export const SHOP_MONEY_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/support-cases/{case_id}/appeal",
     summary: "Contest a decision",
     description:
-      "« Contester cette décision » (M19; spec §17; FQ128), once, for an owner or a manager: only while `can_appeal`, else STATE_CONFLICT. It's read, answered and kept, and moves no money: the refund it contests left with the decision. A retry with the same key answers the case as it left it.",
+      "« Contester cette décision » (M19; spec §17; FQ128), once, for an owner or a manager: only while `can_appeal`, else STATE_CONFLICT. It's read, answered and kept, and moves no money: what it contests was given back to the customer, or will be once the shop's money is back. A retry with the same key answers the case as it left it.",
     idempotent: true,
     body: c.BranchCaseAppeal,
     ok: { status: 201, json: c.BranchCase },

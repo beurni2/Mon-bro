@@ -183,7 +183,7 @@ export const BranchCase = named(
     appeal: opt(BranchCaseAppealView),
     can_add: Type.Boolean({
       description:
-        "The shop may write or add photos: the case isn't resolved, its own appeal waits, or its `debt` hasn't come back yet.",
+        "The shop may write or add photos: the case isn't resolved, its own appeal waits, or its `debt` was never back whole yet.",
     }),
     can_appeal: Type.Boolean({
       description: "The decision may be contested, once: `given_back` or `loss_to_shop`, not contested yet.",

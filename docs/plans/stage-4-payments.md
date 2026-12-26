@@ -72,7 +72,7 @@ A message finds its payment by the debit it names, when a payment asked for has 
 ## 5. The partner's messages
 
 - **Checked, stored, then answered** (T56). The signature is checked over the body's bytes before anything reads them; a bad one, or a time too far from ours, answers UNAUTHENTICATED, stores nothing and leaves a line in the log that says which of the two, and nothing of the message. A message is stored once by its partner, its environment and its own id, with its job, in one transaction; the same one again answers the same. Another text under the same id is kept too, as another message.
-- **Applied by the worker** (`partner.message`). One that can't be read, or that's about nothing of ours, is kept and marked `unread`, for a person. One about a refund or a payout waits, marked `later`, for the slices that make them.
+- **Applied by the worker** (`partner.message`). One that can't be read, or that's about nothing of ours, is kept and marked `unread`, for a person. One about a refund, a payout or what a shop gives back waited, marked `later`, for the slices that make them: `api/st4-refunds`, `api/st4-payouts`, `api/st4-paid-decisions`.
 - **What doesn't fit our tables can't be read:** the adapter says so (`services/api/src/money/partner.ts`), so no message or answer blocks the worker.
 - **The raw text** of each message and answer is kept, and no route reads it (T13, T56). A real partner's may hold its payer's number. How long it's kept, and whether it's redacted, is decided before one is contracted (FQ22, T44).
 - **Its limits:** a body of 64 KB at most. How many calls a stranger may make is the pilot's to limit, with the other public routes.

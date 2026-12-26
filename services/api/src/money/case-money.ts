@@ -9,11 +9,13 @@ import type { CaseDecision } from "../shop-side.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { paymentRows, problemsOf, studioOrder, type PaymentProblem, type PaymentRow } from "./payment-reads.ts";
 import { buyersRefund } from "./refund-reads.ts";
+import { debtColumns, debtShown, type DebtRow } from "./shop-debts.ts";
 
 type Tx = postgres.TransactionSql;
 
 /** What a case is about, when it's a payment, and what it decided about the shop. */
 interface About {
+  readonly id: string;
   readonly payment_id: string | null;
   readonly problem: PaymentProblem | null;
   readonly decision: CaseDecision | null;
@@ -48,8 +50,7 @@ export async function paymentOfCase(tx: Tx, about: About, now: ServerNow) {
       branch: branchOf(row.order),
       simulated: row.simulated,
       ...(about.decision === null ? {} : { decision: about.decision }),
-      // Nothing waits for a shop's money until a case can be decided once its payout has left (`api/st4-paid-decisions`).
-      awaiting_recovery: false,
+      awaiting_recovery: about.decision === "given_back" && row.refunds.some(({ awaits }) => awaits),
     },
     money: {
       paid_online_xof: row.taken_xof ?? 0,
@@ -68,6 +69,12 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     SELECT decision FROM app.support_case WHERE payment_id = ${about.payment_id} AND decision IS NOT NULL
     ORDER BY resolved_at DESC, id LIMIT 1
   `;
+  // What its shop owes, or gave back since, and the case that follows it.
+  const [debt] = await tx<(DebtRow & { case_id: string })[]>`
+    SELECT ${debtColumns(tx)}, c.id AS case_id
+    FROM app.payment p JOIN app.shop_debt s ON s.debit_id = p.debit_id JOIN app.support_case c ON c.debt_id = s.id
+    WHERE p.id = ${about.payment_id}
+  `;
   return {
     payment_id: row.id,
     payment_reference: row.reference,
@@ -82,5 +89,8 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     ...((row.at_counter_xof ?? 0) === 0 ? {} : { at_counter_xof: row.at_counter_xof }),
     ...(row.order === null ? {} : { order: await studioOrder(tx, deps, row.order, now) }),
     ...(last === undefined ? {} : { decision: last.decision }),
+    ...(debt === undefined
+      ? {}
+      : { debt: { ...debtShown(debt), ...(debt.case_id === about.id ? {} : { case_id: debt.case_id }) } }),
   };
 }

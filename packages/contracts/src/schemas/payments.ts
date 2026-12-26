@@ -80,7 +80,7 @@ export const PaymentProduct = named(
 export const REFUND_AMOUNT =
   "What goes back. The buyer's fees are in it only if the partner's contract gives them back (spec §15): the simulation has none.";
 export const OWED_SINCE =
-  "Since when it's owed: FQ126's 24 hours run from it. One made again after a refusal keeps the first one's.";
+  "Since when it's owed: FQ126's 24 hours run from it, or, for one that waited for the shop's money, from the day all of it was back. One made again after a refusal keeps the first one's.";
 
 export const Refund = named(
   "Refund",

@@ -7,6 +7,7 @@ import { ACCOUNTS, balances, type Account, type Line, type MoneyEvent } from "@m
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, onceWaiting, rolledBack, sqlState } from "../database.ts";
+import { giveBackRow, over, owed, reported, writeOwed } from "../money/debt-rows.ts";
 import { paidOrder, removeOrders } from "../money/orders.ts";
 import { payOut } from "../money/payout-rows.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
@@ -628,23 +629,21 @@ describe("the journal (app.journal_entry, app.journal_line; T40)", () => {
       const now = fakeClock(at(2)).peek();
       const { order: sold, debit: of } = await paidOrder(tx, now, { branchId: w.branch, variantId: w.variant });
       await setFinalPrice(tx, sold, 10_000, now);
-      const charge = (amount: number) =>
-        [
-          ["merchant_receivable", "debit", amount],
-          ["buyer_refund_payable", "credit", amount],
-        ] as const;
-      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(1)))).toBe(REFUSED);
+      // Its debt, with the refund and the case that go with it (./shop-debts.test.ts), of what the entry says.
+      const sale = await reported(tx, { order: sold.id, debit: of });
+      const owes = (xof: number) => owed(sale, { debt: { owed_xof: xof } });
+      const charge = (xof: number) => atCommit(tx, (sp) => writeOwed(sp, sale, owes(xof)));
+      expect(await charge(1)).toBe(REFUSED);
       // The partner's fees are a part of it: the shop had the rest, and was paid the whole.
       await payOut(tx, sold.id, now, 100);
-      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(10_001)))).toBe(REFUSED);
-      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(10_000)))).toBe("none");
-      const returned = [
-        ["partner_clearing", "debit", 10_000],
-        ["merchant_receivable", "credit", 10_000],
-      ] as const;
-      await entry(tx, of, "debt_returned", returned);
+      expect(await charge(10_001)).toBe(REFUSED);
+      const whole = owes(10_000);
+      expect(await atCommit(tx, (sp) => writeOwed(sp, sale, whole))).toBe("none");
+      await giveBackRow(tx, sale, whole.debt.id, 10_000);
+      await over(tx, whole.debt.id);
       await sameAtCommit(tx);
-      expect(await atCommit(tx, (sp) => entry(sp, of, "paid_share_owed_back", charge(1)))).toBe(REFUSED);
+      const again = owed(sale, { debt: { owed_xof: 1, decided_case_id: whole.follows.id } });
+      expect(await atCommit(tx, (sp) => writeOwed(sp, sale, again))).toBe(REFUSED);
     }),
   );
 

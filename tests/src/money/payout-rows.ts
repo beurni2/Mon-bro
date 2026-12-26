@@ -8,7 +8,7 @@ import { AT } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
 
 /** A reference as ours are drawn. */
-const reference = () => {
+export const reference = () => {
   const letters = Array.from({ length: 8 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".charAt(randomInt(32))).join("");
   return `${letters.slice(0, 4)}-${letters.slice(4)}`;
 };

@@ -233,6 +233,26 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (state === "confirmed" && !heard) wrong.push(`${id}: confirmed, and the partner never said so`);
     if (replaced !== (state === "resolved_unpaid")) wrong.push(`${id}: replaced or not, it's ${state}`);
   }
+  // What a shop owes is what it was paid for a sale given back, and the refund that waits for it leaves after its money.
+  const debts = await tx<{ id: string; debit: string; owed: number; back: number; over: boolean; left: boolean }[]>`
+    SELECT s.id, s.debit_id AS debit, s.owed_xof::float8 AS owed, s.returned_at IS NOT NULL AS over,
+           (SELECT coalesce(sum(b.returned_xof), 0)::float8 FROM app.shop_debt_return b WHERE b.debt_id = s.id) AS back,
+           EXISTS (SELECT 1 FROM app.refund r WHERE r.waits_for = s.id
+                   AND (s.returned_at IS NULL AND r.sent_at IS NOT NULL OR r.first_sent_at < s.returned_at)) AS left
+    FROM app.shop_debt s`;
+  for (const { id, debit, owed, back, over, left } of debts) {
+    const own = (byDebit.get(debit) ?? []).filter((row) => row.account === "merchant_receivable");
+    const charged = own.filter((row) => row.source === id).reduce((sum, row) => sum + Number(row.amount), 0);
+    if (charged !== owed) wrong.push(`${id}: ${String(owed)} is owed by a shop, and ${String(charged)} is posted`);
+    if (back > owed || over !== (back === owed)) wrong.push(`${id}: ${String(back)} came back of ${String(owed)}`);
+    if (left) wrong.push(`${id}: a refund left before its shop's money was back`);
+  }
+  for (const [debit, own] of byDebit) {
+    const receivable = balances(own.map(line)).merchant_receivable ?? 0;
+    const missing = debts.filter((debt) => debt.debit === debit).reduce((sum, { owed, back }) => sum + owed - back, 0);
+    if (receivable !== missing)
+      wrong.push(`${String(debit)}: a shop owes ${String(receivable)}, and ${String(missing)}`);
+  }
   const payouts = await tx<
     {
       id: string;

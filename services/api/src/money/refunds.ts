@@ -49,6 +49,10 @@ export interface HeldRefund extends HeldInstruction {
   readonly reason: RefundReason;
   readonly owedSince: bigint;
   readonly replaces: string | null;
+  /** The shop's debt it waits for, or waited for (FQ128). */
+  readonly waitsFor: string | null;
+  /** Whether that money isn't all back: it can't leave. */
+  readonly awaitsRecovery: boolean;
   readonly state: StoredRefundState;
   readonly trouble: StoredRefundTrouble | null;
 }
@@ -59,8 +63,11 @@ interface Row extends InstructionRow<StoredRefundState, StoredRefundTrouble> {
   reason: RefundReason;
   owed_since: string;
   replaces: string | null;
+  waits_for: string | null;
+  awaits_recovery: boolean;
 }
-const COLUMNS = `${INSTRUCTION_COLUMNS}, debit_id, amount_xof, reason, replaces,
+const COLUMNS = `${INSTRUCTION_COLUMNS}, debit_id, amount_xof, reason, replaces, waits_for,
+  coalesce(app.debt_left(waits_for) > 0, false) AS awaits_recovery,
   (extract(epoch FROM owed_since) * 1000000)::int8::text AS owed_since`;
 
 /**
@@ -78,6 +85,8 @@ export async function lockRefunds(tx: Tx, debitId: string): Promise<readonly Hel
     reason: row.reason,
     owedSince: fromMicros(row.owed_since) ?? 0n,
     replaces: row.replaces,
+    waitsFor: row.waits_for,
+    awaitsRecovery: row.awaits_recovery,
   }));
 }
 
@@ -132,17 +141,19 @@ export interface Owed {
   readonly debitId: string;
   readonly amountXof: number;
   readonly reason: RefundReason;
-  /** The one it takes the place of, already closed, whose hour it keeps. */
+  /** The shop's debt it waits for (FQ128): the partner's word that all of it is back sends it (./repayments.ts). */
+  readonly waitsFor?: string | undefined;
+  /** The one it takes the place of, already closed, whose hour it keeps, and whose debt, if it had one, is back. */
   readonly again?: HeldRefund;
 }
 
 /**
- * Makes a refund, due, under a reference of its own, with the job that sends it (T24, T41); its id. The debit's refunds
+ * Makes a refund, due, under a reference of its own, with the job that sends it, unless it waits (T24, T41); its id. The debit's refunds
  * together never pass what it captured, less what the partner gave back by itself (T39; F12): its caller holds the lock
  * that decides about this money, so two can't both take what's left.
  */
 export async function makeRefund(tx: Tx, owed: Owed, now: ServerNow): Promise<string> {
-  const { debitId, amountXof, reason, again } = owed;
+  const { debitId, amountXof, reason, waitsFor, again } = owed;
   const [debit] = await tx<
     { provider: string; environment: string; simulated: boolean; captured: string; reversed: string }[]
   >`
@@ -179,6 +190,7 @@ export async function makeRefund(tx: Tx, owed: Owed, now: ServerNow): Promise<st
         owed_since: again === undefined ? at : pgInstant(again.owedSince),
         created_at: at,
         replaces: again?.id ?? null,
+        waits_for: waitsFor ?? again?.waitsFor ?? null,
         state: "due",
         to_send: true,
         version: 1,
@@ -192,6 +204,6 @@ export async function makeRefund(tx: Tx, owed: Owed, now: ServerNow): Promise<st
   if (!made) throw new Error("refunds: no free reference after every draw");
   await addRefundStep(tx, id, { kind: "created" }, now);
   await said(tx, id, "owed", 1, now);
-  await jobDue(tx, "refund.follow", id, newId("job"), now);
+  if (waitsFor === undefined) await jobDue(tx, "refund.follow", id, newId("job"), now);
   return id;
 }

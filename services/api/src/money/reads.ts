@@ -13,11 +13,22 @@ export type Sql = postgres.PendingQuery<postgres.Row[]>;
 export const us = (tx: Tx, column: Sql) => tx`(extract(epoch FROM ${column}) * 1000000)::int8::text`;
 export const instantOf = (micros: string) => contractInstant(fromMicros(micros) ?? 0n);
 
+/** Whether `r`, still to be sent, waits for its shop's money: decided, but the shop had been paid, and that isn't all back. */
+export const refundAwaits = (tx: Tx) =>
+  tx`((r.state = 'due' OR (r.state = 'submitted' AND r.to_send)) AND coalesce(app.debt_left(r.waits_for) > 0, false))`;
+
 /**
  * The buyer's case about a payment (a column): one that goes on, the one about its shop first (FQ130), else the last;
- * null for none.
+ * null for none. For its buyer, one goes on too while the refund it decided waits for its shop's money (FQ128).
  */
-export const caseAbout = (tx: Tx, payment: Sql) => aboutUntil(tx, payment, tx`c.state = 'resolved'`);
+export const caseAbout = (tx: Tx, payment: Sql) =>
+  aboutUntil(
+    tx,
+    payment,
+    tx`(c.state = 'resolved' AND NOT EXISTS (
+          SELECT 1 FROM app.shop_debt s JOIN app.refund r ON r.waits_for = s.id
+          WHERE s.decided_case_id = c.id AND ${refundAwaits(tx)}))`,
+  );
 /** The same for Studio, for which one goes on too while its shop's appeal waits: never said to its buyer (T9). */
 export const caseAboutForStudio = (tx: Tx, payment: Sql) =>
   aboutUntil(tx, payment, tx`(c.state = 'resolved' AND NOT ${shopAppeals(tx)})`);
@@ -26,11 +37,11 @@ const aboutUntil = (tx: Tx, payment: Sql, resolved: Sql) => tx`(
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
   ORDER BY ${resolved}, NOT ${resolved} AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
            c.opened_at DESC, c.id LIMIT 1)`;
-/** The case the server opened about money of `payment` to get back (../money-recovery.ts): the last, since none opens before the one before is over. */
+/** The case the server opened about money of `payment` to get back (../money-recovery.ts): the last that goes on, else the last. */
 export const recoveryAbout = (tx: Tx, payment: Sql) => tx`(
   SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'money_recovery'
-  ORDER BY c.opened_at DESC, c.id LIMIT 1)`;
+  ORDER BY c.state = 'resolved', c.opened_at DESC, c.id LIMIT 1)`;
 /** The shop's case about the payout `payout` (a column): the last, since none opens before the one before is over; null for none. */
 export const caseAboutPayout = (tx: Tx, payout: Sql) => tx`(
   SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')

@@ -14,8 +14,9 @@ import { drawReference, REFERENCE_DRAWS } from "./intents.ts";
 import { leftWith, payoutStateAt, type PayoutState } from "./money/payouts.ts";
 import { instantOf, us, type Sql } from "./money/reads.ts";
 import { heldForShop } from "./money/shares.ts";
+import { branchDebt, debtColumns, type OwedRow } from "./money/shop-debts.ts";
 import { readBranchRef } from "./reservations.ts";
-import { sideHolds, sideWaits } from "./side-state.ts";
+import { sideHolds, sideOwes, sideWaits } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
@@ -65,7 +66,20 @@ export interface HeldSide {
   /** What was decided last: kept while a case found supplied as agreed is looked at again. */
   readonly outcome: SideOutcome | null;
   readonly decidedAt: bigint | null;
+  /** Whether its shop still owes what it had been paid for that sale: its case then goes on, decided as it is (FQ128). */
+  readonly owes: boolean;
   readonly version: number;
+}
+
+/**
+ * The case whose shop's side Studio reads, and writes to, in `caseId`: its own; or, in the one that follows what a shop
+ * owes, the case that was decided, since that shop reads one case alone (docs/plans/stage-4-paid-decisions.md section 5).
+ */
+export async function sideCaseOf(tx: Tx, caseId: string): Promise<string> {
+  const [decided] = await tx<{ id: string }[]>`
+    SELECT s.decided_case_id AS id FROM app.support_case c JOIN app.shop_debt s ON s.id = c.debt_id WHERE c.id = ${caseId}
+  `;
+  return decided?.id ?? caseId;
 }
 
 /** The shop's side of a case whose lock is held, or none. */
@@ -80,12 +94,13 @@ export async function sideOf(tx: Tx, caseId: string): Promise<HeldSide | undefin
       answered_us: string | null;
       outcome: SideOutcome | null;
       decided_us: string | null;
+      owes: boolean;
       version: number;
     }[]
   >`
     SELECT id, merchant_id, order_id, state, ${us(tx, tx`asked_at`)} AS asked_us, ${us(tx, tx`answered_at`)} AS answered_us,
-           outcome, ${us(tx, tx`decided_at`)} AS decided_us, version
-    FROM app.branch_case WHERE case_id = ${caseId}
+           outcome, ${us(tx, tx`decided_at`)} AS decided_us, ${sideOwes(tx)} AS owes, version
+    FROM app.branch_case b WHERE case_id = ${caseId}
   `;
   return (
     row && {
@@ -98,14 +113,20 @@ export async function sideOf(tx: Tx, caseId: string): Promise<HeldSide | undefin
       answeredAt: fromMicros(row.answered_us),
       outcome: row.outcome,
       decidedAt: fromMicros(row.decided_us),
+      owes: row.owes,
       version: row.version,
     }
   );
 }
 
-/** Whether a question waits for the shop's answer: a decision ends the wait, for good. */
-export const waitsForShop = (side: Pick<HeldSide, "state" | "askedAt" | "answeredAt" | "decidedAt">): boolean =>
-  side.state !== "resolved" &&
+/** Whether the shop may write in its case: until it's resolved, and after it while it owes what that decision gave back. */
+export const mayAdd = ({ state, owes }: Pick<HeldSide, "state" | "owes">): boolean => state !== "resolved" || owes;
+
+/** Whether a question waits for the shop's answer: a decision ends the wait for one asked before it, for good. */
+export const waitsForShop = (
+  side: Pick<HeldSide, "state" | "askedAt" | "answeredAt" | "decidedAt" | "owes">,
+): boolean =>
+  mayAdd(side) &&
   side.askedAt !== null &&
   side.answeredAt === null &&
   (side.decidedAt === null || side.askedAt > side.decidedAt);
@@ -326,6 +347,11 @@ export async function keepSide(tx: Tx, side: HeldSide, by: Omit<Words, "message"
   await told(tx, "resolved", side.id, await change(tx, side, { state: "resolved" }, now), by.requestId, now);
 }
 
+/** All that the shop owed is back at the partner: its case reads so, and there's nothing more to write in it. */
+export async function paidBackSide(tx: Tx, side: HeldSide, requestId: string, now: ServerNow): Promise<void> {
+  await told(tx, "updated", side.id, await change(tx, side, {}, now), requestId, now);
+}
+
 /** Whether the shop may contest: a decision that gave its sale's money back, and once (FQ128). */
 const mayAppeal = (state: SideState, outcome: SideOutcome | null, appealed: boolean): boolean =>
   state === "resolved" && outcome === "given_back" && !appealed;
@@ -370,6 +396,10 @@ interface SideRow {
   readonly waits: boolean;
   /** Whether it holds its sale's money. */
   readonly holds: boolean;
+  /** What its decision left the shop to give back, back since or not. */
+  readonly debt: OwedRow | null;
+  /** Whether it goes on, decided as it is, for that. */
+  readonly owes: boolean;
   readonly outcome: SideOutcome | null;
   readonly decided_us: string | null;
   readonly decision: string | null;
@@ -425,7 +455,10 @@ export function sideRows(tx: Tx, rest: Sql, now: ServerNow) {
   return tx<SideRow[]>`
     SELECT b.id, b.case_id, b.reference, b.kind, b.state, b.branch_id, b.merchant_id,
            c.problem, ${us(tx, tx`b.asked_at`)} AS asked_us, ${us(tx, tx`b.answered_at`)} AS answered_us,
-           ${lastWords(tx, "question")} AS question, ${sideWaits(tx)} AS waits, ${blocks(tx)} AS holds, b.outcome, ${us(tx, tx`b.decided_at`)} AS decided_us,
+           ${lastWords(tx, "question")} AS question, ${sideWaits(tx)} AS waits, ${sideOwes(tx)} AS owes,
+           ${blocks(tx)} AS holds,
+           (SELECT row_to_json(its) FROM (SELECT ${debtColumns(tx)}, o.reference AS sale_reference
+                                          FROM app.shop_debt s WHERE s.decided_case_id = b.case_id) its) AS debt, b.outcome, ${us(tx, tx`b.decided_at`)} AS decided_us,
            ${lastWords(tx, "decided")} AS decision, b.not_paid_xof::float8 AS not_paid_xof,
            ${lastWords(tx, "opened")} AS statement,
            ${lastWords(tx, "appealed")} AS appeal, ${lastAt(tx, "appealed")} AS appealed_us,
@@ -521,6 +554,7 @@ export async function sideSummary(
     ...(row.order_id === null ? {} : { sale: saleOf(row, share) }),
     ...payoutOf(row),
     ...(held === 0 ? {} : { held_xof: held }),
+    ...(row.debt === null ? {} : { debt: branchDebt(row.debt) }),
     ...(question === null ? {} : { question }),
     opened_at: instantOf(row.opened_us),
     updated_at: instantOf(row.updated_us),
@@ -587,22 +621,30 @@ export async function branchCase(
     })),
     ...decisionOf(row),
     ...appealOf(row),
-    can_add: row.state !== "resolved",
+    can_add: mayAdd(row),
     can_appeal: mayAppeal(row.state, row.outcome, row.appealed_us !== null),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }
 
-/** The shop's side as Studio reads it beside the buyer's (the contract's StudioCaseShop), its evidence unsigned. */
+/**
+ * The shop's side as Studio reads it beside the buyer's (the contract's StudioCaseShop), its evidence unsigned. In the
+ * case that `follows` what the shop owes, it's the one of the case decided: only what was asked since then, and before
+ * its own end, is said here, and its appeal isn't, since it's answered where it was made.
+ */
 export async function shopOfCase(
   tx: Tx,
   deps: Pick<Deps, "partner">,
   caseId: string,
   now: ServerNow,
+  follows?: { readonly endedAt: bigint | null },
 ): Promise<Record<string, unknown> | null> {
   const [row] = await sideRows(tx, tx`b.case_id = ${caseId}`, now);
   if (row === undefined) return null;
-  const question = questionOf(row, now);
+  const [asked, decided] = [fromMicros(row.asked_us), fromMicros(row.decided_us)];
+  const asksForDebt =
+    asked !== null && decided !== null && asked > decided && (follows?.endedAt == null || asked <= follows.endedAt);
+  const question = follows === undefined || asksForDebt ? questionOf(row, now) : null;
   return {
     branch: await readBranchRef(tx, row.branch_id),
     simulated: row.simulated ?? deps.partner?.simulated ?? false,
@@ -612,6 +654,6 @@ export async function shopOfCase(
     ...payoutOf(row),
     ...(question === null ? {} : { question }),
     evidence: await photosOf(tx, row.id),
-    ...appealOf(row),
+    ...(follows === undefined ? appealOf(row) : {}),
   };
 }

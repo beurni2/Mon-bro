@@ -10,7 +10,17 @@ import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
 import type { PartnerStatus } from "./payments.ts";
 import { paidAfterAll } from "./payouts.ts";
-import { caseAboutForStudio, caseShown, historyOf, instantOf, us, wordOf, type CaseAbout, type Sql } from "./reads.ts";
+import {
+  caseAboutForStudio,
+  caseShown,
+  historyOf,
+  instantOf,
+  refundAwaits,
+  us,
+  wordOf,
+  type CaseAbout,
+  type Sql,
+} from "./reads.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
 
@@ -24,8 +34,13 @@ const SETTLED_WITHIN = "24 hours";
 /** Whether `r` is still owed, or ended: the words of their indexes (0061). */
 export const refundOwed = (tx: Tx) => tx`r.state IN ('due', 'submitted', 'exception')`;
 export const refundEnded = (tx: Tx) => tx`r.state IN ('confirmed', 'resolved_unpaid', 'cancelled')`;
-/** Whether `r` is late at `at` (T1). */
-const isLate = (tx: Tx, at: string) => tx`(${refundOwed(tx)} AND r.owed_since + ${SETTLED_WITHIN}::interval <= ${at})`;
+/**
+ * Whether `r` is late at `at` (T1). One that waited for its shop's money could be sent from the moment it was all back,
+ * so its time runs from there.
+ */
+const isLate = (tx: Tx, at: string) => tx`(
+  ${refundOwed(tx)} AND NOT ${refundAwaits(tx)}
+  AND coalesce((SELECT s.returned_at FROM app.shop_debt s WHERE s.id = r.waits_for), r.owed_since) + ${SETTLED_WITHIN}::interval <= ${at})`;
 /** The state `r` reads as at `at`: one the partner never had, to be sent again, is due as before. */
 export const readRefundState = (tx: Tx, at: string) => tx`(
   CASE WHEN r.state = 'exception' OR ${isLate(tx, at)} THEN 'to_verify'
@@ -45,6 +60,7 @@ export interface BuyersRefund {
   readonly reason: RefundReason;
   readonly state: RefundState;
   readonly late: boolean;
+  readonly awaits: boolean;
   readonly owed_us: string;
   readonly sent_us: string | null;
   readonly confirmed_us: string | null;
@@ -54,7 +70,8 @@ export interface BuyersRefund {
 export const refundsOfDebit = (tx: Tx, debit: Sql, at: string) => tx`
   SELECT coalesce(json_agg(json_build_object(
            'id', r.id, 'reference', r.reference, 'amount_xof', r.amount_xof, 'reason', r.reason,
-           'state', ${readRefundState(tx, at)}, 'late', ${isLate(tx, at)}, 'owed_us', ${us(tx, tx`r.owed_since`)},
+           'state', ${readRefundState(tx, at)}, 'late', ${isLate(tx, at)}, 'awaits', ${refundAwaits(tx)},
+           'owed_us', ${us(tx, tx`r.owed_since`)},
            'sent_us', ${us(tx, tx`r.first_sent_at`)}, 'confirmed_us', ${us(tx, tx`r.confirmed_at`)}
          ) ORDER BY r.created_at, r.id), '[]'::json) AS refunds
   FROM app.refund r WHERE r.debit_id = ${debit} AND r.state <> 'resolved_unpaid'`;
@@ -67,8 +84,8 @@ export const buyersRefund = (refund: BuyersRefund) => ({
   reason: refund.reason,
   state: refund.state,
   late: refund.late,
-  // No refund waits for a shop's money until a case can be decided once its payout has left (`api/st4-paid-decisions`).
-  awaiting_recovery: false,
+  // That the shop's money is awaited, and nothing of what it owes (T9).
+  awaiting_recovery: refund.awaits,
   owed_since: instantOf(refund.owed_us),
   ...sentAt(refund),
   ...(refund.confirmed_us === null ? {} : { confirmed_at: instantOf(refund.confirmed_us) }),
@@ -98,6 +115,7 @@ interface RefundRow {
   readonly reason: RefundReason;
   readonly state: RefundState;
   readonly late: boolean;
+  readonly awaits: boolean;
   readonly trouble: StoredRefundTrouble | "late" | null;
   readonly stored_state: StoredRefundState;
   /** Whether nothing may leave its payment now, as `mayLeave` of ./refund-jobs.ts says. */
@@ -140,12 +158,13 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
   return tx<RefundRow[]>`
     SELECT r.id, r.reference, p.id AS payment_id, p.reference AS payment_reference, r.simulated,
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
-           ${isLate(tx, at)} AS late, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
+           ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
            r.state AS stored_state,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
                           AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL))
-             OR (o.paid_by = d.id AND EXISTS (SELECT 1 FROM ${paidAfterAll(tx, tx`o.id`)})) AS doubted,
+             OR (o.paid_by = d.id AND EXISTS (SELECT 1 FROM ${paidAfterAll(tx, tx`o.id`)}))
+             OR coalesce(app.debt_left(r.waits_for) > 0, false) AS doubted,
            r.assignee_id, u.display_name AS assignee_name, ${us(tx, tx`r.next_check_at`)} AS next_check_us,
            ${us(tx, tx`r.owed_since`)} AS owed_us, ${us(tx, tx`r.first_sent_at`)} AS sent_us,
            ${us(tx, tx`r.confirmed_at`)} AS confirmed_us, r.provider_reference, r.partner_status,
@@ -196,7 +215,7 @@ export const refundSummary = (row: RefundRow) => ({
   amount_xof: row.amount_xof,
   reason: row.reason,
   state: row.state,
-  awaiting_recovery: false,
+  awaiting_recovery: row.awaits,
   late: row.late,
   ...(row.trouble === null ? {} : { trouble: row.trouble }),
   ...(row.product_title === null || row.branch_id === null

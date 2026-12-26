@@ -15,6 +15,7 @@ import { applyPayoutWord, askPayoutRecord, lockPayout } from "./payout-word.ts";
 import { addPayoutStep } from "./payouts.ts";
 import { applyRefundWord, askRefundRecord, lockRefund } from "./refund-word.ts";
 import { addRefundStep } from "./refunds.ts";
+import { hearRepayment } from "./repayments.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -74,11 +75,8 @@ export async function keepMessage(
   }
 }
 
-/**
- * What came of a message: `applied`; `unread`, for a person, since it can't be read or nothing here is what it's about;
- * `later`, about a shop's debt, which the slice that makes them applies.
- */
-type Outcome = "applied" | "unread" | "later";
+/** What came of a message: `applied`; or `unread`, for a person, since it can't be read or nothing here is what it's about. */
+type Outcome = "applied" | "unread";
 
 interface Message {
   readonly id: string;
@@ -126,7 +124,9 @@ async function hear(tx: Tx, clock: Clock, partner: Partner, { id, movement, abou
   const kind = movement?.kind ?? about?.kind;
   if (kind === "refund") return hearRefund(tx, clock, partner, { id, movement, about });
   if (kind === "payout") return hearPayout(tx, clock, partner, { id, movement, about });
-  if (kind !== "collection") return "later";
+  if (movement?.kind === "repayment")
+    return (await hearRepayment(tx, clock, partner, movement, id)) ? "applied" : "unread";
+  if (kind !== "collection") return "unread";
   const theirs = movement?.providerReference ?? null;
   const ours = movement === null ? about?.reference : movement.reference;
   // The payment asked for that has this debit; else the one of our reference; else the debit nobody asked for; else the

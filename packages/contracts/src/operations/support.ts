@@ -199,7 +199,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}/shop-messages",
     summary: "Write to the shop about a case",
     description:
-      "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so: the case isn't resolved, the shop can answer in its own, and no question waits, else STATE_CONFLICT. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it.",
+      "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so, else STATE_CONFLICT. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it.",
     studioRoles: ["support", "finance", "admin"],
     idempotent: true,
     versioned: true,

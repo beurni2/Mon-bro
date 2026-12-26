@@ -157,7 +157,7 @@ describe("what a shop reads (T9, T13)", () => {
     "opened_at",
     "updated_at",
   ];
-  const debt = of("BranchDebt", ["reference", "sale_reference", "owed_xof", "returned_at"]);
+  const debt = of("BranchDebt", ["reference", "sale_reference", "owed_xof", "left_xof", "returned_at"]);
   const inside = [
     ...branch,
     ...of("BranchCaseSale", [
@@ -357,7 +357,7 @@ describe("a shop's money adds up (T32, T42)", () => {
       if ((value.blocked_for_all as unknown[]).length > 0) expect(value.ready_xof, where).toBe(0);
       // What the shop owes stands apart, each with its reference, and none of it is back yet (FQ128).
       const debts = value.debts as JsonObject[];
-      expect(value.to_return_xof, where).toBe(debts.reduce((sum, one) => sum + (one.owed_xof as number), 0));
+      expect(value.to_return_xof, where).toBe(debts.reduce((sum, one) => sum + (one.left_xof as number), 0));
       expect(
         debts.filter((one) => "returned_at" in one),
         where,

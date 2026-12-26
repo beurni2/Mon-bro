@@ -45,8 +45,17 @@ export const BranchDebt = named(
   Type.Object({
     reference: moneyReference("The reference to give with that money."),
     sale_reference: saleReference(),
-    owed_xof: amountXof("What's to give back.", 1),
-    returned_at: opt(instant("When the partner confirmed the whole of it came back. Absent until then (T34).")),
+    owed_xof: amountXof("What was to give back, whole.", 1),
+    left_xof: opt(
+      amountXof(
+        "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field.",
+      ),
+    ),
+    returned_at: opt(
+      instant(
+        "When the partner had confirmed the whole of it. Absent until then (T34), and again if it takes some of it back.",
+      ),
+    ),
   }),
 );
 
@@ -86,7 +95,7 @@ export const BranchFinances = named(
       "Refunds to customers the partner hasn't confirmed yet: never the shop's. A refund that waits for the shop's own money isn't in it: `to_return_xof` is that money.",
     ),
     to_return_xof: totalXof(
-      "What the shop has to give back to the partner (`debts`): it was already paid, so it's in none of the sums above, and never taken out of them by itself (FQ128).",
+      "What the shop still has to give back to the partner (`debts`), what came back of it taken off. It was already paid, so it's in `paid_out_xof` too, and it's never taken out of the other sums by itself (FQ128).",
     ),
     debts: Type.Array(BranchDebt, {
       description:
