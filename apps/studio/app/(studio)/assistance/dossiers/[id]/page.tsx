@@ -33,7 +33,6 @@ import {
   pickCase,
   purchaseWords,
   readerOf,
-  sharedLoss,
   shopAnswer,
   simulatedCase,
   reservationWords,
@@ -457,7 +456,7 @@ function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reade
   const { newDeadline, shopMessage } = resolution;
   // About a payment, its sums are in « L'argent de ce dossier », as they stand now.
   const money = c.money === null ? resolution.money : null;
-  const end = sharedLoss(c) ? "shared" : resolution.decision;
+  const end = resolution.restLost ? "shared" : resolution.decision;
   return (
     <section className="card stack" aria-labelledby="resolution-title">
       <h2 id="resolution-title">{t("cases.case.resolutionTitle")}</h2>

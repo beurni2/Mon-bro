@@ -27,7 +27,6 @@ import {
   PRODUCT_ENDS,
   leftToSettle,
   readerOf,
-  sharedLoss,
   shopAnswer,
   simulatedCase,
   shows,
@@ -482,25 +481,11 @@ describe("what a case about a payment allows", () => {
       expect(decidedLater(read(nothing, { ...ended, state })), state).toBe(false);
     }
 
-    const approved = example("decideStudioCorrection", "case_approved") as Case;
-    const lost = { ...approved, id: "cor_reste", kind: "loss" };
-    expect(sharedLoss(read({ correction_options: [], corrections: [lost, approved] }))).toBe(true);
-    expect(sharedLoss(read({ correction_options: [], corrections: [approved] }))).toBe(false);
-    expect(sharedLoss(read({ correction_options: [], corrections: [lost] }))).toBe(false);
-    const undecided = without(lost, "decided_by", "decided_at");
-    for (const over of [
-      { ...undecided, state: "proposed" },
-      { ...undecided, state: "outdated" },
-      { ...lost, state: "refused" },
-    ]) {
-      expect(sharedLoss(read({ correction_options: [], corrections: [over, approved] })), over.state).toBe(false);
-    }
-    expect(sharedLoss(read({}))).toBe(false);
-    // The decision says it by itself, to support too; a value that isn't one leaves the case unread.
+    // The decision says that its shop bore only a part; a value that isn't one leaves the case unread.
     const { resolution } = agreed();
-    const decided = (over: Case) => read({}, { resolution: { ...(resolution as Case), ...over } });
-    expect(sharedLoss(decided({ decision: "loss_to_shop", rest_lost: true }))).toBe(true);
-    expect(sharedLoss(decided({ decision: "loss_to_shop" }))).toBe(false);
+    const decided = (over: Case) => read({}, { resolution: { ...(resolution as Case), ...over } }).resolution;
+    expect(decided({ decision: "loss_to_shop", rest_lost: true })?.restLost).toBe(true);
+    expect(decided({ decision: "loss_to_shop" })?.restLost).toBe(false);
     expect(() => decided({ decision: "loss_to_shop", rest_lost: "true" })).toThrow();
   });
 

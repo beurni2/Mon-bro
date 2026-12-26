@@ -1,8 +1,9 @@
 // Spec §33's measures of the money (getStudioMoneyHealth; T6, T9, T34, T38), each said on the page where someone acts
 // on it: the payments whose outcome isn't settled and the partner's messages not handled yet on Paiements, the refunds
-// not finished on Remboursements, the payouts not confirmed and the shops' money held on Versements. The last
-// statement and the days missing are in Relevés' own list, the oldest difference first in Différences'. Counts and
-// times alone: no sum, no name. An answer Studio can't read whole is refused, never read as nothing waiting.
+// not finished on Remboursements (but those that wait for a shop's money), the payouts not confirmed and the shops'
+// money held on Versements. The last statement and the days missing are in Relevés' own list, the oldest difference
+// first in Différences'. Counts and times alone: no sum, no name. An answer Studio can't read whole is refused, never
+// read as nothing waiting.
 import { formatDateTime } from "@monbro/domain/format";
 
 import { paymentHref } from "./payments.ts";

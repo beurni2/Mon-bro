@@ -4505,8 +4505,8 @@
       "many": "{n} messages du partenaire ne sont pas encore traités, le premier depuis le {when}."
     },
     "refunds": {
-      "one": "1 remboursement n’est pas encore terminé. Il est à rendre depuis le {when}.",
-      "many": "{n} remboursements ne sont pas encore terminés. Le plus ancien est à rendre depuis le {when}.",
+      "one": "1 remboursement n’est pas encore terminé, sans compter ceux qui attendent l’argent d’une boutique. Il est à rendre depuis le {when}.",
+      "many": "{n} remboursements ne sont pas encore terminés, sans compter ceux qui attendent l’argent d’une boutique. Le plus ancien est à rendre depuis le {when}.",
       "see": "Voir ce remboursement"
     },
     "payouts": {

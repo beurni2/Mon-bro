@@ -575,14 +575,18 @@ test("S07 / Décider qui paie: what's waited for, one's own proposal, and no suc
   await expect(page.getByText(/^Il reste 500\sF\sCFA à régler\.$/u)).toBeVisible();
   await expect(choices(page)).toHaveText([/^Perte à la charge de Mon Bro\s*Mon Bro perd 500\sF\sCFA\./u]);
   await shoot(page, "S07-decider-qui-paie-le-reste", ["390"]);
-  // The partner is asked about it again meanwhile: what's left is still said, and when it may be decided.
+  // The partner is asked about it again meanwhile: what's left is still said, and what comes first.
   await mock(context, readCase("web-correct-case-part-asked-again"));
   await page.goto(POLO);
+  const first = "Avant de décider qui paie, il faut vérifier le paiement K3WS-6PZF avec le partenaire.";
   await expect(section(page, "Argent repris par le partenaire")).toHaveText(
-    new RegExp(`^Argent repris par le partenaire\\s*Il reste 500\\sF\\sCFA à régler\\.\\s*${soon}$`, "u"),
+    new RegExp(
+      `^Argent repris par le partenaire\\s*Il reste 500\\sF\\sCFA à régler\\.\\s*${first}\\s*Ouvrir le paiement K3WS-6PZF$`,
+      "u",
+    ),
   );
 
-  // One's own proposal, by one's name; and somebody else's, which nobody may approve while the partner is asked again.
+  // One's own proposal, by one's name; read without it, that it can't be approved is all that's sure.
   await mock(context, readCase("web-correct-case-own"));
   await page.goto(POLO);
   const waiting = section(page, "Correction à approuver");
@@ -590,12 +594,20 @@ test("S07 / Décider qui paie: what's waited for, one's own proposal, and no suc
   await waiting.getByRole("link", { name: "Voir ma proposition" }).click();
   await expect(button(page, "Approuver la correction")).toHaveCount(0);
   await expect(button(page, "Annuler ma proposition")).toBeVisible();
+  await mock(context, { ...readCase("web-correct-case-own"), getStudioOverview: "code=502" });
+  await page.goto(POLO);
+  await expect(waiting).toContainText("Vous ne pouvez pas approuver cette correction pour le moment.");
+  await expect(waiting).not.toContainText("Vous l’avez proposée");
+  await waiting.getByRole("link", { name: "Lire la correction" }).click();
+  await expect(page.locator("form.edit-form")).toContainText(
+    "Vous ne pouvez pas approuver cette correction pour le moment.",
+  );
+  // Somebody else's, which nobody may approve while the partner is asked again.
   await mock(context, readCase("web-correct-case-asked-again"));
   await page.goto(POLO);
-  const later = "Vous ne pouvez pas approuver cette correction pour le moment.";
-  await expect(waiting).toContainText(later);
+  await expect(waiting).toContainText(first);
   await waiting.getByRole("link", { name: "Lire la correction" }).click();
-  await expect(page.getByText(later, { exact: true })).toBeVisible();
+  await expect(page.locator("form.edit-form")).toContainText(first);
   await expect(page.locator("main")).not.toContainText("Vous l’avez proposée");
   await expect(button(page, "Approuver la correction")).toHaveCount(0);
   await expect(button(page, "Annuler ma proposition")).toHaveCount(0);

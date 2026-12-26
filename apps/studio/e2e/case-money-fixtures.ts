@@ -554,7 +554,7 @@ const poloPartLost: Case = {
   ...poloPart,
   state: "resolved",
   money: { ...(poloPart["money"] as Case), correction_options: [], corrections: [restLost, partBorne] },
-  resolution: endedBy(restLost, "loss_to_shop"),
+  resolution: { ...endedBy(restLost, "loss_to_shop"), rest_lost: true },
   history: [...steps(poloPart), decidedStep("resolved", restLost)],
   updated_at: restLost["decided_at"],
   version: 6,
@@ -633,12 +633,21 @@ const poloBy = (over: Case): Case => ({
 });
 const poloOwn = poloBy({ by: { ...(poloCorrection["by"] as Case), display_name: "Ben" } });
 const poloToDecide = poloBy({ can_approve: true });
-/** Proposed by Fatou, then the partner is asked about the taking back again: nobody may approve it meanwhile. */
-const poloAskedAgain = poloBy({ by: { user_id: "usr_finance", display_name: "Fatou" } });
+/** The partner is asked about the taking back again: that comes before anything about it. */
+const askedAgain = {
+  options_wait_for: {
+    kind: "payment",
+    id: (polo["money"] as Case)["payment_id"],
+    reference: (polo["money"] as Case)["payment_reference"],
+  },
+};
+/** Proposed by Fatou meanwhile, and nobody may approve it. */
+const poloByFatou = poloBy({ by: { user_id: "usr_finance", display_name: "Fatou" } });
+const poloAskedAgain: Case = { ...poloByFatou, money: { ...(poloByFatou["money"] as Case), ...askedAgain } };
 /** A part borne by its shop, and the partner asked again about the rest. */
 const poloPartAskedAgain: Case = {
   ...poloPart,
-  money: { ...(poloPart["money"] as Case), correction_options: [] },
+  money: { ...(poloPart["money"] as Case), correction_options: [], ...askedAgain },
 };
 /** Approved: the shop bears it, and the case ended with the words it reads. */
 const poloSettled: Case = {
