@@ -122,7 +122,7 @@ export interface Refund extends RefundRow {
   readonly replaces: string | null;
   readonly replacedBy: string | null;
   readonly case: CaseAbout | null;
-  /** The difference with the partner about it (S12): the one not settled, else the last. */
+  /** The difference with the partner about it, or that makes it wait (S12): the one not settled, else the last. */
   readonly difference: CaseAbout | null;
   readonly canCheck: boolean;
   readonly canResend: boolean;
@@ -163,6 +163,26 @@ function pickWhole(value: unknown): Refund {
 }
 /** One refund (StudioRefund), or null when a field isn't one Studio reads. */
 export const pickRefund = (value: unknown): Refund | null => whole(() => pickWhole(value));
+
+/**
+ * Whether it leaves, or can be made again, only once its difference with the partner is settled (S12; F13): the partner
+ * may hold less of its payment than we count. One already on its way waits for nothing, one sent again after the partner
+ * said it never had it included.
+ */
+export function waitsForDifference(
+  refund: Pick<Refund, "difference" | "state" | "trouble" | "wasSent" | "partner" | "canResend" | "history">,
+): boolean {
+  const { difference, state, trouble, wasSent, partner, canResend, history } = refund;
+  if (difference === null || difference.resolved) return false;
+  if (trouble === "refused") return !canResend;
+  if (trouble === "late") {
+    if (!wasSent) return true;
+    // The same word heard again adds no step: when it was last heard says whether it's about the last sending.
+    const sentAt = history.findLast(({ kind }) => kind === "sent")?.at;
+    return partner?.status === "not_received" && (sentAt === undefined || Date.parse(partner.at) >= Date.parse(sentAt));
+  }
+  return trouble === null && state === "due";
+}
 
 /** What came of asking the partner (StudioRefundCheck): its reply and what it last said, then where the refund
  * stands for Mon Bro, which the partner's word alone doesn't settle (T34). */

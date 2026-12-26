@@ -71,7 +71,7 @@ describe("« Vérifier le statut »", () => {
   it("asks about this very difference with the reason, no key and no version, and reads it again", async () => {
     answer(took(contractExample("reconcileStudioDifference", "same")));
     expect(endingOf(await press())).toEqual({
-      ending: { kind: "asked", reply: "answered", settled: false },
+      ending: { kind: "asked", reply: "answered", settled: false, missing: false },
       reread: true,
     });
     expect(called).toHaveBeenCalledExactlyOnceWith("reconcileStudioDifference", {
@@ -89,8 +89,18 @@ describe("« Vérifier le statut »", () => {
       took({ ...same, difference: contractExample("getStudioDifference", "settled") }),
       took(contractExample("reconcileStudioDifference", "unreachable")),
     );
-    expect(endingOf(await press()).ending).toEqual({ kind: "asked", reply: "answered", settled: true });
-    expect(endingOf(await press()).ending).toEqual({ kind: "asked", reply: "unreachable", settled: false });
+    expect(endingOf(await press()).ending).toEqual({
+      kind: "asked",
+      reply: "answered",
+      settled: true,
+      missing: false,
+    });
+    expect(endingOf(await press()).ending).toEqual({
+      kind: "asked",
+      reply: "unreachable",
+      settled: false,
+      missing: false,
+    });
   });
 
   it("sends nothing without a reason, or with one too long", async () => {

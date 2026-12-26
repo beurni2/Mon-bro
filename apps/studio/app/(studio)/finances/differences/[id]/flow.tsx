@@ -200,6 +200,9 @@ function EndingPanel({ last: { action, ending }, doubt }: { readonly last: Last;
           {ending.reply === "answered" ? (
             <p>{t(ending.settled ? "differences.check.explained" : "differences.check.notExplained")}</p>
           ) : null}
+          {ending.reply === "answered" && !ending.settled && ending.missing ? (
+            <p>{t("differences.check.nextStatement")}</p>
+          ) : null}
           {earlier}
         </AskedPanel>
       );

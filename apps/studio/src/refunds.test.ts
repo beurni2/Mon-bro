@@ -25,6 +25,7 @@ import {
   refundsHref,
   refundsQuery,
   refundStepWords,
+  waitsForDifference,
 } from "./refunds.ts";
 
 const example = (operation: string, name: string) => structuredClone(contractExample(operation, name));
@@ -54,6 +55,44 @@ describe("the contract's troubles and steps", () => {
     for (const kind of ["created", "sent", "asked", "no_answer", "followed", "failed", "relaunched"] as const) {
       expect(refundStepWords({ kind, said: null } as Step)).not.toMatch(/remboursé|confirmé|versé|reçu/iu);
     }
+  });
+});
+
+describe("a difference with the partner about its payment (S12, F13)", () => {
+  const about = (resolved: boolean) => ({ difference: { id: "dif_1", reference: "K2DP-8XHT", resolved } });
+  const waits = (body: object, more: object) => {
+    const picked = pickRefund({ ...body, ...more });
+    if (picked === null) throw new Error("Studio couldn't read the refund");
+    return waitsForDifference(picked);
+  };
+  const read = (name: string) => example("getStudioRefund", name);
+  // Owed, and never sent.
+  const made = example("relaunchStudioRefund", "made");
+  const day = { state: "to_verify", late: true, trouble: "late" };
+
+  it("holds one still to leave, however late, and one refused that can't be made again", () => {
+    expect(waits(made, about(false))).toBe(true);
+    expect(waits(made, { ...about(false), ...day })).toBe(true);
+    // The partner never had it, so it's still to leave.
+    const never = (at: string) => ({ partner: { status: "not_received", heard_at: at } });
+    const late = { ...read("late"), ...about(false) };
+    expect(waits(late, never("2026-12-05T09:59:00Z"))).toBe(true);
+    // Sent again since, before the difference was found, it may have left; until the partner says the same again,
+    // which adds no step.
+    const again = { kind: "sent", at: "2026-12-05T10:00:00Z", amount_xof: 6_000 };
+    const history = [...(read("late")["history"] as object[]), again];
+    expect(waits(late, { ...never("2026-12-05T09:59:00Z"), history })).toBe(false);
+    expect(waits(late, { ...never("2026-12-05T10:00:30Z"), history })).toBe(true);
+    expect(waits(read("refused"), { ...about(false), can_resend: false })).toBe(true);
+  });
+
+  it("holds nothing once it's settled, nor one that has left or that has none", () => {
+    expect(waits(made, {})).toBe(false);
+    expect(waits(made, about(true))).toBe(false);
+    expect(waits(made, { ...about(true), ...day })).toBe(false);
+    expect(waits(read("refused"), { ...about(true), can_resend: false })).toBe(false);
+    expect(waits(read("refused"), about(false))).toBe(false);
+    for (const gone of ["late", "in_progress", "confirmed"]) expect(waits(read(gone), about(false)), gone).toBe(false);
   });
 });
 

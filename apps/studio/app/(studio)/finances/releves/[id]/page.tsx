@@ -172,6 +172,9 @@ function Sums({ statement, when }: { readonly statement: Statement; readonly whe
   const { partner, ours, openingGapXof, toCoverXof, state, open } = statement;
   // While the day is being compared, how far apart the two are says nothing yet.
   const gapXof = state === "checking" ? 0 : statement.gapXof;
+  // Every movement of the day agrees, and yet the two moved apart, or closer: they count one on different days (T40).
+  const daysDiffer =
+    state === "agrees" && gapXof !== openingGapXof && (partner.inXof !== ours.inXof || partner.outXof !== ours.outXof);
   const line = (label: string, of: (side: Side) => string) => (
     <tr>
       <th scope="row">{label}</th>
@@ -219,7 +222,17 @@ function Sums({ statement, when }: { readonly statement: Statement; readonly whe
                   </>
                 ),
               },
-          gapXof === 0 ? null : { label: t("statements.page.gap"), value: gapWords(gapXof), figure: true },
+          gapXof === 0
+            ? null
+            : {
+                label: t("statements.page.gap"),
+                value: (
+                  <>
+                    <span className="block figure">{gapWords(gapXof)}</span>
+                    {daysDiffer ? <span className="block secondary">{t("statements.page.otherDay")}</span> : null}
+                  </>
+                ),
+              },
           toCoverXof === 0
             ? null
             : {
