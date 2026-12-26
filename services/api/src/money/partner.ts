@@ -13,6 +13,8 @@
 // - What it tells fits our tables, or can't be read: a movement's reference is one word, a text one line, both of 128
 //   characters at most, and a sum at most a million million francs (db/migrations/0058_journal.sql, 0059_payments.sql).
 
+import { dayOf } from "../time/instants.ts";
+
 /** What the partner moves on our word: a buyer's payment, a return to a buyer, a payment to a shop. */
 export type InstructionKind = "collection" | "refund" | "payout";
 
@@ -129,7 +131,7 @@ export interface PartnerEvent {
   readonly raw: string;
 }
 
-/** One line of a statement. `reversal` is a collection taken back. */
+/** One line of a statement. `reversal` is a collection taken back; `withdrawal`, any movement that's none of the others. */
 export interface StatementLine {
   readonly kind: MovementKind | "reversal";
   readonly providerReference: string;
@@ -149,6 +151,45 @@ export interface Statement {
   readonly closing: number;
   readonly lines: readonly StatementLine[];
   readonly raw: string;
+}
+
+/** The way each kind of line goes; a withdrawal goes either. */
+const WAYS: Readonly<Record<StatementLine["kind"], StatementLine["direction"] | null>> = {
+  collection: "in",
+  repayment: "in",
+  refund: "out",
+  payout: "out",
+  reversal: "out",
+  fee: "out",
+  withdrawal: null,
+};
+/** The largest sum and balance our tables take. */
+const MOST_XOF = 1_000_000_000_000;
+const isSum = (value: number, least: number) => Number.isInteger(value) && value >= least && value <= MOST_XOF;
+const isLineOfText = (value: string | null) => value === null || /^[^\p{Cc}\p{Cs}]{1,128}$/u.test(value);
+/**
+ * A day's statement, as every adapter gives it once its text is read: each line fits our tables, goes its kind's way and
+ * moved on that day, and together they make the closing balance out of the opening one (spec §16). One that doesn't can't
+ * be read: it would hide what it lacks.
+ */
+export function statementOf(statement: Statement): Statement {
+  const { day, opening, closing, lines, raw } = statement;
+  const moved = lines.reduce((sum, { direction, amount }) => sum + (direction === "in" ? amount : -amount), 0);
+  const whole =
+    isSum(opening, -MOST_XOF) &&
+    isSum(closing, -MOST_XOF) &&
+    lines.every(
+      ({ kind, providerReference, reference, merchant, direction, amount, currency, effectiveAt }) =>
+        /^[^\s\p{Cc}\p{Cs}]{1,128}$/u.test(providerReference) &&
+        isLineOfText(reference) &&
+        isLineOfText(merchant) &&
+        (WAYS[kind] ?? direction) === direction &&
+        isSum(amount, 1) &&
+        currency === "XOF" &&
+        dayOf(effectiveAt) === day,
+    );
+  if (!whole || opening + moved !== closing) throw new PartnerUnreadable("a statement", raw);
+  return statement;
 }
 
 /** Spec §15's operations. `provider` and `environment` go on every record made from what it says. */

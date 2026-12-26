@@ -223,7 +223,7 @@ export const StudioRefund = named(
     ),
     case: buyersCase(),
     difference: about(
-      "The difference with the partner about it (S12), where it's settled: the one not settled, else the last. Absent when there was none.",
+      "The difference with the partner about it, or one that makes it wait because the partner may hold less of its payment than we count (S12), where it's settled: the one not settled, else the last. Absent when there was none.",
     ),
     sent_at: opt(instant("When the partner was first asked. Never with `due`.")),
     confirmed_at: opt(instant("With `confirmed`: when the partner says the buyer had it.")),

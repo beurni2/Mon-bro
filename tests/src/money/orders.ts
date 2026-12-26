@@ -124,11 +124,17 @@ export async function removeOrders(sql: Sql, others: readonly string[] = []): Pr
     await removePaidOrders(
       tx,
       tx`SELECT id FROM app.paid_order`,
-      (await tx<{ id: string }[]>`SELECT id FROM app.payment WHERE order_id IS NULL`).map(({ id }) => id),
+      (
+        await tx<{ id: string }[]>`
+          SELECT id FROM app.payment WHERE order_id IS NULL UNION ALL SELECT id FROM app.debit WHERE order_id IS NULL`
+      ).map(({ id }) => id),
     );
-    await unkept(tx, ["partner_message", "partner_answer"], async () => {
-      await tx`DELETE FROM app.partner_message`;
-      await tx`DELETE FROM app.partner_answer`;
+    // What the partner told of nothing here, its statements, and the days of its account.
+    const differences = ["difference_proof", "difference_event", "statement_difference", "difference"] as const;
+    const told = [...differences, "partner_message", "partner_answer"] as const;
+    const days = ["statement_line", "partner_statement", "account_day_entry", "account_day"] as const;
+    await unkept(tx, [...told, ...days], async () => {
+      for (const table of [...told, ...days]) await tx`DELETE FROM app.${tx(table)}`;
     });
     const people = [...buyers.map(({ id }) => id), ...others];
     await removeMerchants(tx, [...made.merchants], people);

@@ -11,7 +11,18 @@ import { contractInstant, pgInstant } from "../time/instants.ts";
 import type { PartnerStatus } from "./payments.ts";
 import type { Holder } from "./payout-accounts.ts";
 import { payoutStateAt, type PayoutState, type StoredPayoutTrouble } from "./payouts.ts";
-import { caseAboutPayout, caseShown, historyOf, instantOf, us, wordOf, type CaseShown, type Sql } from "./reads.ts";
+import {
+  caseAboutPayout,
+  caseShown,
+  differenceAbout,
+  differenceShown,
+  historyOf,
+  instantOf,
+  us,
+  wordOf,
+  type CaseShown,
+  type Sql,
+} from "./reads.ts";
 import { salesMoney, type Hold } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
@@ -199,7 +210,10 @@ export async function studioPayout(
 ): Promise<Record<string, unknown> | undefined> {
   const [row] = await payoutRows(tx, tx`p.id = ${payoutId}`, now, true);
   if (row === undefined) return undefined;
-  const [asked] = await tx<{ about: CaseShown | null }[]>`SELECT ${caseAboutPayout(tx, tx`${row.id}`)} AS about`;
+  const [its] = await tx<{ about: CaseShown | null; difference: CaseShown | null }[]>`
+    SELECT ${caseAboutPayout(tx, tx`${row.id}`)} AS about,
+           ${differenceAbout(tx, tx`f.payout_id = ${row.id}`)} AS difference
+  `;
   return {
     ...payoutSummary(row),
     currency: "XOF",
@@ -213,7 +227,8 @@ export async function studioPayout(
       collected_at: instantOf(line.collected_us),
     })),
     branch_money: await branchMoney(tx, row.branch_id, row, now),
-    ...caseShown(asked?.about ?? null),
+    ...caseShown(its?.about ?? null),
+    ...differenceShown(its?.difference ?? null),
     history: await historyOf(tx, "payout", row.id),
     can_send: row.state === "preparing",
     can_check: row.asks,

@@ -6,6 +6,7 @@
 import type postgres from "postgres";
 import { recovered } from "../money-recovery.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
+import { mayLack } from "./differences.ts";
 import { applyInstructionWord, askItsRecord, type InstructionCase, type InstructionKind } from "./instruction-word.ts";
 import { heldOf, post, type Source } from "./journal.ts";
 import { lockOrder, type PaidOrder } from "./paid-orders.ts";
@@ -28,6 +29,8 @@ export interface RefundCase extends InstructionCase {
   readonly paidOut: boolean;
   readonly its: HeldRefund;
   readonly refunds: readonly HeldRefund[];
+  /** Whether a difference says that the partner may hold less of its payment than we count (F13). */
+  readonly lacking: boolean;
   /** The debit's reference at the partner. */
   readonly collection: string;
 }
@@ -58,8 +61,9 @@ export async function lockRefund(tx: Tx, clock: Clock, partner: Partner, refundI
   // A payout pays the shop with the debit that paid the order: another debit's money has nothing to do with it.
   const paidOut = order.paidBy === debitId && (await mayBePaidOut(tx, order.id));
   const own = named(await lockRefunds(tx, debitId), refundId);
+  const lacking = await mayLack(tx, debitId);
   const now = await clock.sample(tx);
-  return { partner, order, payment, paymentDoubted, paidOut, ...own, collection, merchant, now };
+  return { partner, order, payment, paymentDoubted, paidOut, lacking, ...own, collection, merchant, now };
 }
 const named = (refunds: readonly HeldRefund[], refundId: string) => {
   const its = refunds.find(({ id }) => id === refundId);
@@ -89,9 +93,9 @@ export const REFUND: InstructionKind<RefundCase> = {
 /** Applies the partner's word to a refund we asked for. */
 export const applyRefundWord = (tx: Tx, held: RefundCase, word: Word): Promise<void> =>
   applyInstructionWord(tx, REFUND, held, word);
-/** Has the partner's record asked about a refund, as soon as it may be. */
-export const askRefundRecord = (tx: Tx, refund: HeldRefund, now: ServerNow): Promise<void> =>
-  askItsRecord(tx, REFUND, refund, now);
+/** Has the partner's record asked about a refund, as soon as it may be, or in `afterMs`. */
+export const askRefundRecord = (tx: Tx, refund: HeldRefund, now: ServerNow, afterMs?: number): Promise<void> =>
+  askItsRecord(tx, REFUND, refund, now, afterMs);
 
 // ---- A payment taken back (spec §17; F10): its buyer has all their money again.
 

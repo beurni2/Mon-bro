@@ -34,6 +34,7 @@ import {
   type OrderTerms,
   type PartnerAdapter,
   type PayoutInstruction,
+  type Statement,
 } from "@monbro/api/testing";
 import type { Sql, TransactionSql } from "postgres";
 import { expect } from "vitest";
@@ -106,15 +107,20 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
   /** Each payout it was told to make, whole. */
   const sentOut: PayoutInstruction[] = [];
   const script: {
-    answer: Heard | Error | null;
+    /** What it says of a payment, or does while it's asked. */
+    answer: Heard | Error | (() => Promise<Heard>) | null;
     refund: Heard | Error | null;
-    /** What it says of a payout, later when it's a promise. */
-    payout: Heard | Promise<Heard> | Error | null;
+    /** What it says of a payout, later when it's a promise; or what comes of what it would say. */
+    payout: Heard | Promise<Heard> | Error | ((its: () => Promise<Heard>) => Promise<Heard>) | null;
     /** What it says of an account, or does while it's asked. */
     account: ((question: AccountQuestion) => Promise<AccountAnswer>) | null;
-  } = { answer: null, refund: null, payout: null, account: null };
+    /** What it makes of a day's statement, from the one its books give. */
+    statement: ((its: Statement | null, day: string) => Statement | null | Promise<Statement | null>) | null;
+  } = { answer: null, refund: null, payout: null, account: null, statement: null };
   /** What it was asked about the shops' accounts. */
   const askedAccounts: AccountQuestion[] = [];
+  /** The days whose statement it was asked for. */
+  const askedDays: string[] = [];
   const partner: PartnerAdapter = {
     ...simulated,
     async startCollection(instruction) {
@@ -124,6 +130,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     async lookupCollection(reference) {
       asked.push(`lookup ${reference}`);
       if (script.answer instanceof Error) throw script.answer;
+      if (typeof script.answer === "function") return script.answer();
       if (script.answer !== null) return script.answer;
       if (!hears.answers) throw new PartnerUnreachable("a question of a test that hears no answer");
       return simulated.lookupCollection(reference);
@@ -149,12 +156,14 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
       askedOut.push(`send ${instruction.reference}`);
       sentOut.push(instruction);
       if (script.payout instanceof Error) throw script.payout;
+      if (typeof script.payout === "function") return script.payout(() => simulated.submitPayout(instruction));
       if (script.payout !== null) return script.payout;
       return simulated.submitPayout(instruction);
     },
     async lookupPayout(reference) {
       askedOut.push(`lookup ${reference}`);
       if (script.payout instanceof Error) throw script.payout;
+      if (typeof script.payout === "function") return script.payout(() => simulated.lookupPayout(reference));
       if (script.payout !== null) return script.payout;
       if (!hears.answers) throw new PartnerUnreachable("a question of a test that hears no answer");
       return simulated.lookupPayout(reference);
@@ -162,6 +171,11 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     async checkAccount(question) {
       askedAccounts.push(question);
       return script.account === null ? simulated.checkAccount(question) : script.account(question);
+    },
+    async statement(day) {
+      askedDays.push(day);
+      const its = await simulated.statement(day);
+      return script.statement === null ? its : script.statement(its, day);
     },
   };
   const logs: string[] = [];
@@ -210,6 +224,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     askedOut,
     sentOut,
     askedAccounts,
+    askedDays,
     script,
     /** The codes sent, instead of a message to a phone. */
     sms,
@@ -505,7 +520,15 @@ async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise
       WHERE settles_as = 'confirmed' AND NOT code_unmapped AND settles_at <= to_timestamp(${String(at)}::numeric / 1000000)
     ), theirs AS (
       SELECT c.provider_reference,
-             CASE WHEN c.taken_back_at IS NULL THEN c.amount_xof ELSE 0 END
+             CASE WHEN c.taken_back_at IS NULL THEN coalesce((
+               -- A statement with another sum was its first word: the books have what it said, and someone is to look, for
+               -- its record says otherwise.
+               SELECT d.taken_xof FROM app.debit d JOIN app.simulated_misstatement x USING (provider_reference)
+               JOIN app.payment p ON p.debit_id = d.id
+               WHERE d.provider_reference = c.provider_reference AND x.line = c.kind AND x.amount_xof = d.taken_xof
+                 AND (p.trouble = 'answers_disagree' OR EXISTS (
+                        SELECT 1 FROM app.difference f WHERE f.payment_id = p.id AND f.settled_at IS NULL))
+             ), c.amount_xof) ELSE 0 END
                - coalesce((SELECT sum(r.amount_xof) FROM done r WHERE r.kind = 'refund' AND r.collection = c.provider_reference), 0)
                - coalesce((SELECT sum(l.amount_xof) FROM done v JOIN app.payout p ON p.reference = v.reference
                            JOIN app.payout_line l ON l.payout_id = p.id JOIN app.paid_order o ON o.id = l.order_id

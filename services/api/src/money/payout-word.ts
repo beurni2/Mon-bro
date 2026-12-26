@@ -108,6 +108,6 @@ export const PAYOUT: InstructionKind<PayoutCase> = {
 /** Applies the partner's word to a payout we sent. */
 export const applyPayoutWord = (tx: Tx, held: PayoutCase, word: Word): Promise<void> =>
   applyInstructionWord(tx, PAYOUT, held, word);
-/** Has the partner's record asked about a payout, as soon as it may be. */
-export const askPayoutRecord = (tx: Tx, held: PayoutCase): Promise<void> =>
-  askItsRecord(tx, PAYOUT, held.its, held.now);
+/** Has the partner's record asked about a payout, as soon as it may be, or in `afterMs`. */
+export const askPayoutRecord = (tx: Tx, held: PayoutCase, afterMs?: number): Promise<void> =>
+  askItsRecord(tx, PAYOUT, held.its, held.now, afterMs);

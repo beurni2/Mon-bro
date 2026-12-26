@@ -21,6 +21,7 @@ import {
   nameSentinel,
   OFFER_SELLERS,
   ONE_MONEY_CASE,
+  ONE_DIFFERENCE,
   ONE_PAYOUT,
   ONE_REFUND,
   OPEN_FOR_LEADS,
@@ -49,6 +50,7 @@ import {
   type OfferShop,
   type PersonRole,
   type PaymentOf,
+  type DifferenceOf,
   type PayoutOf,
   type RefundOf,
   type PlantedWorld,
@@ -4882,6 +4884,52 @@ function askingOfPayout({ role }: CellContext): Promise<Prepared> {
   const reason = nameSentinel(`the reason ${role} gives asking about a payout`, []);
   return Promise.resolve({ body: { reason: reason.name }, sentinels: [{ ...reason, alsoTo: ONE_PAYOUT }] });
 }
+/** A difference with the partner, or one that never was, for the path (S12). */
+const differenceAt = (which: DifferenceOf | "unknown") => (world: World) => ({
+  difference_id: which === "unknown" ? unknownId("dif") : planted(world).differences[which],
+});
+/** Words of the cell's caller, which only finance and administration read, in that difference's history. */
+const s12Words = (label: string) => ({ ...nameSentinel(label, []), alsoTo: ONE_DIFFERENCE });
+/** A question to the partner about a difference, with the caller's reason. */
+function askingOfDifference({ role }: CellContext): Promise<Prepared> {
+  const reason = s12Words(`the reason ${role} gives asking about a difference`);
+  return Promise.resolve({ body: { reason: reason.name }, sentinels: [reason] });
+}
+/** « Suivre » a difference, at its version now unless `kind` says, for a day or, `too late`, past what's allowed. */
+function followingDifference(
+  which: DifferenceOf | "unknown",
+  kind: "current" | "stale" | "unmatched" | "too late" = "current",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const version = await planted(world).differenceVersion(differenceAt(which)(world).difference_id);
+    const note = s12Words(`the note ${role} writes following a difference (${kind})`);
+    const next = new Date(Date.now() + (kind === "too late" ? 31 : 1) * 24 * 3_600_000).toISOString();
+    return {
+      body: { next_check_at: next, note: note.name },
+      headers: kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) },
+      sentinels: [note],
+    };
+  };
+}
+/** The cell's caller's own file on a difference, or the one still `waiting` for its check, with a note. */
+function differenceProofs(
+  which: DifferenceOf | "unknown",
+  proof: "differences" | "waiting" = "differences",
+  kind: "current" | "stale" | "unmatched" | "keyless" = "current",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.differenceVersion(differenceAt(which)(world).difference_id);
+    const note = s12Words(`the note ${role} writes with ${proof} proof on a difference (${kind})`);
+    const me = role === "studio.support" || role === "studio.admin" ? role : "studio.finance";
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return {
+      body: { proof_upload_ids: [w.proofs[proof][me]], note: note.name },
+      headers: { ...keyed(kind === "keyless").headers, ...ifMatch },
+      sentinels: [note],
+    };
+  };
+}
 /** The payouts to read once more before they leave. */
 const toSend =
   (...which: readonly (PayoutOf | "unknown")[]) =>
@@ -5433,6 +5481,194 @@ export const MATRIX: readonly Row[] = [
         request: askingOfPayout,
         cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
       })),
+    ],
+  },
+  {
+    // The partner's statements (S12; T7, T9, T40): finance and administration alone, each reading in the trail.
+    operationId: "listStudioStatements",
+    states: [
+      { name: "every statement", database: "answers", cells: FINANCE_CELLS(studio(200)) },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a day" }),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    operationId: "getStudioStatement",
+    states: [
+      {
+        name: "a statement that differs",
+        database: "answers",
+        params: (world) => ({ statement_id: planted(world).statement }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown statement",
+        database: "answers",
+        params: () => ({ statement_id: unknownId("stm") }),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The differences with the partner (S12 / Écarts; F13): each side's sums, and the sales one holds.
+    operationId: "listStudioDifferences",
+    states: [
+      { name: "every difference", database: "answers", cells: FINANCE_CELLS(studio(200)) },
+      {
+        name: "those open",
+        database: "answers",
+        request: queried({ state: "open" }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "a statement's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { statement_id: planted(world).statement } }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown statement's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { statement_id: unknownId("stm") } }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One difference (S12; T7, T9, T14): its proofs' files, for these two alone, each reading in the trail.
+    operationId: "getStudioDifference",
+    states: [
+      ...(["held", "fee", "wrong", "unasked", "refund", "payout"] as const).map((which) => ({
+        name: `the difference: ${which}`,
+        database: "answers" as const,
+        params: differenceAt(which),
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      {
+        name: "an unknown difference",
+        database: "answers",
+        params: differenceAt("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Vérifier auprès du partenaire » (S12; T34, T41): this server has no partner here, so nothing answers.
+    operationId: "reconcileStudioDifference",
+    states: [
+      ...(["held", "fee", "wrong", "refund", "payout"] as const).map((which) => ({
+        name: `the difference: ${which}`,
+        database: "answers" as const,
+        params: differenceAt(which),
+        request: askingOfDifference,
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      {
+        name: "an unknown difference",
+        database: "answers",
+        params: differenceAt("unknown"),
+        request: askingOfDifference,
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Suivre » a difference (S12; spec §19; T54): who sends it follows it, at the version they saw.
+    operationId: "followStudioDifference",
+    states: [
+      {
+        name: "the difference that holds a sale",
+        database: "answers",
+        params: differenceAt("held"),
+        request: followingDifference("held"),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "one that changed since",
+        database: "answers",
+        params: differenceAt("held"),
+        request: followingDifference("held", "stale"),
+        cells: FINANCE_CELLS(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "one that's settled",
+        database: "answers",
+        params: differenceAt("refund"),
+        request: followingDifference("refund"),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      ...(["unmatched", "too late"] as const).map((kind) => ({
+        name: `one ${kind}`,
+        database: "answers" as const,
+        params: differenceAt("held"),
+        request: followingDifference("held", kind),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      })),
+      {
+        name: "an unknown difference",
+        database: "answers",
+        params: differenceAt("unknown"),
+        request: followingDifference("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The partner's written answer, or another proof, on a difference (S12; T14, T54): the caller's own checked file.
+    operationId: "addStudioDifferenceProofs",
+    states: [
+      {
+        name: "without a key",
+        database: "answers",
+        params: differenceAt("held"),
+        request: differenceProofs("held", "differences", "keyless"),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "without a version",
+        database: "answers",
+        params: differenceAt("held"),
+        request: differenceProofs("held", "differences", "unmatched"),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "on one that changed since",
+        database: "answers",
+        params: differenceAt("held"),
+        request: differenceProofs("held", "differences", "stale"),
+        cells: FINANCE_CELLS(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a file that isn't checked yet",
+        database: "answers",
+        params: differenceAt("held"),
+        request: differenceProofs("held", "waiting"),
+        cells: FINANCE_CELLS(studio(409, "MEDIA_NOT_READY")),
+      },
+      {
+        name: "on an unknown difference",
+        database: "answers",
+        params: differenceAt("unknown"),
+        request: differenceProofs("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the caller's own, ready",
+        database: "answers",
+        params: differenceAt("held"),
+        request: differenceProofs("held"),
+        cells: FINANCE_CELLS(studio(201)),
+      },
     ],
   },
   {

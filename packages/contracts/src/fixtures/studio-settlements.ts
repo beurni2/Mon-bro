@@ -605,6 +605,8 @@ const unaskedPage = difference(unaskedRow, {
   payment: { id: "pay_unasked", reference: "X2HG-9LVP" },
   give_back_xof: 4_000,
   history: [step("found", unaskedRow.opened_at)],
+  // Nobody asked the partner for it: there's nothing of ours to ask about.
+  can_check: false,
 });
 const GIVEN_AT = dec(8, "10:30");
 const unaskedGivenBack = {
@@ -745,12 +747,12 @@ const settledPage = difference(settledRow, {
   settled_at: settledRow.updated_at,
   history: [
     ...missingPayout.history,
-    step("asked", settledRow.updated_at),
+    step("asked", settledRow.updated_at, { by: founder, note: "Absent du relevé du 24." }),
     step("answered", settledRow.updated_at, { amount_xof: before.amount_xof, times: 1 }),
     step("settled", settledRow.updated_at),
   ],
   can_check: false,
-  version: 2,
+  version: 4,
 });
 
 // S07: who bears a payment the partner took back (spec §17; FQ127).
@@ -1018,7 +1020,10 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       summary: "A payout it refused, then has as paid: its sale waits, so the shop isn't paid twice",
       value: paidAfterAll,
     },
-    settled_by_partner: { summary: "Its statement had left out a payout: its answer settled it", value: settledPage },
+    settled_by_partner: {
+      summary: "A payout the partner didn't have at first: by its own word, the two sides now agree",
+      value: settledPage,
+    },
   },
   reconcileStudioDifference: {
     same: {

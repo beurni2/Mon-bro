@@ -148,7 +148,7 @@ export const StudioPayout = named(
       "The shop's case about it (S07): the one not resolved, else the last. Absent when the shop opened none.",
     ),
     difference: about(
-      "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none, and until `api/st4-reconciliation`.",
+      "The difference with the partner about it (S12): the one not settled, else the last. Absent when there was none.",
     ),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     can_send: Type.Boolean({ description: "It may be sent now, once previewed: it's `preparing`." }),
@@ -184,7 +184,7 @@ export const StudioHold = named(
       ),
     ),
     followed_in: record(
-      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent until `api/st4-reconciliation`. Absent for the two that hold the whole branch.",
+      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch.",
     ),
   }),
 );
@@ -285,7 +285,7 @@ export const StudioPayoutSending = named(
 
 export const StatementSide = named(
   "StatementSide",
-  "A day of the account at the partner, as one side has it: `opening_xof` and `in_xof`, less `out_xof`, more `corrections_xof`, are `closing_xof` (spec §16). A movement counts on the day the partner gives it; on our side, one we learned of once that day was compared counts on the day we learned it (T40).",
+  "A day of the account at the partner, as one side has it: `opening_xof` and `in_xof`, less `out_xof`, more `corrections_xof`, are `closing_xof` (spec §16). A movement counts on the day the partner gives it; on our side, one we learned of once that day was compared counts on the first day that wasn't yet (T40).",
   Type.Object({
     opening_xof: signedXof("At the start of the day."),
     in_xof: totalXof("What came in."),
@@ -327,7 +327,7 @@ export const StudioStatementPage = named(
       maxItems: 366,
       uniqueItems: true,
       description:
-        "Every day since the first statement whose own should be here and isn't, the last first, on every page. The server keeps asking, and a day stays until its statement comes.",
+        "Every day over, since the first payment was asked for or taken, whose statement isn't here, the last first, on every page. The server keeps asking, and a day stays until its statement comes.",
     }),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
     server_time: serverTime(),
@@ -346,7 +346,7 @@ export const StudioStatement = named(
     gap_xof: signedXof(
       "The partner's closing sum less ours: `opening_gap_xof`, and what that day changed. Money the partner took by mistake is in both sums, so its difference changes neither.",
     ),
-    to_cover_xof: amountXof(
+    to_cover_xof: totalXof(
       "The fees the partner kept and the losses, approved up to that day: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes.",
     ),
     server_time: serverTime(),
@@ -370,7 +370,7 @@ export const MovementKind = named(
 const sideFields = {
   reference: opt(partnerReference("The partner's reference for it, as this side has it.")),
   direction: Type.Enum(["in", "out"], { description: "in: into the account at the partner; out: out of it." }),
-  amount_xof: amountXof("Its sum, each time.", 1),
+  amount_xof: totalXof("Its sum, each time.", 1),
   times: Type.Integer({ minimum: 1, maximum: 100, description: "How many times it's there: 1 but with `twice`." }),
   at: instant("When it moved, as this side has it."),
 };
@@ -400,7 +400,7 @@ const differenceFields = {
   }),
   statement_id: opt(
     id(
-      "The statement that shows it. Found by the partner's own message or answer, it has none until that day's statement comes: one movement has one difference not settled at a time.",
+      "The first statement that shows it. Found by the partner's own message or answer, it has none until that day's statement comes: one movement has one difference not settled at a time.",
     ),
   ),
   day: day("The day the movement is on, by the partner's side when it has one."),
@@ -440,7 +440,7 @@ export const StudioDifferencePage = timedPage(
 
 export const DifferenceEvent = named(
   "DifferenceEvent",
-  "One step in a difference's history: found; asked, we asked the partner; answered; no_answer, it said nothing in time; followed, someone follows it; proof_added; then a correction: proposed, approved, refused, or outdated, something else came first; given_back, its money goes back to whoever paid it; settled.",
+  "One step in a difference's history: found; asked, we asked the partner; answered; no_answer, it said nothing in time, or nothing that can be read; followed, someone follows it; proof_added; then a correction: proposed, approved, refused, or outdated, something else came first; given_back, its money goes back to whoever paid it; settled.",
   Type.Object({
     kind: Type.Enum([
       "found",
@@ -457,7 +457,7 @@ export const DifferenceEvent = named(
       "settled",
     ]),
     at: instant("When it was recorded."),
-    amount_xof: opt(amountXof("With answered: the sum the partner named, each time. With given_back: what goes back.")),
+    amount_xof: opt(totalXof("With answered: the sum the partner named, each time. With given_back: what goes back.")),
     times: opt(
       Type.Integer({ minimum: 0, maximum: 100, description: "With answered: how many times it says that moved." }),
     ),
@@ -498,7 +498,8 @@ export const StudioDifference = named(
     ),
     history: Type.Array(DifferenceEvent, { description: "The oldest first." }),
     can_check: Type.Boolean({
-      description: "Asking the partner about that movement is allowed now: it isn't settled, and one side names it.",
+      description:
+        "Asking the partner about that movement is allowed now: it isn't settled, and it's a payment, a refund or a payout of ours that the partner was asked for. Only a statement says more of any other.",
     }),
     version: version(),
     server_time: serverTime(),
@@ -513,7 +514,7 @@ export const StudioDifferenceReconcile = named(
 
 export const StudioDifferenceCheck = named(
   "StudioDifferenceCheck",
-  "What the partner answered about that movement, and the difference as it is now: `settled` if the two agree.",
+  "Whether the partner answered about that movement, and the difference as it is now: its `history` says what the answer was, and it's `settled` if the two agree.",
   Type.Object({ reply: PartnerReply, difference: StudioDifference }),
 );
 

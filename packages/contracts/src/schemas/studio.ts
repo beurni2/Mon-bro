@@ -105,7 +105,7 @@ export const StudioFinanceWork = named(
     payouts_to_check: count("The payouts `to_verify`: each one's `trouble` says why (S11)."),
     differences_to_examine: opt(
       count(
-        "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent until `api/st4-reconciliation`.",
+        "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent only from an older server.",
       ),
     ),
     money_cases: opt(

@@ -1,7 +1,7 @@
 // Studio's payouts, statements, differences and corrections, and spec §33's measures of the money (spec
 // §16, §17, §19, §33; ux S11, S12; T7, T9, T13, T34, T40 to T43; F13, F14; FQ124, FQ125, FQ127). Declared in
 // Stage 4's contract, part 3 (`docs/plans/stage-4-contract.md`), built in `api/st4-settlements` (payouts),
-// `api/st4-reconciliation` (statements, differences, corrections) and `api/st4-money-health`. Finance and
+// `api/st4-reconciliation` (statements, differences), `api/st4-corrections` and `api/st4-money-health`. Finance and
 // administration alone; any other caller gets FORBIDDEN before anything is looked up (T7). Every read is
 // audited with its operator and time (spec §19).
 import Type from "typebox";
@@ -153,7 +153,7 @@ export const STUDIO_SETTLEMENT_OPERATIONS: Operation[] = [
     path: "/v1/studio/differences/{difference_id}/reconcile",
     summary: "Ask the partner about a difference",
     description:
-      "S12: asks the partner about that very movement, with the reason, and waits a few seconds at most. If its answer explains it, our accounts take it (T34), the difference is settled and stops holding what it held; the money leaves only with a later payout (T43). At most once every 15 seconds; one settled answers `nothing_to_ask`.",
+      "S12: asks the partner's record about that very movement, with the reason, and waits a few seconds at most. If its answer explains it, our accounts take it (T34), the difference is settled and stops holding what it held; the money leaves only with a later payout (T43). What a statement shows, that record alone doesn't settle: a later statement does. At most once every 15 seconds; one settled, or without `can_check`, answers `nothing_to_ask`.",
     studioRoles: FINANCE,
     body: s.StudioDifferenceReconcile,
     ok: { status: 200, json: s.StudioDifferenceCheck },

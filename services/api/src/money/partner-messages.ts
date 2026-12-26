@@ -8,7 +8,9 @@ import { newId } from "../ids.ts";
 import { finishJob, jobDue, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
-import type { InstructionKind, Movement, PartnerEvent } from "./partner.ts";
+import { debtAbout, instructionAbout, paymentAbout } from "./about.ts";
+import { lockSubject } from "./difference-subjects.ts";
+import type { InstructionKind, Movement, PartnerEvent, StatementLine } from "./partner.ts";
 import { applyWord, askRecord, hearUnasked, lockCase } from "./payment-word.ts";
 import { addStep, type Partner } from "./payments.ts";
 import { applyPayoutWord, askPayoutRecord, lockPayout } from "./payout-word.ts";
@@ -75,6 +77,54 @@ export async function keepMessage(
   }
 }
 
+/** A statement's line: where it is, and when the payment it takes back was taken, for one that takes one back. */
+export interface LineToHear extends StatementLine {
+  readonly statementId: string;
+  readonly day: string;
+  readonly position: number;
+  readonly takenAt: bigint | null;
+}
+
+/**
+ * Keeps what a statement tells of a movement we don't have, as a message of its own with its job (T34, T56): it's then
+ * applied as any other. Once for each line.
+ */
+export async function keepLine(tx: Tx, partner: Partner, line: LineToHear, now: ServerNow): Promise<void> {
+  const { statementId, day, position, takenAt, kind, providerReference, reference, merchant, amount, currency } = line;
+  const takenBack = kind === "reversal";
+  const movement: Movement = {
+    kind: takenBack ? "collection" : kind,
+    providerReference,
+    reference,
+    status: takenBack ? "reversed" : "confirmed",
+    code: "statement",
+    amount,
+    currency,
+    merchant,
+    network: null,
+    effectiveAt: takenBack ? (takenAt ?? line.effectiveAt) : line.effectiveAt,
+    reversedAt: takenBack ? line.effectiveAt : null,
+  };
+  const asked = movement.kind === "collection" || movement.kind === "refund" || movement.kind === "payout";
+  const id = newId("msg");
+  await tx`
+    INSERT INTO app.partner_message ${tx({
+      id,
+      provider: partner.provider,
+      environment: partner.environment,
+      event_id: `statement:${day}:${String(position)}`,
+      raw: Buffer.from(JSON.stringify({ statement: day, position })),
+      said: tx.json({ ...saidOf(movement) }),
+      about_kind: asked && reference !== null ? movement.kind : null,
+      about_reference: asked ? reference : null,
+      statement_id: statementId,
+      statement_position: position,
+      received_at: pgInstant(now.epochMicroseconds),
+    })}
+  `;
+  await jobDue(tx, "partner.message", id, newId("job"), now);
+}
+
 /** What came of a message: `applied`; or `unread`, for a person, since it can't be read or nothing here is what it's about. */
 type Outcome = "applied" | "unread";
 
@@ -119,35 +169,18 @@ export async function applyMessage(deps: WorkerDeps, job: ClaimedJob): Promise<O
   });
 }
 
-async function hear(tx: Tx, clock: Clock, partner: Partner, { id, movement, about }: Message): Promise<Outcome> {
-  if (movement === null && about === null) return "unread";
+async function hear(tx: Tx, clock: Clock, partner: Partner, message: Message): Promise<Outcome> {
+  const { id, movement, about } = message;
   const kind = movement?.kind ?? about?.kind;
-  if (kind === "refund") return hearRefund(tx, clock, partner, { id, movement, about });
-  if (kind === "payout") return hearPayout(tx, clock, partner, { id, movement, about });
-  if (movement?.kind === "repayment")
-    return (await hearRepayment(tx, clock, partner, movement, id)) ? "applied" : "unread";
-  if (kind !== "collection") return "unread";
-  const theirs = movement?.providerReference ?? null;
-  const ours = movement === null ? about?.reference : movement.reference;
-  // The payment asked for that has this debit; else the one of our reference; else the debit nobody asked for; else the
-  // one it once named this movement for.
-  const [found] = await tx<{ id: string; asked: boolean }[]>`
-    SELECT coalesce(p.repeats, p.id) AS id, p.order_id IS NOT NULL AS asked
-    FROM app.payment p
-    CROSS JOIN LATERAL (SELECT p.debit_id IS NOT NULL AND p.provider_reference = ${theirs}::text AS debited) has
-    WHERE p.provider = ${partner.provider} AND p.environment = ${partner.environment} AND p.id IN (
-      SELECT id FROM app.payment WHERE provider_reference = ${theirs}::text AND debit_id IS NOT NULL
-      UNION ALL SELECT id FROM app.payment WHERE reference = ${ours ?? null}::text AND order_id IS NOT NULL AND repeats IS NULL
-      UNION ALL SELECT payment_id FROM app.payment_event WHERE provider_reference = ${theirs}::text
-    )
-    ORDER BY CASE
-      WHEN has.debited AND p.order_id IS NOT NULL THEN 1
-      WHEN p.reference = ${ours ?? null}::text THEN 2
-      WHEN has.debited THEN 3
-      ELSE 4
-    END, p.started_at, p.id
-    LIMIT 1
-  `;
+  if (kind === "refund") return hearRefund(tx, clock, partner, message);
+  if (kind === "payout") return hearPayout(tx, clock, partner, message);
+  if (movement?.kind === "repayment") {
+    const debtId = await debtAbout(tx, partner, namedBy(message));
+    if (debtId === undefined) return nothingHere(tx, clock, partner, movement);
+    return (await hearRepayment(tx, clock, partner, debtId, movement, id)) ? "applied" : "unread";
+  }
+  if (kind !== "collection") return nothingHere(tx, clock, partner, movement);
+  const found = await paymentAbout(tx, partner, namedBy(message));
   if (movement === null) {
     if (found === undefined) return "unread";
     // It only says that something changed: its record says what.
@@ -161,34 +194,30 @@ async function hear(tx: Tx, clock: Clock, partner: Partner, { id, movement, abou
   return "applied";
 }
 
-/**
- * The instruction of ours a message is about, once it was sent: by our reference, else by a movement the partner once
- * named for it. One nobody here asked for is for a person, and for the partner's statement (slice 9).
- */
-async function sentAs(
-  tx: Tx,
-  table: "refund" | "payout",
-  partner: Partner,
-  { movement, about }: Message,
-): Promise<string | undefined> {
-  const ours = (movement === null ? about?.reference : movement.reference) ?? null;
-  const theirs = movement?.providerReference ?? null;
-  const [found] = await tx<{ id: string }[]>`
-    SELECT id FROM app.${tx.unsafe(table)}
-    WHERE provider = ${partner.provider} AND environment = ${partner.environment} AND sent_at IS NOT NULL
-      AND (reference = ${ours}::text
-           OR id = ANY (ARRAY(SELECT ${tx.unsafe(`${table}_id`)} FROM app.${tx.unsafe(`${table}_event`)}
-                              WHERE provider_reference = ${theirs}::text)))
-    ORDER BY reference = ${ours}::text DESC NULLS LAST, created_at, id LIMIT 1
-  `;
-  return found?.id;
+/** A movement that nothing here is about, if it tells one: a person looks into it, as a difference (F13). */
+async function nothingHere(tx: Tx, clock: Clock, partner: Partner, movement: Movement | null): Promise<"unread"> {
+  if (movement !== null) {
+    const { kind, providerReference, reference } = movement;
+    const held = await lockSubject(tx, clock, partner, {
+      kind: "stray",
+      movement: { kind, providerReference, reference },
+    });
+    await held.examine();
+  }
+  return "unread";
 }
+
+/** The two references a message gives of what it's about. */
+const namedBy = ({ movement, about }: Message) => ({
+  theirs: movement?.providerReference ?? null,
+  ours: (movement === null ? about?.reference : movement.reference) ?? null,
+});
 
 /** The same, about money going back. */
 async function hearRefund(tx: Tx, clock: Clock, partner: Partner, message: Message): Promise<Outcome> {
   const { id, movement } = message;
-  const refundId = await sentAs(tx, "refund", partner, message);
-  if (refundId === undefined) return "unread";
+  const refundId = await instructionAbout(tx, "refund", partner, namedBy(message));
+  if (refundId === undefined) return nothingHere(tx, clock, partner, movement);
   const held = await lockRefund(tx, clock, partner, refundId);
   if (movement === null) {
     await addRefundStep(tx, refundId, { kind: "heard", messageId: id }, held.now);
@@ -200,8 +229,8 @@ async function hearRefund(tx: Tx, clock: Clock, partner: Partner, message: Messa
 /** The same, about money going to a shop. */
 async function hearPayout(tx: Tx, clock: Clock, partner: Partner, message: Message): Promise<Outcome> {
   const { id, movement } = message;
-  const payoutId = await sentAs(tx, "payout", partner, message);
-  if (payoutId === undefined) return "unread";
+  const payoutId = await instructionAbout(tx, "payout", partner, namedBy(message));
+  if (payoutId === undefined) return nothingHere(tx, clock, partner, movement);
   const held = await lockPayout(tx, clock, partner, payoutId);
   if (movement === null) {
     await addPayoutStep(tx, payoutId, { kind: "heard", messageId: id }, held.now);
