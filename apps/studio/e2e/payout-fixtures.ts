@@ -127,6 +127,13 @@ const noAccount = {
   holds: [{ reason: "account_not_verified", since: poloHeld.since }],
 };
 
+/** Held while an answer of the partner's is still to be checked: no difference has a record for it. */
+const toCheck = {
+  ...poloHeld,
+  sale_id: "ord_polo_4",
+  holds: [{ reason: "partner_difference", since: poloHeld.since }],
+};
+
 export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-payouts-first-page": { ...list, body: { ...toSend, next_cursor: "page-2" } },
   "web-payouts-to-check": { ...list, body: { ...trouble, items: [noWordRow] } },
@@ -272,7 +279,7 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-held-waiting": { ...held, body: waiting(allHeld) },
   "web-held-whole-branch": { ...held, body: onlyHeld(wholeBranch) },
   "web-held-whole-branch-waiting": { ...held, body: waiting(wholeBranch) },
-  "web-held-refund-open": { ...held, body: { ...allHeld, items: [refundOpen, noAccount] } },
+  "web-held-refund-open": { ...held, body: { ...allHeld, items: [refundOpen, noAccount, toCheck] } },
   "web-held-taken-back": { ...held, body: takenBack },
   "web-held-bad-cursor": {
     ...held,

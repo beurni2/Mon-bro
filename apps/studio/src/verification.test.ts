@@ -12,6 +12,7 @@ import {
   decidable,
   stepBody,
   DECISIONS,
+  holdsMoney,
   hourWords,
   ITEMS,
   lastEvent,
@@ -64,6 +65,14 @@ describe("the states", () => {
     expect(statusOf("SUBMITTED")).toBeNull();
     expect(statusOf(["submitted"])).toBeNull();
     expect(statusOf(undefined)).toBeNull();
+  });
+});
+
+describe("a restriction and the shop's money", () => {
+  it("holds it only for a shop restricted that keeps Plans d'offre, the one activity paid online (T42)", () => {
+    expect(holdsMoney(true, ["answer_requests", "offer_plans"])).toBe(true);
+    expect(holdsMoney(true, ["answer_requests", "confirm_daily_prices"])).toBe(false);
+    expect(holdsMoney(false, ["answer_requests", "confirm_daily_prices", "offer_plans"])).toBe(false);
   });
 });
 

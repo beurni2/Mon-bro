@@ -485,6 +485,18 @@ const ouagaSwitches = (pricesOn: boolean, paidOn: boolean) => [
     name: "Gounghin",
   }),
 ];
+const awaPissySwitch = (key: string) =>
+  fswitch(key, "branch", "br_boutique_awa_pissy", "Boutique Awa", false, 1, "2026-12-01T16:15:00Z", {
+    id: "zone_pissy",
+    name: "Pissy",
+  });
+const awaFourOff = [
+  ...ouagaSwitches(true, true),
+  ...["buying_plans", "offer_plans", "paid_joins"].map((key) =>
+    fswitch(key, "merchant", "mer_maison_awa", "Maison Awa", false),
+  ),
+  awaPissySwitch("daily_prices"),
+];
 const switches = {
   operation: "listFeatureSwitches",
   method: "GET",
@@ -1247,6 +1259,14 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ONCE_DECIDED,
     ),
   },
+  "web-shop-awa-restricted-plans": {
+    ...oneShop,
+    body: awaShop(
+      { status: "restricted", permitted_activities: ["answer_requests", "offer_plans"] },
+      awaOpened("restricted"),
+      ONCE_DECIDED,
+    ),
+  },
   "web-shop-awa-again": {
     ...oneShop,
     body: awaShop({ submitted_at: "2026-12-02T09:30:00Z" }, awaWaiting, [
@@ -1377,6 +1397,11 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-awa-decided-rejected": { ...decided, body: awaAfter.rejected },
   "web-awa-after-approved": { ...dossier, body: awaAfter.approved },
   "web-awa-after-restricted": { ...dossier, body: awaAfter.restricted },
+  // Restricted, and still let sell in campaigns: its online sales' money waits (T42).
+  "web-awa-after-restricted-plans": {
+    ...dossier,
+    body: { ...awaAfter.restricted, permitted_activities: ["answer_requests", "offer_plans"] },
+  },
   "web-awa-after-asked": { ...dossier, body: awaAfter.asked },
   "web-awa-after-rejected": { ...dossier, body: awaAfter.rejected },
   // The owner's name as on the identity document (spec §18): written down, then corrected; and what
@@ -1586,6 +1611,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-switches": { ...switches, body: { items: ouagaSwitches(true, false) } },
   // Le Prix du Jour switched off at Ouagadougou meanwhile.
   "web-switches-prices-off": { ...switches, body: { items: ouagaSwitches(false, false) } },
+  // Four of the five features off for Boutique Awa (Pissy), at its merchant or there alone; then the fifth: suspended.
+  "web-switches-awa-four-off": { ...switches, body: { items: awaFourOff } },
+  "web-switches-awa-suspended": {
+    ...switches,
+    body: { items: [...awaFourOff, awaPissySwitch("requests")] },
+  },
   // On `dev`, paid joins switched on at Ouagadougou, simulated only (T44).
   "web-switches-paid-on": { ...switches, body: { items: ouagaSwitches(true, true) } },
   // F45: turning Le Prix du Jour off at Ouagadougou, with 30 minutes to confirm.
@@ -1793,6 +1824,22 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       scope_name: "Boutique Awa",
       scope_zone: { id: "zone_pissy", name: "Pissy" },
       enabled: false,
+      impact: { branches: 1, buyers: 0, open_requests: 2 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // The same, turned on again.
+  "web-awa-branch-on": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_awa_branch_requests_on",
+      key: "requests",
+      scope: "branch",
+      scope_id: "br_boutique_awa_pissy",
+      scope_name: "Boutique Awa",
+      scope_zone: { id: "zone_pissy", name: "Pissy" },
+      enabled: true,
       impact: { branches: 1, buyers: 0, open_requests: 2 },
       expires_at: "2026-12-02T09:10:00Z",
       server_time: SERVER_TIME,

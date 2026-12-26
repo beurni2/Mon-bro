@@ -62,6 +62,11 @@ export function submittedAt(history: readonly HistoryEvent[]): string | null {
   return null;
 }
 
+/** True when a shop's online sales are never paid out while it stands so (T42): it's restricted, and keeps Plans d'offre,
+ * the one activity paid online. */
+export const holdsMoney = (restricted: boolean, activities: readonly Activity[]): boolean =>
+  restricted && activities.includes("offer_plans");
+
 /** The history's last step that moved the dossier, which carries Studio's last reason when Studio
  * decided. The owner's name written down since decided nothing. */
 export function lastEvent(history: readonly HistoryEvent[]): HistoryEvent | null {

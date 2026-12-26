@@ -234,13 +234,21 @@ function Row({ item, withShop, when }: { readonly item: HeldSale; readonly withS
   );
 }
 
+/** What holds it, in words: an account the partner has checked says from when it serves (FQ129), and a difference with
+ * the partner that has its own record is one, no longer an answer still to be checked. */
+function holdWords({ reason, until, followedIn }: Hold, when: When): string {
+  if (until !== null) return t("payouts.held.accountFrom", { when: when(until) });
+  if (reason === "partner_difference" && followedIn !== null) return t("payouts.held.difference");
+  return t(`payments.hold.${reason}`);
+}
+
 /** One reason, and the way to where it's settled. The two that hold the whole shop have no record of their own: they
- * say who settles them; and an account the partner has checked, from when it serves (FQ129). */
+ * say who settles them. */
 function Why({ hold, when }: { readonly hold: Hold; readonly when: When }) {
   const { reason, until, followedIn } = hold;
   return (
     <span className="block">
-      {until === null ? t(`payments.hold.${reason}`) : t("payouts.held.accountFrom", { when: when(until) })}
+      {holdWords(hold, when)}
       {until === null && reason === "account_not_verified" ? (
         <span className="block secondary">{t("payouts.held.account")}</span>
       ) : null}
