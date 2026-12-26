@@ -21,9 +21,9 @@ type Shared = {
   /** Submitting the number or the code. */
   busy: boolean;
   error: Failure | null;
-  /** The phone's clock (ms) when a rate limit's wait ends; null when nothing waits. */
+  /** When a rate limit's wait ends, on the stopwatch (clock.ts); null when nothing waits. */
   blockedUntil: number | null;
-  /** The phone's clock (ms) when the last refusal arrived, for "Dernier essai", and what it answered;
+  /** The phone's time of day (ms) when the last refusal arrived, for "Dernier essai", and what it answered;
    * null when the error shown came from no request. */
   failedAt: number | null;
   failedAction: Action | null;
@@ -43,6 +43,7 @@ export type State =
     } & Shared)
   | { step: "done" };
 
+/** `at` and `receivedAt` are the stopwatch's (clock.ts); `failedAt` is the time of day. */
 export type Event =
   | { type: "phone"; phone: string }
   | { type: "submitPhone"; at: number }
@@ -50,7 +51,7 @@ export type Event =
   | { type: "challenge"; phone: string; challenge: Challenge; receivedAt: number }
   /** A verification left halfway, reopened only if nothing has been typed or sent since launch. */
   | { type: "resume"; phone: string; challenge: Challenge; receivedAt: number }
-  | { type: "failed"; failure: Failure; waitSeconds?: number | null | undefined; at: number }
+  | { type: "failed"; failure: Failure; waitSeconds?: number | null | undefined; at: number; failedAt: number }
   | { type: "waitOver"; at: number }
   | { type: "code"; code: string }
   | { type: "submitCode"; at: number }
@@ -105,7 +106,7 @@ export function reduce(state: State, event: Event): State {
         busy: false,
         error: event.failure,
         blockedUntil: wait > 0 ? event.at + wait * 1000 : null,
-        failedAt: event.at,
+        failedAt: event.failedAt,
         failedAction: action,
       };
       if (settled.step !== "code") return settled;

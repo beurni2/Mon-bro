@@ -84,10 +84,10 @@ export function francsOf(text: string): number | null {
   return Number(clean);
 }
 
-/** The server's time now: its answer's time, moved on by the phone's clock since it arrived (as
- * src/signin/clock.ts reads a wait). The phone's wall clock alone decides nothing (T1). */
-export const serverNowOf = (serverTime: string, receivedAt: number, phoneNow: number) =>
-  Date.parse(serverTime) + (phoneNow - receivedAt);
+/** The server's time now: its answer's time, moved on by the phone's clock since it arrived, and never
+ * before it, though that clock was set back since. The phone's wall clock alone decides nothing (T1). */
+export const serverNowOf = (serverTime: string, receivedAt: number, wallNow: number) =>
+  Date.parse(serverTime) + Math.max(0, wallNow - receivedAt);
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/u;
 

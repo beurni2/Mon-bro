@@ -46,6 +46,15 @@ import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
+// Each command's own key, so that « the same key » is one kept, never the only one there is (T54).
+let mockKeys = 0;
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `00000000-0000-4000-8000-${String(mockKeys).padStart(12, "0")}`;
+  },
+}));
+
 beforeEach(installFakeApi);
 afterEach(removeFakeApi);
 afterAll(() => {

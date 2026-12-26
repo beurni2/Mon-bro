@@ -39,6 +39,7 @@ import {
 } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { secondsLeft } from "../signin/clock.ts";
+import { useWaitDown } from "../ui/useWaitDown.ts";
 import { seemsToHoldContact } from "./contact.ts";
 import { bodyMark, MOST_EXTRA_ZONES, useFindDraft, type Pending } from "./draft.ts";
 import { neededOf, openOf, problemsOf, termsFor } from "./terms.ts";
@@ -144,7 +145,8 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
   // runs.
   const focused = useIsFocused();
   const waiting = counted && preview.fetchStatus === "idle" && limited?.waitSeconds;
-  const waitEnds = waiting ? preview.errorUpdatedAt + waiting * 1000 : null;
+  const waitMs = waiting ? waiting * 1000 : 0;
+  const waitEnds = waiting ? preview.errorUpdatedAt + waitMs : null;
   const readAgain = preview.refetch;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -153,12 +155,13 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
       () => {
         void readAgain();
       },
-      Math.max(0, waitEnds - Date.now()),
+      // Never more than the server's wait, though the phone's clock was set back since.
+      Math.max(0, Math.min(waitMs, waitEnds - Date.now())),
     );
     return () => {
       clearTimeout(timer);
     };
-  }, [waitEnds, focused, readAgain]);
+  }, [waitEnds, waitMs, focused, readAgain]);
   // The wait shows only while no count does: an earlier answer for the same terms stays shown.
   const counting = waitEnds !== null && focused && !preview.data;
   useEffect(() => {
@@ -304,27 +307,14 @@ export function PreviewScreen() {
     },
     [],
   );
-  // Trop d'essais counts the server's wait down (handoff 4's part 3, F24), from when it's drawn,
-  // ticking only while it runs; « Publier ma recherche » waits for its end and then sends only when
-  // pressed. Then the panel goes: nothing was published; or, after a try with no answer, that try
-  // may have published, and the preview says so with « Réessayer » (F23), under the same key.
+  // Trop d'essais counts the server's wait down (handoff 4's part 3, F24); « Publier ma recherche »
+  // waits for its end and then sends only when pressed. Then the panel goes: nothing was published; or,
+  // after a try with no answer, that try may have published, and the preview says so with « Réessayer »
+  // (F23), under the same key.
   const tooMany = stopped?.kind === "rateLimited" && stopped.wait != null ? stopped : null;
-  const [countdown, setCountdown] = useState<{ of: Stopped; left: number } | null>(null);
-  useEffect(() => {
-    if (tooMany?.wait == null) return;
-    const ends = Date.now() + tooMany.wait * 1000;
-    const timer = setInterval(() => {
-      const left = secondsLeft(ends, Date.now());
-      setCountdown({ of: tooMany, left });
-      if (left > 0) return;
-      clearInterval(timer);
-      setStopped(tooMany.held ? { kind: "lost" } : null);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [tooMany]);
-  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : tooMany.wait) : null;
+  const waitLeft = useWaitDown(tooMany, (ended) => {
+    setStopped(ended.held ? { kind: "lost" } : null);
+  });
 
   const away = elsewhere(composed);
   if (away) return <Redirect href={away} />;

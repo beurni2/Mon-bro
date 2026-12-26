@@ -58,7 +58,6 @@ import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
 import { FindGuided, GuideNote, GuideTapStop, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
-import { secondsLeft } from "../signin/clock.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { useVoice, type FromVoice } from "./dictation.ts";
 import { MOST_WORDS, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
@@ -794,22 +793,8 @@ export function FindSearch() {
   });
   const { guide } = guidance;
   // Guidage · trop d'essais counts the server's wait down on the screen (handoff 4's part 1 F09),
-  // from when it's drawn, ticking only while it runs; each refusal is counted on its own.
-  const tooMany = guide.view === "limited" && guide.wait != null ? guide : null;
-  const [countdown, setCountdown] = useState<{ of: Guide; left: number } | null>(null);
-  useEffect(() => {
-    if (tooMany?.wait == null) return;
-    const ends = Date.now() + tooMany.wait * 1000;
-    const timer = setInterval(() => {
-      const left = secondsLeft(ends, Date.now());
-      setCountdown({ of: tooMany, left });
-      if (left === 0) clearInterval(timer);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [tooMany]);
-  const waitLeft = tooMany ? (countdown?.of === tooMany ? countdown.left : (tooMany.wait ?? null)) : null;
+  // each refusal on its own.
+  const waitLeft = useWaitDown(guide.view === "limited" ? guide : null);
   // The catalog's search, as before the guidance: a guest's, or the guidance's fallback (T69).
   const catalog = !scope.signedIn || guide.view === "catalog";
   const current = catalog ? (searched ?? (typed === null ? (draft?.words ?? "").slice(0, MOST_WORDS) : "")) : "";
@@ -894,7 +879,8 @@ export function FindSearch() {
   // again) and no read is under way, and only then; with no wait given, with the next read a search,
   // Mes zones or a visit asks.
   const waiting = counted && counts.fetchStatus === "idle" && limited?.waitSeconds;
-  const waitEnds = waiting ? counts.errorUpdatedAt + waiting * 1000 : null;
+  const waitMs = waiting ? waiting * 1000 : 0;
+  const waitEnds = waiting ? counts.errorUpdatedAt + waitMs : null;
   const readCounts = counts.refetch;
   useEffect(() => {
     if (waitEnds === null || !focused) return;
@@ -902,12 +888,13 @@ export function FindSearch() {
       () => {
         void readCounts();
       },
-      Math.max(0, waitEnds - Date.now()),
+      // Never more than the server's wait, though the phone's clock was set back since.
+      Math.max(0, Math.min(waitMs, waitEnds - Date.now())),
     );
     return () => {
       clearTimeout(timer);
     };
-  }, [waitEnds, focused, readCounts]);
+  }, [waitEnds, waitMs, focused, readCounts]);
 
   const keepWords = (next: string) => {
     const same = next === draft?.words;

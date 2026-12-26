@@ -381,6 +381,19 @@ test("another code can be asked for once the server's wait is over, and the last
   expect(screen.getByTestId("account-code-field").props.value).toBe("");
 });
 
+test("the phone's clock set back an hour lengthens neither the wait for another code nor a code's life (T1)", async () => {
+  awa();
+  await fill();
+  await press("account-ask");
+  jest.setSystemTime(Date.now() - 3_600_000);
+  await settle(61_000);
+  expect(screen.getByTestId("account-resend")).not.toBeDisabled();
+  await press("account-edit");
+  expect(screen.getByTestId("account-ask")).toHaveTextContent(tp("account.goOn"));
+  await settle(540_000);
+  expect(screen.getByTestId("account-ask")).toHaveTextContent(tp("account.ask"));
+});
+
 test.each(["CODE_INVALID", "CODE_EXPIRED"])(
   "%s is the code's own error, in the same words, and the account stays as it was",
   async (refused) => {

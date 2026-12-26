@@ -700,6 +700,30 @@ test("too many count reads on B07: the server's wait said, then the count read a
   expect(screen.queryByTestId("publish-count-limited")).toBeNull();
 });
 
+test("the phone's clock set back while another page is over B07: its count is read again after the server's wait, not an hour on (T1)", async () => {
+  signIn();
+  reply("POST /v1/intent-previews", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await openWith();
+  expect(await screen.findByTestId("publish-count-limited")).toBeTruthy();
+  const reads = () => sent("POST", "/v1/intent-previews").length;
+  const before = reads();
+  await act(() => {
+    router.push("/preferences");
+  });
+  await settle();
+  jest.setSystemTime(Date.now() - 3_600_000);
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(screen.getByTestId("publish-count-limited")).toBeTruthy();
+  expect(reads()).toBe(before);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(31_000);
+  });
+  await settle();
+  expect(reads()).toBe(before + 1);
+  expect(await screen.findByTestId("publish-count")).toBeTruthy();
+});
+
 test("too many count reads with no wait given: « plus tard », and nothing read again on its own", async () => {
   signIn();
   reply("POST /v1/intent-previews", refusal(429, "RATE_LIMITED"));
