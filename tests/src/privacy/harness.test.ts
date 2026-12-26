@@ -16,6 +16,7 @@ import {
   plantedCode,
   priceSentinel,
   random,
+  readsAsAnother,
   type Sentinel,
 } from "./world.ts";
 
@@ -713,6 +714,19 @@ describe("the world's amounts", () => {
     for (const [part, own] of runs.entries()) {
       for (const other of runs.slice(part + 1)) expect([...own].filter((run) => other.has(run))).toEqual([]);
     }
+  });
+});
+
+describe("a sum of two planted amounts", () => {
+  it("is drawn again when it would hold a planted number or code, which an answer then seemed to leak by chance", () => {
+    for (let draw = 0; draw < 1000; draw += 1) {
+      const local = phoneSentinel("a drawn number").e164.slice(-8);
+      expect(readsAsAnother(Number(`6${local}`)), local).toBe(true);
+      expect(readsAsAnother(Number(`31${local}`)), local).toBe(true);
+      expect(readsAsAnother(Number(`1${plantedCode()}23`))).toBe(true);
+    }
+    expect(readsAsAnother(611_234_512 - 11_111_111)).toBe(true);
+    for (const sum of [600_123, 511_111_111 + 111_234_512, 640_012_341]) expect(readsAsAnother(sum)).toBe(false);
   });
 });
 
