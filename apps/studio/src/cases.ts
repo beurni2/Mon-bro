@@ -390,7 +390,7 @@ export interface CaseResolution {
   /** What it decided about the shop (FQ128), or who bears a payment taken back (FQ127); null when it's neither. The
    * payment's own last decision may be a later case's. */
   readonly decision: End | null;
-  /** With a loss to the shop: it bore only a part, and Mon Bro the rest. The API says so from its next slice on. */
+  /** With a loss to the shop: it bore only a part, and Mon Bro the rest. */
   readonly restLost: boolean;
   /** What the buyer reads; on a case without a buyer, what the shop reads. */
   readonly message: string;
@@ -642,8 +642,7 @@ export function leftToSettle({ money, history }: Pick<SupportCase, "money" | "hi
   return leftXof === 0 ? null : leftXof;
 }
 
-/** Whether nobody may say yet who bears it, and nothing else says why: no statement of the partner's has it, or that
- * payment is being checked again (FQ127). */
+/** Whether nobody may say yet who bears it, and nothing else says why: no statement of the partner's has it (FQ127). */
 export function decidedLater({ money, history }: Pick<SupportCase, "money" | "history">): boolean {
   const correcting = money?.correcting ?? null;
   return (
@@ -653,14 +652,6 @@ export function decidedLater({ money, history }: Pick<SupportCase, "money" | "hi
     correcting.waitsFor === null &&
     proposedIn(correcting) === null
   );
-}
-
-/** Whether its shop bore a part of it, and Mon Bro the rest: by the decision, or, until the API says it there, by the
- * corrections, which support doesn't get. */
-export function sharedLoss({ money, resolution }: Pick<SupportCase, "money" | "resolution">): boolean {
-  if (resolution?.restLost === true) return true;
-  const approved = (money?.correcting?.corrections ?? []).filter(({ state }) => state === "approved");
-  return (["shop_bears", "loss"] as const).every((kind) => approved.some((correction) => correction.kind === kind));
 }
 
 /** The date given to the buyer for their next news, until their case is resolved. */

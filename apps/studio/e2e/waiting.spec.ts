@@ -34,7 +34,7 @@ for (const { name, path, shot, line, to, also } of [
     name: "S10 / Remboursements",
     path: REFUNDS,
     shot: "S10-attente",
-    line: /^2 remboursements ne sont pas encore terminés\. Le plus ancien est à rendre depuis le 5\s+décembre à 7\s+h\.\s*Voir le plus ancien$/u,
+    line: /^2 remboursements ne sont pas encore terminés, sans compter ceux qui attendent l’argent d’une boutique\. Le plus ancien est à rendre depuis le 5\s+décembre à 7\s+h\.\s*Voir le plus ancien$/u,
     to: `${REFUNDS}/ref_ben_kit`,
     also: null,
   },
@@ -84,7 +84,7 @@ test("Finances: one of each is said as one, and only on the list a page opens on
   await page.goto(REFUNDS);
   await expect(
     page.getByText(
-      /^1 remboursement n’est pas encore terminé\. Il est à rendre depuis le 5\s+décembre à 7\s+h\.\s*Voir ce remboursement$/u,
+      /^1 remboursement n’est pas encore terminé, sans compter ceux qui attendent l’argent d’une boutique\. Il est à rendre depuis le 5\s+décembre à 7\s+h\.\s*Voir ce remboursement$/u,
     ),
   ).toBeVisible();
   await page.getByRole("link", { name: "Voir ce remboursement", exact: true }).click();

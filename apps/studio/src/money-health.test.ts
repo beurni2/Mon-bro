@@ -65,7 +65,7 @@ describe("what waits at the partner", () => {
     ]);
     expect(plain(raw, "refunds")).toEqual([
       [
-        "2 remboursements ne sont pas encore terminés. Le plus ancien est à rendre depuis le 5 décembre à 7 h.",
+        "2 remboursements ne sont pas encore terminés, sans compter ceux qui attendent l’argent d’une boutique. Le plus ancien est à rendre depuis le 5 décembre à 7 h.",
         "/finances/remboursements/ref_ben_kit",
         "Voir le plus ancien",
       ],
@@ -103,7 +103,7 @@ describe("what waits at the partner", () => {
     expect(said.map(([one]) => one)).toEqual([
       "1 paiement n’a pas encore de résultat définitif, depuis le 5 décembre à 6 h.",
       "1 message du partenaire n’est pas encore traité, depuis le 8 décembre à 09:40.",
-      "1 remboursement n’est pas encore terminé. Il est à rendre depuis le 5 décembre à 7 h.",
+      "1 remboursement n’est pas encore terminé, sans compter ceux qui attendent l’argent d’une boutique. Il est à rendre depuis le 5 décembre à 7 h.",
       "1 versement envoyé n’a pas encore de résultat définitif, depuis le 7 décembre à 9 h.",
       "L’argent d’un achat est bloqué.",
     ]);
