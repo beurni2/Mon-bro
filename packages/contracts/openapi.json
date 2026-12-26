@@ -54368,7 +54368,7 @@
                           "gap_xof": 45000,
                           "blocks": [],
                           "opened_at": "2026-11-25T06:00:00Z",
-                          "updated_at": "2026-11-26T06:05:00Z"
+                          "updated_at": "2026-11-25T09:00:00Z"
                         }
                       ],
                       "server_time": "2026-12-08T10:00:00Z"
@@ -56299,7 +56299,7 @@
                     }
                   },
                   "settled_by_partner": {
-                    "summary": "A statement had left out a payout: the next day's has it, so the two agree",
+                    "summary": "A payout the partner didn't have at first: by its own word, the two sides now agree",
                     "value": {
                       "id": "dif_versement",
                       "reference": "G5MF-2WZP",
@@ -56320,7 +56320,7 @@
                       "gap_xof": 45000,
                       "blocks": [],
                       "opened_at": "2026-11-25T06:00:00Z",
-                      "updated_at": "2026-11-26T06:05:00Z",
+                      "updated_at": "2026-11-25T09:00:00Z",
                       "currency": "XOF",
                       "proofs": [],
                       "corrections": [],
@@ -56333,7 +56333,7 @@
                         "reference": "T9CD-3WXK"
                       },
                       "settled_by": "partner",
-                      "settled_at": "2026-11-26T06:05:00Z",
+                      "settled_at": "2026-11-25T09:00:00Z",
                       "history": [
                         {
                           "kind": "found",
@@ -56355,7 +56355,7 @@
                         },
                         {
                           "kind": "settled",
-                          "at": "2026-11-26T06:05:00Z"
+                          "at": "2026-11-25T09:00:00Z"
                         }
                       ]
                     }

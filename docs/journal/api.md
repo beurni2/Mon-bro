@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-26 10:22 UTC, api/st4-reconciliation
+**Updated:** 2026-12-26 10:39 UTC, api/st4-reconciliation
 
 - **PRs:**
     - `api/st4-reconciliation` (from `main` at `22bb8ec`), its PR next: Stage 4's slice 9a: the partner's statements, compared with our books each day, and the differences they show (`docs/plans/stage-4-reconciliation.md`). Migration 0070.

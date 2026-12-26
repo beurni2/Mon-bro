@@ -416,7 +416,7 @@ const settledRow = {
   gap_xof: before.amount_xof,
   blocks: [] as object[],
   opened_at: "2026-11-25T06:00:00Z",
-  updated_at: "2026-11-26T06:05:00Z",
+  updated_at: "2026-11-25T09:00:00Z",
 };
 
 const nothingMoves = {
@@ -741,16 +741,14 @@ const paidAfterAll = difference(
     server_time: dec(9, "08:00"),
   },
 );
-/** Its record says that it paid it, and its statement of the next day has it: that settles it. */
-const ASKED_AT = "2026-11-25T09:00:00Z";
 const settledPage = difference(settledRow, {
   payout: link(before),
   settled_by: "partner",
   settled_at: settledRow.updated_at,
   history: [
     ...missingPayout.history,
-    step("asked", ASKED_AT, { by: founder, note: "Absent du relevé du 24." }),
-    step("answered", ASKED_AT, { amount_xof: before.amount_xof, times: 1 }),
+    step("asked", settledRow.updated_at, { by: founder, note: "Absent du relevé du 24." }),
+    step("answered", settledRow.updated_at, { amount_xof: before.amount_xof, times: 1 }),
     step("settled", settledRow.updated_at),
   ],
   can_check: false,
@@ -1023,7 +1021,7 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       value: paidAfterAll,
     },
     settled_by_partner: {
-      summary: "A statement had left out a payout: the next day's has it, so the two agree",
+      summary: "A payout the partner didn't have at first: by its own word, the two sides now agree",
       value: settledPage,
     },
   },
