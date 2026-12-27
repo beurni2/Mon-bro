@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-27 20:26 UTC, api/st6-partner-page
+**Updated:** 2026-12-27 21:01 UTC, api/st6-partner-page
 
 - **PRs:**
     - `api/st6-partner-page` (from `main` at `33673c2`), its PR next: Stage 6's slice 6b, the page where a buyer confirms with their operator (`docs/plans/stage-6-partner-page.md`). `getPaymentAttempt` and `checkPaymentAttempt` give its address, `pay_url`, to the payment's buyer alone, while their place is held (`services/api/src/money/payment-reads.ts`). The partner is asked for a payment that ends with the place's time, and an instruction that would arrive too late doesn't leave (`payment-jobs.ts`). On `dev` the page is the simulated partner's (`simulated-page.ts`), and says so first. Migration 0085, `app.payment.pay_url`. Once it's deployed, `ops money` with no act must run once, to make the page's own table there; until then every payment goes as before.

@@ -5191,9 +5191,11 @@ export async function plantWorld(
                                  pay_url = ${`https://partner.example/simulation/paiement/${token}`}
           WHERE id = ${place.paymentId}`;
       });
+      // The one still being paid may be what has waited longest: planted before the payments' own.
+      const inStudio = paid ? PAYMENTS : [PAYMENTS, MEASURES];
       const own = (values: readonly string[], onlyIn: readonly string[], what: string): Sentinel => ({
         ...shopSentinel(`${label}: ${what}`, values, [role]),
-        ...{ onlyIn, alsoTo: PAYMENTS },
+        ...{ onlyIn, alsoTo: inStudio },
       });
       sentinels.push(
         { ...shopSentinel(`${label}: its id`, [place.id], [role]), onlyIn: MY_PLACES },
