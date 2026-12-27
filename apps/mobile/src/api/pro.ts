@@ -97,6 +97,31 @@ export type MerchantCreate = {
 export const createMerchant = (send: Send, key: string, body: MerchantCreate) =>
   fetched(send, { method: "POST", path: "/v1/merchants", body, headers: commandHeaders(key) }, isMerchant);
 
+/** What the business's owner changes: its name, its number, the categories it sells (a list replaces
+ * them), each only when it changed. */
+export type MerchantChange = { business_name?: string; business_phone?: string; category_ids?: string[] };
+
+export const updateMerchant = async (
+  send: Send,
+  merchantId: string,
+  version: number,
+  change: MerchantChange,
+): Promise<Fetched<MerchantBody>> =>
+  same(
+    await fetched(
+      send,
+      {
+        method: "PATCH",
+        path: "/v1/merchants/{merchant_id}",
+        params: { merchant_id: merchantId },
+        body: change,
+        headers: commandHeaders(null, version),
+      },
+      isMerchant,
+    ),
+    merchantId,
+  );
+
 export const createBranch = async (
   send: Send,
   key: string,

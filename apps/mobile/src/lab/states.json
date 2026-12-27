@@ -1536,6 +1536,12 @@
     "reference": "design/reference/screens/M02-informations-demandees-envoi.png"
   },
   {
+    "id": "M02-informations-entreprise"
+  },
+  {
+    "id": "M02-informations-entreprise-bas"
+  },
+  {
     "id": "M02-approuvee",
     "reference": "design/reference/screens/M02-approuvee.png"
   },

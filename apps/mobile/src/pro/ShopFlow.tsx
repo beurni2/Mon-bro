@@ -278,15 +278,18 @@ export function ShopHome() {
   if (status === "needs_information")
     return (
       <Resend
-        // Another branch chosen: another form, nothing typed or picked carried over.
-        key={active.branch.id}
+        key={read.data.id}
         header={header}
         merchant={{ ...shown, verification: { ...shown.verification, status } }}
         branchId={active.branch.id}
+        zone={active.branch.zone.name}
         now={nowOf(read.at, context.answer?.at)}
         stale={stale}
         onFile={() => {
           router.push("/pro/boutique/dossier");
+        }}
+        onHours={() => {
+          router.push("/pro/boutique/horaires");
         }}
         onSupport={() => {
           openSite("aide");
