@@ -17,6 +17,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
+import { campaignEligibility } from "./authz/campaigns.ts";
 import { decide, type Refusal } from "./authz/decide.ts";
 import { photosMoved } from "./branch-photo-jobs.ts";
 import {
@@ -34,7 +35,7 @@ import { newId } from "./ids.ts";
 import { verifiedNames, type Holder } from "./money/payout-accounts.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
 import { photoList, photosOf, signPhotos } from "./photos.ts";
-import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
+import { branchOf, branchRow, categoriesOf } from "./pro.ts";
 import { send } from "./respond.ts";
 import { PRIVATE_BUCKET } from "./storage/buckets.ts";
 import { asAttachment } from "./storage/supabase.ts";
@@ -93,6 +94,7 @@ const readsOwner = (request: FastifyRequest, now: ServerNow): boolean =>
  * without their URLs (signed after the transaction), or null when there's none.
  */
 async function dossierOf(
+  deps: Pick<Deps, "partner">,
   tx: postgres.TransactionSql,
   verificationId: string,
   withOwner: boolean,
@@ -199,7 +201,7 @@ async function dossierOf(
     ...(lastSubmission?.note === null || lastSubmission === undefined ? {} : { note: lastSubmission.note }),
     permitted_activities: row.permitted_activities,
     requested_items: inItemOrder(requested),
-    campaign_eligibility: NOT_STARTED,
+    campaign_eligibility: await campaignEligibility(tx, row.merchant_id, deps.partner),
     ...(shop === undefined
       ? {}
       : { verified_names: { shop: shop.name, ...(owner === undefined ? {} : { owner: owner.name }) } }),
@@ -234,7 +236,7 @@ export async function getStudioVerification(
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "getStudioVerification", now);
     if ("refusal" in actor) return actor;
-    const dossier = await dossierOf(tx, verificationId, readsOwner(request, now));
+    const dossier = await dossierOf(deps, tx, verificationId, readsOwner(request, now));
     return dossier === null ? { refusal: "NOT_FOUND" as const } : { dossier };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
@@ -478,15 +480,20 @@ export async function decideVerification(
         // FQ146): each photo they show gets its public copy queued for the worker (ADR-056; ./branch-photo-jobs.ts).
         await photosMoved(tx, { merchantId: locked.merchant_id }, now);
       }
-      return dossierAnswer(tx, verificationId, now);
+      return dossierAnswer(deps, tx, verificationId, now);
     },
     (stored) => signedAnswer(deps, stored),
   );
 }
 
 /** What a command on a verification answers an administrator, once written. */
-async function dossierAnswer(tx: postgres.TransactionSql, verificationId: string, now: ServerNow): Promise<Outcome> {
-  const dossier = await dossierOf(tx, verificationId, true);
+async function dossierAnswer(
+  deps: Pick<Deps, "partner">,
+  tx: postgres.TransactionSql,
+  verificationId: string,
+  now: ServerNow,
+): Promise<Outcome> {
+  const dossier = await dossierOf(deps, tx, verificationId, true);
   if (dossier === null) throw new Error("studio-verification: the verification went missing under its lock");
   return { ok: { status: 201, audience: "studio", schema: "StudioVerification", value: dossier, now } };
 }
@@ -560,7 +567,7 @@ export async function recordVerifiedOwnerName(
         requestId: request.id,
         now,
       });
-      return dossierAnswer(tx, verificationId, now);
+      return dossierAnswer(deps, tx, verificationId, now);
     },
     (stored) => signedAnswer(deps, stored),
   );

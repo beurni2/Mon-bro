@@ -2251,6 +2251,7 @@
                         "places_max": 1000,
                         "tiers_min": 2,
                         "tiers_max": 4,
+                        "opens_within_days": 14,
                         "runs_days_min": 1,
                         "runs_days_max": 14,
                         "pickup_within_days": 7,
@@ -2277,6 +2278,7 @@
                         "places_max": 1000,
                         "tiers_min": 2,
                         "tiers_max": 4,
+                        "opens_within_days": 14,
                         "runs_days_min": 1,
                         "runs_days_max": 14,
                         "pickup_within_days": 7,
@@ -2302,6 +2304,7 @@
                         "places_max": 1000,
                         "tiers_min": 2,
                         "tiers_max": 4,
+                        "opens_within_days": 14,
                         "runs_days_min": 1,
                         "runs_days_max": 14,
                         "pickup_within_days": 7,
@@ -2325,6 +2328,7 @@
                         "places_max": 1000,
                         "tiers_min": 2,
                         "tiers_max": 4,
+                        "opens_within_days": 14,
                         "runs_days_min": 1,
                         "runs_days_max": 14,
                         "pickup_within_days": 7,
@@ -2349,6 +2353,7 @@
                         "places_max": 1000,
                         "tiers_min": 2,
                         "tiers_max": 4,
+                        "opens_within_days": 14,
                         "runs_days_min": 1,
                         "runs_days_max": 14,
                         "pickup_within_days": 7,
@@ -2373,6 +2378,7 @@
                         "places_max": 1000,
                         "tiers_min": 2,
                         "tiers_max": 4,
+                        "opens_within_days": 14,
                         "runs_days_min": 1,
                         "runs_days_max": 14,
                         "pickup_within_days": 7,
@@ -58508,7 +58514,7 @@
       "post": {
         "operationId": "decideBranchCheck",
         "summary": "Answer on an address",
-        "description": "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT; `If-Match` names the version you read, which a change of the address raises. Studio roles: admin.",
+        "description": "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT, and so does asking for more once the shop's own file is refused, since it can send nothing more; `If-Match` names the version you read, which a change of the address raises. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -100186,7 +100192,8 @@
         "required": [
           "reference",
           "sale_reference",
-          "owed_xof"
+          "owed_xof",
+          "left_xof"
         ],
         "properties": {
           "reference": {
@@ -100209,7 +100216,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field. In whole F CFA."
+            "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. In whole F CFA."
           },
           "returned_at": {
             "type": "string",
@@ -102762,6 +102769,7 @@
           "places_max",
           "tiers_min",
           "tiers_max",
+          "opens_within_days",
           "runs_days_min",
           "runs_days_max",
           "pickup_within_days",
@@ -102789,6 +102797,11 @@
             "type": "integer",
             "minimum": 2,
             "description": "The most."
+          },
+          "opens_within_days": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How far ahead it may open, at most."
           },
           "runs_days_min": {
             "type": "integer",
@@ -103577,7 +103590,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With `too_late`. For a day, when it ends."
+            "description": "With `too_late`. For a day, when it starts."
           }
         }
       },
@@ -119109,7 +119122,8 @@
             "type": "object",
             "required": [
               "reference",
-              "owed_xof"
+              "owed_xof",
+              "left_xof"
             ],
             "properties": {
               "reference": {
@@ -119127,7 +119141,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 1000000000,
-                "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field. In whole F CFA."
+                "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. In whole F CFA."
               },
               "returned_at": {
                 "type": "string",
