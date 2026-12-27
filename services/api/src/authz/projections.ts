@@ -471,7 +471,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
     BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     IntentPage: ["items:IntentSummary[]", "next_cursor", "server_time"],
     IntentSummary: [
       "id",
@@ -1263,7 +1263,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchCasePayout: BRANCH_CASE_PAYOUT,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
     BranchCaseEvent: ["kind", "at", "text", "photos"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     BranchCaseDecision: ["outcome", "message", "decided_at", "not_paid_xof"],
     BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     OfferProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "alternative"],
@@ -1455,7 +1455,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
     BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     ...VARIANT_CARD,
     ...STATED,
     Pack: ["count", "container", "size:PackSize"],
@@ -2275,7 +2275,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     // What each decision about a shop's money would move (S07; T32, T43; FQ128), in the server's sums, for the
     // administrator who asked.
     StudioCaseDecisionPreview: [
