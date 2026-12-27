@@ -206,6 +206,33 @@ test("S07 / Dossier: another case on the same payment says that it isn't the one
   await shoot(page, "S07-dossier-a-cote", ["390"]);
 });
 
+test("S07 / Dossier: a sale reported again after its decision holds nothing, until the shop is asked about it (FQ145)", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "web-money-case-again", { writeToStudioCaseShop: "example=web-money-asked-again" });
+  await expect(section(page, "Ce que l’acheteur écrit")).toContainText("Le ventilateur s’est arrêté ce matin.");
+  // Its hours are the first decision's: the shop is paid on time.
+  await expect(fact(money(page), "Argent de la boutique")).toHaveText(
+    /^10\s000\sF\sCFA · En attente\s*À verser à partir du 12\s+décembre à 11\s+h, si rien ne bloque d’ici là\s*Ce dossier ne bloque pas cet argent\s: un autre dossier sur cet achat a déjà été décidé «\sRemis comme convenu\s»\.$/u,
+  );
+  await accessible(page);
+  await shoot(page, "S07-dossier-de-nouveau");
+
+  // Asking the shop holds it, said where it's asked.
+  await row(page, "Écrire à la boutique").click();
+  await expect(page.getByRole("checkbox", { name: /^J’attends une réponse/u })).toBeChecked();
+  await expect(page.getByText("Une question bloque l’argent de cet achat jusqu’à la décision.")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S07-ecrire-boutique-de-nouveau");
+  await page.getByRole("textbox", { name: "Message · Visible par la boutique" }).fill(QUESTION);
+  await button(page, "Envoyer à la boutique").click();
+  await expect(result(page)).toHaveText("Message envoyé à la boutique");
+  await expect(fact(money(page), "Argent de la boutique")).toHaveText(
+    /^10\s000\sF\sCFA · Bloqué\s*Un dossier est ouvert sur cet achat\.$/u,
+  );
+});
+
 test("S07 / Écrire à la boutique: a question by default, said once, with nothing of the buyer's", async ({
   page,
   context,
@@ -219,6 +246,8 @@ test("S07 / Écrire à la boutique: a question by default, said once, with nothi
   ).toBeVisible();
   const words = page.getByRole("textbox", { name: "Message · Visible par la boutique" });
   await expect(page.getByRole("checkbox", { name: /^J’attends une réponse/u })).toBeChecked();
+  // This case holds that money already: asking changes nothing of it (FQ145).
+  await expect(page.getByText(/Une question bloque/u)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S07-ecrire-boutique");
 

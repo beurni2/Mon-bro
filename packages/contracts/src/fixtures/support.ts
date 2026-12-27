@@ -508,6 +508,10 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
   },
   updateStudioSupportCase: {
     noted: { summary: "An internal note added: the buyer never reads it", value: studioCaseAt(TAKEN) },
+    taken_again: {
+      summary: "A sale reported again, taken: it holds none of the shop's money (FQ145)",
+      value: STUDIO_MONEY_CASES.reported_again,
+    },
   },
   resolveStudioSupportCase: {
     resolved: {

@@ -1890,7 +1890,7 @@
     },
     "held": "{amount} bloqués pendant l’examen",
     "notPaid": "{amount} ne seront pas versés à la boutique.",
-    "freed": "Ce dossier ne bloque plus l’argent de cette vente.",
+    "freed": "Ce dossier ne bloque pas l’argent de cette vente.",
     "toReturn": "{amount} à rendre au prestataire",
     "toReturnPart": "Encore {left} à rendre au prestataire, sur {amount}",
     "returned": "{amount} rendus au prestataire le {date}",

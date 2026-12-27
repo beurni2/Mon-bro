@@ -31,6 +31,7 @@ const waits = (open: readonly CaseRefund[]): readonly string[] => [
 export function MoneySection({
   money,
   holds,
+  frees,
   payments,
   caseLink,
   when,
@@ -38,6 +39,8 @@ export function MoneySection({
   readonly money: MoneySide;
   /** Whether a case that holds the shop's share is this one, not another beside it (FQ130). */
   readonly holds: boolean;
+  /** Whether that share goes its way beside this case, about a sale reported again (FQ145). */
+  readonly frees: boolean;
   /** Whether the operator reads the payment's own page (S09). */
   readonly payments: boolean;
   /** A case's address, with the list's filters. */
@@ -87,7 +90,9 @@ export function MoneySection({
                 ),
               },
           counterFact(money),
-          sale === null ? null : shareFact(sale, when, money.takenBackXof !== null, !holds),
+          sale === null
+            ? null
+            : shareFact(sale, when, money.takenBackXof !== null, !holds, frees ? [t("cases.money.holdsNothing")] : []),
           ...(debt === null ? [] : debtFacts(debt, caseLink, when)),
         ]}
       />

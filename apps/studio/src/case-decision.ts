@@ -8,7 +8,7 @@ import { formatAmount } from "@monbro/domain/format";
 import { saleSaid, type MoneySide } from "./case-money.ts";
 import { PRODUCT_ENDS, TEXT_MAX, textOf, type ProductEnd } from "./cases.ts";
 import { clip, REASON_MAX } from "./command.ts";
-import { HOLD_REASONS, type HoldReason, type Sale } from "./payments.ts";
+import { HOLD_REASONS, type HoldReason } from "./payments.ts";
 import { amount, each, flag, idOf, instant, may, must, oneOf, record, whole } from "./reading.ts";
 import { t } from "./strings.ts";
 
@@ -79,25 +79,28 @@ export interface Offer {
   readonly lines: readonly string[];
 }
 
-/** What becomes of the shop's money when the case no longer holds it: its 48 hours run from the decision, or from the
- * pickup if it's later (FQ125). `first` is when a decision that the buyer contests was made: keeping it doesn't start
- * them again. */
+/** What becomes of the shop's money when the case no longer holds it: its 48 hours run from the decision, or from a pickup
+ * still to come (FQ125). `kept`, the decision that its buyer contests stands: that starts no hours. They ran from it, from a
+ * later pickup, or from what was decided since of another report of that sale (FQ145), which may hold that money too: the
+ * preview says none of it. A case that held nothing (`holdsShare`) changes nothing of them. */
 function shopKeeps(
-  sale: Sale | null,
+  { sale, holdsShare }: Pick<MoneySide, "sale" | "holdsShare">,
   stillHeldBy: readonly HoldReason[],
-  first: string | null = null,
+  kept = false,
 ): readonly string[] {
   if (sale?.share.state === "none") return [t("cases.decide.shopNone")];
   if (sale?.share.state === "paid") return [t("cases.decide.shopPaid")];
   if (sale?.share.state === "in_payout") return [t("cases.decide.shopInPayout")];
   if (stillHeldBy.length > 0) {
-    return [t("cases.decide.shopHeld"), ...stillHeldBy.map((reason) => t(`payments.hold.${reason}`))];
+    return [
+      t("cases.decide.shopHeld"),
+      // Never this case, which wouldn't hold it any more.
+      ...stillHeldBy.map((reason) => t(reason === "dispute" ? "cases.money.otherCase" : `payments.hold.${reason}`)),
+    ];
   }
-  const collected = sale === null ? null : sale.collectedAt;
-  if (sale !== null && (collected === null || (first !== null && Date.parse(collected) > Date.parse(first)))) {
-    return [t("cases.decide.shopFreeAfterPickup")];
-  }
-  return [t(first === null ? "cases.decide.shopFree" : "cases.decide.shopFreeKept")];
+  if (holdsShare === false) return [t("cases.decide.shopUnchanged")];
+  if (sale?.collectedAt === null) return [t("cases.decide.shopFreeAfterPickup")];
+  return [t(kept ? "cases.decide.shopFreeKept" : "cases.decide.shopFree")];
 }
 
 function shopLoses({ shopLosesXof, shopOwesXof, waitsForPayout }: CaseEnd): readonly string[] {
@@ -112,34 +115,36 @@ function shopLoses({ shopLosesXof, shopOwesXof, waitsForPayout }: CaseEnd): read
   ];
 }
 
-const linesOf = (end: CaseEnd, sale: Sale | null): readonly string[] =>
-  end.decision === "supplied_as_agreed"
-    ? [t("cases.decide.noRefund"), ...shopKeeps(sale, end.stillHeldBy)]
-    : [
-        end.refundXof === 0
-          ? t("cases.decide.nothingLeft")
-          : t("cases.decide.refund", { amount: formatAmount(end.refundXof) }),
-        ...shopLoses(end),
-      ];
+function linesOf(end: CaseEnd, money: Pick<MoneySide, "sale" | "holdsShare">): readonly string[] {
+  if (end.decision === "supplied_as_agreed") {
+    return [t("cases.decide.noRefund"), ...shopKeeps(money, end.stillHeldBy)];
+  }
+  // A payout on its way has this sale, so its shop owes something of it, unless a decision made before gives it all (FQ145).
+  if (end.waitsForPayout && end.refundXof === 0 && end.shopOwesXof === 0) return [t("cases.decide.waitsAfterAnother")];
+  return [
+    end.refundXof === 0
+      ? t("cases.decide.nothingLeft")
+      : t("cases.decide.refund", { amount: formatAmount(end.refundXof) }),
+    ...shopLoses(end),
+  ];
+}
 
 /** What may be chosen now: the preview's ends and, for a buyer who contests a decision, to keep it. */
 export function offersOf(
   preview: Preview,
-  money: Pick<MoneySide, "sale">,
-  contested: { readonly decidedAt: string } | null,
+  { sale: asRead, holdsShare }: Pick<MoneySide, "sale" | "holdsShare">,
+  contested: boolean,
 ): readonly Offer[] {
   const sale = saleSaid(
-    money.sale,
+    asRead,
     preview.ends.some((end) => end.waitsForPayout),
   );
-  const ends = preview.ends.map((end) => ({ choice: end.decision, lines: linesOf(end, sale) }));
-  if (contested === null) return ends;
+  const money = { sale, holdsShare };
+  const ends = preview.ends.map((end) => ({ choice: end.decision, lines: linesOf(end, money) }));
+  if (!contested) return ends;
   // What else holds the shop's money, but this case.
-  const others = (sale?.share.reasons ?? []).filter((reason) => reason !== "dispute");
-  return [
-    { choice: "keep", lines: [t("cases.decide.noRefund"), ...shopKeeps(sale, others, contested.decidedAt)] },
-    ...ends,
-  ];
+  const others = (sale?.share.reasons ?? []).filter((reason) => reason !== "dispute" || holdsShare === false);
+  return [{ choice: "keep", lines: [t("cases.decide.noRefund"), ...shopKeeps(money, others, true)] }, ...ends];
 }
 
 /** What the form holds. */

@@ -2157,6 +2157,7 @@ const AUDIENCES: Readonly<
       "refunds",
       "at_counter_xof",
       "order",
+      "holds_share",
       "decision",
       "decision_waiting",
       "debt",

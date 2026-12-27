@@ -6,6 +6,7 @@ import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
 import { branchOf } from "../reservations.ts";
 import type { Bearer, CaseDecision } from "../shop-side.ts";
+import { sideCounts } from "../side-state.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { paymentRows, problemsOf, studioOrder, type PaymentProblem, type PaymentRow } from "./payment-reads.ts";
 import { buyersRefund } from "./refund-reads.ts";
@@ -79,6 +80,11 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     FROM app.payment p JOIN app.shop_debt s ON s.debit_id = p.debit_id JOIN app.support_case c ON c.debt_id = s.id
     WHERE p.id = ${about.payment_id}
   `;
+  // Whether this case holds that money: not one about a sale reported again, unless its shop was asked (FQ145).
+  const [side] = await tx<{ holds: boolean }[]>`
+    SELECT ${sideCounts(tx)} AS holds FROM app.branch_case b
+    WHERE b.case_id = ${about.id} AND b.kind = 'dispute' AND b.state IN ('open', 'in_review')
+  `;
   return {
     payment_id: row.id,
     payment_reference: row.reference,
@@ -92,6 +98,7 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     refunds: row.refunds.map(buyersRefund),
     ...((row.at_counter_xof ?? 0) === 0 ? {} : { at_counter_xof: row.at_counter_xof }),
     ...(row.order === null ? {} : { order: await studioOrder(tx, deps, row.order, now) }),
+    ...(side === undefined ? {} : { holds_share: side.holds }),
     ...(last === undefined ? {} : { decision: last.decision }),
     ...(about.decision_waits ? { decision_waiting: "given_back" } : {}),
     ...(debt === undefined

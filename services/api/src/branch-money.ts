@@ -27,6 +27,7 @@ import { branchDebt, debtColumns, type OwedRow } from "./money/shop-debts.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { sideHolds } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
 
@@ -126,12 +127,17 @@ export async function getBranchFinances(
 
 // ---- What's blocked.
 
-/** « Voir le dossier »: the shop's case about each of these sales, until it's resolved; the one that blocks it, of two. */
+/**
+ * « Voir le dossier »: the shop's case about each of these sales, until it's resolved. Of several, the one that blocks it: a
+ * customer's report that holds nothing comes last (FQ145).
+ */
 async function openCases(tx: Tx, orderIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
   const rows = await tx<{ id: string; order_id: string }[]>`
     SELECT DISTINCT ON (b.order_id) b.id, b.order_id FROM app.branch_case b
     WHERE b.order_id = ANY (${[...orderIds]}) AND b.state <> 'resolved'
-    ORDER BY b.order_id, pg_catalog.array_position(ARRAY['dispute', 'payment_taken_back', 'sale'], b.kind)
+    ORDER BY b.order_id, b.kind = 'dispute' AND NOT ${sideHolds(tx)},
+             pg_catalog.array_position(ARRAY['dispute', 'payment_taken_back', 'sale'], b.kind),
+             b.opened_at, b.id COLLATE "C"
   `;
   return new Map(rows.map(({ id, order_id: order }) => [order, id]));
 }
