@@ -1,4 +1,4 @@
--- 0080: since when the partner's record has had nothing of a refund or of a payout that left (spec §16, §17; T34, T41;
+-- 0082: since when the partner's record has had nothing of a refund or of a payout that left (spec §16, §17; T34, T41;
 -- F13; docs/plans/stage-4-never-had.md). Two days of that, and its statements without it, close it as one that the
 -- partner never had, and its money may then leave another way: so they're written down, never worked out from a history
 -- that doesn't keep an answer which says the same again.

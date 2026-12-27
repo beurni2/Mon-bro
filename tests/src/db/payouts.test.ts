@@ -2,7 +2,7 @@
 // API sends (spec §16; T34, T38, T40 to T44, T54, T55; F14; FQ124; ADR-077; docs/plans/stage-4-settlements.md section 3).
 // Each test writes its own rows, with random ids, in a transaction that is rolled back. What an order and a refund made
 // before the slice gained is ./upgrade.test.ts's. And a shop's question about one, as 0067_payout_cases.sql has it, and
-// since when the partner has nothing of one, as 0080_never_had.sql does (F13).
+// since when the partner has nothing of one, as 0082_never_had.sql does (F13).
 import { fakeClock, handOver, lockOrder, openOrder, post, recordDebit, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";

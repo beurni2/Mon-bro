@@ -242,7 +242,7 @@ export async function askItsRecord<Case extends InstructionCase>(
  * movement, or only ones that had failed. Null when this one holds anything else, or can't be read. They begin with this
  * answer when it's the first since something else was heard, or since it left, and when it comes after a long silence:
  * what the partner did meanwhile, nobody saw. The database ends them by itself at a sending and at any other word that is
- * its last (0080). The instruction is as it was before that answer.
+ * its last (0082). The instruction is as it was before that answer.
  */
 function nothingSince({ nothingSince: since, heardAt }: HeldInstruction, answer: Answer): bigint | null {
   const { movements, askedAt } = answer;

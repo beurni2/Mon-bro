@@ -1,4 +1,4 @@
-// A refund and its history hold the shape db/migrations/0061_refunds.sql and 0080_never_had.sql give them, whatever the API
+// A refund and its history hold the shape db/migrations/0061_refunds.sql and 0082_never_had.sql give them, whatever the API
 // sends (spec §15, §17; T34, T38, T39, T41, T43, T55; F12, F13; docs/plans/stage-4-refunds.md sections 2 and 3). Each test
 // writes its own rows, with random ids, in a transaction that is rolled back. What was owed before the slice is
 // ./upgrade.test.ts's.
