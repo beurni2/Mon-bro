@@ -66,14 +66,24 @@ test("“Archiver” previews what archiving touches, and the archive goes with 
     "Mises en vente par les boutiques",
     "Demandes ouvertes",
     "Offres ouvertes",
+    "Réservations en cours",
+    "Unités en stock dans les boutiques",
   ]);
-  await expect(touches.locator("dd")).toHaveText(["2", "1", "1"]);
+  await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "1", "4"]);
   await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveText([
     "Les boutiques ne peuvent plus l’ajouter. Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande.",
     "Les boutiques qui le vendent ne reçoivent plus de demandes pour lui.",
+    "Les demandes ouvertes pour lui restent ouvertes, mais aucune boutique ne peut plus y répondre.",
+    /^Ces offres ouvertes prennent fin\s: plus personne ne peut les réserver\.$/u,
+    "Les unités que personne n’a réservées restent comptées, mais ne peuvent plus être vendues ni corrigées.",
   ]);
-  await expect(page.getByRole("region", { name: "Ce qui reste" })).toContainText(
-    "Offres et plans convenus, réservations et dossiers de litige, chacun avec sa version.",
+  await expect(page.getByRole("region", { name: "Ce qui reste" }).locator("p")).toHaveText([
+    "Les réservations, les ventes et les dossiers de litige, chacun avec sa version.",
+    "Une réservation en cours continue jusqu’au retrait, à l’annulation ou à son échéance.",
+  ]);
+  // Said before it's confirmed: nothing undoes an archive (FQ78).
+  await expect(actions(page)).toContainText(
+    /C’est définitif\s: ce produit ne pourra être ni publié à nouveau, ni recréé\./u,
   );
   await expect(actions(page).getByText(/^Aperçu valable encore 9\s+min/u)).toBeVisible();
   // A duplicate is merged, not archived.
@@ -121,11 +131,12 @@ test("a family’s archive counts its published variants, which stay published o
   await expect(title(page)).toHaveText("Archiver le produit");
   // Nothing here speaks of a shop that sells it: a shop never sells a general product.
   const touches = page.getByRole("region", { name: "Ce que l’archivage touche" });
-  await expect(touches.locator("dt")).toHaveText(["Produits exacts publiés", "Demandes ouvertes"]);
+  await expect(touches.locator("dt")).toHaveText(["Produits exacts publiés", "Demandes ouvertes", "Offres ouvertes"]);
   await expect(fact(touches, "Produits exacts publiés")).toHaveText("2");
   await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveText([
     "Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande. Il ne reçoit plus de produit exact.",
     "Les demandes ouvertes pour lui n’arrivent plus à aucune boutique.",
+    /^Ces offres ouvertes prennent fin\s: plus personne ne peut les réserver\.$/u,
     "Ses produits exacts restent publiés, mais ne sont plus proposés sous ce produit général.",
   ]);
   // The merge is for a duplicate variant: a family isn't pointed there.
@@ -151,17 +162,28 @@ test("archiving a product followed in Le Prix du Jour counts what ends there too
     "Mises en vente par les boutiques",
     "Demandes ouvertes",
     "Offres ouvertes",
+    "Réservations en cours",
+    "Unités en stock dans les boutiques",
     "Prix confirmés en cours",
     "Demandes de prix ouvertes",
     "Alertes de prix actives",
   ]);
-  await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "2", "1", "3"]);
+  await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "1", "4", "2", "1", "3"]);
   const stops = page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem");
-  await expect(stops.nth(2)).toHaveText(/^Il quitte Le Prix du Jour\s: ses prix ne s’affichent plus\.$/u);
-  await expect(stops.nth(3)).toHaveText("Les demandes de prix ouvertes se terminent.");
-  await expect(stops.nth(4)).toHaveText("Les alertes de prix ne préviennent plus.");
+  await expect(stops).toHaveCount(8);
+  await expect(stops.nth(5)).toHaveText(/^Il quitte Le Prix du Jour\s: ses prix ne s’affichent plus\.$/u);
+  await expect(stops.nth(6)).toHaveText("Les demandes de prix ouvertes se terminent.");
+  await expect(stops.nth(7)).toHaveText("Les alertes de prix ne préviennent plus.");
   await accessible(page);
   await shoot(page, "S02-archiver-suivi");
+});
+
+test("archiving a product nobody uses says nothing of what isn't there", async ({ page, context }) => {
+  await openArchive(page, context, { previewCatalogArchive: "example=web-archive-telesahel-unused" });
+  const touches = page.getByRole("region", { name: "Ce que l’archivage touche" });
+  await expect(touches.locator("dd")).toHaveText(["0", "0", "0", "0", "0"]);
+  await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "Ce qui reste" }).locator("p")).toHaveCount(1);
 });
 
 test("the archive isn’t sent without a reason, and the field says so", async ({ page, context }) => {

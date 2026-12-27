@@ -30,6 +30,7 @@ import {
   versionLine,
   wordsOf,
   type EntryVersion,
+  cardImage,
 } from "./entries.ts";
 
 // An operator as call() keeps it (src/operators.ts): its name alone, here none.
@@ -312,6 +313,24 @@ describe("a version in words", () => {
       "Télésahel 43TS · 43 pouces (corrigé)",
     );
     expect(titleOf(without(entry(), "draft"))).toBe("Télésahel 43TS · 43 pouces");
+  });
+});
+
+describe("a public card's photograph", () => {
+  const sizes = (...widths: readonly (160 | 320 | 640 | 1200)[]) =>
+    widths.map((width) => ({ width, url: `https://storage.monbro.test/${String(width)}.jpg` }));
+  const image = { id: "img_1", kind: "representative" as const, alt_text: "Un sac de riz" };
+
+  it("is its 320-pixel derivative, or the largest below it, with its words; none without an image", () => {
+    expect(cardImage({ ...image, sizes: sizes(160, 320, 640) })).toEqual({
+      url: "https://storage.monbro.test/320.jpg",
+      side: 320,
+      alt: "Un sac de riz",
+      kind: "representative",
+    });
+    expect(cardImage({ ...image, sizes: sizes(160) })?.side).toBe(160);
+    expect(cardImage({ ...image, sizes: [] })).toBeNull();
+    expect(cardImage(undefined)).toBeNull();
   });
 });
 

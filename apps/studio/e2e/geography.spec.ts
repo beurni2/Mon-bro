@@ -111,6 +111,10 @@ test("closing a zone says who it touches, waits for a reason, then is made once"
   await expect(what(page)).toContainText(/Boutiques concernées\s*3\s*Alimentation Wend/u);
   await expect(what(page)).toContainText(/Acheteurs concernés\s*2/u);
   await expect(what(page)).toContainText(/Demandes ouvertes concernées\s*0/u);
+  // What ends at once is said before it's confirmed (studio §14.1).
+  await expect(what(page)).toContainText(
+    "Ses boutiques ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs.",
+  );
   await expect(what(page)).toContainText("Les retraits déjà acceptés et les dossiers en cours restent accessibles.");
   await expect(what(page)).toContainText("Les acheteurs concernés se verront proposer d’autres zones.");
   await expect(page.getByText(/^Aperçu valable encore \d+\smin/u)).toBeVisible();
@@ -211,6 +215,10 @@ test("closing a locality says that new activity stops and existing records stay"
   await page.getByRole("button", { name: "Désactiver Ouagadougou" }).click();
   await expect(title(page)).toHaveText("Désactiver Ouagadougou");
   await expect(what(page)).toContainText("La découverte et les nouvelles activités seront arrêtées.");
+  // What ends at once is said before it's confirmed (studio §14.1).
+  await expect(what(page)).toContainText(
+    "Les boutiques de la localité ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs.",
+  );
   await expect(what(page)).toContainText(
     "Les transactions existantes conservent leurs enregistrements et leur accès de service.",
   );

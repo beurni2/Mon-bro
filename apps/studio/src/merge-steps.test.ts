@@ -60,11 +60,11 @@ const previewing = (fields: Partial<Extract<MergeState, { view: "preview" }>> = 
     ...fields,
   }) as const;
 
-const refusal = (status: number, code: string): ApiResult<never> => ({
+const refusal = (status: number, code: string, more: object = {}): ApiResult<never> => ({
   ok: false,
   kind: "error",
   status,
-  error: { code, message: "refused", request_id: `req_${code.toLowerCase()}` } as never,
+  error: { code, message: "refused", request_id: `req_${code.toLowerCase()}`, ...more } as never,
 });
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 
@@ -123,6 +123,14 @@ describe("a preview", () => {
       ended: false,
       reread: true,
       state: { view: "choose", problem: { kind: "gone" } },
+    });
+  });
+
+  it("says when the product kept can't take the duplicate's units, by the field the API names", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", { param: "source_variant_id" }));
+    expect(stateIn(await previewMerge(CHOOSE, SOURCE, TARGET, "", "tok", undefined))).toEqual({
+      view: "choose",
+      problem: { kind: "unfit" },
     });
   });
 
@@ -356,6 +364,16 @@ describe("the state the browser sends back", () => {
       stateOf({ ...previewing(), preview: { ...PREVIEWED, body: body({ ...daily, buyers: ["usr_deb"] }) } }),
     ).toEqual(previewing({ preview: { ...PREVIEWED, body: body(daily) as never } }));
     expect(stateOf({ ...previewing(), preview: { ...PREVIEWED, body: body({ prices: 2 }) } })).toEqual(previewing());
+  });
+
+  it("keeps what the merge removes and what's open, and drops a count that isn't one (T8)", () => {
+    const counts = { registrations_doubled: 1, registrations_ended: 0, open_requests: 2, open_offers: 3 };
+    const body = (more: object) => ({ ...PREVIEW, affected: { ...PREVIEW.affected, ...more } });
+    const kept = (more: object) => previewing({ preview: { ...PREVIEWED, body: body(more) } });
+    expect(stateOf({ ...kept({ ...counts, buyers: ["usr_deb"] }) })).toEqual(kept(counts));
+    expect(stateOf({ ...kept({ ...counts, open_offers: -1 }) })).toEqual(
+      kept({ registrations_doubled: 1, registrations_ended: 0, open_requests: 2 }),
+    );
   });
 
   it("is the choice for anything malformed", () => {
