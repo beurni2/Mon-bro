@@ -40,7 +40,7 @@ import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { secondsLeft } from "./read-limits.ts";
 import { releaseLapsed } from "./reservation-holds.ts";
-import type { SourceType } from "./reservation-making.ts";
+import { agreedVariant, agreedVersion, offerAgreed, type SourceType } from "./reservation-making.ts";
 import { myReviewOf, reviewsOfPurchases, type ReviewRow } from "./review-reads.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -146,7 +146,8 @@ const readState = (tx: postgres.TransactionSql, at: string) => tx`
 function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>, now: ServerNow) {
   const at = pgInstant(now.epochMicroseconds);
   return tx<PurchaseRow[]>`
-    SELECT p.id, p.reference, p.reservation_id, r.user_id, r.branch_id, r.variant_id, r.catalog_version, r.condition,
+    SELECT p.id, p.reference, p.reservation_id, r.user_id, r.branch_id,
+           ${agreedVariant(tx)} AS variant_id, ${agreedVersion(tx)} AS catalog_version, r.condition,
            r.alternative, r.quantity, r.total_xof::int4 AS total_xof, r.source, r.fees, ov.warranty_months,
            (CASE WHEN ${readState(tx, at)} = 'ready' THEN p.amount_due_xof ELSE 0 END)::int4 AS amount_due_xof,
            ${us(tx, tx`r.deadline`)} AS deadline_us, ${us(tx, tx`p.created_at`)} AS created_us,
@@ -164,7 +165,8 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
     LEFT JOIN app.redemption d ON d.purchase_id = p.id
     JOIN app.branch b ON b.id = r.branch_id
     JOIN app.zone z ON z.id = b.zone_id
-    JOIN LATERAL (${versionNumbered(tx, tx`r.variant_id`, tx`r.catalog_version`)}) snapshot ON true
+    ${offerAgreed(tx)}
+    JOIN LATERAL (${versionNumbered(tx, agreedVariant(tx), agreedVersion(tx))}) snapshot ON true
     WHERE ${rest}
   `;
 }

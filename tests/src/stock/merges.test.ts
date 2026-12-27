@@ -160,7 +160,16 @@ describe("previewing a merge (previewVariantMerge)", () => {
       preview_id: expect.stringMatching(/^vmp_/u) as string,
       source: { id: duplicate.id, label: duplicate.label },
       target: { id: target.id, label: target.label },
-      affected: { branches: 1, stock_lines: 2, units: 5, registrations: 0 },
+      affected: {
+        branches: 1,
+        stock_lines: 2,
+        units: 5,
+        registrations: 0,
+        registrations_doubled: 0,
+        registrations_ended: 0,
+        open_requests: 0,
+        open_offers: 0,
+      },
       expires_at: expires,
       server_time: now,
     });

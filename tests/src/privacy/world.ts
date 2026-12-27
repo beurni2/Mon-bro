@@ -7956,7 +7956,7 @@ export async function plantWorld(
         INSERT INTO app.catalog_archive_preview (id, operator_id, entry_id, entry_version, affected, created_at,
                                                  expires_at)
         VALUES (${id}, ${random("usr")}, ${entry}, 1,
-                ${sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0 })},
+                ${sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 })},
                 pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
       return id;
     },

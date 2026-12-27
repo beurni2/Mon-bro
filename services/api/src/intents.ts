@@ -407,6 +407,14 @@ export interface IntentRow extends StateFacts {
 }
 
 /**
+ * Whether the entry `e` left the catalog, so that no branch can become eligible for a request naming it: archived,
+ * unless Studio merged it into a variant still published, which its requests go on with (./authz/eligibility.ts).
+ */
+const goneFromCatalog = (tx: postgres.TransactionSql) => tx`(e.archived_at IS NOT NULL AND NOT EXISTS (
+  SELECT FROM app.variant m JOIN app.catalog_entry kept ON kept.id = app.variant_now(m.id)
+  WHERE m.id = e.id AND m.merged_into IS NOT NULL AND kept.archived_at IS NULL))`;
+
+/**
  * The requests `rest` selects (a fragment after `WHERE`, on the request `i`), each with its current
  * revision's terms, or with revision `at`'s (a number) when given: a branch whose lead ended reads the
  * revision its offer answered (./leads.ts).
@@ -419,7 +427,7 @@ export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
            ${reservedUntilUs(tx)} AS reserved_until_us,
            (EXTRACT(EPOCH FROM i.created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM i.updated_at) * 1000000)::int8::text AS updated_us,
-           r.entry_id, r.entry_version, e.kind, e.archived_at IS NOT NULL AS archived, v.version AS product,
+           r.entry_id, r.entry_version, e.kind, ${goneFromCatalog(tx)} AS archived, v.version AS product,
            r.requirements, r.condition, r.quantity, r.warranty, r.accepts_alternatives
     FROM app.intent i
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = ${at === undefined ? tx`i.revision` : at}

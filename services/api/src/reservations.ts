@@ -54,7 +54,16 @@ import {
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
 import { endHold, freeOn, lapsedUnits, releaseLapsed, type Held } from "./reservation-holds.ts";
-import { issueCode, keepReservation, pickupPlace, type Period, type SourceType } from "./reservation-making.ts";
+import {
+  agreedVariant,
+  agreedVersion,
+  issueCode,
+  keepReservation,
+  offerAgreed,
+  pickupPlace,
+  type Period,
+  type SourceType,
+} from "./reservation-making.ts";
 import { send } from "./respond.ts";
 import { lineOrder, lockLine, lockVariants, type Condition, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -177,7 +186,8 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
     at,
   );
   return tx<ReservationRow[]>`
-    SELECT r.id, r.user_id, r.source, r.intent_id, r.offer_id, r.offer_version, r.branch_id, r.variant_id, r.catalog_version,
+    SELECT r.id, r.user_id, r.source, r.intent_id, r.offer_id, r.offer_version, r.branch_id,
+           ${agreedVariant(tx)} AS variant_id, ${agreedVersion(tx)} AS catalog_version,
            r.condition, r.alternative, r.quantity, r.unit_price_xof::int4 AS unit_price_xof, r.fees,
            r.total_xof::int4 AS total_xof, ${us(tx, tx`r.deadline`)} AS deadline_us, r.pickup_address,
            r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, r.on_hold,
@@ -200,7 +210,8 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
     JOIN app.locality l ON l.id = b.locality_id
     JOIN app.verification m ON m.merchant_id = b.merchant_id
     LEFT JOIN app.thread th ON th.intent_id = r.intent_id AND th.branch_id = r.branch_id
-    JOIN LATERAL (${versionNumbered(tx, tx`r.variant_id`, tx`r.catalog_version`)}) snapshot ON true
+    ${offerAgreed(tx)}
+    JOIN LATERAL (${versionNumbered(tx, agreedVariant(tx), agreedVersion(tx))}) snapshot ON true
     WHERE ${rest}
   `;
 }
@@ -395,8 +406,10 @@ interface Registration {
 /** What the checks read, under the command's locks or, for a preview, at its read. */
 interface Standing {
   readonly offer: OfferRow;
+  /** What the offer's product reads as now (`soldAs`). */
+  readonly variantId: string;
   readonly registration: Registration | undefined;
-  /** The version's variant still active: not archived, nor merged into another. */
+  /** That variant still active: not archived. */
   readonly variantActive: boolean;
   /** The line's free units at `now`, lapsed holds counted free (T1). */
   readonly free: number;
@@ -410,7 +423,7 @@ interface Standing {
  * version the buyer can't read is told apart: T8), a revision of the request since or a lapsed validity,
  * OFFER_STALE (T26, T27); an offer withdrawn or
  * declined, reserved, a request reserved, closed, fulfilled or removed (FQ74), a registration no longer
- * active and available or moved to another variant by a merge, the variant no longer active, or a branch
+ * active and available, or of another product than what the offer's reads as now, that product no longer active, or a branch
  * the request's terms no longer take (suspended, its zone closed, its registration no longer matching:
  * A14, FQ46, FQ69), STATE_CONFLICT; an expired request, INTENT_EXPIRED (an offer's validity never passes
  * its request's expiry, so one past it reads OFFER_STALE first); too little free stock, STOCK_CONFLICT with
@@ -442,7 +455,7 @@ async function reserveRefused(
     registration === undefined ||
     registration.state !== "active" ||
     registration.availability !== "available" ||
-    registration.variant_id !== offer.variant_id ||
+    registration.variant_id !== standing.variantId ||
     registration.condition !== offer.condition ||
     !standing.variantActive
   ) {
@@ -455,12 +468,38 @@ async function reserveRefused(
     : undefined;
 }
 
-/** The offer's line: its version's branch, variant and condition. */
-const lineOf = (offer: Pick<OfferRow, "branch_id" | "variant_id" | "condition">): LineKey => ({
+/** The line an offer's units come from: its branch's, of what its product reads as now, in its condition. */
+const lineOf = (offer: Pick<OfferRow, "branch_id" | "condition">, variantId: string): LineKey => ({
   branchId: offer.branch_id,
-  variantId: offer.variant_id,
+  variantId,
   condition: offer.condition,
 });
+
+/**
+ * What an offer's product reads as now: the variant its version names, or, once Studio merged that one, the
+ * variant kept, where the merge moved the shop's units and its registration (T64; ./studio-merge.ts).
+ */
+async function soldAs(tx: postgres.TransactionSql, variantId: string): Promise<string> {
+  const [row] = await tx<{ id: string | null }[]>`SELECT app.variant_now(${variantId}) AS id`;
+  if (row?.id == null) throw new Error("reservations: an offer's product went missing");
+  return row.id;
+}
+
+/**
+ * The published version a reservation's line names: the offer's own; or, for a product merged since, the latest of
+ * the one kept. Undefined for one kept that was never published: no registration is moved to it.
+ */
+async function lineVersion(
+  tx: postgres.TransactionSql,
+  offer: OfferRow,
+  variantId: string,
+): Promise<number | undefined> {
+  if (variantId === offer.variant_id) return offer.catalog_version;
+  const [latest] = await tx<{ number: number | null }[]>`
+    SELECT pg_catalog.max(number) AS number FROM app.catalog_version WHERE entry_id = ${variantId} AND state = 'published'
+  `;
+  return latest?.number ?? undefined;
+}
 
 const lineName = (key: LineKey) => `${key.branchId} ${key.variantId} ${key.condition}`;
 
@@ -488,10 +527,11 @@ async function reviewOffer(
   const [registration] = await tx<Registration[]>`
     SELECT variant_id, condition, state, availability FROM app.branch_product WHERE id = ${offer.registration_id}
   `;
-  const [variant] = await tx<{ status: string }[]>`SELECT status FROM app.variant WHERE id = ${offer.variant_id}`;
+  const variantId = await soldAs(tx, offer.variant_id);
+  const [variant] = await tx<{ status: string }[]>`SELECT status FROM app.variant WHERE id = ${variantId}`;
   // Unlocked, so the line and its lapsed units are read in one statement (one snapshot).
-  const free = await freeOn(tx, lineOf(offer), now);
-  const standing = { offer, registration, variantActive: variant?.status === "active", free };
+  const free = await freeOn(tx, lineOf(offer, variantId), now);
+  const standing = { offer, variantId, registration, variantActive: variant?.status === "active", free };
   const refused = await reserveRefused(tx, body, standing, now);
   if (refused) return refused;
   return { branchId: offer.branch_id, product: offer, quantity: offer.quantity, totalXof: offer.total_xof, now };
@@ -566,10 +606,11 @@ export async function previewReservation(
 /**
  * Reserves an offer (spec §14, §28), within createReservation's command, whose key is `key`: the policy
  * (`mayReserve`: NOT_FOUND for an offer the caller can't see, T7, T8), then T24's locks (ADR-042): the
- * request `FOR NO KEY UPDATE`, the offer `FOR NO KEY UPDATE`, the variants `FOR SHARE` (the offer version's,
- * and the line of a reservation the request still holds, stored, which may have lapsed), the registration
+ * request `FOR NO KEY UPDATE`, the offer `FOR NO KEY UPDATE`, the variants `FOR SHARE` (what the offer's product
+ * reads as now, and the line of a reservation the request still holds, stored, which may have lapsed), the registration
  * `FOR SHARE`, the lines `FOR UPDATE` in the ledger's order; the policy again with the clock after them
- * (T1); every lapsed hold on those lines released (A05); the checks (`reserveRefused`). Then the reservation
+ * (T1); a product merged while it waited, OFFER_STALE: the next try takes the line of the one kept, which would be
+ * locked out of its order now; every lapsed hold on those lines released (A05); the checks (`reserveRefused`). Then the reservation
  * with the version's terms (./reservation-making.ts), and the request reserved until its deadline (FQ47).
  */
 async function reserveOffer(
@@ -596,16 +637,13 @@ async function reserveOffer(
   const [before] = await tx<{ branch_id: string; variant_id: string; condition: Condition }[]>`
     SELECT branch_id, variant_id, condition FROM app.reservation WHERE intent_id = ${first.intentId} AND state = 'reserved'
   `;
-  const variants = await lockVariants(
-    tx,
-    [terms.variant_id, ...(before === undefined ? [] : [before.variant_id])],
-    "share",
-  );
+  const variantId = await soldAs(tx, terms.variant_id);
+  const variants = await lockVariants(tx, [variantId, ...(before === undefined ? [] : [before.variant_id])], "share");
   const [registration] = await tx<Registration[]>`
     SELECT variant_id, condition, state, availability FROM app.branch_product
     WHERE id = ${terms.registration_id} FOR SHARE
   `;
-  const wanted = lineOf(terms);
+  const wanted = lineOf(terms, variantId);
   const keys = new Map<string, LineKey>([[lineName(wanted), wanted]]);
   if (before !== undefined) {
     const held = { branchId: before.branch_id, variantId: before.variant_id, condition: before.condition };
@@ -617,6 +655,7 @@ async function reserveOffer(
   const who = await mayReserve(deps, tx, request, offerId);
   if ("refusal" in who) return who;
   const { now } = who;
+  if ((await soldAs(tx, variantId)) !== variantId) return STALE;
   const lines = new Map<string, Line>();
   for (const line of locked) lines.set(lineName(line), await releaseLapsed(tx, line, now));
   const line = lines.get(lineName(wanted));
@@ -626,18 +665,20 @@ async function reserveOffer(
   const refused = await reserveRefused(
     tx,
     body,
-    { offer, registration, variantActive: variants.get(offer.variant_id)?.status === "active", free: line.free },
+    { offer, variantId, registration, variantActive: variants.get(variantId)?.status === "active", free: line.free },
     now,
   );
   if (refused) return refused;
+  const catalogVersion = await lineVersion(tx, offer, variantId);
+  if (catalogVersion === undefined) return CONFLICT;
   const { reservationId, deadline } = await keepReservation(
     tx,
     {
       madeAt: { type: "offer", intentId: offer.intent_id, offerId, version: offer.version },
       branchId: offer.branch_id,
       registrationId: offer.registration_id,
-      variantId: offer.variant_id,
-      catalogVersion: offer.catalog_version,
+      variantId,
+      catalogVersion,
       condition: offer.condition,
       alternative: offer.alternative,
       quantity: offer.quantity,

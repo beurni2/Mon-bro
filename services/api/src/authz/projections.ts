@@ -1692,7 +1692,17 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "expires_at",
       "server_time",
     ],
-    "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations", "daily_pack:DailyPackUse"],
+    "VariantMergePreview.affected": [
+      "branches",
+      "stock_lines",
+      "units",
+      "registrations",
+      "registrations_doubled",
+      "registrations_ended",
+      "open_requests",
+      "open_offers",
+      "daily_pack:DailyPackUse",
+    ],
     VariantMerge: ["id", "source:VariantRef", "target:VariantRef", "reason", "by:Operator", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names (a branch's with its zone), a
     // preview's counts, the history with its operators; the operators, masked (T13).
@@ -2084,6 +2094,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "registrations",
       "open_requests",
       "open_offers",
+      "reservations",
+      "units",
       "daily_pack:DailyPackUse",
     ],
     CatalogArchive: ["id", "entry:StudioCatalogEntryRef", "reason", "by:Operator", "archived_at"],

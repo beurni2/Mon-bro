@@ -151,6 +151,8 @@ interface Reserving {
   readonly offer?: string;
   readonly branch?: string;
   readonly registration?: string;
+  readonly variant?: string;
+  readonly catalogVersion?: number;
   readonly user?: string;
   readonly offerVersion?: number;
   readonly quantity?: number;
@@ -173,7 +175,7 @@ const reservationRow =
                                     version, created_at, updated_at, ended_at)
        VALUES (${r.id ?? id("rsv")}, ${r.user ?? w.usr}, ${w.int}, ${r.offer ?? w.off}, ${r.offerVersion ?? 1},
                ${r.branch ?? w.brn},
-               ${r.registration ?? w.bpr}, ${w.vrt}, 1, 'new', false, ${r.quantity ?? 2}, ${r.price ?? 80000},
+               ${r.registration ?? w.bpr}, ${r.variant ?? w.vrt}, ${r.catalogVersion ?? 1}, 'new', false, ${r.quantity ?? 2}, ${r.price ?? 80000},
                ${sp.json([{ label: "Livraison", amount_xof: 5000 }])}, ${r.total ?? 165000}, ${r.deadline ?? DEADLINE},
                'Rue 12', 'Face à la pharmacie', '[]'::jsonb, ${r.state ?? "reserved"}, ${r.onHold ?? false},
                ${r.version ?? 1}, ${AT}, ${AT}, ${r.endedAt ?? null})`;
@@ -327,6 +329,45 @@ describe("app.reservation", () => {
       expect(await made({ ...rival, deadline: DAY })).toBe(REFUSED);
       // Its current version passes the insert's checks: what stops it is the request's reservation made above.
       expect(await made({ ...rival, offerVersion: 2, deadline: DAY })).toBe(UNIQUE);
+    });
+  });
+
+  it("follows its offer's product into the one kept once Studio merged it, at a published version of that one, and into nothing else (0075)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const other = async () => {
+        const vrt = id("var");
+        await tx`
+          INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status, version,
+                                   created_at, updated_at)
+          SELECT ${vrt}, product_id, ${`Écran · ${vrt}`}, 1, '[]'::jsonb, ${id("key")}, 'smart tv', 'active', 1, ${AT}, ${AT}
+          FROM app.variant WHERE id = ${w.vrt}`;
+        await tx`SELECT app.adopt_catalog_variant(${vrt}, ${AT}, NULL)`;
+        return vrt;
+      };
+      const [kept, stranger] = [await other(), await other()];
+      const made = (r: Reserving) => sqlState(tx, reservationRow(w, r));
+      // Before the merge, only the offer's own product, and only where the registration still sells it.
+      expect(await made({ variant: kept })).toBe(REFUSED);
+      expect(await made({ catalogVersion: 2 })).toBe(REFUSED);
+      const registered = (vrt: string) =>
+        tx`UPDATE app.branch_product SET variant_id = ${vrt}, version = version + 1, updated_at = ${AT} WHERE id = ${w.bpr}`;
+      await mergedInto(tx, w.vrt, kept);
+      await registered(kept);
+      // A draft of the one kept, beside its published version.
+      await tx`
+        INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                         title, brand, model, generic, pack_count, attributes, conditions, aliases,
+                                         placeholder, saved_at, saved_by)
+        SELECT entry_id, kind, category_id, 2, 'draft', false, schema_version, title, brand, model, generic, pack_count,
+               attributes, conditions, aliases, placeholder, ${AT}, saved_by
+        FROM app.catalog_version WHERE entry_id = ${kept} AND number = 1`;
+      expect(await made({})).toBe(REFUSED);
+      expect(await made({ variant: stranger })).toBe(REFUSED);
+      expect(await made({ variant: kept, catalogVersion: 2 })).toBe(REFUSED);
+      expect(await made({ variant: kept, catalogVersion: 3 })).toBe(REFUSED);
+      expect(await made({ variant: kept, price: 79000, total: 163000 })).toBe(REFUSED);
+      expect(await made({ variant: kept })).toBe("none");
     });
   });
 
@@ -649,6 +690,21 @@ const countedMove =
               ${ours ? "reservation" : "branch"}, ${ours ? w.usr : "usr_x"}, ${ours ? null : "grt_x"},
               ${m.reason === "release" ? null : KEY}, ${REQUEST}, ${m.at ?? AT}, ${m.reservation ?? null})`;
   };
+
+/** The merge of `source` into `target`, previewed and made, with nothing on any line; and both rows as it leaves them. */
+async function mergedInto(tx: TransactionSql, source: string, target: string): Promise<void> {
+  const [pvw, mrg] = [id("vmp"), id("vmg")];
+  await tx`
+    INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
+                                           target_version, branches, stock_lines, units, lines, created_at, expires_at)
+    VALUES (${pvw}, 'usr_admin', ${source}, ${target}, 1, 1, 0, 0, 0, '[]'::jsonb, ${AT}, ${LATER})`;
+  await tx`
+    INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                   movements, merged_at)
+    VALUES (${mrg}, ${pvw}, ${source}, ${target}, 'Doublon du même téléviseur', 'usr_admin', 0, ${AT})`;
+  await tx`UPDATE app.variant SET status = 'merged', merged_into = ${target}, version = version + 1, updated_at = ${AT}
+           WHERE id = ${source}`;
+}
 
 /**
  * A merge of a duplicate of `w.vrt` into it, previewed and made (no movement yet; its balance is the

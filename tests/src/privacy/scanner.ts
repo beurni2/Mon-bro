@@ -1576,7 +1576,17 @@ const AUDIENCES: Readonly<
     // S02's merges (spec §19; ux §27): what a merge would touch, by counts, never which branches;
     // the merge made, with its reason and operator.
     VariantMergePreview: ["preview_id", "source", "target", "affected", "expires_at", "server_time"],
-    "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations", "daily_pack"],
+    "VariantMergePreview.affected": [
+      "branches",
+      "stock_lines",
+      "units",
+      "registrations",
+      "registrations_doubled",
+      "registrations_ended",
+      "open_requests",
+      "open_offers",
+      "daily_pack",
+    ],
     VariantMerge: ["id", "source", "target", "reason", "by", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names, a preview's counts, the
     // history with its operators; the operators, masked (T13).
@@ -1869,7 +1879,15 @@ const AUDIENCES: Readonly<
     CatalogPublishDuplicate: ["id", "kind", "title", "nameable"],
     ...SCANNED_CARD,
     CatalogArchivePreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
-    "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers", "daily_pack"],
+    "CatalogArchivePreview.affected": [
+      "variants",
+      "registrations",
+      "open_requests",
+      "open_offers",
+      "reservations",
+      "units",
+      "daily_pack",
+    ],
     CatalogArchive: ["id", "entry", "reason", "by", "archived_at"],
     // The photo library (S02 / Photothèque; ADR-046): the upload's signed URL to the admin who asked;
     // each image's record, state, entries and public squares; its original only through ImageReadUrl.

@@ -45,6 +45,7 @@ import { operatorOf } from "./operators.ts";
 import { PHOTO_URL_SECONDS, signPhotos } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { idsOf } from "./reservation-holds.ts";
+import { agreedVariant, agreedVersion, offerAgreed } from "./reservation-making.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
 import {
@@ -216,8 +217,8 @@ async function counterSubject(
   const at = pgInstant(now.epochMicroseconds);
   const [row] = await tx<SubjectRow[]>`
     SELECT r.id AS reservation_id, pc.id AS purchase_id, pc.reference,
-           (SELECT v.title FROM app.catalog_version v WHERE v.entry_id = r.variant_id AND v.number = r.catalog_version)
-             AS title,
+           (SELECT v.title FROM app.catalog_version v
+            WHERE v.entry_id = ${agreedVariant(tx)} AND v.number = ${agreedVersion(tx)}) AS title,
            r.branch_id,
            (CASE WHEN r.state = 'reserved' AND NOT r.on_hold AND r.deadline <= ${at} THEN 'expired' ELSE r.state END)
              AS reservation_state,
@@ -233,6 +234,7 @@ async function counterSubject(
     FROM app.reservation r
     JOIN app.purchase pc ON pc.reservation_id = r.id
     LEFT JOIN app.redemption d ON d.reservation_id = r.id
+    ${offerAgreed(tx)}
     WHERE ${where}
   `;
   return row;
