@@ -111,7 +111,8 @@ const reportWend = {
   state: "open",
   branch: wendPissy,
   reason: "other",
-  note: "La description promet un modèle qui n’existe pas au catalogue.",
+  // A word longer than a phone is wide breaks (T51).
+  note: "La description promet un modèle qui n’existe pas au catalogue. Nonnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
   received_at: REPORTED,
 };
 const reportBoutiqueAwa = {

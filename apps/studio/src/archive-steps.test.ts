@@ -402,6 +402,17 @@ describe("what goes to the browser (T9)", () => {
     });
   });
 
+  it("keeps the reservations held and the units on hand, and drops a count that isn't one (T8)", async () => {
+    const affected = { ...PREVIEW.affected, reservations: 1, units: 4 };
+    called.mockResolvedValueOnce({ ok: true, status: 200, data: { ...PREVIEW, affected } });
+    expect(stateIn(await previewArchive(START, ENTRY, "", "tok", undefined))).toMatchObject({
+      preview: { body: { affected } },
+    });
+    const sent = { ...PREVIEW, affected: { ...affected, units: 1.5, buyers: ["usr_deb"] } };
+    const state = stateOf({ ...previewing(), preview: { ...PREVIEWED, body: sent } }, ENTRY);
+    expect(state.view === "preview" && state.preview.body.affected).toEqual({ ...PREVIEW.affected, reservations: 1 });
+  });
+
   it("opens nothing from a preview Studio can't read", async () => {
     called.mockResolvedValueOnce({
       ok: true,

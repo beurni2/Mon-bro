@@ -103,7 +103,7 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
   await expect(page.getByText("Dimanche · fermé")).toBeVisible();
   await expect(heading(page, 3, "Aucun Plan d’offre actif")).toBeVisible();
-  await expect(heading(page, 3, "Aucun prix récent")).toBeVisible();
+  await expect(heading(page, 3, "Aucun prix en ce moment")).toBeVisible();
 
   const reviews = page.getByRole("list").filter({ hasText: "Achat vérifié" });
   await expect(reviews.getByRole("listitem")).toHaveCount(2);
@@ -189,7 +189,7 @@ test("W03 / Sections vides: no address, no review yet, and the two sections to c
   await expect(heading(page, 2, "Plans d’offre actifs")).toBeVisible();
   await expect(page.getByText("Les prochains plans de cette boutique apparaîtront ici.")).toBeVisible();
   await expect(heading(page, 2, "Le Prix du Jour")).toBeVisible();
-  await expect(page.getByText("Aucun prix confirmé dans les dernières 24 heures.")).toBeVisible();
+  await expect(page.getByText("Les prix confirmés par cette boutique apparaîtront ici.")).toBeVisible();
   await expect(heading(page, 3, "Aucun avis pour le moment")).toBeVisible();
   await expect(page.getByText("Les avis issus d’achats vérifiés apparaîtront ici.")).toBeVisible();
   await expect(page.getByText(/avis les plus récents/u)).toHaveCount(0);
@@ -262,7 +262,7 @@ test("W03 / Prix du Jour: the shop's current prices, each with its pack, its amo
   await expect(page.getByText("Farine de blé")).toHaveCount(0);
   // Two prices: nothing more to open, no comparison, and nothing to press but the page's own links.
   await expect(page.getByText("Voir tous les prix")).toHaveCount(0);
-  await expect(page.getByText("Aucun prix récent")).toHaveCount(0);
+  await expect(page.getByText("Aucun prix en ce moment")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   // The section comes right after the hours, before the reviews.
@@ -353,7 +353,7 @@ test("W03 / Prix du Jour: prices that can't be read say so, never that there are
   await page.goto("/boutique/sf_prix_casses");
   await expect(heading(page, 3, "Prix indisponibles")).toBeVisible();
   await expect(page.getByText("Réessaie plus tard.")).toBeVisible();
-  await expect(page.getByText("Aucun prix récent")).toHaveCount(0);
+  await expect(page.getByText("Aucun prix en ce moment")).toHaveCount(0);
   await expect(page.getByText("Huile végétale")).toHaveCount(0);
   await expect(heading(page, 2, "Adresse et repère")).toBeVisible();
   await accessible(page);

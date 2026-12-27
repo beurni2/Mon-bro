@@ -163,7 +163,7 @@ test("a switch's preview shows before and after, who it touches and what it does
     /État\s*Activé → Désactivé\s*Prise d’effet\s*À la confirmation\s*Boutiques concernées\s*6\s*Acheteurs concernés\s*14\s*Demandes ouvertes concernées\s*0/u,
   );
   await expect(what(page)).toContainText(
-    "Les nouvelles publications seront suspendues. Les enregistrements historiques restent consultables.",
+    "Les nouvelles publications seront suspendues. Les acheteurs ne verront plus les prix en cours des boutiques concernées, ni leurs réponses aux prix demandés. Les réservations déjà faites continuent. Les enregistrements historiques restent consultables.",
   );
   await expect(what(page)).toContainText(
     "Le changement inverse reste possible ensuite, avec un nouvel aperçu et un motif.",
@@ -341,6 +341,10 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
   expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "requests", scope: "branch", scope_id: "br_boutique_awa_pissy", enabled: "false" },
   ]);
+  // What ends at once is said before it's confirmed, and what doesn't (studio §14.1; FQ46).
+  await expect(what(page)).toContainText(
+    "Les nouvelles demandes seront suspendues. Les boutiques concernées ne pourront plus répondre aux demandes ouvertes, et leurs offres en cours ne pourront plus être réservées. Les réservations déjà faites continuent.",
+  );
   // One feature off among five leaves the shop's money alone.
   await expect(what(page)).not.toContainText("aucun versement");
 });

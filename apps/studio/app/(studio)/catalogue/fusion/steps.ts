@@ -16,7 +16,8 @@
 // - A preview the API no longer takes (expired, out of date, or not this operator's: PREVIEW_STALE
 //   or NOT_FOUND) shows "Aperçu périmé" with the reason kept; units reserved or pooled on the
 //   duplicate (UNITS_COMMITTED, at the preview or at the merge) show "Fusion bloquée" (handoff 2's
-//   F35). FORBIDDEN shows the refused state (F47) without signing out.
+//   F35). Units the product kept can't take (INVALID_REQUEST on `source_variant_id`, `unfit`) have
+//   their own sentence. FORBIDDEN shows the refused state (F47) without signing out.
 // Each step says when the page must be read again (`reread`), and when the session ended (401),
 // which only the caller can act on.
 import { randomUUID } from "node:crypto";
@@ -47,7 +48,9 @@ import { viewerRoles } from "../../../../src/viewer.ts";
 export type Problem =
   | { readonly kind: "unreachable" }
   | { readonly kind: "refused"; readonly reference: string }
-  | { readonly kind: "gone" };
+  | { readonly kind: "gone" }
+  /** Units of the duplicate the product kept can't take: in a condition it isn't sold in, or too many. */
+  | { readonly kind: "unfit" };
 
 /** A preview as the page shows it, with the time it was made in words ("2 décembre à 08:40"). */
 export interface Previewed {
@@ -145,6 +148,10 @@ function previewedOf(value: unknown): Previewed | null {
   const lines = count(affected["stock_lines"]);
   const units = count(affected["units"]);
   const registrations = count(affected["registrations"]);
+  const doubled = count(affected["registrations_doubled"]);
+  const ended = count(affected["registrations_ended"]);
+  const requests = count(affected["open_requests"]);
+  const offers = count(affected["open_offers"]);
   const daily = dailyUseOf(affected["daily_pack"]);
   const expiresAt = body["expires_at"];
   const serverTime = body["server_time"];
@@ -160,6 +167,10 @@ function previewedOf(value: unknown): Previewed | null {
         stock_lines: lines,
         units,
         ...(registrations === null ? {} : { registrations }),
+        ...(doubled === null ? {} : { registrations_doubled: doubled }),
+        ...(ended === null ? {} : { registrations_ended: ended }),
+        ...(requests === null ? {} : { open_requests: requests }),
+        ...(offers === null ? {} : { open_offers: offers }),
         ...(daily === null ? {} : { daily_pack: daily }),
       },
       expires_at: expiresAt,
@@ -225,6 +236,13 @@ export function staleFrom(from: Extract<MergeState, { view: "preview" }>, typed:
 }
 
 function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
+  if (
+    result.kind === "error" &&
+    result.error.code === "INVALID_REQUEST" &&
+    result.error.param === "source_variant_id"
+  ) {
+    return { kind: "unfit" };
+  }
   return result.kind === "error" ? { kind: "refused", reference: result.error.request_id } : { kind: "unreachable" };
 }
 

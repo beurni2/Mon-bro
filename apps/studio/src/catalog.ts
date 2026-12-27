@@ -6,6 +6,7 @@
 import type { ProposalBody, VariantBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
 import { t } from "./strings.ts";
+import { foldPhrase } from "./term-form.ts";
 
 export type ProposalStatus = ProposalBody["status"];
 export type Pack = ProposalBody["proposed"]["pack"];
@@ -79,6 +80,29 @@ export function variantLine(variant: VariantBody): string {
   return [packText(variant.pack), ...variant.specs.map((spec) => `${spec.label}\u00A0: ${spec.value}`)].join(
     "\u00A0· ",
   );
+}
+
+/** What a pack holds, as the catalog compares two: how many, and how much in each in grams or millilitres. Its
+ * container isn't in it: 25 kg are 25 kg in a "sac" or in nothing said. */
+function held(pack: Pack): string {
+  if (pack.size === undefined) return String(pack.count);
+  const { value, unit } = pack.size;
+  const base = unit === "kg" || unit === "l" ? value * 1000 : value;
+  return [pack.count, unit === "kg" || unit === "g" ? "g" : "ml", Math.round(base * 1000)].join(":");
+}
+
+/** What two products to merge plainly don't share, in words: a merge can't be undone, and nothing else compares
+ * them. A brand is compared where both have one, whatever its accents and case: a duplicate often lacks it. */
+export function differences(source: VariantBody, target: VariantBody): string[] {
+  const packs = { source: packText(source.pack), target: packText(target.pack) };
+  const brands = { source: source.brand ?? "", target: target.brand ?? "" };
+  return [
+    ...(source.category_id === target.category_id ? [] : [t("catalog.merge.differs.category")]),
+    ...(brands.source === "" || brands.target === "" || foldPhrase(brands.source) === foldPhrase(brands.target)
+      ? []
+      : [t("catalog.merge.differs.brand", brands)]),
+    ...(held(source.pack) === held(target.pack) ? [] : [t("catalog.merge.differs.pack", packs)]),
+  ];
 }
 
 /** F51's checks before a merge: the operator confirms the two references are the same product. They
