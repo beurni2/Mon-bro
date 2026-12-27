@@ -204,7 +204,7 @@ REQUIRED_IN = {
 # the step's script, and in how many parts its tests run. To run them in more, raise the number and add
 # the job to ci.yml, which ci_steps_test.py holds to this list.
 PARTS = {
-    "db-tests": {"tests": 2},
+    "db-tests": {"tests": 3},
     "web-smoke": {"apps/site": 1, "apps/studio": 4},
 }
 # A Vitest package's script, whose settings file its list of tests needs too.
