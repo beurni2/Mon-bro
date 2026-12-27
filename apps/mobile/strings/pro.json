@@ -245,6 +245,8 @@
     "business": "Entreprise · {business}",
     "active": "Boutique active",
     "role": "Rôle · {role}",
+    "roleWaiting": "Rôle · {role} · Boutique pas encore vérifiée",
+    "roleRefused": "Rôle · {role} · Boutique refusée",
     "notice": "Chaque boutique conserve ses propres produits, stocks, brouillons et droits.",
     "open": "Ouvrir {business} · {zone}",
     "keepTitle": "Garder le brouillon pour {zone} ?",
@@ -711,8 +713,6 @@
     "hoursShort": "Horaires",
     "hoursNone": "Horaires non renseignés",
     "closedRun": "{days} · fermé",
-    "noPlans": "Aucun Plan d’offre actif",
-    "noPlansBody": "Les offres de cette boutique apparaîtront ici.",
     "backToFiche": "Revenir à la fiche",
     "conflict": "La fiche a changé entre-temps. Voici ce qui est enregistré, avec vos modifications : vérifiez puis enregistrez.",
     "errors": {

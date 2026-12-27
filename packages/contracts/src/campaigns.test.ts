@@ -3,6 +3,7 @@
 // Sources: spec §10 to §13, §30; ux §11; T7, T9, T10, T16, T28, T31 to T39, T44.
 import { describe, expect, it } from "vitest";
 
+import { datesAgree, pricesAgree } from "./campaign-examples.testing.ts";
 import { errorsOf, type JsonObject } from "./document.ts";
 import { enumOf, fieldsOf, objects, schemas, values } from "./examples.testing.ts";
 import type { Operation } from "./operation.ts";
@@ -192,33 +193,8 @@ describe("every plan the mock shows", () => {
 
   it("has its prices in order, from one buyer to its last place, and the right one marked (T31, T36)", () => {
     for (const { where, value } of pages()) {
-      const tiers = value.tiers as JsonObject[];
-      const confirmed = value.confirmed as number;
-      tiers.forEach((tier, i) => {
-        const before = tiers[i - 1];
-        expect(tier.from, where).toBe(before === undefined ? 1 : xof(before, "to") + 1);
-        if (before !== undefined) expect(xof(tier, "unit_xof"), where).toBeLessThan(xof(before, "unit_xof"));
-      });
-      expect(tiers.at(-1)?.to, where).toBe(value.places);
-      expect(tiers[0]?.unit_xof, where).toBe(value.maximum_xof);
-      expect(tiers.at(-1)?.unit_xof, where).toBe(value.lowest_xof);
-      // A deposit never passes the lowest price it can end at (T31).
-      const online = value.upfront as JsonObject;
-      if (online.kind === "deposit")
-        expect(xof(online, "amount_xof"), where).toBeLessThanOrEqual(xof(value, "lowest_xof"));
-      const current = tiers.filter((tier) => tier.current === true);
-      const over = ["unsuccessful", "cancelled"].includes(value.state as string);
-      expect(current.length, where).toBe(over ? 0 : 1);
-      if (current[0] === undefined) continue;
-      const reached = Math.max(1, confirmed);
-      expect(xof(current[0], "from") <= reached && reached <= xof(current[0], "to"), where).toBe(true);
-      expect(current[0].unit_xof, where).toBe(value.final_xof ?? value.provisional_xof);
-      const following = tiers[tiers.indexOf(current[0]) + 1];
-      expect(value.next, where).toEqual(
-        !["scheduled", "open"].includes(value.state as string) || following === undefined
-          ? undefined
-          : { missing: xof(following, "from") - confirmed, unit_xof: following.unit_xof },
-      );
+      pricesAgree(where, value);
+      expect((value.tiers as JsonObject[]).at(-1)?.unit_xof, where).toBe(value.lowest_xof);
     }
   });
 
@@ -240,20 +216,7 @@ describe("every plan the mock shows", () => {
   });
 
   it("is where its dates say it is, by the server's clock (T1)", () => {
-    for (const { where, value, now } of pages()) {
-      const opens = value.opens_at as string;
-      const closes = value.closes_at as string;
-      const pickup = value.pickup as JsonObject;
-      expect(opens < closes && (value.cancel_before as string) <= closes, where).toBe(true);
-      expect(closes < (value.result_expected_at as string), where).toBe(true);
-      expect((value.result_expected_at as string) < (pickup.from as string), where).toBe(true);
-      expect((pickup.from as string) < (pickup.until as string), where).toBe(true);
-      const state = value.state as string;
-      if (state === "scheduled") expect(now < opens, where).toBe(true);
-      if (state === "open") expect(opens <= now && now < closes, where).toBe(true);
-      if (["verifying", "successful", "unsuccessful"].includes(state)) expect(closes <= now, where).toBe(true);
-      expect("decided_at" in value, where).toBe(["successful", "unsuccessful"].includes(state));
-    }
+    for (const { where, value, now } of pages()) datesAgree(where, value, now);
   });
 });
 

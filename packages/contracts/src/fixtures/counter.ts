@@ -9,6 +9,7 @@
 // Alimentation Wend's price of the day, 14 000 F CFA (Stage 3, slice 2c; ./prices.ts), at 9:15 on 2 December: no
 // request, no offer and no thread; collected the next morning, with a receipt that states no warranty.
 import { ecranorCard } from "./catalog-v2.ts";
+import { PLAN_PURCHASE_EXAMPLES } from "./branch-campaigns.ts";
 import type { Examples } from "./examples.ts";
 import { alimentationWend, rizCard } from "./prices.ts";
 import { branches, hours } from "./world.ts";
@@ -225,6 +226,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       summary: "Reserved at a price of the day, to pay at the counter",
       value: reservationAtPrice("2026-12-02T09:20:00Z"),
     },
+    ...PLAN_PURCHASE_EXAMPLES.getReservation,
   },
   listMyReservations: {
     due: { summary: "À retirer: one reservation", value: { items: [reservationSummary], server_time: READ } },
@@ -246,6 +248,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       },
     },
     none: { summary: "No reservation yet", value: { items: [], server_time: READ } },
+    ...PLAN_PURCHASE_EXAMPLES.listMyReservations,
   },
   cancelReservation: {
     cancelled: {
@@ -274,6 +277,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       summary: "Boutique A's reservations, by reference: no name, phone or code",
       value: { items: [reserved], server_time: COUNTER },
     },
+    ...PLAN_PURCHASE_EXAMPLES.listBranchReservations,
   },
   listBranchPurchases: {
     ready: {
@@ -296,6 +300,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       },
     },
     not_found: { summary: "A reference from another branch lists nothing", value: { items: [], server_time: COUNTER } },
+    ...PLAN_PURCHASE_EXAMPLES.listBranchPurchases,
   },
   getBranchPurchase: {
     ready: { summary: "To hand over: 165 000 F CFA to collect", value: purchaseTerms(COUNTER) },
@@ -304,9 +309,11 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       summary: "A case holds it: nothing is handed over",
       value: { ...purchaseTerms(COUNTER), on_hold: true },
     },
+    ...PLAN_PURCHASE_EXAMPLES.getBranchPurchase,
   },
   redeemPurchase: {
     handed_over: { summary: "Handed over once: the receipt", value: handedOver },
+    ...PLAN_PURCHASE_EXAMPLES.redeemPurchase,
   },
   getPurchase: {
     ready: {
@@ -325,6 +332,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       summary: "Collected at a price of the day: its shop stated no warranty, so its receipt says nothing of one",
       value: collectedAtPrice,
     },
+    ...PLAN_PURCHASE_EXAMPLES.getPurchase,
   },
   listMyPurchases: {
     mine: {
@@ -346,6 +354,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
         server_time: "2026-12-03T09:16:00Z",
       },
     },
+    ...PLAN_PURCHASE_EXAMPLES.listMyPurchases,
   },
   getBranchDashboard: {
     owner: {

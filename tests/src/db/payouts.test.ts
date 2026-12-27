@@ -322,6 +322,27 @@ describe("the sales in it", () => {
     }),
   );
   it(
+    "are guarded one by one: money that moves for a sale adds up its share alone, whatever the payout holds",
+    trial(async (tx) => {
+      const { shop, payout, change, sent, sums, ready } = await world(tx);
+      for (let count = 0; count < 3; count += 1) await line(payout, (await sale(tx, shop)).order)(tx);
+      const leaves = all(change({ ...sent, to_send: false, sent_at: LATER, amount_xof: 60_000 }), sums());
+      expect(await atCommit(tx, leaves)).toBe("none");
+      // The same sum, counted; and the joins in the order they're written, as the database may well take them.
+      await tx`ALTER FUNCTION app.share_held(app.id) RENAME TO share_added`;
+      await tx`
+        CREATE FUNCTION app.share_held(debit app.id) RETURNS bigint LANGUAGE plpgsql STABLE AS $$
+        BEGIN
+          PERFORM set_config('tests.added', (current_setting('tests.added')::int + 1)::text, true);
+          RETURN app.share_added(debit);
+        END $$`;
+      await tx`SELECT set_config('tests.added', '0', true), set_config('join_collapse_limit', '1', true)`;
+      expect(await atCommit(tx, ready)).toBe("none");
+      const [added] = await tx<{ times: number }[]>`SELECT current_setting('tests.added')::int AS times`;
+      expect(added?.times).toBe(1);
+    }),
+  );
+  it(
     "may leave one being prepared, and stay in one that was sent, with their sums, until the partner refuses it (F14)",
     trial(async (tx) => {
       const { shop, payout, order, change, sums, sent, leaves, frees, line: its } = await world(tx);
@@ -399,6 +420,8 @@ describe("a share on its way, and the journal (T34, T40)", () => {
           ...{ owed_since: OPENED, created_at: OPENED, state: "due", to_send: true, version: 1, updated_at: OPENED },
         })}`;
       };
+      expect(await undone(tx, owes)).toBe(REFUSED);
+      expect(await atCommit(tx, change({ state: "exception", trouble: "mismatch", updated_at: LAST }))).toBe("none");
       expect(await undone(tx, owes)).toBe(REFUSED);
       // Refused, it's the shop's to be paid or the buyer's to have back again.
       const over = { state: "refused", refusal: "other", settled_at: LAST, updated_at: LAST };

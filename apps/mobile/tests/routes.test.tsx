@@ -117,7 +117,8 @@ test("the tab Bons plans opens on Plans d'offre, and stays on the kind chosen th
   await fireEvent.press(await screen.findByTestId("tab-bons-plans"));
   expect(router.getPathname()).toBe("/bons-plans");
   expect(selected("offers").selected).toBe(true);
-  expect(screen.getByText(tb("plans.noOffers"))).toBeTruthy();
+  // A guest without zones: nowhere to look for plans yet.
+  expect(await screen.findByText(tb("plans.noZones"))).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId("plans-buying"));
   expect(selected("buying").selected).toBe(true);

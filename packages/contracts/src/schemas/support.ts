@@ -103,7 +103,7 @@ export const SupportPaymentInput = named(
 
 export const SupportCaseCreate = named(
   "SupportCaseCreate",
-  "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready `case_evidence` upload, attached nowhere else (T14). pickup_problem names a reservation of theirs; purchase_problem, a purchase of theirs; payment_problem, a `payment` of theirs and no subject; deletion_request names nothing; other may name any of the three. account_recovery is Studio's to open (`createStudioSupportCase`).",
+  "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready `case_evidence` upload, attached nowhere else (T14). pickup_problem names a reservation of theirs; purchase_problem, a purchase of theirs; payment_problem, a `payment` of theirs and no subject; deletion_request names nothing; other may name any of the three. A reservation or a purchase a plan made goes with none of these: its case is a payment_problem, on its `payment_id` (ADR-078). account_recovery is Studio's to open (`createStudioSupportCase`).",
   input({
     kind: SupportCaseKind,
     subject: opt(SupportSubjectInput),
@@ -222,7 +222,7 @@ export const SupportEvent = named(
 
 export const SupportOutcome = named(
   "SupportOutcome",
-  "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline (FQ73); reservation_cancelled, the reservation released once and reading `resolved`, its units free, its code invalid and its purchase cancelled; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given). A case that holds a reservation resolves only with hold_lifted or reservation_cancelled; closed is for a case that holds nothing, a payment_problem included (its `payment.decision` says what was decided).",
+  "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline (FQ73); reservation_cancelled, the reservation released once and reading `resolved`, its units free, its code invalid and its purchase cancelled; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given). A pickup_problem that holds a reservation resolves only with hold_lifted or reservation_cancelled; closed is for a case that holds nothing, and for every payment_problem: its `payment.decision` says what was decided, which for a purchase a plan made also lets the handover go ahead or ends it.",
   Type.Enum(["hold_lifted", "reservation_cancelled", "closed"]),
 );
 
@@ -275,7 +275,7 @@ export const SupportCase = named(
     evidence: Type.Array(PrivatePhoto),
     on_hold: Type.Boolean({
       description:
-        "The case holds its purchase: no handover until it resolves, and the reservation's deadline waits (spec §14, §17). Never true for a payment_problem: the shop's money it may hold is the shop's and Studio's to read (T42).",
+        "The case holds its purchase: no handover until it resolves, and the reservation's deadline waits (spec §14, §17). For a payment_problem, true only when it holds the handover of a purchase a plan made (T25): the shop's money it may hold is the shop's and Studio's to read (T42).",
     }),
     history: Type.Array(SupportEvent, { description: "Oldest first." }),
     resolution: opt(SupportResolution),

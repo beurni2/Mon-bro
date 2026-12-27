@@ -156,7 +156,6 @@
     "lastRefresh": "Dernière actualisation · {when}",
     "retry": "Réessayer",
     "find": "Trouve-moi ça",
-    "soon": "Bientôt",
     "pickupTitle": "Ton retrait du jour",
     "pickupsTitle": "Tes retraits du jour"
   },
@@ -180,7 +179,104 @@
     "noOffers": "Aucun Plan d’offre dans tes zones",
     "noOffersBody": "Les Plans d’offre des boutiques de tes zones apparaîtront ici.",
     "noBuying": "Aucun Plan d’achat pour le moment",
-    "noBuyingBody": "Les Plans d’achat apparaîtront ici."
+    "noBuyingBody": "Les Plans d’achat apparaîtront ici.",
+    "loading": "Chargement des Plans d’offre…",
+    "failed": "Impossible de charger les Plans d’offre",
+    "noZones": "Choisis tes zones pour voir les Plans d’offre des boutiques."
+  },
+  "plan": {
+    "title": "Plan d’offre",
+    "loading": "Chargement du Plan d’offre…",
+    "failed": "Impossible de charger ce Plan d’offre",
+    "gone": "Ce Plan d’offre n’est plus disponible.",
+    "others": "Voir les autres plans",
+    "condition": "{condition} · {warranty}",
+    "price": {
+      "provisional": "Prix collectif provisoire",
+      "final": "Prix final"
+    },
+    "maximum": "Maximum",
+    "marks": {
+      "current": "Actuel",
+      "objective": "Objectif"
+    },
+    "count": "{count}/{places} paiements confirmés",
+    "countOne": "{count}/{places} paiement confirmé",
+    "countSpoken": "{count} paiements confirmés sur {places}",
+    "countOneSpoken": "{count} paiement confirmé sur {places}",
+    "next": "Encore {count} pour atteindre {amount}",
+    "nextSpoken": "Encore {count} acheteurs pour atteindre {amount}",
+    "nextOneSpoken": "Encore {count} acheteur pour atteindre {amount}",
+    "tierRange": "{from} à {to}",
+    "tierBuyers": "{range} acheteurs",
+    "tierSpoken": "De {from} à {to} acheteurs",
+    "tierAloneSpoken": "{from} acheteurs",
+    "tierOne": "1 acheteur",
+    "until": "Jusqu’au {when}",
+    "opens": "Ouvre le {when}",
+    "fullShort": "Complet pour le moment",
+    "pickup": "Retrait du {from} au {until}",
+    "minimum": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent revient à chacun.",
+    "minimumFees": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent du produit revient à chacun.",
+    "difference": "Tu paies le maximum ; si le prix est plus bas à la fin, la différence te revient.",
+    "full": {
+      "title": "Toutes les places sont prises pour le moment",
+      "body": "Une place peut se libérer avant la fin."
+    },
+    "withFees": "{paid} + {fees} de frais",
+    "suspended": "Ce plan ne prend plus de nouveaux acheteurs",
+    "ended": "Ce plan est terminé",
+    "takes": "Ce plan prend de nouveaux acheteurs",
+    "result": "Le prix est fixé vers {when}, une fois les derniers paiements vérifiés.",
+    "resultOn": "Le prix est fixé le {day} vers {when}, une fois les derniers paiements vérifiés.",
+    "fixed": "Prix fixé le {when}.",
+    "verifying": {
+      "title": "Vérification des derniers paiements",
+      "body": "Plus personne ne peut participer."
+    },
+    "unsuccessful": {
+      "title": "Minimum non atteint",
+      "body": "{count} acheteurs sur les {minimum} nécessaires. Le plan est terminé.",
+      "bodyOne": "{count} acheteur sur les {minimum} nécessaires. Le plan est terminé."
+    },
+    "cancelled": "Ce Plan d’offre a été annulé",
+    "termsTitle": "Les conditions du plan",
+    "terms": {
+      "maximum": {
+        "title": "Le maximum",
+        "body": "Tu ne paieras jamais plus de {amount} pour ce produit."
+      },
+      "price": {
+        "title": "Le prix provisoire",
+        "body": "{amount}, avec {count}.",
+        "falls": "Il baisse quand d’autres paient.",
+        "rises": "Il peut remonter si quelqu’un annule."
+      },
+      "deposit": "Tu paies {amount} maintenant. Au retrait, tu paies le reste.",
+      "full": "Tu paies le maximum maintenant, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
+      "balance": {
+        "title": "Au retrait",
+        "body": "Il te reste {now} à payer au prix provisoire, {most} au maximum.",
+        "none": "Rien à payer."
+      },
+      "end": {
+        "title": "La fin du plan",
+        "body": "Le {when}.",
+        "same": "Il est le même pour tous."
+      },
+      "cancel": {
+        "title": "Annuler",
+        "body": "Tu peux annuler jusqu’au {when}.",
+        "over": "On ne peut plus annuler depuis le {when}."
+      },
+      "back": {
+        "title": "Si le plan s’arrête",
+        "body": "Il s’arrête s’il a moins de {count} acheteurs à la fin, ou si la boutique l’annule.",
+        "none": "Il s’arrête si la boutique l’annule."
+      },
+      "paidBack": "Ce que tu as payé te revient en entier.",
+      "productBack": "Ce que tu as payé pour le produit te revient en entier."
+    }
   },
   "me": {
     "title": "Moi",
@@ -1318,9 +1414,6 @@
     "closedToday": "Fermée aujourd’hui",
     "nextOpening": "Prochaine ouverture le {date}.",
     "categories": "Catégories",
-    "opportunities": "Opportunités de cette boutique",
-    "noPlans": "Aucun Plan d’offre actif",
-    "noPlansBody": "Les Plans d’offre de cette boutique apparaîtront ici.",
     "noReservations": "Aucune réservation disponible",
     "noReservationsBody": "Cette fiche reste accessible pour retrouver les informations de la boutique.",
     "confirmPickup": "Un retrait doit être confirmé auprès de cette succursale.",

@@ -532,16 +532,24 @@ export async function listBranchPurchases(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
-  const query = request.query as { view?: BranchView; reference?: string; cursor?: string; limit?: number };
+  const query = request.query as {
+    view?: BranchView;
+    reference?: string;
+    campaign_id?: string;
+    cursor?: string;
+    limit?: number;
+  };
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayConfirm(deps, tx, request, branchId);
     if ("refusal" in who) return who;
     const at = pgInstant(who.now.epochMicroseconds);
     const reference = query.reference === undefined ? tx`true` : tx`p.reference = ${query.reference}`;
+    // No purchase comes from a Plan d'offre yet: `api/st6-purchase` makes them (docs/plans/stage-6-api.md section 9).
+    const plan = query.campaign_id === undefined ? tx`true` : tx`false`;
     const page = await pageOf(
       tx,
       tx`r.branch_id = ${branchId}`,
-      tx`${viewFilter(tx, query.view, at)} AND ${reference}`,
+      tx`${viewFilter(tx, query.view, at)} AND ${reference} AND ${plan}`,
       { first: firstKey(tx, at), second: secondKey(tx, at) },
       query,
       who.now,

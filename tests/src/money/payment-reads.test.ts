@@ -610,6 +610,9 @@ describe("À vérifier (listStudioPaymentsToCheck)", () => {
         query = `?limit=1&cursor=${encodeURIComponent(one["next_cursor"] as string)}`;
       }
       expect(seen).toEqual(page.map(({ id }) => id));
+      // None of them comes from a Plan d'offre, whichever plan is asked about.
+      const ofPlan = await toCheck(world, finance, "?campaign_id=cmp_guessed");
+      expect([ofPlan["items"], ofPlan["next_cursor"]]).toEqual([[], undefined]);
       for (const cursor of ["x.1.pay_1", "o.1", "o..pay_1", `o.${"9".repeat(18)}.pay_1`, "o.1.pay 1", "nothing"])
         expect(
           await refusal(

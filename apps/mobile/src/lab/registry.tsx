@@ -30,7 +30,8 @@ import {
   type OverviewProps,
   type ZonesEditor,
 } from "../screens/MyPreferences.tsx";
-import { Plans } from "../screens/Plans.tsx";
+import { PlanPage, PlanTerms, type PlanPageProps } from "../screens/Plan.tsx";
+import { Plans, type PlansProps } from "../screens/Plans.tsx";
 import {
   InactiveStep,
   InterestsStep,
@@ -90,6 +91,8 @@ import {
   referenceRow,
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
+import { planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
+import type { TheirPlan } from "../api/plans.ts";
 import { PaymentPage, PaymentsPage, type PaymentPageProps, type PaymentsPageProps } from "../screens/Payments.tsx";
 import { askedRowOf, askedViewOf, askWordsOf } from "../daily/askWords.ts";
 import { findPacks, homePackViewOf, packViewOf, pricesViewOf, zonesText } from "../daily/dayWords.ts";
@@ -277,6 +280,7 @@ import {
   labMoney,
   labPaymentCases,
   labPayments,
+  labPlans,
   labSaved,
   labShopCases,
   labAsk,
@@ -2366,6 +2370,44 @@ const paymentPage = (one: TheirPayment | null, more: Partial<PaymentPageProps> =
   />
 );
 const paymentsStale = { reason: "offline" as const, refreshedAt: refreshedOf(labPayments.now), onRetry: noop };
+/** B15 and B16 (Stage 6, slice 2), Wednesday 2 December at 9 h. */
+const plansStale = { reason: "offline" as const, refreshedAt: refreshedOf(labPlans.now), onRetry: noop };
+const planLines = (items: readonly TheirPlan[]) =>
+  items.flatMap((one) => planLineOf(one, Date.parse(labPlans.now), one.serverTime) ?? []);
+const plans = (more: Partial<PlansProps> = {}) => (
+  <WithTabs active="bons-plans">
+    <Plans
+      kind="offers"
+      zones={fixtures.zones}
+      onKind={noop}
+      plans={planLines(labPlans.items)}
+      simulated
+      stopped={null}
+      stale={null}
+      onOpen={noop}
+      {...more}
+    />
+  </WithTabs>
+);
+const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = labPlans.now) => (
+  <PlanPage
+    onBack={noop}
+    view={one && planViewOf(one, Date.parse(now))}
+    gone={null}
+    outside={null}
+    stopped={null}
+    stale={null}
+    onTerms={noop}
+    {...more}
+  />
+);
+const planTerms = (one: TheirPlan) => (
+  <PlanTerms
+    onBack={noop}
+    product={{ title: one.entry.title, simulated: one.simulated }}
+    terms={planTermsOf(one, Date.parse(labPlans.now))}
+  />
+);
 const homePayment = (card: PaymentCardView, others = false) =>
   home({ name: "Debby", zones: labDay.zones, payment: { card, onAll: others ? noop : null, onOpen: noop } });
 const moi = (more: Partial<Extract<MeProps, { signedIn: true }>> = {}) => (
@@ -3402,16 +3444,33 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         },
       }),
     ),
-  "B15-aucun-plan-dans-tes-zones": () => (
-    <WithTabs active="bons-plans">
-      <Plans kind="offers" zones={fixtures.zones} onKind={noop} />
-    </WithTabs>
-  ),
-  "B15-aucun-plan-d-achat": () => (
-    <WithTabs active="bons-plans">
-      <Plans kind="buying" zones={fixtures.zones} onKind={noop} />
-    </WithTabs>
-  ),
+  // Stage 6, slice 2: handoff 8's F02 to F04, the rest from these pages and the components.
+  "B15-plans-d-offre": () => plans(),
+  "B15-aucun-plan-dans-tes-zones": () => plans({ plans: [] }),
+  "B15-aucun-plan-d-achat": () => plans({ kind: "buying" }),
+  "B15-complet": () => plans({ plans: planLines([labPlans.full, labPlans.scheduled]) }),
+  "B15-sans-zone": () => plans({ plans: null, stopped: { kind: "noZones", onZones: noop } }),
+  "B15-chargement": () => plans({ plans: null, stopped: { kind: "loading" } }),
+  "B15-lecture-impossible": () => plans({ plans: null, stopped: { kind: "failed", onRetry: noop } }),
+  "B15-hors-connexion": () => plans({ stale: plansStale }),
+  "B16-paliers-acompte": () => plan(labPlans.fan),
+  "B16-paiement-integral": () => plan(labPlans.rice),
+  "B16-sous-le-minimum": () => plan(labPlans.below),
+  "B16-complet": () => plan(labPlans.full),
+  "B16-suspendu": () => plan(labPlans.suspended),
+  "B16-a-venir": () => plan(labPlans.scheduled),
+  "B16-hors-zone": () => plan(labPlans.rice, { outside: tb("reserve.outside", { zone: "Pissy" }) }),
+  "B16-frais": () => plan(labPlans.fees),
+  "B16-termine": () => plan(labPlans.fan, {}, labPlans.after),
+  "B16-cloture": () => plan(labPlans.verifying, {}, labPlans.after),
+  "B16-reussi": () => plan(labPlans.successful, {}, labPlans.decided),
+  "B16-minimum-non-atteint": () => plan(labPlans.unsuccessful, {}, labPlans.decided),
+  "B16-annule": () => plan(labPlans.cancelled),
+  "B16-plus-disponible": () => plan(null, { gone: { onOthers: noop } }),
+  "B16-lecture-impossible": () => plan(null, { stopped: { kind: "failed", onRetry: noop } }),
+  "B16-hors-connexion": () => plan(labPlans.fan, { stale: plansStale }),
+  "B16-conditions": () => planTerms(labPlans.fan),
+  "B16-conditions-paiement-integral": () => planTerms(labPlans.rice),
   "B29-moi": () => moi(),
   // Built from components (Stage 3, slice 9): once something is kept and something was bought; Stage 4, slice 2:
   // and paid.
@@ -4408,6 +4467,26 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         unchecked="waiting"
         onCheck={noop}
         onContinue={noop}
+      />,
+    ),
+  "M03-changer-boutique-refusee": () =>
+    shop(
+      <SwitchBranch
+        header={ownerHeader}
+        businesses={[
+          {
+            business: fixtures.pro.business,
+            branches: [
+              { id: "br_1", zone: "Gounghin", roles: ownerRole, active: true },
+              { id: "br_2", zone: "Pissy", roles: ownerRole, active: false, unchecked: "refused" },
+              { id: "br_3", zone: "Pissy", roles: ownerRole, active: false, unchecked: "waiting" },
+            ],
+          },
+        ]}
+        picked="br_3"
+        onPick={noop}
+        target={{ business: fixtures.pro.business, zone: "Pissy" }}
+        onOpen={noop}
       />,
     ),
   "M03-role-boutique-refusee": () =>

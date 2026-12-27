@@ -137,7 +137,6 @@ test("an offer's « Voir la boutique » opens its branch's page, and Back return
   expect(text("shop-hours-0")).toBe("Lundi–vendredi · 8\u00A0h–18\u00A0h");
   // The categories by the catalog's names; one it doesn't name is left out.
   expect(text("shop-categories")).toBe("Électronique");
-  expect(screen.getByTestId("shop-no-plans")).toBeTruthy();
   expect(screen.getByText(tb("shop.reviews"))).toBeTruthy();
   expect(screen.getByLabelText("Retrait, 3 / 5")).toBeTruthy();
   expect(screen.getByText("Novembre 2026")).toBeTruthy();
@@ -341,7 +340,6 @@ test("a branch that welcomes no buyer for now keeps its details and its reviews;
   await open(`/boutique/${PISSY}`);
   expect(await screen.findByText(tb("shop.standing.closed.title"))).toBeTruthy();
   expect(screen.getByTestId("shop-no-reservations")).toBeTruthy();
-  expect(screen.queryByTestId("shop-no-plans")).toBeNull();
   expect(screen.getByTestId("shop-address")).toBeTruthy();
   expect(screen.getByTestId("shop-review-rev_1")).toBeTruthy();
   expect(screen.queryByText(tb("shop.response"))).toBeNull();
@@ -349,7 +347,6 @@ test("a branch that welcomes no buyer for now keeps its details and its reviews;
   queryClient.clear();
   await open(`/boutique/${PISSY}`);
   expect(await screen.findByText(tb("shop.standing.restricted.line"))).toBeTruthy();
-  expect(screen.getByTestId("shop-no-plans")).toBeTruthy();
 });
 
 test("an unknown shop and one not published read alike, and a failed answer can be tried again (T7)", async () => {

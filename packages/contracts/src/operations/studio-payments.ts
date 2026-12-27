@@ -4,7 +4,7 @@
 // is looked up (T7). Every read is audited with its operator and time (spec §19).
 import Type from "typebox";
 
-import { pageQuery } from "../common.ts";
+import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import * as s from "../schemas/studio-payments.ts";
@@ -21,7 +21,10 @@ export const STUDIO_PAYMENT_OPERATIONS: Operation[] = [
     description:
       "S09 / À vérifier: the payments with something to settle, never every payment. The server keeps asking the partner about those that wait for it.",
     studioRoles: FINANCE,
-    query: Type.Object({ ...pageQuery }),
+    query: Type.Object({
+      campaign_id: opt(id("Those of this Plan d’offre (S06). One that doesn't exist gives an empty page.")),
+      ...pageQuery,
+    }),
     ok: { status: 200, json: s.StudioPaymentToCheckPage },
   },
   {
