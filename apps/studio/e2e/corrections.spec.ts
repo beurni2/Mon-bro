@@ -13,6 +13,7 @@ import {
   resetSeen,
   scripted,
   seenByApi,
+  sentHtml,
   shoot,
   studioSession,
 } from "./helpers.ts";
@@ -67,7 +68,7 @@ async function nothingUnshown(page: Page): Promise<void> {
   // Read on its own: a page reached by a link still holds the payload of the one before.
   await page.reload();
   await scripted(page, "form.edit-form");
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["br_", "zone_", "mer_", "ord_", "usr_", "upl_"]) expect(html, id).not.toContain(`"${id}`);
   expect(html).not.toMatch(/\+226\s*\d|SIM-/u);
 }

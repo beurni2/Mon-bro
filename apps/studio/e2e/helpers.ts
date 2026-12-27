@@ -3,12 +3,16 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { seal, unseal } from "../src/seal.ts";
+import { builtId, withoutBuildId } from "./build-id.ts";
 import { COOKIE_KEY } from "./key.ts";
 
 export const BASE = "http://localhost:3200";
 
 /** The test-only front between Studio and Prism (e2e/api-front.ts; playwright.config.ts). */
 export const FRONT = "http://127.0.0.1:4111";
+
+/** The page's HTML and its data, without the build's random id, to look for the ids it shouldn't carry (T9). */
+export const sentHtml = async (page: Page): Promise<string> => withoutBuildId(await page.content(), builtId());
 
 interface Seen {
   readonly method: string;

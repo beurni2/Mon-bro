@@ -262,8 +262,15 @@ describe("one payment", () => {
         maximumXof: 15_000,
         finalXof: 10_000,
         share: { amountXof: 10_000, state: "held", reasons: ["refund_open"] },
+        planId: null,
       },
     });
+    // The Plan d'offre it was made in, when the API names it.
+    const planned = pickPayment(
+      changed(example("getStudioPayment", "confirmed"), "order.campaign_id", "pl_ventilateur"),
+    );
+    expect(planned?.sale?.planId).toBe("pl_ventilateur");
+    expect(pickPayment(changed(example("getStudioPayment", "confirmed"), "order.campaign_id", "../equipe"))).toBeNull();
     // Sums that don't add up are shown as they came: the page doesn't correct the server.
     const odd = pickPayment(changed(example("getStudioPayment", "confirmed"), "refund_owed_xof", 1));
     expect(odd?.owedBackXof).toBe(1);
