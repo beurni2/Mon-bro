@@ -6,9 +6,10 @@
 // replace the stored ones only in the session they renew, so a phone signed out during a refresh
 // stays signed out and another account's session is never written over. When the server ends the
 // session, it's cleared if it's still the one stored, and the SessionProvider then signs the phone
-// out (`onSessionEnded`).
+// out (`onSessionEnded`). What a session asked for is answered to that session alone (`api`).
 import { createQueryClient } from "./cache.ts";
-import { authorized, type TokenStore } from "./session.ts";
+import { authorized, type Send, type TokenStore } from "./session.ts";
+import { inSession } from "../session/over.ts";
 import { endSession, installationId, readHeld, renewSession } from "../session/storage.ts";
 
 let endedHandler: (() => Promise<void>) | null = null;
@@ -42,5 +43,14 @@ export const appTokens: TokenStore = {
   },
 };
 
-export const api = authorized(appTokens);
+const bound = authorized(appTokens);
+
+/** Sends a request, and gives its answer to the page that asked only while its session lasts: once it's over,
+ * its pages are closed, and an answer, or none, that comes later would open a page or keep the words of the
+ * person who left for the phone's next one (T13). Nothing waits on it any more, so it's never given. */
+export const api: Send = async (request) => {
+  const still = inSession();
+  const answer = await bound(request);
+  return still() ? answer : new Promise<never>(() => undefined);
+};
 export const queryClient = createQueryClient();

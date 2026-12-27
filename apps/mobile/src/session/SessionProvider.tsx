@@ -7,8 +7,9 @@
 // the next launch tries again, until the server has ended it. Signing in empties the cache first, so
 // an account never reads another's. When a refresh finds the session over (revoked, or recovered on
 // another phone: T21), the phone signs out the same way, without calling the server
-// (src/api/client.ts). At launch, a verification whose code has expired is deleted, whether or not
-// sign-in is opened. The tokens are refreshed for use by src/api/session.ts.
+// (src/api/client.ts). Either way every open page closes with the session (src/nav/Pages.tsx), and nothing
+// more is kept for it (src/session/over.ts). At launch, a verification whose code has expired is deleted,
+// whether or not sign-in is opened. The tokens are refreshed for use by src/api/session.ts.
 //
 // `cacheTag` names whose cache the phone may restore (src/api/DataProvider.tsx): the signed-in
 // session's own random tag, made at sign-in, or "guest"; null while the session is still being read.
@@ -22,6 +23,7 @@ import { forgetOffers } from "../pro/offerDrafts.ts";
 import { purgePicked } from "../pro/picked.ts";
 import { purgeRecordings } from "../requests/recorder.ts";
 import { API_URL, revoke } from "./api.ts";
+import { sessionGone, sessionOver, sessionStarted } from "./over.ts";
 import {
   clearAccount,
   clearRevocation,
@@ -49,6 +51,8 @@ export type SessionState = { status: "loading" } | { status: "guest" } | { statu
 type Value = {
   session: SessionState;
   cacheTag: string | null;
+  /** How many signed-in sessions ended since the app started: the pages close at each (src/nav/Pages.tsx). */
+  ended: number;
   signedIn: (session: Omit<StoredSession, "api" | "cache_tag">) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -64,10 +68,24 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
     !initial || initial.status === "loading" ? null : initial.status === "guest" ? GUEST_TAG : "given",
   );
 
+  const [ended, setEnded] = useState(0);
+
+  const start = useCallback((phoneSuffix: string, tag: string) => {
+    sessionStarted(tag);
+    setSession({ status: "signedIn", phoneSuffix });
+    setCacheTag(tag);
+  }, []);
+
   const toGuest = useCallback(() => {
     setSession({ status: "guest" });
     setCacheTag(GUEST_TAG);
   }, []);
+
+  /** The session is over: its pages close in the same render, so none of them is drawn once more. */
+  const close = useCallback(() => {
+    toGuest();
+    setEnded((count) => count + 1);
+  }, [toGuest]);
 
   useEffect(() => {
     if (initial) return;
@@ -83,8 +101,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
           toGuest();
           return;
         }
-        setSession({ status: "signedIn", phoneSuffix: stored.phone_suffix });
-        setCacheTag(stored.cache_tag ?? GUEST_TAG);
+        start(stored.phone_suffix, stored.cache_tag ?? GUEST_TAG);
       },
       () => {
         if (live) toGuest();
@@ -93,31 +110,36 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
     return () => {
       live = false;
     };
-  }, [initial, toGuest]);
+  }, [initial, start, toGuest]);
 
   useEffect(
     () =>
       onSessionEnded(async () => {
+        sessionOver();
+        sessionGone();
         forgetOffers();
         forgetDrafts();
         purgePicked();
         purgeRecordings();
         await emptyCache(queryClient).catch(() => undefined);
-        toGuest();
+        close();
       }),
-    [toGuest],
+    [close],
   );
 
-  const signedIn = useCallback(async (stored: Omit<StoredSession, "api" | "cache_tag">) => {
-    await emptyCache(queryClient).catch(() => undefined);
-    const tag = randomUUID();
-    await saveSession({ ...stored, api: API_URL ?? "", cache_tag: tag });
-    setSession({ status: "signedIn", phoneSuffix: stored.phone_suffix });
-    setCacheTag(tag);
-  }, []);
+  const signedIn = useCallback(
+    async (stored: Omit<StoredSession, "api" | "cache_tag">) => {
+      await emptyCache(queryClient).catch(() => undefined);
+      const tag = randomUUID();
+      await saveSession({ ...stored, api: API_URL ?? "", cache_tag: tag });
+      start(stored.phone_suffix, tag);
+    },
+    [start],
+  );
 
   const signOut = useCallback(async () => {
-    // The offers' drafts first, before anything waits: no keep in flight writes them again.
+    // Before anything waits: no keep in flight writes the drafts again.
+    sessionOver();
     forgetOffers();
     const stored = await readSession().catch(() => null);
     if (stored) await saveRevocation(stored).catch(() => undefined);
@@ -125,12 +147,16 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
     purgePicked();
     purgeRecordings();
     await clearAccount().catch(() => undefined);
+    sessionGone();
     await emptyCache(queryClient).catch(() => undefined);
-    toGuest();
+    close();
     await finishSignOut().catch(() => undefined);
-  }, [toGuest]);
+  }, [close]);
 
-  const value = useMemo(() => ({ session, cacheTag, signedIn, signOut }), [session, cacheTag, signedIn, signOut]);
+  const value = useMemo(
+    () => ({ session, cacheTag, ended, signedIn, signOut }),
+    [session, cacheTag, ended, signedIn, signOut],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

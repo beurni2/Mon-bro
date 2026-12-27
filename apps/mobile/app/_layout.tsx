@@ -3,15 +3,14 @@
 // Pro's active branch and M01's first step kept on the phone (src/pro/context.tsx), light
 // status bar text on cream (light only, FQ18), and a stack whose screens draw their own top bars.
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
 import { DataProvider } from "../src/api/DataProvider.tsx";
+import { Pages } from "../src/nav/Pages.tsx";
 import { PreferencesGateProvider } from "../src/prefs/gate.tsx";
 import { ProProvider } from "../src/pro/context.tsx";
 import { SessionProvider } from "../src/session/SessionProvider.tsx";
 import { FONTS } from "../src/ui/fonts.ts";
-import { color } from "../src/ui/theme.ts";
 
 export default function RootLayout() {
   const [loaded, error] = useFonts(FONTS);
@@ -22,7 +21,7 @@ export default function RootLayout() {
         <PreferencesGateProvider>
           <ProProvider>
             <StatusBar style="dark" />
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.cream } }} />
+            <Pages />
           </ProProvider>
         </PreferencesGateProvider>
       </DataProvider>
