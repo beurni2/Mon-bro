@@ -20,8 +20,7 @@ const FINANCE_QUEUES = [
   "differences_to_examine",
   "money_cases",
 ] as const satisfies readonly (keyof Finance)[];
-/** `branch_checks` comes in the overview once the API counts it. */
-type QueueName = OverviewBody["queues"][number]["queue"] | "branch_checks" | (typeof FINANCE_QUEUES)[number];
+type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
 
 interface Queue {
   readonly href: string;

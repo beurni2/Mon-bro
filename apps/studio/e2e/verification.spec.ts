@@ -455,14 +455,18 @@ test("information is asked from its form: the items, and one message the shop re
 }) => {
   await openFile(page, context);
   await row(page, ASK).click();
-  await expect(form(page)).toContainText("La boutique complète son dossier, puis le renvoie.");
+  // The file has two addresses, and what's asked names neither.
+  await expect(form(page)).toContainText(
+    /La boutique complète son dossier, puis le renvoie\. Elle a plusieurs adresses\s: si l’une est à corriger, dites laquelle\./u,
+  );
   const items = form(page).getByRole("group", { name: "Éléments à compléter" }).getByRole("checkbox");
-  // Only what the shop can send again from the app: the zone, which it can't, is said (T53).
+  // Everything the shop can send again from the app (T53).
   const names = [
     "Nom commercial",
     "Téléphone de la boutique",
     "Catégories",
     "Adresse de retrait",
+    "Zone",
     "Horaires",
     "Photo de la façade",
     "Pièce d’identité",
@@ -470,9 +474,6 @@ test("information is asked from its form: the items, and one message the shop re
   ];
   await expect(items).toHaveCount(names.length);
   for (const [index, name] of names.entries()) await expect(items.nth(index)).toHaveAccessibleName(name);
-  await expect(form(page).getByRole("group", { name: "Éléments à compléter" })).toHaveAccessibleDescription(
-    /^La zone ne peut pas encore être redemandée\./u,
-  );
   // What's missing is said at its field, and nothing is sent.
   await form(page).getByRole("button", { name: "Envoyer la demande" }).click();
   await expect(form(page).getByText("Choisissez au moins un élément à compléter.")).toBeVisible();
@@ -481,6 +482,7 @@ test("information is asked from its form: the items, and one message the shop re
   expect(await sent(DECISIONS)).toEqual([]);
   await box(page, "Photo de la façade").check();
   await box(page, "Adresse de retrait").check();
+  await box(page, "Zone").check();
   await message(page).fill(ASKED);
   await accessible(page);
   await shoot(page, "S03-correction-demandee");
@@ -494,7 +496,7 @@ test("information is asked from its form: the items, and one message the shop re
   const [request] = await sent(DECISIONS);
   expect(request?.fields).toEqual({
     decision: "request_information",
-    requested_items: "branch_address,branch_photo",
+    requested_items: "branch_address,branch_zone,branch_photo",
     reason: ASKED,
   });
   expect(request?.ifMatch).toBe('"4"');

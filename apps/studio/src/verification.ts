@@ -32,21 +32,21 @@ export const ACTIVITIES: readonly Activity[] = ["answer_requests", "confirm_dail
 export type Judged = "shop" | "branch";
 
 /** What Studio asks for, of each: of the contract's VerificationItem, what Espace Pro has a field to send
- * again (docs/plans/app-send-again.md), so that Studio asks for nothing the shop can't answer (T53). A
- * shop's zone joins once the app can change it. An address gives nothing of the shop itself a second time,
- * and its zone and hours join with the app's page for one address (FQ146). */
+ * again (docs/plans/app-send-again.md), so that Studio asks for nothing the shop can't answer (T53): all of
+ * it for a shop; for an address, nothing of the shop itself a second time (FQ146). */
 export const ITEMS_OF: Readonly<Record<Judged, readonly VerificationItem[]>> = {
   shop: [
     "business_name",
     "business_phone",
     "categories",
     "branch_address",
+    "branch_zone",
     "branch_hours",
     "branch_photo",
     "identity_document",
     "branch_document",
   ],
-  branch: ["branch_address", "branch_photo", "branch_document"],
+  branch: ["branch_address", "branch_zone", "branch_hours", "branch_photo", "branch_document"],
 };
 
 /** The status a link names (`?statut=submitted`), or null for none or anything else. */
@@ -135,6 +135,10 @@ export const DECISIONS_OF: Readonly<Record<Judged, readonly Decision[]>> = {
   shop: DECISIONS,
   branch: DECISIONS.filter((decision) => decision !== "restrict"),
 };
+
+/** The decisions to offer now: nothing is asked of a refused shop's address, since the shop can send nothing more. */
+export const decisionsOn = (of: Judged, shop?: VerificationStatus): readonly Decision[] =>
+  DECISIONS_OF[of].filter((decision) => decision !== "request_information" || shop !== "rejected");
 
 /** Every form of the page. */
 export const STEPS: readonly Step[] = [...DECISIONS, "owner_name"];

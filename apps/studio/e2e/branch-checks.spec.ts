@@ -194,14 +194,16 @@ test("information is asked for the address alone: what the shop can send again, 
   const items = form(page).getByRole("group", { name: "Éléments à compléter" });
   await expect(items.locator("label")).toHaveText([
     "Adresse de retrait",
+    "Zone",
+    "Horaires",
     "Photo de la façade",
     "Justificatif de la boutique",
   ]);
-  await expect(items).toHaveAccessibleDescription(/^La zone et les horaires ne peuvent pas encore être redemandés\./u);
   await items.getByRole("checkbox", { name: "Photo de la façade" }).check();
+  await items.getByRole("checkbox", { name: "Horaires" }).check();
   await form(page)
     .getByRole("textbox", { name: "Message lu par la boutique" })
-    .fill("La façade ne se voit pas en entier.");
+    .fill("La façade ne se voit pas en entier. Quels sont vos horaires le samedi ?");
   await accessible(page);
   await shoot(page, "S03-adresse-demande", ["1280", "390"]);
   await mock(context, {
@@ -213,15 +215,15 @@ test("information is asked for the address alone: what the shop can send again, 
   await expect(result(page)).toBeFocused();
   await expect(decision(page)).toContainText("La boutique peut compléter l’adresse et la renvoyer.");
   await expect(decision(page)).toContainText(
-    /La boutique doit d’abord compléter l’adresse\. .*Éléments demandés\s*Photo de la façade/u,
+    /La boutique doit d’abord compléter l’adresse\. .*Éléments demandés\s*Horaires\s*Photo de la façade/u,
   );
   // Said beside the actions, and nowhere else.
   await expect(page.getByText("Éléments demandés")).toHaveCount(1);
   const [request] = await sent();
   expect(request?.fields).toEqual({
     decision: "request_information",
-    requested_items: "branch_photo",
-    reason: "La façade ne se voit pas en entier.",
+    requested_items: "branch_hours,branch_photo",
+    reason: "La façade ne se voit pas en entier. Quels sont vos horaires le samedi ?",
   });
   expect(request?.ifMatch).toBe('"3"');
 });
@@ -290,6 +292,9 @@ test("approved while its shop waits or was refused, the address opens to nobody,
   for (const [example, file, effect] of said) {
     await openAddress(page, context, example);
     await expect(page.getByRole("region", { name: "Informations de l’adresse" })).toContainText(file);
+    // A refused shop can send nothing more: nothing is asked of it, and a refusal doesn't suggest it.
+    const refused = example === "web-branch-check-shop-refused";
+    await expect(row(page, /^Demander des informations$/u)).toHaveCount(refused ? 0 : 1);
     await row(page, /^Approuver$/u).click();
     const note = form(page).getByRole("textbox", { name: "Note interne", exact: true });
     await note.fill("Bail conforme.");
@@ -300,6 +305,13 @@ test("approved while its shop waits or was refused, the address opens to nobody,
     await expect(note).toBeFocused();
     await expect(note).toHaveValue("Bail conforme.");
   }
+  // The last one, refused: its refusal suggests neither another try nor asking for more.
+  await row(page, /^Refuser$/u).click();
+  await form(page).getByRole("textbox", { name: "Motif lu par la boutique" }).fill("Boutique refusée.");
+  await toCheck(page);
+  await expect(checked(page).nth(2)).toHaveText(
+    /^Dès la confirmation\s*Les acheteurs ne verront pas cette adresse, et la boutique ne pourra pas la renvoyer\.$/u,
+  );
 });
 
 test("a refusal says it's for good, and what the shop can do; an address changed meanwhile is read again first", async ({
@@ -314,7 +326,7 @@ test("a refusal says it's for good, and what the shop can do; an address changed
   await toCheck(page);
   await expect(checked(page).nth(0)).toHaveText(/^Décision\s*Refuser l’adresse$/u);
   await expect(checked(page).nth(2)).toHaveText(
-    /^Dès la confirmation\s*Les acheteurs ne verront pas cette adresse, et la boutique ne pourra pas la renvoyer\. Elle pourra l’ajouter à nouveau, pour une autre vérification\./u,
+    /^Dès la confirmation\s*Les acheteurs ne verront pas cette adresse, et la boutique ne pourra pas la renvoyer\.\s*Elle pourra l’ajouter à nouveau, pour une autre vérification\. Si un élément est à corriger, demandez-le plutôt\.$/u,
   );
   await shoot(page, "S03-adresse-refus", ["1280", "390"]);
   await mock(context, {
