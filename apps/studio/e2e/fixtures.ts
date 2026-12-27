@@ -1397,7 +1397,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...dossier,
     body: awaDecided(
       "needs_information",
-      { requested_items: ["branch_photo", "branch_address"] },
+      // The zone, asked before Studio stopped offering it: still said.
+      { requested_items: ["branch_photo", "branch_address", "branch_zone"] },
       "Veuillez confirmer l’adresse de retrait.",
     ),
   },
