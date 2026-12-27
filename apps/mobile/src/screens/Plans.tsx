@@ -2,7 +2,7 @@
 // (selection marked by fill, check and label, T49), then the plans of the buyer's zones, the soonest to close
 // first, as handoff 8's F02 draws them (Stage 6, slice 2; ux §10; docs/plans/stage-6-app.md; its differences in
 // docs/design/handoff-8/check.md): one line each, the whole line opening the plan, with the chevron such lines
-// have (D2). The price now, its maximum and what is paid now are together on every line (T28); a count is
+// have (D2) by the title. The price now, its maximum and what is paid now are together on every line (T28); a count is
 // confirmed payments, never people interested (T30).
 // None in the zones: handoff 2's F07, with the zones under it. « Mes plans », « Élargir la recherche » and
 // « Créer un Plan d'achat » (F07, F08) come with what they open: until then the line says what will appear.
@@ -61,10 +61,13 @@ function PlanLine({ plan, onOpen }: { plan: PlanLineView; onOpen: (id: string) =
     >
       {stacked ? null : <EntryPhoto entry={plan.entry} size="row" />}
       <View style={styles.words}>
-        <Txt variant="strong">
-          {plan.entry.title}
-          <Room />
-        </Txt>
+        <View style={styles.name}>
+          <Txt variant="strong" style={styles.fill}>
+            {plan.entry.title}
+            <Room />
+          </Txt>
+          <Icon name="forward" color={color.ink} />
+        </View>
         {plan.exact ? <Txt variant="sub">{plan.exact}</Txt> : null}
         <Txt variant="sub">{plan.shop}</Txt>
         <Amount label={tb("plan.price.provisional")} amount={plan.price} stacked={stacked} />
@@ -73,9 +76,6 @@ function PlanLine({ plan, onOpen }: { plan: PlanLineView; onOpen: (id: string) =
         <Txt>{plan.count}</Txt>
         {plan.held ? <Txt variant="strong">{plan.held}</Txt> : null}
         <Txt variant="sub">{plan.when}</Txt>
-      </View>
-      <View style={styles.chevron}>
-        <Icon name="forward" color={color.ink} />
       </View>
     </Pressable>
   );
@@ -184,9 +184,11 @@ const styles = StyleSheet.create({
   },
   on: { backgroundColor: color.forest },
   label: { fontFamily: "SourceSans3_600SemiBold", textAlign: "center", flexShrink: 1 },
-  // F02's lines: no card, a rule after each.
+  // F02's lines: no card, a rule after each, the photo's box at the top of the words. The chevron sits by the
+  // title, so the amounts have the words' whole width.
   line: {
     flexDirection: "row",
+    alignItems: "flex-start",
     gap: 12,
     minHeight: touch,
     paddingVertical: 14,
@@ -195,7 +197,9 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   words: { flex: 1, gap: 2 },
+  name: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  fill: { flex: 1 },
   grow: { flexShrink: 1 },
-  amount: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  chevron: { alignSelf: "center" },
+  // On a narrow phone an amount goes under its label, whole, rather than break the label's words.
+  amount: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 },
 });
