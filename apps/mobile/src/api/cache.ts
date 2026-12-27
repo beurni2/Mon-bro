@@ -51,7 +51,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // "11": that place names what the copy leaves out of it (its refund, the way to leave, its fees; slice 5), so plans kept
 // before, without those names, are dropped and read again.
 // "12": it keeps the way to its pickup (slice 6), so plans kept before, without it, are dropped and read again.
-export const BUSTER = "12";
+// "13": the branch's purchases and reservations say which a plan made (slice 9), which no deadline ends, so those kept
+// before, which can't say it, are dropped and read again.
+export const BUSTER = "13";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */
@@ -153,9 +155,11 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // `confirm_pickups`.
   ["reservations", "confirm_pickups"],
   // Slice 8b: the branch's purchases, one at the counter, and the counter's search (M16, M17; the
-  // contract's listBranchPurchases, getBranchPurchase), read only with `confirm_pickups`.
+  // contract's listBranchPurchases, getBranchPurchase), read only with `confirm_pickups`; those a Plan d'offre made also
+  // with `publish_offers` (Stage 6, slice 9), one at a time or a plan's own: M17 shows no other to them.
   ["purchases", "confirm_pickups"],
-  ["purchase", "confirm_pickups"],
+  ["purchase", ["confirm_pickups", "publish_offers"]],
+  ["plan-purchases", ["confirm_pickups", "publish_offers"]],
   ["purchase-reference", "confirm_pickups"],
   // Handoff 4's part 6 (M20, F47): the fiche as typed and not saved, only for whoever may change it.
   ["fiche-typed", "manage_branches"],

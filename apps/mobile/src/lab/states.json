@@ -2556,6 +2556,9 @@
     "id": "M15-exceptions"
   },
   {
+    "id": "M15-a-remettre"
+  },
+  {
     "id": "M15-minimum-non-atteint"
   },
   {
@@ -2568,6 +2571,9 @@
   {
     "id": "M16-a-remettre",
     "reference": "design/reference/screens/M16-a-remettre.png"
+  },
+  {
+    "id": "M16-a-remettre-plan"
   },
   {
     "id": "M16-remis",
@@ -2822,6 +2828,34 @@
   {
     "id": "M17-retrait-montant-modifie",
     "reference": "design/reference/screens/M17-retrait-montant-modifie.png"
+  },
+  {
+    "id": "M17-retrait-acompte",
+    "reference": "design/reference/screens/M17-retrait-acompte.png"
+  },
+  {
+    "id": "M17-retrait-prepaye"
+  },
+  {
+    "id": "M17-retrait-dernier-jour-passe"
+  },
+  {
+    "id": "M17-retrait-remis-plan"
+  },
+  {
+    "id": "M17-reservation-a-remettre"
+  },
+  {
+    "id": "M17-vente-terminee"
+  },
+  {
+    "id": "M17-vente-terminee-paiement-rendu"
+  },
+  {
+    "id": "M17-ne-peut-pas-fournir"
+  },
+  {
+    "id": "M17-ne-peut-pas-fournir-sans-reponse"
   },
   {
     "id": "M17-retrait-remise-suspendue",

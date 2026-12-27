@@ -4,9 +4,12 @@
 // the board at that instant, unless a case holds it. The code the buyer presents is never in these
 // words (T13), and a refused code reads the same whatever the cause (T25). The screens only draw what
 // these give.
+// One a Plan d'offre made (Stage 6, slice 9; ux §16; docs/plans/stage-6-app-counter.md) has its buyer's money in it
+// already: no deadline ends it (T43, FQ135), what was paid online is beside what's left to collect, 0 F CFA included,
+// and what goes back is said as a sum that returns, never as a refund done (T34).
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
-import type { CounterPurchase, ShopPurchase } from "../api/purchases.ts";
+import type { CounterPurchase, PlanSale, ShopPurchase } from "../api/purchases.ts";
 import { tp } from "../copy/index.ts";
 import { countText } from "../requests/terms.ts";
 import { waitText } from "../screens/failures.ts";
@@ -20,14 +23,22 @@ export type Said = { text: string; spoken: string };
 export type CounterFilter = "ready" | "collected" | "held";
 export const COUNTER_FILTERS: readonly CounterFilter[] = ["ready", "collected", "held"];
 
-/** Where a purchase sits on the board as of now: ready (not held, before its deadline), held by a
- * case, handed over, or ended (cancelled, or past its deadline unheld: off the board, in M12). */
+/** Where a purchase sits on the board as of now: ready (not held, before its deadline, or after it for a plan's), held
+ * by a case, handed over, or ended (cancelled, or past its deadline unheld: off the board, in M12). */
 export type BoardState = CounterFilter | "ended";
 
-export function boardStateAt(purchase: Pick<ShopPurchase, "state" | "onHold" | "deadline">, now: number): BoardState {
+type Placed = Pick<ShopPurchase, "state" | "onHold" | "deadline" | "plan">;
+type Dated = Pick<ShopPurchase, "deadline" | "plan">;
+
+/** A plan's own last day has passed, by the server's word or its clock since (T1). */
+export const isLate = ({ plan, deadline }: Dated, now: number) =>
+  plan !== undefined && (plan.late || Date.parse(deadline) <= now);
+
+export function boardStateAt(purchase: Placed, now: number): BoardState {
   if (purchase.state === "collected") return "collected";
   if (purchase.state === "cancelled") return "ended";
   if (purchase.onHold) return "held";
+  if (purchase.plan) return "ready";
   return Date.parse(purchase.deadline) <= now ? "ended" : "ready";
 }
 
@@ -54,6 +65,8 @@ const amountRow = (label: string, amount: number): AmountView => ({
 /** One card of M16's board. */
 export type BoardCardView = {
   id: string;
+  /** It says a sum, in the simulated partner's money (T44): said over the cards, or in this one. */
+  simulated: boolean;
   filter: CounterFilter;
   /** À remettre, Remis: the state's badge above the title. Contestés: F32's sale card's badge. */
   badge: string;
@@ -94,6 +107,16 @@ const titled = (purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | 
     count: countText(purchase.quantity),
   });
 
+/** « Échéance · 12 décembre à 18 h », or « Dernier jour passé · … » for a plan's, which waits all the same. */
+export function deadlineSaid(purchase: Dated, now: number): Said {
+  const words = isLate(purchase, now) ? (["counter.late", "counter.lateSpoken"] as const) : DEADLINE;
+  return {
+    text: tp(words[0], { date: at(purchase.deadline, now) }),
+    spoken: tp(words[1], { date: formatFullDateTime(purchase.deadline) }),
+  };
+}
+const DEADLINE = ["reservations.deadline", "reservations.deadlineSpoken"] as const;
+
 export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView | null {
   const state = boardStateAt(purchase, now);
   if (state === "ended") return null;
@@ -103,10 +126,7 @@ export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView 
   const amount = state === "collected" ? null : amountRow(tp("reservations.due"), purchase.amountDue);
   const time: Said | null =
     state === "ready"
-      ? {
-          text: tp("reservations.deadline", { date: at(purchase.deadline, now) }),
-          spoken: tp("reservations.deadlineSpoken", { date: formatFullDateTime(purchase.deadline) }),
-        }
+      ? deadlineSaid(purchase, now)
       : state === "collected" && purchase.handedOverAt
         ? {
             text: tp("counter.handedOver", { date: at(purchase.handedOverAt, now) }),
@@ -134,6 +154,7 @@ export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView 
         };
   return {
     id: purchase.id,
+    simulated: amount !== null && (purchase.plan?.simulated ?? false),
     filter: state,
     badge,
     title: purchase.title,
@@ -152,9 +173,10 @@ export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView 
 }
 
 /** M16 as drawn as of now: its three filters, the cards the chosen one keeps in the server's order
- * (ready by the nearest deadline; the others the newest first), and the line when it keeps none. */
+ * (ready by the nearest deadline; the others the newest first), and the line when it keeps none. A plan's nobody came
+ * for wait after those still expected, or they'd stand before the day's own for good. */
 export function boardOf(items: readonly ShopPurchase[], now: number, filter: CounterFilter) {
-  const cards = items
+  const cards = [...items.filter((one) => !isLate(one, now)), ...items.filter((one) => isLate(one, now))]
     .map((one) => boardCardOf(one, now))
     .filter((card): card is BoardCardView => card !== null && card.filter === filter);
   return {
@@ -166,10 +188,16 @@ export function boardOf(items: readonly ShopPurchase[], now: number, filter: Cou
 
 /** M17 / Acquittement (F21): what the cashier checks before the code. */
 export type HandoverView = {
+  /** Its money is the simulated partner's: said once on its page (T44). */
+  simulated: boolean;
   /** « Réservation R3K8-4TXD · Polo en coton · Taille M · coton · Neuf · quantité 1 » (F41, F43). */
   head: Said;
   due: AmountView;
   paidOnline: AmountView;
+  /** « Prix final »: what a plan's piece is sold at, of which the two above are the parts; null for a reservation. */
+  final: AmountView | null;
+  /** Its last day has passed: it can still be handed over (FQ135). */
+  late: string | null;
   /** Money to collect: the shop's receipt number goes with the handover (the contract asks it). */
   needsReceipt: boolean;
   /** The acknowledgement, unticked at first: « J’ai encaissé 2 500 F CFA et je remets le produit au
@@ -177,19 +205,28 @@ export type HandoverView = {
   ack: { text: string; spoken: string };
 };
 
-export function handoverOf(purchase: CounterPurchase): HandoverView {
+const finalOf = (plan: PlanSale | undefined) => (plan ? amountRow(tp("plans.own.price.final"), plan.finalPrice) : null);
+/** Nothing is paid online for a reservation (spec §14). */
+const onlineOf = (plan: PlanSale | undefined) => amountRow(tp("counter.handover.paidOnline"), plan?.paidOnline ?? 0);
+
+export function handoverOf(purchase: CounterPurchase, now: number): HandoverView {
   const head = (reference: string) =>
     tp("counter.handover.head", { reference, title: purchase.title, line: productLine(purchase) });
   return {
+    simulated: purchase.plan?.simulated ?? false,
     head: { text: head(shownReference(purchase.reference)), spoken: head(spokenReference(purchase.reference)) },
     due: amountRow(tp("counter.handover.due"), purchase.amountDue),
-    // Stage 2's reservations take no money online (spec §14): nothing paid through the partner.
-    paidOnline: amountRow(tp("counter.handover.paidOnline"), 0),
+    paidOnline: onlineOf(purchase.plan),
+    final: finalOf(purchase.plan),
+    late: isLate(purchase, now) ? tp("counter.handover.late") : null,
     needsReceipt: purchase.amountDue > 0,
-    ack: {
-      text: tp("counter.handover.ack", { amount: formatAmount(purchase.amountDue) }),
-      spoken: tp("counter.handover.ack", { amount: spokenAmount(purchase.amountDue) }),
-    },
+    ack:
+      purchase.amountDue === 0
+        ? { text: tp("counter.handover.ackNothing"), spoken: tp("counter.handover.ackNothing") }
+        : {
+            text: tp("counter.handover.ack", { amount: formatAmount(purchase.amountDue) }),
+            spoken: tp("counter.handover.ack", { amount: spokenAmount(purchase.amountDue) }),
+          },
   };
 }
 
@@ -205,6 +242,8 @@ export const receiptNumberOf = (typed: string) => typed.trim().slice(0, RECEIPT_
  * then its first row (part 6's F40), or the title when there's no number; the product; money at the
  * counter apart from money online; when, by which role, where (the branch on one line, F40). */
 export type ReceiptView = {
+  /** Its money is the simulated partner's: said once on its page (T44). */
+  simulated: boolean;
   title: Said;
   line: string;
   rows: { label: string; value: string; spoken?: string; long?: "value"; testID: string }[];
@@ -225,6 +264,7 @@ export function receiptOf(purchase: CounterPurchase, now: number): ReceiptView |
     : referenceLine(purchase.reference);
   const handedOver = at(receipt.handedOverAt, now);
   return {
+    simulated: purchase.plan?.simulated ?? false,
     title,
     line: tp("counter.receipt.line", {
       title: purchase.title,
@@ -271,14 +311,59 @@ export function receiptOf(purchase: CounterPurchase, now: number): ReceiptView |
 }
 
 /** F36's card: the order as last read, with what the counter collects beside what was paid online. */
-export type OrderView = { reference: Said; line: string; due: AmountView; paidOnline: AmountView };
+export type OrderView = {
+  /** Its money is the simulated partner's: said once on its page (T44). */
+  simulated: boolean;
+  reference: Said;
+  line: string;
+  due: AmountView;
+  paidOnline: AmountView;
+  final: AmountView | null;
+};
 
 export function orderOf(purchase: CounterPurchase): OrderView {
   return {
+    simulated: purchase.plan?.simulated ?? false,
     reference: referenceLine(purchase.reference),
     line: titled(purchase),
     due: amountRow(tp("reservations.due"), purchase.amountDue),
-    paidOnline: amountRow(tp("counter.handover.paidOnline"), 0),
+    paidOnline: onlineOf(purchase.plan),
+    final: finalOf(purchase.plan),
+  };
+}
+
+/** A plan's sale that's over with nothing handed over: why, as far as this person may read it (T9). */
+export type OverView = { simulated: boolean; reference: Said; line: string; why: Said };
+
+export function overOf(purchase: CounterPurchase): OverView | null {
+  const { plan } = purchase;
+  if (purchase.state !== "cancelled" || !plan) return null;
+  const why = (back: string) =>
+    plan.ended === "not_supplied"
+      ? tp("counter.over.notSupplied", { amount: back })
+      : tp(`counter.over.${plan.ended === "dispute" ? "dispute" : plan.ended ? "takenBack" : "unsaid"}`);
+  return {
+    simulated: plan.simulated,
+    reference: referenceLine(purchase.reference),
+    line: titled(purchase),
+    why: { text: why(formatAmount(plan.paidOnline)), spoken: why(spokenAmount(plan.paidOnline)) },
+  };
+}
+
+/** « Je ne peux pas fournir ce produit » (F12): what goes back, said before it's asked. */
+export type CannotView = { simulated: boolean; reference: Said; line: string; back: Said };
+
+export function cannotOf(purchase: CounterPurchase): CannotView | null {
+  const { plan } = purchase;
+  if (purchase.state !== "ready" || !plan) return null;
+  return {
+    simulated: plan.simulated,
+    reference: referenceLine(purchase.reference),
+    line: titled(purchase),
+    back: {
+      text: tp("counter.cannot.back", { amount: formatAmount(plan.paidOnline) }),
+      spoken: tp("counter.cannot.back", { amount: spokenAmount(plan.paidOnline) }),
+    },
   };
 }
 
