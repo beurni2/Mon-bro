@@ -763,8 +763,8 @@ describe("the world's amounts", () => {
   it("come from a part's own share, so no world's budget or price equals another's, holds it or sits in it", () => {
     const drawn: string[][] = [];
     try {
-      for (let part = 0; part < 3; part += 1) {
-        drawNumbersFrom(part, 3);
+      for (const part of PARTS.keys()) {
+        drawNumbersFrom(part, PARTS.length);
         const amounts: string[] = [];
         for (let draw = 0; draw < 400; draw += 1) {
           amounts.push(

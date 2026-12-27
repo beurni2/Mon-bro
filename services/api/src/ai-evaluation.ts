@@ -34,7 +34,7 @@ import { contractInstant, pgInstant } from "./time/instants.ts";
 
 /**
  * How long one claim reads cases before it leaves the worker to its other jobs: the case in hand is finished,
- * and its longest (an embedding and two calls timed out, 21 s) still ends within Fly's 30-second
+ * and its longest (an embedding and three calls to the end of their time, 17 s) still ends within Fly's 30-second
  * `kill_timeout` (infra/api/fly.toml); so do a published text's embedding and a recording's transcription.
  */
 export const EVALUATION_SLICE_MS = 5_000;

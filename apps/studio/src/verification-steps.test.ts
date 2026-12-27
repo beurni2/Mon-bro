@@ -22,7 +22,7 @@ import {
   type VerificationState,
 } from "../app/(studio)/boutiques/[id]/verification-form.ts";
 import { call, type ApiResult } from "./api.ts";
-import type { Draft } from "./verification.ts";
+import { blankDraft, type Draft } from "./verification.ts";
 import { viewerRoles } from "./viewer.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
@@ -167,7 +167,7 @@ describe("a decision sent", () => {
     expect(await send(formOf(approving), 3)).toEqual({
       ended: false,
       reread: true,
-      state: { view: "recorded", step: "approve", status: "approved" },
+      state: { view: "recorded", step: "approve" },
     });
     expect(called).toHaveBeenCalledWith("decideVerification", {
       method: "post",
@@ -205,11 +205,7 @@ describe("a decision sent", () => {
   it("carries the owner's name with an approval, or by itself, to an address of its own", async () => {
     called.mockResolvedValueOnce(recorded("approved")).mockResolvedValueOnce(recorded("restricted"));
     await send(formOf({ ...approving, owner: "Awa Exemple" }));
-    expect(stateIn(await send(formOf(naming), 5))).toEqual({
-      view: "recorded",
-      step: "owner_name",
-      status: "restricted",
-    });
+    expect(stateIn(await send(formOf(naming), 5))).toEqual({ view: "recorded", step: "owner_name" });
     expect(
       called.mock.calls.map(([operation, { path, body, ifMatch }]) => ({ operation, path, body, ifMatch })),
     ).toEqual([
@@ -375,6 +371,71 @@ describe("a decision sent", () => {
       state: { view: "reject", unanswered: KEY, command: { sentFor: null }, problem: { kind: "refused" } },
     });
     expect(stateIn(outcome)).not.toMatchObject({ command: { key: KEY } });
+  });
+});
+
+describe("an address's own check (FQ146)", () => {
+  const approve: Draft = { ...approving, activities: [], reason: "Adresse conforme." };
+  const from = formOf(approve, { id: "br_awa_pissy", of: "branch" });
+
+  it("is answered at its own address, with its key and the version read, and nothing of the shop's file", async () => {
+    called.mockResolvedValueOnce(recorded("approved"));
+    expect(await send(from, 4)).toEqual({
+      ended: false,
+      reread: true,
+      state: { view: "recorded", step: "approve" },
+    });
+    expect(called).toHaveBeenCalledWith("decideBranchCheck", {
+      method: "post",
+      path: "/v1/studio/branch-checks/br_awa_pissy/decisions",
+      body: { decision: "approve", reason: "Adresse conforme." },
+      token: "tok",
+      idempotencyKey: KEY,
+      ifMatch: 4,
+      mock: undefined,
+    });
+  });
+
+  it("stays its own from one step to the next: its check, what it lacks, a send with no answer, the browser's return", async () => {
+    expect(review(from, "review")).toEqual({ ...from, stage: "review" });
+    expect(review({ ...from, draft: blankDraft("approve") }, "review")).toMatchObject({ missing: ["reason"] });
+    called.mockResolvedValueOnce(unreachable);
+    const lost = await left(from);
+    expect(lost).toMatchObject({ of: "branch", unanswered: KEY, problem: { kind: "unreachable" } });
+    const back = stateOf(lost);
+    expect(back).toMatchObject({ view: "approve", id: "br_awa_pissy", of: "branch", unanswered: KEY });
+    expect(formFor(back, "reject", "br_awa_pissy", rejecting, "branch")).toMatchObject({
+      of: "branch",
+      others: { approve: { key: KEY } },
+      unanswered: KEY,
+    });
+    // A shop's file under the same id would be another record: nothing carries over.
+    expect(formFor(back, "reject", "br_awa_pissy", rejecting)).toEqual({
+      view: "reject",
+      id: "br_awa_pissy",
+      draft: rejecting,
+    });
+  });
+
+  it("takes neither a restriction nor the owner's name", () => {
+    expect(stepOf("approve", "branch")).toBe("approve");
+    for (const step of ["restrict", "owner_name"]) {
+      expect(stepOf(step, "branch")).toBeNull();
+      expect(stateOf({ ...from, view: step })).toEqual(RECORD);
+    }
+    expect(
+      draftOf(
+        "approve",
+        { activities: ["offer_plans"], items: ["branch_photo"], owner: "Awa", reason: "Oui" },
+        "branch",
+      ),
+    ).toEqual({ ...blankDraft("approve"), reason: "Oui" });
+  });
+
+  it("closes for an operator who no longer reads it", async () => {
+    roles.mockResolvedValueOnce(["finance"]);
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    expect(await send(from)).toMatchObject({ reread: false, state: { view: "refused", closed: true } });
   });
 });
 

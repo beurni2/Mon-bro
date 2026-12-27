@@ -523,25 +523,62 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
 
     // Not kept: the same words in the same context are read afresh, and a repair that fails leaves what stood.
     const again = await started(me);
-    kit.language.script(partial, { fail: "timeout" });
+    kit.language.script(partial, { fail: "timeout" }, { fail: "timeout" });
     expect(terms(await said(me, again, text))).toMatchObject({ category: { category: { id: screens } } });
     const [kept] = await kit.sql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM app.ai_cache WHERE session_id IN (${idOf(open)}, ${idOf(again)})`;
     expect(kept?.n).toBe(0);
   });
 
-  it("answers AI_UNAVAILABLE at once on a timeout or a provider failure, the session as it was and the call counted (ai §15.3)", async () => {
+  it("makes a silent call once more, the same, each counted, and reads the second's answer (ai §15.3)", async () => {
     const me = await shopper();
     const open = await started(me);
-    for (const fail of ["timeout", "error"] as const) {
+    const [silent, read] = [await usage("timeout"), await usage("ok")];
+    const calls = kit.language.received.length;
+    kit.language.script({ fail: "timeout" });
+    expect(await said(me, open, `${named} 43 pouces`)).toMatchObject({ version: 2, messages_left: 29 });
+    const [first, second, ...more] = kit.language.received.slice(calls);
+    expect(more).toEqual([]);
+    expect(second).toEqual(first);
+    expect([await usage("timeout"), await usage("ok")]).toEqual([silent + 1, read + 1]);
+    expect(await leases(me.id)).toBe(0);
+  });
+
+  it("makes one silent call more in a message, a repair's included", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    const silent = await usage("timeout");
+    const calls = kit.language.received.length;
+    // The first call silent, its second refused, then the repair silent: no other try, so no answer.
+    kit.language.script({ fail: "timeout" }, "not JSON", { fail: "timeout" });
+    const refused = await say(me, idOf(open), { text: `${named} 43 pouces` }, 1);
+    expect([refused.statusCode, codeOf(refused)]).toEqual([409, "AI_UNAVAILABLE"]);
+    expect(kit.language.received.length).toBe(calls + 3);
+    expect(await usage("timeout")).toBe(silent + 2);
+    // The repair alone silent: made once more, with the same problems.
+    kit.language.script("not JSON", { fail: "timeout" });
+    expect(await said(me, open, `${named} 43 pouces`)).toMatchObject({ version: 2 });
+    const [, repair, again, ...more] = kit.language.received.slice(calls + 3);
+    expect(more).toEqual([]);
+    expect(repair?.problems).toEqual(["not_json"]);
+    expect(again).toEqual(repair);
+  });
+
+  it("answers AI_UNAVAILABLE on a second silence or at once on a provider failure, the session as it was and each call counted (ai §15.3)", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    for (const [fail, tries] of [
+      ["timeout", 2],
+      ["error", 1],
+    ] as const) {
       const before = await usage(fail);
-      kit.language.script({ fail });
+      kit.language.script(...Array.from({ length: tries }, () => ({ fail })));
       const calls = kit.language.received.length;
       const key = randomUUID();
       const refused = await say(me, idOf(open), { text: `${named} 43 pouces` }, 1, key);
       expect([refused.statusCode, codeOf(refused)]).toEqual([409, "AI_UNAVAILABLE"]);
-      expect(kit.language.received.length).toBe(calls + 1);
-      expect(await usage(fail)).toBe(before + 1);
+      expect(kit.language.received.length).toBe(calls + tries);
+      expect(await usage(fail)).toBe(before + tries);
       expect(await read(me, idOf(open))).toMatchObject({ version: 1, messages_left: 30, status: "created" });
       expect(await leases(me.id)).toBe(0);
     }

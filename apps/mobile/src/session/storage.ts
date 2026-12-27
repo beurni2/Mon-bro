@@ -187,11 +187,12 @@ export const renewSession = (renewed: number, sent: string, tokens: Renewal) =>
 
 /** The server ended this session: cleared, as a sign-out clears it, only if it's still the one
  * stored. Answers whether it was. */
-export const endSession = (ended: number, sent: string) =>
+export const endSession = (ended: number, sent: string, first: () => void) =>
   locked(async () => {
     if (ended !== generation) return false;
     const stored = await read(SESSION, isStoredSession);
     if (!stored || stored.refresh_token !== sent) return false;
+    first();
     generation += 1;
     await deleteAccount();
     return true;

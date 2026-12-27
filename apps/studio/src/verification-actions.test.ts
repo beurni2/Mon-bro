@@ -4,7 +4,7 @@
 // API no longer takes is forgotten, and a document's link is asked for with an id and a reason only.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readDocumentLink, verificationStep } from "../app/(studio)/boutiques/[id]/actions.ts";
+import { branchCheckStep, readDocumentLink, verificationStep } from "../app/(studio)/boutiques/[id]/actions.ts";
 import { RECORD } from "../app/(studio)/boutiques/[id]/verification-form.ts";
 import { call } from "./api.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
@@ -26,7 +26,7 @@ const called = vi.mocked(call);
 
 const formData = (fields: Readonly<Record<string, string | readonly string[]>>): FormData => {
   const form = new FormData();
-  for (const [name, value] of Object.entries({ verification: "ver_maison_awa", version: "3", ...fields })) {
+  for (const [name, value] of Object.entries({ record: "ver_maison_awa", version: "3", ...fields })) {
     for (const one of typeof value === "string" ? [value] : value) form.append(name, one);
   }
   return form;
@@ -45,7 +45,7 @@ describe("a dossier's forms", () => {
   it("do nothing when they name no decision on a dossier at a version", async () => {
     for (const fields of [
       { form: "suspend" },
-      { form: "reject", verification: "../x" },
+      { form: "reject", record: "../x" },
       { form: "reject", version: "" },
       { form: "" },
     ]) {
@@ -94,13 +94,9 @@ describe("a dossier's forms", () => {
   });
 
   it("read the dossier again once a decision is recorded", async () => {
-    called.mockResolvedValueOnce({ ok: true, status: 201, data: { status: "rejected" } });
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: {} });
     const sent = formData({ form: "reject", step: "confirm", reason: "Adresse introuvable." });
-    expect(await verificationStep(RECORD, sent)).toEqual({
-      view: "recorded",
-      step: "reject",
-      status: "rejected",
-    });
+    expect(await verificationStep(RECORD, sent)).toEqual({ view: "recorded", step: "reject" });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -111,6 +107,30 @@ describe("a dossier's forms", () => {
     expect(endSession).toHaveBeenCalledTimes(1);
     vi.mocked(sessionState).mockResolvedValueOnce(null);
     await expect(verificationStep(RECORD, sent)).rejects.toThrow("redirect /connexion");
+  });
+});
+
+describe("an address's own forms (FQ146)", () => {
+  it("send its decision to its own check, and take no restriction, no activity and no owner's name", async () => {
+    const own = { record: "br_awa_pissy", step: "confirm", activity: "offer_plans", owner: "Awa", reason: "Conforme." };
+    for (const form of ["restrict", "owner_name", ""]) {
+      expect(await branchCheckStep(RECORD, formData({ ...own, form }))).toEqual(RECORD);
+    }
+    expect(called).not.toHaveBeenCalled();
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: {} });
+    expect(await branchCheckStep(RECORD, formData({ ...own, form: "approve" }))).toEqual({
+      view: "recorded",
+      step: "approve",
+    });
+    expect(called).toHaveBeenCalledWith(
+      "decideBranchCheck",
+      expect.objectContaining({
+        path: "/v1/studio/branch-checks/br_awa_pissy/decisions",
+        ifMatch: 3,
+        body: { decision: "approve", reason: "Conforme." },
+      }),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
 
