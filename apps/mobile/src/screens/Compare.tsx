@@ -20,7 +20,6 @@
 // (src/screens/Thread.tsx), with F29's speech bubble (the message icon the founder approved with
 // handoff 4's part 3). Every word comes from src/requests/matchWords.ts; these screens only draw it.
 import { formatAmount } from "@monbro/domain/format";
-import { Image } from "expo-image";
 import { useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -49,10 +48,11 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
+import { PrivatePhoto, type PhotoWords } from "../ui/PrivatePhoto.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
-import { color, hairline, radius } from "../ui/theme.ts";
+import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProductLines } from "./Find.tsx";
 import { DateLine, PrivateBudget } from "./Publish.tsx";
@@ -291,26 +291,18 @@ function Waiting({
   }
 }
 
-/** A photo of the actual item, through its signed URL, never cached in memory or on disk (T14), apart
- * from the catalog's (T71); its label shows under it until it has loaded, or when it can't be. */
-function ItemPhoto({ photo }: { photo: { id: string; url: string } }) {
-  return (
-    <View style={styles.item} accessible accessibilityLabel={tb("compare.itemPhotoSpoken")}>
-      <Icon name="image" color={color.ink} size={24} />
-      <Txt variant="fine" tone="ink">
-        {tb("compare.itemPhoto")}
-      </Txt>
-      <Txt variant="fine">{tb("find.photoFailed")}</Txt>
-      <Image
-        source={{ uri: photo.url }}
-        cachePolicy="none"
-        contentFit="contain"
-        style={styles.itemImage}
-        testID={`offer-photo-${photo.id}`}
-      />
-    </View>
-  );
-}
+/** The words of the actual item's photo (T14), the `n`th of `total`, apart from the catalog's (T71). */
+export const itemPhotoWords = (n: number, total: number): PhotoWords => ({
+  label: tb("compare.itemPhoto"),
+  spoken: total > 1 ? tb("compare.itemPhotoSpokenOf", { n, total }) : tb("compare.itemPhotoSpoken"),
+  hint: tb("compare.itemPhotoHint"),
+  larger: tb("compare.itemPhotoLarger"),
+  whole: tb("compare.itemPhotoWhole"),
+  loading: tb("prefs.loading"),
+  failed: tb("find.photoFailed"),
+  retry: tb("compare.retry"),
+  close: tb("compare.sortClose"),
+});
 
 /** The decline, asked first, then sent; and what became of the last try. */
 export type DeclineProps = {
@@ -563,8 +555,15 @@ function OfferBody(
           <Txt variant="section" accessibilityRole="header">
             {tb("compare.itemPhotos")}
           </Txt>
-          {offer.photos.map((photo) => (
-            <ItemPhoto key={photo.id} photo={photo} />
+          <Txt variant="sub">{tb("compare.itemPhotosLine")}</Txt>
+          {offer.photos.map((photo, index) => (
+            <PrivatePhoto
+              key={photo.id}
+              photo={photo}
+              words={itemPhotoWords(index + 1, offer.photos.length)}
+              onRetry={props.onRetry}
+              testID={`offer-photo-${photo.id}`}
+            />
           ))}
         </>
       )}
@@ -624,28 +623,5 @@ const styles = StyleSheet.create({
   semibold: { fontWeight: "600" },
   struck: { textDecorationLine: "line-through" },
   beforeAfter: { flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-end" },
-  item: {
-    alignSelf: "stretch",
-    minHeight: 180,
-    borderRadius: radius.control,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: hairline.card,
-    backgroundColor: color.cream,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    padding: 8,
-  },
-  // Opaque: a photo narrower than its box leaves no placeholder words showing on either side.
-  itemImage: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: radius.control,
-    backgroundColor: color.cream,
-  },
   group: { gap: 12 },
 });

@@ -875,7 +875,14 @@ const leadDetail = {
   description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
   acceptsAlternatives: true,
   warranty: "not_needed" as const,
-  photos: [{ id: "upl_tv43_reference", url: "" }],
+  photos: [
+    {
+      id: "upl_tv43_reference",
+      small: "",
+      url: "",
+      read: "2026-12-02T09:30:00.000Z",
+    },
+  ],
   offers: [] as { id: string; version: number; state: "sent" | "to_reconfirm" | "ended" }[],
   threadId: null as string | null,
   serverTime: "2026-12-02T09:30:00.000Z",
@@ -1068,7 +1075,7 @@ const theirOffer = (
   intentRevision: 1,
   branch,
   quantity: 1,
-  photos: [] as { id: string; url: string }[],
+  photos: [] as { id: string; small: string; url: string; read: string }[],
   state: "active" as TheirState,
   receivedAt,
   revisedAt: null as string | null,
@@ -1112,6 +1119,14 @@ const boutiqueHisense = theirOffer(
   theirTerms(hisenseModel, 129_000, 0),
   "2026-12-02T10:05:00.000Z",
 );
+/** A private photo as the Lab has it, with no address: its place shows its label (T71). */
+export const labPhoto = {
+  id: "upl_actual_item",
+  small: "",
+  url: "",
+  read: "2026-12-02T09:30:00.000Z",
+};
+
 export const labCompare = {
   now: "2026-12-02T10:20:00.000Z",
   budget: { amount: 150_000, quantity: 1 },
@@ -1134,6 +1149,7 @@ export const labCompare = {
   /** F32: the Hisense withdrawn after the edit; built from components, declined by Ben. */
   withdrawn: { ...hisenseOffer, state: "withdrawn" as TheirState },
   declined: { ...hisenseOffer, state: "declined" as TheirState },
+  pictured: { ...hisenseOffer, photos: [labPhoto, { ...labPhoto, id: "upl_actual_item_2" }] },
   /** F33: the Hisense revised at 13:40, read at 13:45. */
   revised: {
     ...hisenseOffer,

@@ -144,8 +144,8 @@ The short view of the app lane: done, in progress, next, blockers. Only the app 
     - Stage 6's app plan (Plans d'offre), PR #438 (`0ca7c1de2`), on 2026-12-27. Gate B passed on 2026-12-26.
     - When a signed-in session ends, its pages close and nothing more is kept for it, PR #446 (`e72256597`), on 2026-12-27.
     - A shop answers everything Studio asks for about its file, and sends it again, PR #448 (`a5f78965c`), on 2026-12-27.
+    - A private photo loads small, and whole only when it's opened, PR #451 (`f799eac17`), on 2026-12-27.
 - **In progress:**
-    - `app/st6-photos`: a private photo loads small, and whole only when it's opened. PR #451.
     - `app/st6-address-check`: an owner has an address added since checked, and chooses a zone again. PR #455.
 - **Next:** Stage 6's pages.
 - **Next (Stage 6):** slice 2, `app/st6-offers`, once the api lane's contract for a plan's buyer is on `main` (`docs/plans/stage-6-app.md` section 4).
