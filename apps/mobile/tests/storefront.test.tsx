@@ -7,7 +7,7 @@
 // - anyone else sees no link, and a link typed by hand reads nothing; offline, nothing is sent (T52).
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { isPersistedKey, keys } from "../src/api/keys.ts";
@@ -296,10 +296,13 @@ describe("who sees it", () => {
     expect(await screen.findByTestId("role")).toBeTruthy();
     expect(screen.queryByTestId("role-fiche")).toBeNull();
     expect(screen.queryByTestId("role-add-branch")).toBeNull();
+    // Rôle actif itself reads the branch, for whether it's verified (FQ146).
+    const reads = sent("GET", PATH).length;
     await act(() => {
       navigation.push("/pro/boutique/fiche");
     });
     expect(await screen.findByText(tp("branches.denied.storefrontTitle"))).toBeTruthy();
+    expect(sent("GET", PATH)).toHaveLength(reads);
     await act(() => {
       navigation.back();
     });
@@ -307,7 +310,7 @@ describe("who sees it", () => {
       navigation.push("/pro/boutique/apercu");
     });
     expect(await screen.findByText(tp("branches.denied.storefrontTitle"))).toBeTruthy();
-    expect(sent("GET", PATH)).toHaveLength(0);
+    expect(sent("GET", PATH)).toHaveLength(reads);
     expect(sent("GET", `${PATH}/storefront-preview`)).toHaveLength(0);
   });
 
@@ -453,11 +456,11 @@ describe("a further branch", () => {
     expect(sent("POST", "/v1/merchants/mer_1/branches")).toHaveLength(0);
     await fireEvent.changeText(screen.getByTestId("register-branch-name"), `Awa Pissy${ZERO_WIDTH}`);
     await fireEvent.press(screen.getByTestId("register-add-branch"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("address-check-to_send");
     const posts = sent("POST", "/v1/merchants/mer_1/branches");
     expect(posts).toHaveLength(1);
     expect(posts[0]?.body).toMatchObject({ name: "Awa Pissy", address: "Rue de Pissy", zone_id: pissy.id });
-    expect(await screen.findByText("Pissy")).toBeTruthy();
+    expect(within(screen.getByTestId("pro-switch")).getByText("Pissy")).toBeTruthy();
   });
 
   test("a manager who types its address is sent back to Boutique, and nothing is read or sent", async () => {

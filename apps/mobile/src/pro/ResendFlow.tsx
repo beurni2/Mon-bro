@@ -11,8 +11,8 @@
 // sent, Boutique shows M02 / En examen. Offline, nothing is sent, nor by itself once the network is
 // back (T52); the number typed, the photo and the documents are kept in memory only and go with the
 // screen (T13, T14).
-import { skipToken, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -20,40 +20,48 @@ import type { Failure } from "../api/failures.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import {
-  branchQuery,
   keepMerchant,
-  merchantQuery,
   sendSubmission,
   submissionKey,
-  updateBranch,
   updateMerchant,
   type MerchantChange,
   type OwnBranch,
   type Submission,
 } from "../api/pro.ts";
 import { categoriesQuery } from "../api/profile.ts";
-import { FailureError } from "../api/query.ts";
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import type { DocumentKind } from "../screens/Attachments.tsx";
 import type { ProStale } from "../screens/Pro.tsx";
-import { Verification, type ResendProps } from "../screens/Verification.tsx";
+import { Verification, type ResendProps, type Ways } from "../screens/Verification.tsx";
 import { toE164 } from "../ui/fields.ts";
 import { useAttachment, type Attachment } from "./attach.ts";
-import { hoursLines } from "./hours.ts";
-import { pickDocument, pickPhoto } from "./picked.ts";
+import {
+  elsewhere,
+  failureOf,
+  fileShop,
+  isClosed,
+  refusalWords,
+  same,
+  typedOver,
+  useBranchAnswers,
+  useFresh,
+  type Typed,
+} from "./branchAnswers.ts";
+import { pickDocument } from "./picked.ts";
 import { documentsAsked, useSending } from "./sending.ts";
 import { oneLine } from "./words.ts";
-
-const failureOf = (error: unknown): Failure =>
-  error instanceof FailureError ? error.failure : { kind: "unavailable" };
 
 export type ResendFlowProps = {
   header: ReactNode;
   merchant: MerchantBody & { verification: { status: "needs_information" } };
-  /** The active branch, the owner's: the branch Studio's request is about. */
+  /** The active branch, the owner's: the branch Studio's request is about, unless it has its own check. */
   branchId: string;
-  zone: string;
+  /** Its own check, while it isn't approved, shown in place of the file (src/pro/AddressCheckFlow.tsx): what
+   * was typed about the business stays for when a shop of the file is chosen again. */
+  instead?: ReactElement | null | undefined;
+  /** What the page leads to when the file is answered from another shop. */
+  ways: Ways;
   now: string;
   stale?: ProStale | null | undefined;
   onFile: () => void;
@@ -66,22 +74,13 @@ type Errors = {
   name?: string | undefined;
   phone?: string | undefined;
   categories?: string | undefined;
-  address?: string | undefined;
-  hours?: string | undefined;
 };
 
-/** What the page shows or changes of the branch (its zone comes with Espace Pro's access). */
-const BRANCH_ITEMS = ["branch_address", "branch_hours", "branch_photo"] as const;
-
-/** What the person typed or chose, and what the server had when they began; null: nothing yet. */
-type Typed<T> = { value: T; from: T } | null;
-const typedOver = <T,>(typed: Typed<T>, now: T, value: T): Typed<T> => ({ value, from: typed ? typed.from : now });
-const same = (a: string, b: string) => a === b;
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((one) => b.includes(one));
-/** Changed elsewhere meanwhile: the server has neither what it had then nor what's typed. */
-const elsewhere = <T,>(typed: Typed<T>, now: T, equal: (a: T, b: T) => boolean) =>
-  typed !== null && !equal(typed.from, now) && !equal(typed.value, now);
+
+/** What a branch of the file can lack, whichever branch it is. */
+const BRANCH_LACKS: readonly string[] = ["branch_photo", "branch_hours", "branch_zone"];
 
 /** The answers about the business, and its documents, which stay when another branch is chosen. */
 function useBusinessAnswers() {
@@ -105,6 +104,7 @@ function useBusinessAnswers() {
 
 export function Resend(props: ResendFlowProps) {
   const business = useBusinessAnswers();
+  if (props.instead) return props.instead;
   // Another branch chosen: another address and another photo, nothing typed or picked carried over.
   return <BranchResend key={props.branchId} {...props} business={business} />;
 }
@@ -127,24 +127,24 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
     };
   }, []);
   const left = () => !inUse.current;
+  const fresh = useFresh();
   const asked = merchant.verification.requested_items;
+  /** An address with its own check, approved: the file is about the others, and nothing it asks of a shop is
+   * asked here. */
+  const apart = merchant.branch_checks?.some((one) => one.branch.id === branchId) ?? false;
+  const answeredAt = apart && asked.some((item) => item.startsWith("branch_")) ? fileShop(merchant) : undefined;
   /** What the last try said the file lacks, asked for or not (VERIFICATION_INCOMPLETE). */
   const lacked = useQuery<Submission>({ queryKey: submissionKey(merchant.id), queryFn: skipToken }).data?.missing ?? [];
-  const askedBranch = BRANCH_ITEMS.some((item) => asked.includes(item) || lacked.includes(item));
-  const branch = useQuery({
-    queryKey: keys.branch(branchId),
-    queryFn: branchQuery(send, branchId),
-    enabled: askedBranch,
+  const answers = useBranchAnswers({
+    branchId,
+    asked: apart ? [] : asked,
+    lacked: apart ? [] : lacked,
+    onHours: props.onHours,
   });
-  const read = branch.data?.data;
   const askedName = asked.includes("business_name");
   const askedPhone = asked.includes("business_phone");
   const askedCategories =
     asked.includes("categories") || (lacked.includes("categories") && merchant.category_ids.length === 0);
-  const askedAddress = asked.includes("branch_address");
-  const askedZone = asked.includes("branch_zone");
-  const askedHours = asked.includes("branch_hours") || (lacked.includes("branch_hours") && read?.hours.length === 0);
-  const askedPhoto = asked.includes("branch_photo") || (lacked.includes("branch_photo") && read?.photos.length === 0);
   const askedDocuments = documentsAsked(asked);
   const categories = useQuery({
     queryKey: keys.categories(),
@@ -156,13 +156,10 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
     categories.data?.data.items
       .filter((one) => one.parent_id === undefined)
       .map(({ id, name: label }) => ({ id, name: label })) ?? null;
-  const [address, setAddress] = useState<Typed<string>>(null);
   const shownName = name?.value ?? merchant.business_name;
   /** One under a top category, which has no chip, stays the business's. */
   const picked = chosen?.value ?? merchant.category_ids;
   const shownPhone = phone?.value ?? "";
-  const shownAddress = address?.value ?? read?.address ?? "";
-  const photo = useAttachment();
   const attachments: Record<DocumentKind, Attachment> = {
     identity_document: identity,
     branch_document: branchDocument,
@@ -177,25 +174,19 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
     setAttempt((now) => now + 1);
   };
 
-  /** Read now, whatever the cache holds; without the network it fails at once, rather than waiting and
-   * going on by itself (T52). */
-  async function fresh<T>(queryKey: QueryKey, queryFn: () => Promise<T>): Promise<T> {
-    await client.cancelQueries({ queryKey, exact: true });
-    return client.query({ queryKey, queryFn, staleTime: 0, retry: false, networkMode: "always" });
-  }
-  const freshBusiness = () => fresh(keys.merchant(merchant.id), merchantQuery(send, merchant.id));
-  const freshBranch = async (id: string) => (await fresh(keys.branch(id), branchQuery(send, id))).data;
-
   /** Says a refusal: on the field at fault, else in words or as B02's panel. */
   function refused(failure: Failure) {
     if (failure.kind === "offline" || failure.kind === "unavailable") {
       setStopped(failure.kind);
       return;
     }
+    if (answers.refusedHere(failure)) {
+      showRefused();
+      return;
+    }
     if (failure.kind === "invalid" || failure.kind === "rule") {
-      const at: Errors | null = failure.param?.endsWith("address")
-        ? { address: tp("register.errors.noNumber") }
-        : failure.param === "business_name"
+      const at: Errors | null =
+        failure.param === "business_name"
           ? { name: tp("register.errors.noNumber") }
           : failure.param === "business_phone"
             ? { phone: tp("register.errors.phoneInvalid") }
@@ -223,35 +214,11 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
       setRefusal(tp("resend.errors.conflict"));
       return;
     }
-    if (failure.kind === "rateLimited") {
-      setRefusal(tp("cases.tooManyLater"));
-      return;
-    }
-    if (failure.kind === "forbidden") {
-      setRefusal(tp("register.errors.forbidden"));
-      return;
-    }
-    // Already sent (an earlier try reached the server) or decided meanwhile: the merchant, read
-    // again by sendSubmission, shows where it stands.
-    if (failure.kind === "stateConflict") {
-      setRefusal(tp("register.errors.submitted"));
-      return;
-    }
-    if (failure.kind === "idempotencyMismatch") {
-      setRefusal(tp("register.errors.alreadySaved"));
-      return;
-    }
-    if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
-      setRefusal(tp("attach.errors.slow"));
-      return;
-    }
     if (failure.kind === "missing") {
       void client.invalidateQueries({ queryKey: keys.merchant(merchant.id), exact: true });
       void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-      setRefusal(tp("register.errors.gone"));
-      return;
     }
-    setRefusal(tp("register.errors.invalid"));
+    setRefusal(refusalWords(failure));
   }
 
   /** Nothing is sent before each item asked for is answered; what's missing is said on it. */
@@ -260,15 +227,9 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
       name: askedName && oneLine(shownName) === "" ? tp("register.errors.name") : undefined,
       phone: askedPhone && toE164(shownPhone) === null ? tp("register.errors.phone") : undefined,
       categories: askedCategories && picked.length === 0 ? tp("register.errors.categories") : undefined,
-      address: askedAddress && shownAddress.trim() === "" ? tp("resend.errors.address") : undefined,
-      hours: askedHours && read?.hours.length === 0 ? tp("resend.errors.hours") : undefined,
     };
     setErrors(found);
-    let ok = Object.values(found).every((one) => one === undefined);
-    if (askedPhoto && !photo.file) {
-      photo.fail("needed");
-      ok = false;
-    }
+    let ok = answers.ready() && Object.values(found).every((one) => one === undefined);
     for (const kind of askedDocuments)
       if (!attachments[kind].file) {
         attachments[kind].fail("needed");
@@ -285,8 +246,7 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
     const itsName = askedName && elsewhere(typedName, business.business_name, same);
     const itsPhone = askedPhone && elsewhere(typedSuffix, business.business_phone_suffix, same);
     const itsCategories = askedCategories && elsewhere(chosen, business.category_ids, sameSet);
-    const typedAddress: Typed<string> = address && { ...address, value: address.value.trim() };
-    const itsAddress = askedAddress && shop !== null && elsewhere(typedAddress, shop.address, same);
+    const itsBranch = shop !== null && answers.changedElsewhere(shop, sending);
     if (itsName) setName(null);
     if (itsPhone && phone) {
       // The phone can't show the other number, only its last two digits: what's typed stays beside them.
@@ -294,8 +254,7 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
       setPhoneSaved(null);
     }
     if (itsCategories) setChosen(null);
-    if (itsAddress) setAddress(null);
-    return itsName || itsPhone || itsCategories || itsAddress;
+    return itsName || itsPhone || itsCategories || itsBranch;
   }
 
   /** What was changed here on the business, if anything was. */
@@ -313,10 +272,9 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
    * shop's to change any more (the page then shows where it stands), when there's something to look at
    * first, said on the page, or when the page isn't in use any more. */
   async function save(): Promise<boolean> {
-    const newPhoto = sending.photoPending(photo);
     const [{ data: business }, shop] = await Promise.all([
-      freshBusiness(),
-      newPhoto || (askedAddress && address) ? freshBranch(branchId) : null,
+      fresh.business(merchant.id),
+      answers.pending(sending) ? fresh.branch(branchId) : null,
     ]);
     if (left() || business.verification.status !== "needs_information") return false;
     // Studio asked again since: the page shows what for, and the person answers that.
@@ -343,49 +301,46 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
       if (left() || its.verification.status !== "needs_information") return false;
     }
     if (!shop) return true;
-    const typed = shownAddress.trim();
-    const at = askedAddress && address && typed !== shop.address ? { address: typed } : {};
-    if (newPhoto) {
-      const saved = { merchantId: merchant.id, branchId };
-      const wanted = () => !left();
-      if (!(await sending.attachPhoto(photo, saved, { change: at, version: shop.version, wanted }))) {
-        showRefused();
-        return false;
-      }
-    } else if (Object.keys(at).length > 0) {
-      const answer = await updateBranch(send, branchId, shop.version, at);
-      client.setQueryData(keys.branch(answer.data.id), answer);
+    if (!(await answers.write(shop, merchant.id, sending, () => !left()))) {
+      showRefused();
+      return false;
     }
-    setAddress(null);
     return true;
   }
 
   /** What the file still lacks (the server judges the whole of it), in words: the page then offers it, asked
    * for or not. */
   async function sayMissing(missing: readonly string[]) {
-    if (missing.includes("branch_zone")) {
-      setRefusal(tp("resend.errors.zone"));
-      return;
-    }
-    const at = await lackingBranch(missing);
-    setRefusal(at === null ? tp("resend.errors.incomplete") : tp("resend.errors.incompleteAt", { branch: at }));
+    const other = await lackingBranch(missing);
+    setRefusal(
+      other === null
+        ? tp("resend.errors.incomplete")
+        : tp(other.zone ? "resend.errors.zoneAt" : "resend.errors.incompleteAt", { branch: other.name }),
+    );
   }
 
-  /** The other branch that lacks a photo or its hours, when this one doesn't: each is completed on its own
-   * page. */
-  async function lackingBranch(missing: readonly string[]): Promise<string | null> {
-    const lacks = (one: OwnBranch) =>
-      (missing.includes("branch_photo") && one.photos.length === 0) ||
-      (missing.includes("branch_hours") && one.hours.length === 0);
-    if (!missing.some((item) => item === "branch_photo" || item === "branch_hours")) return null;
-    if (lacks(await freshBranch(branchId))) return null;
-    for (const { id, name: label, zone } of merchant.branches)
-      if (id !== branchId && lacks(await freshBranch(id))) return `${label} · ${zone.name}`;
+  /** The other branch that lacks a photo, its hours or an open zone, when this one doesn't: each is
+   * completed on its own page. An address with its own check isn't the file's. */
+  async function lackingBranch(missing: readonly string[]): Promise<{ name: string; zone: boolean } | null> {
+    const lacks = async (one: OwnBranch): Promise<"zone" | "other" | null> => {
+      if (missing.includes("branch_photo") && one.photos.length === 0) return "other";
+      if (missing.includes("branch_hours") && one.hours.length === 0) return "other";
+      if (!missing.includes("branch_zone")) return null;
+      return isClosed(await fresh.zones(one.locality.id), one.zone) ? "zone" : null;
+    };
+    if (!missing.some((item) => BRANCH_LACKS.includes(item))) return null;
+    if (!apart && (await lacks(await fresh.branch(branchId)))) return null;
+    const checked = new Set(merchant.branch_checks?.map((one) => one.branch.id));
+    for (const { id, name: label, zone } of merchant.branches) {
+      if (id === branchId || checked.has(id)) continue;
+      const its = await lacks(await fresh.branch(id));
+      if (its) return { name: `${label} · ${zone.name}`, zone: its === "zone" };
+    }
     return null;
   }
 
-  /** A read the page's fields need and don't have: the branch, or the categories offered. */
-  const waiting = [...(askedBranch && !read ? [branch] : []), ...(askedCategories && !offered ? [categories] : [])];
+  /** A read the page's fields need and don't have: the branch, its zones, or the categories offered. */
+  const waiting = [...answers.waiting, ...(askedCategories && !offered ? [categories] : [])];
   const lost = waiting.find((query) => query.error)?.error;
   const unread =
     waiting.length > 0
@@ -420,7 +375,7 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
         showRefused();
         return;
       }
-      const said = await sendSubmission(send, client, submit, merchant.id, documents);
+      const said = await sendSubmission(send, client, submit, merchant.id, documents, merchant.verification.version);
       if (said.kind === "unsent") setStopped(said.stopped);
       else if (said.kind === "incomplete") await sayMissing(said.missing);
       else if (said.kind === "refused") {
@@ -474,47 +429,16 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
           },
         }
       : {}),
-    ...(askedAddress
-      ? {
-          address: {
-            value: shownAddress,
-            onChange: (text: string) => {
-              setAddress(typedOver(address, read?.address ?? "", text));
-              setErrors((now) => ({ ...now, address: undefined }));
-            },
-            error: errors.address,
-          },
-        }
-      : {}),
-    ...(askedZone ? { zone: { name: props.zone } } : {}),
-    ...(askedHours
-      ? {
-          hours: {
-            lines: read ? hoursLines(read.hours) : null,
-            onEdit: props.onHours,
-            error: read?.hours.length === 0 ? errors.hours : undefined,
-          },
-        }
-      : {}),
-    ...(askedPhoto
-      ? {
-          photo: {
-            state: photo.file ? ("chosen" as const) : ("none" as const),
-            replace: (read?.photos.length ?? 0) > 0,
-            error: photo.error,
-            onGallery: () => void photo.pick(() => pickPhoto("gallery")),
-            onCamera: () => void photo.pick(() => pickPhoto("camera")),
-            onRemove: photo.remove,
-          },
-        }
-      : {}),
+    ...answers.fields,
     documents: askedDocuments.map((kind) => ({
       kind,
       chosen: Boolean(attachments[kind].file),
       error: attachments[kind].error,
       onPick: () => {
-        void attachments[kind].pick(pickDocument);
-        if (kind === "branch_document") setDocumentOf(branchId);
+        // A picker closed without choosing leaves the document before it, and the shop that one is for.
+        void attachments[kind].pick(pickDocument).then((picked) => {
+          if (picked && kind === "branch_document") setDocumentOf(branchId);
+        });
       },
       onRemove: attachments[kind].remove,
     })),
@@ -535,7 +459,7 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
       onFile={props.onFile}
       onSupport={props.onSupport}
       onOpenPro={() => undefined}
-      resend={fields}
+      {...(answeredAt === undefined ? { resend: fields } : { answeredAt, ...props.ways })}
     />
   );
 }

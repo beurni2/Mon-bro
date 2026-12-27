@@ -1542,6 +1542,33 @@
     "id": "M02-informations-entreprise-bas"
   },
   {
+    "id": "M02-repondre-ailleurs"
+  },
+  {
+    "id": "M02-boutique-ajoutee"
+  },
+  {
+    "id": "M02-boutique-ajoutee-bas"
+  },
+  {
+    "id": "M02-boutique-ajoutee-a-corriger"
+  },
+  {
+    "id": "M02-boutique-ajoutee-hors-ligne"
+  },
+  {
+    "id": "M02-boutique-ajoutee-examen"
+  },
+  {
+    "id": "M02-boutique-ajoutee-informations"
+  },
+  {
+    "id": "M02-boutique-ajoutee-informations-bas"
+  },
+  {
+    "id": "M02-boutique-ajoutee-refusee"
+  },
+  {
     "id": "M02-approuvee",
     "reference": "design/reference/screens/M02-approuvee.png"
   },
@@ -1581,6 +1608,12 @@
     "reference": "design/reference/screens/M03-role-actif.png"
   },
   {
+    "id": "M03-role-boutique-non-verifiee"
+  },
+  {
+    "id": "M03-role-boutique-refusee"
+  },
+  {
     "id": "M03-acces-refuse",
     "reference": "design/reference/screens/M03-acces-refuse.png"
   },
@@ -1613,6 +1646,9 @@
   {
     "id": "M04-rien-a-traiter",
     "reference": "design/reference/screens/M04-rien-a-traiter.png"
+  },
+  {
+    "id": "M04-boutique-a-verifier"
   },
   {
     "id": "M04-hors-ligne"

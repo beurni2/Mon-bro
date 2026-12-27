@@ -16,10 +16,12 @@ import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
   isBranch,
+  isBranchCheck,
   isMerchant,
   isProContext,
   isVerification,
   type BranchBody,
+  type BranchCheckBody,
   type MerchantBody,
   type ProBody,
   type VerificationBody,
@@ -65,6 +67,7 @@ export function ownBranch(answer: Fetched<BranchBody>): Fetched<OwnBranch> {
       ...(branch.landmark === undefined ? {} : { landmark: branch.landmark }),
       hours: branch.hours.map((period) => ({ day: period.day, opens: period.opens, closes: period.closes })),
       photos: branch.photos.map((photo) => ({ id: photo.id })),
+      ...(branch.check_state === undefined ? {} : { check_state: branch.check_state }),
       version: branch.version,
     },
     at: answer.at,
@@ -143,8 +146,9 @@ export const createBranch = async (
   );
 
 /** What a branch's owner or a manager there changes: its name (M20 / Fiche), its address, its hours,
- * and its photos (ready uploads, or its own photos' ids to keep them), each only when it changed. */
-export type BranchChange = Partial<BranchFields> & { photo_upload_ids?: string[] };
+ * its photos (ready uploads, or its own photos' ids to keep them), and its zone while nobody has judged
+ * the address and it has answered no buyer (STATE_CONFLICT otherwise), each only when it changed. */
+export type BranchChange = Partial<BranchFields> & { photo_upload_ids?: string[]; zone_id?: string };
 
 export const updateBranch = async (
   send: Send,
@@ -205,6 +209,11 @@ export async function keepMerchant(client: QueryClient, answer: Fetched<Merchant
   await client.invalidateQueries({ queryKey: keys.pro(), exact: true });
 }
 
+/** The merchant is read again once something was sent for it. A read begun before, which knows less than the
+ * answer just kept, is dropped for this one. */
+const readAfter = (client: QueryClient, merchantId: string) =>
+  void client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
+
 /** A submission's answer: the merchant's verification, in place of the one it replaces. */
 export function keepVerification(client: QueryClient, merchantId: string, answer: Fetched<VerificationBody>): void {
   client.setQueryData<Fetched<MerchantBody>>(keys.merchant(merchantId), (now) =>
@@ -225,7 +234,8 @@ export type Submitted =
 /** Sends the application for review with the screen's held command (the same key for every retry
  * of this action, T54; a new one once the documents sent change), and keeps what the answer says:
  * the new verification, or what's missing (VERIFICATION_INCOMPLETE), or that the try didn't reach
- * the server, for M01 / Dossier incomplet. One already submitted or decided (STATE_CONFLICT), or a
+ * the server, for M01 / Dossier incomplet. `round`: the version of the request it answers, so an answer
+ * to a later one is another command, even with the same documents. One already submitted or decided (STATE_CONFLICT), or a
  * key the server already knows with another body (IDEMPOTENCY_MISMATCH), reads the merchant again,
  * which shows where it stands; the screen says the refusal. */
 export async function sendSubmission(
@@ -234,11 +244,14 @@ export async function sendSubmission(
   command: HeldCommand,
   merchantId: string,
   documents: readonly SubmittedDocument[] = [],
+  round = 0,
 ): Promise<Submitted> {
   try {
-    const answer = await submitVerification(send, command.key(JSON.stringify(documents)), merchantId, documents);
+    const key = command.key(JSON.stringify([round, documents]));
+    const answer = await submitVerification(send, key, merchantId, documents);
     command.settle();
     keepVerification(client, merchantId, answer);
+    readAfter(client, merchantId);
     return { kind: "sent" };
   } catch (error) {
     command.settle(error);
@@ -256,5 +269,53 @@ export async function sendSubmission(
       await client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
     }
     return { kind: "refused", failure };
+  }
+}
+
+/** An address added after the shop's file was sent, sent for its own check, with the documents Studio
+ * asked for, if any (`submitBranchCheck`; FQ146), under the screen's held command (T54). `round`: the
+ * version of the check it's for, so what answers a later request is another command, even with the same
+ * documents. The answer goes in the business's copy in place of the one it replaces. */
+export async function sendBranchCheck(
+  send: Send,
+  client: QueryClient,
+  command: HeldCommand,
+  merchantId: string,
+  branchId: string,
+  round: number,
+  uploadIds: readonly string[],
+): Promise<void> {
+  const body = { document_upload_ids: uploadIds };
+  try {
+    const answer = await fetched(
+      send,
+      {
+        method: "POST",
+        path: "/v1/branches/{branch_id}/check-submissions",
+        params: { branch_id: branchId },
+        body,
+        headers: commandHeaders(command.key(JSON.stringify([branchId, round, body]))),
+      },
+      (value): value is BranchCheckBody => isBranchCheck(value) && value.branch.id === branchId,
+    );
+    command.settle();
+    client.setQueryData<Fetched<MerchantBody>>(keys.merchant(merchantId), (now) =>
+      now
+        ? {
+            data: {
+              ...now.data,
+              branch_checks: [
+                ...(now.data.branch_checks ?? []).filter((one) => one.branch.id !== branchId),
+                answer.data,
+              ],
+            },
+            at: answer.at ?? now.at,
+          }
+        : now,
+    );
+    readAfter(client, merchantId);
+  } catch (error) {
+    command.settle(error);
+    throw error;
   }
 }

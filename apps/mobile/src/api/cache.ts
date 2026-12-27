@@ -42,8 +42,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // read again. "7": the branch's reservations keep their purchase's id (slice 8b: M12's reserved card
 // opens M17), so reservations kept before, without one, are dropped and read again. "8": the branch's
 // purchases keep what their product's card names and its condition (part 6's F39), so purchases kept
-// before, without them, are dropped and read again.
-export const BUSTER = "8";
+// before, without them, are dropped and read again. "9": a merchant keeps its addresses' own checks (FQ146),
+// so one kept before, which can't say that a shop isn't verified yet, is dropped and read again.
+export const BUSTER = "9";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */

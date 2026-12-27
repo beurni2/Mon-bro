@@ -35,6 +35,8 @@ export function useSending() {
 
   /** Whether a photo is picked that isn't on the branch yet. */
   const photoPending = (photo: Attachment) => photo.file !== null && photoOn !== photo.file.key;
+  /** The upload of the photo picked, once it has one: its id on the branch when it's there. */
+  const photoSentAs = (photo: Attachment) => (photo.file ? progressOf(photo.file.key).uploadId : null);
 
   /** Sends one attachment's file, or finds it already sent: its upload's id once the server has
    * accepted it, else null, said on its card. Throws what isn't about the file. */
@@ -134,7 +136,8 @@ export function useSending() {
    * NOT_FOUND naming `documents` (an upload not this merchant's, or already submitted: its card asks
    * for another pick, and the merchant is read again, since a submission may have gone through) or
    * MEDIA_NOT_READY naming it (still being checked: the file stays). `documents.<n>` names the n-th
-   * document sent (those with a file, in order, as `sendDocuments` sent them); `documents` alone, each.
+   * document sent (those with a file, in order, as `sendDocuments` sent them); `documents` alone, each. An
+   * address's own check names them `document_upload_ids`.
    * True only when a card says it; else the screen says the refusal itself. */
   function documentsRefused(
     failure: Failure,
@@ -142,8 +145,8 @@ export function useSending() {
     merchantId: string,
   ): boolean {
     const param = failure.kind === "missing" || failure.kind === "rule" ? failure.param : null;
-    const index = param === "documents" ? null : /^documents\.(\d+)(?:\.|$)/.exec(param ?? "");
-    if (param !== "documents" && !index) return false;
+    const named = /^(?:documents|document_upload_ids)(?:\.(\d+)(?:\.|$)|$)/.exec(param ?? "");
+    if (!named) return false;
     const reason =
       failure.kind === "missing"
         ? "again"
@@ -152,14 +155,15 @@ export function useSending() {
           : null;
     if (reason === null) return false;
     const sentCards = documents.filter(({ attachment }) => attachment.file !== null);
-    const named = index ? sentCards.slice(Number(index[1]), Number(index[1]) + 1) : sentCards;
-    if (named.length === 0) return false;
-    for (const { attachment } of named) attachment.fail(reason);
+    const at = named[1] === undefined ? null : Number(named[1]);
+    const refused = at === null ? sentCards : sentCards.slice(at, at + 1);
+    if (refused.length === 0) return false;
+    for (const { attachment } of refused) attachment.fail(reason);
     if (reason === "again") void client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
     return true;
   }
 
-  return { attachPhoto, documentsRefused, photoPending, sendDocuments, upload };
+  return { attachPhoto, documentsRefused, photoPending, photoSentAs, sendDocuments, upload };
 }
 
 /** The documents the last submission said are missing, in the contract's order. */
