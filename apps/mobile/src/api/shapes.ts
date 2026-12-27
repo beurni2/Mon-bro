@@ -26,6 +26,8 @@ import type {
   BranchReservationPage,
   BuyerOffer,
   BuyerUpload,
+  Campaign,
+  CampaignPage,
   CatalogBrandPage,
   CatalogCounts,
   CatalogCountsRequest,
@@ -72,6 +74,7 @@ import type {
   OfferRevise,
   Payment,
   PaymentCheck,
+  MyCampaign,
   PaymentPage,
   PayoutAccountChange,
   PayoutAccountCode,
@@ -253,10 +256,16 @@ export type FavouritePageBody = Static<typeof FavouritePage>;
 export type FavouriteResultBody = Static<typeof FavouriteResult>;
 export type SavingsBody = Static<typeof Savings>;
 export type PaymentPageBody = Static<typeof PaymentPage>;
+export type CampaignPageBody = Static<typeof CampaignPage>;
+export type CampaignBody = Static<typeof Campaign>;
+export type MyCampaignBody = Static<typeof MyCampaign>;
 export type PaymentBody = Static<typeof Payment>;
 export type PaymentCheckBody = Static<typeof PaymentCheck>;
+/** What's left of a debt comes with every one (the api lane's PR #420): an answer without it is refused. */
+type WithLeft<D> = D & { left_xof: number };
 /** Stage 4, slice 4 (M18): a branch's money, what blocks a sale's, and its payouts. */
-export type BranchFinancesBody = Static<typeof BranchFinances>;
+type Finances = Static<typeof BranchFinances>;
+export type BranchFinancesBody = Omit<Finances, "debts"> & { debts: WithLeft<Finances["debts"][number]>[] };
 export type BranchBlockedSalePageBody = Static<typeof BranchBlockedSalePage>;
 export type BranchPayoutPageBody = Static<typeof BranchPayoutPage>;
 /** Slice 5 (M18 / Compte de versement): the account that receives a shop's payouts, the code that changes it, and the
@@ -265,8 +274,10 @@ export type PayoutAccountViewBody = Static<typeof PayoutAccountView>;
 export type PayoutAccountCodeBody = Static<typeof PayoutAccountCode>;
 export type PayoutAccountChangeBody = Static<typeof PayoutAccountChange>;
 /** Slice 6a (M19): a shop's cases, one of them, and what the shop writes in it. */
-export type BranchCaseBody = Static<typeof BranchCase>;
-export type BranchCasePageBody = Static<typeof BranchCasePage>;
+type CaseWithLeft<C extends { debt?: object | undefined }> = C & { debt?: WithLeft<NonNullable<C["debt"]>> };
+export type BranchCaseBody = CaseWithLeft<Static<typeof BranchCase>>;
+type CasePage = Static<typeof BranchCasePage>;
+export type BranchCasePageBody = Omit<CasePage, "items"> & { items: CaseWithLeft<CasePage["items"][number]>[] };
 export type BranchCaseSummaryBody = BranchCasePageBody["items"][number];
 export const PAYOUT_ACCOUNT_STATES = ["checking", "verified", "refused"] as const;
 export const PAYOUT_HOLDERS = ["owner", "shop"] as const;
@@ -340,7 +351,8 @@ const isBranchAccess = (value: unknown) =>
   Array.isArray(value.roles) &&
   value.roles.length > 0 &&
   value.roles.every(isText) &&
-  isListOf(value.capabilities, isText);
+  isListOf(value.capabilities, isText) &&
+  isOptional(value.check_state, isCheckState);
 
 const isInvitation = (value: unknown) =>
   isObject(value) &&
@@ -2218,11 +2230,9 @@ export const WIDE_HOLDS = ["account_not_verified", "shop_restricted"] as const;
 const isOwed = (value: Fields) =>
   isWhole(value.owed_xof, 1) &&
   isOptional(value.returned_at, isInstant) &&
-  isOptional(
-    value.left_xof,
-    (left) =>
-      isWhole(left, 0) && Number(left) <= Number(value.owed_xof) && (left === 0) === (value.returned_at !== undefined),
-  );
+  isWhole(value.left_xof, 0) &&
+  Number(value.left_xof) <= Number(value.owed_xof) &&
+  (value.left_xof === 0) === (value.returned_at !== undefined);
 
 /** `GET /v1/branches/{branch_id}/finances` (M18). Its sums are read as sent: nobody here adds them (T38). */
 export const isBranchFinances = (value: unknown): value is BranchFinancesBody =>
@@ -2470,3 +2480,155 @@ export const isVoiceTicket = (value: unknown): value is VoiceTicketBody =>
  * message's 500 characters, so it can be sent back unedited. */
 export const isVoiceTranscript = (value: unknown): value is VoiceTranscriptBody =>
   isObject(value) && isText(value.recording_id) && isText(value.text) && value.text.length <= 500;
+
+/** A Plan d'offre before it's decided or cancelled: only then does it have a price « provisoire » (T37). */
+const UNDECIDED = ["scheduled", "open", "verifying"];
+
+/** A Plan d'offre as a line has it (B15; T28, T36 to T38, T44): one price at most, provisional or final, always
+ * with its maximum and what is paid now, whose fees are apart. */
+const isCampaignCard = (value: unknown): value is Record<string, unknown> => {
+  if (!isObject(value)) return false;
+  const { product, shop, upfront } = value;
+  return (
+    isText(value.id) &&
+    oneOf(...UNDECIDED, "successful", "unsuccessful", "cancelled")(value.state) &&
+    typeof value.simulated === "boolean" &&
+    value.currency === "XOF" &&
+    isObject(product) &&
+    isVariantSummary(product.variant) &&
+    oneOf("new", "used")(product.condition) &&
+    isObject(shop) &&
+    isText(shop.public_id) &&
+    isText(shop.name) &&
+    isRef(shop.zone) &&
+    typeof value.full_for_now === "boolean" &&
+    typeof value.suspended === "boolean" &&
+    isWhole(value.confirmed, 0) &&
+    isWhole(value.places, value.confirmed as number) &&
+    (value.state === "open"
+      ? value.full_for_now || (value.confirmed as number) < (value.places as number)
+      : !value.full_for_now) &&
+    isWhole(value.minimum, 1) &&
+    (value.minimum as number) <= (value.places as number) &&
+    (value.state !== "successful" || (value.confirmed as number) >= (value.minimum as number)) &&
+    (value.state !== "unsuccessful" || (value.confirmed as number) < (value.minimum as number)) &&
+    isWhole(value.maximum_xof, 1) &&
+    (UNDECIDED.includes(value.state as string)
+      ? isWhole(value.provisional_xof, 1) && (value.provisional_xof as number) <= (value.maximum_xof as number)
+      : value.provisional_xof === undefined) &&
+    (value.state === "successful"
+      ? isWhole(value.final_xof, 1) && (value.final_xof as number) <= (value.maximum_xof as number)
+      : value.final_xof === undefined) &&
+    isObject(upfront) &&
+    oneOf("deposit", "full")(upfront.kind) &&
+    isWhole(upfront.amount_xof, 1) &&
+    isWhole(upfront.fees_xof, 0) &&
+    upfront.total_xof === (upfront.amount_xof as number) + (upfront.fees_xof as number) &&
+    (upfront.kind === "full"
+      ? upfront.amount_xof === value.maximum_xof
+      : (upfront.amount_xof as number) < (value.maximum_xof as number) &&
+        (upfront.amount_xof as number) <=
+          ((value.provisional_xof ?? value.final_xof ?? value.maximum_xof) as number)) &&
+    isInstant(value.opens_at) &&
+    isInstant(value.closes_at) &&
+    follows(value.opens_at, value.closes_at)
+  );
+};
+
+/** One instant is before another. */
+const follows = (first: unknown, then: unknown) => Date.parse(first as string) < Date.parse(then as string);
+
+/** `GET /v1/campaigns` (B15). */
+export const isCampaignPage = (value: unknown): value is CampaignPageBody =>
+  isPageOf(value, isCampaignCard) && isObject(value) && isInstant(value.server_time);
+
+const isCampaignTier = (value: unknown) =>
+  isObject(value) &&
+  isWhole(value.from, 1) &&
+  isWhole(value.to, value.from as number) &&
+  isWhole(value.unit_xof, 1) &&
+  typeof value.current === "boolean";
+
+/** The ladder (T31, T36): from one buyer to the last place without a gap, each price lower than the one before, the
+ * first the maximum, none under the deposit; the price now, or the final one, marked on the step its confirmed
+ * payments reach, and on none once there's neither; the next price that of the step after it, as long as someone may
+ * still join. */
+function isLadder(plan: Record<string, unknown>): boolean {
+  if (!isListOf(plan.tiers, isCampaignTier)) return false;
+  const tiers = plan.tiers as CampaignBody["tiers"];
+  const { confirmed, next, provisional_xof, final_xof, upfront } = plan as unknown as CampaignBody;
+  const now = provisional_xof ?? final_xof;
+  const reached = Math.max(1, confirmed);
+  const marked = tiers.filter((one) => one.current);
+  const [current] = marked;
+  const after =
+    plan.state === "scheduled" || plan.state === "open" ? tiers.find((one) => one.from > reached) : undefined;
+  return (
+    tiers.length > 1 &&
+    tiers.every((one, index) => {
+      const before = tiers[index - 1];
+      return before === undefined
+        ? one.from === 1 && one.unit_xof === plan.maximum_xof
+        : one.from === before.to + 1 && one.unit_xof < before.unit_xof;
+    }) &&
+    tiers.at(-1)?.to === plan.places &&
+    (upfront.kind === "full" || tiers.every((one) => one.unit_xof >= upfront.amount_xof)) &&
+    (now === undefined
+      ? marked.length === 0
+      : marked.length === 1 && current?.unit_xof === now && current.from <= reached && reached <= current.to) &&
+    (after === undefined
+      ? next === undefined
+      : isObject(next) && next.unit_xof === after.unit_xof && next.missing === after.from - confirmed)
+  );
+}
+
+/** What is left at the counter is the price without the deposit, now and at the maximum; nothing once it's all paid
+ * online; and no longer said once the plan is decided (T39). */
+function isLeft(plan: Record<string, unknown>): boolean {
+  const { provisional_xof: now, maximum_xof: most, upfront, balance } = plan as unknown as CampaignBody;
+  if (now === undefined) return balance === undefined;
+  const left = (price: number) => (upfront.kind === "full" ? 0 : price - upfront.amount_xof);
+  return isObject(balance) && balance.now_xof === left(now) && balance.most_xof === left(most);
+}
+
+/** Its instants, in their order: nobody leaves after the end, the price is set and collection starts after it (spec
+ * §11; T1, T36). */
+function areItsDates({
+  state,
+  closes_at,
+  cancel_before,
+  result_expected_at,
+  decided_at,
+  pickup,
+}: Record<string, unknown>) {
+  return (
+    isInstant(closes_at) &&
+    isInstant(cancel_before) &&
+    !follows(closes_at, cancel_before) &&
+    isInstant(result_expected_at) &&
+    follows(closes_at, result_expected_at) &&
+    (state === "successful" || state === "unsuccessful"
+      ? isInstant(decided_at) && !follows(decided_at, closes_at)
+      : isOptional(decided_at, isInstant)) &&
+    isObject(pickup) &&
+    isInstant(pickup.from) &&
+    isInstant(pickup.until) &&
+    follows(closes_at, pickup.from) &&
+    follows(pickup.from, pickup.until)
+  );
+}
+
+/** `GET /v1/campaigns/{campaign_id}` (B16). */
+export const isCampaign = (value: unknown): value is CampaignBody =>
+  isCampaignCard(value) &&
+  isWhole(value.warranty_months, 0) &&
+  isLadder(value) &&
+  isLeft(value) &&
+  areItsDates(value) &&
+  isObject(value.pickup) &&
+  isPickupPlace(value.pickup.place) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/me/campaigns/{campaign_id}`: the same plan, and whether its shop is outside the buyer's zones (T18). */
+export const isMyCampaign = (value: unknown): value is MyCampaignBody =>
+  isObject(value) && isCampaign(value.campaign) && typeof value.outside_my_zones === "boolean";

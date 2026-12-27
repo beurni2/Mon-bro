@@ -341,9 +341,6 @@ export function StorefrontPreview(props: PreviewProps) {
           {props.categories.join(" · ")}
         </Txt>
       ) : null}
-      <StatusCard icon="shop" title={tp("storefront.noPlans")}>
-        <Txt>{tp("storefront.noPlansBody")}</Txt>
-      </StatusCard>
       <Button kind="text" label={tp("storefront.backToFiche")} onPress={props.onBack} testID="preview-back" />
     </Screen>
   );

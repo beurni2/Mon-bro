@@ -44,18 +44,22 @@ export type DayStopped =
   /** Le Prix du Jour doesn't follow the pack, or it isn't in the catalog (T7): said alike. */
   | { kind: "notFollowed"; onOthers: () => void };
 
-/** The page as last read, offline or after a failed read again: when it was read (T49, T52). */
-export type DayStale = { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void };
+/** The page as last read, offline or after a failed read again: when it was read (T49, T52). `reading`: an old
+ * copy while it's read again, which says its age and nothing more. */
+export type DayStale = { reason: "offline" | "failed" | "reading"; refreshedAt: Said | null; onRetry: () => void };
 
-/** `loading`, `failed`: what the page is waiting for and couldn't read, in its own words. */
+/** `loading`, `failed`, `noZones`: what the page is waiting for, couldn't read, and needs zones for, in its own
+ * words. */
 export function Stopped({
   stopped,
   loading = tb("daily.loading"),
   failed = tb("daily.failed"),
+  noZones = tb("daily.noZones"),
 }: {
   stopped: DayStopped;
   loading?: string;
   failed?: string;
+  noZones?: string;
 }) {
   switch (stopped.kind) {
     case "loading":
@@ -67,7 +71,7 @@ export function Stopped({
     case "noZones":
       return (
         <>
-          <Txt testID="day-no-zones">{tb("daily.noZones")}</Txt>
+          <Txt testID="day-no-zones">{noZones}</Txt>
           <Button label={tb("daily.chooseZones")} onPress={stopped.onZones} testID="day-choose-zones" />
         </>
       );
@@ -106,6 +110,12 @@ export function Stale({
   failed?: string;
   body?: string | null;
 }) {
+  if (stale.reason === "reading")
+    return stale.refreshedAt ? (
+      <Txt variant="sub" accessibilityLabel={stale.refreshedAt.spoken} testID="day-read-at">
+        {stale.refreshedAt.text}
+      </Txt>
+    ) : null;
   return (
     <FailurePanel
       look="notice"

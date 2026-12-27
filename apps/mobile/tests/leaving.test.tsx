@@ -565,6 +565,8 @@ test.each([
   ["/prix-du-jour/var_tcl_43/alerte", { tab: "/accueil", page: "/prix-du-jour/var_tcl_43" }],
   ["/prix-du-jour/var_tcl_43/reserver", { tab: "/accueil", page: "/prix-du-jour/var_tcl_43" }],
   ["/boutique/sto_awa", { tab: "/accueil", page: "/boutique/sto_awa" }],
+  ["/plans-d-offre/pl_1", { tab: "/bons-plans", page: "/plans-d-offre/pl_1" }],
+  ["/plans-d-offre/pl_1/conditions", { tab: "/bons-plans", page: "/plans-d-offre/pl_1" }],
   ["/trouve-moi-ca", { tab: "/accueil", page: "/trouve-moi-ca" }],
   ["/trouve-moi-ca/composer", { tab: "/accueil", page: "/trouve-moi-ca" }],
   // The account's.

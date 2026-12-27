@@ -6,6 +6,7 @@ import openapi from "@monbro/contracts/openapi.json";
 import { PAYMENT_CASES } from "../../../packages/contracts/src/fixtures/payments.ts";
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
+import { planQuery, plansQuery } from "../src/api/plans.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
 import { accountQuery } from "../src/api/payoutAccount.ts";
 import { shopCase, shopCaseQuery, shopCasesQuery } from "../src/api/shopCases.ts";
@@ -28,6 +29,8 @@ import {
   isLead,
   isLeadPage,
   isBuyerUpload,
+  isCampaign,
+  isCampaignPage,
   isCategorySchema,
   isBranchProductBatch,
   isBranchProductPage,
@@ -47,6 +50,7 @@ import {
   isLocalityList,
   isMe,
   isMerchant,
+  isMyCampaign,
   isPayoutAccountCode,
   isPayoutAccountView,
   isProContext,
@@ -1743,9 +1747,20 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
     { blocked_for_all: undefined },
     { blocked_for_all: [1] },
     { debts: undefined },
-    { debts: [{ reference: "R6YB-2KVN", owed_xof: 10_000 }] },
-    { debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 0 }] },
-    ...[-1, 0, 10_001].map((left) => ({
+    { debts: [{ reference: "R6YB-2KVN", owed_xof: 10_000, left_xof: 10_000 }] },
+    // A debt of nothing, though the day it came back is there: only its own amount is wrong.
+    {
+      debts: [
+        {
+          reference: "R6YB-2KVN",
+          sale_reference: "V5KD-8HWN",
+          owed_xof: 0,
+          left_xof: 0,
+          returned_at: "2026-12-04T10:00:00Z",
+        },
+      ],
+    },
+    ...[undefined, -1, 0, 10_001].map((left) => ({
       debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: left }],
     })),
     { server_time: undefined },
@@ -1793,8 +1808,7 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
       to_return_xof: 14_000,
       debts: [
         { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: 4_000, ...more },
-        // A server that doesn't say what's left yet: all of it.
-        { reference: "K8PM-4TCX", sale_reference: "H6WN-2PQD", owed_xof: 10_000, ...more },
+        { reference: "K8PM-4TCX", sale_reference: "H6WN-2PQD", owed_xof: 10_000, left_xof: 10_000, ...more },
       ],
       ...more,
     },
@@ -1854,13 +1868,14 @@ test("a shop's cases are read as the contract gives them: what Mon Bro asks and 
     [decided, { decision: undefined }],
     [decided, { decision: { ...(decided?.decision as Body), not_paid_xof: 0 } }],
     [decided, { decision: { ...(decided?.decision as Body), decided_at: undefined } }],
-    [owing, { debt: { ...(owing?.debt as Body), owed_xof: 0 } }],
+    [owing, { debt: { ...owes, owed_xof: 0, left_xof: 0, returned_at: asked?.server_time } }],
     [owing, { debt: { ...(owing?.debt as Body), left_xof: 0.5 } }],
+    [owing, { debt: { ...owes, left_xof: undefined } }],
     // Nothing left without the day it all came back, or that day with something left; more left than was owed.
     [owing, { debt: { ...owes, left_xof: 0 } }],
     [owing, { debt: { ...owes, left_xof: 1, returned_at: asked?.server_time } }],
     [owing, { debt: { ...owes, left_xof: Number(owes.owed_xof) + 1 } }],
-    [owing, { debt: { ...(owing?.debt as Body), returned_at: "hier" } }],
+    [owing, { debt: { ...owes, left_xof: 0, returned_at: "hier" } }],
     [payout, { payout: { ...(payout?.payout as Body), amount_xof: 0 } }],
   ] as const) {
     expect(isBranchCase(good)).toBe(true);
@@ -2158,4 +2173,119 @@ test("the payout account: its network, two digits and whose it is, and nothing m
   expect(read.data.account?.state).toBe("checking");
   expect(read.data.holders).toEqual(["shop"]);
   expect(JSON.stringify(read)).not.toContain("SENTINEL");
+});
+
+test("every example of a Plan d'offre passes its guard, and one whose money doesn't hold together is refused (B15, B16)", async () => {
+  type Body = Record<string, unknown>;
+  const pages = examples("listCampaigns") as Body[];
+  const plans = examples("getCampaign") as Body[];
+  const own = examples("getMyCampaign") as Body[];
+  expect([pages.length > 1, plans.length > 5, own.length > 5]).toEqual([true, true, true]);
+  for (const value of pages) expect(isCampaignPage(value)).toBe(true);
+  for (const value of plans) expect(isCampaign(value)).toBe(true);
+  for (const value of own) expect(isMyCampaign(value)).toBe(true);
+  const named = (wanted: (plan: Body) => boolean) => plans.find(wanted) as Body;
+  const fan = named((one) => one.state === "open" && (one.upfront as Body).kind === "deposit");
+  const full = named((one) => (one.upfront as Body).kind === "full");
+  const over = named((one) => one.state === "successful");
+  const tiers = fan.tiers as Body[];
+  const upfront = fan.upfront as Body;
+  for (const bad of [
+    // The price now is there, under the maximum, and final only once decided (T28, T37).
+    { provisional_xof: undefined },
+    { provisional_xof: 15_001 },
+    { maximum_xof: undefined },
+    { final_xof: 10_000 },
+    { state: "successful" },
+    { state: "asleep" },
+    { simulated: undefined },
+    { full_for_now: undefined },
+    { suspended: undefined },
+    { currency: "EUR" },
+    { confirmed: 31 },
+    { minimum: 0 },
+    { minimum: 31 },
+    // What's paid now, its fees apart (T38).
+    { upfront: { ...upfront, total_xof: 3_100 } },
+    { upfront: { ...upfront, fees_xof: undefined } },
+    { upfront: { ...upfront, kind: "full" } },
+    { upfront: { ...upfront, amount_xof: 15_000, total_xof: 15_000 } },
+    // The deposit is never above the lowest price, and the counter's part is the rest (T31, T39).
+    { upfront: { ...upfront, amount_xof: 10_001, total_xof: 10_001 }, balance: { now_xof: 3_499, most_xof: 4_999 } },
+    { balance: undefined },
+    { balance: { now_xof: 1, most_xof: 12_000 } },
+    { balance: { now_xof: 10_500, most_xof: 10_500 } },
+    // The ladder is whole, each step cheaper than the one before, one of them the price now (T31).
+    { tiers: undefined },
+    { tiers: tiers.slice(1) },
+    { tiers: tiers.slice(0, -1) },
+    { tiers: [...tiers].reverse() },
+    { tiers: tiers.map((one) => ({ ...one, current: false })) },
+    { tiers: tiers.map((one) => ({ ...one, current: true })) },
+    { tiers: tiers.map((one, index) => ({ ...one, current: index === 0 })) },
+    { confirmed: 20 },
+    { next: { missing: 2, unit_xof: 12_000 } },
+    { next: { missing: 3, unit_xof: 10_000 } },
+    { next: undefined },
+    // Its instants, in their order (T1).
+    { closes_at: "vendredi" },
+    { opens_at: fan.closes_at },
+    { cancel_before: undefined },
+    { cancel_before: fan.result_expected_at },
+    { result_expected_at: undefined },
+    { result_expected_at: fan.closes_at },
+    { pickup: { ...(fan.pickup as Body), from: fan.opens_at } },
+    { pickup: { ...(fan.pickup as Body), until: (fan.pickup as Body).from } },
+    { pickup: undefined },
+    { server_time: undefined },
+  ])
+    expect([bad, isCampaign({ ...fan, ...bad })]).toEqual([bad, false]);
+  for (const bad of [
+    { final_xof: undefined },
+    { provisional_xof: 10_000 },
+    { balance: { now_xof: 0, most_xof: 0 } },
+    { decided_at: undefined },
+    { decided_at: over.opens_at },
+    { confirmed: 9 },
+    { full_for_now: true },
+    { next: { missing: 3, unit_xof: 9_000 } },
+  ])
+    expect([bad, isCampaign({ ...over, ...bad })]).toEqual([bad, false]);
+  const missed = named((one) => one.state === "unsuccessful");
+  for (const bad of [{ minimum: missed.confirmed }, { decided_at: undefined }])
+    expect([bad, isCampaign({ ...missed, ...bad })]).toEqual([bad, false]);
+  // Every place confirmed is « full », on the list as on the page; and a deposit above the price now is no price.
+  const line = pages.flatMap((one) => one.items as Body[]).find((one) => one.state === "open") as Body;
+  const listed = (more: Body) => isCampaignPage({ ...pages[0], items: [{ ...line, ...more }] });
+  expect(listed({})).toBe(true);
+  expect(listed({ confirmed: line.places, full_for_now: false })).toBe(false);
+  const over15 = { kind: "deposit", amount_xof: 14_999, fees_xof: 0, total_xof: 14_999 };
+  expect(listed({ maximum_xof: 15_000, provisional_xof: 13_500, upfront: over15 })).toBe(false);
+  expect(isCampaign({ ...full, upfront: { ...(full.upfront as Body), amount_xof: 1, total_xof: 1 } })).toBe(false);
+  expect(isCampaign({ ...full, balance: { now_xof: 1, most_xof: 1 } })).toBe(false);
+  expect(isMyCampaign({ ...own[0], outside_my_zones: undefined })).toBe(false);
+  expect(isCampaignPage({ ...pages[0], server_time: undefined })).toBe(false);
+
+  // Nothing the contract doesn't name is kept, were it sent, at any depth; nor the buyer's own place, which these
+  // pages don't show yet (T9).
+  const more = { members: ["SENTINEL"], phone: "SENTINEL", stock: "SENTINEL" };
+  const deep = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(deep)
+      : value && typeof value === "object"
+        ? { ...Object.fromEntries(Object.entries(value).map(([key, one]) => [key, deep(one)])), ...more }
+        : value;
+  const answering = (body: unknown) => () =>
+    Promise.resolve({ kind: "ok" as const, status: 200, body, serverTime: null });
+  const reads = [
+    await plansQuery(answering(deep(pages[0])), "zone_gounghin")(),
+    await planQuery(answering(deep(fan)), String(fan.id), false)(),
+  ];
+  for (const mine of own) {
+    const read = await planQuery(answering(deep(mine)), String((mine.campaign as Body).id), true)();
+    expect(read.data?.outside).toBe(mine.outside_my_zones);
+    expect(JSON.stringify(read)).not.toMatch(/participation|payment/u);
+    reads.push(read);
+  }
+  expect(JSON.stringify(reads)).not.toContain("SENTINEL");
 });

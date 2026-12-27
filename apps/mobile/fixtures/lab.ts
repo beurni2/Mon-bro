@@ -1,6 +1,8 @@
 // The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
 // Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
 // person's number).
+import type { TheirPlan } from "../src/api/plans.ts";
+
 /** The release check's mark for this file (scripts/release-check.mts): a production build, which
  * leaves the fixtures out (metro.config.js), must hold no copy of it. Never shown. */
 export const LAB_FIXTURES_MARK = "monbro-lab-fixtures-5d1e";
@@ -3033,4 +3035,151 @@ export const labShopCases = {
     { ...owingCase, question: null },
     { ...caseHead, ...caseEnds("supplied_as_agreed", "La remise était conforme."), id: "cas_shop_3", question: null },
   ],
+};
+
+/** Plans d'offre as handoff 8 draws them (B15, B16): the fan at 17 of 30, the rice paid in full, the solar
+ * kit, on Wednesday 2 December at 9 h. The fan's other states are the same plan at another moment. */
+const planEntry = (id: string, title: string) => ({
+  kind: "variant" as const,
+  id,
+  title,
+  attributes: [],
+  required: [],
+});
+/** Its steps, each from so many buyers; the one of the price now is marked. */
+const planTiers = (places: number, now: number | null, ...steps: [from: number, price: number][]) =>
+  steps.map(([from, price], index) => ({
+    from,
+    to: (steps[index + 1]?.[0] ?? places + 1) - 1,
+    price,
+    current: price === now,
+  }));
+const fanTiers = (now: number | null) => planTiers(30, now, [1, 15_000], [10, 13_500], [20, 12_000], [30, 10_000]);
+const labFan: TheirPlan = {
+  id: "pl_ventilateur",
+  simulated: true,
+  state: "open",
+  full: false,
+  suspended: false,
+  entry: planEntry("var_ventilateur", "Ventilateur sur pied 16 pouces"),
+  condition: "new",
+  warrantyMonths: 6,
+  shop: { publicId: "bq_boutique_a", name: "Boutique A", zone: "Gounghin", zoneId: "zon_gounghin" },
+  price: 13_500,
+  maximum: 15_000,
+  finalPrice: null,
+  upfront: { kind: "deposit", amount: 3_000, fees: 0 },
+  balance: { now: 10_500, most: 12_000 },
+  confirmed: 17,
+  places: 30,
+  minimum: 10,
+  tiers: fanTiers(13_500),
+  next: { missing: 3, price: 12_000 },
+  opensAt: "2026-12-01T08:00:00Z",
+  closesAt: "2026-12-04T18:00:00Z",
+  cancelBefore: "2026-12-04T18:00:00Z",
+  resultAt: "2026-12-04T18:10:00Z",
+  decidedAt: null,
+  pickup: { from: "2026-12-05T08:00:00Z", until: "2026-12-11T18:00:00Z" },
+  outside: false,
+  serverTime: "2026-12-02T09:00:00Z",
+};
+const labPlan = (more: Partial<TheirPlan>): TheirPlan => ({ ...labFan, ...more });
+const labRice = labPlan({
+  id: "pl_riz",
+  entry: planEntry("var_riz", "Riz parfumé · Marque du Marché · sac de 25\u00a0kg"),
+  warrantyMonths: 0,
+  shop: { publicId: "bq_wend", name: "Alimentation Wend", zone: "Pissy", zoneId: "zon_pissy" },
+  price: 12_500,
+  maximum: 14_000,
+  upfront: { kind: "full", amount: 14_000, fees: 0 },
+  balance: { now: 0, most: 0 },
+  confirmed: 62,
+  places: 75,
+  minimum: 30,
+  tiers: planTiers(75, 12_500, [1, 14_000], [30, 12_500], [75, 12_000]),
+  next: { missing: 13, price: 12_000 },
+  closesAt: "2026-12-05T18:00:00Z",
+  resultAt: "2026-12-05T18:10:00Z",
+  cancelBefore: "2026-12-05T18:00:00Z",
+  pickup: { from: "2026-12-07T08:00:00Z", until: "2026-12-12T18:00:00Z" },
+});
+const labSolar = labPlan({
+  id: "pl_solaire",
+  entry: planEntry("var_solaire", "Kit solaire · 100\u00a0W"),
+  warrantyMonths: 12,
+  shop: { publicId: "bq_issa", name: "Comptoir Issa", zone: "Patte d’Oie", zoneId: "zon_patte_doie" },
+  price: 75_000,
+  maximum: 85_000,
+  upfront: { kind: "deposit", amount: 15_000, fees: 0 },
+  balance: { now: 60_000, most: 70_000 },
+  confirmed: 18,
+  places: 25,
+  minimum: 15,
+  tiers: planTiers(25, 75_000, [1, 85_000], [15, 75_000], [25, 70_000]),
+  next: { missing: 7, price: 70_000 },
+  closesAt: "2026-12-08T18:00:00Z",
+  resultAt: "2026-12-08T18:10:00Z",
+  cancelBefore: "2026-12-07T18:00:00Z",
+  pickup: { from: "2026-12-09T08:00:00Z", until: "2026-12-15T18:00:00Z" },
+});
+/** Four minutes after the fan's end; its result comes two minutes later. */
+const planOver = "2026-12-04T18:04:00Z";
+const planDecided = {
+  price: null,
+  balance: null,
+  next: null,
+  decidedAt: "2026-12-04T18:06:00Z",
+  serverTime: "2026-12-04T18:12:00Z",
+};
+export const labPlans = {
+  now: labFan.serverTime,
+  after: planOver,
+  decided: planDecided.serverTime,
+  items: [labFan, labRice, labSolar],
+  fan: labFan,
+  rice: labRice,
+  below: labPlan({
+    price: 15_000,
+    tiers: fanTiers(15_000),
+    confirmed: 4,
+    next: { missing: 6, price: 13_500 },
+    balance: { now: 12_000, most: 12_000 },
+  }),
+  full: labPlan({
+    full: true,
+    price: 12_000,
+    tiers: fanTiers(12_000),
+    confirmed: 28,
+    next: { missing: 2, price: 10_000 },
+    balance: { now: 9_000, most: 12_000 },
+  }),
+  suspended: labPlan({ suspended: true }),
+  scheduled: labPlan({
+    state: "scheduled",
+    price: 15_000,
+    tiers: fanTiers(15_000),
+    confirmed: 0,
+    next: { missing: 10, price: 13_500 },
+    balance: { now: 12_000, most: 12_000 },
+    opensAt: "2026-12-03T08:00:00Z",
+  }),
+  /** With the partner's fees, which nobody pays in the pilot (T38). */
+  fees: labPlan({ upfront: { kind: "deposit", amount: 3_000, fees: 100 } }),
+  verifying: labPlan({ state: "verifying", next: null, serverTime: planOver }),
+  successful: labPlan({
+    ...planDecided,
+    state: "successful",
+    confirmed: 30,
+    finalPrice: 10_000,
+    tiers: fanTiers(10_000),
+  }),
+  unsuccessful: labPlan({ ...planDecided, state: "unsuccessful", confirmed: 7, tiers: fanTiers(null) }),
+  cancelled: labPlan({
+    ...planDecided,
+    state: "cancelled",
+    tiers: fanTiers(null),
+    decidedAt: null,
+    serverTime: labFan.serverTime,
+  }),
 };

@@ -797,7 +797,7 @@ describe("the answer", () => {
   });
 
   test("money to give back: the sum and its reference, then the day the partner had it (T34, FQ128)", async () => {
-    const debt = { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000 };
+    const debt = { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: 10_000 };
     awa([
       dispute(
         decided({ debt, decision: { outcome: "given_back", message: DECISION, decided_at: before(1) }, can_add: true }),
@@ -844,7 +844,7 @@ const contested = () => ({
 });
 
 describe("contesting a decision", () => {
-  const OWING = { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000 };
+  const OWING = { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: 10_000 };
 
   test("once, in words alone: what was sent, that Mon Bro reads it, and that the decision applies meanwhile (F12, FQ128)", async () => {
     awa([dispute(decided())]);

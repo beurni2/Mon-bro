@@ -1,0 +1,179 @@
+// Plans d'offre as a buyer or a guest reads them (Stage 6, slice 2; B15, B16; spec §10, §11, §30; T1, T9, T18, T19,
+// T28, T30, T36 to T39, T44; docs/plans/stage-6-app-offers.md): those of some zones, and one with its ladder and its
+// terms. Every amount and every count is the server's. A field the server adds later stays out of the app (T9):
+// what's kept is listed here, and none of it is a person's: a buyer's own place isn't read yet (slice 5).
+import type { QueryClient } from "@tanstack/react-query";
+
+import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
+import { buyerVariant, type BuyerEntry } from "./requests.ts";
+import type { Send } from "./session.ts";
+import {
+  isCampaign,
+  isCampaignPage,
+  isMyCampaign,
+  type CampaignBody,
+  type CampaignPageBody,
+  type MyCampaignBody,
+} from "./shapes.ts";
+
+/** What stands on a line of « Bons plans ». */
+export type PlanCard = {
+  id: string;
+  /** « Simulation — aucun argent réel » (T44). */
+  simulated: boolean;
+  /** By the server's clock when it answered (T1); « full for now » and suspended are apart (T37). */
+  state: CampaignBody["state"];
+  full: boolean;
+  /** It takes nobody new; why isn't said (T9). */
+  suspended: boolean;
+  entry: BuyerEntry;
+  condition: "new" | "used";
+  shop: { publicId: string; name: string; zone: string; zoneId: string };
+  /** The price now; null once the plan is decided or cancelled (T37). */
+  price: number | null;
+  maximum: number;
+  /** Set once, by a close that succeeded (T36). */
+  finalPrice: number | null;
+  /** What is paid now for the product, and its fees apart (T38). */
+  upfront: { kind: "deposit" | "full"; amount: number; fees: number };
+  confirmed: number;
+  places: number;
+  minimum: number;
+  opensAt: string;
+  closesAt: string;
+};
+
+/** One step of the ladder: from how many buyers to how many, the price each pays (T31). */
+export type PlanTier = { from: number; to: number; price: number; current: boolean };
+
+export type TheirPlan = PlanCard & {
+  warrantyMonths: number;
+  tiers: PlanTier[];
+  /** How many more buyers bring which price; none at the lowest. */
+  next: { missing: number; price: number } | null;
+  /** Left to pay at the counter, at the price now and at the maximum. */
+  balance: { now: number; most: number } | null;
+  cancelBefore: string;
+  /** About when the price is set, the last payments checked: « vers », never a promise (FQ137). */
+  resultAt: string;
+  /** When it was; null until then. */
+  decidedAt: string | null;
+  pickup: { from: string; until: string };
+  /** Its shop is outside the zones the buyer's account shops in (T18); null for a guest, whose zones the phone
+   * knows. */
+  outside: boolean | null;
+  serverTime: string;
+};
+
+export type PlanCards = { items: PlanCard[]; serverTime: string };
+
+const card = (body: CampaignPageBody["items"][number] | CampaignBody): PlanCard => ({
+  id: body.id,
+  simulated: body.simulated,
+  state: body.state,
+  full: body.full_for_now,
+  suspended: body.suspended,
+  entry: buyerVariant(body.product.variant),
+  condition: body.product.condition,
+  shop: {
+    publicId: body.shop.public_id,
+    name: body.shop.name,
+    zone: body.shop.zone.name,
+    zoneId: body.shop.zone.id,
+  },
+  price: body.provisional_xof ?? null,
+  maximum: body.maximum_xof,
+  finalPrice: body.final_xof ?? null,
+  upfront: { kind: body.upfront.kind, amount: body.upfront.amount_xof, fees: body.upfront.fees_xof },
+  confirmed: body.confirmed,
+  places: body.places,
+  minimum: body.minimum,
+  opensAt: body.opens_at,
+  closesAt: body.closes_at,
+});
+
+const plan = (body: CampaignBody, outside: boolean | null): TheirPlan => ({
+  ...card(body),
+  warrantyMonths: body.warranty_months,
+  tiers: body.tiers.map((one) => ({ from: one.from, to: one.to, price: one.unit_xof, current: one.current })),
+  next: body.next ? { missing: body.next.missing, price: body.next.unit_xof } : null,
+  balance: body.balance ? { now: body.balance.now_xof, most: body.balance.most_xof } : null,
+  cancelBefore: body.cancel_before,
+  resultAt: body.result_expected_at,
+  decidedAt: body.decided_at ?? null,
+  pickup: { from: body.pickup.from, until: body.pickup.until },
+  outside,
+  serverTime: body.server_time,
+});
+
+/** The most pages read in one go: a hundred plans each, far more than the pilot has. */
+const MOST_PAGES = 5;
+
+/** `GET /v1/campaigns`: the plans of some zones (`zonesKey`), the soonest to close first, in the server's order. */
+export const plansQuery = (send: Send, zones: string) => async (): Promise<Fetched<PlanCards>> => {
+  const plans = new Map<string, PlanCard>();
+  let last: Fetched<CampaignPageBody> | null = null;
+  let cursor: string | undefined;
+  for (let page = 0; page < MOST_PAGES; page += 1) {
+    const answer: Fetched<CampaignPageBody> = await fetched(
+      send,
+      {
+        method: "GET",
+        path: "/v1/campaigns",
+        query: { zone_id: zones.split(","), limit: 100, ...(cursor ? { cursor } : {}) },
+      },
+      isCampaignPage,
+    );
+    last = answer;
+    for (const one of answer.data.items) if (!plans.has(one.id)) plans.set(one.id, card(one));
+    cursor = answer.data.next_cursor;
+    if (!cursor) break;
+  }
+  if (last === null) throw new FailureError({ kind: "unavailable" });
+  return { data: { items: [...plans.values()], serverTime: last.data.server_time }, at: last.at };
+};
+
+/** One that's gone leaves the lists read before, which the phone keeps too (T7). */
+export function forgetPlan(client: QueryClient, planId: string) {
+  for (const { queryKey } of client.getQueryCache().findAll({ queryKey: ["plans"] }))
+    changeKept<PlanCards>(client, queryKey, (kept) => ({
+      ...kept,
+      data: { ...kept.data, items: kept.data.items.filter(({ id }) => id !== planId) },
+    }));
+}
+
+/** No such plan: one that's gone, one that never was, and an id outside the contract's pattern (a link copied with its
+ * full stop: INVALID_REQUEST naming `campaign_id`), alike (T7). */
+const isGone = ({ failure }: FailureError) =>
+  failure.kind === "missing" || (failure.kind === "invalid" && failure.param === "campaign_id");
+
+/** `GET /v1/campaigns/{campaign_id}` for a guest, `GET /v1/me/campaigns/{campaign_id}` once signed in; null when there's
+ * none (T7). */
+export const planQuery =
+  (send: Send, planId: string, signedIn: boolean) => async (): Promise<Fetched<TheirPlan | null>> => {
+    const params = { campaign_id: planId };
+    let read: Fetched<TheirPlan>;
+    try {
+      if (signedIn) {
+        const answer: Fetched<MyCampaignBody> = await fetched(
+          send,
+          { method: "GET", path: "/v1/me/campaigns/{campaign_id}", params },
+          isMyCampaign,
+        );
+        read = { data: plan(answer.data.campaign, answer.data.outside_my_zones), at: answer.at };
+      } else {
+        const answer: Fetched<CampaignBody> = await fetched(
+          send,
+          { method: "GET", path: "/v1/campaigns/{campaign_id}", params },
+          isCampaign,
+        );
+        read = { data: plan(answer.data, null), at: answer.at };
+      }
+    } catch (error) {
+      if (error instanceof FailureError && isGone(error)) return { data: null, at: null };
+      throw error;
+    }
+    // Another plan is never shown as this one.
+    if (read.data.id !== planId) throw new FailureError({ kind: "unavailable" });
+    return read;
+  };
