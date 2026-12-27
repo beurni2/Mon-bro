@@ -3130,12 +3130,17 @@ const labFan: TheirPlan = {
 };
 const labPlan = (more: Partial<TheirPlan>): TheirPlan => ({ ...labFan, ...more });
 const labPlace: MyPlace = {
+  id: "par_ventilateur",
   state: "paying",
   ended: null,
   paymentId: "pay_ventilateur",
   checking: true,
   settled: null,
   paid: 0,
+  canLeave: true,
+  back: null,
+  withFees: false,
+  refund: null,
 };
 const labRice = labPlan({
   id: "pl_riz",
@@ -3265,16 +3270,43 @@ export const labPlans = {
   /** The buyer's own place (B18, B20): being paid, confirmed one payment later, all of it paid, and refused. */
   paying: labPlan({ place: labPlace }),
   joined: labPlan({
-    place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000 },
+    place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000, back: 3_000 },
     confirmed: 18,
     next: { missing: 2, price: 12_000 },
   }),
   paidUp: {
     ...labRice,
-    place: { ...labPlace, state: "confirmed" as const, checking: false, settled: "confirmed" as const, paid: 14_000 },
+    place: {
+      ...labPlace,
+      state: "confirmed" as const,
+      checking: false,
+      settled: "confirmed" as const,
+      paid: 14_000,
+      back: 14_000,
+    },
   },
   notPaid: labPlan({
-    place: { ...labPlace, state: "ended", ended: "payment_failed", checking: false, settled: "failed" },
+    place: {
+      ...labPlace,
+      state: "ended",
+      ended: "payment_failed",
+      checking: false,
+      settled: "failed",
+      canLeave: false,
+    },
+  }),
+  /** « Annuler ma participation » (B20): she left, and her 3 000 are to come back. */
+  left: labPlan({
+    place: {
+      ...labPlace,
+      state: "ended",
+      ended: "buyer_cancelled",
+      checking: false,
+      settled: "confirmed",
+      paid: 3_000,
+      canLeave: false,
+      refund: { state: "due", amount: 3_000 },
+    },
   }),
   successful: labPlan({
     ...planDecided,

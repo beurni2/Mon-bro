@@ -124,6 +124,10 @@
     "id": "B04-paiement-hors-connexion"
   },
   {
+    "id": "B04-plan-en-cours",
+    "reference": "design/reference/screens/B04-plan-en-cours.png"
+  },
+  {
     "id": "B04-donnees-anciennes",
     "reference": "design/reference/screens/B04-donnees-anciennes.png"
   },
@@ -1455,6 +1459,12 @@
     "reference": "design/reference/screens/B15-aucun-plan-d-achat.png"
   },
   {
+    "id": "B15-je-participe"
+  },
+  {
+    "id": "B15-participations-non-lues"
+  },
+  {
     "id": "B15-complet"
   },
   {
@@ -1600,6 +1610,22 @@
   },
   {
     "id": "B20-paiement-echoue"
+  },
+  {
+    "id": "B20-acompte-confirme-bas"
+  },
+  {
+    "id": "B20-annuler-ma-participation",
+    "reference": "design/reference/screens/B20-annuler-ma-participation.png"
+  },
+  {
+    "id": "B20-annulation-non-confirmee"
+  },
+  {
+    "id": "B20-apres-la-date-limite"
+  },
+  {
+    "id": "B20-annulation-en-cours"
   },
   {
     "id": "B29-moi",

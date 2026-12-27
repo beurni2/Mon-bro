@@ -602,8 +602,13 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
       ended: null,
       checking: false,
       settled: "confirmed",
+      id: null,
       paymentId: null,
       paid: null,
+      canLeave: false,
+      withFees: false,
+      back: null,
+      refund: null,
     });
     expect(copy).not.toContain('"pay_1"');
   });
