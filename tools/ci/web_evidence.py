@@ -2,18 +2,31 @@
 """The `web` workflow's logic (docs/TECH-DESIGN.md section 10; docs/plans/stage-0.md, slice 10):
 the web apps' screenshots, taken by their own smoke tests, pushed to the `evidence` branch.
 
-  python3 tools/ci/web_evidence.py shoot --out DIR
+  python3 tools/ci/web_evidence.py parts
+  python3 tools/ci/web_evidence.py shoot --app APP --part N --out DIR
+  python3 tools/ci/web_evidence.py join --source DIR --out DIR
   python3 tools/ci/web_evidence.py publish --source DIR
 
-`shoot` runs on a read-only token. It finds the web apps the branch touched since it left main (on
-main, the push; both apps when it touches a shared path, when it can't tell, or when the workflow is
-run by hand), runs each one's `pnpm test:smoke`, whose tests write `screens/<state>-<width>.png`, and
-fails if any failed. Then it puts each app's screenshots in DIR/<app>/ and the contact sheets
-(ImageMagick's `montage`) in DIR: one per app and width, cut into pages
+The first three run on a read-only token, `shoot` in several jobs side by side (ADR-074).
+
+`parts` finds the web apps the branch touched since it left main (on main, the push; both apps when
+it touches a shared path, when it can't tell, or when the workflow is run by hand), and writes the
+parts of their smoke tests to its job's output `parts`: the same parts as `ci`'s (`PARTS`,
+tools/ci/ci_steps.py).
+
+`shoot` runs one part of an app's `pnpm test:smoke`, whose tests write `screens/<state>-<width>.png`,
+as `ci` runs it (`Steps.part`), and fails if a test failed or was skipped. Then it puts in
+DIR/<app>-<n>/ the part's screenshots (`screens/`) and which tests it ran (`part.json`).
+
+`join` puts the parts back together. It makes nothing unless every part in $PARTS, the output of
+`parts`, is in its source and no other, each app's parts ran every one of its tests once between them
+(`Steps.parts_problems`, as `ci`'s last job), and no two parts took a screenshot of one name, so none
+is left out or lost under another. Then it puts each app's screenshots in DIR/<app>/ and the contact
+sheets (ImageMagick's `montage`) in DIR: one per app and width, cut into pages
 (`contact-<app>-<width>-p<n>.jpg`) when one would be taller than ImageMagick allows.
 
 `publish` runs on a token that may write, in a job that installs nothing from the workspace and
-reads no image: it checks that DIR holds only what `shoot` makes (PNG screenshots and JPEG sheets,
+reads no image: it checks that DIR holds only what `join` makes (PNG screenshots and JPEG sheets,
 regular files with safe names and sizes), writes the README itself, and puts the folder under
 `<branch>/<short-sha>/web/` on `evidence` as one commit, fetching only that folder. If the push is refused because `evidence`
 moved, it starts again from the new tip, never forcing (docs/LIMITATIONS.md: a concurrency group can
@@ -31,6 +44,7 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 import argparse
 import base64
 import glob
+import json
 import os
 import re
 import shutil
@@ -39,6 +53,10 @@ import subprocess
 import sys
 import tempfile
 import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ci_steps  # noqa: E402
 
 APPS = {"site": "apps/site", "studio": "apps/studio"}
 # A change here can change every web app's screenshots.
@@ -239,7 +257,7 @@ def sheet_order(name):
 
 
 def check(folder):
-    """What a folder `shoot` made holds: each app's screenshots, and the contact sheets. Anything
+    """What a folder `join` made holds: each app's screenshots, and the contact sheets. Anything
     else in it is refused."""
     shots, sheets = {}, []
     for name in sorted(os.listdir(folder)):
@@ -340,24 +358,76 @@ def push(source, remote, target, message, readme_text=None, token=None, attempts
     return 1
 
 
-def shoot(out, event, branch, before, sha, run=subprocess.run, sheets=contact_sheets):
-    """Runs every touched app's smoke tests, then puts their screenshots and sheets in `out`."""
-    apps = apps_for_run(event, branch, before, sha)
-    say("shooting " + ", ".join(apps))
-    failed = [app for app in apps
-              if run(["pnpm", "--filter", f"./{APPS[app]}", "run", "test:smoke"]).returncode != 0]
-    if failed:
-        say("smoke tests failed: " + ", ".join(failed))
+def parts_of(apps):
+    """The parts of these apps' smoke tests, each run by a job of its own."""
+    return [{"app": app, "part": part} for app in apps
+            for part in range(1, ci_steps.PARTS["web-smoke"][APPS[app]] + 1)]
+
+
+def smoke_part(app, part):
+    """Runs one part of an app's smoke tests as `ci` does: its exit code, and what `ci`'s job would hand
+    its last job, the tests it ran and a digest of the tests there are."""
+    root = os.path.dirname(os.path.dirname(HERE))
+    with tempfile.TemporaryDirectory() as folder:
+        output = os.path.join(folder, "output")
+        steps = ci_steps.Steps(root, ci_steps.Shell(root), environ={**os.environ, "GITHUB_OUTPUT": output})
+        code = steps.part("web-smoke", APPS[app], part)
+        if code != 0:
+            return code, None
+        with open(output, encoding="utf-8") as f:
+            return 0, f.read().removeprefix("part=")
+
+
+def shoot(out, app, part, smoke=smoke_part):
+    """Runs one part of an app's smoke tests, then puts in `out`/<app>-<part>/ the screenshots they
+    wrote and which tests ran."""
+    say(f"shooting {app}, part {part}")
+    code, ran = smoke(app, part)
+    if code != 0:
+        say(f"{app}'s smoke tests failed in part {part}")
+        return 1
+    screens = os.path.join(APPS[app], "screens")
+    shots = screenshots(screens) if os.path.isdir(screens) else []
+    folder = os.path.join(out, f"{app}-{part}")
+    os.makedirs(os.path.join(folder, "screens"))
+    for name in shots:
+        shutil.copyfile(os.path.join(screens, name), os.path.join(folder, "screens", name))
+    with open(os.path.join(folder, "part.json"), "w", encoding="utf-8") as f:
+        f.write(ran)
+    say(f"{app}, part {part}: {len(shots)} screenshots")
+    return 0
+
+
+def join(source, out, parts, sheets=contact_sheets):
+    """Puts the parts of a run together in `out`, with the contact sheets; 1, and nothing made, unless
+    each of `parts` is there, alone, and together they hold every test and every screenshot once."""
+    wanted = {f"{part['app']}-{part['part']}": part["app"] for part in parts}
+    found = sorted(os.listdir(source))
+    if not wanted or found != sorted(wanted):
+        say("the parts here are " + (", ".join(found) or "none") + ", not " + (", ".join(sorted(wanted)) or "any"))
+        return 1
+    ran, shots = [], {}
+    for folder in found:
+        with open(os.path.join(source, folder, "part.json"), encoding="utf-8") as f:
+            ran.append(f.read())
+        screens = os.path.join(source, folder, "screens")
+        for name in screenshots(screens) if os.path.isdir(screens) else []:
+            shots.setdefault((wanted[folder], name), []).append(os.path.join(screens, name))
+    apps = sorted(set(wanted.values()))
+    smoke = ci_steps.PARTS["web-smoke"]
+    problems = ci_steps.Steps.parts_problems(ran, {"web-smoke": {APPS[app]: smoke[APPS[app]] for app in apps}})
+    problems += [f"{app}'s smoke tests wrote no screenshot" for app in apps if app not in {a for a, _ in shots}]
+    problems += [f"{app}'s {name} was taken by two parts" for (app, name), paths in sorted(shots.items())
+                 if len(paths) > 1]
+    for problem in problems:
+        say(problem)
+    if problems:
         return 1
     for app in apps:
-        screens = os.path.join(APPS[app], "screens")
-        shots = screenshots(screens) if os.path.isdir(screens) else []
-        if not shots:
-            say(f"{app}'s smoke tests wrote no screenshot")
-            return 1
         os.makedirs(os.path.join(out, app))
-        for name in shots:
-            shutil.copyfile(os.path.join(screens, name), os.path.join(out, app, name))
+    for (app, name), (path,) in shots.items():
+        shutil.copyfile(path, os.path.join(out, app, name))
+    for app in apps:
         sheets(out, app)
     return 0
 
@@ -365,7 +435,14 @@ def shoot(out, event, branch, before, sha, run=subprocess.run, sheets=contact_sh
 def main(argv):
     parser = argparse.ArgumentParser(prog="web_evidence.py")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("shoot").add_argument("--out", required=True)
+    sub.add_parser("parts")
+    shooting = sub.add_parser("shoot")
+    shooting.add_argument("--app", required=True, choices=sorted(APPS))
+    shooting.add_argument("--part", required=True, type=int)
+    shooting.add_argument("--out", required=True)
+    joining = sub.add_parser("join")
+    joining.add_argument("--source", required=True)
+    joining.add_argument("--out", required=True)
     sub.add_parser("publish").add_argument("--source", required=True)
     args = parser.parse_args(argv)
     env = os.environ
@@ -374,8 +451,16 @@ def main(argv):
         return 1
     server, repository = env["GITHUB_SERVER_URL"], env["GITHUB_REPOSITORY"]
     branch, sha = env["GITHUB_REF_NAME"], env["GITHUB_SHA"]
+    if args.command == "parts":
+        parts = parts_of(apps_for_run(env.get("GITHUB_EVENT_NAME", ""), branch, env.get("BEFORE", ""), sha))
+        say("shooting " + ", ".join(f"{part['app']} {part['part']}" for part in parts))
+        with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write("parts=" + json.dumps(parts, separators=(",", ":")) + "\n")
+        return 0
     if args.command == "shoot":
-        return shoot(args.out, env.get("GITHUB_EVENT_NAME", ""), branch, env.get("BEFORE", ""), sha)
+        return shoot(args.out, args.app, args.part)
+    if args.command == "join":
+        return join(args.source, args.out, json.loads(env["PARTS"]))
     run_url = f"{server}/{repository}/actions/runs/{env['GITHUB_RUN_ID']}"
     return publish(args.source, f"{server}/{repository}.git", branch, sha, run_url, token=env.get("GITHUB_TOKEN"))
 
