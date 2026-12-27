@@ -15,7 +15,7 @@ import { previewOf, publisher, soldBy } from "./campaign-drafts.ts";
 import { closeAt, endCampaign, lockCampaign } from "./campaign-end.ts";
 import { fillPool } from "./campaign-pool.ts";
 import { unreadable, type Draft } from "./campaign-terms.ts";
-import { branchCampaignOf, branchCardOf, campaignRows, type CampaignRow } from "./campaign-view.ts";
+import { branchCampaignOf, branchCardOf, campaignRows, campaignsAt, type CampaignRow } from "./campaign-view.ts";
 import {
   idempotencyKey,
   lockGeography,
@@ -269,9 +269,15 @@ export async function getBranchCampaign(
   const answer = await deps.sql.begin(async (tx) => {
     const who = await follower(deps, tx, request);
     if ("refusal" in who) return who;
-    const row = await campaignAt(tx, branchId, id, who.now);
+    const { rows, now } = await campaignsAt(
+      deps.clock,
+      tx,
+      who.now,
+      () => tx`c.id = ${id} AND c.branch_id = ${branchId}`,
+    );
+    const [row] = rows;
     if (row === undefined) return { refusal: "NOT_FOUND" } as const;
-    return { view: branchCampaignOf(row, deps, who.now) };
+    return { view: branchCampaignOf(row, deps, now) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   return send(reply, 200, "branch", "BranchCampaign", answer.view);
@@ -315,12 +321,13 @@ export async function listBranchCampaigns(
           : tx`(e.ended_at < ${last} OR (e.ended_at = ${last} AND c.id COLLATE "C" > ${id} COLLATE "C"))`;
     }
     const kept = view === undefined ? tx`true` : tx`(e.campaign_id IS NOT NULL) = ${view === "ended"}`;
-    const rows = await campaignRows(
+    const { rows, now } = await campaignsAt(
+      deps.clock,
       tx,
-      tx`c.branch_id = ${branchId} AND ${kept} AND ${after}
-         ORDER BY e.ended_at DESC NULLS FIRST, CASE WHEN e.campaign_id IS NULL THEN c.closes_at END, c.id COLLATE "C"
-         LIMIT ${limit + 1}`,
       who.now,
+      () => tx`c.branch_id = ${branchId} AND ${kept} AND ${after}
+        ORDER BY e.ended_at DESC NULLS FIRST, CASE WHEN e.campaign_id IS NULL THEN c.closes_at END, c.id COLLATE "C"
+        LIMIT ${limit + 1}`,
     );
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
@@ -328,7 +335,7 @@ export async function listBranchCampaigns(
       page: {
         items: shown.map((row) => branchCardOf(row, deps)),
         ...(last === undefined ? {} : { next_cursor: `${last.ended_us === null ? "r" : "e"}.${last.id}` }),
-        server_time: contractInstant(who.now.epochMicroseconds),
+        server_time: contractInstant(now.epochMicroseconds),
       },
     };
   });

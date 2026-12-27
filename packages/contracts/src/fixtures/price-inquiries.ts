@@ -318,6 +318,18 @@ const riceBought = {
   condition: "new",
   alternative: false,
 };
+const fanBought = {
+  variant: {
+    id: "var_ventilateur_table",
+    title: "Ventilateur de table",
+    generic: true,
+    pack: { count: 1 },
+    attributes: [],
+  },
+  catalog_version: 1,
+  condition: "new",
+  alternative: false,
+};
 
 export const SAVED_EXAMPLES: Record<string, Examples> = {
   listMyPriceAlerts: {
@@ -416,18 +428,7 @@ export const SAVED_EXAMPLES: Record<string, Examples> = {
           },
           {
             purchase_id: "pur_debby_ventilateur",
-            product: {
-              variant: {
-                id: "var_ventilateur_table",
-                title: "Ventilateur de table",
-                generic: true,
-                pack: { count: 1 },
-                attributes: [],
-              },
-              catalog_version: 1,
-              condition: "new",
-              alternative: false,
-            },
+            product: fanBought,
             quantity: 1,
             branch: branches.wendElectroniquePissy,
             paid_xof: 22_000,
@@ -456,6 +457,50 @@ export const SAVED_EXAMPLES: Record<string, Examples> = {
               confirmed_at: day("11:00"),
             },
             saved_xof: 0,
+          },
+        ],
+        server_time: next("09:30"),
+      },
+    },
+    corrected: {
+      summary:
+        "The fan given back whole, so nothing saved on it; a part of the rice, whose saving stays as it was (A13)",
+      value: {
+        total_xof: 500,
+        items: [
+          {
+            purchase_id: "pur_debby_riz_25kg",
+            product: riceBought,
+            quantity: 1,
+            branch: branches.maisonAwaGounghin,
+            paid_xof: 13_800,
+            collected_at: day("16:00"),
+            reference: {
+              shop: alimentationWend,
+              amount_xof: 14_300,
+              total_xof: 14_300,
+              confirmed_at: day("11:00"),
+            },
+            saved_xof: 500,
+            refunded_xof: 1_000,
+            corrected_at: next("08:15"),
+          },
+          {
+            purchase_id: "pur_debby_ventilateur",
+            product: fanBought,
+            quantity: 1,
+            branch: branches.wendElectroniquePissy,
+            paid_xof: 22_000,
+            collected_at: "2026-11-28T15:00:00Z",
+            reference: {
+              shop: alimentationWend,
+              amount_xof: 23_500,
+              total_xof: 23_500,
+              confirmed_at: "2026-11-28T09:00:00Z",
+            },
+            saved_xof: 0,
+            refunded_xof: 22_000,
+            corrected_at: next("09:00"),
           },
         ],
         server_time: next("09:30"),
