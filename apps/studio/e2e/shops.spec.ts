@@ -51,7 +51,7 @@ test("Boutiques lists every shop: its name, where each boutique is, its state an
   await signIn(context, { listStudioShops: "example=web-shops" });
   await page.goto("/boutiques");
   await expect(title(page)).toHaveText("Boutiques");
-  await standsIn(page, "Boutiques", null);
+  await standsIn(page, "Boutiques", { tab: "Boutiques" });
   await expect(page.getByText(REFRESHED)).toBeVisible();
   expect(await asked(SHOPS)).toEqual([{}]);
   expect((await seenByApi()).find((r) => r.path === SHOPS)?.bearer).toBe("mock-access-token-studio");
@@ -235,9 +235,14 @@ test("an approved shop's page: each branch with its public page, products, repor
   ]);
   const place = (n: number) => activity.locator(".branch").nth(n);
   const [added, first, second] = [place(0), place(1), place(2)];
-  // One added since the approval has no page yet, and says why (FQ88).
-  await expect(facts(added).nth(3)).toHaveText(/^Page publique\s*Pas en ligne\s: ajoutée après la vérification$/u);
-  await expect(added.getByRole("link")).toHaveText([/^Voir les produits de Awa Dassasgho/u]);
+  // One added since the approval has no page yet: it has its own check, which waits (FQ146).
+  await expect(facts(added).nth(3)).toHaveText(/^Page publique\s*Pas en ligne$/u);
+  await expect(facts(added).nth(4)).toHaveText(/^Vérification de l’adresse\s*À examiner$/u);
+  await expect(added.getByRole("link")).toHaveText([
+    /^Voir les produits de Awa Dassasgho/u,
+    /^Examiner l’adresse de Awa Dassasgho/u,
+  ]);
+  await expect(added.getByRole("link").last()).toHaveAttribute("href", "/boutiques/adresses/br_awa_dassasgho");
   // A branch closed to buyers still has its page; nothing sold and nobody else is said once it's in.
   await expect(facts(first)).toHaveText([
     /^Localité\s*Ouagadougou$/u,
@@ -274,6 +279,11 @@ test("an approved shop's page: each branch with its public page, products, repor
   await checked.click();
   await expect(page.getByRole("heading", { name: "Pièce d’identité" })).toBeVisible();
   await expect(page.locator("summary").filter({ hasText: "Consulter la pièce" })).toHaveCount(2);
+  // What was checked with the file, without the address added since.
+  await expect(page.locator(".checks > li").filter({ hasText: "Photo de la façade" })).toHaveText([
+    /Boutique Awa\s· Pissy/u,
+    /Maison Awa\s· Gounghin/u,
+  ]);
   await checked.click();
   // No whole number, whoever it belongs to (T13).
   expect(await page.locator("body").innerText()).not.toMatch(/(?:\d[\s.\u00a0\u202f-]?){8,}/u);

@@ -7,12 +7,14 @@
 // matrix and scans every answer and its own log lines, and together the parts play every row, state, role
 // and check the single run played (`matrix.test.ts` proves the groups cover the rows once, in order). A
 // group starts where its rows plant their own objects, so no row reads what a row of another part wrote
-// (the offers' rows read requests the requests' rows renewed, so they share a part). Each world draws its
+// (the offers' rows read requests the requests' rows renewed, so they share a part; the reservations' plant
+// their own offers, so the fourth part starts there: the third took 755 of its 900 seconds in `ci` by
+// 27 December 2026). Each world draws its
 // sign-in numbers, budgets and prices from its own share of them (./world.ts `drawNumbersFrom`), so two
 // worlds never take one number's sign-in limits, nor one amount where Studio reads every shop's prices;
 // their fake Storages share their objects (./shared-objects.ts), so a Studio queue listing another world's
 // photo signs it as Storage would; and no world is removed while another part plays (`GATE`).
-import { buildApp, connect, prepareClock, type Clock } from "@monbro/api";
+import { API_LINK, buildApp, connect, prepareClock, type Clock } from "@monbro/api";
 import {
   fakeEmbedding,
   fakeLanguage,
@@ -44,7 +46,7 @@ import { drawNumbersFrom, plantWorld, type PlantedWorld } from "./world.ts";
 const GATE = 4_026_001;
 
 /** Each part's first row: a part plays from it to the next part's first, the last to the matrix's end. */
-export const PARTS = ["getHealth", "getVariant", "previewIntent"] as const;
+export const PARTS = ["getHealth", "getVariant", "previewIntent", "previewReservation"] as const;
 export type Part = (typeof PARTS)[number];
 
 /** The rows a part plays, in the matrix's order. */
@@ -132,7 +134,8 @@ export function matrixPart(
   function build(database: "answers" | "unreachable"): Promise<Target> {
     const logs: string[] = [];
     // Unreachable: a real connection refused, on a loopback port nothing listens on.
-    const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
+    const pool =
+      database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres", API_LINK);
     if (pool !== sql) pools.push(pool);
     const language = fakeLanguage({ keep: true });
     const embedding = fakeEmbedding({ keep: true });
@@ -147,7 +150,19 @@ export function matrixPart(
       lookupPayout: () => Promise.reject(new PartnerUnreachable("the matrix's partner")),
     };
     const app = buildApp(
-      { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding, speech, partner },
+      {
+        sql: pool,
+        healthSql: pool,
+        clock,
+        auth,
+        sms,
+        environment: "dev",
+        storage,
+        language,
+        embedding,
+        speech,
+        partner,
+      },
       { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
     );
     // Every model call: the language model's instructions and context, and each text embedded (T68).

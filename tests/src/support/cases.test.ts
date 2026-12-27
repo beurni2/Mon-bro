@@ -417,6 +417,7 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     expect(shown.map((photo) => photo["id"])).toEqual(photos);
     for (const photo of shown) {
       expect(photo["url"]).toContain(`/checked/${photo["id"] as string}?`);
+      expect(photo["small_url"]).toBe(photo["url"]);
       expect(photo["url_expires_at"]).toEqual(expect.any(String));
     }
     expect(value["history"]).toEqual([{ kind: "opened", at: value["opened_at"], text: STATEMENT, photos: 2 }]);
@@ -640,6 +641,13 @@ describe("Studio's queue and steps (S04; spec §19, §32; FQ71; T13, T54)", () =
     for (const id of [caseId, `cas_${randomUUID().replaceAll("-", "")}`])
       for (const answer of [await seen(finance, id), await step(finance, id, { action: "take" }, 1)])
         expect([answer.statusCode, codeOf(answer)]).toEqual([404, "NOT_FOUND"]);
+    // Missing at once, and not after whoever holds the case is done with it (T7).
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.support_case WHERE id = ${caseId} FOR UPDATE`;
+      const waits = new Promise((resolve) => setTimeout(resolve, 2_000, "waits"));
+      const answer = await Promise.race([step(finance, caseId, { action: "take" }, 1), waits]);
+      expect(answer).toMatchObject({ statusCode: 404 });
+    });
     const listed = await queue(finance);
     expect(listed.statusCode).toBe(200);
     expect(listed.body).not.toContain(caseId);

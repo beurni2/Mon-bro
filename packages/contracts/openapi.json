@@ -816,6 +816,63 @@
                       "version": 2,
                       "landmark": "Repère fictif"
                     }
+                  },
+                  "to_check": {
+                    "summary": "Boutique Awa · Pissy, added since: its own check isn't sent yet",
+                    "value": {
+                      "id": "br_boutique_awa_pissy",
+                      "merchant_id": "mer_maison_awa",
+                      "name": "Boutique Awa",
+                      "locality": {
+                        "id": "loc_ouagadougou",
+                        "name": "Ouagadougou"
+                      },
+                      "zone": {
+                        "id": "zone_pissy",
+                        "name": "Pissy"
+                      },
+                      "address": "Adresse fictive, Pissy",
+                      "hours": [
+                        {
+                          "day": "monday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "tuesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "wednesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "thursday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "08:00",
+                          "closes": "12:30"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "15:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "saturday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        }
+                      ],
+                      "photos": [],
+                      "version": 2,
+                      "check_state": "to_send"
+                    }
                   }
                 }
               }
@@ -909,7 +966,7 @@
       "patch": {
         "operationId": "updateBranch",
         "summary": "Change a branch's details",
-        "description": "For its owner or a manager there (M20): name, address, landmark, hours and photos. A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
+        "description": "For its owner or a manager there (M20): name, address, landmark, hours and photos; and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "branch_id",
@@ -1070,7 +1127,7 @@
             }
           },
           "409": {
-            "description": "VERSION_CONFLICT, MEDIA_NOT_READY",
+            "description": "VERSION_CONFLICT, MEDIA_NOT_READY, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -1087,13 +1144,16 @@
                   },
                   "MEDIA_NOT_READY": {
                     "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
             }
           },
           "422": {
-            "description": "INVALID_REQUEST",
+            "description": "INVALID_REQUEST, ZONE_NOT_ACTIVE",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -1107,6 +1167,9 @@
                 "examples": {
                   "INVALID_REQUEST": {
                     "$ref": "#/components/examples/INVALID_REQUEST"
+                  },
+                  "ZONE_NOT_ACTIVE": {
+                    "$ref": "#/components/examples/ZONE_NOT_ACTIVE"
                   }
                 }
               }
@@ -1342,6 +1405,206 @@
                 "examples": {
                   "INVALID_REQUEST": {
                     "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/check-submissions": {
+      "post": {
+        "operationId": "submitBranchCheck",
+        "summary": "Send an address for its own check",
+        "description": "For its owner (M02, M20; FQ146), for an address added after the shop's file was first sent (`Branch.check_state` present): from `to_send`, or from `needs_information`, which this sends again. It doesn't wait for Studio's decision on the shop's file. Something still missing answers VERIFICATION_INCOMPLETE with each item. An address judged with the shop's file, one already sent or answered, and one of a shop that was refused answer STATE_CONFLICT. An upload that isn't this shop's, or was sent before, answers NOT_FOUND.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchCheckSubmission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Send an address for its own check",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchCheck"
+                },
+                "examples": {
+                  "submitted": {
+                    "summary": "A second address, sent for its own check",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_awa_pissy",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Boutique Awa",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "state": "submitted",
+                      "requested_items": [],
+                      "submitted_at": "2026-12-02T08:40:00Z",
+                      "version": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, MEDIA_NOT_READY, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "MEDIA_NOT_READY": {
+                    "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST, VERIFICATION_INCOMPLETE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  },
+                  "VERIFICATION_INCOMPLETE": {
+                    "$ref": "#/components/examples/VERIFICATION_INCOMPLETE"
                   }
                 }
               }
@@ -2288,6 +2551,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -14015,6 +14279,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-08T11:05:00Z"
                         }
                       ],
@@ -14085,6 +14350,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -14325,6 +14591,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -14405,6 +14672,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T16:00:00Z"
                         }
                       ],
@@ -14485,6 +14753,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-11T11:00:00Z"
                         }
                       ],
@@ -14574,6 +14843,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -14664,6 +14934,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-11T10:00:00Z"
                         }
                       ],
@@ -15020,6 +15291,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -15296,6 +15568,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-08T11:05:00Z"
                         }
                       ],
@@ -27505,6 +27778,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T09:40:00Z"
                         }
                       ],
@@ -27744,6 +28018,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -27834,6 +28109,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -28056,6 +28332,7 @@
                           {
                             "id": "upl_tv43_reference",
                             "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                             "url_expires_at": "2026-12-02T11:00:00Z"
                           }
                         ],
@@ -28154,6 +28431,7 @@
                           {
                             "id": "upl_tv43_reference",
                             "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                             "url_expires_at": "2026-12-02T11:00:00Z"
                           }
                         ],
@@ -28410,6 +28688,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-03T13:00:00Z"
                         }
                       ],
@@ -28713,6 +28992,7 @@
                             {
                               "id": "upl_boutique_a_tv_carton",
                               "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                              "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                               "url_expires_at": "2026-12-02T10:30:00Z"
                             }
                           ],
@@ -29221,6 +29501,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-08T11:00:00Z"
                         }
                       ],
@@ -38791,6 +39072,81 @@
                       "version": 4,
                       "created_at": "2026-11-17T08:00:00Z"
                     }
+                  },
+                  "second_address": {
+                    "summary": "Maison Awa, approved; Studio asked for another photo of an address added since",
+                    "value": {
+                      "id": "mer_maison_awa",
+                      "business_name": "Maison Awa",
+                      "business_phone_suffix": "03",
+                      "category_ids": [
+                        "cat_vetements",
+                        "cat_alimentation"
+                      ],
+                      "branches": [
+                        {
+                          "id": "br_maison_awa_gounghin",
+                          "merchant_id": "mer_maison_awa",
+                          "name": "Maison Awa",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        {
+                          "id": "br_boutique_awa_pissy",
+                          "merchant_id": "mer_maison_awa",
+                          "name": "Boutique Awa",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          }
+                        }
+                      ],
+                      "verification": {
+                        "id": "ver_maison_awa",
+                        "status": "approved",
+                        "permitted_activities": [
+                          "answer_requests",
+                          "confirm_daily_prices",
+                          "offer_plans"
+                        ],
+                        "requested_items": [],
+                        "submitted_at": "2026-11-18T09:12:00Z",
+                        "decided_at": "2026-11-19T15:30:00Z",
+                        "version": 3
+                      },
+                      "campaign_eligibility": {
+                        "status": "pending",
+                        "missing": [
+                          "settlement_identity",
+                          "paid_feature"
+                        ]
+                      },
+                      "version": 4,
+                      "created_at": "2026-11-17T08:00:00Z",
+                      "branch_checks": [
+                        {
+                          "branch": {
+                            "id": "br_boutique_awa_pissy",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Boutique Awa",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "state": "needs_information",
+                          "requested_items": [
+                            "branch_photo"
+                          ],
+                          "reason": "L’enseigne ne se lit pas sur la photo.",
+                          "submitted_at": "2026-12-01T09:10:00Z",
+                          "decided_at": "2026-12-02T08:40:00Z",
+                          "version": 2
+                        }
+                      ]
+                    }
                   }
                 }
               }
@@ -39131,7 +39487,7 @@
       "post": {
         "operationId": "createBranch",
         "summary": "Add a branch",
-        "description": "For its owner (M20; spec §2: one active zone per branch). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
+        "description": "For its owner (M20; spec §2: one active zone per branch). Added after the shop's file was first sent, it starts with `check_state` `to_send` and meets no buyer until Studio has approved it by itself (FQ146). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -40661,7 +41017,7 @@
       "post": {
         "operationId": "submitVerification",
         "summary": "Submit the merchant for verification",
-        "description": "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40).",
+        "description": "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND, as do an address with its own check (`Branch.check_state` present), whose documents go with `submitBranchCheck`, and an upload removed after a day or more unattached (FQ40).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -40978,6 +41334,7 @@
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -41084,6 +41441,7 @@
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                           "url_expires_at": "2026-12-02T11:20:00Z"
                         }
                       ],
@@ -41396,6 +41754,7 @@
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -45388,7 +45747,7 @@
       "post": {
         "operationId": "previewReservation",
         "summary": "Review a reservation before making it",
-        "description": "For the offer's buyer, the buyer a private answer was given to, or anyone signed in at a day's price (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it.",
+        "description": "For the offer's buyer, the buyer a private answer was given to, or anyone signed in at a day's price (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or removed, a variant archived, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. An offer whose product Studio merged into another since is reserved as it stands: the product it agreed is the one named, reviewed and kept (T72), and the unit is taken from its branch's line of the one it became (T64); a merge that commits while the reservation waits for it, OFFER_STALE. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -45747,7 +46106,7 @@
       "post": {
         "operationId": "createReservation",
         "summary": "Reserve",
-        "description": "For the offer's buyer, or a signed-in buyer at a day's price or at the answer given to them (B22; spec §14, §28; T19): one transaction checks the source's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves an offer's request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it. Nothing is reserved on any error.",
+        "description": "For the offer's buyer, or a signed-in buyer at a day's price or at the answer given to them (B22; spec §14, §28; T19): one transaction checks the source's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves an offer's request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or removed, a variant archived, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. An offer whose product Studio merged into another since is reserved as it stands: the product it agreed is the one named, reviewed and kept (T72), and the unit is taken from its branch's line of the one it became (T64); a merge that commits while the reservation waits for it, OFFER_STALE. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it. Nothing is reserved on any error.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -51796,6 +52155,876 @@
         }
       }
     },
+    "/v1/studio/branch-checks": {
+      "get": {
+        "operationId": "listStudioBranchChecks",
+        "summary": "List the addresses to check",
+        "description": "The addresses that have a check of their own (S03; FQ146), in one state, the longest sent first. One not sent yet isn't listed. Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "`submitted` by default.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "submitted",
+                "needs_information",
+                "approved",
+                "rejected"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the addresses to check",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioBranchCheckPage"
+                },
+                "examples": {
+                  "waiting": {
+                    "summary": "One address waits",
+                    "value": {
+                      "items": [
+                        {
+                          "branch": {
+                            "id": "br_boutique_awa_pissy",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Boutique Awa",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "merchant": {
+                            "id": "mer_maison_awa",
+                            "business_name": "Maison Awa"
+                          },
+                          "state": "submitted",
+                          "submitted_at": "2026-12-02T08:40:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "empty": {
+                    "summary": "None waits",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/branch-checks/{branch_id}": {
+      "get": {
+        "operationId": "getStudioBranchCheck",
+        "summary": "Examine an address",
+        "description": "The branch with its photos, its shop, the documents' facts and the history (S03; FQ146). A document's contents are read as a file's are, through `createDocumentReadUrl`. An address judged with its shop's file, or not sent yet, answers NOT_FOUND. Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Examine an address",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioBranchCheck"
+                },
+                "examples": {
+                  "submitted": {
+                    "summary": "Boutique Awa · Pissy, sent for its own check",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_awa_pissy",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Boutique Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        },
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "version": 2,
+                        "check_state": "submitted"
+                      },
+                      "merchant": {
+                        "id": "mer_maison_awa",
+                        "business_name": "Maison Awa",
+                        "business_phone_suffix": "03",
+                        "verification_id": "ver_maison_awa",
+                        "verification_status": "approved"
+                      },
+                      "state": "submitted",
+                      "documents": [],
+                      "requested_items": [],
+                      "history": [
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "merchant"
+                        }
+                      ],
+                      "version": 1,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "sent_again": {
+                    "summary": "Sent again, with the document Studio asked for",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_awa_pissy",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Boutique Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        },
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "version": 2,
+                        "check_state": "submitted"
+                      },
+                      "merchant": {
+                        "id": "mer_maison_awa",
+                        "business_name": "Maison Awa",
+                        "business_phone_suffix": "03",
+                        "verification_id": "ver_maison_awa",
+                        "verification_status": "approved"
+                      },
+                      "state": "submitted",
+                      "documents": [
+                        {
+                          "id": "upl_boutique_awa_pissy_bail",
+                          "kind": "branch_document",
+                          "branch": {
+                            "id": "br_boutique_awa_pissy",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Boutique Awa",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "content_type": "application/pdf",
+                          "byte_size": 214000,
+                          "uploaded_at": "2026-12-02T08:40:00Z"
+                        }
+                      ],
+                      "requested_items": [
+                        "branch_document"
+                      ],
+                      "history": [
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-01T09:10:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "needs_information",
+                          "at": "2026-12-01T15:20:00Z",
+                          "by": "studio",
+                          "reason": "Envoyez un document au nom de la boutique, à cette adresse."
+                        },
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "merchant"
+                        }
+                      ],
+                      "version": 3,
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "note": "Voici le bail de la boutique."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/branch-checks/{branch_id}/decisions": {
+      "post": {
+        "operationId": "decideBranchCheck",
+        "summary": "Answer on an address",
+        "description": "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT; `If-Match` names the version you read, which a change of the address raises. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchCheckDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Answer on an address",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioBranchCheck"
+                },
+                "examples": {
+                  "approved": {
+                    "summary": "The address approved",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_awa_pissy",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Boutique Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        },
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "version": 2,
+                        "check_state": "approved"
+                      },
+                      "merchant": {
+                        "id": "mer_maison_awa",
+                        "business_name": "Maison Awa",
+                        "business_phone_suffix": "03",
+                        "verification_id": "ver_maison_awa",
+                        "verification_status": "approved"
+                      },
+                      "state": "approved",
+                      "documents": [],
+                      "requested_items": [],
+                      "history": [
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "approved",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "studio"
+                        }
+                      ],
+                      "version": 2,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "needs_information": {
+                    "summary": "Another photo asked for",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_awa_pissy",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Boutique Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        },
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "version": 2,
+                        "check_state": "needs_information"
+                      },
+                      "merchant": {
+                        "id": "mer_maison_awa",
+                        "business_name": "Maison Awa",
+                        "business_phone_suffix": "03",
+                        "verification_id": "ver_maison_awa",
+                        "verification_status": "approved"
+                      },
+                      "state": "needs_information",
+                      "documents": [],
+                      "requested_items": [
+                        "branch_photo"
+                      ],
+                      "history": [
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "needs_information",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "studio",
+                          "reason": "L’enseigne ne se lit pas sur la photo."
+                        }
+                      ],
+                      "version": 2,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/studio/branches/{branch_id}/products": {
       "get": {
         "operationId": "listStudioBranchProducts",
@@ -52149,7 +53378,9 @@
                         "variants": 0,
                         "registrations": 1,
                         "open_requests": 0,
-                        "open_offers": 0
+                        "open_offers": 0,
+                        "reservations": 0,
+                        "units": 2
                       },
                       "expires_at": "2026-12-02T08:55:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -52169,6 +53400,8 @@
                         "registrations": 2,
                         "open_requests": 1,
                         "open_offers": 1,
+                        "reservations": 1,
+                        "units": 4,
                         "daily_pack": {
                           "registrations": 2,
                           "prices": 2,
@@ -69797,6 +71030,10 @@
                           "open": 0
                         },
                         {
+                          "queue": "branch_checks",
+                          "open": 0
+                        },
+                        {
                           "queue": "support_cases",
                           "open": 0
                         },
@@ -69837,6 +71074,10 @@
                         },
                         {
                           "queue": "verifications",
+                          "open": 1
+                        },
+                        {
+                          "queue": "branch_checks",
                           "open": 1
                         },
                         {
@@ -69902,6 +71143,10 @@
                           "open": 1
                         },
                         {
+                          "queue": "branch_checks",
+                          "open": 1
+                        },
+                        {
                           "queue": "support_cases",
                           "open": 1
                         },
@@ -69942,6 +71187,10 @@
                         },
                         {
                           "queue": "verifications",
+                          "open": 1
+                        },
+                        {
+                          "queue": "branch_checks",
                           "open": 1
                         },
                         {
@@ -80055,6 +81304,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:30:00Z"
                         }
                       ],
@@ -80302,6 +81552,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:30:00Z"
                         }
                       ],
@@ -80945,6 +82196,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-10T12:00:00Z"
                           }
                         ],
@@ -80962,6 +82214,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-10T12:00:00Z"
                         }
                       ],
@@ -81474,6 +82727,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-10T12:00:00Z"
                           }
                         ],
@@ -81491,6 +82745,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-10T12:00:00Z"
                         }
                       ],
@@ -81666,6 +82921,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-11T11:00:00Z"
                           }
                         ],
@@ -81683,6 +82939,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-11T11:00:00Z"
                         }
                       ],
@@ -82369,6 +83626,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-07T10:00:00Z"
                         }
                       ],
@@ -82913,6 +84171,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T13:30:00Z"
                         }
                       ],
@@ -83267,6 +84526,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-11T10:00:00Z"
                           }
                         ],
@@ -83290,6 +84550,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-11T10:00:00Z"
                         }
                       ],
@@ -83675,6 +84936,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-07T10:00:00Z"
                         }
                       ],
@@ -83853,7 +85115,7 @@
       "post": {
         "operationId": "previewVariantMerge",
         "summary": "Preview merging a duplicate variant",
-        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052): units in a condition the target's latest published catalog version doesn't allow (new alone for one never published), where nothing could move them again, or more than the target's line can hold, answer INVALID_REQUEST naming `source_variant_id`. Studio roles: admin.",
+        "description": "Counts what a merge would touch (S02; ux §27): the branches, stock lines and units, the registrations and which of them it removes, the open requests and offers that name the duplicate. Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052): units in a condition the target's latest published catalog version doesn't allow (new alone for one never published), where nothing could move them again, or more than the target's line can hold, answer INVALID_REQUEST naming `source_variant_id`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -83898,7 +85160,11 @@
                         "branches": 1,
                         "stock_lines": 1,
                         "units": 2,
-                        "registrations": 1
+                        "registrations": 1,
+                        "registrations_doubled": 0,
+                        "registrations_ended": 0,
+                        "open_requests": 1,
+                        "open_offers": 1
                       },
                       "expires_at": "2026-12-02T09:10:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -84231,7 +85497,7 @@
       "get": {
         "operationId": "getStudioVerification",
         "summary": "Examine a verification",
-        "description": "The merchant, its branches, the documents' facts and the history (S03). A document's contents are read through a short-lived URL, with a reason. The owner's verified name, and the reason of a step that recorded it, are for administration alone (T9): support's answer has `verified_names` with the shop's name, and that step without its reason. Studio roles: admin, support.",
+        "description": "The merchant, its branches, the documents' facts and the history (S03). The decision covers the branches without `check_state`: one that has it was added since, and has its own check (`getStudioBranchCheck`; FQ146). A document's contents are read through a short-lived URL, with a reason. The owner's verified name, and the reason of a step that recorded it, are for administration alone (T9): support's answer has `verified_names` with the shop's name, and that step without its reason. Studio roles: admin, support.",
         "x-studio-roles": [
           "admin",
           "support"
@@ -85598,6 +86864,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:30:00Z"
                         }
                       ],
@@ -85655,6 +86922,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T13:30:00Z"
                         }
                       ],
@@ -85727,6 +86995,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T17:00:00Z"
                         }
                       ],
@@ -86046,6 +87315,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T14:00:00Z"
                         }
                       ],
@@ -86283,6 +87553,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:15:00Z"
                         }
                       ],
@@ -87896,6 +89167,9 @@
             },
             "description": "Empty shows the labelled missing-photo state (FQ19)."
           },
+          "check_state": {
+            "$ref": "#/components/schemas/BranchCheckState"
+          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -88657,9 +89931,14 @@
         }
       },
       "BranchChange": {
-        "description": "Change a branch's details (M20). Moving a branch to another zone isn't in this first form: it keeps its zone.",
+        "description": "Change a branch's details (M20).",
         "type": "object",
         "properties": {
+          "zone_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Another active zone, while the address is still to be judged: the shop's file, or the address's own check, is a draft or needs information. Later, STATE_CONFLICT: an address that was sent, or judged, keeps its zone."
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -88702,6 +89981,193 @@
         },
         "additionalProperties": false,
         "minProperties": 1
+      },
+      "BranchCheck": {
+        "description": "An address's own check, as its owner reads it (M02, M20; FQ146). A shop's file judges the addresses that were there when it was first sent; one added later has this check, and until it's approved the address gets no request and no question about a price, sends no offer, shows no price and has no public page. Its products, stock, hours, photos and staff can be prepared meanwhile, and a reservation already made there is still collected.",
+        "type": "object",
+        "required": [
+          "branch",
+          "state",
+          "requested_items"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "state": {
+            "$ref": "#/components/schemas/BranchCheckState"
+          },
+          "requested_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerificationItem"
+            },
+            "description": "With needs_information, what Studio asked for, among branch_address, branch_zone, branch_hours, branch_photo and branch_document."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Studio's reason, with needs_information or rejected."
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was last sent."
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When Studio last answered."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Absent while it's to send."
+          }
+        }
+      },
+      "BranchCheckApprove": {
+        "description": "Approve the address: it meets buyers from now on, with what the shop's own file permits. There's no taking it back here: suspending the branch stops it later (S14).",
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "const": "approve"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The operator's reason, kept in the audit trail (spec §19)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchCheckDecision": {
+        "description": "Studio's answer on an address's own check (S03; FQ146).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BranchCheckApprove"
+          },
+          {
+            "$ref": "#/components/schemas/BranchCheckRequestInformation"
+          },
+          {
+            "$ref": "#/components/schemas/BranchCheckReject"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "decision",
+          "mapping": {
+            "approve": "#/components/schemas/BranchCheckApprove",
+            "request_information": "#/components/schemas/BranchCheckRequestInformation",
+            "reject": "#/components/schemas/BranchCheckReject"
+          }
+        }
+      },
+      "BranchCheckReject": {
+        "description": "Refuse the address, for good, saying why. Its owner may add it afresh, which starts another check.",
+        "type": "object",
+        "required": [
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "const": "reject"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Why, as the shop will read it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchCheckRequestInformation": {
+        "description": "Ask the shop for more about the address, naming each item.",
+        "type": "object",
+        "required": [
+          "decision",
+          "requested_items",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "const": "request_information"
+          },
+          "requested_items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "branch_address",
+                "branch_zone",
+                "branch_hours",
+                "branch_photo",
+                "branch_document"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What's needed, as the shop will read it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchCheckState": {
+        "description": "Where an address's own check stands (FQ146): to_send, its owner hasn't sent it yet; submitted, Studio is looking; needs_information, Studio asked for something, and its owner sends it again; approved; rejected, for good: its owner may add the address afresh, which starts another check.",
+        "type": "string",
+        "enum": [
+          "to_send",
+          "submitted",
+          "needs_information",
+          "approved",
+          "rejected"
+        ]
+      },
+      "BranchCheckSubmission": {
+        "description": "Send an address for its own check, with the documents asked for, if any.",
+        "type": "object",
+        "required": [
+          "document_upload_ids"
+        ],
+        "properties": {
+          "document_upload_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "A ready upload with purpose `verification_document`, issued for this merchant, never sent before."
+            },
+            "maxItems": 10,
+            "uniqueItems": true,
+            "description": "What proves the shop is at this address. Empty unless Studio asked for a branch_document."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "A note for the reviewer."
+          }
+        },
+        "additionalProperties": false
       },
       "BranchCreate": {
         "description": "A new branch, in an active zone.",
@@ -91796,7 +93262,7 @@
         }
       },
       "CatalogArchivePreview": {
-        "description": "What archiving would touch, counted now (cat §2.3). Counts only: never a request's details (T8). An archive stops new registrations and requests at once; every snapshot that names the entry stays as agreed (T72).",
+        "description": "What archiving would touch, counted now (cat §2.3). Counts only: never a request's details (T8). An archive stops new registrations and requests at once and is final (FQ78); every snapshot that names the entry stays as agreed (T72), and a reservation held is still collected. Applying it checks the counts again, but `units`, which sales move all day.",
         "type": "object",
         "required": [
           "preview_id",
@@ -91836,12 +93302,22 @@
               "open_requests": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Open requests that name it, which keep their snapshot."
+                "description": "Open requests that name it, or a variant merged into it. Each keeps its snapshot, and no shop answers it any more."
               },
               "open_offers": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Open offers that name it."
+                "description": "Open offers that sell it, and any other on a request that names it: nobody can reserve them any more. Not counted: an alternative offered on another request, which ends too if its shop answered that request only through this product."
+              },
+              "reservations": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Reservations of it held now, which stay at their terms: each is still handed over, while its shop has the unit, or cancelled. Always sent; optional until Studio reads it."
+              },
+              "units": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Units of it on hand at every branch. Those a reservation holds are still handed over; the others stay counted and can't move any more (FQ78). Always sent; optional until Studio reads it."
               },
               "daily_pack": {
                 "$ref": "#/components/schemas/DailyPackUse"
@@ -97802,7 +99278,7 @@
           },
           "archived": {
             "type": "boolean",
-            "description": "The entry was archived since: the request stays open with its offers, but no branch becomes eligible for it; revise it to another product or close it (cat §2.3)."
+            "description": "The entry was archived since: the request stays open, but no branch is eligible for it any more and its offers have ended; revise it to another product or close it (cat §2.3). false for a variant Studio merged into one still published: the request goes on as that one's (T64)."
           }
         }
       },
@@ -98508,6 +99984,13 @@
             "items": {
               "$ref": "#/components/schemas/BranchRef"
             }
+          },
+          "branch_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchCheck"
+            },
+            "description": "The addresses that have a check of their own, by name. The others are judged with the shop's file. Always sent; optional until both apps read it."
           },
           "verification": {
             "$ref": "#/components/schemas/Verification"
@@ -101101,7 +102584,7 @@
           "public_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "Its storefront's public id, once it has a page: a branch added since Studio's decision may answer before it has one (FQ88)."
+            "description": "Its storefront's public id, which opens its page: an address answers only once Studio has approved it (FQ146)."
           }
         }
       },
@@ -101460,7 +102943,7 @@
         ]
       },
       "PricesHiddenReason": {
-        "description": "Why none of the branch's prices reaches buyers now, whatever its lines say, the first that applies: branch_suspended (the branch or its merchant); not_permitted (its verification doesn't allow retail prices); zone_closed (its zone or its locality); prices_off (Le Prix du Jour is off there); branch_not_published (it was added since Studio's decision, so it has no public page yet: FQ88).",
+        "description": "Why none of the branch's prices reaches buyers now, whatever its lines say, the first that applies: branch_suspended (the branch or its merchant); not_permitted (its verification doesn't allow retail prices); zone_closed (its zone or its locality); prices_off (Le Prix du Jour is off there); branch_not_published (it was added since the shop's file was sent, and its own check isn't approved yet: FQ146).",
         "type": "string",
         "enum": [
           "prices_off",
@@ -101488,13 +102971,19 @@
             "type": "string",
             "format": "uri",
             "pattern": "^https://",
-            "description": "Works until `url_expires_at`."
+            "description": "The whole photo, at most 4 096 pixels a side: loaded when its reader opens it. Works until `url_expires_at`."
+          },
+          "small_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "The same photo, whole, at most 640 pixels a side, always a JPEG (what was transparent is white): for a page that shows it before anyone opens it (T52). Works until `url_expires_at`. `url` itself for a photo checked before small copies were kept. Always sent; optional until both apps read it."
           },
           "url_expires_at": {
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the URL stops working: an hour at most."
+            "description": "When both URLs stop working: an hour at most. Each answer signs new ones, so a page that already shows the photo goes on with the ones it has until then, in memory only."
           }
         }
       },
@@ -102151,7 +103640,7 @@
               "$ref": "#/components/schemas/CampaignSummary"
             },
             "maxItems": 100,
-            "description": "Its Plans d'offre open or about to open, as « Bons plans » lists them (`listCampaigns`): the soonest to close first, then id. Empty with none, and on a storefront that offers nothing new."
+            "description": "Its Plans d'offre open or about to open, as « Bons plans » lists them (`listCampaigns`): the soonest to close first, then id. One that takes nobody new is there too, `suspended`, whatever the shop's standing: a plan that runs is never said not to (FQ143). Empty with none."
           },
           "server_time": {
             "type": "string",
@@ -104736,7 +106225,7 @@
           },
           "published": {
             "type": "boolean",
-            "description": "Whether guests can open it: false until the merchant's verification is approved (spec §18, §32: public active storefronts), and until then `storefront` shows it as it will read once approved. A closed branch stays published, with `standing` closed."
+            "description": "Whether guests can open it: false until the merchant's verification is approved, and for an address with its own check until that is (spec §18, §32: public active storefronts; FQ146). Until then `storefront` shows it as it will read once approved. A closed branch stays published, with `standing` closed."
           },
           "server_time": {
             "type": "string",
@@ -105779,6 +107268,165 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "StudioBranchCheck": {
+        "description": "An address as Studio examines it (S03; FQ146): the branch with its photos, its shop, the documents' facts and the history. It may be answered whatever the shop's own file says; the address meets buyers only while that file is approved or restricted, and its own check approved.",
+        "type": "object",
+        "required": [
+          "branch",
+          "merchant",
+          "state",
+          "documents",
+          "requested_items",
+          "history",
+          "version",
+          "server_time"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/Branch"
+          },
+          "merchant": {
+            "type": "object",
+            "required": [
+              "id",
+              "business_name",
+              "business_phone_suffix",
+              "verification_id",
+              "verification_status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "An opaque id."
+              },
+              "business_name": {
+                "type": "string"
+              },
+              "business_phone_suffix": {
+                "type": "string",
+                "pattern": "^[0-9]{2}$",
+                "description": "The number's last two digits, the only part of it an answer carries (T13)."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "The shop's own file, which `GET /v1/studio/verifications/{verification_id}` opens."
+              },
+              "verification_status": {
+                "$ref": "#/components/schemas/VerificationStatus"
+              }
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/BranchCheckState"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerificationDocument"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "The owner's note, with its last sending."
+          },
+          "requested_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerificationItem"
+            },
+            "description": "While it needs information, what Studio asked for; once sent again, the request it answers."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerificationEvent"
+            },
+            "description": "Oldest first."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Raised too when the shop changes the address while Studio is looking."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "StudioBranchCheckPage": {
+        "description": "The addresses in one state, the longest sent first.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioBranchCheckSummary"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "StudioBranchCheckSummary": {
+        "description": "An address waiting for its own check, or answered (S03; FQ146).",
+        "type": "object",
+        "required": [
+          "branch",
+          "merchant",
+          "state",
+          "submitted_at"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "merchant": {
+            "type": "object",
+            "required": [
+              "id",
+              "business_name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "An opaque id."
+              },
+              "business_name": {
+                "type": "string"
+              }
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/BranchCheckState"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was last sent."
           }
         }
       },
@@ -110801,12 +112449,13 @@
             "enum": [
               "catalog_proposals",
               "verifications",
+              "branch_checks",
               "support_cases",
               "intent_reports",
               "review_reports",
               "message_reports"
             ],
-            "description": "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions; `support_cases`, the cases not resolved (S04); `intent_reports`, `review_reports` and `message_reports`, the reported requests (S05), reviews and thread messages not yet decided."
+            "description": "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions; `verifications`, the shops' files sent and waiting for Studio's answer; `branch_checks`, the addresses added since that were sent and wait for theirs (FQ146); `support_cases`, the cases not resolved (S04); `intent_reports`, `review_reports` and `message_reports`, the reported requests (S05), reviews and thread messages not yet decided."
           },
           "open": {
             "type": "integer",
@@ -111698,7 +113347,7 @@
           },
           "published": {
             "type": "boolean",
-            "description": "Whether guests can open its public page, as `StorefrontPreview.published` says it to the shop: false until the merchant's verification is approved, and for a branch added after Studio last decided it (FQ88)."
+            "description": "Whether guests can open its public page, as `StorefrontPreview.published` says it to the shop: false until the merchant's verification is approved, and for a branch whose own check isn't approved yet (FQ146)."
           },
           "public_id": {
             "type": "string",
@@ -114047,7 +115696,7 @@
         "additionalProperties": false
       },
       "UploadPurpose": {
-        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
+        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved, and its address too when that has its own check (FQ146); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
         "type": "string",
         "enum": [
           "verification_document",
@@ -114281,7 +115930,27 @@
               "registrations": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c."
+                "description": "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, but those of the two counts below, which the merge removes with the open offers made from them. Always sent since slice 2c."
+              },
+              "registrations_doubled": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Of `registrations`, those whose branch registered the target in that condition already: that registration stays as it is, sold or paused. Always sent; optional until Studio reads it."
+              },
+              "registrations_ended": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Of `registrations`, those in a condition the target isn't sold in: their branch stops selling the product, for good. Always sent; optional until Studio reads it."
+              },
+              "open_requests": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Open requests that name the duplicate: they go on, answered by the shops that sell the target. Counts only (T8). Always sent; optional until Studio reads it."
+              },
+              "open_offers": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Open offers made for the duplicate. One whose registration moves goes on at its terms, as long as the target answers its request too; the others end. Always sent; optional until Studio reads it."
               },
               "daily_pack": {
                 "$ref": "#/components/schemas/DailyPackUse"

@@ -4,7 +4,8 @@
 // - pending: the file is looked for at `pending/<id>`. Not there: due again soon, until the URL has
 //   ended (and a while after, for the clocks), then done with the upload still pending (a replay of
 //   createUpload makes it due again). There: the upload is `processing`, and the job goes on;
-// - processing: the file is checked (./media/check.ts); the stripped copy is put at `checked/<id>`, then
+// - processing: the file is checked (./media/check.ts); the stripped copy is put at `checked/<id>`, with a
+//   private photo's small one at `small/<id>` (T52), then
 //   the upload is `ready`, with the copy's SHA-256 (from migration 0017); or it's `rejected` with the
 //   kind. A catalog photograph (ADR-046) is refused as `dimensions` under LIBRARY_MIN_SIDE. A check that killed the worker MAX_CRASHES
 //   times is not tried again: the upload is `rejected`, `unreadable`. Then, as for ready:
@@ -19,9 +20,10 @@ import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { checkFile, type DeclaredType } from "./media/check.ts";
+import { fitted, SMALL_SIDE, type Fitted } from "./media/fitted.ts";
 import { PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL } from "./storage/buckets.ts";
 import { pgInstant } from "./time/instants.ts";
-import { checkedPath, pendingPath, URL_LIFE_US } from "./uploads.ts";
+import { checkedPath, pendingPath, smallPath, URL_LIFE_US } from "./uploads.ts";
 
 /** How long after its URL's end the worker still looks for a file: more than the clocks between. */
 export const ARRIVAL_GRACE_MS = 600_000;
@@ -35,6 +37,11 @@ export const MAX_CRASHES = 3;
  * or more; 320 is the smallest card that still reads). Its squares are made from it (./media/squares.ts).
  */
 export const LIBRARY_MIN_SIDE = 320;
+/**
+ * The photos read as the contract's PrivatePhoto, several on a page: each gets a small copy (T52). A branch's
+ * photo has its public one (./branch-photo-jobs.ts), a catalog photograph its squares.
+ */
+const SMALL_COPIED: ReadonlySet<string> = new Set(["request_photo", "offer_photo", "case_evidence"]);
 
 /** The wait before the next look for a file, by how long ago its URL was signed. */
 export function nextLookMs(urlAgeMs: number): number {
@@ -104,9 +111,11 @@ async function abandon(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome>
 }
 
 export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome> {
-  const [upload] = await deps.sql<UploadFacts[]>`
-    SELECT status, purpose, content_type, byte_size FROM app.upload WHERE id = ${job.subjectId}
-  `;
+  const [upload] = await deps.sql.begin(
+    (tx) => tx<UploadFacts[]>`
+      SELECT status, purpose, content_type, byte_size FROM app.upload WHERE id = ${job.subjectId}
+    `,
+  );
   if (!upload) {
     return deps.sql.begin(async (tx) =>
       (await finishJob(tx, job, await deps.clock.sample(tx))) ? "gone" : "superseded",
@@ -162,12 +171,16 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
           byteSize: upload.byte_size,
           ...(upload.purpose === "catalog_image" ? { minShortSide: LIBRARY_MIN_SIDE } : {}),
         });
+  const small = checked.ok && SMALL_COPIED.has(upload.purpose) ? await smallOf(checked.bytes) : undefined;
   if (checked.ok) {
-    await deps.storage.put(PRIVATE_BUCKET.id, checkedPath(job.subjectId), checked.bytes, {
-      contentType: upload.content_type,
-      cacheControl: PRIVATE_CACHE_CONTROL,
-      upsert: true,
-    });
+    const put = (path: string, bytes: Uint8Array, contentType: string) =>
+      deps.storage.put(PRIVATE_BUCKET.id, path, bytes, {
+        contentType,
+        cacheControl: PRIVATE_CACHE_CONTROL,
+        upsert: true,
+      });
+    await put(checkedPath(job.subjectId), checked.bytes, upload.content_type);
+    if (small !== undefined) await put(smallPath(job.subjectId), small.bytes, "image/jpeg");
   }
   const decided = await deps.sql.begin(async (tx): Promise<CheckOutcome | undefined> => {
     const row = await lockedUpload(tx, job.subjectId);
@@ -177,7 +190,7 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
       await tx`
         UPDATE app.upload
         SET status = 'ready', ready_at = ${at}, ready_byte_size = ${checked.bytes.length},
-            width = ${checked.width ?? null}, height = ${checked.height ?? null},
+            width = ${checked.width ?? null}, height = ${checked.height ?? null}, small_copy = ${small !== undefined},
             checksum = ${createHash("sha256").update(checked.bytes).digest("hex")}, updated_at = ${at}
         WHERE id = ${job.subjectId}
       `;
@@ -191,6 +204,15 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
   });
   const swept = await sweep(deps, job);
   return decided ?? swept;
+}
+
+/** A checked photo's small copy. None when it can't be made: the photo is good, and is shown whole (./photos.ts). */
+export async function smallOf(checked: Uint8Array): Promise<Fitted | undefined> {
+  try {
+    return await fitted(checked, SMALL_SIDE);
+  } catch {
+    return undefined;
+  }
 }
 
 /** A failure of the job's own, named by a kind for its log line and `last_error`. */

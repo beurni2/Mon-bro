@@ -2,15 +2,15 @@
 // roles, the market's shape, the queues and the API's environment (so Studio can say paid joins are
 // simulated on `dev`, T44), for a Studio session holding a role the operation names. The branches
 // count those in an open zone (slice 4); the verifications queue counts those waiting for Studio's
-// decision (slice 5v); the catalog proposals queue counts the missing products waiting for S02's decision,
-// shops' proposals (slice 6) and buyers' suggestions (slice 2d); the support cases queue counts the cases
-// not resolved (S04, slice 8); the reported requests (S05, one per request), reviews and thread messages
-// count those Studio hasn't decided (none is decided before slice 8's part 3). An operator gets only the queues
-// their roles may list: another's count is left out, never given as 0 (T6, T9;
-// docs/plans/stage-2-overview-queues.md). From Stage 2A, the month's AI spending line once it crossed 50 %,
-// for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`). From Stage 4, « Finances » for the same two
-// (./studio-payments.ts `financeWork`), once the environment has a payment partner: with the count of the cases about
-// money for whoever reads no other, since « Dossiers » counts them all for the others.
+// decision (slice 5v), and the branch checks queue the addresses added since that wait for theirs (FQ146); the
+// catalog proposals queue counts the missing products waiting for S02's decision, shops' proposals (slice 6) and
+// buyers' suggestions (slice 2d); the support cases queue counts the cases not resolved (S04, slice 8); the
+// reported requests (S05, one per request), reviews and thread messages count those Studio hasn't decided (none is
+// decided before slice 8's part 3). An operator gets only the queues their roles may list: another's count is left
+// out, never given as 0 (T6, T9; docs/plans/stage-2-overview-queues.md). From Stage 2A, the month's AI spending line
+// once it crossed 50 %, for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`). From Stage 4, « Finances »
+// for the same two (./studio-payments.ts `financeWork`), once the environment has a payment partner: with the count of
+// the cases about money for whoever reads no other, since « Dossiers » counts them all for the others.
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -44,6 +44,7 @@ export async function getStudioOverview(
         inactive: number;
         branches: number;
         verifications: number;
+        branch_checks: number;
         proposals: number;
         cases: number;
         intent_reports: number;
@@ -55,6 +56,7 @@ export async function getStudioOverview(
              (SELECT count(*)::int FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
               JOIN app.locality l ON l.id = z.locality_id WHERE z.active AND l.active) AS branches,
              (SELECT count(*)::int FROM app.verification WHERE status = 'submitted') AS verifications,
+             (SELECT count(*)::int FROM app.branch_check WHERE state = 'submitted') AS branch_checks,
              (SELECT count(*)::int FROM app.catalog_proposal WHERE status = 'submitted')
                + (SELECT count(*)::int FROM app.catalog_suggestion WHERE status = 'submitted') AS proposals,
              (SELECT count(*)::int FROM app.support_case c WHERE c.state <> 'resolved' OR ${shopAppeals(tx)}) AS cases,
@@ -75,6 +77,7 @@ export async function getStudioOverview(
         [
           ["catalog_proposals", "listStudioCatalogSubmissions", counts?.proposals],
           ["verifications", "listStudioShops", counts?.verifications],
+          ["branch_checks", "listStudioBranchChecks", counts?.branch_checks],
           ["support_cases", "listStudioSupportCases", counts?.cases],
           ["intent_reports", "listStudioIntentReports", counts?.intent_reports],
           ["review_reports", "listStudioReviewReports", counts?.review_reports],

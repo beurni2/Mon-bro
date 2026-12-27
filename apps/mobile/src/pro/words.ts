@@ -104,11 +104,9 @@ export const CATALOG_TASKS = ["answer_requests", "confirm_prices", "publish_offe
 export type VerificationStatus = MerchantBody["verification"]["status"];
 export type Decided = Exclude<VerificationStatus, "draft">;
 export type Eligibility = MerchantBody["campaign_eligibility"];
-export type Item = MerchantBody["verification"]["requested_items"][number];
 export type Activity = MerchantBody["verification"]["permitted_activities"][number];
 
 export const statusWord = (status: Decided) => tp(`verification.status.${status}`);
-export const itemWord = (item: Item) => tp(`verification.item.${item}`);
 export const activityWord = (activity: Activity) => tp(`verification.activity.${activity}`);
 
 /** The Plans d'offre's own state, never the verification's (spec §18): "Non éligibles" once the

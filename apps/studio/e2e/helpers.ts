@@ -99,7 +99,7 @@ export async function confirmedBy(
 }
 
 /** The cookies Studio seals (src/cookies.ts); the installation id isn't. */
-const SEALED = new Set(["__Host-mb_signin", "__Host-mb_second_factor", "__Host-mb_session"]);
+const SEALED = new Set(["__Host-mb_signin", "__Host-mb_second_factor", "__Host-mb_asked", "__Host-mb_session"]);
 
 /** Studio's environment in the smoke tests, for sealing and opening its cookies here. */
 export const STUDIO_ENV = { NODE_ENV: "production", MONBRO_STUDIO_COOKIE_KEY: COOKIE_KEY } as const;

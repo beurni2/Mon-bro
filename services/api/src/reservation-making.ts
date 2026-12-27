@@ -26,7 +26,17 @@ export type MadeAt =
   | { readonly type: "daily_price"; readonly priceId: string; readonly version: number }
   | { readonly type: "price_answer"; readonly answerId: string; readonly version: number };
 
-/** The terms reserved, as their source states them (T72). */
+/**
+ * What a reservation `r` agreed to sell, as its buyer and its shop read it (T72): the product of the offer version it
+ * was made at, else its own. The two differ only for an offer whose product Studio merged since: the reservation's own
+ * then names the one kept, whose line holds the unit (db/migrations/0075). `offerAgreed` joins what the two read.
+ */
+export const offerAgreed = (tx: postgres.TransactionSql) =>
+  tx`LEFT JOIN app.offer_version agreed ON agreed.offer_id = r.offer_id AND agreed.version = r.offer_version`;
+export const agreedVariant = (tx: postgres.TransactionSql) => tx`COALESCE(agreed.variant_id, r.variant_id)`;
+export const agreedVersion = (tx: postgres.TransactionSql) => tx`COALESCE(agreed.catalog_version, r.catalog_version)`;
+
+/** The terms reserved, as their source states them (T72); the variant and version of the line that holds the units. */
 export interface Terms {
   readonly madeAt: MadeAt;
   readonly branchId: string;

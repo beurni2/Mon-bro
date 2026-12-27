@@ -35,8 +35,9 @@ import { useAndroidBack } from "../nav/back.ts";
 import { ActiveRole, SwitchBranch, type BusinessBranches } from "../screens/Branches.tsx";
 import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
 import { File, type FileRow } from "../screens/Register.tsx";
-import { Verification } from "../screens/Verification.tsx";
+import { Verification, type Ways } from "../screens/Verification.tsx";
 import { openSite } from "../session/site.ts";
+import { AddressCheckFlow, openCheckOf } from "./AddressCheckFlow.tsx";
 import { useWaysToCases } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { discardDraft, draftKindsFor } from "./drafts.ts";
@@ -146,6 +147,22 @@ export function ShopHome() {
   /** The owner reads the merchant; with no branch listed, its answer says whether this is its owner. */
   const merchant = useMerchant(context, owner || (ref !== null && active === null));
   const draft = merchant.data?.data.verification.status === "draft";
+  /** The business's copy is from before this branch was added: it says nothing of it, so it's read again. */
+  const unlisted =
+    owner &&
+    active !== null &&
+    merchant.data !== undefined &&
+    !merchant.data.data.branches.some((one) => one.id === active.branch.id);
+  const reread = merchant.refetch;
+  const activeId = active?.branch.id ?? null;
+  /** The branch it was read again for, once that read has ended. */
+  const [rereadFor, setRereadFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!unlisted) return;
+    void reread().then(() => {
+      setRereadFor(activeId);
+    });
+  }, [unlisted, reread, activeId]);
   const branch = useBranch(active?.branch.id ?? null, owner && draft);
   const submission = useQuery<Submission>({
     queryKey: submissionKey(ref?.id ?? ""),
@@ -207,13 +224,17 @@ export function ShopHome() {
     );
   }
   if (!owner) return <RoleView context={context} active={active} />;
-  const read = merchant.data;
+  const read = unlisted ? undefined : merchant.data;
   if (!read)
     return (
       <ProWaiting
         header={header}
         testID="pro-shop-waiting"
-        stopped={merchant.error ? { kind: kindOf(merchant.error), retry: () => void merchant.refetch() } : null}
+        stopped={
+          merchant.error || (unlisted && (!online || (rereadFor === activeId && !merchant.isFetching)))
+            ? { kind: online ? kindOf(merchant.error) : "offline", retry: () => void merchant.refetch() }
+            : null
+        }
         onBack={toMoi}
       />
     );
@@ -275,24 +296,76 @@ export function ShopHome() {
     );
   }
   const shown = { ...read.data, verification: { ...read.data.verification, status } };
+  const toHours = () => {
+    router.push("/pro/boutique/horaires");
+  };
+  const ways: Ways = {
+    onProducts: () => {
+      router.push("/pro/boutique/produits");
+    },
+    onStock: () => {
+      router.push("/pro/boutique/stock");
+    },
+    onPrices: mayConfirmPrices(active)
+      ? () => {
+          router.push("/pro/boutique/prix");
+        }
+      : undefined,
+    onCases,
+    onFiche: mayManage(active)
+      ? () => {
+          router.push("/pro/boutique/fiche");
+        }
+      : undefined,
+    onAddBranch: () => {
+      router.push("/pro/boutique/ajouter");
+    },
+    onTeam: mayManageStaff(active)
+      ? () => {
+          router.push("/pro/boutique/equipe");
+        }
+      : undefined,
+  };
+  // An address added since the file was sent has its own check, shown in place of the business's until
+  // it's approved. A business refused can't send one: its own page says so.
+  const check = status === "rejected" ? null : openCheckOf(read.data, active.branch.id);
+  const itsCheck = check ? (
+    <AddressCheckFlow
+      key={active.branch.id}
+      header={header}
+      merchant={read.data}
+      check={check}
+      now={nowOf(read.at, context.answer?.at)}
+      stale={stale}
+      onHours={toHours}
+      onSupport={() => {
+        openSite("aide");
+      }}
+      {...ways}
+      {...waiting}
+    />
+  ) : null;
   if (status === "needs_information")
     return (
       <Resend
-        // Another branch chosen: another form, nothing typed or picked carried over.
-        key={active.branch.id}
+        key={read.data.id}
         header={header}
         merchant={{ ...shown, verification: { ...shown.verification, status } }}
         branchId={active.branch.id}
+        instead={itsCheck}
+        ways={ways}
         now={nowOf(read.at, context.answer?.at)}
         stale={stale}
         onFile={() => {
           router.push("/pro/boutique/dossier");
         }}
+        onHours={toHours}
         onSupport={() => {
           openSite("aide");
         }}
       />
     );
+  if (itsCheck) return itsCheck;
   return (
     <Verification
       header={header}
@@ -310,37 +383,7 @@ export function ShopHome() {
       onOpenPro={() => {
         router.navigate("/pro/accueil");
       }}
-      onProducts={() => {
-        router.push("/pro/boutique/produits");
-      }}
-      onStock={() => {
-        router.push("/pro/boutique/stock");
-      }}
-      onPrices={
-        mayConfirmPrices(active)
-          ? () => {
-              router.push("/pro/boutique/prix");
-            }
-          : undefined
-      }
-      onCases={onCases}
-      onFiche={
-        mayManage(active)
-          ? () => {
-              router.push("/pro/boutique/fiche");
-            }
-          : undefined
-      }
-      onAddBranch={() => {
-        router.push("/pro/boutique/ajouter");
-      }}
-      onTeam={
-        mayManageStaff(active)
-          ? () => {
-              router.push("/pro/boutique/equipe");
-            }
-          : undefined
-      }
+      {...ways}
       {...waiting}
     />
   );
@@ -352,8 +395,20 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
   const online = useOnline();
   const waiting = useInvitations(context);
   const { list: onCases } = useWaysToCases(active);
+  /** Where the branch's own check stands: everyone who works there is told while it isn't verified. */
+  const checked = useBranch(active.branch.id, true).data?.data.check_state;
   return (
     <ActiveRole
+      unchecked={
+        checked === undefined || checked === "approved" ? undefined : checked === "rejected" ? "refused" : "waiting"
+      }
+      onCheck={
+        active.roles.includes("owner")
+          ? () => {
+              router.dismissTo("/pro/boutique");
+            }
+          : undefined
+      }
       header={header}
       stale={staleOf(context.answer?.at ?? null, online, [context], context.retry)}
       role={rolesLine(active.roles)}

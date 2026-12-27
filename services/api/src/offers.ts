@@ -30,7 +30,7 @@ import { idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Finish, 
 import { variantCard } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { intentRows, withPhotoUrls, type IntentRow } from "./intents.ts";
+import { intentRows, type IntentRow } from "./intents.ts";
 import { leadMatches, mayAnswer, type Asked } from "./leads.ts";
 import {
   branchReads,
@@ -52,7 +52,7 @@ import {
   type OfferRow,
   type VersionRow,
 } from "./offer-states.ts";
-import { photoList } from "./photos.ts";
+import { photoList, signPrivatePhotos } from "./photos.ts";
 import { lapsedFreeOn } from "./reservation-holds.ts";
 import { stateAt } from "./request-state.ts";
 import { allowed, type Refused } from "./pro.ts";
@@ -231,7 +231,7 @@ function finishBuyerOffer(deps: Deps): Finish {
     const out = structuredClone(answer) as Record<string, unknown>;
     if (out["previous"] !== undefined && !(await previousWithin(deps, String(out["id"]), out["previous"])))
       delete out["previous"];
-    await withPhotoUrls(deps, photoList(out["photos"]));
+    await signPrivatePhotos(deps, photoList(out["photos"]));
     return out;
   };
 }
@@ -240,10 +240,12 @@ function finishBuyerOffer(deps: Deps): Finish {
 async function previousWithin(deps: Pick<Deps, "sql">, offerId: string, previous: unknown): Promise<boolean> {
   const total = (previous as { total_xof?: unknown } | null)?.total_xof;
   if (typeof total !== "number") return false;
-  const [row] = await deps.sql<{ budget_xof: number }[]>`
-    SELECT i.max_total_xof::int4 AS budget_xof FROM app.offer o JOIN app.intent i ON i.id = o.intent_id
-    WHERE o.id = ${offerId}
-  `;
+  const [row] = await deps.sql.begin(
+    (tx) => tx<{ budget_xof: number }[]>`
+      SELECT i.max_total_xof::int4 AS budget_xof FROM app.offer o JOIN app.intent i ON i.id = o.intent_id
+      WHERE o.id = ${offerId}
+    `,
+  );
   return withinBudget({ total_xof: total, budget_xof: row?.budget_xof ?? null });
 }
 
@@ -934,7 +936,7 @@ export async function getOffer(deps: Deps, request: FastifyRequest, reply: Fasti
     return offer === undefined ? NOT_FOUND : { offer, now: who.now };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  await withPhotoUrls(deps, photoList(answer.offer["photos"]), answer.now);
+  await signPrivatePhotos(deps, photoList(answer.offer["photos"]), answer.now);
   return send(reply, 200, "self", "BuyerOffer", answer.offer);
 }
 
@@ -1086,7 +1088,7 @@ export async function listIntentMatches(
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  await withPhotoUrls(
+  await signPrivatePhotos(
     deps,
     answer.page.items.flatMap((item) => photoList(item["photos"])),
     answer.now,

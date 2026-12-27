@@ -11,6 +11,7 @@
 import * as SecureStore from "expo-secure-store";
 
 import { SIZE_UNITS, type ProposalFields } from "../screens/Proposals.tsx";
+import { isOver } from "../session/over.ts";
 import { KEEP, PRO_PROPOSALS } from "../session/storage.ts";
 import { registerDraft } from "./drafts.ts";
 
@@ -159,8 +160,9 @@ export async function restoreProposals(tag: string): Promise<void> {
 export const keptProposal = (branchId: string): ProposalFields | null => drafts.get(branchId) ?? null;
 
 /** Keeps a branch's draft for this launch at once, then on the phone; the oldest of more than
- * `MOST` goes. */
+ * `MOST` goes. Nothing is kept for a session that's over. */
 export async function keepProposal(tag: string | null, branchId: string, fields: ProposalFields): Promise<void> {
+  if (tag !== null && isOver(tag)) return;
   if (tag !== null && tag !== noteTag) {
     drafts.clear();
     noteTag = tag;

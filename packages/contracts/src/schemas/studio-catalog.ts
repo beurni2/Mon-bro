@@ -437,15 +437,29 @@ export const CatalogArchivePreviewRequest = named(
 
 export const CatalogArchivePreview = named(
   "CatalogArchivePreview",
-  "What archiving would touch, counted now (cat §2.3). Counts only: never a request's details (T8). An archive stops new registrations and requests at once; every snapshot that names the entry stays as agreed (T72).",
+  "What archiving would touch, counted now (cat §2.3). Counts only: never a request's details (T8). An archive stops new registrations and requests at once and is final (FQ78); every snapshot that names the entry stays as agreed (T72), and a reservation held is still collected. Applying it checks the counts again, but `units`, which sales move all day.",
   Type.Object({
     preview_id: previewId(),
     entry: StudioCatalogEntryRef,
     affected: Type.Object({
       variants: count("With a family: its published variants, which stay published but leave the family's browse."),
       registrations: count("Active registrations that stop granting demand."),
-      open_requests: count("Open requests that name it, which keep their snapshot."),
-      open_offers: count("Open offers that name it."),
+      open_requests: count(
+        "Open requests that name it, or a variant merged into it. Each keeps its snapshot, and no shop answers it any more.",
+      ),
+      open_offers: count(
+        "Open offers that sell it, and any other on a request that names it: nobody can reserve them any more. Not counted: an alternative offered on another request, which ends too if its shop answered that request only through this product.",
+      ),
+      reservations: opt(
+        count(
+          "Reservations of it held now, which stay at their terms: each is still handed over, while its shop has the unit, or cancelled. Always sent; optional until Studio reads it.",
+        ),
+      ),
+      units: opt(
+        count(
+          "Units of it on hand at every branch. Those a reservation holds are still handed over; the others stay counted and can't move any more (FQ78). Always sent; optional until Studio reads it.",
+        ),
+      ),
       daily_pack: opt(DailyPackUse),
     }),
     expires_at: instant("When the preview can no longer be applied."),

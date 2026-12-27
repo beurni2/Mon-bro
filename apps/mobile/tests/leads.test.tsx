@@ -147,7 +147,8 @@ test("a lead's detail shows what the buyer shared, its photo through the signed 
   expect(screen.queryByText(/Garantie (?:obligatoire|souhaitée)/u)).toBeNull();
   const photo = lead.photos[0];
   const image = screen.getByTestId(`lead-photo-${photo?.id ?? ""}`);
-  expect(image.props.source).toEqual([{ uri: photo?.url }]);
+  // Its small copy; the whole one only once it's opened (tests/photos.test.tsx).
+  expect(image.props.source).toEqual([{ uri: photo?.small_url }]);
   // Never cached, in memory or on disk (the contract's PrivatePhoto).
   expect(image.props.cachePolicy).toBe("none");
   expect(screen.getByLabelText(tp("leads.photoSpoken"))).toBeTruthy();

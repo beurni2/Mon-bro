@@ -64,7 +64,8 @@ import { dailyPack, dailyPackUse, endDailyPack, type DailyPack, type DailyPackUs
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
-import { openOffersNaming, openRequestsNaming } from "./open-requests.ts";
+import { openOffersEndedBy, openRequestsNaming } from "./open-requests.ts";
+import { heldReservations } from "./reservation-holds.ts";
 import { send } from "./respond.ts";
 import { lockVariants } from "./stock-ledger.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
@@ -569,6 +570,9 @@ interface Affected {
   readonly registrations: number;
   readonly open_requests: number;
   readonly open_offers: number;
+  /** Absent from a preview made before they were counted, which reads as stale. */
+  readonly reservations?: number;
+  readonly units: number;
   /** What rests on it in Le Prix du Jour, for a variant followed there; else absent. */
   readonly daily_pack?: DailyPackUse;
 }
@@ -581,43 +585,50 @@ interface Affected {
  * registration's batch waits for (ADR-053), so the archive's own count can't move under it. The open
  * requests whose current revision names the entry, at `now` (slice 3; ./open-requests.ts), which keep
  * their snapshot: a request takes no catalog lock (ADR-051), so one published while the archive
- * applies reads as one published just before it. A variant's open offers, those whose current version names
- * it (slice 4; ./open-requests.ts), likewise: an offer takes no catalog lock, so one sent while the archive
- * applies reads as one sent just before it, and keeps its snapshot (T72). A family is named by no offer.
+ * applies reads as one published just before it. The open offers it ends, those that sell it and those on a
+ * request that names it (slice 4; ./open-requests.ts), likewise: an offer takes no catalog lock, so one sent
+ * while the archive applies reads as one sent just before it, and keeps its snapshot (T72).
+ * The reservations held of it, each still handed over once it's archived (db/migrations/0075), and its units
+ * on hand, which nothing but those handovers moves any more (FQ78); a reservation waits for the variant's lock.
  * For a variant Le Prix du Jour follows, what rests on it there, which the archive ends (./daily-packs.ts).
  */
 async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affected> {
-  const [open] = await tx<{ open_requests: number }[]>`
-    SELECT (${openRequestsNaming(tx, row.id, now)}) AS open_requests`;
-  const open_requests = open?.open_requests ?? 0;
+  const [open] = await tx<{ open_requests: number; open_offers: number }[]>`
+    SELECT (${openRequestsNaming(tx, row.id, now)}) AS open_requests,
+           (${openOffersEndedBy(tx, row.id, now)}) AS open_offers`;
+  if (open === undefined) throw new Error("catalog-publish: an archive's counts went missing");
   if (row.kind === "family") {
     const [counted] = await tx<{ variants: number }[]>`
       SELECT count(*)::int AS variants FROM app.catalog_entry e
       WHERE e.family_id = ${row.id} AND e.archived_at IS NULL
         AND EXISTS (SELECT 1 FROM app.catalog_version v WHERE v.entry_id = e.id AND v.state = 'published')
     `;
-    return { variants: counted?.variants ?? 0, registrations: 0, open_requests, open_offers: 0 };
+    const variants = counted?.variants ?? 0;
+    return { variants, registrations: 0, ...open, reservations: 0, units: 0 };
   }
-  const [registered] = await tx<{ registrations: number; open_offers: number }[]>`
+  const [resting] = await tx<{ registrations: number; reservations: number; units: number }[]>`
     SELECT (SELECT count(*)::int FROM app.branch_product WHERE variant_id = ${row.id} AND state = 'active')
              AS registrations,
-           (${openOffersNaming(tx, row.id, now)}) AS open_offers
+           (${heldReservations(tx, row.id, pgInstant(now.epochMicroseconds))}) AS reservations,
+           (SELECT COALESCE(sum(on_hand), 0)::int FROM app.branch_stock WHERE variant_id = ${row.id}) AS units
   `;
+  if (resting === undefined) throw new Error("catalog-publish: an archive's counts went missing");
   const followed = await dailyPack(tx, row.id);
   return {
     variants: 0,
-    registrations: registered?.registrations ?? 0,
-    open_requests,
-    open_offers: registered?.open_offers ?? 0,
+    ...open,
+    ...resting,
     ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, row.id, now) }),
   };
 }
 
+/** Whether an archive would touch what its preview showed. Its units are left out: sales and receipts move them all day. */
 const sameAffected = (a: Affected, b: Affected): boolean =>
   a.variants === b.variants &&
   a.registrations === b.registrations &&
   a.open_requests === b.open_requests &&
   a.open_offers === b.open_offers &&
+  a.reservations === b.reservations &&
   a.daily_pack?.registrations === b.daily_pack?.registrations;
 
 /**

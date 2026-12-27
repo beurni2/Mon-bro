@@ -18,8 +18,11 @@ import { useApi } from "../api/ApiContext.tsx";
 import { branchDashboardQuery } from "../api/dashboard.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { merchantQuery } from "../api/pro.ts";
+import { tp } from "../copy/index.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
+import { openCheckOf } from "./AddressCheckFlow.tsx";
 import { CASES } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useShopPurchases } from "./CounterFlow.tsx";
@@ -87,6 +90,18 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       { cancelRefetch: false },
     );
   }, [unread, branchId, client]);
+  // Only a business with several branches has one that was added after its file was sent. Its owner reads
+  // where it stands, as Boutique does; a business refused can't send one.
+  const merchantId = active.branch.merchant_id;
+  const several = (context.pro?.branches ?? []).filter((one) => one.branch.merchant_id === merchantId);
+  const owner = active.roles.includes("owner");
+  const business = useQuery({
+    queryKey: keys.merchant(merchantId),
+    queryFn: merchantQuery(send, merchantId),
+    enabled: owner && several.length > 1,
+  }).data?.data;
+  const check =
+    owner && business && business.verification.status !== "rejected" ? openCheckOf(business, branchId)?.state : null;
   const lines = kept ? todosOf(kept.data, active.capabilities) : [];
   const known =
     !kept || (unread && lines.length === 0 && (counts.isError || counts.fetchStatus !== "idle")) ? null : kept;
@@ -142,6 +157,16 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       onOpen={(kind) => {
         open[kind]();
       }}
+      check={
+        check === "to_send" || check === "needs_information"
+          ? {
+              label: tp(`addressCheck.todo.${check}`),
+              onOpen: () => {
+                router.navigate("/pro/boutique");
+              },
+            }
+          : null
+      }
       onMoney={
         home === "money"
           ? () => {

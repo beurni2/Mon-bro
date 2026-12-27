@@ -125,7 +125,19 @@ export type Branch = {
   address: string;
   hours: { day: string; opens: string; closes: string }[];
   photos: unknown[];
+  /** The branch's own check, when it was added after the business's file was sent (FQ146). */
+  check?: BranchCheck;
+  /** It has answered a buyer: its zone can't change any more. */
+  told?: boolean;
   version: number;
+};
+export type BranchCheck = {
+  state: "to_send" | "submitted" | "needs_information" | "approved" | "rejected";
+  requested_items: string[];
+  reason?: string;
+  submitted_at?: string;
+  decided_at?: string;
+  version?: number;
 };
 export type Merchant = {
   id: string;
@@ -435,6 +447,7 @@ const branchBody = (branch: Branch) => ({
   address: branch.address,
   hours: branch.hours,
   photos: branch.photos,
+  ...(branch.check ? { check_state: branch.check.state } : {}),
   version: branch.version,
 });
 
@@ -581,7 +594,16 @@ function staffAnswer(method: string, path: string, body: unknown): Response | nu
   return json(200, accepted);
 }
 
-const proRoute = /^\/v1\/(merchants|branches)\/([^/]+)(?:\/(branches|verification-submissions))?$/;
+const proRoute = /^\/v1\/(merchants|branches)\/([^/]+)(?:\/(branches|verification-submissions|check-submissions))?$/;
+
+/** The merchant as its owner reads it, with each branch that has a check of its own. */
+const merchantBody = (merchant: Merchant) => ({
+  ...merchant,
+  branch_checks: merchant.branches.flatMap((ref) => {
+    const check = world.branches.get(ref.id)?.check;
+    return check ? [{ branch: ref, ...check }] : [];
+  }),
+});
 
 const ownsMerchant = (id: string) => world.merchants.has(id) && world.pro.merchants.some((one) => one.id === id);
 
@@ -1271,7 +1293,30 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
     const access = world.pro.branches.find((one) => one.branch.merchant_id === id);
     if (!merchant || !world.pro.merchants.some((one) => one.id === id)) return refusal(404, "NOT_FOUND");
     if (access && !access.roles.includes("owner")) return refusal(403, "FORBIDDEN");
-    if (method === "GET" && sub === undefined) return json(200, merchant);
+    if (method === "GET" && sub === undefined) return json(200, merchantBody(merchant));
+    if (method === "PATCH" && sub === undefined) {
+      // The api lane's `updateMerchant`: a phone number in the public name, the header, the version,
+      // then the categories; a list of categories replaces them.
+      const { business_name, business_phone, category_ids } = body as {
+        business_name?: string;
+        business_phone?: string;
+        category_ids?: string[];
+      };
+      if (/(\d[ .-]?){8}/.test(business_name ?? "")) return refusal(422, "INVALID_REQUEST", { param: "business_name" });
+      if (ifMatch !== `"${String(merchant.version)}"`)
+        return refusal(409, "VERSION_CONFLICT", { current_version: merchant.version });
+      if (category_ids?.some((one) => !CATEGORIES.some((category) => category.id === one)))
+        return refusal(404, "NOT_FOUND", { param: "category_ids" });
+      const listed = world.pro.merchants.find((one) => one.id === id);
+      if (business_name !== undefined) {
+        merchant.business_name = business_name;
+        if (listed) listed.business_name = business_name;
+      }
+      if (business_phone !== undefined) merchant.business_phone_suffix = business_phone.slice(-2);
+      if (category_ids !== undefined) merchant.category_ids = [...category_ids];
+      merchant.version += 1;
+      return json(200, merchantBody(merchant));
+    }
     if (method === "POST" && sub === "verification-submissions") {
       if (merchant.verification.status !== "draft" && merchant.verification.status !== "needs_information")
         return refusal(409, "STATE_CONFLICT");
@@ -1283,12 +1328,12 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
         "documents",
       );
       if (refused) return refused;
-      if (
-        documents.some((one) => one.branch_id !== undefined && !merchant.branches.some((b) => b.id === one.branch_id))
-      )
+      // An address with a check of its own isn't the file's (the api lane's `submitVerification`).
+      const covered = merchant.branches.filter((ref) => !world.branches.get(ref.id)?.check);
+      if (documents.some((one) => one.branch_id !== undefined && !covered.some((ref) => ref.id === one.branch_id)))
         return refusal(404, "NOT_FOUND", { param: "documents" });
       // What's still missing once this submission's documents and the branches' photos are counted.
-      const photographed = merchant.branches.every((ref) => (world.branches.get(ref.id)?.photos.length ?? 0) > 0);
+      const photographed = covered.every((ref) => (world.branches.get(ref.id)?.photos.length ?? 0) > 0);
       const missing = world.missing.filter(
         (item) =>
           !(item === "branch_photo" && photographed) &&
@@ -1309,7 +1354,17 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
       const zone = world.openZones.find((one) => one.id === sent.zone_id);
       if (!zone) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_id" });
       const ref = { id: `brn_${id}_${String(merchant.branches.length + 1)}`, merchant_id: id, name: sent.name, zone };
-      const branch = { ref, locality: ouaga, address: sent.address, hours: sent.hours, photos: [], version: 1 };
+      const branch: Branch = {
+        ref,
+        locality: ouaga,
+        address: sent.address,
+        hours: sent.hours,
+        photos: [],
+        ...(merchant.verification.status === "draft"
+          ? {}
+          : { check: { state: "to_send" as const, requested_items: [] } }),
+        version: 1,
+      };
       world.branches.set(ref.id, branch);
       merchant.branches.push(ref);
       world.pro.branches.push({ branch: ref, roles: ["owner"], capabilities: [...OWNER_CAPABILITIES] });
@@ -1326,7 +1381,19 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
     if (!access.capabilities.includes("manage_branches")) return refusal(403, "FORBIDDEN");
     if (ifMatch !== `"${String(branch.version)}"`)
       return refusal(409, "VERSION_CONFLICT", { current_version: branch.version });
-    const { photo_upload_ids: photos, ...change } = body as { photo_upload_ids?: string[] };
+    const {
+      photo_upload_ids: photos,
+      zone_id: zoneId,
+      ...change
+    } = body as { photo_upload_ids?: string[]; zone_id?: string };
+    if (zoneId !== undefined && zoneId !== branch.ref.zone.id) {
+      const zone = world.openZones.find((one) => one.id === zoneId);
+      if (!zone) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_id" });
+      const state = branch.check?.state ?? world.merchants.get(branch.ref.merchant_id)?.verification.status ?? "";
+      if (branch.told || !["draft", "to_send", "needs_information"].includes(state))
+        return refusal(409, "STATE_CONFLICT", { param: "zone_id" });
+      branch.ref.zone = zone;
+    }
     if (photos) {
       const kept = (one: string) => branch.photos.some((photo) => (photo as { id: string }).id === one);
       const refused = uploadRefused(
@@ -1337,13 +1404,43 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
       );
       if (refused) return refused;
       branch.photos = photos.map((one) =>
-        kept(one) ? branch.photos.find((photo) => (photo as { id: string }).id === one) : photoOf(one),
+        kept(one)
+          ? branch.photos.find((photo) => (photo as { id: string }).id === one)
+          : // A branch's photo keeps its upload's id (the api lane's `photosOf`).
+            { ...photoOf(one), id: one },
       );
     }
     Object.assign(branch, change, { version: branch.version + 1 });
     return json(200, branchBody(branch));
   }
+  if (method === "POST" && sub === "check-submissions") return checkAnswer(branch, access.roles, body);
   return null;
+}
+
+/** The api lane's `submitBranchCheck`: the owner's alone, from `to_send` or `needs_information`; what's
+ * still missing, item by item. */
+function checkAnswer(branch: Branch, roles: string[], body: unknown): Response {
+  if (!roles.includes("owner")) return refusal(403, "FORBIDDEN");
+  const { check } = branch;
+  if (!check || (check.state !== "to_send" && check.state !== "needs_information"))
+    return refusal(409, "STATE_CONFLICT");
+  const ids = (body as { document_upload_ids: string[] }).document_upload_ids;
+  const refused = uploadRefused(ids, branch.ref.merchant_id, "verification_document", "document_upload_ids");
+  if (refused) return refused;
+  const missing = [
+    ...(world.openZones.some((one) => one.id === branch.ref.zone.id) ? [] : ["branch_zone"]),
+    ...(branch.hours.length === 0 ? ["branch_hours"] : []),
+    ...(branch.photos.length === 0 ? ["branch_photo"] : []),
+    ...(check.requested_items.includes("branch_document") && ids.length === 0 ? ["branch_document"] : []),
+  ];
+  if (missing.length > 0) return refusal(422, "VERIFICATION_INCOMPLETE", { missing });
+  branch.check = {
+    state: "submitted",
+    requested_items: [],
+    submitted_at: SERVER_TIME,
+    version: (check.version ?? 0) + 1,
+  };
+  return json(201, { branch: branch.ref, ...branch.check });
 }
 
 export const json = (status: number, body: unknown) =>
@@ -1918,7 +2015,7 @@ export type FakeLead = {
   description: string;
   accepts_alternatives: boolean;
   warranty: "required" | "preferred" | "not_needed";
-  photos: { id: string; url: string; url_expires_at: string }[];
+  photos: { id: string; url: string; small_url?: string; url_expires_at: string }[];
   matches: {
     registration_id: string;
     variant: Record<string, unknown>;
@@ -2004,6 +2101,7 @@ export function addLead(branchId: string, more: Partial<FakeLead> = {}): FakeLea
       {
         id: `upl_ref_${id}`,
         url: `https://${STORAGE}/object/sign/private/requests/upl_ref_${id}?token=lead-photo-sentinel`,
+        small_url: `https://${STORAGE}/object/sign/private/requests/upl_ref_${id}_small?token=lead-photo-sentinel`,
         url_expires_at: "2026-12-09T09:00:00.000Z",
       },
     ],
@@ -2110,6 +2208,7 @@ export function theirOffer(intent: FakeIntent, more: Partial<FakeTheirOffer> = {
       {
         id: `pho_offer_${String(world.theirOffers.length + 1)}`,
         url: `https://${STORAGE}/private/offer-${String(world.theirOffers.length + 1)}.jpg?token=signed`,
+        small_url: `https://${STORAGE}/private/offer-${String(world.theirOffers.length + 1)}-small.jpg?token=signed`,
         url_expires_at: "2026-12-09T08:15:00.000Z",
       },
     ],

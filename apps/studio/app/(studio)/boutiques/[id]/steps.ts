@@ -1,6 +1,7 @@
-// Studio's decisions on a shop's verification, its owner's verified name, and a document's reading, on
-// Studio's server (spec §18, §19; ux §19, §27; studio §7.2, §14.1, §15; T6, T7, T13, T14, T54). The
-// server actions (./actions.ts) run them for the page's forms (./flow.tsx, ./document-read.tsx).
+// Studio's decisions on a shop's verification, or on the own check of an address added since (FQ146),
+// its owner's verified name, and a document's reading, on Studio's server (spec §18, §19; ux §19, §27;
+// studio §7.2, §14.1, §15; T6, T7, T13, T14, T54). The server actions (./actions.ts) run them for the
+// page's forms (./flow.tsx, ./document-read.tsx).
 // - A decision, or the owner's name written down once the shop is let in, which is no decision
 //   (recordVerifiedOwnerName), sends the body the contract takes (src/verification.ts stepBody) with `If-Match`
 //   the verification's version as the page read it, under an Idempotency-Key kept while the body and
@@ -29,7 +30,7 @@ import { randomUUID } from "node:crypto";
 
 import { formatDateTime } from "@monbro/domain/format";
 
-import { call, type DocumentReadUrlBody, type VerificationBody } from "../../../../src/api.ts";
+import { call, type DocumentReadUrlBody } from "../../../../src/api.ts";
 import {
   answerOf,
   cleanReason,
@@ -49,10 +50,12 @@ import {
   ACTIVITIES,
   blankDraft,
   isHttps,
-  ITEMS,
+  DECISIONS_OF,
+  ITEMS_OF,
   stepBody,
   STEPS,
   type Draft,
+  type Judged,
   type Missing,
   type Step,
 } from "../../../../src/verification.ts";
@@ -72,8 +75,9 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
 /** What a form of the page sends, as it names itself, or null. */
-export function stepOf(value: unknown): Step | null {
-  return STEPS.find((step) => step === value) ?? null;
+export function stepOf(value: unknown, of: Judged = "shop"): Step | null {
+  const steps: readonly Step[] = of === "branch" ? DECISIONS_OF.branch : STEPS;
+  return steps.find((step) => step === value) ?? null;
 }
 
 /** An id as the contract writes them ("ver_comptoir_issa"), or null. */
@@ -87,7 +91,7 @@ export function versionOf(value: unknown): number | null {
 }
 
 /** What a form sent, as the draft it makes: a field another form takes is left empty, and activities and
- * items outside the contract's are dropped. */
+ * items that aren't Studio's own choices are dropped. */
 export function draftOf(
   step: Step,
   sent: {
@@ -96,14 +100,15 @@ export function draftOf(
     readonly owner: unknown;
     readonly reason: unknown;
   },
+  of: Judged = "shop",
 ): Draft {
-  const permits = step === "approve" || step === "restrict";
+  const permits = of === "shop" && (step === "approve" || step === "restrict");
   const text = (value: unknown) => (typeof value === "string" ? clip(value, KEPT_MAX) : "");
   return {
     decision: step,
     activities: permits ? ACTIVITIES.filter((activity) => sent.activities.includes(activity)) : [],
-    items: step === "request_information" ? ITEMS.filter((item) => sent.items.includes(item)) : [],
-    owner: step === "approve" || step === "owner_name" ? text(sent.owner) : "",
+    items: step === "request_information" ? ITEMS_OF[of].filter((item) => sent.items.includes(item)) : [],
+    owner: (permits && step === "approve") || step === "owner_name" ? text(sent.owner) : "",
     reason: text(sent.reason),
   };
 }
@@ -117,7 +122,8 @@ export function draftOf(
  */
 export function stateOf(value: unknown): VerificationState {
   if (!isRecord(value)) return RECORD;
-  const view = stepOf(value["view"]);
+  const of = value["of"] === "branch" ? "branch" : undefined;
+  const view = stepOf(value["view"], of);
   const id = idOf(value["id"]);
   if (view === null || id === null) return RECORD;
   const command = commandOf(value["command"]);
@@ -125,6 +131,7 @@ export function stateOf(value: unknown): VerificationState {
     view,
     id,
     draft: blankDraft(view),
+    ...(of === undefined ? {} : { of }),
     ...(command === null ? {} : { command }),
     ...otherKeysOf(value["others"], STEPS),
     ...unansweredOf(value["unanswered"]),
@@ -139,14 +146,23 @@ const next = (state: VerificationState, reread = false): Outcome => ({ ended: fa
 /** The API refuses the operator: the dossier is read again too, since a role taken away takes the
  * documents with it. A role that no longer reads it at all closes it instead: the page read again
  * would take the message and the focus away. */
-async function refusal(reference: string, unanswered: string | undefined): Promise<Outcome> {
+async function refusal(reference: string, unanswered: string | undefined, of: Judged): Promise<Outcome> {
   const roles = await viewerRoles();
-  const reads = allows(roles, "getStudioVerification");
+  const reads = allows(roles, of === "branch" ? "getStudioBranchCheck" : "getStudioVerification");
   const doubt = unanswered === undefined ? {} : { unanswered };
   return next({ view: "refused", roles, reference, ...doubt, ...(reads ? {} : { closed: true }) }, reads);
 }
 
-/** Sends a form, a decision's or the owner's name's, at the verification's version as the page showed it. */
+/** Where each form goes. */
+const sentTo = (view: Step, of: Judged) =>
+  of === "branch"
+    ? ({ operation: "decideBranchCheck", list: "branch-checks", at: "decisions" } as const)
+    : view === "owner_name"
+      ? ({ operation: "recordVerifiedOwnerName", list: "verifications", at: "owner-name" } as const)
+      : ({ operation: "decideVerification", list: "verifications", at: "decisions" } as const);
+
+/** Sends a form, a decision's or the owner's name's, at the version the page showed: the verification's, or
+ * the address's check's. */
 export async function decide(
   form: VerificationForm,
   version: number,
@@ -154,30 +170,27 @@ export async function decide(
   mock: string | undefined,
   press: Press = pressOf(null),
 ): Promise<Outcome> {
-  const { view, id, draft } = form;
-  const checked = stepBody(draft);
+  const { view, id, draft, of = "shop" } = form;
+  const checked = stepBody(draft, of);
   if ("missing" in checked) return next({ ...form, missing: checked.missing });
   const { body } = checked;
   const command = await keyFor(form.command, await digestOf({ id, body, version }), press);
-  const [operation, at] =
-    view === "owner_name"
-      ? (["recordVerifiedOwnerName", "owner-name"] as const)
-      : (["decideVerification", "decisions"] as const);
-  const result = await call<VerificationBody>(operation, {
+  const { operation, list, at } = sentTo(view, of);
+  // The answer isn't read: the page reads the record again.
+  const result = await call<unknown>(operation, {
     method: "post",
-    path: `/v1/studio/verifications/${encodeURIComponent(id)}/${at}`,
+    path: `/v1/studio/${list}/${encodeURIComponent(id)}/${at}`,
     body,
     token,
     idempotencyKey: command.key,
     ifMatch: version,
     mock,
   });
-  // The page reads the dossier again: the answer gives only what was recorded.
-  if (result.ok) return next({ view: "recorded", step: view, status: result.data.status }, true);
+  if (result.ok) return next({ view: "recorded", step: view }, true);
   const unanswered = unansweredAfter(form.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   const others = form.others === undefined ? {} : { others: form.others };
-  const kept: VerificationForm = { ...formFor(RECORD, view, id, draft), ...others, ...doubt };
+  const kept: VerificationForm = { ...formFor(RECORD, view, id, draft, of), ...others, ...doubt };
   if (result.kind === "unreachable") return next({ ...kept, command, problem: { kind: "unreachable" } });
   const { code, param, request_id: reference } = result.error;
   const refused: DecisionProblem = { kind: "refused", reference };
@@ -187,7 +200,7 @@ export async function decide(
     case "FORBIDDEN":
       // The role is checked before anything stored under the key is answered: nothing is said of an
       // earlier send under it.
-      return refusal(reference, unanswered);
+      return refusal(reference, unanswered, of);
     case "NOT_FOUND":
       return next({ view: "gone", ...doubt });
     case "VERSION_CONFLICT":

@@ -14,6 +14,7 @@
 // - A lead reported (`reportIntent`; spec §19; cat §13.3): to Studio's moderation, or as not for this
 //   shop, which is counted and never moderated (FQ102). The buyer isn't told.
 import { commandHeaders } from "./commands.ts";
+import { privatePhoto, type PrivatePhoto } from "./photos.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { ownCard, ownImage, type OwnCard, type OwnImage } from "./products.ts";
 import type { Send } from "./session.ts";
@@ -150,9 +151,6 @@ export const leadsQuery = (send: Send, branchId: string) => async (): Promise<Fe
   return { data: { items, serverTime }, at };
 };
 
-/** The buyer's reference photo, through its signed URL (T14): read, never kept. */
-export type LeadPhoto = { id: string; url: string };
-
 /** One lead as its detail reads it: memory only. */
 export type LeadDetail = Omit<OwnLead, "title" | "image" | "offerState"> & {
   revision: number;
@@ -165,7 +163,7 @@ export type LeadDetail = Omit<OwnLead, "title" | "image" | "offerState"> & {
   description: string;
   acceptsAlternatives: boolean;
   warranty: LeadBody["warranty"];
-  photos: LeadPhoto[];
+  photos: PrivatePhoto[];
   offers: { id: string; version: number; state: BranchOfferState }[];
   /** The branch's thread with the buyer on this request, once open (part 6d, part 3). */
   threadId: string | null;
@@ -193,7 +191,7 @@ const leadDetail = (lead: LeadBody): LeadDetail => ({
   description: lead.description,
   acceptsAlternatives: lead.accepts_alternatives,
   warranty: lead.warranty,
-  photos: lead.photos.map((photo) => ({ id: photo.id, url: photo.url })),
+  photos: lead.photos.map((photo) => privatePhoto(photo, lead.server_time)),
   offers: lead.offers.map((offer) => ({ id: offer.id, version: offer.version, state: offer.state })),
   threadId: lead.thread_id ?? null,
   serverTime: lead.server_time,

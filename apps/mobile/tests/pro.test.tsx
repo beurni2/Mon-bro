@@ -854,7 +854,7 @@ test("step 2 with a photo: the business, then the upload to the signed URL, then
   // is kept nowhere: the branch keeps its photo by id alone, in the cache and so on the phone.
   const address = photoOf("upl_1").url;
   expect(queryClient.getQueryData<{ data: { photos: unknown[] } }>(keys.branch("brn_mer_1_1"))?.data.photos).toEqual([
-    { id: "pho_upl_1" },
+    { id: "upl_1" },
   ]);
   expect(
     JSON.stringify(
@@ -867,7 +867,7 @@ test("step 2 with a photo: the business, then the upload to the signed URL, then
   // Once saved: the branch is on the phone, without the address or the ticket.
   const saved = savedCache();
   expect(saved).toContain('"brn_mer_1_1"');
-  expect(saved).toContain('"pho_upl_1"');
+  expect(saved).toContain('"upl_1"');
   expect(saved).not.toContain(address);
   expect(saved).not.toContain("ticket-sentinel");
 });
@@ -1147,9 +1147,8 @@ test("F25 with documents asked: each sent for the merchant, then the submission 
   });
   await openBoutique();
   expect(await screen.findByTestId("verification-document-identity_document")).toBeTruthy();
-  // What the app can't send yet is listed with the line that it comes later (T53).
-  expect(screen.getByText(tp("verification.item.business_name"))).toBeTruthy();
-  expect(screen.getByText(tp("resend.later"))).toBeTruthy();
+  // The business's name, asked for too, has its field (tests/send-again.test.tsx).
+  expect(screen.getByTestId("verification-name")).toBeTruthy();
   expect(screen.queryByTestId("verification-address")).toBeNull();
   // Asked for by its kind until one is chosen, and again once it's taken back (F04).
   const asked = tp("resend.documentAdd", { kind: tp("attach.kind.identity_document") });
@@ -1184,7 +1183,7 @@ test("F25 offline: Renvoyer is held with the reason, and the cards' actions too 
 
 const addressValue = () => (screen.getByTestId("verification-address").props as { value: string }).value;
 
-test("F25: the branch changed elsewhere meanwhile (VERSION_CONFLICT): the field shows its address as it is now, and nothing more is sent", async () => {
+test("F25: the branch changed elsewhere meanwhile: the field shows its address as it is now, and nothing is sent", async () => {
   addMerchant("Maison Awa", [gounghin], "needs_information", {
     reason: "Précisez l’adresse de retrait.",
     requested_items: ["branch_address"],
@@ -1196,23 +1195,23 @@ test("F25: the branch changed elsewhere meanwhile (VERSION_CONFLICT): the field 
   await fireEvent.changeText(screen.getByTestId("verification-address"), "Rue 12.34, près du marché");
   const branch = world.branches.get("brn_mer_1_1");
   if (branch) Object.assign(branch, { address: "Rue 56.78, changée ailleurs", version: 2 });
-  // The branch read again, slowly: until it answers, the field keeps what was typed.
+  // The branch is read again before anything is written, slowly: until it answers, the field keeps what was typed.
   const reread = held();
   reply("GET /v1/branches/brn_mer_1_1", reread.reply);
   await fireEvent.press(screen.getByTestId("verification-resend"));
-  expect(await screen.findByText(tp("resend.errors.conflict"))).toBeTruthy();
   expect(addressValue()).toBe("Rue 12.34, près du marché");
   await reread.release();
+  expect(await screen.findByText(tp("resend.errors.conflict"))).toBeTruthy();
   await waitFor(() => {
     expect(addressValue()).toBe("Rue 56.78, changée ailleurs");
   });
-  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.ifMatch)).toEqual(['"1"']);
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1")).toHaveLength(0);
   expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(0);
   // Sent again from what it is now: the new version, and the submission.
   await fireEvent.changeText(screen.getByTestId("verification-address"), "Rue 12.34, près du marché");
   await fireEvent.press(screen.getByTestId("verification-resend"));
   expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
-  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.ifMatch)).toEqual(['"1"', '"2"']);
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.ifMatch)).toEqual(['"2"']);
 });
 
 test("F25: a submission refused for another reason is said, never left silent", async () => {
@@ -1280,7 +1279,14 @@ test("F25: a submission refused while its document is still being checked (MEDIA
   expect(sent("POST", "/v1/uploads")).toHaveLength(1);
 });
 
-test("F25: a submission whose answer was lost, then another document chosen: a new key (never IDEMPOTENCY_MISMATCH), the server says it's already sent, and Boutique shows En examen", async () => {
+test.each([
+  ["whose answer was lost: the next try reads that it's sent, and sends nothing more", lostAfterDone, 1],
+  [
+    "that never arrived, then another document chosen: a new key (never IDEMPOTENCY_MISMATCH)",
+    new TypeError("lost"),
+    2,
+  ],
+] as const)("F25: a submission %s, and Boutique shows it", async (_, answer, tries) => {
   addMerchant("Maison Awa", [gounghin], "needs_information", {
     reason: "Ajoutez votre pièce d’identité.",
     requested_items: ["identity_document"],
@@ -1288,7 +1294,7 @@ test("F25: a submission whose answer was lost, then another document chosen: a n
   await openBoutique();
   const first = nextDocument({ name: "cnib.pdf" });
   await fireEvent.press(await screen.findByTestId("verification-document-identity_document-add"));
-  reply("POST /v1/merchants/mer_1/verification-submissions", lostAfterDone);
+  reply("POST /v1/merchants/mer_1/verification-submissions", answer);
   await fireEvent.press(screen.getByTestId("verification-resend"));
   expect(await screen.findByTestId("verification-stopped")).toBeTruthy();
   // Said as offline, as it was; and the document, accepted, isn't kept on the phone any longer.
@@ -1300,9 +1306,9 @@ test("F25: a submission whose answer was lost, then another document chosen: a n
   await fireEvent.press(screen.getByTestId("verification-retry"));
   expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
   const submissions = sent("POST", "/v1/merchants/mer_1/verification-submissions");
-  expect(submissions).toHaveLength(2);
-  expect(submissions[0]?.key).not.toBe(submissions[1]?.key);
-  // Submitted once, by the first try.
+  expect(submissions).toHaveLength(tries);
+  expect(new Set(submissions.map((call) => call.key)).size).toBe(tries);
+  // Submitted once.
   expect(world.merchants.get("mer_1")?.verification.version).toBe(2);
   expect(filesLeft()).toEqual([]);
 });

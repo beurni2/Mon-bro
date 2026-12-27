@@ -629,6 +629,11 @@ test("a branch's leads, one lead and its own offer are read as the contract give
       photos: [{ id: "upl_1", url: "http://example.invalid/x", url_expires_at: "2026-12-02T10:30:00Z" }],
     }),
   ).toBe(false);
+  // The small copy's address, when there is one (T14), is held to the same.
+  const photo = { id: "upl_1", url: "https://example.invalid/x", url_expires_at: "2026-12-02T10:30:00Z" };
+  expect(isLead({ ...lead, photos: [photo] })).toBe(true);
+  expect(isLead({ ...lead, photos: [{ ...photo, small_url: "https://example.invalid/s" }] })).toBe(true);
+  expect(isLead({ ...lead, photos: [{ ...photo, small_url: "http://example.invalid/s" }] })).toBe(false);
   expect(isLead({ ...lead, offers: [{ id: "off_1", version: 1, state: "active" }] })).toBe(false);
   expect(isLead({ ...lead, warranty: "maybe" })).toBe(false);
 

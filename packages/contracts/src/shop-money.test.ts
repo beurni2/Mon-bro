@@ -187,7 +187,7 @@ describe("what a shop reads (T9, T13)", () => {
       "server_time",
     ]),
     ...inside,
-    ...of("PrivatePhoto", ["id", "url", "url_expires_at"]),
+    ...of("PrivatePhoto", ["id", "url", "small_url", "url_expires_at"]),
     ...of("BranchCaseEvent", ["kind", "at", "text", "photos"]),
     ...of("BranchCaseDecision", ["outcome", "message", "decided_at", "not_paid_xof"]),
     ...of("BranchCaseAppealView", ["statement", "sent_at", "answer", "answered_at"]),

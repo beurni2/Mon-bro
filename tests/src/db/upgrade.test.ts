@@ -20,6 +20,9 @@ import { branch, variant } from "./pack-rows.ts";
 const AT = "2026-12-02T08:40:00Z";
 const LATER = "2026-12-03T08:40:00Z";
 const LAST = "2026-12-04T08:40:00Z";
+/** Between LATER and LAST, for 0077: an address added, then Studio's decision. */
+const BETWEEN = "2026-12-03T10:00:00Z";
+const DECIDED = "2026-12-03T15:00:00Z";
 const REQUEST = `req_${"u".repeat(22)}`;
 const REFUSED = "23000";
 
@@ -564,6 +567,75 @@ describe("0068 and 0069 on the refunds, cases and previews before them (T38, T39
       expect([...(await sql`SELECT state, version FROM app.support_case`)]).toEqual([
         { state: "resolved", version: 4 },
       ]);
+    }),
+  );
+});
+
+describe("0077 on the shops sent or decided before it (FQ88, FQ146; docs/plans/stage-4-branch-check.md section 2)", () => {
+  it(
+    "keeps public each address that was, and gives the others a check of their own",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(76));
+      const branches = new Map<string, { first: string; between: string; second: string }>();
+      // `reopened`: approved, then taken up again and sent once more. Its addresses are those of its approval.
+      await sql.begin(async (tx) => {
+        for (const case_ of [
+          "draft",
+          "submitted",
+          "needs_information",
+          "approved",
+          "restricted",
+          "rejected",
+          "reopened",
+        ]) {
+          const status = case_ === "reopened" ? "submitted" : case_;
+          const one = await branch(tx, AT);
+          // Added after the file was sent and before Studio's decision: public until now, where there was one.
+          const between = await branch(tx, BETWEEN, one.merchant);
+          const two = await branch(tx, LAST, one.merchant);
+          branches.set(case_, { first: one.id, between: between.id, second: two.id });
+          const verification = randomId("ver");
+          const decided = ["approved", "restricted"].includes(status);
+          await tx`
+            INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
+                                          submitted_at, decided_at, created_at, updated_at)
+            VALUES (${verification}, ${one.merchant}, ${status}, '{}', '[]'::jsonb, NULL, 2,
+                    ${status === "draft" ? null : LATER}, ${decided ? DECIDED : null}, ${AT}, ${AT})`;
+          if (status !== "draft") {
+            await tx`
+              INSERT INTO app.verification_event (id, verification_id, status, by_party, actor_id, requested_items,
+                                                  permitted_activities, request_id, occurred_at, version)
+              VALUES (${randomId("evt")}, ${verification}, 'submitted', 'merchant', 'usr_x', '[]'::jsonb, '{}', ${REQUEST},
+                      ${LATER}, 2)`;
+          }
+          if (case_ === "reopened") {
+            await tx`
+              INSERT INTO app.verification_event (id, verification_id, status, by_party, actor_id, requested_items,
+                                                  permitted_activities, request_id, occurred_at, version)
+              VALUES (${randomId("evt")}, ${verification}, 'approved', 'studio', 'usr_x', '[]'::jsonb,
+                      '{answer_requests}', ${REQUEST}, ${DECIDED}, 3)`;
+          }
+        }
+      });
+      const published = async () => sql<{ id: string; published: boolean }[]>`
+        SELECT id, app.branch_published(id) AS published FROM app.branch ORDER BY id`;
+      const before = await published();
+      await migrate(sql, MIGRATIONS);
+      expect(await published()).toEqual(before);
+      // Four of them: the first and the one added before the decision, of the shop approved and of the one restricted.
+      expect(before.filter((one) => one.published)).toHaveLength(4);
+      for (const [status, { first, between, second }] of branches) {
+        const [row] = await sql<Record<"first" | "between" | "second", string | null>[]>`
+          SELECT app.branch_check_state(${first}) AS first, app.branch_check_state(${between}) AS between,
+                 app.branch_check_state(${second}) AS second`;
+        const draft = status === "draft";
+        const judged = draft || ["approved", "restricted", "reopened"].includes(status);
+        expect(row, status).toEqual({
+          first: null,
+          between: judged ? null : "to_send",
+          second: draft ? null : "to_send",
+        });
+      }
     }),
   );
 });

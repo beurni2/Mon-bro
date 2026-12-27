@@ -76,6 +76,12 @@ export const Verification = named(
   }),
 );
 
+export const BranchCheckState = named(
+  "BranchCheckState",
+  "Where an address's own check stands (FQ146): to_send, its owner hasn't sent it yet; submitted, Studio is looking; needs_information, Studio asked for something, and its owner sends it again; approved; rejected, for good: its owner may add the address afresh, which starts another check.",
+  Type.Enum(["to_send", "submitted", "needs_information", "approved", "rejected"]),
+);
+
 export const CampaignEligibility = named(
   "CampaignEligibility",
   "Whether the merchant can run paid campaigns, apart from its verification (spec §18): partner-approved settlement identity, operational readiness and the paid feature. Other activities don't wait for it.",
@@ -122,6 +128,7 @@ export const Branch = named(
     landmark: opt(Type.String({ description: "A landmark that helps find it." })),
     hours: Type.Array(OpeningHours),
     photos: Type.Array(PublicPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
+    check_state: opt(BranchCheckState),
     version: version(),
   }),
 );
@@ -182,7 +189,7 @@ export const StorefrontPreview = named(
     storefront: PublicStorefront,
     published: Type.Boolean({
       description:
-        "Whether guests can open it: false until the merchant's verification is approved (spec §18, §32: public active storefronts), and until then `storefront` shows it as it will read once approved. A closed branch stays published, with `standing` closed.",
+        "Whether guests can open it: false until the merchant's verification is approved, and for an address with its own check until that is (spec §18, §32: public active storefronts; FQ146). Until then `storefront` shows it as it will read once approved. A closed branch stays published, with `standing` closed.",
     }),
     server_time: serverTime(),
   }),
@@ -219,9 +226,14 @@ export const BranchCreate = named(
 
 export const BranchChange = named(
   "BranchChange",
-  "Change a branch's details (M20). Moving a branch to another zone isn't in this first form: it keeps its zone.",
+  "Change a branch's details (M20).",
   input(
     {
+      zone_id: opt(
+        id(
+          "Another active zone, while the address is still to be judged: the shop's file, or the address's own check, is a draft or needs information. Later, STATE_CONFLICT: an address that was sent, or judged, keeps its zone.",
+        ),
+      ),
       name: opt(branchFields.name),
       address: opt(branchFields.address),
       landmark: opt(displayText(200, "A landmark that helps find it.")),
@@ -236,6 +248,23 @@ export const BranchChange = named(
   ),
 );
 
+export const BranchCheck = named(
+  "BranchCheck",
+  "An address's own check, as its owner reads it (M02, M20; FQ146). A shop's file judges the addresses that were there when it was first sent; one added later has this check, and until it's approved the address gets no request and no question about a price, sends no offer, shows no price and has no public page. Its products, stock, hours, photos and staff can be prepared meanwhile, and a reservation already made there is still collected.",
+  Type.Object({
+    branch: BranchRef,
+    state: BranchCheckState,
+    requested_items: Type.Array(VerificationItem, {
+      description:
+        "With needs_information, what Studio asked for, among branch_address, branch_zone, branch_hours, branch_photo and branch_document.",
+    }),
+    reason: opt(Type.String({ description: "Studio's reason, with needs_information or rejected." })),
+    submitted_at: opt(instant("When it was last sent.")),
+    decided_at: opt(instant("When Studio last answered.")),
+    version: opt(version("Absent while it's to send.")),
+  }),
+);
+
 export const Merchant = named(
   "Merchant",
   "A merchant, as its owner sees it (spec §18, §26): its verification's correspondence with Studio is the owner's alone. Staff see the merchant's name and their branches in `GET /v1/me/pro`.",
@@ -245,6 +274,12 @@ export const Merchant = named(
     business_phone_suffix: phoneSuffix("The business number's last two digits (T13)."),
     category_ids: Type.Array(id(), { description: "The categories it sells." }),
     branches: Type.Array(BranchRef),
+    branch_checks: opt(
+      Type.Array(BranchCheck, {
+        description:
+          "The addresses that have a check of their own, by name. The others are judged with the shop's file. Always sent; optional until both apps read it.",
+      }),
+    ),
     verification: Verification,
     campaign_eligibility: CampaignEligibility,
     version: version(),
@@ -297,6 +332,22 @@ export const VerificationSubmission = named(
   "Submit the application for review, with the documents asked for (spec §18: identity and branch documents only as required).",
   input({
     documents: Type.Array(SubmittedDocument, { maxItems: 10 }),
+    note: opt(noteText(500, "A note for the reviewer.")),
+  }),
+);
+
+export const BranchCheckSubmission = named(
+  "BranchCheckSubmission",
+  "Send an address for its own check, with the documents asked for, if any.",
+  input({
+    document_upload_ids: Type.Array(
+      id("A ready upload with purpose `verification_document`, issued for this merchant, never sent before."),
+      {
+        maxItems: 10,
+        uniqueItems: true,
+        description: "What proves the shop is at this address. Empty unless Studio asked for a branch_document.",
+      },
+    ),
     note: opt(noteText(500, "A note for the reviewer.")),
   }),
 );

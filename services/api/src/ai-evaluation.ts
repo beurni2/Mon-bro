@@ -20,6 +20,7 @@ import { recordingOf, SPOKEN, spokenScoreOf, type Spoken, type SpokenScore } fro
 import { ACTIVE_PROMPTS, EVALUATED_MODELS, type ActiveModel, type EvaluatedModels } from "./ai/models.ts";
 import { transcribed, type SpeechAdapter } from "./ai/speech.ts";
 import { embedText, keepVector } from "./catalog-index.ts";
+import type { Pool } from "./db/connection.ts";
 import type { Deps } from "./deps.ts";
 import { available, toJson } from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
@@ -33,7 +34,7 @@ import { contractInstant, pgInstant } from "./time/instants.ts";
 
 /**
  * How long one claim reads cases before it leaves the worker to its other jobs: the case in hand is finished,
- * and its longest (an embedding and two calls timed out, 21 s) still ends within Fly's 30-second
+ * and its longest (an embedding and three calls to the end of their time, 17 s) still ends within Fly's 30-second
  * `kill_timeout` (infra/api/fly.toml); so do a published text's embedding and a recording's transcription.
  */
 export const EVALUATION_SLICE_MS = 5_000;
@@ -303,7 +304,7 @@ class Undone<T> extends Error {
 }
 
 /** What `body` answers in a transaction then rolled back, whatever it wrote. */
-async function undoing<T>(sql: postgres.Sql, body: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
+async function undoing<T>(sql: Pool, body: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
   const ended: unknown = await sql
     .begin(async (tx) => {
       throw new Undone(await body(tx));

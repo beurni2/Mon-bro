@@ -263,6 +263,7 @@ export const PROPOSAL_READERS: readonly Role[] = ["studio.admin"];
 const OVERVIEW_QUEUES: readonly (readonly [queue: string, readers: readonly Role[]])[] = [
   ["catalog_proposals", ["studio.admin"]],
   ["verifications", ["studio.admin", "studio.support"]],
+  ["branch_checks", ["studio.admin", "studio.support"]],
   ["support_cases", ["studio.admin", "studio.support"]],
   ["intent_reports", ["studio.admin", "studio.support"]],
   ["review_reports", ["studio.admin", "studio.support"]],
@@ -409,6 +410,14 @@ export interface Dossier {
   readonly branchDocument: string;
 }
 
+/** An address added to an approved shop since its file was sent, with its own check (FQ146). */
+export interface AddedAddress {
+  readonly merchant: string;
+  readonly branch: string;
+  /** The document sent with it, unless it isn't sent yet. */
+  readonly document: string;
+}
+
 /** A Studio staff member made for one cell. */
 export interface Staff {
   readonly phone: string;
@@ -505,6 +514,11 @@ export interface PlantedWorld extends World {
      */
     readonly dossiers: Readonly<Record<"review" | "approve" | "named" | "replay", Dossier>>;
     /**
+     * Addresses with their own check. The owner's: one ready to send, one Studio asks something about. And three
+     * sent, of shops whose people aren't roles, for Studio: to read, to approve, and to answer twice under one key.
+     */
+    readonly addresses: Readonly<Record<"ready" | "asked" | "review" | "approve" | "replay", AddedAddress>>;
+    /**
      * The branches' storefronts' public ids: unpublished, since the merchant's verification waits for
      * information and the competitor's is a draft, so each is missing to everyone (T7, T16).
      */
@@ -523,6 +537,8 @@ export interface PlantedWorld extends World {
   freshPhoto(role: Role): Promise<string>;
   /** A verification's version now. */
   verificationVersion(verificationId: string): Promise<number>;
+  /** The version now of an address's own check, 1 when it isn't sent yet. */
+  checkVersion(branchId: string): Promise<number>;
   /** A fresh code of the owner's that changes `paid`'s payout account, sent to `installation`, used already or not. */
   payoutCode(installation: string, used: boolean): Promise<{ readonly challenge_id: string; readonly code: string }>;
   /** A catalog proposal's status and version now (slice 2d). */
@@ -1598,6 +1614,8 @@ export const OPEN_FOR_LEADS: readonly (keyof Requests["intents"])[] = [
 
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
+/** When the addresses with their own check were added: after their shops' files (FQ146). */
+const ADDED_AT = "2026-12-02T09:00:00Z";
 /** When the owning buyer reserved at the first branch's price of the day (`plantPriced`). */
 const PRICED_AT = "2026-12-03T14:00:00Z";
 /**
@@ -2574,6 +2592,91 @@ export async function plantWorld(
     replay: await plantShop({ label: "the dossier decided twice", readers: [], status: "submitted" }),
   };
 
+  // Addresses added to approved shops since their files were sent, each with its own check (FQ146; 0077): the owner's
+  // fourth shop has two, one ready to send and one Studio asks something about; the others are of shops whose owners
+  // aren't roles, sent, for Studio's admin and support.
+  const adding = await plantShop({
+    label: "the owner's shop with addresses added",
+    owner: staffUsers["staff.owner"],
+    readers: ["staff.owner"],
+    status: "approved",
+  });
+  const apart = (label: string) => plantShop({ label: `the shop of ${label}`, readers: [], status: "approved" });
+  const addresses = {
+    ready: await plantAddress(adding, "the address ready to send", ["staff.owner"], "to_send"),
+    asked: await plantAddress(adding, "the address Studio asks about", ["staff.owner"], "needs_information"),
+    review: await plantAddress(await apart("the address to read"), "the address to read", [], "submitted"),
+    approve: await plantAddress(await apart("the address to approve"), "the address to approve", [], "submitted"),
+    replay: await plantAddress(
+      await apart("the address answered twice"),
+      "the address answered twice",
+      [],
+      "submitted",
+    ),
+  };
+
+  /**
+   * An address added to the approved shop `of` once its file was sent, complete, with its own check where `state` says:
+   * not sent yet, sent with a note and a document, or sent then asked about. Its names and ids are for `readers` and
+   * Studio's dossier readers, and why Studio asks too; the note and the document, Studio's alone.
+   */
+  async function plantAddress(
+    of: Dossier,
+    label: string,
+    readers: readonly Role[],
+    state: "to_send" | "submitted" | "needs_information",
+  ): Promise<AddedAddress> {
+    const seen: Role[] = [...readers, ...DOSSIER_READERS];
+    const ids = { branch: random("brn"), photo: random("upl"), document: random("upl"), sent: random("bck") };
+    const name = nameSentinel(`${label}'s name`, seen);
+    const landmarkName = nameSentinel(`${label}'s landmark`, seen);
+    const note = nameSentinel(`${label}'s note to Studio`, DOSSIER_READERS);
+    const why = nameSentinel(`${label}: why Studio asks`, seen);
+    sentinels.push(
+      ...[name, landmarkName, note, why],
+      shopSentinel(`${label}'s id`, [ids.branch], seen),
+      shopSentinel(`${label}'s photo's id`, [ids.photo], seen),
+      shopSentinel(`${label}'s document's id`, [ids.document], DOSSIER_READERS),
+    );
+    await sql.begin(async (tx) => {
+      const [grant] = await tx<{ user_id: string }[]>`
+        SELECT user_id FROM app.staff_grant WHERE merchant_id = ${of.merchant} AND role = 'owner'`;
+      const owner = grant?.user_id ?? "";
+      await tx`
+        INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
+                                version, created_at, updated_at)
+        VALUES (${ids.branch}, ${of.merchant}, ${random("bq")}, ${name.name}, ${zone}, ${locality}, 'Rue 14',
+                ${landmarkName.name}, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1, ${ADDED_AT},
+                ${ADDED_AT})`;
+      await readyUpload(tx, ids.photo, of.merchant, owner, "branch_photo");
+      await tx`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
+               VALUES (${ids.photo}, ${of.merchant}, ${ids.branch}, 0, ${ADDED_AT})`;
+      if (state === "to_send") return;
+      const asked = state === "needs_information";
+      const items = tx.json(asked ? ["branch_document"] : []);
+      await tx`
+        INSERT INTO app.branch_check (branch_id, merchant_id, state, requested_items, reason, submitted_at, decided_at,
+                                      version, created_at, updated_at)
+        VALUES (${ids.branch}, ${of.merchant}, ${state}, ${items}, ${asked ? why.name : null}, ${ADDED_AT},
+                ${asked ? ADDED_AT : null}, ${asked ? 2 : 1}, ${ADDED_AT}, ${ADDED_AT})`;
+      await tx`
+        INSERT INTO app.branch_check_step (id, branch_id, state, by_party, actor_id, note, requested_items, request_id,
+                                           occurred_at, version)
+        VALUES (${ids.sent}, ${ids.branch}, 'submitted', 'merchant', ${owner}, ${note.name}, '[]'::jsonb,
+                ${`req_${letters(11)}`}, ${ADDED_AT}, 1)`;
+      await readyUpload(tx, ids.document, of.merchant, owner, "verification_document");
+      await tx`INSERT INTO app.branch_check_document (upload_id, merchant_id, branch_id, step_id)
+               VALUES (${ids.document}, ${of.merchant}, ${ids.branch}, ${ids.sent})`;
+      if (!asked) return;
+      await tx`
+        INSERT INTO app.branch_check_step (id, branch_id, state, by_party, actor_id, reason, requested_items, request_id,
+                                           occurred_at, version)
+        VALUES (${random("bck")}, ${ids.branch}, ${state}, 'studio', ${random("usr")}, ${why.name}, ${items},
+                ${`req_${letters(11)}`}, ${ADDED_AT}, 2)`;
+    });
+    return { merchant: of.merchant, branch: ids.branch, document: ids.document };
+  }
+
   /**
    * A ready upload of `merchant`'s, with its checked copy in the fake Storage: a photo (of a branch or
    * a product) of 1200 by 900 pixels, or a PDF. Its checked size is no answer's but a document's
@@ -2850,6 +2953,16 @@ export async function plantWorld(
     refused: await plantFollowable(),
   };
 
+  /** A private photo's two copies in the fake Storage, as the worker puts them (T52). */
+  function privateCopies(id: string): void {
+    for (const copy of ["checked", "small"])
+      storage.objects.set(`monbro-private/${copy}/${id}`, {
+        bytes: new Uint8Array([1, 2, 3]),
+        contentType: "image/jpeg",
+        cacheControl: "no-store",
+      });
+  }
+
   /**
    * A buyer's upload (no merchant; db/migrations/0023), ready with its checked copy in the fake Storage
    * unless `status` says the worker hasn't passed it.
@@ -2863,16 +2976,12 @@ export async function plantWorld(
     const ready = status === "ready";
     await tx`
       INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
-                              ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+                              ready_byte_size, width, height, small_copy, url_expires_at, created_at, ready_at,
+                              updated_at)
       VALUES (${id}, NULL, ${uploader}, 'request_photo', 'image/jpeg', 120000, ${status},
               ${status === "rejected" ? "unreadable" : null}, ${ready ? 54321 : null}, ${ready ? 1200 : null},
-              ${ready ? 900 : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
-    if (!ready) return;
-    storage.objects.set(`monbro-private/checked/${id}`, {
-      bytes: new Uint8Array([1, 2, 3]),
-      contentType: "image/jpeg",
-      cacheControl: "no-store",
-    });
+              ${ready ? 900 : null}, ${ready}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
+    if (ready) privateCopies(id);
   }
 
   /** A merchant's upload by `uploader`, ready with its checked copy in the fake Storage (db/migrations/0025). */
@@ -2885,14 +2994,10 @@ export async function plantWorld(
   ): Promise<void> {
     await tx`
       INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
-                              width, height, url_expires_at, created_at, ready_at, updated_at)
-      VALUES (${id}, ${merchant}, ${uploader}, ${purpose}, 'image/jpeg', 120000, 'ready', 54321, 1200, 900, ${AT},
+                              width, height, small_copy, url_expires_at, created_at, ready_at, updated_at)
+      VALUES (${id}, ${merchant}, ${uploader}, ${purpose}, 'image/jpeg', 120000, 'ready', 54321, 1200, 900, true, ${AT},
               ${DAY_BEFORE}, ${AT}, ${AT})`;
-    storage.objects.set(`monbro-private/checked/${id}`, {
-      bytes: new Uint8Array([1, 2, 3]),
-      contentType: "image/jpeg",
-      cacheControl: "no-store",
-    });
+    privateCopies(id);
   }
 
   /**
@@ -3266,7 +3371,7 @@ export async function plantWorld(
         // Approved to answer requests, the place's and the catalog roles' to confirm their daily prices too (so each
         // of these is short of its own term alone, for a price asked for as for a request), but the merchant Studio
         // asked for information, and the one it restricted to daily prices after its branch was told of the
-        // roles' request.
+        // roles' request. Each file was sent with its branch in it, which it judges so (0077).
         const [status, activities, items]: [string, string[], string[]] =
           shop.clerk === "seller.merchant_unapproved"
             ? ["needs_information", [], ["identity_document"]]
@@ -3279,7 +3384,7 @@ export async function plantWorld(
           INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason,
                                         version, submitted_at, decided_at, created_at, updated_at)
           VALUES (${shop.verification}, ${shop.merchant}, ${status}, ${activities}::text[], ${tx.json(items)}, NULL, 3,
-                  ${DAY_BEFORE}, ${AT}, ${DAY_BEFORE}, ${AT})`;
+                  ${AT}, ${AT}, ${DAY_BEFORE}, ${AT})`;
         const registered = (
           id: string,
           variant: string,
@@ -6989,14 +7094,10 @@ export async function plantWorld(
       named(label, [id], reader, ONE_MONEY_CASE);
       await sql`
         INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
-                                width, height, url_expires_at, created_at, ready_at, updated_at)
+                                width, height, small_copy, url_expires_at, created_at, ready_at, updated_at)
         VALUES (${id}, ${shops ? merchant : null}, ${shops ? staffUsers["staff.owner"] : owner}, 'case_evidence',
-                'image/jpeg', 120000, 'ready', 54321, 1200, 900, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
-      storage.objects.set(`monbro-private/checked/${id}`, {
-        bytes: new Uint8Array([1, 2, 3]),
-        contentType: "image/jpeg",
-        cacheControl: "no-store",
-      });
+                'image/jpeg', 120000, 'ready', 54321, 1200, 900, true, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
+      privateCopies(id);
       return id;
     };
     const theirs = await photo("the owning buyer's photo in their case about a payment", false, OWNER_CASES);
@@ -7513,16 +7614,12 @@ export async function plantWorld(
         const ready = status === "ready";
         await tx`
           INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
-                                  ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+                                  ready_byte_size, width, height, small_copy, url_expires_at, created_at, ready_at,
+                                  updated_at)
           VALUES (${id}, NULL, ${owner}, 'case_evidence', 'image/jpeg', 120000, ${status}, ${ready ? 54321 : null},
-                  ${ready ? 1200 : null}, ${ready ? 900 : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
-        if (ready) {
-          storage.objects.set(`monbro-private/checked/${id}`, {
-            bytes: new Uint8Array([1, 2, 3]),
-            contentType: "image/jpeg",
-            cacheControl: "no-store",
-          });
-        }
+                  ${ready ? 1200 : null}, ${ready ? 900 : null}, ${ready}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null},
+                  ${AT})`;
+        if (ready) privateCopies(id);
       }
       const open = async (
         which: CaseOf,
@@ -7836,6 +7933,7 @@ export async function plantWorld(
       ready: ready.merchant,
       paid: paid.merchant,
       dossiers,
+      addresses,
       publicIds,
     },
     async merchantVersion() {
@@ -7956,7 +8054,7 @@ export async function plantWorld(
         INSERT INTO app.catalog_archive_preview (id, operator_id, entry_id, entry_version, affected, created_at,
                                                  expires_at)
         VALUES (${id}, ${random("usr")}, ${entry}, 1,
-                ${sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0 })},
+                ${sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 })},
                 pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
       return id;
     },
@@ -7974,6 +8072,12 @@ export async function plantWorld(
     async verificationVersion(verificationId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.verification WHERE id = ${verificationId}`;
       return row?.version ?? 0;
+    },
+    async checkVersion(branchId) {
+      const [row] = await sql<
+        { version: number }[]
+      >`SELECT version FROM app.branch_check WHERE branch_id = ${branchId}`;
+      return row?.version ?? 1;
     },
     async payoutCode(installation, used) {
       const [id, code, who] = [random("pcc"), plantedCode(), staffUsers["staff.owner"]];

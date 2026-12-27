@@ -235,7 +235,7 @@ describe("the branch's sums (getBranchFinances; M18)", () => {
       const { sql: db, clock, auth, sms, storage } = world;
       const none = { language: fakeLanguage(), embedding: fakeEmbedding(), speech: fakeSpeech() };
       const app = buildApp(
-        { sql: db, clock, auth, sms, environment: "dev", storage, ...none },
+        { sql: db, healthSql: db, clock, auth, sms, environment: "dev", storage, ...none },
         { logStream: { write: () => undefined } },
       );
       const without = { ...world, app, partner: undefined as unknown as PartnerAdapter };

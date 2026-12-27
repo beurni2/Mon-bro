@@ -4,11 +4,13 @@
 // the Plans d'offre, which are checked apart; each of its branches (./branches.tsx); the façade's photos
 // and the documents' facts, whose contents open only through ./document-read.tsx, closed under one line
 // once Studio has decided; the history; and the decision, once there is one. A text the decision already
-// shows isn't repeated in the history.
+// shows isn't repeated in the history. An address added since the shop's file was sent has its own check
+// (../adresses/[branch]/page.tsx), whose evidence, history and decision read as the file's do.
 import { formatDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 
 import type { VerificationBody } from "../../../../src/api.ts";
+import type { BranchCheck } from "../../../../src/branch-checks.ts";
 import { branchName, type Shop } from "../../../../src/shops.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import {
@@ -19,6 +21,7 @@ import {
   submittedAt,
   type Eligibility,
   type HistoryEvent,
+  type Judged,
   type VerificationStatus,
 } from "../../../../src/verification.ts";
 import { Icon } from "../../../icons.tsx";
@@ -28,6 +31,32 @@ import { activityWords } from "./activities.ts";
 import { DocumentRead } from "./document-read.tsx";
 
 type When = (at: string) => string;
+
+/** What Studio examines, whichever it judges: a shop's file, or an address's own check (FQ146). */
+export type Examined = Pick<VerificationBody, "status" | "branches" | "documents" | "requested_items" | "history"> & {
+  readonly of: Judged;
+  /** Each photo and each document says its address: the page shows several, some judged apart. */
+  readonly named: boolean;
+};
+
+/** A shop's file, without the addresses added since, each of which has its own check. */
+export const shopFile = (verification: VerificationBody): VerificationBody & Examined => ({
+  ...verification,
+  of: "shop",
+  named: verification.branches.length > 1,
+  branches: verification.branches.filter((branch) => branch.check_state === undefined),
+});
+
+/** An address's own check. */
+export const branchFile = ({ state, branch, documents, requested_items, history }: BranchCheck): Examined => ({
+  of: "branch",
+  named: false,
+  status: state === "to_send" ? "draft" : state,
+  branches: [branch],
+  documents,
+  requested_items,
+  history,
+});
 
 const LIST = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
 
@@ -48,6 +77,16 @@ export function scopeOf(verification: VerificationBody): string {
         name: merchant.business_name,
         count: branches.length,
         list: LIST.format(branches.map(branchName)),
+      });
+}
+
+/** The addresses approved by their own check before the shop is let in: its approval opens them too. */
+export function opensToo({ branches }: VerificationBody): string | null {
+  const names = branches.filter((branch) => branch.check_state === "approved").map(branchName);
+  return names.length === 0
+    ? null
+    : t(names.length === 1 ? "branchCheck.shop.opensToo" : "branchCheck.shop.opensTooMany", {
+        list: LIST.format(names),
       });
 }
 
@@ -83,6 +122,33 @@ export function ShopHead({
   );
 }
 
+/** What a decision needs looked at: open while it waits for one, closed under one line once it's made. */
+export function Evidence({
+  file,
+  canRead,
+  when,
+}: {
+  readonly file: Examined;
+  /** The viewer may open the documents. */
+  readonly canRead: boolean;
+  readonly when: When;
+}) {
+  return isDecided(file.status) ? (
+    <details className="action">
+      <summary>
+        <h2>{t("verification.dossier.checkedTitle")}</h2>
+        <Icon name="chevron" />
+      </summary>
+      <Checks file={file} canRead={canRead} when={when} />
+    </details>
+  ) : (
+    <section className="stack" aria-labelledby="checks-title">
+      <h2 id="checks-title">{t("verification.dossier.checksTitle")}</h2>
+      <Checks file={file} canRead={canRead} when={when} />
+    </section>
+  );
+}
+
 export function ShopRecord({
   shop,
   verification,
@@ -93,7 +159,7 @@ export function ShopRecord({
   when,
 }: {
   readonly shop: Shop;
-  readonly verification: VerificationBody;
+  readonly verification: VerificationBody & Examined;
   /** The shop's categories, by name. */
   readonly categories: readonly string[];
   /** The viewer may open the documents. */
@@ -153,20 +219,7 @@ export function ShopRecord({
         />
       </section>
       {places}
-      {isDecided(verification.status) ? (
-        <details className="action">
-          <summary>
-            <h2>{t("verification.dossier.checkedTitle")}</h2>
-            <Icon name="chevron" />
-          </summary>
-          <Checks verification={verification} canRead={canRead} when={when} />
-        </details>
-      ) : (
-        <section className="stack" aria-labelledby="checks-title">
-          <h2 id="checks-title">{t("verification.dossier.checksTitle")}</h2>
-          <Checks verification={verification} canRead={canRead} when={when} />
-        </section>
-      )}
+      <Evidence file={verification} canRead={canRead} when={when} />
     </>
   );
 }
@@ -192,17 +245,8 @@ const TYPE_KEY = { "application/pdf": "pdf", "image/jpeg": "jpeg", "image/png": 
 /** The evidence: each branch's façade, whose public photos open apart (Studio's content security policy
  * loads no image from another origin, src/headers.ts), or its missing photo said (FQ19); then each
  * document, by what it proves, never its contents (T13, T14). */
-function Checks({
-  verification,
-  canRead,
-  when,
-}: {
-  readonly verification: VerificationBody;
-  readonly canRead: boolean;
-  readonly when: When;
-}) {
-  const { branches, documents } = verification;
-  const several = branches.length > 1;
+function Checks({ file, canRead, when }: { readonly file: Examined; readonly canRead: boolean; readonly when: When }) {
+  const { branches, documents, named } = file;
   return (
     <div className="stack">
       <ul className="checks">
@@ -211,7 +255,7 @@ function Checks({
           return (
             <li key={branch.id}>
               <h3>{t("verification.item.branch_photo")}</h3>
-              {several ? <p className="secondary">{branchName(branch)}</p> : null}
+              {named ? <p className="secondary">{branchName(branch)}</p> : null}
               {photos.length === 0 ? (
                 <p>{t("verification.dossier.photoMissing")}</p>
               ) : (
@@ -223,7 +267,7 @@ function Checks({
                         <span>
                           {t("verification.dossier.photoOpen", { n: index + 1 })}
                           <span className="visually-hidden">
-                            {several ? `, ${branchName(branch)}` : ""} {t("verification.dossier.newWindow")}
+                            {named ? `, ${branchName(branch)}` : ""} {t("verification.dossier.newWindow")}
                           </span>
                         </span>
                       </a>
@@ -237,7 +281,7 @@ function Checks({
         {documents.map((doc) => (
           <li key={doc.id}>
             <h3>{t(`verification.item.${doc.kind}`)}</h3>
-            {doc.branch === undefined || !several ? null : <p className="secondary">{branchName(doc.branch)}</p>}
+            {doc.branch === undefined || !named ? null : <p className="secondary">{branchName(doc.branch)}</p>}
             <p className="secondary">
               {t("verification.dossier.docFacts", {
                 type: t(`verification.type.${TYPE_KEY[doc.content_type]}`),
@@ -250,7 +294,7 @@ function Checks({
                 id={doc.id}
                 name={[
                   t(`verification.item.${doc.kind}`),
-                  ...(doc.branch === undefined || !several ? [] : [branchName(doc.branch)]),
+                  ...(doc.branch === undefined || !named ? [] : [branchName(doc.branch)]),
                 ].join(", ")}
               />
             ) : null}
@@ -271,9 +315,9 @@ const DECIDED: readonly VerificationStatus[] = ["approved", "restricted", "rejec
 export const isDecided = (status: VerificationStatus) => DECIDED.includes(status);
 
 /** Studio's last step on a dossier it answered: what the decision shows. */
-function answered(verification: VerificationBody): HistoryEvent | null {
-  const last = lastEvent(verification.history);
-  const open = verification.status === "submitted" || verification.status === "draft";
+function answered({ status, history }: Examined): HistoryEvent | null {
+  const last = lastEvent(history);
+  const open = status === "submitted" || status === "draft";
   return open || last === null || last.by !== "studio" ? null : last;
 }
 
@@ -285,29 +329,23 @@ const wordsLabel = (status: VerificationStatus): StringKey =>
 /** The team's own words: an approval's, or the owner's name's, whatever was decided before it. */
 const isNote = (event: HistoryEvent) => event.status === "approved" || event.recorded !== undefined;
 
-export function VerificationHistory({
-  verification,
-  when,
-}: {
-  readonly verification: VerificationBody;
-  readonly when: When;
-}) {
-  const shown = answered(verification);
+/** What a step moved: the shop's file, or the address alone. */
+function stepWords(of: Judged, status: VerificationStatus): string {
+  const own = of === "branch" && (status === "submitted" || status === "approved" || status === "rejected");
+  return t(own ? `branchCheck.step.${status}` : `verification.dossier.step.${status}`);
+}
+
+export function VerificationHistory({ file, when }: { readonly file: Examined; readonly when: When }) {
+  const shown = answered(file);
   return (
     <section className="stack" aria-labelledby="history-title">
       <h2 id="history-title">{t("verification.dossier.historyTitle")}</h2>
       <ol className="history">
-        {verification.history.map((event, index) => (
+        {file.history.map((event, index) => (
           // The history is kept whole and in order (ux §27); its steps have no id of their own.
           <li key={index}>
             <div className="history-head">
-              <h3>
-                {t(
-                  event.recorded === undefined
-                    ? `verification.dossier.step.${event.status}`
-                    : "verification.owner.step",
-                )}
-              </h3>
+              <h3>{event.recorded === undefined ? stepWords(file.of, event.status) : t("verification.owner.step")}</h3>
               <p className="secondary">
                 {t("verification.dossier.historyLine", {
                   who: t(`verification.dossier.by.${event.by}`),
@@ -332,16 +370,20 @@ export function VerificationHistory({
 
 /** In the actions' place once Studio has answered: the decision recorded, or the question the shop has
  * to answer first; and why nothing can be decided yet for a dossier not sent. */
-export function Answered({ verification, when }: { readonly verification: VerificationBody; readonly when: When }) {
-  const { status, requested_items: items } = verification;
-  const last = answered(verification);
-  if (status === "submitted") return <p>{t("verification.decide.adminOnly")}</p>;
+export function Answered({ file, when }: { readonly file: Examined; readonly when: When }) {
+  const { of, status, requested_items: items } = file;
+  const last = answered(file);
+  if (status === "submitted") {
+    return <p>{t(of === "branch" ? "branchCheck.decide.adminOnly" : "verification.decide.adminOnly")}</p>;
+  }
   if (status === "draft") return <p>{t("verification.decide.draft")}</p>;
   const asking = status === "needs_information";
   return (
     <>
       <p className={asking ? undefined : "strong"}>
-        {t(asking ? "verification.decide.waiting" : `verification.dossier.step.${status}`)}
+        {asking
+          ? t(of === "branch" ? "branchCheck.decide.waiting" : "verification.decide.waiting")
+          : stepWords(of, status)}
       </p>
       <Facts
         stacked

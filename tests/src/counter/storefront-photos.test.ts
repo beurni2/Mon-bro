@@ -230,16 +230,14 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     ]);
   });
 
-  it("copies nothing of an unpublished merchant's photo, or of a branch added after Studio decided (FQ88)", async () => {
+  it("copies nothing of an unpublished merchant's photo, or of a branch added since that Studio hasn't approved (FQ88, FQ146)", async () => {
     const zone = await counter.area();
     const pending = await counter.seller(zone.id, 0);
     await verify(kit, pending.merchantId, "submitted");
     const waiting = await photoOf(pending);
     await photos(pending, pending.branchId, [waiting]);
-    // A branch the published merchant added since Studio decided.
+    // A branch the published merchant added since its file was sent.
     const at = await counter.seller(zone.id, 0);
-    await kit.sql`UPDATE app.verification SET decided_at = ${new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString()}
-                  WHERE merchant_id = ${at.merchantId}`;
     kit.clock.advance(1_000);
     const added = await addBranch(kit, at, zone.id, "Annexe");
     const later = await photoOf(at);

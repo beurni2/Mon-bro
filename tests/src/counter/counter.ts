@@ -42,7 +42,7 @@ export function made(answer: LightMyRequestResponse): Json {
 export class Counter {
   private tag = "";
   private city: { id: string; name: string } | undefined;
-  private screens = "";
+  screens = "";
   private family: Json = {};
   hisense: Json = {};
 
@@ -89,17 +89,13 @@ export class Counter {
     );
   }
 
-  /** Another published variant of the screens' family, sold new unless `overrides` says otherwise. */
-  async variant(overrides: Json = {}): Promise<Json> {
+  /** Another published variant of the screens' family, or of `familyId`, sold new unless `overrides` says otherwise. */
+  async variant(overrides: Json = {}, familyId = idOf(this.family)): Promise<Json> {
     const admin = await operator(this.kit, "admin");
-    return new Catalog(this.kit, this.places, () => admin).variant(
-      idOf(this.family),
-      `Écran ${word("v")} ${this.tag}`,
-      {
-        attributes: [size(43), { type: "boolean", key: "wifi", value: true }],
-        ...overrides,
-      },
-    );
+    return new Catalog(this.kit, this.places, () => admin).variant(familyId, `Écran ${word("v")} ${this.tag}`, {
+      attributes: [size(43), { type: "boolean", key: "wifi", value: true }],
+      ...overrides,
+    });
   }
 
   /** Signed in again, after the clock moved past a session (15 minutes). */

@@ -132,6 +132,8 @@ export type MeBody = Static<typeof Me>;
 export type ProBody = Static<typeof ProContext>;
 export type MerchantBody = Static<typeof Merchant>;
 export type VerificationBody = Static<typeof Verification>;
+/** An address's own check, as its owner reads it (M02; FQ146). */
+export type BranchCheckBody = NonNullable<MerchantBody["branch_checks"]>[number];
 export type BranchBody = Static<typeof Branch>;
 export type LocalityListBody = Static<typeof LocalityList>;
 export type ZoneListBody = Static<typeof ZoneList>;
@@ -423,6 +425,23 @@ const isEligibility = (value: unknown) =>
   oneOf("not_started", "pending", "eligible", "suspended")(value.status) &&
   isListOf(value.missing, oneOf("settlement_identity", "operational_readiness", "paid_feature"));
 
+const isCheckState = oneOf("to_send", "submitted", "needs_information", "approved", "rejected");
+
+/** `submitBranchCheck`'s answer, and each of `Merchant.branch_checks`: an address's own check, for its
+ * owner (M02; docs/plans/stage-4-branch-check.md). */
+export function isBranchCheck(value: unknown): value is BranchCheckBody {
+  return (
+    isObject(value) &&
+    isBranchRef(value.branch) &&
+    isCheckState(value.state) &&
+    isListOf(value.requested_items, oneOf(...VERIFICATION_ITEMS)) &&
+    isOptional(value.reason, (reason) => typeof reason === "string") &&
+    isOptional(value.submitted_at, isInstant) &&
+    isOptional(value.decided_at, isInstant) &&
+    isOptional(value.version, (version) => isWhole(version, 1))
+  );
+}
+
 /** `GET /v1/merchants/{id}`, for its owner (M02, M01 / Dossier incomplet). */
 export function isMerchant(value: unknown): value is MerchantBody {
   return (
@@ -434,6 +453,7 @@ export function isMerchant(value: unknown): value is MerchantBody {
     isListOf(value.category_ids, isText) &&
     isListOf(value.branches, isBranchRef) &&
     isVerification(value.verification) &&
+    isOptional(value.branch_checks, (checks) => isListOf(checks, isBranchCheck)) &&
     isEligibility(value.campaign_eligibility) &&
     isWhole(value.version, 1) &&
     isInstant(value.created_at)
@@ -462,6 +482,7 @@ export function isBranch(value: unknown): value is BranchBody {
     isOptional(value.landmark, (landmark) => typeof landmark === "string") &&
     isListOf(value.hours, isPeriod) &&
     isListOf(value.photos, (photo) => isObject(photo) && isText(photo.id)) &&
+    isOptional(value.check_state, isCheckState) &&
     isWhole(value.version, 1)
   );
 }
@@ -1207,6 +1228,7 @@ const isPrivatePhoto = (value: unknown) =>
   isText(value.id) &&
   typeof value.url === "string" &&
   value.url.startsWith("https://") &&
+  isOptional(value.small_url, (small) => typeof small === "string" && small.startsWith("https://")) &&
   isInstant(value.url_expires_at);
 
 /** A request's short reference as the server draws it (FQ48): two groups of four capitals and

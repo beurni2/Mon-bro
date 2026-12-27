@@ -18,7 +18,7 @@ import { newId } from "./ids.ts";
 import { PRIVATE_BUCKET } from "./storage/buckets.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
-import { checkedPath, pendingPath } from "./uploads.ts";
+import { checkedPath, pendingPath, smallPath } from "./uploads.ts";
 
 /** How long a ready upload waits for a command to attach it: a day after it became ready (FQ40's default). */
 export const UNATTACHED_KEEP_MS = 86_400_000;
@@ -68,12 +68,14 @@ async function discard(deps: WorkerDeps, batch: number): Promise<{ ids: string[]
 
 /** Discarded uploads whose objects a run before failed to remove, oldest first. */
 async function leftOver(deps: WorkerDeps, exclude: readonly string[], batch: number) {
-  const rows = await deps.sql<{ id: string }[]>`
-    SELECT id FROM app.upload
-    WHERE status = 'discarded' AND removed_at IS NULL AND NOT (id = ANY(${[...exclude]}))
-    ORDER BY discarded_at, id
-    LIMIT ${batch}
-  `;
+  const rows = await deps.sql.begin(
+    (tx) => tx<{ id: string }[]>`
+      SELECT id FROM app.upload
+      WHERE status = 'discarded' AND removed_at IS NULL AND NOT (id = ANY(${[...exclude]}))
+      ORDER BY discarded_at, id
+      LIMIT ${batch}
+    `,
+  );
   return { ids: rows.map((row) => row.id), full: rows.length === batch };
 }
 
@@ -111,7 +113,7 @@ export async function retainUploads(
   if (ids.length > 0) {
     await deps.storage.remove(
       PRIVATE_BUCKET.id,
-      ids.flatMap((id) => [checkedPath(id), pendingPath(id)]),
+      ids.flatMap((id) => [checkedPath(id), smallPath(id), pendingPath(id)]),
     );
   }
   return deps.sql.begin((tx) => recorded(tx, deps, job, ids, discarded.full || earlier.full));

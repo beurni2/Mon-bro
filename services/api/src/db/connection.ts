@@ -18,15 +18,70 @@
 // notice Postgres sends is dropped: the driver would print it whole, and a notice can quote a
 // row's values (T13). No error here quotes the URL, which holds the password.
 
-import postgres, { type Sql } from "postgres";
+import postgres, { type Sql, type TransactionSql } from "postgres";
 import { poolerTls } from "./tls.ts";
 
 /**
- * The most connections the API opens; postgres.js queues the rest. In the session pooler's mode each
- * client holds one server connection, and the project's pool (15 by default on small computes) must
- * hold the API's, a script's and, later, the worker's.
+ * What a process asks of its database (docs/plans/stage-4-database-limits.md): how many connections, and how
+ * long it may be kept waiting, in milliseconds. A limit left out isn't set. Without them one slow statement,
+ * or one that waits behind a lock, keeps its connection as long as it likes, and soon every other waits
+ * behind it.
  */
-export const API_POOL = 6;
+export interface DatabaseLink {
+  /** The most connections it opens; postgres.js queues the rest. */
+  readonly connections: number;
+  /** One statement, its waits included (`statement_timeout`). */
+  readonly statement?: number;
+  /** One wait for a lock (`lock_timeout`). */
+  readonly lock?: number;
+  /** A transaction left open with nothing asked in it: the server ends its session, and so its locks. */
+  readonly silence: number;
+  /** A wait for one of its own connections, all busy: past it, what waited is never sent. */
+  readonly queue?: number;
+}
+
+/** A pool as the server's code asks it. */
+export type Pool = Pick<Sql, "begin">;
+
+// In the session pooler's mode each client holds one server connection, and the project's pool (15 by default
+// on small computes) must hold them all: eleven here, and a script's one or two.
+
+/**
+ * The API's requests. Studio and the public pages wait 10 seconds for an answer and the app 20: no question
+ * waits as long for a connection, nor for its answer; a wait for a lock is milliseconds in ordinary use. A
+ * request that waits at each of several questions may still outlast them: its key is safe to send again (T54).
+ */
+export const API_LINK: DatabaseLink = {
+  connections: 6,
+  statement: 8_000,
+  lock: 3_000,
+  silence: 10_000,
+  queue: 4_000,
+};
+
+/** The API's health check, on a connection no request can take (../health.ts): Fly waits 3 seconds for it. */
+export const HEALTH_LINK: DatabaseLink = {
+  connections: 1,
+  statement: 2_000,
+  lock: 1_000,
+  silence: 2_000,
+  queue: 2_000,
+};
+
+/** The worker: one job at a time, beside the simulated partner's sender, one message at a time (../worker.ts). */
+export const WORKER_LINK: DatabaseLink = { connections: 4, statement: 60_000, lock: 10_000, silence: 60_000 };
+
+/** A script (`ops`, a migration): a statement may take minutes, a transaction isn't left open. */
+export const SCRIPT_LINK: DatabaseLink = { connections: 6, silence: 60_000 };
+
+/**
+ * How much longer than the server's limit on a statement the driver waits before it gives up itself. It's for
+ * what the server's limit can't end: a question asked outside a transaction (`limited`), and a network gone
+ * silent, which TCP takes minutes to notice.
+ */
+const DRIVER_WAITS_ON = 1_000;
+/** The server's time to answer that the driver gave up, before it drops the connection: silent, it never does. */
+const CANCEL_HEARD = 1_000;
 
 /** Supabase's session pooler in Paris (`eu-west-3`): `aws-<cluster>-eu-west-3.pooler.supabase.com`. */
 export const SESSION_POOLER_HOST = /^aws-[0-9]{1,3}-eu-west-3\.pooler\.supabase\.com$/u;
@@ -105,12 +160,41 @@ export function databaseTarget(url: string): DatabaseTarget {
 }
 
 /**
- * The API's pool on `url`. A server notice goes nowhere unless `onnotice` takes it: `ops migrate`
- * prints a migration's notices (tools/ops/src/run.ts).
+ * `sql`, each of whose transactions first tells the server `link`'s limits, for that transaction alone
+ * (`SET LOCAL`). They aren't sent with the connection, because Supabase's pooler drops every setting a client
+ * gives as it connects but the search path, and says nothing (docs/LIMITATIONS.md); told here, they hold on
+ * every database alike. Awaited before the transaction's own work, so nothing of it runs without them.
  */
-export function connect(url: string, onnotice?: (message: string) => void): Sql {
+function limited(sql: Sql, link: DatabaseLink): Sql {
+  const settings = [
+    ["statement_timeout", link.statement],
+    ["lock_timeout", link.lock],
+    ["idle_in_transaction_session_timeout", link.silence],
+  ] as const;
+  const limits = settings
+    .filter(([, ms]) => ms !== undefined)
+    .map(([name, ms]) => `SET LOCAL ${name} = ${String(ms)}`)
+    .join("; ");
+  const begin = sql.begin.bind(sql) as (mode: string, body: (tx: TransactionSql) => unknown) => Promise<unknown>;
+  const within = (...given: readonly unknown[]): Promise<unknown> => {
+    const body = given.at(-1) as (tx: TransactionSql) => unknown;
+    return begin(given.length > 1 ? String(given[0]) : "", async (tx) => {
+      await tx.unsafe(limits);
+      const made = body(tx);
+      // As the driver itself takes a list of questions: it runs them all.
+      return Array.isArray(made) ? Promise.all(made) : made;
+    });
+  };
+  return Object.assign(sql, { begin: within as Sql["begin"] });
+}
+
+/**
+ * A pool on `url`, within `link`'s limits. A server notice goes nowhere unless `onnotice` takes it:
+ * `ops migrate` prints a migration's notices (tools/ops/src/run.ts).
+ */
+export function connect(url: string, link: DatabaseLink, onnotice?: (message: string) => void): Sql {
   const target = databaseTarget(url);
-  return postgres({
+  const sql = postgres({
     host: target.host,
     port: target.port,
     database: target.database,
@@ -119,11 +203,15 @@ export function connect(url: string, onnotice?: (message: string) => void): Sql 
     ssl: target.tls ? poolerTls() : false,
     debug: false,
     require_auth: "scram-sha-256",
-    max: API_POOL,
+    max: link.connections,
     connect_timeout: 5,
+    ...(link.queue === undefined ? {} : { queue_timeout: link.queue / 1000 }),
+    ...(link.statement === undefined ? {} : { query_timeout: (link.statement + DRIVER_WAITS_ON) / 1000 }),
+    cancel_timeout: CANCEL_HEARD / 1000,
     onnotice: (notice) => {
       onnotice?.(String(notice.message));
     },
     connection: { default_transaction_isolation: "read committed" },
   });
+  return limited(sql, link);
 }

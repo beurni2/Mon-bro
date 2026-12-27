@@ -471,7 +471,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
     BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     IntentPage: ["items:IntentSummary[]", "next_cursor", "server_time"],
     IntentSummary: [
       "id",
@@ -899,11 +899,14 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "business_phone_suffix",
       "category_ids[]",
       "branches:BranchRef[]",
+      "branch_checks:BranchCheck[]",
       "verification:Verification",
       "campaign_eligibility:CampaignEligibility",
       "version",
       "created_at",
     ],
+    // An address's own check, as the shop's owner alone reads it (FQ146): what Studio asks for, and why.
+    BranchCheck: ["branch:BranchRef", "state", "requested_items[]", "reason", "submitted_at", "decided_at", "version"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
     ZoneRef: ["id", "name"],
     Verification: [
@@ -946,6 +949,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "landmark",
       "hours:OpeningHours[]",
       "photos:PublicPhoto[]",
+      "check_state",
       "version",
     ],
     LocalityRef: ["id", "name"],
@@ -1263,7 +1267,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchCasePayout: BRANCH_CASE_PAYOUT,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
     BranchCaseEvent: ["kind", "at", "text", "photos"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     BranchCaseDecision: ["outcome", "message", "decided_at", "not_paid_xof"],
     BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     OfferProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "alternative"],
@@ -1455,7 +1459,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
     BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     ...VARIANT_CARD,
     ...STATED,
     Pack: ["count", "container", "size:PackSize"],
@@ -1583,6 +1587,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "landmark",
       "hours:OpeningHours[]",
       "photos:PublicPhoto[]",
+      "check_state",
       "version",
     ],
     LocalityRef: ["id", "name"],
@@ -1692,7 +1697,17 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "expires_at",
       "server_time",
     ],
-    "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations", "daily_pack:DailyPackUse"],
+    "VariantMergePreview.affected": [
+      "branches",
+      "stock_lines",
+      "units",
+      "registrations",
+      "registrations_doubled",
+      "registrations_ended",
+      "open_requests",
+      "open_offers",
+      "daily_pack:DailyPackUse",
+    ],
     VariantMerge: ["id", "source:VariantRef", "target:VariantRef", "reason", "by:Operator", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names (a branch's with its zone), a
     // preview's counts, the history with its operators; the operators, masked (T13).
@@ -1910,6 +1925,33 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // The shops (studio §7.1, §7.3): where each one's verification stands, and one shop's branches with
     // their public page, their products counted and their team, masked (T13): a role and the number's last
     // two digits, never a name. Never a document, a price, a stock quantity or an offer.
+    // S03 (FQ146): the addresses with a check of their own, and one as it's examined.
+    StudioBranchCheckPage: ["items:StudioBranchCheckSummary[]", "next_cursor", "server_time"],
+    StudioBranchCheckSummary: [
+      "branch:BranchRef",
+      "merchant:StudioBranchCheckSummary.merchant",
+      "state",
+      "submitted_at",
+    ],
+    "StudioBranchCheckSummary.merchant": ["id", "business_name"],
+    StudioBranchCheck: [
+      "branch:Branch",
+      "merchant:StudioBranchCheck.merchant",
+      "state",
+      "documents:VerificationDocument[]",
+      "note",
+      "requested_items[]",
+      "history:VerificationEvent[]",
+      "version",
+      "server_time",
+    ],
+    "StudioBranchCheck.merchant": [
+      "id",
+      "business_name",
+      "business_phone_suffix",
+      "verification_id",
+      "verification_status",
+    ],
     StudioShopPage: ["items:StudioShopSummary[]", "next_cursor", "server_time"],
     StudioShopSummary: [
       "id",
@@ -2084,6 +2126,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "registrations",
       "open_requests",
       "open_offers",
+      "reservations",
+      "units",
       "daily_pack:DailyPackUse",
     ],
     CatalogArchive: ["id", "entry:StudioCatalogEntryRef", "reason", "by:Operator", "archived_at"],
@@ -2263,7 +2307,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     // What each decision about a shop's money would move (S07; T32, T43; FQ128), in the server's sums, for the
     // administrator who asked.
     StudioCaseDecisionPreview: [

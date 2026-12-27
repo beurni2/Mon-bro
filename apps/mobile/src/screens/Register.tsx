@@ -124,6 +124,50 @@ export type BusinessStepProps = Shared & {
   busy?: boolean | undefined;
 };
 
+export type CategoriesProps = {
+  /** The catalog's categories; null while they're read. */
+  categories: readonly Place[] | null;
+  chosen: readonly string[];
+  onCategory: (id: string) => void;
+  error?: string | undefined;
+};
+
+/** The categories a business sells (F21), as chips: M01's first step, and M02 when Studio asks for
+ * them again. `waiting`: no failure is said for the list, so it's still being read. */
+export function Categories(props: CategoriesProps & { waiting: boolean; disabled?: boolean; id: string }) {
+  const { categories, chosen, onCategory, error, waiting, disabled, id } = props;
+  return (
+    <>
+      <Txt variant="section">{tp("register.categories")}</Txt>
+      {categories === null ? (
+        waiting ? (
+          <Txt variant="sub">{tp("loading")}</Txt>
+        ) : null
+      ) : (
+        <View style={styles.chips} accessibilityLabel={tp("register.categories")}>
+          {categories.map((one) => (
+            <Chip
+              key={one.id}
+              label={one.name}
+              checked={chosen.includes(one.id)}
+              disabled={disabled}
+              onPress={() => {
+                onCategory(one.id);
+              }}
+              testID={`${id}-category-${one.id}`}
+            />
+          ))}
+        </View>
+      )}
+      {error ? (
+        <Txt variant="sub" tone="critical" testID={`${id}-categories-error`}>
+          {error}
+        </Txt>
+      ) : null}
+    </>
+  );
+}
+
 /** F21 · Entreprise. */
 export function BusinessStep(props: BusinessStepProps) {
   const { name, onName, nameError, phone, onPhone, phoneError, categories, chosen, onCategory, categoriesError } =
@@ -177,31 +221,14 @@ export function BusinessStep(props: BusinessStepProps) {
         focusOnError={!nameError}
         testID="register-phone"
       />
-      <Txt variant="section">{tp("register.categories")}</Txt>
-      {categories === null ? (
-        props.stopped ? null : (
-          <Txt variant="sub">{tp("loading")}</Txt>
-        )
-      ) : (
-        <View style={styles.chips} accessibilityLabel={tp("register.categories")}>
-          {categories.map((one) => (
-            <Chip
-              key={one.id}
-              label={one.name}
-              checked={chosen.includes(one.id)}
-              onPress={() => {
-                onCategory(one.id);
-              }}
-              testID={`register-category-${one.id}`}
-            />
-          ))}
-        </View>
-      )}
-      {categoriesError ? (
-        <Txt variant="sub" tone="critical" testID="register-categories-error">
-          {categoriesError}
-        </Txt>
-      ) : null}
+      <Categories
+        categories={categories}
+        chosen={chosen}
+        onCategory={onCategory}
+        error={categoriesError}
+        waiting={!props.stopped}
+        id="register"
+      />
       <Txt variant="sub">{tp("register.canSave")}</Txt>
       <Problems stopped={props.stopped} refusal={props.refusal} />
     </Screen>
@@ -314,7 +341,7 @@ const cityWords = (): PickerWords => ({
   loading: tp("loading"),
   inactive: "",
 });
-const zoneWords = (): PickerWords => ({
+export const zoneWords = (): PickerWords => ({
   label: tp("register.zone"),
   field: (zone) => tp("register.zoneField", { zone }),
   none: tp("register.zoneNone"),

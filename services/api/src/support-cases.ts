@@ -42,9 +42,10 @@ import { paymentOfCase, problemsNow } from "./money/case-money.ts";
 import type { PaymentProblem } from "./money/payment-reads.ts";
 import { us } from "./money/reads.ts";
 import { operatorOf } from "./operators.ts";
-import { PHOTO_URL_SECONDS, signPhotos } from "./photos.ts";
+import { signPrivatePhotos } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { idsOf } from "./reservation-holds.ts";
+import { agreedVariant, agreedVersion, offerAgreed } from "./reservation-making.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
 import {
@@ -64,8 +65,6 @@ import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
-/** Taken off a signed URL's `url_expires_at`, for the clocks between the database and Storage. */
-const URL_MARGIN_SECONDS = 30;
 
 export type CaseKind =
   | "pickup_problem"
@@ -216,8 +215,8 @@ async function counterSubject(
   const at = pgInstant(now.epochMicroseconds);
   const [row] = await tx<SubjectRow[]>`
     SELECT r.id AS reservation_id, pc.id AS purchase_id, pc.reference,
-           (SELECT v.title FROM app.catalog_version v WHERE v.entry_id = r.variant_id AND v.number = r.catalog_version)
-             AS title,
+           (SELECT v.title FROM app.catalog_version v
+            WHERE v.entry_id = ${agreedVariant(tx)} AND v.number = ${agreedVersion(tx)}) AS title,
            r.branch_id,
            (CASE WHEN r.state = 'reserved' AND NOT r.on_hold AND r.deadline <= ${at} THEN 'expired' ELSE r.state END)
              AS reservation_state,
@@ -233,6 +232,7 @@ async function counterSubject(
     FROM app.reservation r
     JOIN app.purchase pc ON pc.reservation_id = r.id
     LEFT JOIN app.redemption d ON d.reservation_id = r.id
+    ${offerAgreed(tx)}
     WHERE ${where}
   `;
   return row;
@@ -395,9 +395,8 @@ export async function evidenceOf(tx: postgres.TransactionSql, caseId: string): P
 }
 
 /**
- * Signs each evidence photo's read URL in `answer` (a case, or a case at `field`), after the transaction
- * with no lock held (T24), an hour long (T14), saying until when it works: the server's clock sampled
- * before the signature, less a margin. Nothing it adds is ever kept: a receipt stores the answer without it.
+ * Signs the evidence in `answer`, a case or a shop's side of one, after the transaction (./photos.ts
+ * `signPrivatePhotos`; T14, T24). Nothing it adds is ever kept: a receipt stores the answer without it.
  */
 export async function signEvidence(
   deps: Pick<Deps, "storage" | "sql" | "clock">,
@@ -405,11 +404,7 @@ export async function signEvidence(
 ): Promise<void> {
   const photos = answer["evidence"];
   if (!Array.isArray(photos) || photos.length === 0) return;
-  const list = photos as Record<string, unknown>[];
-  const at = await deps.sql.begin((tx) => deps.clock.sample(tx));
-  await signPhotos(deps, list);
-  const expires = contractInstant(at.epochMicroseconds + BigInt(PHOTO_URL_SECONDS - URL_MARGIN_SECONDS) * 1_000_000n);
-  for (const photo of list) photo["url_expires_at"] = expires;
+  await signPrivatePhotos(deps, photos as Record<string, unknown>[]);
 }
 
 /** `runCommand`'s finish for the buyer's case: its evidence's URLs signed for them (T14). */

@@ -8,9 +8,11 @@ import { fakeEmbedding, lapseReservation, type ClaimedJob } from "@monbro/api/te
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Catalog } from "../catalog/published.ts";
 import { buyer, call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, DAY_MS, HOUR_MS } from "../pro/daily-prices.ts";
+import { patchBranch } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
 import { Inquiries } from "../requests/inquiries.ts";
 import { Counter, idOf, items, keyed, made, refusalOf, type Person, type Seller, type Who } from "./counter.ts";
@@ -644,6 +646,18 @@ describe.each(KINDS)("reserving at a %s (createReservation; B22; ADR-072)", (kin
     made(await reserve(one.who, body(one)));
   });
 
+  it("reserved before Studio archives the pack, is handed over; nothing new starts on it (cat §2.3; T72)", async () => {
+    const one = await quote(kind);
+    const kept = made(await reserve(one.who, body(one)));
+    const admin = await operator(kit, "admin");
+    await new Catalog(kit, places, () => admin).archive(one.pack);
+    expect(codeOf(await reserve(await counter.shopper([one.at.zoneId]), body(one)))[0]).toBeGreaterThanOrEqual(400);
+    expect(await reservationOf(one.who, kept)).toMatchObject({ state: "reserved" });
+    const handed = made(await redeem(one, kept, await counter.codeOf(one.who, kept)));
+    expect(handed).toMatchObject({ state: "collected" });
+    expect(await lineOf(one)).toMatchObject({ on_hand: 2, free: 2, reserved: 0 });
+  });
+
   it("starts nothing on a pack Studio merged into one it doesn't follow (T64)", async () => {
     const one = await quote(kind);
     const twin = idOf(await counter.variant());
@@ -857,6 +871,33 @@ describe("a private answer (T7, T11; FQ110)", () => {
     );
     expect(codeOf(late)).toEqual([409, "PRICE_STALE"]);
     made(await reserve(one.who, body(one, { variant_id: kept })));
+  });
+});
+
+describe("the zone a shop gave a buyer (updateBranch; T18, T59; FQ146)", () => {
+  /** Studio takes the shop's file up again and asks for its zone: it could be moved, but for what it told buyers. */
+  const askedForZone = (at: Seller) => kit.sql`
+    UPDATE app.verification SET status = 'needs_information', permitted_activities = '{}', reason = 'Secteur à préciser',
+                                requested_items = '["branch_zone"]'::jsonb WHERE merchant_id = ${at.merchantId}`;
+  const moved = async (at: Seller) => {
+    await askedForZone(at);
+    return patchBranch(kit, at.owner.access, at.branchId, { zone_id: (await counter.area()).id });
+  };
+
+  it("moves with what it only said to everyone: its price of the day, its stock", async () => {
+    expect((await moved((await quote("daily_price")).at)).statusCode).toBe(200);
+  });
+
+  it("stays once it has answered a question, made an offer, or reserved a unit", async () => {
+    const answered = (await quote("price_answer")).at;
+    const reserving = await quote("daily_price");
+    made(await reserve(reserving.who, body(reserving)));
+    const zone = await counter.area();
+    const offering = await counter.seller(zone.id, 3);
+    await counter.offered(await counter.published(await counter.shopper([zone.id])), offering);
+    for (const at of [answered, reserving.at, offering]) {
+      expect(codeOf(await moved(at))).toEqual([409, "STATE_CONFLICT", "zone_id"]);
+    }
   });
 });
 

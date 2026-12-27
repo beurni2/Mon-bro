@@ -159,6 +159,8 @@ function previewedOf(value: unknown): Previewed | null {
   const registrations = count(affected["registrations"]);
   const requests = count(affected["open_requests"]);
   const offers = count(affected["open_offers"]);
+  const reservations = count(affected["reservations"]);
+  const units = count(affected["units"]);
   const daily = dailyUseOf(affected["daily_pack"]);
   const { expires_at: expiresAt, server_time: serverTime } = body;
   if (previewId === null || entryId === null || kind === undefined || !isText(title, 512)) return null;
@@ -173,6 +175,8 @@ function previewedOf(value: unknown): Previewed | null {
         registrations,
         open_requests: requests,
         open_offers: offers,
+        ...(reservations === null ? {} : { reservations }),
+        ...(units === null ? {} : { units }),
         ...(daily === null ? {} : { daily_pack: daily }),
       },
       expires_at: expiresAt,

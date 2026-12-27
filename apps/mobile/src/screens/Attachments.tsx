@@ -10,7 +10,7 @@
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import { useAnnounce } from "../ui/a11y.ts";
+import { useAnnounceRefusal } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
@@ -26,10 +26,15 @@ export const DOCUMENT_KINDS: readonly DocumentKind[] = ["identity_document", "br
  * server no longer has (the file must be chosen again). */
 export type AttachError = "type" | "size" | "unreadable" | "camera" | "slow" | "needed" | "again";
 
+type GoesWith = "file" | "request" | "check";
+
 type Actions = {
   /** Disabled while the application is being sent, or offline. */
   disabled?: boolean | undefined;
   error?: AttachError | null | undefined;
+  /** The count of the form's tries, and whether this is the first item refused: the one said on each (ux §03). */
+  attempt?: number | undefined;
+  first?: boolean | undefined;
   testID: string;
 };
 
@@ -39,26 +44,31 @@ export type PhotoCardProps = Actions & {
   of?: "facade" | "product" | undefined;
   /** Nothing yet; a photo chosen on this screen; the branch's photo already saved. */
   state: "none" | "chosen" | "saved";
-  /** F25: Studio asked for a readable photo; the one before stays in the history. */
+  /** F25: Studio asked for a readable photo. */
   requested?: boolean | undefined;
-  /** Where the chosen photo goes: with the application, or with the items Studio asked for. */
-  goesWith?: "file" | "request" | undefined;
+  /** F25: there's one already, which stays in the history. */
+  replace?: boolean | undefined;
+  /** Where the chosen photo goes: with the application, with the items Studio asked for, or for one shop's own
+   * check, which isn't the business's file. */
+  goesWith?: GoesWith | undefined;
   onGallery: () => void;
   onCamera: () => void;
   onRemove: () => void;
 };
 
-function errorWords(error: AttachError, of: "photo" | "document"): string {
+function errorWords(error: AttachError, of: "photo" | "document", goesWith?: GoesWith): string {
+  if (error === "needed" && goesWith === "check")
+    return tp(of === "photo" ? "attach.errors.photoMissing" : "attach.errors.documentMissing");
   if (error === "type") return tp(of === "photo" ? "attach.errors.photoType" : "attach.errors.documentType");
   if (error === "needed") return tp(of === "photo" ? "attach.errors.photoNeeded" : "attach.errors.documentNeeded");
   return tp(`attach.errors.${error}`);
 }
 
-function Problem({ error, words, testID }: { error: AttachError | null | undefined; words: string; testID: string }) {
-  useAnnounce(error ?? null, error ? words : undefined);
+function Problem({ error, words, attempt, first = true, testID }: Omit<Actions, "disabled"> & { words: string }) {
+  useAnnounceRefusal(error, words, attempt ?? 0, first);
   if (!error) return null;
   return (
-    <Txt variant="sub" tone="critical" accessibilityRole="alert" testID={`${testID}-error`}>
+    <Txt variant="sub" tone="critical" accessibilityRole={first ? "alert" : undefined} testID={`${testID}-error`}>
       {words}
     </Txt>
   );
@@ -139,19 +149,21 @@ export function PhotoCard(props: PhotoCardProps) {
       ? tp(
           product
             ? "attach.productChosen"
-            : props.goesWith === "request"
-              ? "attach.photoChosenRequest"
-              : "attach.photoChosen",
+            : props.goesWith === "check"
+              ? "attach.photoReady"
+              : props.goesWith === "request"
+                ? "attach.photoChosenRequest"
+                : "attach.photoChosen",
         )
       : product
         ? tp("attach.productNone")
-        : props.requested
+        : props.requested && props.replace
           ? tp("attach.photoKept")
           : props.state === "saved"
             ? tp("attach.photoSaved")
             : tp("attach.photoNone");
   const add = tp(props.requested ? "attach.readable" : "attach.gallery");
-  const error = props.error ? errorWords(props.error, "photo") : "";
+  const error = props.error ? errorWords(props.error, "photo", props.goesWith) : "";
   return (
     <Card testID={props.testID} style={edgeOf(props.error)}>
       <Title title={title} />
@@ -202,7 +214,7 @@ export function PhotoCard(props: PhotoCardProps) {
           />
         </>
       )}
-      <Problem error={props.error} words={error} testID={props.testID} />
+      <Problem {...props} words={error} />
     </Card>
   );
 }
@@ -210,7 +222,7 @@ export function PhotoCard(props: PhotoCardProps) {
 export type DocumentCardProps = Actions & {
   kind: DocumentKind;
   chosen: boolean;
-  goesWith?: "file" | "request" | undefined;
+  goesWith?: GoesWith | undefined;
   onPick: () => void;
   onRemove: () => void;
 };
@@ -219,14 +231,21 @@ export type DocumentCardProps = Actions & {
 export function DocumentCard(props: DocumentCardProps) {
   const disabled = Boolean(props.disabled);
   const title = tp(`attach.kind.${props.kind}`);
-  const error = props.error ? errorWords(props.error, "document") : "";
+  const error = props.error ? errorWords(props.error, "document", props.goesWith) : "";
+  const forCheck = props.goesWith === "check";
   return (
     <Card testID={props.testID} style={edgeOf(props.error)}>
       <Title title={title} />
       <Txt variant="sub" testID={`${props.testID}-line`}>
         {props.chosen
-          ? tp(props.goesWith === "request" ? "attach.documentChosenRequest" : "attach.documentChosen")
-          : tp("attach.documentAsked")}
+          ? tp(
+              forCheck
+                ? "attach.documentReady"
+                : props.goesWith === "request"
+                  ? "attach.documentChosenRequest"
+                  : "attach.documentChosen",
+            )
+          : tp(forCheck ? "attach.documentKinds" : "attach.documentAsked")}
       </Txt>
       {props.chosen ? (
         <>
@@ -254,7 +273,7 @@ export function DocumentCard(props: DocumentCardProps) {
           testID={`${props.testID}-add`}
         />
       )}
-      <Problem error={props.error} words={error} testID={props.testID} />
+      <Problem {...props} words={error} />
     </Card>
   );
 }

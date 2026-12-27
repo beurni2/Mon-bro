@@ -33,6 +33,10 @@ const isPack = (value: unknown): value is `/prix-du-jour/${string}` =>
 const SHOP = /^\/boutique\/[A-Za-z0-9_-]{1,80}$/u;
 const isShop = (value: unknown): value is `/boutique/${string}` => typeof value === "string" && SHOP.test(value);
 
+/** One of the pages anyone may see, a guest among them: a pack's or a shop's. */
+export type OpenPage = `/prix-du-jour/${string}` | `/boutique/${string}`;
+export const isOpenPage = (path: string): path is OpenPage => PACK.test(path) || isShop(path);
+
 export const priceReview = (variantId: string, priceId: string) =>
   `/prix-du-jour/${variantId}/reserver?prix=${priceId}` as const;
 

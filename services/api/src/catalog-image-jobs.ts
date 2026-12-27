@@ -52,10 +52,12 @@ async function withdrawInstead(deps: WorkerDeps, job: ClaimedJob): Promise<Deriv
 }
 
 export async function deriveCatalogImage(deps: WorkerDeps, job: ClaimedJob): Promise<DeriveOutcome> {
-  const [image] = await deps.sql<ImageFacts[]>`
-    SELECT i.decision, i.derivatives, i.upload_id, u.checksum
-    FROM app.catalog_image i JOIN app.upload u ON u.id = i.upload_id WHERE i.id = ${job.subjectId}
-  `;
+  const [image] = await deps.sql.begin(
+    (tx) => tx<ImageFacts[]>`
+      SELECT i.decision, i.derivatives, i.upload_id, u.checksum
+      FROM app.catalog_image i JOIN app.upload u ON u.id = i.upload_id WHERE i.id = ${job.subjectId}
+    `,
+  );
   if (!image) return done(deps, job, "gone");
   if (image.decision === "revoked") return withdrawInstead(deps, job);
   if (image.decision !== "approved") return done(deps, job, "not_approved");
@@ -111,9 +113,11 @@ export async function deriveCatalogImage(deps: WorkerDeps, job: ClaimedJob): Pro
 }
 
 export async function withdrawCatalogImage(deps: WorkerDeps, job: ClaimedJob): Promise<WithdrawOutcome> {
-  const [image] = await deps.sql<Pick<ImageFacts, "decision" | "derivatives">[]>`
-    SELECT decision, derivatives FROM app.catalog_image WHERE id = ${job.subjectId}
-  `;
+  const [image] = await deps.sql.begin(
+    (tx) => tx<Pick<ImageFacts, "decision" | "derivatives">[]>`
+      SELECT decision, derivatives FROM app.catalog_image WHERE id = ${job.subjectId}
+    `,
+  );
   if (!image) return done(deps, job, "gone");
   if (image.decision !== "revoked") return done(deps, job, "kept");
   // A revoked image's count never moves again (0017), so these are every square it may have.

@@ -13,6 +13,7 @@ import {
   verifySecondFactorStep,
   verifySignInCode,
 } from "./auth/handlers.ts";
+import { submitBranchCheck } from "./branch-checks.ts";
 import { answerPriceInquiry, listBranchPriceInquiries, withdrawPriceAnswer } from "./branch-inquiries.ts";
 import { confirmBranchPrices, listBranchPrices } from "./branch-prices.ts";
 import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
@@ -117,6 +118,7 @@ import {
   getStudioVerification,
   recordVerifiedOwnerName,
 } from "./studio-verification.ts";
+import { decideBranchCheck, getStudioBranchCheck, listStudioBranchChecks } from "./studio-branch-checks.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
 import {
   answerCatalogProposal,
@@ -316,6 +318,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   createBranch,
   getBranch,
   updateBranch,
+  submitBranchCheck,
   getStorefrontPreview,
   submitVerification,
   createUpload,
@@ -342,6 +345,9 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioVerification,
   createDocumentReadUrl,
   decideVerification,
+  listStudioBranchChecks,
+  getStudioBranchCheck,
+  decideBranchCheck,
   getVariant,
   proposeVariant,
   listCatalogProposals,

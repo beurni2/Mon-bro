@@ -1,18 +1,20 @@
 // What the API's handlers are given (services/api/src/app.ts `buildApp`).
 
-import type { Sql } from "postgres";
 import type { AuthConfig } from "./auth/config.ts";
 import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { LanguageAdapter } from "./ai/language.ts";
 import type { SpeechAdapter } from "./ai/speech.ts";
 import type { SmsAdapter } from "./auth/sms.ts";
+import type { Pool } from "./db/connection.ts";
 import type { PartnerAdapter } from "./money/partner.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
 import type { Clock, Environment } from "./time/clock.ts";
 
 export interface Deps {
   /** The connection pool, as `monbro_app` (./db/connection.ts). */
-  readonly sql: Sql;
+  readonly sql: Pool;
+  /** The health check's own connection, which no request can keep from it (./health.ts). */
+  readonly healthSql: Pool;
   /** The server's clock (./time/clock.ts): the only source of the time (T1). */
   readonly clock: Clock;
   /** The sign-in's keys and `dev`'s test numbers (./auth/config.ts). */

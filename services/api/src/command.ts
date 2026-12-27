@@ -476,6 +476,7 @@ export interface AuditEvent {
     | "locality"
     | "zone"
     | "verification"
+    | "branch_check"
     | "document"
     | "catalog_proposal"
     | "catalog_suggestion"
@@ -533,6 +534,7 @@ export interface OutboxEvent {
   readonly type:
     | "geography.changed"
     | "verification.decided"
+    | "branch_check.decided"
     | "catalog_proposal.decided"
     | "catalog_proposal.information_requested"
     | "catalog_proposal.answered"
@@ -611,6 +613,7 @@ export interface OutboxEvent {
     | "locality"
     | "zone"
     | "verification"
+    | "branch_check"
     | "catalog_proposal"
     | "catalog_suggestion"
     | "variant"

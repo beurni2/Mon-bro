@@ -11,6 +11,7 @@ The web lane's asks 1 and 4 for Founder Studio's redesign (`docs/plans/studio-re
 | --- | --- | --- |
 | `catalog_proposals` | `listStudioCatalogSubmissions` | admin |
 | `verifications` | `listStudioShops` (until 23 December 2026, `listStudioVerifications`, retired: `docs/plans/stage-2-retire-studio-reads.md`) | admin, support |
+| `branch_checks` (from 27 December 2026; `docs/plans/stage-4-branch-check.md`) | `listStudioBranchChecks` | admin, support |
 | `support_cases` | `listStudioSupportCases` | admin, support |
 | `intent_reports` | `listStudioIntentReports` | admin, support |
 | `review_reports` | `listStudioReviewReports` | admin, support |
@@ -29,7 +30,7 @@ The web lane's asks 1 and 4 for Founder Studio's redesign (`docs/plans/studio-re
 
 ## 3. Tests first
 
-- `tests/src/studio/overview.test.ts`: for each role, the queues given are those whose list answers that role, asked over HTTP; an operator with two roles gets what either may list. `tests/src/counter/reviews.test.ts` holds the reported reviews' count, the only one no test read.
+- `tests/src/studio/overview.test.ts`: for each role, the queues given are those whose list answers that role, asked over HTTP; an operator with two roles gets what either may list. `tests/src/pro/studio-branch-checks.test.ts` the addresses to check, and `tests/src/counter/reviews.test.ts` holds the reported reviews' count, the only one no test read.
 - `tests/src/support/cases.test.ts`: the last case of a page resolved before the next page is asked for; every other cursor refused; the queue's order as before.
 - The privacy matrix: each queue's name in the overview is a planted value, found in any answer to a role that may not list it (`tests/src/privacy/world.ts` `OVERVIEW_QUEUES`, written out rather than read from the contract); a page of cases with its cursor scanned, and a cursor at no case refused.
 - `packages/contracts/src/contract.test.ts`: the example.
