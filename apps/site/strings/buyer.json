@@ -159,6 +159,7 @@
     "context": "Plan d’offre",
     "title": "{name} · {shop}, {zone}",
     "description": "Plan d’offre : plus il y a d’acheteurs, moins chacun paie.",
+    "descriptionSimulated": "Simulation — aucun argent réel. {description}",
     "simulated": "Simulation — aucun argent réel",
     "photoNone": "Pas de photo",
     "photo": {
