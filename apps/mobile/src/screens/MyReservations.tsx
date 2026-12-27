@@ -19,6 +19,7 @@
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { allSimulated } from "../payments/paymentWords.ts";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
@@ -27,6 +28,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { MediaHead } from "./Find.tsx";
+import { Simulated } from "./Payments.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** « À payer au retrait » and the amount at the row's end, as F38 draws them; the amount under its label
@@ -52,14 +54,18 @@ export function ReservationCard({
   card,
   onOpen,
   stateSaid = false,
+  simulationSaid = false,
 }: {
   card: ReservationCardView;
   onOpen: (id: string) => void;
   /** The heading above it says its state: no badge (« Ton retrait du jour », « À retirer »). */
   stateSaid?: boolean;
+  /** « Simulation » is over the cards, for them all (T44). */
+  simulationSaid?: boolean;
 }) {
   return (
     <Card testID={`reservation-card-${card.id}`}>
+      {card.simulated && !simulationSaid ? <Simulated /> : null}
       <View
         style={styles.stack}
         accessible
@@ -133,6 +139,7 @@ export type MyReservationsProps = {
 
 /** B22 / Mes réservations (F38). */
 export function MyReservations({ onBack, list, stopped, onOpen }: MyReservationsProps) {
+  const simulated = allSimulated(list?.due ?? []);
   return (
     <Screen
       title={tb("reserve.listTitle")}
@@ -168,8 +175,9 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
               <Txt variant="section" accessibilityRole="header" testID="my-reservations-due-title">
                 {tb("reserve.toCollect")}
               </Txt>
+              {simulated ? <Simulated /> : null}
               {list.due.map((card) => (
-                <ReservationCard key={card.id} card={card} onOpen={onOpen} stateSaid />
+                <ReservationCard key={card.id} card={card} onOpen={onOpen} stateSaid simulationSaid={simulated} />
               ))}
             </>
           ) : (

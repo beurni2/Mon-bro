@@ -62,11 +62,14 @@ type Focusable = Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0];
  * question is asked on the page, so « Obtenir un nouveau code » waits. */
 export function CodeCard({
   check,
+  howTo,
   code,
   quiet,
   openerRef,
 }: {
   check: Said;
+  /** What to do with the code at the counter. */
+  howTo: string;
   code: CodeProps;
   quiet: boolean;
   /** « Obtenir un nouveau code », for the reader's focus to come back to it when the question closes. */
@@ -124,7 +127,7 @@ export function CodeCard({
               {shown.digits}
             </Txt>
           </View>
-          <Txt variant="sub">{tb("pickup.howTo")}</Txt>
+          <Txt variant="sub">{howTo}</Txt>
         </>
       ) : null}
       {past ? null : (

@@ -50,7 +50,8 @@ export const CACHE_KEY = "mb.cache.v1";
 // read again.
 // "11": that place names what the copy leaves out of it (its refund, the way to leave, its fees; slice 5), so plans kept
 // before, without those names, are dropped and read again.
-export const BUSTER = "11";
+// "12": it keeps the way to its pickup (slice 6), so plans kept before, without it, are dropped and read again.
+export const BUSTER = "12";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */

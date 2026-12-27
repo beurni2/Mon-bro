@@ -92,6 +92,8 @@ export const keys = {
   /** Slice 7a (B22): one of the buyer's reservations, its amounts, deadline and branch: memory only
    * (T14), never a code (T13). */
   reservation: (reservationId: string) => ["reservation", reservationId] as const,
+  /** Every one of them read this session: a payment's page doesn't know which it paid for (Stage 6). */
+  reservations: () => ["reservation"] as const,
   /** Slice 7a (B22): what reserving one offer would hold now (amounts, deadline, pickup), by the
    * terms read: memory only (T14). */
   reservationPreview: (terms: string) => ["reservation-preview", terms] as const,
@@ -247,7 +249,8 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // with the time of their last refresh, so a pickup due today shows without a connection; their
   // fields whitelisted (src/api/reservations.ts `ownReservation`): the reference, state, branch,
   // title, quantity, amount due, deadline and when it ended, and since the api lane's PR #184 the
-  // product's condition and catalog photo (the variant's id, title and public image, ADR-046), never
+  // product's condition and catalog photo (the variant's id, title and public image, ADR-046), and
+  // with one a plan made whether its last day has passed and its money is simulated (T44), never
   // a code (T13). One reservation read alone
   // (`["reservation", id]`) stays in memory.
   ["my-reservations"],

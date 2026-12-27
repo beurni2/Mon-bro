@@ -80,6 +80,12 @@ export type MyPlace = {
   withFees: boolean;
   /** The money that comes back, or came back, once the place is gone: « Remboursé » on the partner's word alone (T34). */
   refund: PaymentLine["refund"];
+  /** With a price that's final, what's left to pay at the counter, 0 included, until it's collected (T39). Null in the
+   * phone's copy. */
+  balance: number | null;
+  /** What it became once the plan succeeded, to collect: « Ma réservation » (B22, B23). In the phone's copy too: at the
+   * counter, the connection may be gone. */
+  pickupId: string | null;
 };
 
 /** A plan that runs, as anyone reads it in a list, and where the buyer's place in it stands: what Accueil and « Bons
@@ -112,18 +118,20 @@ export type TheirPlan = PlanCard & {
  * whoever has one isn't told, offline, that they have none. Each field kept is named here (T9). */
 export const keptPlan = (read: Fetched<TheirPlan | null>): Fetched<TheirPlan | null> =>
   read.data?.place ? { ...read, data: { ...read.data, place: keptPlace(read.data.place) } } : read;
-const keptPlace = ({ state, ended, checking, settled }: MyPlace): MyPlace => ({
+const keptPlace = ({ state, ended, checking, settled, pickupId }: MyPlace): MyPlace => ({
   id: null,
   state,
   ended,
   checking,
   settled,
+  pickupId,
   paymentId: null,
   paid: null,
   canLeave: false,
   back: null,
   withFees: false,
   refund: null,
+  balance: null,
 });
 
 /** A plan as anyone reads it: whether this buyer has a place in it is for the server to say again. Until it has, the
@@ -182,6 +190,8 @@ const place = (body: ParticipationBody): MyPlace => {
     back: body.back_if_cancelled_xof ?? null,
     withFees: body.fees_xof > 0,
     refund: backOf(body),
+    balance: body.pickup_balance_xof ?? null,
+    pickupId: body.reservation_id ?? null,
   };
 };
 

@@ -248,7 +248,11 @@
       "paying": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement.",
       "depositPaid": "Acompte déjà payé",
       "fullPaid": "Déjà payé",
-      "payment": "Voir mon paiement"
+      "payment": "Voir mon paiement",
+      "refund": "Suivre le remboursement",
+      "pickup": "Voir mon retrait",
+      "pickupSoon": "Le détail de ton retrait arrive dans un instant.",
+      "collected": "Produit retiré."
     },
     "condition": "{condition} · {warranty}",
     "price": {
@@ -1368,9 +1372,15 @@
     "codeTitle": "Ton code de retrait",
     "codeLead": "À la boutique, vérifie ton achat, puis coche la case.",
     "check": "J’ai vérifié le produit et le montant de {amount}.",
+    "checkNothing": "J’ai vérifié le produit.",
     "show": "Afficher mon code",
     "codeSpoken": "Ton code de retrait : {digits}",
     "howTo": "Règle le montant convenu au comptoir, puis présente ce code au moment de recevoir ton achat.",
+    "howToNothing": "Présente ce code au moment de recevoir ton achat.",
+    "lateBody": "Rien n’est décidé sur ton argent : Mon Bro s’en occupe avec toi et la boutique.",
+    "suspendedBody": "Tu peux quand même retirer ton achat. En cas de souci, touche « Obtenir de l’aide ».",
+    "takenBack": "Ton opérateur a annulé ton paiement.",
+    "over": "Cette réservation est terminée.",
     "codeLoading": "Chargement de ton code…",
     "codeFailed": "Ton code n’a pas pu être affiché",
     "codeFailedBody": "Vérifie ta connexion, puis réessaie.",
