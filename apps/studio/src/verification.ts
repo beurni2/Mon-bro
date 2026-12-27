@@ -27,24 +27,26 @@ export const STATUSES: readonly VerificationStatus[] = [
 /** The activities a verification permits (the contract's Activity), in the spec's order (§18). */
 export const ACTIVITIES: readonly Activity[] = ["answer_requests", "confirm_daily_prices", "offer_plans"];
 
-/** What Studio asks a shop for: of the contract's VerificationItem, those Espace Pro has a field to send
- * again (its `RESENDABLE`, apps/mobile/src/screens/Verification.tsx), so that Studio asks for nothing
- * the shop can't answer (T53). The others join the list once the app sends them. */
-export const ITEMS: readonly VerificationItem[] = [
-  "branch_address",
-  "branch_photo",
-  "identity_document",
-  "branch_document",
-];
-
 /** What Studio judges: a shop, with the addresses it had when it first sent its file; or an address added
  * since, by its own check (FQ146). */
 export type Judged = "shop" | "branch";
 
-/** What Studio asks for, of each: an address gives the shop's identity no second time. */
+/** What Studio asks for, of each: of the contract's VerificationItem, what Espace Pro has a field to send
+ * again (docs/plans/app-send-again.md), so that Studio asks for nothing the shop can't answer (T53). A
+ * shop's zone joins once the app can change it. An address gives nothing of the shop itself a second time,
+ * and its zone and hours join with the app's page for one address (FQ146). */
 export const ITEMS_OF: Readonly<Record<Judged, readonly VerificationItem[]>> = {
-  shop: ITEMS,
-  branch: ITEMS.filter((item) => item !== "identity_document"),
+  shop: [
+    "business_name",
+    "business_phone",
+    "categories",
+    "branch_address",
+    "branch_hours",
+    "branch_photo",
+    "identity_document",
+    "branch_document",
+  ],
+  branch: ["branch_address", "branch_photo", "branch_document"],
 };
 
 /** The status a link names (`?statut=submitted`), or null for none or anything else. */
