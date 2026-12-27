@@ -1,7 +1,8 @@
 // A published Plan d'offre as it reads at an instant (spec §10 to §12; T1, T3, T9, T10, T28, T36 to T38, T72;
 // docs/plans/stage-6-api.md sections 2, 3 and 8). Its terms never change (db/migrations/0080); where it stands comes from
 // its end, once it has one (./campaign-end.ts), and until then from the clock at each read. Every amount and count is
-// worked out here, by the domain's arithmetic, so no page does.
+// worked out here, by the domain's arithmetic, so no page does. Its shop reads it with its three numbers and why it takes
+// nobody new; everyone else reads only that it doesn't, and that it's full for now (T9, T10, A14).
 //
 // Three numbers (T37): confirmed, being paid and free, which add up to its places while it takes buyers; once it has
 // closed or been cancelled, none is free. Nobody can take a place yet (`api/st6-join`), so the first two are 0.
@@ -9,6 +10,7 @@
 import { nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
 import { campaignStops, type Stop } from "./authz/campaigns.ts";
+import { atOneTime } from "./authz/prices.ts";
 import { VERIFICATION_US } from "./campaign-terms.ts";
 import { variantCard, versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
@@ -16,7 +18,7 @@ import { lapsedUnits } from "./reservation-holds.ts";
 import type { Period } from "./reservation-making.ts";
 import { pickupOf, us } from "./reservations.ts";
 import type { Condition } from "./stock-ledger.ts";
-import type { ServerNow } from "./time/clock.ts";
+import type { Clock, ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
@@ -53,14 +55,30 @@ export interface CampaignRow {
   readonly state: CampaignState;
   /** When it ended; null while it runs. */
   readonly ended_us: string | null;
+  /** Published or ended after the time it's read at (`campaignsAt`). */
+  readonly ahead: boolean;
   readonly stops: readonly Stop[];
   readonly product: VersionJson;
+  /** Its branch as everyone names it (T9, T16). */
+  readonly shop_public_id: string;
+  readonly shop_name: string;
+  readonly zone_id: string;
+  readonly zone_name: string;
 }
 
+/** The plans that take buyers now or will: neither closed nor cancelled (FQ134). A fragment on `campaignRows`' own. */
+export const takingBuyers = (tx: Tx, now: ServerNow): Rest =>
+  tx`e.campaign_id IS NULL AND c.closes_at > ${pgInstant(now.epochMicroseconds)}`;
+/** The order of the lists of those: the soonest to close first, then id. It never moves. */
+export const bySoonest = (tx: Tx): Rest => tx`c.closes_at, c.id COLLATE "C"`;
+/** Those after the plan `id` in that order. */
+export const laterThan = (tx: Tx, id: string): Rest => tx`(${bySoonest(tx)}) >
+  (SELECT f.closes_at, f.id COLLATE "C" FROM app.campaign f WHERE f.id = ${id})`;
+
 /**
- * The plans `rest` selects (a fragment after `WHERE`, on the plan `c` and its end `e`, with its order and limit), each
- * as it stands at `now`: ended if it has, else open from its opening, closed from its close (T3: a half-open window).
- * Its line is short of units when more are uncovered than its lapsed reservations will give back.
+ * The plans `rest` selects (a fragment after `WHERE`, on the plan `c`, its end `e`, its branch `shop` and that branch's
+ * zone `place`, with its order and limit), each as it stands at `now`: ended if it has, else open from its opening,
+ * closed from its close (T3: a half-open window). Its line is short of units when more are uncovered than its lapsed reservations will give back.
  */
 export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
   const at = pgInstant(now.epochMicroseconds);
@@ -78,12 +96,32 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
                 WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
                 WHEN ${at}::timestamptz < c.closes_at THEN 'open' ELSE 'verifying' END AS state,
            ${campaignStops(tx, { branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product,
-           ${us(tx, tx`e.ended_at`)} AS ended_us
+           ${us(tx, tx`e.ended_at`)} AS ended_us,
+           (c.published_at > ${at} OR COALESCE(e.ended_at > ${at}, false)) AS ahead, shop.public_id AS shop_public_id, shop.name AS shop_name,
+           place.id AS zone_id, place.name AS zone_name
     FROM app.campaign c
     LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
+    JOIN app.branch shop ON shop.id = c.branch_id JOIN app.zone place ON place.id = shop.zone_id
     JOIN LATERAL (${versionNumbered(tx, tx`c.variant_id`, tx`c.catalog_version`)}) snapshot ON true
     WHERE ${rest}
   `;
+}
+
+/**
+ * What `campaignRows` finds at `first`, a time the clock has just given; or, if one of its plans was published or ended
+ * since, at the clock read once more (T1): so a plan never opens or ends after its answer's own time. With that time.
+ */
+export async function campaignsAt(
+  clock: Clock,
+  tx: Tx,
+  first: ServerNow,
+  rest: (now: ServerNow) => Rest,
+): Promise<{ readonly rows: readonly CampaignRow[]; readonly now: ServerNow }> {
+  const { answer, now } = await atOneTime(clock, tx, first, async (at) => {
+    const rows = await campaignRows(tx, rest(at), at);
+    return { rows, ahead: rows.some((row) => row.ahead) };
+  });
+  return { rows: answer.rows, now };
 }
 
 const instant = (us: string): string => contractInstant(BigInt(us));
@@ -122,9 +160,9 @@ const scheduleOf = (row: CampaignRow): Schedule => ({
 /** Who takes part: none yet. */
 const NOBODY = { confirmed: 0, being_paid: 0 };
 
-/** A plan on its shop's line (the contract's BranchCampaignSummary; M14, M18): never a buyer (T9). */
-export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
-  const { confirmed, being_paid } = NOBODY;
+/** What a plan's line says to its shop and to everyone alike. */
+function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+  const { confirmed } = NOBODY;
   return {
     id: row.id,
     state: row.state,
@@ -136,34 +174,22 @@ export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Rec
       condition: row.condition,
     },
     confirmed,
-    being_paid,
-    // Nobody takes a place once it has closed or been cancelled.
-    free: takesBuyers(row.state) ? row.places - confirmed - being_paid : 0,
     places: row.places,
     minimum: row.minimum,
     ...(RUNNING.includes(row.state) ? { provisional_xof: provisionalPrice(scheduleOf(row), confirmed) } : {}),
     maximum_xof: maximumOf(row),
     opens_at: instant(row.opens_us),
-    // Once it has closed or been cancelled nobody joins anyway: a stop says nothing more.
-    stops: takesBuyers(row.state) ? row.stops : [],
     closes_at: instant(row.closes_us),
   };
 }
 
-/** A plan's page for its shop (the contract's BranchCampaign; M14). */
-export function branchCampaignOf(
-  row: CampaignRow,
-  deps: Pick<Deps, "storage">,
-  now: ServerNow,
-): Record<string, unknown> {
+/** What a plan's page says to its shop and to everyone alike, beside its line. */
+function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknown> {
   const { confirmed } = NOBODY;
   const schedule = scheduleOf(row);
   const next = takesBuyers(row.state) ? nextTier(schedule, confirmed) : null;
   const running = RUNNING.includes(row.state);
-  const back_xof = confirmed * row.upfront_xof;
   return {
-    ...branchCardOf(row, deps),
-    registration_id: row.registration_id,
     warranty_months: row.warranty_months,
     // No price is in force once it ended without one (T36).
     tiers: tiersOf(row.tiers, row.places, running ? provisionalPrice(schedule, confirmed) : null),
@@ -176,12 +202,77 @@ export function branchCampaignOf(
     },
     ...(next === null ? {} : { next: { missing: next.more, unit_xof: next.tier.price } }),
     result_expected_at: contractInstant(BigInt(row.closes_us) + VERIFICATION_US),
-    ...(running ? { if_cancelled: { buyers: confirmed, back_xof } } : { back_xof }),
     ...(row.state === "unsuccessful" && row.ended_us !== null ? { decided_at: instant(row.ended_us) } : {}),
+    server_time: contractInstant(now.epochMicroseconds),
+  };
+}
+
+/** A plan on its shop's line (the contract's BranchCampaignSummary; M14, M18): never a buyer (T9). */
+export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+  const { confirmed, being_paid } = NOBODY;
+  return {
+    ...lineOf(row, deps),
+    being_paid,
+    // Nobody takes a place once it has closed or been cancelled.
+    free: takesBuyers(row.state) ? row.places - confirmed - being_paid : 0,
+    // Once it has closed or been cancelled nobody joins anyway: a stop says nothing more.
+    stops: takesBuyers(row.state) ? row.stops : [],
+  };
+}
+
+/** A plan's page for its shop (the contract's BranchCampaign; M14). */
+export function branchCampaignOf(
+  row: CampaignRow,
+  deps: Pick<Deps, "storage">,
+  now: ServerNow,
+): Record<string, unknown> {
+  const { confirmed } = NOBODY;
+  const back_xof = confirmed * row.upfront_xof;
+  return {
+    ...branchCardOf(row, deps),
+    ...termsOf(row, now),
+    registration_id: row.registration_id,
+    ...(RUNNING.includes(row.state) ? { if_cancelled: { buyers: confirmed, back_xof } } : { back_xof }),
     // Mon Bro cancels none yet (`api/st6-studio`).
     ...(row.state === "cancelled" && row.ended_us !== null
       ? { cancelled: { at: instant(row.ended_us), by: "shop" } }
       : {}),
-    server_time: contractInstant(now.epochMicroseconds),
+  };
+}
+
+/**
+ * A plan on a line of « Bons plans » and on its shop's page (the contract's CampaignSummary; B04, B15, B31): that it's
+ * full for now or takes nobody new, never why nor how many are paying (T10, A14).
+ */
+export function campaignCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+  const { confirmed, being_paid } = NOBODY;
+  return {
+    ...lineOf(row, deps),
+    shop: { public_id: row.shop_public_id, name: row.shop_name, zone: { id: row.zone_id, name: row.zone_name } },
+    full_for_now: row.state === "open" && confirmed + being_paid >= row.places,
+    suspended: takesBuyers(row.state) && row.stops.length > 0,
+    upfront: upfrontOf(row.upfront, row.upfront_xof),
+  };
+}
+
+/** A plan's page, the same for everyone (the contract's Campaign; B16, W01). */
+export function campaignOf(row: CampaignRow, deps: Pick<Deps, "storage">, now: ServerNow): Record<string, unknown> {
+  const { confirmed } = NOBODY;
+  const lowest = row.tiers.at(-1);
+  if (lowest === undefined) throw new Error("campaign-view: a plan without a price");
+  // Paid in full, the highest price is paid online and nothing is left: what's above the final price goes back.
+  const left = (price: number) => Math.max(price - row.upfront_xof, 0);
+  return {
+    ...campaignCardOf(row, deps),
+    ...termsOf(row, now),
+    lowest_xof: lowest.price,
+    ...(RUNNING.includes(row.state)
+      ? {
+          balance: {
+            now_xof: left(provisionalPrice(scheduleOf(row), confirmed)),
+            most_xof: left(maximumOf(row)),
+          },
+        }
+      : {}),
   };
 }

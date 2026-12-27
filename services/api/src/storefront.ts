@@ -14,7 +14,8 @@
 //
 // A public storefront lists no registered product or stock (ai §1.2) and names no member of staff, phone
 // number, document or private id (T9, T16). Its prices are the shop's own in Le Prix du Jour that count now
-// (FQ51), as ./daily-prices.ts reads them by the comparison's rule; the preview has none. Its photos are their public copies, which the
+// (FQ51), as ./daily-prices.ts reads them by the comparison's rule, and its Plans d'offre are those that take buyers now
+// or will (./campaigns.ts); the preview has neither. Its photos are their public copies, which the
 // worker makes while they're shown and removes once they aren't (ADR-056; ./branch-photo-jobs.ts): shown
 // while the storefront is published and neither the branch nor its merchant is suspended (FQ89's
 // default, `storefrontPhotosShown`), asked again here on every read, so a suspension takes them off the
@@ -32,6 +33,7 @@ import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
 import { decide, storefrontPhotosShown } from "./authz/decide.ts";
 import { storefrontPrices } from "./daily-prices.ts";
+import { storefrontCampaigns } from "./campaigns.ts";
 import type { Deps } from "./deps.ts";
 import { photosOf, publicCopiesOf, publicPhotos, signPhotos, type PhotoFacts, type StorefrontPhoto } from "./photos.ts";
 import { allowed, branchFacts, branchRow, categoriesOf } from "./pro.ts";
@@ -155,8 +157,8 @@ export async function publicBranch(
  * A branch's storefront as anyone reads it (getPublicStorefront; W03, B31; spec §18): the same
  * PublicStorefront as the preview (T9), with its attached photos' live public copies while they're shown
  * (ADR-056, FQ89: no URL signed, nothing outside the database asked), the merchant's other published branches (the same
- * rule: FQ88), each with its public id, name, zone and standing, its prices that count, and the server's time
- * they were read at (T1, T2). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
+ * rule: FQ88), each with its public id, name, zone and standing, its prices that count, its Plans d'offre that take buyers
+ * now or will, and the server's time they were read at (T1, T2). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
  * alike (T7, T16).
  */
 export async function getPublicStorefront(
@@ -175,7 +177,13 @@ export async function getPublicStorefront(
       tx`b.merchant_id = ${shown.merchantId} AND b.id <> ${found.branchId}
          ORDER BY b.name COLLATE app.fr, b.public_id COLLATE "C"`,
     );
-    const prices = await storefrontPrices(deps, tx, found.branchId);
+    const read = async () => {
+      const prices = await storefrontPrices(deps, tx, found.branchId);
+      return { prices, plans: await storefrontCampaigns(deps, tx, found.branchId, prices.now) };
+    };
+    // A plan published as the prices were read opens after their time: both are read once more (T1).
+    const first = await read();
+    const { prices, plans } = first.plans.ahead ? await read() : first;
     return {
       view: {
         storefront: shown.storefront,
@@ -188,6 +196,7 @@ export async function getPublicStorefront(
             standing: standingOf(other.open, other.status),
           })),
         ...prices.shown,
+        campaigns: plans.cards,
         server_time: contractInstant(prices.now.epochMicroseconds),
       },
     };
