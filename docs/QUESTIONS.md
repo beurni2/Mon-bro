@@ -743,7 +743,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 6.
 - **FQ133. How long a Plan d'offre runs, and how long people have to collect.**
     - Spec §10.2 asks for a start before the close and a collection after it, with no length. A plan too short finds no buyers; one too long keeps people's money and the shop's stock waiting. Raised by the app lane's Stage 6 plan; the server holds the limits.
-    - **Default:** a plan opens when it's published and closes 1 to 14 days later, at the hour the shop chooses. The collection begins the day after the close, or later if the shop says so, within 7 days of it. It lasts 7 days unless the shop chooses 3 to 14, and ends when the shop closes on the last day, which is a day it opens: « Retrait du 5 décembre au 11 décembre à 18 h ». That hour is part of the plan's terms, so a later change of the shop's hours moves nothing.
+    - **Default:** a plan opens when it's published and closes 1 to 14 days later, at the hour the shop chooses. The collection begins the day after the close, or later if the shop says so, within 7 days of it. It lasts 7 days unless the shop chooses 3 to 14, and ends when the shop closes on the last day, which is a day it opens: « Retrait du 5 décembre au 11 décembre à 18 h ». That hour is part of the plan's terms, so a later change of the shop's hours moves nothing. The server also takes an opening set ahead, within 14 days, and the 1 to 14 days then run from it; the app's page doesn't offer it.
     - The other readings: up to 30 days; or an end of the collection at an hour the shop types.
     - Needed by: Stage 6.
 - **FQ134. In what order « Bons plans » shows the Plans d'offre.**
