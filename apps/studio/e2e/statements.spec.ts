@@ -289,6 +289,17 @@ test("S12 / Relevé: a day that began with less than the one before had ended wi
   await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S12-releve-debut-different");
+  // The days before had left some of it already: said, beside a sum greater than this day's difference.
+  await mock(context, {
+    getStudioStatement: "example=web-statement-start-of-both",
+    listStudioDifferences: "example=web-differences-of-day-no-line",
+  });
+  await page.reload();
+  await expect(fact(sums, "Différence au début du jour")).toHaveText(
+    /^1\s+700\s+F\s+CFA\s*Elle compte aussi ce qu’ont laissé les jours d’avant\.$/su,
+  );
+  await accessible(page);
+  await shoot(page, "S12-releve-debut-et-jours-d-avant", ["390", "1280"]);
 
   await mock(context, { getStudioDifference: "example=off_statement" });
   await page.goto(`${LIST}/dif_sans_ligne`);
@@ -315,11 +326,11 @@ test("S12 / Relevé: a day that began with less than the one before had ended wi
   );
   await expect(standing(page)).not.toContainText("ni en frais ni en perte");
 
-  // Our accounts may count it already: only our side may stand for now, and the page says why.
+  // Our accounts may count it already, or it may be a payout's on its way: only our side may stand for now, and the page says why.
   await mock(context, { getStudioDifference: "example=off_statement_counted" });
   await page.reload();
   await expect(standing(page)).toContainText(
-    "Cet argent est peut-être déjà compté dans nos comptes ou dans une autre différence. Pour l’instant, il ne peut être noté ni en frais ni en perte.",
+    "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, ou parti avec un remboursement ou un versement encore sans réponse.",
   );
   await expect(link(page, "Corriger nos comptes")).toBeVisible();
   await nothingUnshown(page);
@@ -330,7 +341,7 @@ test("S12 / Relevé: a day that began with less than the one before had ended wi
   await mock(context, { getStudioDifference: "example=off_statement_first" });
   await page.goto(`${LIST}/dif_sans_ligne_premier_jour`);
   await expect(standing(page)).toContainText(
-    /^Chez le partenaire seulement\s*Argent entré, absent des relevés\s: 100\s+000\s+F\s+CFA\. Le compte chez le partenaire avait déjà cette somme au début du 2\s+décembre\s2026, avant le premier paiement\./u,
+    /^Chez le partenaire seulement\s*Argent entré, absent des relevés\s: 100\s+000\s+F\s+CFA\. Le compte chez le partenaire avait déjà cette somme au début du 2\s+décembre\s2026\./u,
   );
   await accessible(page);
   await shoot(page, "S12-difference-premier-jour");

@@ -1289,17 +1289,24 @@ export async function hasStated(
  * Whether the partner holds less than our books by all of what one says left with no line (T38, T40), so that writing it off
  * never brings them below what it holds: else they have it as gone already, by a refund it put on no statement for example.
  * As the last day it gave ended, with what we posted of it since, and past what the other open differences explain. Not
- * while one of those says that it holds more than we count, since that may be this very money; nor before each statement is
- * compared.
+ * while one of those says that it holds more than we count, since that may be this very money; nor before the statement of
+ * each day until then is here and compared, since it may explain some of it.
  */
 export async function lacksIt(
   tx: Tx,
-  { provider, environment }: Partner,
+  partner: Partner,
   { id, xof }: { readonly id: string; readonly xof: number },
 ): Promise<boolean> {
+  const { provider, environment } = partner;
   const [row] = await tx<{ lacks: boolean }[]>`
-    SELECT NOT others.more AND d.closing_xof - s.closing_xof + since.xof + others.less >= ${xof} AS lacks
-    FROM app.partner_statement s
+    SELECT NOT others.more AND NOT EXISTS (
+             SELECT 1 FROM generate_series(${firstDay(tx, partner)}, s.day, interval '1 day') g (day)
+             WHERE NOT EXISTS (
+               SELECT 1 FROM app.partner_statement w WHERE w.provider = s.provider AND w.environment = s.environment
+                 AND w.day = g.day::date AND w.compared_at IS NOT NULL))
+           AND d.closing_xof - s.closing_xof + since.xof + others.less >= ${xof} AS lacks
+    FROM (SELECT provider, environment, day, closing_xof FROM app.partner_statement
+          WHERE provider = ${provider} AND environment = ${environment} ORDER BY day DESC LIMIT 1) s
     JOIN app.account_day d ON d.provider = s.provider AND d.environment = s.environment AND d.day = s.day
     CROSS JOIN LATERAL (
       SELECT coalesce(sum(m.change_xof), 0) AS xof FROM app.account_move m
@@ -1309,10 +1316,6 @@ export async function lacksIt(
       SELECT coalesce(sum(held.more) FILTER (WHERE held.more < 0), 0) AS less, coalesce(bool_or(held.more > 0), false) AS more
       FROM app.difference f CROSS JOIN LATERAL (SELECT ${heldMore(tx)} AS more) held
       WHERE f.provider = s.provider AND f.environment = s.environment AND f.settled_at IS NULL AND f.id <> ${id}) others
-    WHERE s.provider = ${provider} AND s.environment = ${environment}
-      AND NOT EXISTS (SELECT 1 FROM app.partner_statement w
-                      WHERE w.provider = s.provider AND w.environment = s.environment AND w.compared_at IS NULL)
-    ORDER BY s.day DESC LIMIT 1
   `;
   return row?.lacks === true;
 }

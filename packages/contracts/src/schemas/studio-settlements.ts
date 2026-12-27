@@ -504,7 +504,7 @@ export const StudioDifference = named(
     corrections: Type.Array(StudioCorrection, { description: "Every one proposed, the last first." }),
     options: Type.Array(CorrectionOption, {
       description:
-        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart: until then they may count it already, and keep_ours alone is there.",
+        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart, and no refund or payout sent before still waits for its answer: until then it may be counted already, or be that one's, and keep_ours alone is there. With no line to say what that money was, each of the three needs the partner's written answer.",
     }),
     options_wait_for: opt(CorrectionWait),
     give_back_xof: opt(

@@ -104,8 +104,8 @@ async function endsOf({ sql: own }: PaymentWorld, nights: readonly Night[]) {
   for (const { end } of found) expect(["open", "keep_ours", "partner_fee", "loss"]).toContain(end);
   return found;
 }
-/** What the partner holds less than our books, as its last statement ended; above what it holds, below 0. */
-async function lacking({ sql: own }: PaymentWorld): Promise<number> {
+/** What the partner holds less than our books, as its last statement ended; below 0 where it holds more. */
+async function heldLess({ sql: own }: PaymentWorld): Promise<number> {
   const [row] = await own<[{ xof: number }]>`
     SELECT (SELECT coalesce(sum(m.change_xof), 0) FROM app.account_move m
             WHERE m.provider = s.provider AND m.environment = s.environment AND (m.side = 'corrected' OR m.day <= s.day)
@@ -377,7 +377,7 @@ async function decideOne(world: PaymentWorld, draw: Draw, { finance }: Two): Pro
   const kind = its["kind"] === "partner_fee" || its["kind"] === "loss" ? "a fee or a loss" : String(its["kind"]);
   // Written off, what no line says never brings our books below what the partner holds.
   if (movement === "off_statement" && decision === "approve" && kind === "a fee or a loss")
-    expect(await lacking(world)).toBeGreaterThanOrEqual(0);
+    expect(await heldLess(world)).toBeGreaterThanOrEqual(0);
   meet(`corrected: ${decision === "refuse" ? "refused" : kind}`);
   return true;
 }

@@ -164,7 +164,7 @@ Eighteen operations, all Studio's, for finance and administration alone:
 | … it has more | | `partner_fee`, `loss`, `keep_ours` |
 | … it sent it twice | | `loss`, `keep_ours` |
 | Its own fee, or money out that nothing of ours explains | | `partner_fee`, `loss`, `keep_ours`, the first two once a statement has it |
-| Money out with no line at all: a day that began with less than the one before had ended with (`off_statement`, `stage-4-off-statement.md`) | | `keep_ours`; and `partner_fee`, `loss` once our books miss all of it |
+| Money out with no line at all: a day that began with less than the one before had ended with (`off_statement`, `stage-4-off-statement.md`) | | `keep_ours`; and `partner_fee`, `loss` once our books miss all of it and it can't be a refund's or a payout's that waits for its answer |
 | … money in | | `keep_ours` |
 | What a shop gave back: only the partner has it, ¹ or for more | Recorded as it came, when it's no more than the debt; ¹ else up to it | |
 | … it has less, or doesn't have it | When a message says it, the debt and its case are open again for the whole of it; ¹ when only the statement does, or for a part | `keep_ours` |
@@ -176,7 +176,7 @@ Eighteen operations, all Studio's, for finance and administration alone:
 - **`keep_ours` always needs the partner's written answer, attached.** Of money received that matched nothing, it's offered only when the statement of its day lacks it, and settles that it's there: whose it is stays to settle, since that money is somebody's. When the partner then puts its books right under the same reference, nothing opens; when a later statement still says otherwise, its day reads as settled. A line under another reference is a difference of its own.
 - **Afterwards,** a refund or a payout is `confirmed` or `paid`, with our sum after `keep_ours` and `partner_fee`. After `loss`, all that reached the buyer counts as given back to them; a payout keeps its sales, and the shop owes nothing for the partner's mistake.
 - **A dispute won after a loss** takes the shop's whole share, as the journal's rules do: what the loss already gave the buyer pays the loss back first, and the buyer is owed the rest (T39). So the shop may lose more than the refund.
-- **Before anything is corrected,** the partner's word on another refund or payout of the same sale, on its way, or, on a case, on its payment itself, or, for money out with no line, on one that left before that day: `options_wait_for` names it (ADR-077).
+- **Before anything is corrected,** the partner's word on another refund or payout of the same sale, on its way, or, on a case, on its payment itself: `options_wait_for` names it (ADR-077).
 - **What stays open on purpose,** since only the partner can end it: money in that's no payment, what a shop gave back beyond its debt, a refund or a payout it won't complete, and a payout or a refund it sent to another account than ours (`to_verify`). The partner's contract may bring what's missing here (FQ21).
 
 **A payment taken back (spec §17)**

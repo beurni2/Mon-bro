@@ -149,10 +149,10 @@ describe("the contract's words", () => {
     if (short === null) throw new Error("off_statement");
     expect(meaning("off_statement_first")).toBe(
       "Argent entré, absent des relevés : 100 000 F CFA. " +
-        "Le compte chez le partenaire avait déjà cette somme au début du 2 décembre 2026, avant le premier paiement.",
+        "Le compte chez le partenaire avait déjà cette somme au début du 2 décembre 2026.",
     );
     expect(meaningWords(short).replaceAll(/\s/gu, " ")).toBe(
-      `${left} Il manquait déjà cette somme au compte chez le partenaire au début du 9 décembre 2026, avant le premier paiement.`,
+      `${left} Il manquait déjà cette somme au compte chez le partenaire au début du 9 décembre 2026.`,
     );
   });
 
@@ -418,9 +418,7 @@ describe("what may be done later, when nothing may be now", () => {
     // Money that came in is never a fee nor a loss.
     expect(toCome("off_statement_in")).toBeNull();
     expect(toCome("off_statement_first")).toBeNull();
-    // Something else comes first, or two people settled it.
-    const { options_wait_for: refund } = example("getStudioDifference", "waits");
-    expect(toCome("off_statement_counted", { options: [], options_wait_for: refund })).toBeNull();
+    // Nor is anything to come once two people settled it.
     expect(toCome("off_statement_counted", { options: [], state: "settled" })).toBeNull();
   });
 });

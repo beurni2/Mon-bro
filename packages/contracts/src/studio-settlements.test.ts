@@ -546,8 +546,9 @@ describe("the statements' and differences' examples", () => {
       expect(value === undefined || one.kind !== "shop_bears", where).toBe(true);
       if (value !== undefined && (one.kind === "partner_fee" || one.kind === "loss"))
         expect(partner?.direction, where).toBe("out");
-      // Ours are kept only on the partner's written answer.
-      expect(one.needs_proof, where).toBe(one.kind === "keep_ours" && list(value?.proofs).length === 0);
+      // Ours are kept only on the partner's written answer, and money that no line says is nothing without it either.
+      const onAnswer = one.kind === "keep_ours" || value?.movement === "off_statement";
+      expect(one.needs_proof, where).toBe(onAnswer && list(value?.proofs).length === 0);
       if (one.kind === "match_payment") {
         expect(ours?.recorded, where).toBe(false);
         expect(of("refund"), where).toBeGreaterThanOrEqual(0);

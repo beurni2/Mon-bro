@@ -34,6 +34,7 @@ import {
   hasStated,
   inDoubt,
   lacksIt,
+  lostTrace,
   outdateProposed,
   settleDifference,
   stillNotHad,
@@ -57,6 +58,8 @@ interface Facts extends Partner {
   readonly owes_more: boolean;
   /** Whether the statement of its day has been compared: what a message or the partner's record says may change before. */
   readonly day_compared: boolean;
+  /** Of money gone with no line: whether a refund or a payout that left before still waits for its answer. It may be its. */
+  readonly on_its_way: boolean;
   /** The refund or the payout it's about. */
   readonly its: {
     readonly kind: InstructionTable;
@@ -77,12 +80,14 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
              'failed', EXISTS (SELECT 1 FROM app.${tx(`${table}_event`)} e
                                WHERE e.${tx(`${table}_id`)} = i.id AND e.kind = 'failed')) AS its
     FROM app.${tx(table)} i WHERE i.id = f.${tx(`${table}_id`)}`;
-  /** One that left before the day that began without some money, whose answer hasn't come: that money may be its. */
-  const onItsWay = (table: InstructionTable) => tx`
-    SELECT ${table}::text AS kind, i.id, i.reference, i.created_at FROM app.${tx(table)} i
-    WHERE f.movement = 'off_statement' AND f.direction = 'out'
-      AND i.provider = f.provider AND i.environment = f.environment AND i.state IN ('submitted', 'exception')
-      AND ${firstLeft(tx, table, tx`i`)} < f.day AND NOT ${answered(tx`i`)} AND NOT ${stillNotHad(tx, tx`i`)}`;
+  // Asked about again, however it ended, or sent and not refused since; and not one the partner has no trace of, which waits
+  // for the difference itself (./differences.ts `mayBeOf`).
+  const onItsWay = (table: InstructionTable) => tx`EXISTS (
+    SELECT 1 FROM app.${tx(table)} i
+    WHERE i.provider = f.provider AND i.environment = f.environment AND ${firstLeft(tx, table, tx`i`)} < f.day
+      AND (i.ask_since IS NOT NULL
+        OR (i.state IN ('submitted', 'exception') AND i.trouble IS DISTINCT FROM 'refused'))
+      AND NOT ${answered(tx`i`)} AND NOT ${stillNotHad(tx, tx`i`)} AND NOT ${lostTrace(tx, table, tx`i`)})`;
   const [facts] = await tx<Facts[]>`
     SELECT f.provider, f.environment, f.simulated,
            EXISTS (SELECT 1 FROM app.difference_proof x WHERE x.difference_id = f.id) AS has_proof,
@@ -103,14 +108,12 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
              (SELECT json_build_object('kind', 'payout', 'id', x.id, 'reference', x.reference)
               FROM app.payout_line l JOIN app.payout x ON x.id = l.payout_id
               WHERE l.order_id = p.order_id AND l.pays AND x.state IN ('submitted', 'exception')
-                AND NOT ${answered(tx`x`)}),
-             (SELECT json_build_object('kind', w.kind, 'id', w.id, 'reference', w.reference)
-              FROM (${onItsWay("refund")} UNION ALL ${onItsWay("payout")}) w
-              ORDER BY w.created_at, w.id COLLATE "C" LIMIT 1)) AS waits_for,
+                AND NOT ${answered(tx`x`)})) AS waits_for,
            EXISTS (SELECT 1 FROM app.refund r WHERE r.debit_id = p.debit_id AND r.id IS DISTINCT FROM f.refund_id
                      AND r.state IN ('due', 'submitted', 'exception')) AS owes_more,
            EXISTS (SELECT 1 FROM app.partner_statement s WHERE s.provider = f.provider AND s.environment = f.environment
                      AND s.day = f.day AND s.compared_at IS NOT NULL) AS day_compared,
+           f.movement = 'off_statement' AND (${onItsWay("refund")} OR ${onItsWay("payout")}) AS on_its_way,
            i.its,
            ${proposalOf(tx, { difference: id })} AS proposal
     FROM app.difference f LEFT JOIN app.payment p ON p.id = f.payment_id
@@ -124,7 +127,7 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
 /**
  * Which corrections a difference has, each with the sum it's about (docs/plans/stage-4-contract.md section 3). What left is
  * written off only if `mayWriteOff`: its statements have it all, our own movement beside it too, and no word of the
- * partner's says otherwise; or, with no line, only once our books are known to miss it.
+ * partner's says otherwise; or, with no line, once our books are known to miss it, and nothing of ours may still be it.
  */
 function kindsOf(
   row: DifferenceRead,
@@ -169,7 +172,8 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
   const mayWriteOff =
     doubts.length === 0 &&
     (await hasStated(tx, facts, row, its)) &&
-    (row.movement !== "off_statement" || (await lacksIt(tx, facts, { id: row.id, xof: row.partner_xof ?? 0 })));
+    (row.movement !== "off_statement" ||
+      (!facts.on_its_way && (await lacksIt(tx, facts, { id: row.id, xof: row.partner_xof ?? 0 }))));
   // Another of its movements may still be the money we asked for.
   const kinds = kindsOf(row, facts, mayWriteOff).filter(([kind]) => !confirms || clears(kind));
   const ends = confirms || its?.confirmed === true || its?.failed === true;
@@ -191,7 +195,8 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
       ...(confirms ? { confirms_xof: its.amount_xof } : {}),
       frees: frees.get(clears(kind) && ends) ?? [],
     },
-    needs_proof: kind === "keep_ours" && !facts.has_proof,
+    // Our side needs the partner's written answer; so does money that no line of its says anything of (T34).
+    needs_proof: (kind === "keep_ours" || row.movement === "off_statement") && !facts.has_proof,
   }));
 }
 

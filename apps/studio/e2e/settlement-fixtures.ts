@@ -336,6 +336,17 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       gap_xof: -500,
     },
   },
+  // The day no line explains the start of, after days that had left a difference already.
+  "web-statement-start-of-both": {
+    ...statement,
+    status: 200,
+    body: {
+      ...contractExample("getStudioStatement", "off_statement"),
+      ours: { opening_xof: 572_000, in_xof: 21_000, out_xof: 0, corrections_xof: 0, closing_xof: 593_000 },
+      opening_gap_xof: -1_700,
+      gap_xof: -1_700,
+    },
+  },
   "web-statement-missing": { ...statement, status: 404, body: error("NOT_FOUND", "req_web_statement_missing") },
   "web-differences-first-page": { ...list, body: { ...open, next_cursor: "page-2" } },
   "web-differences-settled": { ...list, body: { ...open, items: [payoutRow] } },

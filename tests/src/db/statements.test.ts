@@ -350,17 +350,12 @@ describe("a difference (F13; T34, T38)", () => {
       const { row: its, writes } = oneLine(of);
       expect(await saying(tx, writes, true)).toBe("none");
       const at = { day: DAY, provider_reference: DAY, statement_id: its["id"], direction: "out" };
-      const says = (over: Row) =>
-        saying(
-          tx,
-          insert(
-            "difference",
-            difference(of, {
-              ...{ movement: "off_statement", kind: "partner_only", ...NOT_OURS },
-              ...{ partner_xof: 500, partner_times: 1, partner_at: `${DAY}T00:00:00Z`, ...at, ...over },
-            }),
-          ),
-        );
+      const off = (over: Row = {}) =>
+        difference(of, {
+          ...{ movement: "off_statement", kind: "partner_only", ...NOT_OURS },
+          ...{ partner_xof: 500, partner_times: 1, partner_at: `${DAY}T00:00:00Z`, ...at, ...over },
+        });
+      const says = (over: Row) => saying(tx, insert("difference", off(over)));
       for (const direction of ["in", "out"])
         expect([direction, await says({ direction })]).toEqual([direction, "none"]);
       const bad: Record<string, Row> = {
@@ -375,6 +370,18 @@ describe("a difference (F13; T34, T38)", () => {
         "about a debt": { debt_id: id("dbt") },
       };
       for (const [what, over] of Object.entries(bad)) expect([what, await says(over)]).toEqual([what, CHECK]);
+      // Nor by another day's statement, then or since.
+      const next = statement(of, { day: NEXT, received_at: LATER });
+      expect(await saying(tx, insert("partner_statement", next), true)).toBe("none");
+      expect(await says({ statement_id: next["id"] })).toBe(REFUSED);
+      const row = off();
+      expect(await saying(tx, insert("difference", row), true)).toBe("none");
+      const shownBy = (statementId: unknown): Body => {
+        const its = { statement_id: statementId as string, updated_at: LAST, version: 2 };
+        return (sp) => sp`UPDATE app.difference SET ${sp(its)} WHERE id = ${row["id"] as string}`;
+      };
+      expect(await saying(tx, shownBy(next["id"]))).toBe(REFUSED);
+      expect(await saying(tx, shownBy(row["statement_id"]))).toBe("none");
     }),
   );
   it(

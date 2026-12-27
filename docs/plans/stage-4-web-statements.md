@@ -19,7 +19,7 @@ Slice 6 of `docs/plans/stage-4-web.md` (S12; F13; FQ127; T40 to T44, T56), in tw
 | Kind | Title | What it says, after what moved |
 |---|---|---|
 | `ours_only` | Chez nous seulement | Its sum, and that the partner's statement doesn't have it |
-| `partner_only` | Chez le partenaire seulement | Its sum, and that by our accounts this money didn't move; or, for money that came in, that Mon Bro had noted nothing for it; or, for money that no line of a statement has, that the account began that day with as much more, or less, than the evening before, or had it before the first payment (`stage-4-off-statement.md`) |
+| `partner_only` | Chez le partenaire seulement | Its sum, and that by our accounts this money didn't move; or, for money that came in, that Mon Bro had noted nothing for it; or, for money that no line of a statement has, that the account began that day with as much more, or less, than the evening before, or, on its first day, already had it, or lacked it (`stage-4-off-statement.md`) |
 | `twice` | En double chez le partenaire | Each side's sum, and how many times the partner has it |
 | `amount` | Montants différents | Each side's sum |
 

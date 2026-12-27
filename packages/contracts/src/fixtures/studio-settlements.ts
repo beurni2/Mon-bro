@@ -783,8 +783,8 @@ const noLine = difference(
   {
     options: [
       option("keep_ours", {}, true),
-      option("partner_fee", { amount_xof: 1_200 }),
-      option("loss", { amount_xof: 1_200, lost_xof: 1_200 }),
+      option("partner_fee", { amount_xof: 1_200 }, true),
+      option("loss", { amount_xof: 1_200, lost_xof: 1_200 }, true),
     ],
     history: [step("found", dec(10, "05:52"))],
     can_check: false,

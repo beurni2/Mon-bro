@@ -260,7 +260,8 @@ const choicesSoon = (difference: Difference): boolean =>
  *   its day hasn't been compared, or something else of it is in doubt.
  * - `others`: what the partner says it sent more of may be a fee or a loss only once its statements have it all and nothing
  *   else is in doubt. Until then, only our side may stand.
- * - `counted`: so does money that left with no line, once our accounts are known not to count it already. */
+ * - `counted`: so does money that left with no line, once our accounts are known not to count it already, and no refund
+ *   nor payout that left before waits for its answer. */
 export function choicesToCome(difference: Difference): "soon" | "later" | "others" | "counted" | null {
   if (choicesSoon(difference)) return "soon";
   const { state, movement, ours: own, partner, options, waitsFor } = difference;

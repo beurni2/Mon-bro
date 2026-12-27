@@ -1,7 +1,8 @@
-// A correction about a difference with the partner holds the shape db/migrations/0072_corrections.sql gives it, whatever
-// the server does (spec §16; F13; T38, T40, T43; FQ127; docs/plans/stage-4-corrections.md section 3): two people for each,
-// and at the commit it posted what it says, once, and settled its difference. Each test writes its own rows in a
-// transaction that is rolled back.
+// A correction about a difference with the partner holds the shape db/migrations/0072_corrections.sql gives it, and
+// 0085_off_statement.sql for money that no line says, whatever the server does (spec §16; F13; T34, T38, T40, T43; FQ127;
+// docs/plans/stage-4-corrections.md section 3): two people for each, and at the commit it posted what it says, once, and
+// settled its difference. Each test writes its own rows in a transaction that is rolled back.
+import { createHash } from "node:crypto";
 import { fakeClock, post, postOutside, recordDebit } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -204,6 +205,27 @@ describe("a correction of our accounts (FQ127; T40, T43)", () => {
       await proposes(its)(tx);
       expect(await atCommit(tx, decides(its), settles())).toBe(REFUSED);
       expect(await atCommit(tx, answers(difference.id, author), decides(its), settles())).toBe("none");
+    }));
+  it("makes nothing of money that no line says without that answer, a fee or a loss either (T34)", () =>
+    rolledBack(sql, async (tx) => {
+      const day = { ...BOOKS, id: id("pst"), day: "2027-01-04", opening_xof: -300, closing_xof: -300, lines: 0 };
+      const [raw, received_at] = [Buffer.from("-300"), "2027-01-05T06:00:00Z"];
+      const digest = createHash("sha256").update(raw).digest("hex");
+      await newBooks(tx);
+      await tx`INSERT INTO app.partner_statement ${tx({ ...day, raw, digest, received_at })}`;
+      const { difference, author, correction, proposes, decides, settles, posts } = await taking(tx, {
+        ...{ movement: "off_statement", provider_reference: day.day, statement_id: day.id },
+        partner_at: `${day.day}T00:00:00Z`,
+      });
+      for (const [kind, entry] of [
+        ["partner_fee", "partner_fee"],
+        ["loss", "money_out_lost"],
+      ] as const) {
+        const its = correction({ kind });
+        const done = [proposes(its), decides(its), posts(its, entry), settles()];
+        expect([kind, await atCommit(tx, ...done)]).toEqual([kind, REFUSED]);
+        expect([kind, await atCommit(tx, answers(difference.id, author), ...done)]).toEqual([kind, "none"]);
+      }
     }));
   it("matches a payment to its order: that debit pays it, whole", () =>
     rolledBack(sql, async (tx) => {
