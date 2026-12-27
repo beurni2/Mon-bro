@@ -316,8 +316,7 @@ async function conclude<Case extends InstructionCase>(
     ...(since === its.nothingSince ? {} : { nothing_since: since === null ? null : pgInstant(since) }),
   };
   const never = () => neverHad(tx, kind.table, held, since, answer.askedAt);
-  if (caughtUp && (its.state === "confirmed" || movements.length > 0))
-    await noLonger(tx, kind.table, held, answer.answerId, movements);
+  if (its.state === "confirmed" && caughtUp) await noLonger(tx, kind.table, held, answer.answerId, movements);
   if (!kind.isOpen(its)) {
     const own = movements
       .filter((movement) => paysPart(kind.table, held, movement))
@@ -372,9 +371,8 @@ const askedOn = ({ its, now }: InstructionCase): Columns => ({
 });
 
 /**
- * Keeps that its record has no trace of a movement it had named, unless a statement has it: what it said of that one no
- * longer stands. Of an instruction whose money didn't leave, the word that it may have still counts (`toldOtherwise`), and
- * an answer with nothing at all is kept by itself.
+ * Keeps that its record has no trace of a movement it had named of one whose money left: what it said of that one no longer
+ * stands, unless a statement has it. Of one that didn't leave, the word that it did still counts (`toldOtherwise`).
  */
 async function noLonger(
   tx: Tx,
