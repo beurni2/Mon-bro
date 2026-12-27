@@ -42698,7 +42698,7 @@
                     }
                   },
                   "corrected": {
-                    "summary": "The fan given back whole, so nothing saved on it; a part of the rice, whose saving stays as it was (A13)",
+                    "summary": "A part of what was paid for the rice given back since: its saving stays as it was (A13)",
                     "value": {
                       "total_xof": 500,
                       "items": [
@@ -42753,51 +42753,6 @@
                           "saved_xof": 500,
                           "refunded_xof": 1000,
                           "corrected_at": "2026-12-04T08:15:00Z"
-                        },
-                        {
-                          "purchase_id": "pur_debby_ventilateur",
-                          "product": {
-                            "variant": {
-                              "id": "var_ventilateur_table",
-                              "title": "Ventilateur de table",
-                              "generic": true,
-                              "pack": {
-                                "count": 1
-                              },
-                              "attributes": []
-                            },
-                            "catalog_version": 1,
-                            "condition": "new",
-                            "alternative": false
-                          },
-                          "quantity": 1,
-                          "branch": {
-                            "id": "br_wend_electronique_pissy",
-                            "merchant_id": "mer_wend_electronique",
-                            "name": "Wend Électronique",
-                            "zone": {
-                              "id": "zone_pissy",
-                              "name": "Pissy"
-                            }
-                          },
-                          "paid_xof": 22000,
-                          "collected_at": "2026-11-28T15:00:00Z",
-                          "reference": {
-                            "shop": {
-                              "public_id": "bq_3Wd8Pq1Hs6",
-                              "name": "Alimentation Wend",
-                              "zone": {
-                                "id": "zone_pissy",
-                                "name": "Pissy"
-                              }
-                            },
-                            "amount_xof": 23500,
-                            "total_xof": 23500,
-                            "confirmed_at": "2026-11-28T09:00:00Z"
-                          },
-                          "saved_xof": 0,
-                          "refunded_xof": 22000,
-                          "corrected_at": "2026-12-04T09:00:00Z"
                         }
                       ],
                       "server_time": "2026-12-04T09:30:00Z"

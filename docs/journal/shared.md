@@ -4,7 +4,7 @@ Shared's part of the journal (ADR-037). Who edits it: the api lane, which keeps 
 
 ## 1. State
 
-**Updated:** 2026-12-27 14:20 UTC, api/st6-plans-read
+**Updated:** 2026-12-27 14:39 UTC, api/st6-plans-read
 
 - **Repairs to what's built (a cross-lane thread, from 2026-12-27):** the founder asked at 02:04 UTC on 2026-12-27 that one thread go on repairing what's already built while the lanes go on to Stage 6. One pull request at a time, each with its plan in `docs/plans/`, its reviews and the founder's card, merged in the coordinator's order.
     - **Where it writes:** the coordinator declared at 04:14 UTC on 2026-12-27 (`docs/MILESTONES.md`, "Lanes"), for as long as it repairs what's built, that this thread writes this bullet, its own audit rows and its own pull requests' rows in this file, and its entries in `log/shared/`; the api lane keeps the rest.
