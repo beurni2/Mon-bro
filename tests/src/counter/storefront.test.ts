@@ -17,7 +17,7 @@ const places = new Places(kit);
 const counter = new Counter(kit, places);
 const DAY_MS = 86_400_000;
 
-const VIEW_KEYS = ["storefront", "other_branches", "prices", "price_count", "server_time"];
+const VIEW_KEYS = ["storefront", "other_branches", "prices", "price_count", "campaigns", "server_time"];
 const LINK_KEYS = ["public_id", "name", "zone", "standing"];
 const REVIEW_KEYS = [
   "id",
@@ -107,6 +107,7 @@ describe("a public storefront (W03, B31; spec §18; T7, T9, T16)", () => {
     expect(Object.keys(view).sort()).toEqual([...VIEW_KEYS].sort());
     expect(view["storefront"]).toEqual({ ...storefront, photos: [] });
     expect(view["other_branches"]).toEqual([]);
+    expect(view["campaigns"]).toEqual([]);
     expect(view["server_time"]).toBe(nowIso());
     // No photo's id or private URL, no member of staff, no merchant's or branch's own id (T16).
     for (const hidden of [photo, at.merchantId, at.branchId, at.owner.id, at.owner.phone, "monbro-private"]) {
