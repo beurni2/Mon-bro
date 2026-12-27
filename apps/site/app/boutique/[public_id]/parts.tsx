@@ -4,7 +4,7 @@
 // address and hours, the shop's current prices (T2, T71), an empty section, and the reviews from
 // completed purchases under their summary (FQ44). Each renders only the model's words
 // (src/storefront.ts): no id, and nothing of a buyer.
-import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
+import { formatDateTime, formatDayTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { ReactNode } from "react";
 
@@ -15,28 +15,20 @@ import {
   monthWords,
   RATINGS,
   ratingWords,
-  titleWords,
   type Photo,
   type Price,
   type Prices,
-  type ProductPhoto,
   type Review,
   type Reviews,
   type Storefront,
   type Standing as StandingKind,
 } from "../../../src/storefront.ts";
+import type { ShopPlan } from "../../../src/plan.ts";
+import { titleWords, type ProductPhoto } from "../../../src/product.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
-
-/** What the eye reads, and the same in full for a screen reader (T4, ux §22). */
-function Said({ shown, spoken }: { readonly shown: string; readonly spoken: string }) {
-  return (
-    <>
-      <span aria-hidden="true">{shown}</span>
-      <span className="visually-hidden">{spoken}</span>
-    </>
-  );
-}
+import { Line, PaidNow } from "../../paid-now.tsx";
+import { Money, Said } from "../../said.tsx";
 
 /** When the page was read, by the server's clock (T1). */
 export function Refreshed({ at }: { readonly at: string }) {
@@ -197,7 +189,7 @@ function PriceRow({ price, now }: { readonly price: Price; readonly now: string 
         <h3>{titleWords(price.title)}</h3>
         {price.pack === null ? null : <p>{price.pack}</p>}
         <p className="amount">
-          <Said shown={formatAmount(price.amountXof)} spoken={spokenAmount(price.amountXof)} />
+          <Money xof={price.amountXof} />
         </p>
         <p className="sub">
           <Said
@@ -211,8 +203,22 @@ function PriceRow({ price, now }: { readonly price: Price; readonly now: string 
   );
 }
 
-/** How many prices show at once; the others open in place, without a script. */
+/** How many lines show at once; the others open in place, without a script. */
 const SHOWN = 3;
+
+function Listed({ rows, all }: { readonly rows: readonly ReactNode[]; readonly all: string }) {
+  return (
+    <>
+      <Lines>{rows.slice(0, SHOWN)}</Lines>
+      {rows.length <= SHOWN ? null : (
+        <details className="others">
+          <summary>{all}</summary>
+          <Lines>{rows.slice(SHOWN)}</Lines>
+        </details>
+      )}
+    </>
+  );
+}
 
 /** The shop's prices that count now (spec §18, §6; T2, T11), each with its confirmation's day and
  * hour, never "aujourd'hui", which a page left open overnight would make false (T48). */
@@ -235,15 +241,87 @@ export function PricesSection({ prices, now }: { readonly prices: Prices | null;
     <section className="section">
       <h2>{heading}</h2>
       <div className="listed">
-        <Lines>{rows.slice(0, SHOWN)}</Lines>
-        {rows.length <= SHOWN ? null : (
-          <details className="others">
-            <summary>{t("storefront.pricesAll")}</summary>
-            <Lines>{rows.slice(SHOWN)}</Lines>
-          </details>
-        )}
+        <Listed rows={rows} all={t("storefront.pricesAll")} />
         {prices.more ? <p className="sub">{t("storefront.pricesNewest", { shown: rows.length })}</p> : null}
         <p className="sub">{t("storefront.pricesNote")}</p>
+      </div>
+    </section>
+  );
+}
+
+/** A plan's line: its price of the moment with its maximum (T28), or when it opens; what is paid now;
+ * until when. The rest is on its own page (W01). */
+function PlanRow({
+  plan,
+  now,
+  simulated,
+}: {
+  readonly plan: ShopPlan;
+  readonly now: string;
+  readonly simulated: boolean;
+}) {
+  const opens = plan.opensAt !== null;
+  const words = (when: string) => t(opens ? "plan.opens" : "plan.until", { when });
+  const at = plan.opensAt ?? plan.closesAt;
+  return (
+    <li className="told">
+      <h3>
+        <a href={`/plan-offre/${encodeURIComponent(plan.publicId)}`}>{titleWords(plan.title)}</a>
+      </h3>
+      {simulated ? <p className="sub">{t("plan.simulated")}</p> : null}
+      {plan.pack === null ? null : <p>{plan.pack}</p>}
+      {plan.condition === "new" ? null : <p className="sub">{t(`plan.condition.${plan.condition}`)}</p>}
+      <dl className="told">
+        {plan.priceXof === null ? null : (
+          <Line words={t("plan.price.now")}>
+            <Money xof={plan.priceXof} />
+          </Line>
+        )}
+        <Line words={t("plan.mark.maximum")}>
+          <Money xof={plan.maximumXof} />
+        </Line>
+        <PaidNow payment={plan.payment} />
+      </dl>
+      <p className="sub">
+        <Said shown={words(formatDayTime(at, { now }))} spoken={words(formatFullDateTime(at))} />
+      </p>
+      {plan.closedToNew === null ? null : (
+        <p className="sub">{t(plan.closedToNew === "full" ? "plan.full" : "plan.stopped")}</p>
+      )}
+    </li>
+  );
+}
+
+/** The shop's plans open or about to open, the soonest to close first, as the server lists them. */
+export function PlansSection({ plans, now }: { readonly plans: Storefront["plans"]; readonly now: string }) {
+  // A page never says « aucun » of what the server didn't say.
+  if (plans === "unsaid") return null;
+  const heading = t("storefront.plansTitle");
+  if (plans === null) {
+    return (
+      <EmptySection
+        heading={heading}
+        title={t("storefront.plansUnavailable")}
+        body={t("storefront.plansUnavailableBody")}
+      />
+    );
+  }
+  if (plans.length === 0) {
+    return <EmptySection heading={heading} title={t("storefront.plansNone")} body={t("storefront.plansNoneBody")} />;
+  }
+  // Said once above them all, or beside each simulated one when another takes real money (T44).
+  const allSimulated = plans.every((plan) => plan.simulated);
+  return (
+    <section className="section">
+      <h2>{heading}</h2>
+      <div className="listed">
+        {allSimulated ? <p className="sub">{t("plan.simulated")}</p> : null}
+        <Listed
+          rows={plans.map((plan) => (
+            <PlanRow key={plan.publicId} plan={plan} now={now} simulated={plan.simulated && !allSimulated} />
+          ))}
+          all={t("storefront.plansAll")}
+        />
       </div>
     </section>
   );
