@@ -26,6 +26,7 @@ import {
   refundsQuery,
   refundStepWords,
   waitsForDifference,
+  whatBecomes,
 } from "./refunds.ts";
 
 const example = (operation: string, name: string) => structuredClone(contractExample(operation, name));
@@ -48,13 +49,71 @@ describe("the contract's troubles and steps", () => {
   it("say « remboursé » of one the partner confirmed, and of no other (T34)", () => {
     const given = REFUND_STATES.flatMap((state) =>
       [true, false].flatMap((awaitingRecovery) =>
-        [null, ...REFUND_TROUBLES].map((trouble) => ({ state, awaitingRecovery, trouble })),
+        [null, ...REFUND_TROUBLES].map((trouble) => ({ state, awaitingRecovery, trouble, noTrace: false })),
       ),
     ).filter((one) => /remboursé|confirmé/iu.test(headWords(one)));
-    expect(given).toEqual([{ state: "confirmed", awaitingRecovery: false, trouble: null }]);
+    expect(given).toEqual([{ state: "confirmed", awaitingRecovery: false, trouble: null, noTrace: false }]);
     for (const kind of ["created", "sent", "asked", "no_answer", "followed", "failed", "relaunched"] as const) {
       expect(refundStepWords({ kind, said: null } as Step)).not.toMatch(/remboursé|confirmé|versé|reçu/iu);
     }
+  });
+});
+
+describe("one the partner never had (T41)", () => {
+  const closed = { state: "to_verify", trouble: "refused", awaitingRecovery: false } as const;
+  it("is never said to have been refused, in the list and in its history", () => {
+    const said = (status: "failed" | "not_received") => {
+      const history = [
+        { kind: "sent", said: null },
+        { kind: "answered", said: status },
+        { kind: "failed", said: null },
+      ] as Step[];
+      return [
+        headWords({ ...closed, noTrace: status === "not_received" }),
+        ...history.slice(-1).map((step) => refundStepWords(step, history)),
+      ];
+    };
+    expect(said("failed")).toEqual(["Refusé par le partenaire", "Remboursement refusé par le partenaire"]);
+    expect(said("not_received")).toEqual([
+      "Aucune trace chez le partenaire",
+      "Toujours aucune trace chez le partenaire après deux jours",
+    ]);
+    // Late, and never had: it isn't closed yet.
+    expect(headWords({ ...closed, trouble: "late", noTrace: false })).toBe("Pas de confirmation après 24 heures");
+    // One that the partner had told us of isn't said to be another than was asked.
+    expect(headWords({ ...closed, trouble: "mismatch", noTrace: true })).toBe("Aucune trace chez le partenaire");
+    expect(headWords({ ...closed, trouble: "mismatch", noTrace: false })).toBe(
+      "Réponse qui ne correspond pas à la demande",
+    );
+    // How it ended is the API's to say, never the partner's last word.
+    const ended = refund("refused", { no_trace: true });
+    expect(ended?.partner?.status).toBe("failed");
+    expect(ended && headWords(ended)).toBe("Aucune trace chez le partenaire");
+  });
+  it("is said to leave again, or to be kept here and where that shows, or to leave no more and why", () => {
+    const read = (next_sending: string | undefined, more: object = {}) => {
+      const picked = pickRefund({ ...example("getStudioRefund", "late"), next_sending, ...more });
+      if (picked === null) throw new Error("Studio couldn't read the refund");
+      return whatBecomes(picked);
+    };
+    const about = (resolved: boolean) => ({ difference: { id: "dif_1", reference: "K2DP-8XHT", resolved } });
+    const gone = { taken_back_xof: 6_000 };
+    expect(read("again")).toBe("again");
+    expect(read("none")).toBe("none");
+    // The partner had told us of it: it didn't leave twice, and may have moved the money.
+    const lost = { trouble: "mismatch", no_trace: true };
+    expect(read("none", lost)).toBe("toldOf");
+    expect(read("none", { ...lost, ...gone })).toBe("takenBack");
+    expect(read("kept", about(false))).toBe("keptByDifference");
+    // Another word of the partner's keeps it: its payment's page says which.
+    expect(read("kept")).toBe("keptByAnswer");
+    expect(read("kept", about(true))).toBe("keptByAnswer");
+    // Its shop's money is awaited again: its page says so, as before it first left.
+    for (const more of [{}, about(false), gone]) expect(read("kept", { awaiting_recovery: true, ...more })).toBeNull();
+    // The partner has taken the payment back: none will be made in its place.
+    for (const next of ["kept", "none"]) expect(read(next, { ...gone, ...about(false) }), next).toBe("takenBack");
+    expect(read(undefined, { ...gone, ...about(false) })).toBeNull();
+    expect(pickRefund({ ...example("getStudioRefund", "late"), next_sending: "twice" })).toBeNull();
   });
 });
 
@@ -73,16 +132,6 @@ describe("a difference with the partner about its payment (S12, F13)", () => {
   it("holds one still to leave, however late, and one refused that can't be made again", () => {
     expect(waits(made, about(false))).toBe(true);
     expect(waits(made, { ...about(false), ...day })).toBe(true);
-    // The partner never had it, so it's still to leave.
-    const never = (at: string) => ({ partner: { status: "not_received", heard_at: at } });
-    const late = { ...read("late"), ...about(false) };
-    expect(waits(late, never("2026-12-05T09:59:00Z"))).toBe(true);
-    // Sent again since, before the difference was found, it may have left; until the partner says the same again,
-    // which adds no step.
-    const again = { kind: "sent", at: "2026-12-05T10:00:00Z", amount_xof: 6_000 };
-    const history = [...(read("late")["history"] as object[]), again];
-    expect(waits(late, { ...never("2026-12-05T09:59:00Z"), history })).toBe(false);
-    expect(waits(late, { ...never("2026-12-05T10:00:30Z"), history })).toBe(true);
     expect(waits(read("refused"), { ...about(false), can_resend: false })).toBe(true);
   });
 
@@ -93,6 +142,8 @@ describe("a difference with the partner about its payment (S12, F13)", () => {
     expect(waits(read("refused"), { ...about(true), can_resend: false })).toBe(false);
     expect(waits(read("refused"), about(false))).toBe(false);
     for (const gone of ["late", "in_progress", "confirmed"]) expect(waits(read(gone), about(false)), gone).toBe(false);
+    // One the partner never had says itself what keeps it here.
+    expect(waits(read("late"), { ...about(false), next_sending: "kept" })).toBe(false);
   });
 });
 
@@ -110,6 +161,7 @@ describe("a list of refunds", () => {
       state: "to_verify",
       awaitingRecovery: false,
       trouble: "late",
+      noTrace: false,
       product: expect.any(String) as string,
       place: { shop: expect.any(String) as string, zone: expect.any(String) as string },
       partner: { status: "pending", at: "2026-12-04T18:00:00Z" },
@@ -228,6 +280,10 @@ describe("one refund", () => {
     ]) {
       expect(refund("late", more), JSON.stringify(more)).toBeNull();
     }
+  });
+
+  it("reads an API older than Studio, which doesn't say how one the partner never had stands", () => {
+    expect(refund("refused", { no_trace: undefined })).toMatchObject({ noTrace: false, next: null });
   });
 
   it("keeps the reply to a question and what the partner said, apart from where the refund stands (T34)", () => {

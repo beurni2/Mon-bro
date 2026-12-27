@@ -9,7 +9,7 @@
 // (src/requests/MyReservationsFlow.tsx), so Accueil and Mes réservations never keep it to collect.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -18,6 +18,7 @@ import { intentQuery } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import type { Fetched } from "../api/query.ts";
+import { paymentQuery } from "../api/payments.ts";
 import { purchaseQuery } from "../api/receipt.ts";
 import {
   cancelReservation,
@@ -31,6 +32,7 @@ import { failureOf } from "../prefs/save.ts";
 import { ReservationPage, type CancelProps } from "../screens/Reservation.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
+import { startAnother } from "./CaseFormFlow.tsx";
 import { useServerNow } from "./CompareFlow.tsx";
 import { toShop } from "./open.ts";
 import { kindOf, refreshedOf, reservationViewOf, type Released, type ReservationKind } from "./pickupWords.ts";
@@ -131,7 +133,8 @@ function useCancel(mine: TheirReservation | null, kind: ReservationKind | null, 
   }
 
   const cancel: CancelProps = {
-    offered: reserved && mine !== null,
+    // One a plan made isn't its buyer's to cancel any more: its price is set, and it's paid for (T43).
+    offered: reserved && mine !== null && !mine.plan,
     asking: open,
     busy,
     notice,
@@ -194,18 +197,42 @@ export function ReservationScreen() {
     const listed = client
       .getQueryData<Fetched<MyReservations>>(keys.myReservations())
       ?.data.items.find((one) => one.id === mine.id);
-    if (listed && (listed.state !== mine.state || listed.onHold !== mine.onHold || listed.deadline !== mine.deadline))
+    if (
+      listed &&
+      (listed.state !== mine.state ||
+        listed.onHold !== mine.onHold ||
+        listed.deadline !== mine.deadline ||
+        listed.plan?.late !== mine.plan?.late)
+    )
       void client.invalidateQueries({ queryKey: keys.myReservations() });
   }, [mine, client]);
+
+  // One a plan made: its payment says what comes back of its money, and what help there is.
+  const plan = mine?.plan ?? null;
+  const paymentId = plan?.paymentId ?? "";
+  const payment = useQuery({
+    queryKey: keys.payment(paymentId),
+    queryFn: paymentQuery(send, paymentId),
+    enabled: paymentId !== "",
+    refetchOnMount: "always",
+  });
+  const paid = payment.data?.data ?? null;
+  // Both at once: what ended one a plan made is what its money comes back for.
+  const { refetch } = reservation;
+  const { refetch: refetchPayment } = payment;
+  const readAgain = useCallback(() => {
+    if (paymentId !== "") void refetchPayment();
+    return refetch();
+  }, [paymentId, refetch, refetchPayment]);
 
   const { code, openerRef: reissueRef } = usePickupCode({
     reservationId,
     token: source ? `${source.state} ${String(source.onHold)} ${source.deadline}` : "",
     ready: kind === "ready",
     online,
-    readAgain: reservation.refetch,
+    readAgain,
   });
-  const { cancel, cancelRef } = useCancel(mine, kind, reservation.refetch);
+  const { cancel, cancelRef } = useCancel(mine, kind, readAgain);
 
   // The request, when it came from one, read for « Ta recherche peut reprendre » once the reservation released it.
   const intentId = mine?.offer?.intentId ?? null;
@@ -226,7 +253,8 @@ export function ReservationScreen() {
     enabled: mine !== null && kind === "collected",
   });
   // The case that holds it, or that resolved it, for « Suivre mon dossier » (F43, F47).
-  const follow = useCaseAbout(reservationId, mine !== null && (kind === "held" || kind === "resolved"), now);
+  const decided = kind === "resolved" && (!plan || plan.ended === "dispute");
+  const follow = useCaseAbout(plan ? paymentId : reservationId, mine !== null && (kind === "held" || decided), now);
 
   const stale = offline || unread;
   const behind = mine !== null && reservation.error !== null ? failureOf(reservation.error).kind : null;
@@ -236,13 +264,21 @@ export function ReservationScreen() {
       ? reservationViewOf(source, now, {
           // A code on screen stays while the page is open (FQ50).
           masked: stale && code.shown === null,
+          old: stale || behind !== null,
           handedOverAt: purchase.data?.data?.receipt?.handedOverAt ?? null,
           request,
+          // A refund as an answer of now has it, or none said (T41).
+          refund: (payment.error === null && paid?.refunds.find(({ reason }) => reason === plan?.ended)) || null,
         })
       : null;
+  // A plan's last day that passes while the page is open: said once, as the page says it (ux §16).
+  const late = kind === "ready" ? (view?.status ?? null) : null;
+  const [wasInTime, setWasInTime] = useState(false);
+  if (kind === "ready" && !late && !wasInTime) setWasInTime(true);
+  useAnnounce(wasInTime && late ? "late" : null, late ? [late.title, late.body].filter(Boolean).join(". ") : "");
   const answeredAt = mine ? (reservation.data?.at ?? mine.serverTime) : (list.data?.at ?? list.data?.data.serverTime);
-  const readAgain = () => {
-    void reservation.refetch();
+  const retry = () => {
+    void readAgain();
   };
   return (
     <ReservationPage
@@ -259,7 +295,7 @@ export function ReservationScreen() {
             : offline
               ? { kind: "offline" }
               : unread
-                ? { kind: "failed", onRetry: readAgain }
+                ? { kind: "failed", onRetry: retry }
                 : { kind: "loading" }
       }
       stale={
@@ -287,9 +323,31 @@ export function ReservationScreen() {
       onShop={toShop(router, mine?.storefrontId)}
       // While it can be collected, as the server last said it is.
       onReport={
-        mine && kind === "ready"
+        mine && !plan && kind === "ready"
           ? () => {
               router.push({ pathname: "/assistance/nouveau", params: { reservation: reservationId } });
+            }
+          : undefined
+      }
+      onHelp={
+        plan && kind === "ready"
+          ? () => {
+              // A case about the shop holds the sale: one that stands here is about something else, and the shop can
+              // still be reported beside it (FQ130).
+              if (paid?.caseId && paid.problems.length === 0)
+                router.push({ pathname: "/assistance/[id]", params: { id: paid.caseId } });
+              else {
+                if (paid?.caseId) startAnother(client, paymentId, paid.problems);
+                router.push({ pathname: "/assistance/nouveau", params: { paiement: paymentId } });
+              }
+            }
+          : undefined
+      }
+      simulated={source?.plan?.simulated ?? false}
+      onPayment={
+        plan
+          ? () => {
+              router.push({ pathname: "/paiements/[id]", params: { id: paymentId } });
             }
           : undefined
       }
@@ -300,7 +358,7 @@ export function ReservationScreen() {
       onReceipt={() => {
         if (mine) router.push({ pathname: "/recu/[id]", params: { id: mine.purchaseId } });
       }}
-      onRetry={readAgain}
+      onRetry={retry}
       offline={!online}
     />
   );

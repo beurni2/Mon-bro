@@ -118,8 +118,9 @@ describe("one payout (getStudioPayout; S11)", () => {
         { kind: "sent", by: { user_id: finance } },
         { kind: "no_answer" },
       ]);
+      // It never had the first: the same one leaves again, an hour after.
       world.script.payout = null;
-      await world.pass(HOUR);
+      await world.pass(2 * HOUR);
       const done = await one(world, finance, payout.id);
       expect(done).toMatchObject({
         ...{ state: "paid", can_send: false, can_check: false, partner: { status: "confirmed" } },
@@ -392,7 +393,7 @@ describe("« Vérifier le statut », when it can't be asked", () => {
       world.script.payout = new PartnerUnreachable("the line is cut");
       await sendNow(world, finance, [payout.id]);
       await world.work();
-      world.clock.advance(3 * MINUTE);
+      world.clock.advance(HOUR);
       recordPayout(world);
       expect((await check(world, finance, payout.id))["reply"]).toBe("answered");
       expect(await onlyPayout(world)).toMatchObject({ state: "submitted", sends: true });

@@ -222,7 +222,7 @@ export function usePlan(held = false) {
     queryKey,
     queryFn,
     enabled: focused && !held && session.status !== "loading" && planId !== "",
-    refetchInterval: ({ state }) => (followed(state.data?.data) ? FOLLOW_MS : false),
+    refetchInterval: ({ state }) => (followed(state.data?.data) || unsettled(state.data?.data) ? FOLLOW_MS : false),
   });
   const plan = query.data?.data ?? null;
   const readAt = plan?.serverTime ?? "";
@@ -247,14 +247,26 @@ export function usePlan(held = false) {
     focused,
     gone: planId === "" || none,
     stopped: stoppedOf(query, online, retry),
-    // A decided plan changes no more: only a read that failed says its age.
+    // Once nothing of it moves any more, only a read that failed says its age.
     stale: plan
-      ? followed(plan)
+      ? followed(plan) || unsettled(plan)
         ? agedOf(query, readAt, now, online, retry)
         : staleOf(query, readAt, online, retry)
       : null,
   };
 }
+
+/** A decided plan of theirs whose money or pickup isn't there yet, or that's still as the phone kept it, with neither. */
+const unsettled = (plan: TheirPlan | null | undefined) => {
+  const place = plan?.place;
+  if (!place) return false;
+  return (
+    place.paymentId === null ||
+    place.settled === null ||
+    (place.state === "counted" && place.pickupId === null) ||
+    (place.refund !== null && place.refund.state !== "confirmed")
+  );
+};
 
 /** Until it's decided or cancelled. */
 const followed = (plan: TheirPlan | null | undefined) =>
@@ -270,6 +282,15 @@ function useOutside(plan: TheirPlan | null): string | null {
   return outside ? tb("reserve.outside", { zone: plan.shop.zone }) : null;
 }
 
+/** What changes while the page is open, each change once. `key`: null while there's nothing to compare; `known`: they
+ * know it already, whatever `key` was. */
+function useNews(key: string | null, text: string | undefined, focused: boolean, known?: (was: string) => boolean) {
+  const [said, setSaid] = useState({ key, changes: 0 });
+  if (key !== null && key !== said.key)
+    setSaid({ key, changes: said.key === null || known?.(said.key) ? said.changes : said.changes + 1 });
+  useAnnounce(said.changes === 0 ? null : String(said.changes), text, focused);
+}
+
 /** B16 · Plan d'offre. */
 export function PlanScreen() {
   const router = useRouter();
@@ -279,21 +300,23 @@ export function PlanScreen() {
   const outside = useOutside(plan);
   const view = plan && planViewOf(plan, now);
   const { leaving, leaveRef } = useLeave(planId, plan, view?.place ?? null, focused);
-  // What the plan becomes while it's open is said by ear too, each change once: no place left, places again, its
-  // end, its result, gone.
+  // What the plan becomes while it's open is said by ear too: no place left, places again, its end, its result, gone;
+  // then the refund that moves, and the pickup once it's there.
   const stage = plan && stageAt(plan, now, plan.serverTime);
-  const stands = gone ? "gone" : stage;
-  const [said, setSaid] = useState({ stands, changes: 0 });
-  if (stands !== null && stands !== said.stands) {
-    // The place they've just given back is no news to them.
-    const theirs = leaving.left !== null && said.stands === "full" && stands === "running";
-    setSaid({ stands, changes: said.stands === null || theirs ? said.changes : said.changes + 1 });
-  }
-  useAnnounce(
-    said.changes === 0 ? null : String(said.changes),
+  useNews(
+    gone ? "gone" : stage,
     gone ? tb("plan.gone") : view ? planNews(view) : undefined,
     focused,
+    // The place they've just given back is no news to them.
+    (was) => leaving.left !== null && was === "full" && stage === "running",
   );
+  // The phone's copy has neither: what replaces it is what was there, not news.
+  const outcome = plan?.place?.paymentId ? view?.outcome : null;
+  const refund = outcome?.rows.find(({ id }) => id === "refund");
+  const comesBack = refund ? `${refund.label}, ${refund.amount.spoken}` : null;
+  useNews(comesBack, comesBack ?? undefined, focused);
+  const pickup = outcome?.pickup ?? null;
+  useNews(pickup && (pickup.id === null ? "soon" : "there"), tb("plan.participation.pickup"), focused);
   const toList = () => {
     router.navigate("/bons-plans");
   };
@@ -325,6 +348,9 @@ export function PlanScreen() {
       }
       onPayment={(id) => {
         router.push({ pathname: "/paiements/[id]", params: { id } });
+      }}
+      onPickup={(id) => {
+        router.push({ pathname: "/reservations/[id]", params: { id } });
       }}
       leave={guest ? null : leaving}
       leaveRef={leaveRef}

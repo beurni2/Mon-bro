@@ -17,11 +17,11 @@ import { outbox } from "../command.ts";
 import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import type { ServerNow } from "../time/clock.ts";
-import { dayOf, fromMicros, pgInstant } from "../time/instants.ts";
+import { dayOf, fromMicros, later, pgInstant } from "../time/instants.ts";
 import { outdate } from "./correction-records.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { heldOfEach } from "./journal.ts";
-import type { Word } from "./partner-talk.ts";
+import { MOST_SENT, NEVER_HAD_MS, type Word } from "./partner-talk.ts";
 import type { Movement, StatementLine } from "./partner.ts";
 import type { Columns, Partner, Payment } from "./payments.ts";
 import { us, type Sql } from "./reads.ts";
@@ -140,6 +140,106 @@ export async function mayLack(tx: Tx, debitId: string): Promise<boolean> {
     WHERE d.id = ${debitId}
   `;
   return row?.may === true;
+}
+
+/**
+ * Whether the open difference `f` may be about the instruction `row` (a table's alias), that the partner's record doesn't
+ * have (F13; spec §16): it says so, or its movement is of the same kind and nothing here is about it. Not one of a day
+ * before `row` first left, an hour apart for the two clocks, nor one that the partner said is for another shop than
+ * `merchant`, an expression (null: none was named).
+ */
+export const mayBeOf = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`(
+  f.settled_at IS NULL AND f.provider = ${row}.provider AND f.environment = ${row}.environment
+  AND (f.${tx(`${table}_id`)} = ${row}.id OR (
+    f.movement = ${table} AND ${ofNothing(tx)}
+    AND f.day >= (SELECT ((min(e.at) - interval '1 hour') AT TIME ZONE 'UTC')::date FROM app.${tx(`${table}_event`)} e
+                  WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent')
+    AND NOT EXISTS (
+      SELECT 1 FROM app.partner_message m
+      WHERE m.provider = f.provider AND m.environment = f.environment AND m.said ->> 'kind' = ${table}
+        AND m.said ->> 'providerReference' = f.provider_reference AND m.said ->> 'merchant' <> ${merchant}))))`;
+const mayBeStated = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) =>
+  tx`EXISTS (SELECT 1 FROM app.difference f WHERE ${mayBeOf(tx, table, row, merchant)})`;
+/**
+ * Whether the instruction `row` left as often as one does by itself (T41): where the partner's record never shows what it
+ * does, each time more would move the money again.
+ */
+export const leftTwice = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
+  (SELECT count(*) FROM app.${tx(`${table}_event`)} e
+   WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent') >= ${MOST_SENT})`;
+/** Whether one that the partner's record never had may leave once more by itself (T41): not while its statements may have it. */
+export const mayLeaveAgain = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) =>
+  tx`(NOT ${leftTwice(tx, table, row)} AND NOT ${mayBeStated(tx, table, row, merchant)})`;
+/**
+ * Whether the partner's record says of `row`, sent, that it never had it, and has nothing more to say of it: heard since it
+ * last left, and nothing told us of it before (`lostTrace`).
+ */
+export const stillNotHad = (tx: Tx, row: Sql) => tx`(
+  ${row}.state = 'submitted' AND ${row}.ask_since IS NULL AND ${row}.provider_reference IS NULL
+  AND ${row}.partner_status IS NOT DISTINCT FROM 'not_received' AND ${row}.partner_heard_at > ${row}.sent_at)`;
+/**
+ * Whether the partner told us of `row`, which didn't move the money that we know of, and says since that it has no trace
+ * of it: it leaves no more, and is closed as one that it never had, or stays so (./instruction-word.ts `toldOtherwise`).
+ * Not one it said was done, its statement too: its money moved, or may have.
+ */
+export const lostTrace = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
+  -- One it had refused: a refund is still open, a payout is over.
+  ${row}.state IN ('exception', 'refused') AND ${row}.trouble IS NOT DISTINCT FROM 'mismatch'
+  AND ${row}.partner_status IS NOT DISTINCT FROM 'not_received'
+  AND NOT EXISTS (SELECT 1 FROM app.${tx(`${table}_event`)} e
+                  WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.said IN ('confirmed', 'reversed')))`;
+/** The contract's NextSending: whether one that the partner has nothing of leaves once more by itself (T41). */
+export type NextSending = "again" | "kept" | "none";
+/** What says it, of one sent: whether it leaves no more, whatever may hold it, and what may be it all the same. */
+export interface NotHad {
+  readonly over: boolean;
+  /** The open differences that may be about it, the oldest first. */
+  readonly stated: readonly { readonly id: string; readonly reference: string; readonly since_us: string }[];
+}
+/** The same of a refund or a payout that the partner says it has nothing of, still to be closed; undefined of any other. */
+export async function notHad(
+  tx: Tx,
+  table: InstructionTable,
+  id: string,
+  merchant: string | null,
+): Promise<NotHad | undefined> {
+  const [row] = await tx<NotHad[]>`
+    SELECT ${lostTrace(tx, table, tx`i`)} OR ${leftTwice(tx, table, tx`i`)} AS over,
+           (SELECT coalesce(json_agg(json_build_object('id', f.id, 'reference', f.reference, 'since_us', ${us(tx, tx`f.opened_at`)})
+                                     ORDER BY f.opened_at, f.id COLLATE "C"), '[]'::json)
+            FROM app.difference f WHERE ${mayBeOf(tx, table, tx`i`, tx`${merchant}::text`)}) AS stated
+    FROM app.${tx(table)} i
+    WHERE i.id = ${id} AND (${stillNotHad(tx, tx`i`)} OR ${lostTrace(tx, table, tx`i`)})
+  `;
+  return row;
+}
+/**
+ * Whether one that the partner's record has had nothing of `since` then, as it says again to what was asked at `askedAt`,
+ * never reached it (T41, F13). It has said so for two days without a break, since it last left and since anything else was
+ * heard of it: what it told us of until then may have moved the money. And its statements say so too: each was compared,
+ * from the day it was first sent to the day after those two days began, and none may have it.
+ */
+export async function neverHad(
+  tx: Tx,
+  table: InstructionTable,
+  { its, merchant }: { readonly its: { readonly id: string }; readonly merchant: string | null },
+  since: bigint | null,
+  askedAt: bigint,
+): Promise<boolean> {
+  if (since === null || askedAt < later(since, NEVER_HAD_MS)) return false;
+  const [row] = await tx<{ never: boolean }[]>`
+    SELECT NOT EXISTS (
+      SELECT 1 FROM generate_series(
+        (SELECT (min(e.at) AT TIME ZONE 'UTC')::date FROM app.${tx(`${table}_event`)} e
+         WHERE e.${tx(`${table}_id`)} = i.id AND e.kind = 'sent'),
+        (${pgInstant(since)}::timestamptz AT TIME ZONE 'UTC')::date + 1, interval '1 day') d (day)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM app.partner_statement s WHERE s.provider = i.provider AND s.environment = i.environment
+          AND s.day = d.day::date AND s.compared_at IS NOT NULL)
+    ) AND NOT ${mayBeStated(tx, table, tx`i`, tx`${merchant}::text`)} AS never
+    FROM app.${tx(table)} i WHERE i.id = ${its.id}
+  `;
+  return row?.never === true;
 }
 
 // ---- What the partner has.

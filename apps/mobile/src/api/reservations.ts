@@ -29,6 +29,7 @@
 // collected one reads when it was handed over, and B24 the receipt, from src/api/receipt.ts (slice 8c).
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
+import { isSimulated } from "./payments.ts";
 import { ownCard, type OwnAttribute } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
@@ -92,6 +93,24 @@ export type ReservationPreviewed = {
 
 export type ReservationState = ReservationBody["state"];
 
+type OfPlanBody = NonNullable<ReservationBody["campaign"]>;
+export type PlanSaleEnd = NonNullable<OfPlanBody["ended_because"]>;
+const PLAN_SALE_ENDS: readonly PlanSaleEnd[] = ["not_supplied", "dispute", "payment_taken_back"];
+
+/** What a Plan d'offre adds to the reservation it made (Stage 6; T39): its price, set once, and the part of it paid
+ * online, whose payment has the rest of the story. No deadline ends it (T43, FQ135). In memory only (T14). */
+export type OfPlan = {
+  paymentId: string;
+  finalPrice: number;
+  paidOnline: number;
+  /** The simulated partner's money (T44). */
+  simulated: boolean;
+  /** Its last day has passed, and it's still there to hand over. */
+  late: boolean;
+  /** Why it ended without a handover; null while it hasn't, and for a reason this app doesn't know yet. */
+  ended: PlanSaleEnd | null;
+};
+
 /** A reservation, as its buyer reads it on B22: never its code (T13). */
 export type TheirReservation = {
   id: string;
@@ -121,6 +140,8 @@ export type TheirReservation = {
   storefrontId: string | null;
   /** The purchase it makes (a collected one reads when it was handed over): an id, never a secret. */
   purchaseId: string;
+  /** With one a plan made alone. */
+  plan?: OfPlan;
   serverTime: string;
 };
 
@@ -160,6 +181,21 @@ function offerOf(body: Partial<Pick<ReservationBody, "offer_id" | "intent_id">>)
     : { id: body.offer_id, intentId: body.intent_id };
 }
 
+function planOf({ campaign, payment_id }: Pick<ReservationBody, "campaign" | "payment_id">): { plan?: OfPlan } {
+  return campaign === undefined || payment_id === undefined
+    ? {}
+    : {
+        plan: {
+          paymentId: payment_id,
+          finalPrice: campaign.final_xof,
+          paidOnline: campaign.paid_online_xof,
+          simulated: isSimulated(campaign),
+          late: campaign.late,
+          ended: PLAN_SALE_ENDS.find((one) => one === campaign.ended_because) ?? null,
+        },
+      };
+}
+
 /** A reservation's fields B22 shows, and no other. */
 export const theirReservation = (body: ReservationBody): TheirReservation => ({
   id: body.id,
@@ -181,6 +217,7 @@ export const theirReservation = (body: ReservationBody): TheirReservation => ({
   threadId: body.thread_id ?? null,
   storefrontId: body.storefront_id ?? null,
   purchaseId: body.purchase_id,
+  ...planOf(body),
   serverTime: body.server_time,
 });
 
@@ -314,6 +351,8 @@ export type OwnReservation = {
   /** When it ended, as the server says it; absent while it's reserved, and on a copy kept offline from
    * before the list said it. */
   endedAt?: string;
+  /** With one a Plan d'offre made alone (Stage 6): no deadline ends it (T43, FQ135). None of its money (T14). */
+  plan?: { late: boolean; simulated: boolean };
 };
 
 /** The buyer's reservations, with the server's time of the answer (T1: a deadline is read against
@@ -347,6 +386,7 @@ export const ownReservation = (summary: SummaryBody): OwnReservation => ({
   deadline: summary.deadline,
   onHold: summary.on_hold,
   ...(summary.ended_at ? { endedAt: summary.ended_at } : {}),
+  ...(summary.campaign ? { plan: { late: summary.campaign.late, simulated: isSimulated(summary.campaign) } } : {}),
 });
 
 /** The most reservations the list reads at once: the contract's largest page. À retirer comes first

@@ -26,6 +26,13 @@ const amounts = (francs: number, say = (amount: string) => amount): Said => ({
   text: say(formatAmount(francs)),
   spoken: say(spokenAmount(francs)),
 });
+/** « Remboursement en cours · 3 000 F CFA », by its own state's words and no other's (T34, T41). */
+export const refundLineOf = ({ state, amount }: NonNullable<PaymentLine["refund"]>): Said =>
+  amounts(amount, (said) => tb("payments.refund.line", { state: tb(`payments.refund.${state}.title`), amount: said }));
+/** « Simulation » is said once over a list's cards when the simulated partner's money is in each of them; else in each
+ * card that has it, so it never stands over real money (T44). */
+export const allSimulated = (cards: readonly { simulated: boolean }[]) =>
+  cards.length > 0 && cards.every((card) => card.simulated);
 const placeOf = ({ shop, zone }: MyPayment) => tb("daily.place", { shop, zone });
 const kindOf = ({ kind }: MyPayment) => tb(`payments.kinds.${kind}`);
 
@@ -68,11 +75,7 @@ export function paymentLineOf(one: PaymentLine, now: string): PaymentLineView {
         day: formatFullDateTime(one.startedAt),
       }),
     },
-    state: refund
-      ? amounts(refund.amount, (amount) =>
-          tb("payments.refund.line", { state: tb(`payments.refund.${refund.state}.title`), amount }),
-        )
-      : { text: stateOf(one), spoken: stateOf(one) },
+    state: refund ? refundLineOf(refund) : { text: stateOf(one), spoken: stateOf(one) },
     stands: isBeingChecked(one) || refund?.state === "to_verify",
   };
 }

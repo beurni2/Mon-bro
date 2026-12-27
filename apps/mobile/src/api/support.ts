@@ -217,12 +217,18 @@ export const standingCase = (cases: readonly CaseSummary[], aboutId: string): Ca
   return about.find((one) => one.onHold) ?? about[0] ?? null;
 };
 
-/** The case behind a reservation: the one standing, else the latest that was decided about it. */
-export const caseAbout = (cases: readonly CaseSummary[], aboutId: string): CaseSummary | null =>
-  standingCase(cases, aboutId) ??
-  cases
-    .filter((one) => one.subject?.id === aboutId)
-    .reduce<CaseSummary | null>((last, one) => (last && last.openedAt >= one.openedAt ? last : one), null);
+/** The case behind a reservation, or behind the payment of one a plan made: the one that holds it, else the one whose
+ * decision gave the money back, else the one standing, else the latest. */
+export const caseAbout = (cases: readonly CaseSummary[], aboutId: string): CaseSummary | null => {
+  const about = cases.filter((one) => (one.subject ?? one.payment)?.id === aboutId);
+  const standing = about.filter((one) => one.state !== "resolved");
+  return (
+    standing.find((one) => one.onHold) ??
+    about.find((one) => one.payment?.givenBack) ??
+    standing[0] ??
+    about.reduce<CaseSummary | null>((last, one) => (last && last.openedAt >= one.openedAt ? last : one), null)
+  );
+};
 
 /** What the buyer says of it: their words, the photo when it's ready and, about a payment alone, which problem
  * it is. */

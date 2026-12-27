@@ -3,7 +3,13 @@
 // docs/plans/stage-4-paid-decisions.md section 8): recorded, and read by Studio alone; then applied as the partner's word
 // has it, whatever that is. ./paid-decisions.test.ts has those made once the shop was paid.
 import { randomUUID } from "node:crypto";
-import { MAX_ATTEMPTS, PartnerUnreachable, type OutcomeName, type StatementLine } from "@monbro/api/testing";
+import {
+  ensureStatements,
+  MAX_ATTEMPTS,
+  PartnerUnreachable,
+  type OutcomeName,
+  type StatementLine,
+} from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -70,6 +76,22 @@ const kinds = (answer: Json) => (answer["history"] as Json[]).map(({ kind }) => 
 const RETURNED = { product: "returned" };
 const QUESTION = { text: "Avez-vous repris le ventilateur ?", question: true };
 
+/**
+ * The partner, which had the payout all along and said nothing of it, does it now as `outcome` says. One it turned down
+ * as it was asked is in no record of its, nor in its statements: it's closed two days after it left, once those of its days
+ * have come (docs/plans/stage-4-never-had.md).
+ */
+async function says(world: PaymentWorld, reference: string, outcome: OutcomeName) {
+  await world.plays.play("payout", reference, outcome);
+  const instruction = world.sentOut.findLast((sent) => sent.reference === reference);
+  if (instruction === undefined) throw new Error("it never left");
+  // What it answers is lost with the rest.
+  await world.theirs.instruct.payout(instruction).catch(() => undefined);
+  world.script.payout = null;
+  if (outcome !== "declined" && outcome !== "account_closed") return world.pass(DAY);
+  await ensureStatements(world);
+  await world.pass(3 * DAY);
+}
 /** A sale whose payout left, the partner silent about it until `answers`; its buyer's report, asked about and answered. */
 async function onItsWay(world: PaymentWorld, xof = 15_000) {
   const shop = await paidShop(world);
@@ -82,12 +104,7 @@ async function onItsWay(world: PaymentWorld, xof = 15_000) {
   await world.work();
   const payout = await onlyPayout(world, shop);
   const its = { ...sale, shop, owner, admin, payout };
-  /** The partner does what it's asked again, `outcome` for this payout, as a day goes by. */
-  const answers = async (outcome: OutcomeName) => {
-    await world.plays.play("payout", payout.reference, outcome);
-    world.script.payout = null;
-    await world.pass(DAY);
-  };
+  const answers = (outcome: OutcomeName) => says(world, payout.reference, outcome);
   return { ...its, ...(await answeredCase(world, its)), answers };
 }
 type OnItsWay = Awaited<ReturnType<typeof onItsWay>>;
@@ -419,9 +436,7 @@ describe("once the partner has said (`case_decision.apply`; T34, T38, T41, T42)"
         expect(await myCase(world, buyer, caseId)).toMatchObject({ state: "appealed" });
         silentAbout(await myCase(world, buyer, caseId), words);
 
-        await world.plays.play("payout", reference, outcome);
-        world.script.payout = null;
-        await world.pass(DAY);
+        await says(world, reference, outcome);
         const after = await studioCase(world, admin, caseId);
         expect(after).toMatchObject({
           ...{ state: "resolved", appeal: { answer: words }, resolution: { decision: "given_back", message: words } },

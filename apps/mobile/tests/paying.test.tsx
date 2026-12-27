@@ -602,6 +602,7 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
       ended: null,
       checking: false,
       settled: "confirmed",
+      pickupId: null,
       id: null,
       paymentId: null,
       paid: null,
@@ -609,6 +610,7 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
       withFees: false,
       back: null,
       refund: null,
+      balance: null,
     });
     expect(copy).not.toContain('"pay_1"');
   });

@@ -71,7 +71,7 @@ export const BranchFinances = named(
       "Ready to pay out, a payout still `preparing` included: a sale blocked since leaves it at once.",
     ),
     on_its_way_xof: totalXof(
-      "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: nothing blocks a sale any more once its payout is sent. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`).",
+      "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: whatever blocks one of its sales since, it counts here, not as blocked. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`).",
     ),
     waiting_xof: totalXof(
       "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125).",
@@ -133,7 +133,7 @@ export const BranchBlockedSalePage = timedPage(
 
 export const PayoutState = named(
   "PayoutState",
-  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read, even once it read `paid` or `refused`; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
+  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read, even once it read `paid` or `refused`; refused: it didn't go through, for good, by the partner's word, and its sales join a later payout.",
   Type.Enum(["preparing", "sent", "paid", "to_verify", "refused"]),
 );
 

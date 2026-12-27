@@ -32,7 +32,14 @@ import {
   type CaseShown,
   type Sql,
 } from "./reads.ts";
-import { buyersRefund, moneyOf, refundsOfDebit, refundStateOf, type BuyersRefund } from "./refund-reads.ts";
+import {
+  buyersRefund,
+  moneyOf,
+  refundAwaits,
+  refundsOfDebit,
+  refundStateOf,
+  type BuyersRefund,
+} from "./refund-reads.ts";
 import { shareOf } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
@@ -53,6 +60,15 @@ export const toSettle = (tx: Tx, at: string) =>
   tx`(p.trouble IS NOT NULL OR (p.state = 'pending' AND ${answerDue(tx)} <= ${at}))`;
 /** Since when. */
 export const settlesSince = (tx: Tx) => tx`coalesce(p.trouble_since, ${answerDue(tx)})`;
+/** The case about it, for its buyer: one goes on too while the refund it decided waits for its shop's money (FQ128). */
+const caseForBuyer = (tx: Tx) =>
+  caseAbout(
+    tx,
+    tx`p.id`,
+    tx`(c.state = 'resolved' AND NOT EXISTS (
+          SELECT 1 FROM app.shop_debt s JOIN app.refund r ON r.waits_for = s.id
+          WHERE s.decided_case_id = c.id AND ${refundAwaits(tx)}))`,
+  );
 
 /** What a payment's order says of it. All null for a debit nobody asked for. */
 export interface OrderRow {
@@ -150,7 +166,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
                    AND coalesce(w.repeats, w.id) = coalesce(p.repeats, p.id) AND ${partnerIsAskedOf(tx)}) AS partner_asked,
            CASE WHEN o.handed_over_at IS NOT NULL AND o.paid_by = p.debit_id
                 THEN greatest(o.final_price_xof - o.due_now_xof, 0) END::float8 AS at_counter_xof,
-           ${caseAbout(tx, tx`p.id`)} AS about, ${caseAboutForStudio(tx, tx`p.id`)} AS about_for_studio,
+           ${caseForBuyer(tx)} AS about, ${caseAboutForStudio(tx, tx`p.id`)} AS about_for_studio,
            ${recoveryAbout(tx, tx`p.id`)} AS recovery,
            ${differenceAbout(
              tx,

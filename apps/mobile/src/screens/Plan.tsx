@@ -8,6 +8,7 @@
 // - What stops a plan is said first; what no longer holds goes with it.
 // - « Je participe » in the bar at the foot, for whoever may; a buyer who has a place reads where it stands instead,
 //   and what they paid and will pay, as F06 draws it (B20). « Partager » comes with W01 (slice 11).
+// - Once it's decided, a buyer who had a place in it reads what it means for them: src/screens/PlanOutcome.tsx (B21).
 // - « Annuler ma participation », quietly, last; asked in the page, with what comes back, as F08 has it and where B22
 //   asks it (D10).
 // Every word comes from src/plans/planWords.ts; the flow is src/plans/PlansFlow.tsx.
@@ -26,6 +27,7 @@ import { color, hairline } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { PackHead, Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { Simulated } from "./Payments.tsx";
+import { Outcome, OutcomeDock } from "./PlanOutcome.tsx";
 
 /** One step: from how many buyers, the price, its place on the ladder. In a row, or its buyers over the rest at
  * large text (ux §11). */
@@ -208,6 +210,8 @@ export type PlanPageProps = {
   /** « Je participe »; held without a connection. */
   join: { onPress: () => void; offline: boolean } | null;
   onPayment: (paymentId: string) => void;
+  /** « Voir mon retrait »: the reservation the plan made (B22, B23). */
+  onPickup: (reservationId: string) => void;
   leave: LeaveProps | null;
   /** « Annuler ma participation »: where the reader goes back to once the question closes. */
   leaveRef?: LeaveRef;
@@ -224,19 +228,25 @@ export function PlanPage({
   onTerms,
   join,
   onPayment,
+  onPickup,
   leave,
   leaveRef,
 }: PlanPageProps) {
   const stacked = useStacked();
   const place = view?.place ?? null;
   const paymentId = place?.paymentId ?? leave?.payment ?? null;
+  const outcome = view?.outcome ?? null;
   return (
     <Screen
       title={tb("plan.title")}
       onBack={onBack}
       backLabel={tb("daily.back")}
       dock={
-        view?.join && join ? (
+        outcome ? (
+          (outcome.pickup ?? outcome.payment) ? (
+            <OutcomeDock outcome={outcome} onPickup={onPickup} onPayment={onPayment} />
+          ) : undefined
+        ) : view?.join && join ? (
           <>
             {join.offline ? (
               <Txt variant="sub" style={styles.waits} testID="plan-join-waits">
@@ -264,7 +274,8 @@ export function PlanPage({
           <Button kind="secondary" label={tb("plan.others")} onPress={gone.onOthers} testID="plan-others" />
         </>
       ) : null}
-      {view ? (
+      {view && outcome ? <Outcome view={view} outcome={outcome} onPayment={onPayment} /> : null}
+      {view && !outcome ? (
         <>
           {view.simulated ? <Simulated /> : null}
           <PackHead entry={view.entry} detail={view.exact} />
@@ -327,7 +338,8 @@ export function PlanPage({
           {place?.paid ? <Sums place={place} /> : null}
           {paymentId !== null ? (
             <Link
-              label={tb("plan.participation.payment")}
+              // Named by what comes back once that's said above.
+              label={tb(place?.refunding ? "plan.participation.refund" : "plan.participation.payment")}
               onPress={() => {
                 onPayment(paymentId);
               }}
