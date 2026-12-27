@@ -618,6 +618,23 @@ describe("the plans they take part in (B04, B15)", () => {
     expect(screen.queryByTestId("home-plans")).toBeNull();
   });
 
+  test("Accueil left open: read again while a plan is followed, and never for someone who takes part in none (T53)", async () => {
+    offered();
+    await open("/accueil");
+    const none = sent("GET", "/v1/me/participations").length;
+    await settle(120_000);
+    expect(sent("GET", "/v1/me/participations")).toHaveLength(none);
+    // They join, then come back to Accueil: it's asked again, and followed from then on.
+    await press("tab-bons-plans");
+    const fan = joined();
+    await press("tab-accueil");
+    await settle();
+    expect(screen.getByTestId(`my-plan-${fan.id}`)).toBeTruthy();
+    const some = sent("GET", "/v1/me/participations").length;
+    await settle(65_000);
+    expect(sent("GET", "/v1/me/participations").length).toBeGreaterThan(some);
+  });
+
   test("nothing to a guest, for whom nothing is asked", async () => {
     offered();
     await saveGuestChoices({ locality: ouaga, zones: [gounghin] });

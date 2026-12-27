@@ -20,6 +20,7 @@ A plan that's decided leaves these lines: its result is slice 6's, and it's reac
 - **What was read before no longer holds** once they press: the lists of plans and payments are forgotten at the press itself, and once it's answered the plan's page doesn't say they take part until it's read again. Nothing of the answer is written on the phone if someone signed out meanwhile (T14).
 - **« Tu participes »** is only for a place the server calls confirmed with its payment (T34); any other says « Paiement en vérification ».
 - **The phone's copy** of these lines has what they say and where the place stands: no payment, no sum, no place's id (T14).
+- **Asked only as often as it's useful** (T53): with a plan to follow, Accueil and « Bons plans » read theirs again every 30 seconds; someone who takes part in none is read once, as the page opens. `ci`'s whole suite found this one: Accueil asked for everyone.
 - **Three features apart** (T66): these lines come from the buyer's own places, never from what they searched.
 
 ## New words

@@ -73,7 +73,13 @@ function useMyPlans(shown: boolean) {
   const enabled = useIsFocused() && shown && signedIn;
   const queryKey = keys.myPlans();
   const queryFn = myPlansQuery(send);
-  const query = useQuery({ queryKey, queryFn, enabled, refetchInterval: FOLLOW_MS });
+  const query = useQuery({
+    queryKey,
+    queryFn,
+    enabled,
+    // Someone who takes part in none has nothing to follow: read as the page opens, never every 30 seconds (T53).
+    refetchInterval: ({ state }) => (state.data?.data.items.length === 0 ? false : FOLLOW_MS),
+  });
   const read = signedIn ? query.data?.data : undefined;
   const readAt = read?.serverTime ?? "";
   const items = read?.items ?? [];
