@@ -37036,6 +37036,94 @@
                       "invitations": []
                     }
                   },
+                  "second_address": {
+                    "summary": "Maison Awa's owner, whose second address was refused, then added again",
+                    "value": {
+                      "merchants": [
+                        {
+                          "id": "mer_maison_awa",
+                          "business_name": "Maison Awa"
+                        }
+                      ],
+                      "branches": [
+                        {
+                          "branch": {
+                            "id": "br_boutique_awa_pissy_refusee",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Boutique Awa",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "check_state": "rejected",
+                          "roles": [
+                            "owner"
+                          ],
+                          "capabilities": [
+                            "answer_requests",
+                            "confirm_prices",
+                            "publish_offers",
+                            "adjust_stock",
+                            "confirm_pickups",
+                            "view_settlements",
+                            "manage_branches",
+                            "manage_staff"
+                          ]
+                        },
+                        {
+                          "branch": {
+                            "id": "br_boutique_awa_pissy",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Boutique Awa",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "check_state": "submitted",
+                          "roles": [
+                            "owner"
+                          ],
+                          "capabilities": [
+                            "answer_requests",
+                            "confirm_prices",
+                            "publish_offers",
+                            "adjust_stock",
+                            "confirm_pickups",
+                            "view_settlements",
+                            "manage_branches",
+                            "manage_staff"
+                          ]
+                        },
+                        {
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "roles": [
+                            "owner"
+                          ],
+                          "capabilities": [
+                            "answer_requests",
+                            "confirm_prices",
+                            "publish_offers",
+                            "adjust_stock",
+                            "confirm_pickups",
+                            "view_settlements",
+                            "manage_branches",
+                            "manage_staff"
+                          ]
+                        }
+                      ],
+                      "invitations": []
+                    }
+                  },
                   "cashier": {
                     "summary": "A cashier at Boutique Awa · Pissy",
                     "value": {
@@ -89576,7 +89664,7 @@
         }
       },
       "BranchAccess": {
-        "description": "A branch the caller works at, with their roles and effective capabilities there (M03, M21; T20).",
+        "description": "A branch the caller works at, with their roles and effective capabilities there (M03, M21; T20). `check_state`: where the address's own check stands (FQ146); absent for one judged with the shop's file. It tells a refused address from the same one added again.",
         "type": "object",
         "required": [
           "branch",
@@ -89586,6 +89674,9 @@
         "properties": {
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
+          },
+          "check_state": {
+            "$ref": "#/components/schemas/BranchCheckState"
           },
           "roles": {
             "type": "array",

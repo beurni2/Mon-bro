@@ -495,6 +495,28 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         invitations: [],
       },
     },
+    second_address: {
+      summary: "Maison Awa's owner, whose second address was refused, then added again",
+      value: {
+        merchants: [merchants.maisonAwa],
+        branches: [
+          {
+            branch: { ...branches.boutiqueAwaPissy, id: "br_boutique_awa_pissy_refusee" },
+            check_state: "rejected",
+            roles: ["owner"],
+            capabilities: awaOwnerCaps,
+          },
+          {
+            branch: branches.boutiqueAwaPissy,
+            check_state: "submitted",
+            roles: ["owner"],
+            capabilities: awaOwnerCaps,
+          },
+          { branch: branches.maisonAwaGounghin, roles: ["owner"], capabilities: awaOwnerCaps },
+        ],
+        invitations: [],
+      },
+    },
     cashier: {
       summary: "A cashier at Boutique Awa · Pissy",
       value: {

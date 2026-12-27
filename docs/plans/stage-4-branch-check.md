@@ -43,7 +43,7 @@ Sources: spec §2, §18, §19 and §26 (Studio verifies a shop with its addresse
 | `getStudioBranchCheck` (`GET /v1/studio/branch-checks/{branch_id}`) | Studio's admin and support | The address with its photos, its shop, the documents' facts, the note, what Studio asked for and the history |
 | `decideBranchCheck` (`POST /v1/studio/branch-checks/{branch_id}/decisions`) | Studio's admin | `approve`, `request_information` with its items and a reason, or `reject` with a reason; If-Match, Idempotency-Key; audited |
 
-Changed: `Branch.check_state` for the shop's people; `Merchant.branch_checks`, the owner's own view of each check, with what Studio asks and why; `updateBranch` takes `zone_id`; `createDocumentReadUrl` opens an address's document, with a reason, as a file's. New answer fields are optional in the contract until the apps read them, and always sent.
+Changed: `Branch.check_state` for the shop's people, and beside each address in the list Espace Pro opens with (`getMyPro`), where a refused address and the same one added again have the same name; `Merchant.branch_checks`, the owner's own view of each check, with what Studio asks and why; `updateBranch` takes `zone_id`; `createDocumentReadUrl` opens an address's document, with a reason, as a file's. New answer fields are optional in the contract until the apps read them, and always sent.
 
 **What each reader sees (T9).** The shop's people read `check_state` alone. What Studio asks and why goes to the owner. The note and the documents go to Studio. A buyer, a guest and another shop read none of it: an address that waits looks like any address that doesn't sell the product.
 

@@ -403,9 +403,10 @@ export const StaffGrantCreate = named(
 
 export const BranchAccess = named(
   "BranchAccess",
-  "A branch the caller works at, with their roles and effective capabilities there (M03, M21; T20).",
+  "A branch the caller works at, with their roles and effective capabilities there (M03, M21; T20). `check_state`: where the address's own check stands (FQ146); absent for one judged with the shop's file. It tells a refused address from the same one added again.",
   Type.Object({
     branch: BranchRef,
+    check_state: opt(BranchCheckState),
     roles: Type.Array(StaffRole, { minItems: 1 }),
     capabilities: Type.Array(Capability),
   }),
