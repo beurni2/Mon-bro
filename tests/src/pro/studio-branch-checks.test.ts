@@ -106,6 +106,12 @@ describe("the addresses waiting (listStudioBranchChecks)", () => {
     return found;
   }
 
+  /** How many Studio's overview says are waiting (S01). */
+  const counted = async () =>
+    (await call(kit, "GET", "/v1/studio/overview", support.access))
+      .json<{ queues: { queue: string; open: number }[] }>()
+      .queues.find(({ queue }) => queue === "branch_checks")?.open;
+
   it("lists those sent, the longest first, page by page, with the shop and the address alone; one answered leaves it", async () => {
     const first = await sent();
     kit.clock.advance(1000);
@@ -133,6 +139,24 @@ describe("the addresses waiting (listStudioBranchChecks)", () => {
     const later = await addLater(kit, first, zone.id, "Pas encore envoyée");
     expect((await list(admin.access, { state: "to_send" })).statusCode).toBe(422);
     expect(await all({})).not.toContain(later);
+  });
+
+  it("has in Studio's overview the count of what it lists, whatever each was answered (S01)", async () => {
+    const before = (await all({})).length;
+    const [approved, asked, refused, waiting] = [await sent(), await sent(), await sent(), await sent()];
+    await addLater(kit, waiting, zone.id, "Pas encore envoyée");
+    expect([await counted(), (await all({})).length]).toEqual([before + 4, before + 4]);
+    const answers = [
+      [approved, { decision: "approve" }],
+      [asked, { decision: "request_information", requested_items: ["branch_photo"], reason: "Photo floue." }],
+      [refused, { decision: "reject", reason: "Une autre boutique est à cette adresse." }],
+    ] as const;
+    for (const [i, [at, answer]] of answers.entries()) {
+      const { statusCode, body } = await decideAs(admin.access, at.later, answer);
+      expect(statusCode, body).toBe(201);
+      expect([await counted(), (await all({})).length]).toEqual([before + 3 - i, before + 3 - i]);
+    }
+    expect(await all({})).toContain(waiting.later);
   });
 
   it("refuses a cursor it didn't give, the finance role and anyone who isn't an operator", async () => {

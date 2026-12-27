@@ -263,6 +263,7 @@ export const PROPOSAL_READERS: readonly Role[] = ["studio.admin"];
 const OVERVIEW_QUEUES: readonly (readonly [queue: string, readers: readonly Role[]])[] = [
   ["catalog_proposals", ["studio.admin"]],
   ["verifications", ["studio.admin", "studio.support"]],
+  ["branch_checks", ["studio.admin", "studio.support"]],
   ["support_cases", ["studio.admin", "studio.support"]],
   ["intent_reports", ["studio.admin", "studio.support"]],
   ["review_reports", ["studio.admin", "studio.support"]],

@@ -14,6 +14,19 @@ export function useAnnounce(key: string | null, text: string | undefined, inFron
   }, [inFront, key, text]);
 }
 
+/** Says what went wrong with an item of a form that isn't a field: on a try that finds it the first refused
+ * (ux §03), and when it appears between two tries (a file just picked that can't be used). Words that become
+ * the first ones because another item was put right wait for the next try: nothing is said while typing. */
+export function useAnnounceRefusal(error: string | null | undefined, text: string, attempt: number, first: boolean) {
+  const seen = useRef<{ error: string | null; attempt: number }>({ error: null, attempt: 0 });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { error: error ?? null, attempt };
+    if (!error || (before.error === error && before.attempt === attempt)) return;
+    if (first || before.attempt === attempt) AccessibilityInfo.announceForAccessibility(text);
+  }, [error, text, attempt, first]);
+}
+
 /** Focuses the input when an error appears (not on the first render, nor while it stays), unless
  * an earlier field of the form took it (`first` false): the first invalid field has the focus. A
  * form that counts its submits (`attempt`) focuses its first invalid field on each, an error that was
