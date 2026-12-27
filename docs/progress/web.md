@@ -125,7 +125,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #431, merged on 2026-12-26 (`a9e684dc3`): Studio's words for corrections by two people, read against the real server.
     - PR #433, merged on 2026-12-26 (`9ec4bc76d`): who pays a payment the partner took back, read against the real server.
     - PR #436, merged on 2026-12-26 (`4509ed1c5`): what waits at the partner, read against the real server. Stage 4's web part is complete.
-- **In progress:** `web/st6-ask-what-can-come`: Studio asks a shop only for what the app can send again; built and reviewed, its PR to open. PR #440: the Stage 6 plan, waiting for its approval.
+- **In progress:** `web/st6-ask-what-can-come`: Studio asks a shop only for what the app can send again; built and reviewed, PR #442, waiting for its approval. PR #440: the Stage 6 plan, waiting for its approval.
 - **Next:** this branch's PR, then `web/st4-gate-b`, Gate B's web part on `dev`, once the api lane's slices are there; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
