@@ -494,6 +494,15 @@ test.describe("before the page's scripts run", () => {
       to: "/decisions",
     },
     {
+      path: "/boutiques/adresses/br_awa_dassasgho",
+      fill: async (page: Page) => {
+        const form = await open(page, /^Refuser$/u);
+        await form.getByRole("textbox", { name: "Motif lu par la boutique" }).fill("Bail illisible.");
+      },
+      confirm: "Confirmer et refuser",
+      to: "/decisions",
+    },
+    {
       path: "/catalogue/cpr_telesahel_43ts",
       fill: async (page: Page) => {
         const form = await open(page, "Refuser la proposition");

@@ -46,6 +46,8 @@ import type {
   StudioCatalogSubmissionPage,
   StudioCatalogSuggestion,
   StudioCategoryList,
+  StudioBranchCheck,
+  StudioBranchCheckPage,
   StudioShop,
   StudioShopPage,
   StudioShopType,
@@ -119,6 +121,8 @@ export type ShopPageBody = Answer<typeof StudioShopPage>;
 export type ShopBody = Answer<typeof StudioShop>;
 export type BranchProductPageBody = Answer<typeof BranchProductPage>;
 export type VerificationBody = Answer<typeof StudioVerification>;
+export type BranchCheckBody = Answer<typeof StudioBranchCheck>;
+export type BranchCheckPageBody = Answer<typeof StudioBranchCheckPage>;
 export type DocumentReadUrlBody = Answer<typeof DocumentReadUrl>;
 export type CategoryListBody = Answer<typeof CategoryList>;
 export type ProposalPageBody = Answer<typeof StudioCatalogProposalPage>;
@@ -216,6 +220,9 @@ export type OperationId =
   | "getStudioVerification"
   | "createDocumentReadUrl"
   | "decideVerification"
+  | "listStudioBranchChecks"
+  | "getStudioBranchCheck"
+  | "decideBranchCheck"
   | "recordVerifiedOwnerName"
   | "listCategories"
   | "listStudioCatalogSubmissions"

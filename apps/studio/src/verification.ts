@@ -37,6 +37,16 @@ export const ITEMS: readonly VerificationItem[] = [
   "branch_document",
 ];
 
+/** What Studio judges: a shop, with the addresses it had when it first sent its file; or an address added
+ * since, by its own check (FQ146). */
+export type Judged = "shop" | "branch";
+
+/** What Studio asks for, of each: an address gives the shop's identity no second time. */
+export const ITEMS_OF: Readonly<Record<Judged, readonly VerificationItem[]>> = {
+  shop: ITEMS,
+  branch: ITEMS.filter((item) => item !== "identity_document"),
+};
+
 /** The status a link names (`?statut=submitted`), or null for none or anything else. */
 export function statusOf(value: unknown): VerificationStatus | null {
   return STATUSES.find((status) => status === value) ?? null;
@@ -94,6 +104,7 @@ export interface Draft {
 export type Missing = "activities" | "items" | "owner" | "reason";
 
 export type DecisionBody =
+  | { decision: "approve"; reason: string }
   | { decision: "approve"; permitted_activities: Activity[]; owner_name?: string; reason?: string }
   | { decision: "restrict"; permitted_activities: Activity[]; reason: string }
   | { decision: "request_information"; requested_items: VerificationItem[]; reason: string }
@@ -117,6 +128,12 @@ export const blankDraft = (decision: Step): Draft => ({
 /** The decisions a dossier takes, in the order Studio offers them (studio §7.2). */
 export const DECISIONS: readonly Decision[] = ["request_information", "approve", "restrict", "reject"];
 
+/** The decisions each takes: an address keeps no restriction of its own, the shop's stands there too. */
+export const DECISIONS_OF: Readonly<Record<Judged, readonly Decision[]>> = {
+  shop: DECISIONS,
+  branch: DECISIONS.filter((decision) => decision !== "restrict"),
+};
+
 /** Every form of the page. */
 export const STEPS: readonly Step[] = [...DECISIONS, "owner_name"];
 
@@ -131,7 +148,7 @@ export function cleanOwner(typed: string): string | null {
 
 /** The activities chosen, each once, in the contract's order. */
 const chosenActivities = (draft: Draft) => ACTIVITIES.filter((activity) => draft.activities.includes(activity));
-const chosenItems = (draft: Draft) => ITEMS.filter((item) => draft.items.includes(item));
+const chosenItems = (draft: Draft, of: Judged) => ITEMS_OF[of].filter((item) => draft.items.includes(item));
 
 /**
  * The body the contract takes for a draft, or what it still lacks (docs/plans/stage-1-web.md, slice
@@ -144,17 +161,19 @@ const chosenItems = (draft: Draft) => ITEMS.filter((item) => draft.items.include
  * rejecting says why. An approval may carry the owner's name as on the identity document: with it the
  * shop can be paid on an account in that name too (FQ129). Written down later or corrected, the name is
  * a step of its own, with a note, which the contract asks only of a correction. A reason is trimmed, and
- * one over 500 characters is lacking, as the contract's.
+ * one over 500 characters is lacking, as the contract's. An address's approval permits nothing by itself:
+ * the shop's activities are its file's.
  */
 export function stepBody(
   draft: Draft,
+  of: Judged = "shop",
 ): { readonly body: DecisionBody | OwnerNameBody } | { readonly missing: readonly Missing[] } {
   const reason = cleanReason(draft.reason);
   const owner = cleanOwner(draft.owner);
   const missing: Missing[] = [];
   const activities = chosenActivities(draft);
-  const items = chosenItems(draft);
-  if (draft.decision === "approve" && activities.length === 0) missing.push("activities");
+  const items = chosenItems(draft, of);
+  if (draft.decision === "approve" && of === "shop" && activities.length === 0) missing.push("activities");
   if (draft.decision === "restrict" && activities.length === ACTIVITIES.length) missing.push("activities");
   if (draft.decision === "request_information" && items.length === 0) missing.push("items");
   if (owner === null || (draft.decision === "owner_name" && owner === "")) missing.push("owner");
@@ -162,6 +181,7 @@ export function stepBody(
   if (missing.length > 0 || owner === null || reason === null) return { missing };
   switch (draft.decision) {
     case "approve":
+      if (of === "branch") return { body: { decision: "approve", reason } };
       return {
         body: {
           decision: "approve",
