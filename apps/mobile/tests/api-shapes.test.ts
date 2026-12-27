@@ -312,6 +312,12 @@ test("a stock line whose counts don't add up, or a variant without its pack, is 
     recorded_by: { source: "branch", display_name: "Awa" },
   });
   expect(isStockMovement({ ...handedOver, reason: "handed_over" })).toBe(false);
+  // A Plan d'offre's units (Stage 6): the contract names these words before its list holds them, and one word the app
+  // couldn't read would refuse the whole history.
+  const pooled = { ...movement, reason: "pool", pooled_delta: 30, recorded_by: { source: "campaign" } };
+  for (const reason of ["pool", "allot", "unpool"]) expect(isStockMovement({ ...pooled, reason })).toBe(true);
+  expect(ownMovement(pooled as unknown as MovementBody)).toMatchObject({ reason: "pool", pooled_delta: 30 });
+  expect(isStockMovement({ ...pooled, reason: "pooled" })).toBe(false);
 });
 
 test("slice 5 part 2: counts with reserved units missing pass while on hand + uncovered = free + reserved + pooled, kept only above zero", () => {

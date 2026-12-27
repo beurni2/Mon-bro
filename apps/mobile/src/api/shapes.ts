@@ -727,8 +727,13 @@ const MOVEMENT_REASONS = [
   "reserve",
   "release",
   "handover",
+  // A Plan d'offre's units (Stage 6; the contract's own words for them, before they join its list): set aside when
+  // it's published, each to its buyer's reservation once it succeeds, what's left back when it ends.
+  "pool",
+  "allot",
+  "unpool",
 ];
-const MOVEMENT_SOURCES = ["branch", "studio", "reservation"];
+const MOVEMENT_SOURCES = ["branch", "studio", "reservation", "campaign"];
 
 /** One movement of a branch's ledger, never edited (T22). */
 export function isStockMovement(value: unknown): value is MovementBody {

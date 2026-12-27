@@ -163,6 +163,7 @@ export const labCatalog = {
       reason: "discrepancy" as const,
       on_hand_delta: -2,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
       version_after: 6,
       note: "Casse au déchargement",
@@ -175,6 +176,7 @@ export const labCatalog = {
       reason: "release" as const,
       on_hand_delta: 0,
       reserved_delta: -2,
+      pooled_delta: 0,
       counts_after: { on_hand: 52, free: 17, reserved: 5, pooled: 30 },
       version_after: 5,
       recorded_by: { source: "reservation" as const },
@@ -185,6 +187,7 @@ export const labCatalog = {
       reason: "reserve" as const,
       on_hand_delta: 0,
       reserved_delta: 2,
+      pooled_delta: 0,
       counts_after: { on_hand: 52, free: 15, reserved: 7, pooled: 30 },
       version_after: 4,
       recorded_by: { source: "reservation" as const },
@@ -195,6 +198,7 @@ export const labCatalog = {
       reason: "count" as const,
       on_hand_delta: 2,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 52, free: 17, reserved: 5, pooled: 30 },
       version_after: 3,
       note: "Inventaire de contrôle",
@@ -208,6 +212,7 @@ export const labCatalog = {
       reason: "handover" as const,
       on_hand_delta: -2,
       reserved_delta: -2,
+      pooled_delta: 0,
       counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
       version_after: 2,
       recorded_by: { source: "branch" as const, display_name: "Awa" },
@@ -245,6 +250,36 @@ export const labCatalog = {
   sentAt: at,
 };
 
+/** M11 after a Plan d'offre (Stage 6): 20 set aside when it was published, one for each of its two buyers, the rest
+ * given back at its close. */
+const planMoved = (
+  id: string,
+  reason: "pool" | "allot" | "unpool",
+  [reserved, pooled]: [number, number],
+  [free, held, aside]: [number, number, number],
+  version: number,
+  when: string,
+) => ({
+  id: `mvt_${id}`,
+  reason,
+  on_hand_delta: 0,
+  reserved_delta: reserved,
+  pooled_delta: pooled,
+  counts_after: { on_hand: 50, free, reserved: held, pooled: aside },
+  version_after: version,
+  recorded_by: { source: "campaign" as const },
+  recorded_at: when,
+});
+export const labPlanStock = {
+  counts: { on_hand: 50, free: 48, reserved: 2, pooled: 0 },
+  movements: [
+    planMoved("unpool", "unpool", [0, -18], [48, 2, 0], 5, "2026-12-01T18:00:00.000Z"),
+    planMoved("allot_2", "allot", [1, -1], [30, 2, 18], 4, "2026-12-01T18:00:00.000Z"),
+    planMoved("allot_1", "allot", [1, -1], [30, 1, 19], 3, "2026-12-01T18:00:00.000Z"),
+    planMoved("pool", "pool", [0, 20], [30, 0, 20], 2, "2026-11-28T09:10:00.000Z"),
+  ],
+};
+
 /** M11 once a discrepancy found fewer units than reservations hold (the api lane's slice 5 part 2):
  * the TV's line counted 7, five reserved by buyers, then 4 broken; 2 reserved units are missing, so
  * free stock is 0 (on hand + uncovered = free + reserved + pooled). */
@@ -256,6 +291,7 @@ export const labUncovered = {
       reason: "discrepancy" as const,
       on_hand_delta: -4,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
       version_after: 3,
       note: "Casse au déchargement",
@@ -267,6 +303,7 @@ export const labUncovered = {
       reason: "reserve" as const,
       on_hand_delta: 0,
       reserved_delta: 5,
+      pooled_delta: 0,
       counts_after: { on_hand: 7, free: 2, reserved: 5, pooled: 0 },
       version_after: 2,
       recorded_by: { source: "reservation" as const },
@@ -277,6 +314,7 @@ export const labUncovered = {
       reason: "count" as const,
       on_hand_delta: 7,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 7, free: 7, reserved: 0, pooled: 0 },
       version_after: 1,
       note: "Inventaire de départ",

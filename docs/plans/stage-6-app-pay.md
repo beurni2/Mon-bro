@@ -53,6 +53,15 @@ Leaving a plan and sharing it are slices 5 and 11. « Acheteur non éligible » 
 | B19 | « Voir le plan » |
 | B20 | « Ton paiement est confirmé. Tu participes ! », « Déjà payé », « Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement. » |
 
+## With it: a plan's units in the stock's history (M11)
+
+A Plan d'offre moves a shop's stock in three ways the history didn't know: units set aside when the plan is published
+(`pool`), one reserved for each buyer once it succeeds (`allot`), and what's left given back when it ends (`unpool`),
+recorded by the plan itself (`campaign`), never by a buyer. The contract's description names them before its list holds
+them, and one unknown word would refuse the whole page, so the app reads them first. The words: « Mis de côté pour un
+Plan d’offre », « 30 unités mises de côté »; « Réservé à un acheteur d’un Plan d’offre », « 1 unité réservée »;
+« Retour d’un Plan d’offre », « 29 unités libérées »; each « Mon Bro », as for a reservation (FQ48).
+
 ## Tests
 
 - `tests/joining.test.tsx`: B17, its amounts, what holds « Payer », the quote's end, a changed figure, a shop outside the zones, fees, refusals, a guest, the phone's copy.

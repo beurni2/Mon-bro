@@ -2298,6 +2298,9 @@
     "reference": "design/reference/screens/M11-historique-manquant.png"
   },
   {
+    "id": "M11-historique-plan"
+  },
+  {
     "id": "M11-comptage",
     "reference": "design/reference/screens/M11-comptage.png"
   },

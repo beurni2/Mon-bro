@@ -490,7 +490,10 @@
       "merge_out": "Stock passé à un autre produit",
       "reserve": "Réservation d’un acheteur",
       "release": "Réservation libérée",
-      "handover": "Remis à un acheteur"
+      "handover": "Remis à un acheteur",
+      "pool": "Mis de côté pour un Plan d’offre",
+      "allot": "Réservé à un acheteur d’un Plan d’offre",
+      "unpool": "Retour d’un Plan d’offre"
     },
     "units": "{n} unités",
     "unit": "{n} unité",
@@ -502,7 +505,13 @@
       "releaseOne": "{n} unité libérée",
       "releaseMany": "{n} unités libérées",
       "handoverOne": "{n} unité remise",
-      "handoverMany": "{n} unités remises"
+      "handoverMany": "{n} unités remises",
+      "poolOne": "{n} unité mise de côté",
+      "poolMany": "{n} unités mises de côté",
+      "allotOne": "{n} unité réservée",
+      "allotMany": "{n} unités réservées",
+      "unpoolOne": "{n} unité libérée",
+      "unpoolMany": "{n} unités libérées"
     },
     "by": "{who} · {when}",
     "byStudio": "Équipe Mon Bro",

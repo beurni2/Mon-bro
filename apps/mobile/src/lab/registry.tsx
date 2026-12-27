@@ -306,6 +306,7 @@ import {
   labPublish,
   labServerTime,
   labSuggest,
+  labPlanStock,
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
@@ -966,7 +967,9 @@ const proposalView = (
     />,
   );
 const registered = labProposals.registered;
-const movementItem = (movement: (typeof labCatalog.movements)[number] | (typeof labUncovered.movements)[number]) => ({
+const movementItem = (
+  movement: ((typeof labCatalog.movements)[number] | (typeof labPlanStock.movements)[number]) & { note?: string },
+) => ({
   id: movement.id,
   reason: movementWord(movement),
   units: movementUnits(movement),
@@ -1067,6 +1070,20 @@ const history = (offline: boolean) =>
   );
 
 /** Part 6's F34: that line with two reserved units missing. */
+const historyPlan = shop(
+  <StockHistory
+    header={awaHeader}
+    label={labCatalog.tv.label}
+    condition={conditionWord("new")}
+    counts={labPlanStock.counts}
+    movements={labPlanStock.movements.map(movementItem)}
+    now={labServerTime}
+    onCount={noop}
+    onGap={noop}
+    offline={false}
+    stale={null}
+  />,
+);
 const historyShort = shop(
   <StockHistory
     header={awaHeader}
@@ -4051,6 +4068,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M11-hors-connexion-bas": () => atEnd(history(true)),
   "M11-historique-manquant": () => historyShort,
   "M11-historique-manquant-bas": () => atEnd(historyShort),
+  "M11-historique-plan": () => historyPlan,
   "M11-comptage": () =>
     shop(
       <StockCount

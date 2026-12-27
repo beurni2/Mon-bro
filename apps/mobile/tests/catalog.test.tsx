@@ -576,6 +576,47 @@ test("a reservation handed over at the counter reads in the history by its own w
   expect(savedCache()).not.toContain("SENTINEL_");
 });
 
+test("a Plan d'offre's units read in the history by their own words: set aside, reserved for its buyers, given back, by Mon Bro and no one else (Stage 6)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 40, free: 39, reserved: 1 });
+  const planned = (
+    minute: string,
+    reason: "pool" | "allot" | "unpool",
+    [free, reserved, pooled]: [number, number, number],
+    after: [number, number, number],
+  ) =>
+    ({
+      id: `mvt_${reason}`,
+      branch_id: BRANCH,
+      variant: { id: TV.id, label: TV.label },
+      condition: "new",
+      reason,
+      on_hand_delta: 0,
+      free_delta: free,
+      reserved_delta: reserved,
+      pooled_delta: pooled,
+      counts_after: { on_hand: 40, free: after[0], reserved: after[1], pooled: after[2] },
+      version_after: 3,
+      // Planted: a buyer the whitelist must drop, never shown or kept (T9, FQ48).
+      recorded_by: { source: "campaign", display_name: "SENTINEL_BUYER_NAME" },
+      recorded_at: `2026-12-09T07:${minute}:00.000Z`,
+    }) as unknown as Movement;
+  world.movements.unshift(planned("10", "pool", [-30, 0, 30], [10, 0, 30]));
+  world.movements.unshift(planned("20", "allot", [0, 1, -1], [10, 1, 29]));
+  world.movements.unshift(planned("30", "unpool", [29, 0, -29], [39, 1, 0]));
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  for (const reason of ["pool", "allot", "unpool"] as const)
+    expect(await screen.findByText(tp(`stock.reason.${reason}`))).toBeTruthy();
+  // What became of the units, none of them off the shelf: never signed, never « +0 unité ».
+  expect(screen.getByText(`30${NBSP}unités mises de côté`)).toBeTruthy();
+  expect(screen.getByText(`1${NBSP}unité réservée`)).toBeTruthy();
+  expect(screen.getByText(`29${NBSP}unités libérées`)).toBeTruthy();
+  expect(screen.getAllByText(new RegExp(`^${tp("stock.byReservation")} · `))).toHaveLength(3);
+  expect(screen.queryByText(/SENTINEL_/)).toBeNull();
+  expect(savedCache()).not.toContain("SENTINEL_");
+});
+
 test("reserved units a discrepancy didn't find: the line and its history say how many are missing, free stock 0 (the api lane's slice 5 part 2)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   const short = { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 };
