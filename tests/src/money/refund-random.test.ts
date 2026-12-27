@@ -1,7 +1,8 @@
 // Refunds with a partner that is honest and slow, in any order (T34, T39, T41, T56; F12, F16; docs/plans/stage-4-refunds.md
 // sections 4 and 6). The partner here holds the truth: one movement at most for each instruction, which settles once, as
 // done or as failed. An instruction may never arrive or be turned down, an answer may be lost, its messages are late,
-// repeated and out of order, its record is up to a hundred seconds behind, and it's silent or unreadable for a while.
+// repeated and out of order, its record is up to a hundred seconds behind, and it's silent or unreadable for a while; its
+// statement of each day has what left on it.
 // Finance asks about refunds and makes them again whenever it's allowed to. After each step, no sum owed is on its way
 // or given back twice; in the end, each was given back once.
 //
@@ -11,20 +12,25 @@
 //
 // Each run is drawn from its number, so one that fails is played again by it: `REFUND_RUNS=17-17`.
 import { randomUUID } from "node:crypto";
-import { PartnerUnreachable, PartnerUnreadable, type Movement } from "@monbro/api/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ensureStatements, PartnerUnreachable, PartnerUnreadable, type Movement } from "@monbro/api/testing";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { ask, people, someone } from "./asks.ts";
+import { statesDaily } from "./correction-world.ts";
 import { drawn, type Draw } from "./drawn.ts";
 import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, MINUTE, paid, SECOND, trialOn, type PaymentWorld, type SeenRefund } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(8);
-beforeAll(() => newBooks(sql));
-afterAll(async () => {
+// A statement has everything its partner did, and each run starts its clock again: the next one finds nothing of another's.
+beforeAll(() => removeOrders(sql));
+beforeEach(() => newBooks(sql));
+afterEach(async () => {
   await sql`DELETE FROM app.job`;
-  await removeOrders(sql, people);
+  await removeOrders(sql, people.splice(0));
+});
+afterAll(async () => {
   await dropBooks(sql);
   await sql.end({ timeout: 5 });
 });
@@ -39,6 +45,8 @@ function aPartner(world: PaymentWorld, debit: string, { upTo, chance, one }: Dra
   /** By our references. */
   const held = new Map<string, Held>();
   const asked = new Map<string, unknown>();
+  /** How many times each instruction left. */
+  const sent = new Map<string, number>();
   const messages: { readonly at: bigint; readonly ours: string; readonly says: Movement | null }[] = [];
   /** How many changes of each instruction's movement a message we took told of. */
   const heard = new Map<string, number>();
@@ -85,6 +93,10 @@ function aPartner(world: PaymentWorld, debit: string, { upTo, chance, one }: Dra
     // The same instruction each time (T41).
     expect(asked.get(reference) ?? instruction).toEqual(instruction);
     asked.set(reference, instruction);
+    // Once, and once more when it never had it.
+    const times = (sent.get(reference) ?? 0) + 1;
+    sent.set(reference, times);
+    expect([reference, times]).toEqual([reference, Math.min(times, 2)]);
     const isHeld = held.has(reference);
     // The money leaves now: for this sum, nothing it told us of may have.
     if (!isHeld)
@@ -102,6 +114,7 @@ function aPartner(world: PaymentWorld, debit: string, { upTo, chance, one }: Dra
     return answer(reference, 0);
   };
   world.partner.lookupRefund = (reference) => answer(reference, kind ? 0 : upTo(LAG));
+  statesDaily(world, () => [...held.keys()].flatMap((ours) => truth(ours) ?? []));
 
   /** Each sum owed, with the refunds made for it, the last one last. */
   async function owed(): Promise<SeenRefund[][]> {
@@ -197,6 +210,7 @@ const runs = (turns: boolean) => {
               expect([refund, statusCode]).toEqual([refund, may ? 201 : 409]);
             }
           };
+          await ensureStatements(world);
           await theirs.goes(0);
           const steps = ["settles", "settles", "again", "again", "asks", "mood", "time", "time", "ends"] as const;
           for (let left = 5 + draw.upTo(12); left > 0; left -= 1) {
@@ -217,9 +231,10 @@ const runs = (turns: boolean) => {
             await theirs.goes(draw.one([0, 20 * SECOND, 3 * MINUTE, 15 * MINUTE, 2 * HOUR]));
           }
 
-          // All it has to say is said, and what it refused is made again, by a partner that now does it.
+          // All it has to say is said, and what it refused is made again, by a partner that now does it. One that it never
+          // had, however often it left, is closed two days after the last time, once its statements say so too.
           theirs.beKind();
-          for (let rounds = 0; rounds < 3; rounds += 1) {
+          for (let rounds = 0; rounds < 5; rounds += 1) {
             theirs.settles();
             await theirs.goes(DAY);
             await relaunches();

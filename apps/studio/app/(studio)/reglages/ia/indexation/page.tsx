@@ -49,7 +49,7 @@ import {
   type Suspension,
 } from "../../../../../src/indexing.ts";
 import { allows, type StudioRole } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { latencyWords } from "../../../../../src/usage.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Empty } from "../../../empty.tsx";

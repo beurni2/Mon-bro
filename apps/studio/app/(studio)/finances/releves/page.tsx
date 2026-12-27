@@ -13,7 +13,7 @@ import { call, type StatementPageBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { cursorIn } from "../../../../src/review-reports.ts";
 import { pickStatementPage, statementHref, statementsHref, statementWords } from "../../../../src/statements.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { dayWords } from "../../../../src/usage.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { Empty } from "../../empty.tsx";

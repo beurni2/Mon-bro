@@ -7,7 +7,7 @@ import { PAYMENT_CASES } from "../../../packages/contracts/src/fixtures/payments
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
 import { joinPlan, quotePlace } from "../src/api/joining.ts";
-import { planQuery, plansQuery } from "../src/api/plans.ts";
+import { leavePlan, myPlansQuery, planQuery, plansQuery } from "../src/api/plans.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
 import { accountQuery } from "../src/api/payoutAccount.ts";
 import { shopCase, shopCaseQuery, shopCasesQuery } from "../src/api/shopCases.ts";
@@ -32,6 +32,8 @@ import {
   isBuyerUpload,
   isCampaign,
   isCampaignJoined,
+  isMyParticipationPage,
+  isParticipationCancelled,
   isCampaignPage,
   isCampaignQuote,
   isCategorySchema,
@@ -115,6 +117,7 @@ import {
   isPriceInquiryCount,
   isPriceInquiryPage,
 } from "../src/api/shapes.ts";
+import { myReservationsQuery, reservationQuery } from "../src/api/reservations.ts";
 import { ownCase } from "../src/api/support.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
@@ -2311,6 +2314,18 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
             // What the partner said last, as long as it has said.
             settled: ["pending", "to_verify"].includes(place.payment_state as string) ? null : place.payment_state,
             paid: place.paid_xof,
+            id: place.id,
+            canLeave: place.can_cancel,
+            balance: place.pickup_balance_xof ?? null,
+            pickupId: place.reservation_id ?? null,
+            back: place.back_if_cancelled_xof ?? null,
+            withFees: Number(place.fees_xof) > 0,
+            refund: place.refund_state
+              ? {
+                  state: place.refund_state,
+                  amount: place.refund_state === "confirmed" ? place.refunded_xof : place.refund_owed_xof,
+                }
+              : null,
           }
         : null,
     );
@@ -2330,6 +2345,7 @@ test("a place is a participant's only with its money confirmed; what isn't known
     { payment_state: "failed" },
     { paid_xof: 0 },
     { paid_xof: undefined },
+    { reservation_id: 7 },
     { payment_id: undefined },
     { campaign_id: "pl_autre" },
     { refund_owed_xof: -1 },
@@ -2352,6 +2368,45 @@ test("a place is a participant's only with its money confirmed; what isn't known
     ended: null,
     checking: true,
   });
+});
+
+test("every example of the plans a buyer takes part in, and of leaving one, passes its guard (B04, B20)", async () => {
+  type Body = Record<string, unknown>;
+  const pages = examples("listMyParticipations") as { items: Body[] }[];
+  const left = examples("cancelParticipation") as Body[];
+  expect([pages.length > 1, left.length > 0]).toEqual([true, true]);
+  for (const value of pages) expect(isMyParticipationPage(value)).toBe(true);
+  for (const value of left) expect(isParticipationCancelled(value)).toBe(true);
+  const page = pages.find((one) => one.items.length > 0) as { items: Body[] };
+  const [one] = page.items as [Body];
+  const read = (await myPlansQuery(() => Promise.resolve({ kind: "ok", status: 200, body: page, serverTime: null }))())
+    .data;
+  // Of the place, where it stands, and nothing else: it's kept on the phone (T14).
+  expect(read.items.map(({ place }) => place)).toEqual([{ state: "confirmed", checking: false }]);
+  for (const bad of [
+    { campaign: undefined },
+    { participation: undefined },
+    // Another plan's place.
+    { participation: { ...(one.participation as Body), campaign_id: "pl_autre" } },
+    { participation: { ...(one.participation as Body), can_cancel: undefined } },
+    { participation: { ...(one.participation as Body), back_if_cancelled_xof: 0 } },
+    { participation: { ...(one.participation as Body), refund_state: 1 } },
+  ])
+    expect([bad, isMyParticipationPage({ ...page, items: [{ ...one, ...bad }] })]).toEqual([bad, false]);
+  expect(isMyParticipationPage({ ...page, server_time: undefined })).toBe(false);
+  const answered = (body: unknown) => () =>
+    Promise.resolve({ kind: "ok" as const, status: 200, body, serverTime: null });
+  // One that ended isn't one they take part in, were the server to list it.
+  const over = { ...(one.participation as Body), state: "ended", ended_because: "buyer_cancelled" };
+  expect((await myPlansQuery(answered({ ...page, items: [{ ...one, participation: over }] }))()).data.items).toEqual(
+    [],
+  );
+  // Another place's answer says nothing of this one.
+  const [gone] = left as [Body];
+  const id = String((gone.participation as Body).id);
+  expect((await leavePlan(answered(gone), id, "key")).state).toBe("ended");
+  await expect(leavePlan(answered(gone), "par_autre", "key")).rejects.toBeInstanceOf(Error);
+  expect(isParticipationCancelled({ ...left[0], participation: undefined })).toBe(false);
 });
 
 test("every example of a quote and of joining passes its guard, and one whose sums don't hold is refused (B17)", async () => {
@@ -2416,4 +2471,87 @@ test("the partner's page is read only over https, and never from a list (B18, T1
   expect(await kept({ pay_url: "https://awa:1234@partenaire.example/p/1" })).toBeNull();
   expect(await kept({ pay_url: "https://partenaire.example\\@autre.example/p/1" })).toBeNull();
   expect(await kept({ pay_url, state: "to_verify" })).toBeNull();
+});
+
+test("a reservation a plan made: sums that don't hold are refused, and the phone keeps none of its money (B22, B23; T9, T14, T39)", async () => {
+  type Sale = Record<string, unknown> & { campaign?: Record<string, unknown> };
+  const made = (examples("getReservation") as Sale[]).filter((one) => one.campaign !== undefined);
+  expect(made.length).toBeGreaterThan(2);
+  for (const one of made) expect(isReservation(one)).toBe(true);
+  const due = made.find((one) => (one.amount_due_xof as number) > 0);
+  if (!due) throw new Error("no example");
+  const with_ = (more: Record<string, unknown>, fields: Record<string, unknown> = {}) => ({
+    ...due,
+    ...more,
+    campaign: { ...due.campaign, ...fields },
+  });
+  for (const [bad, fields] of [
+    // What's left is the final price less what was paid online: never another sum, nor nothing while it's to collect.
+    [{ amount_due_xof: 0 }, {}],
+    [{}, { paid_online_xof: 2_999 }],
+    [{}, { final_xof: 12_000 }],
+    [{ quantity: 2 }, {}],
+    [{}, { late: undefined }],
+    [{}, { simulated: "no" }],
+    [{}, { ended_because: "dispute" }],
+    // Without its payment, there's no way to its money.
+    [{ payment_id: undefined }, {}],
+  ] as const)
+    expect([bad, fields, isReservation(with_(bad, fields))]).toEqual([bad, fields, false]);
+  // One that says a plan made it, and nothing of the plan: never taken for an ordinary one, with a deadline that ends it.
+  expect(isReservation({ ...due, campaign: undefined })).toBe(false);
+
+  const read = async (body: Sale) =>
+    (
+      await reservationQuery(
+        () => Promise.resolve({ kind: "ok", status: 200, body, serverTime: null }) as never,
+        String(due.id),
+      )()
+    ).data?.plan;
+  const plan = {
+    paymentId: due.payment_id,
+    finalPrice: 10_000,
+    paidOnline: 3_000,
+    simulated: true,
+    late: false,
+    ended: null,
+  };
+  expect(await read(with_({}, { buyers: "SENTINEL" }))).toEqual(plan);
+  // Whether its money is the simulated partner's; not said, it's taken as if it were (T44).
+  expect(await read(with_({}, { simulated: false }))).toEqual({ ...plan, simulated: false });
+  expect(await read(with_({}, { simulated: undefined }))).toEqual(plan);
+  const over = { state: "resolved", amount_due_xof: 0 };
+  expect(await read(with_(over, { ended_because: "not_supplied" }))).toEqual({ ...plan, ended: "not_supplied" });
+  // A reason this app doesn't know yet: it's over, and the page says no more.
+  expect(await read(with_(over, { ended_because: "later_word" }))).toEqual(plan);
+
+  const page = (examples("listMyReservations") as { items: Sale[] }[]).find(({ items }) =>
+    items.some((one) => one.campaign !== undefined),
+  );
+  if (!page) throw new Error("no example");
+  expect(isReservationPage(page)).toBe(true);
+  const listed = await myReservationsQuery(
+    () => Promise.resolve({ kind: "ok", status: 200, body: page, serverTime: null }) as never,
+  )();
+  const [kept] = listed.data.items.filter((one) => one.plan !== undefined);
+  expect(kept?.plan).toEqual({ late: false, simulated: true });
+  // The card says no sum of the plan's: one that doesn't hold is its own page's to refuse, never the whole list's.
+  const wrong = (campaign: Record<string, unknown>) => ({
+    ...page,
+    items: page.items.map((one) => (one.campaign ? { ...one, campaign: { ...one.campaign, ...campaign } } : one)),
+  });
+  expect(isReservationPage(wrong({ paid_online_xof: 1 }))).toBe(true);
+  expect(isReservationPage(wrong({ late: undefined }))).toBe(false);
+  expect(isReservationPage(wrong({ simulated: 1 }))).toBe(false);
+  expect(isReservationPage(wrong({ simulated: undefined }))).toBe(true);
+
+  // Its purchase, for its receipt: the same sums, and a receipt that says them.
+  const bought = (examples("getPurchase") as Sale[]).filter((one) => one.campaign !== undefined);
+  expect(bought.length).toBeGreaterThan(0);
+  for (const one of bought) {
+    expect(isPurchase(one)).toBe(true);
+    // Over without a handover, nothing is due and there's no receipt: no sum to hold it to.
+    if (one.state === "ready" || one.receipt)
+      expect(isPurchase({ ...one, campaign: { ...one.campaign, paid_online_xof: 1 } })).toBe(false);
+  }
 });

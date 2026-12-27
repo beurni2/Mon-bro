@@ -11,7 +11,7 @@ import { contentSecurityPolicy, FIXED_HEADERS } from "./headers.ts";
 import { burkinaNumber, PHONE_LENGTH, sixDigits } from "./phone.ts";
 import { maxAgeUntil, needsRefresh, readSecondFactor, readSession, readSignIn, secondsUntil } from "./session.ts";
 import { codeDigits, failure, nextCode } from "./steps.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 const vars = (values: Record<string, string>): NodeJS.ProcessEnv => values as NodeJS.ProcessEnv;
 

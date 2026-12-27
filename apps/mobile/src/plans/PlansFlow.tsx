@@ -15,7 +15,7 @@ import { useApi } from "../api/ApiContext.tsx";
 import { MOST_ZONES, zonesKey } from "../api/daily.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { forgetPlan, planQuery, plansQuery, type TheirPlan } from "../api/plans.ts";
+import { forgetPlan, myPlansQuery, planQuery, plansQuery, type TheirPlan } from "../api/plans.ts";
 import { FailureError } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain, type Read } from "../daily/read.ts";
@@ -23,11 +23,23 @@ import { useMyZones } from "../daily/zones.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { refreshedOf } from "../requests/pickupWords.ts";
 import type { DayStale } from "../screens/Daily.tsx";
+import type { HomePlansProps } from "../screens/MyPlans.tsx";
 import { PlanPage, PlanTerms } from "../screens/Plan.tsx";
 import type { PlansProps } from "../screens/Plans.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
-import { endsOfPlan, isLive, pastOfPlan, planLineOf, planNews, planTermsOf, planViewOf, stageAt } from "./planWords.ts";
+import { useLeave } from "./useLeave.ts";
+import {
+  endsOfPlan,
+  isLive,
+  myPlanOf,
+  pastOfPlan,
+  planLineOf,
+  planNews,
+  planTermsOf,
+  planViewOf,
+  stageAt,
+} from "./planWords.ts";
 
 /** Others pay meanwhile: how often what's in front is read again. */
 const FOLLOW_MS = 30_000;
@@ -51,9 +63,76 @@ function agedOf(
   };
 }
 
-/** B15's Plans d'offre, for the tab; `shown`: its segment is the one chosen. */
-export function usePlans(shown: boolean): Pick<PlansProps, "plans" | "simulated" | "stopped" | "stale" | "onOpen"> {
+/** The running plans the buyer takes part in, whatever their zones: none until they're read (`stopped` says why), or to
+ * a guest. */
+function useMyPlans(shown: boolean) {
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const signedIn = useSession().session.status === "signedIn";
+  const enabled = useIsFocused() && shown && signedIn;
+  const queryKey = keys.myPlans();
+  const queryFn = myPlansQuery(send);
+  const query = useQuery({
+    queryKey,
+    queryFn,
+    enabled,
+    // Someone who takes part in none has nothing to follow: read as the page opens, never every 30 seconds (T53).
+    refetchInterval: ({ state }) => (state.data?.data.items.length === 0 ? false : FOLLOW_MS),
+  });
+  const read = signedIn ? query.data?.data : undefined;
+  const readAt = read?.serverTime ?? "";
+  const items = read?.items ?? [];
+  const now = useServerNow(
+    read?.serverTime,
+    query.dataUpdatedAt,
+    items.flatMap(({ plan }) => endsOfPlan(plan, readAt)),
+  );
+  const past = items.reduce((sum, { plan }) => sum + pastOfPlan(plan, readAt, now), 0);
+  useReadAgain(client, queryKey, past, enabled);
+  const again = () => {
+    readAgain(client, queryKey, queryFn);
+  };
+  return {
+    items,
+    mine: items.map((one) => myPlanOf(one, now, readAt)),
+    /** They're as last read (T52). */
+    stale: items.length > 0 ? agedOf(query, readAt, now, online, again) : null,
+    stopped: signedIn ? stoppedOf(query, online, again) : null,
+    again,
+  };
+}
+
+/** How many of them Accueil shows: « Voir tout » has the rest. */
+const HOME_PLANS = 2;
+
+/** Accueil's « Les bons plans » (B04 / Plan en cours); null when they take part in none. One whose payment is still
+ * being checked is said by Accueil's payment (B04 / Paiement en attente), and by « Bons plans ». */
+export function useHomePlans(): HomePlansProps | null {
   const router = useRouter();
+  const { items, mine, stale } = useMyPlans(true);
+  const plans = mine.filter((one) => one.confirmed).slice(0, HOME_PLANS);
+  if (plans.length === 0) return null;
+  return {
+    plans,
+    simulated: items.some(({ plan }) => plan.simulated && plans.some((one) => one.id === plan.id)),
+    readAt: stale?.refreshedAt ?? null,
+    onAll: () => {
+      router.navigate("/bons-plans");
+    },
+    onOpen: (id) => {
+      router.push({ pathname: "/plans-d-offre/[id]", params: { id } });
+    },
+  };
+}
+
+/** B15's Plans d'offre, for the tab; `shown`: its segment is the one chosen. */
+export function usePlans(
+  shown: boolean,
+): Pick<PlansProps, "mine" | "mineStopped" | "plans" | "simulated" | "stopped" | "stale" | "onOpen"> {
+  const router = useRouter();
+  const { items: theirs, mine, stale: mineStale, stopped: mineUnread, again } = useMyPlans(shown);
+  const simulated = theirs.some(({ plan }) => plan.simulated);
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -81,11 +160,16 @@ export function usePlans(shown: boolean): Pick<PlansProps, "plans" | "simulated"
   const lines = items.flatMap((one) => planLineOf(one, now, readAt) ?? []);
   const retry = () => {
     readAgain(client, queryKey, queryFn);
+    if (mineStale || mineUnread) again();
   };
   const onOpen = (id: string) => {
     router.push({ pathname: "/plans-d-offre/[id]", params: { id } });
   };
-  const base = { simulated: false, plans: null, stale: null, onOpen };
+  // Until theirs are read, nobody is told that there's no plan, nor that they take part in none.
+  const mineStopped = mineUnread && "onRetry" in mineUnread ? { ...mineUnread, onRetry: retry } : null;
+  const base = { mine, mineStopped, simulated, plans: null, stale: mineStale, onOpen };
+  // Where the page already says why it can't be read, theirs say their age alone.
+  const cutOff = { ...base, mineStopped: null, stale: mineStale && { ...mineStale, reason: "reading" as const } };
   if (zones.kind === "none")
     return {
       ...base,
@@ -97,26 +181,29 @@ export function usePlans(shown: boolean): Pick<PlansProps, "plans" | "simulated"
       },
     };
   if (zones.kind === "loading") return { ...base, stopped: { kind: "loading" } };
-  if (zones.kind !== "ready") return { ...base, stopped: { kind: zones.kind, onRetry: zones.retry } };
+  if (zones.kind !== "ready") return { ...cutOff, stopped: { kind: zones.kind, onRetry: zones.retry } };
   // The list has no « introuvable » of its own (`listCampaigns`): a server that answers it has no Plan d'offre yet.
   if (!read && query.error instanceof FailureError && query.error.failure.kind === "missing")
     return { ...base, plans: [], stopped: null };
-  if (!read) return { ...base, stopped: stoppedOf(query, online, retry) };
+  if (!read) return { ...cutOff, stopped: stoppedOf(query, online, retry) };
   // « Aucun Plan d'offre » is said from an answer, never from an old copy (src/daily/read.ts).
   if (lines.length === 0 && !noneIsKnown(query, online, now - Date.parse(readAt)))
     return {
-      ...base,
+      ...cutOff,
       stopped:
         cut(query, online) || unread(query)
           ? { kind: cut(query, online) ? "offline" : "failed", onRetry: retry }
           : { kind: "loading" },
     };
+  if (lines.length === 0 && mineUnread?.kind === "loading") return { ...base, stopped: mineUnread };
   return {
     ...base,
-    plans: lines,
-    simulated: items.some((one) => one.simulated),
+    // Those they take part in are above them.
+    plans: lines.filter(({ id }) => !mine.some((one) => one.id === id)),
+    simulated: simulated || items.some((one) => one.simulated),
     stopped: null,
-    stale: agedOf(query, readAt, now, online, retry),
+    // One for the page: the list's age, or theirs.
+    stale: agedOf(query, readAt, now, online, retry) ?? mineStale,
   };
 }
 
@@ -135,7 +222,7 @@ export function usePlan(held = false) {
     queryKey,
     queryFn,
     enabled: focused && !held && session.status !== "loading" && planId !== "",
-    refetchInterval: ({ state }) => (followed(state.data?.data) ? FOLLOW_MS : false),
+    refetchInterval: ({ state }) => (followed(state.data?.data) || unsettled(state.data?.data) ? FOLLOW_MS : false),
   });
   const plan = query.data?.data ?? null;
   const readAt = plan?.serverTime ?? "";
@@ -160,14 +247,26 @@ export function usePlan(held = false) {
     focused,
     gone: planId === "" || none,
     stopped: stoppedOf(query, online, retry),
-    // A decided plan changes no more: only a read that failed says its age.
+    // Once nothing of it moves any more, only a read that failed says its age.
     stale: plan
-      ? followed(plan)
+      ? followed(plan) || unsettled(plan)
         ? agedOf(query, readAt, now, online, retry)
         : staleOf(query, readAt, online, retry)
       : null,
   };
 }
+
+/** A decided plan of theirs whose money or pickup isn't there yet, or that's still as the phone kept it, with neither. */
+const unsettled = (plan: TheirPlan | null | undefined) => {
+  const place = plan?.place;
+  if (!place) return false;
+  return (
+    place.paymentId === null ||
+    place.settled === null ||
+    (place.state === "counted" && place.pickupId === null) ||
+    (place.refund !== null && place.refund.state !== "confirmed")
+  );
+};
 
 /** Until it's decided or cancelled. */
 const followed = (plan: TheirPlan | null | undefined) =>
@@ -183,6 +282,15 @@ function useOutside(plan: TheirPlan | null): string | null {
   return outside ? tb("reserve.outside", { zone: plan.shop.zone }) : null;
 }
 
+/** What changes while the page is open, each change once. `key`: null while there's nothing to compare; `known`: they
+ * know it already, whatever `key` was. */
+function useNews(key: string | null, text: string | undefined, focused: boolean, known?: (was: string) => boolean) {
+  const [said, setSaid] = useState({ key, changes: 0 });
+  if (key !== null && key !== said.key)
+    setSaid({ key, changes: said.key === null || known?.(said.key) ? said.changes : said.changes + 1 });
+  useAnnounce(said.changes === 0 ? null : String(said.changes), text, focused);
+}
+
 /** B16 · Plan d'offre. */
 export function PlanScreen() {
   const router = useRouter();
@@ -191,18 +299,24 @@ export function PlanScreen() {
   const online = useOnline();
   const outside = useOutside(plan);
   const view = plan && planViewOf(plan, now);
-  // What the plan becomes while it's open is said by ear too, each change once: no place left, places again, its
-  // end, its result, gone.
+  const { leaving, leaveRef } = useLeave(planId, plan, view?.place ?? null, focused);
+  // What the plan becomes while it's open is said by ear too: no place left, places again, its end, its result, gone;
+  // then the refund that moves, and the pickup once it's there.
   const stage = plan && stageAt(plan, now, plan.serverTime);
-  const stands = gone ? "gone" : stage;
-  const [said, setSaid] = useState({ stands, changes: 0 });
-  if (stands !== null && stands !== said.stands)
-    setSaid({ stands, changes: said.stands === null ? 0 : said.changes + 1 });
-  useAnnounce(
-    said.changes === 0 ? null : String(said.changes),
+  useNews(
+    gone ? "gone" : stage,
     gone ? tb("plan.gone") : view ? planNews(view) : undefined,
     focused,
+    // The place they've just given back is no news to them.
+    (was) => leaving.left !== null && was === "full" && stage === "running",
   );
+  // The phone's copy has neither: what replaces it is what was there, not news.
+  const outcome = plan?.place?.paymentId ? view?.outcome : null;
+  const refund = outcome?.rows.find(({ id }) => id === "refund");
+  const comesBack = refund ? `${refund.label}, ${refund.amount.spoken}` : null;
+  useNews(comesBack, comesBack ?? undefined, focused);
+  const pickup = outcome?.pickup ?? null;
+  useNews(pickup && (pickup.id === null ? "soon" : "there"), tb("plan.participation.pickup"), focused);
   const toList = () => {
     router.navigate("/bons-plans");
   };
@@ -235,6 +349,11 @@ export function PlanScreen() {
       onPayment={(id) => {
         router.push({ pathname: "/paiements/[id]", params: { id } });
       }}
+      onPickup={(id) => {
+        router.push({ pathname: "/reservations/[id]", params: { id } });
+      }}
+      leave={guest ? null : leaving}
+      leaveRef={leaveRef}
     />
   );
 }

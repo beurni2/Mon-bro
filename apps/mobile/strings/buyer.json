@@ -156,6 +156,8 @@
     "lastRefresh": "Dernière actualisation · {when}",
     "retry": "Réessayer",
     "find": "Trouve-moi ça",
+    "allPlans": "Voir tout",
+    "allPlansSpoken": "Voir tous les bons plans",
     "pickupTitle": "Ton retrait du jour",
     "pickupsTitle": "Tes retraits du jour"
   },
@@ -182,6 +184,7 @@
     "noBuyingBody": "Les Plans d’achat apparaîtront ici.",
     "loading": "Chargement des Plans d’offre…",
     "failed": "Impossible de charger les Plans d’offre",
+    "mineFailed": "Impossible de charger tes participations",
     "noZones": "Choisis tes zones pour voir les Plans d’offre des boutiques."
   },
   "join": {
@@ -239,12 +242,17 @@
     "participation": {
       "confirmed": {
         "deposit": "Ton acompte est confirmé. Tu participes !",
-        "full": "Ton paiement est confirmé. Tu participes !"
+        "full": "Ton paiement est confirmé. Tu participes !",
+        "short": "Tu participes"
       },
       "paying": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement.",
       "depositPaid": "Acompte déjà payé",
       "fullPaid": "Déjà payé",
-      "payment": "Voir mon paiement"
+      "payment": "Voir mon paiement",
+      "refund": "Suivre le remboursement",
+      "pickup": "Voir mon retrait",
+      "pickupSoon": "Le détail de ton retrait arrive dans un instant.",
+      "collected": "Produit retiré."
     },
     "condition": "{condition} · {warranty}",
     "price": {
@@ -283,6 +291,20 @@
     "suspended": "Ce plan ne prend plus de nouveaux acheteurs",
     "ended": "Ce plan est terminé",
     "takes": "Ce plan prend de nouveaux acheteurs",
+    "leave": {
+      "ask": "Annuler ma participation",
+      "title": "Annuler ma participation ?",
+      "body": "Tu perds ta place. Tes {amount} reviennent sur ton moyen de paiement.",
+      "fees": "Les frais ne reviennent pas.",
+      "bodyUnpaid": "Tu perds ta place. Si ton paiement passe quand même, ton argent te revient.",
+      "unpaid": "Si ton paiement passe quand même, ton argent te revient.",
+      "offline": "Tu pourras annuler quand la connexion reviendra.",
+      "unknown": "L’annulation n’est pas confirmée.",
+      "keep": "Garder ma place",
+      "leaving": "Annulation en cours…",
+      "conflict": "Ta participation ne peut plus être annulée.",
+      "refused": "Ta participation n’a pas été annulée. Réessaie."
+    },
     "result": "Le prix est fixé vers {when}, une fois les derniers paiements vérifiés.",
     "resultOn": "Le prix est fixé le {day} vers {when}, une fois les derniers paiements vérifiés.",
     "fixed": "Prix fixé le {when}.",
@@ -1350,9 +1372,15 @@
     "codeTitle": "Ton code de retrait",
     "codeLead": "À la boutique, vérifie ton achat, puis coche la case.",
     "check": "J’ai vérifié le produit et le montant de {amount}.",
+    "checkNothing": "J’ai vérifié le produit.",
     "show": "Afficher mon code",
     "codeSpoken": "Ton code de retrait : {digits}",
     "howTo": "Règle le montant convenu au comptoir, puis présente ce code au moment de recevoir ton achat.",
+    "howToNothing": "Présente ce code au moment de recevoir ton achat.",
+    "lateBody": "Rien n’est décidé sur ton argent : Mon Bro s’en occupe avec toi et la boutique.",
+    "suspendedBody": "Tu peux quand même retirer ton achat. En cas de souci, touche « Obtenir de l’aide ».",
+    "takenBack": "Ton opérateur a annulé ton paiement.",
+    "over": "Cette réservation est terminée.",
     "codeLoading": "Chargement de ton code…",
     "codeFailed": "Ton code n’a pas pu être affiché",
     "codeFailedBody": "Vérifie ta connexion, puis réessaie.",

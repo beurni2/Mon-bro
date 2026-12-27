@@ -74,7 +74,9 @@ import type {
   Merchant,
   OfferCreate,
   OfferRevise,
+  MyParticipationPage,
   Participation,
+  ParticipationCancelled,
   Payment,
   PaymentCheck,
   MyCampaign,
@@ -265,6 +267,8 @@ export type MyCampaignBody = Static<typeof MyCampaign>;
 export type CampaignQuoteBody = Static<typeof CampaignQuote>;
 export type CampaignJoinedBody = Static<typeof CampaignJoined>;
 export type ParticipationBody = Static<typeof Participation>;
+export type MyParticipationPageBody = Static<typeof MyParticipationPage>;
+export type ParticipationCancelledBody = Static<typeof ParticipationCancelled>;
 export type PaymentBody = Static<typeof Payment>;
 export type PaymentCheckBody = Static<typeof PaymentCheck>;
 /** What's left of a debt comes with every one (the api lane's PR #420): an answer without it is refused. */
@@ -327,6 +331,7 @@ export type InvitationBody = ProBody["invitations"][number];
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
+const isFlag = (value: unknown) => typeof value === "boolean";
 const isWhole = (value: unknown, min: number) => typeof value === "number" && Number.isInteger(value) && value >= min;
 const isListOf = (value: unknown, item: (one: unknown) => boolean) => Array.isArray(value) && value.every(item);
 
@@ -1549,6 +1554,28 @@ const isReservedProduct = (value: unknown) =>
 const RESERVATION_STATES = ["reserved", "collected", "cancelled", "expired", "resolved"];
 const RESERVATION_REFERENCE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
+/** What a Plan d'offre adds to the reservation and the purchase it made (Stage 6; ADR-078): what was paid online is a
+ * part of its final price, and the counter collects the rest: exactly that while it's still to hand over, or nothing once
+ * it's over, and only then a reason (T39). The receipt of one handed over says the same two sums. */
+const isPlanSale = (plan: unknown, sale: Fields) =>
+  isObject(plan) &&
+  isText(plan.campaign_id) &&
+  typeof plan.final_xof === "number" &&
+  isWhole(plan.final_xof, 1) &&
+  typeof plan.paid_online_xof === "number" &&
+  isWhole(plan.paid_online_xof, 0) &&
+  plan.paid_online_xof <= plan.final_xof &&
+  isOptional(plan.simulated, isFlag) &&
+  (sale.amount_due_xof === plan.final_xof - plan.paid_online_xof ||
+    (sale.amount_due_xof === 0 && !["ready", "reserved"].includes(String(sale.state)))) &&
+  (plan.ended_because === undefined || !["ready", "reserved"].includes(String(sale.state))) &&
+  (!isObject(sale.receipt) ||
+    (sale.receipt.paid_online_xof === plan.paid_online_xof &&
+      sale.receipt.paid_at_counter_xof === plan.final_xof - plan.paid_online_xof)) &&
+  sale.quantity === 1 &&
+  typeof plan.late === "boolean" &&
+  isOptionalText(plan.ended_because);
+
 /** `POST /v1/reservation-previews` (B22 / À retirer): what reserving now would hold, its deadline by
  * the server's clock (T1; FQ47). */
 export const isReservationPreview = (value: unknown): value is ReservationPreviewBody =>
@@ -1594,6 +1621,10 @@ export const isReservation = (value: unknown): value is ReservationBody =>
   oneOf("active", "suspended")(value.branch_standing) &&
   isOptional(value.storefront_id, isText) &&
   isOptional(value.thread_id, isText) &&
+  // One a plan made names its payment too, where its money and its help are.
+  (value.campaign === undefined
+    ? value.source !== "campaign"
+    : isPlanSale(value.campaign, value) && isText(value.payment_id)) &&
   isInstant(value.server_time);
 
 /** One of the buyer's reservations in their list (slice 7b): what its card shows, never a code. */
@@ -1610,7 +1641,12 @@ const isReservationSummary = (value: unknown) =>
   isWhole(value.amount_due_xof, 0) &&
   isInstant(value.deadline) &&
   typeof value.on_hold === "boolean" &&
-  isOptional(value.ended_at, isInstant);
+  isOptional(value.ended_at, isInstant) &&
+  // Its card says no more of a plan than this: a sum its own page would refuse never empties the whole list.
+  isOptional(
+    value.campaign,
+    (plan) => isObject(plan) && typeof plan.late === "boolean" && isOptional(plan.simulated, isFlag),
+  );
 
 /** `GET /v1/me/reservations` (B22 / Mes réservations; B04 / Retrait du jour): the buyer's
  * reservations, each state as of the read, with the server's time of the read (T1). */
@@ -1721,6 +1757,7 @@ export const isPurchase = (value: unknown): value is PurchaseBody =>
   isText(value.reservation_id) &&
   isInstant(value.deadline) &&
   (value.state === "collected" ? isReceipt(value.receipt) : isOptional(value.receipt, isReceipt)) &&
+  isOptional(value.campaign, (plan) => isPlanSale(plan, value)) &&
   isOptional(value.review, isMyReview) &&
   typeof value.reviewable === "boolean" &&
   isInstant(value.server_time);
@@ -2158,6 +2195,8 @@ export const PAYMENT_PROBLEMS = [
   "different",
   "other",
 ] as const;
+/** Those with the shop: a case about one holds the sale until it's decided. */
+export const SHOP_PROBLEMS = ["not_supplied", "asked_more", "defective", "different"] as const;
 
 /** The partner's own time: there in the `timed` states, and in no other the app knows. */
 const isTimed = (value: Fields, timed: readonly string[], known: readonly string[]) => {
@@ -2681,11 +2720,15 @@ export const isParticipation = (value: unknown): value is ParticipationBody =>
   isText(value.payment_state) &&
   isWhole(value.paid_xof, 0) &&
   isWhole(value.fees_xof, 0) &&
+  typeof value.can_cancel === "boolean" &&
+  isOptional(value.back_if_cancelled_xof, (one) => isWhole(one, 1)) &&
+  isOptional(value.refund_state, isText) &&
   (!oneOf("confirmed", "counted")(value.state) ||
     (oneOf("confirmed", "to_verify")(value.payment_state) && isWhole(value.paid_xof, 1))) &&
   isWhole(value.refund_owed_xof, 0) &&
   isWhole(value.refunded_xof, 0) &&
-  isOptional(value.pickup_balance_xof, (one) => isWhole(one, 0));
+  isOptional(value.pickup_balance_xof, (one) => isWhole(one, 0)) &&
+  isOptional(value.reservation_id, isText);
 
 /** `joinCampaign` (T33): a place held and its payment started, or, `resumed`, the one this buyer already had (F01). */
 export const isCampaignJoined = (value: unknown): value is CampaignJoinedBody =>
@@ -2693,6 +2736,23 @@ export const isCampaignJoined = (value: unknown): value is CampaignJoinedBody =>
   isParticipation(value.participation) &&
   typeof value.resumed === "boolean" &&
   isInstant(value.server_time);
+
+/** `GET /v1/me/participations`: the plans that run and this buyer's place in each. */
+export const isMyParticipationPage = (value: unknown): value is MyParticipationPageBody =>
+  isPageOf(
+    value,
+    (one) =>
+      isObject(one) &&
+      isCampaignCard(one.campaign) &&
+      isParticipation(one.participation) &&
+      one.participation.campaign_id === one.campaign.id,
+  ) &&
+  isObject(value) &&
+  isInstant(value.server_time);
+
+/** `cancelParticipation` (F06): the place as it is once left. */
+export const isParticipationCancelled = (value: unknown): value is ParticipationCancelledBody =>
+  isObject(value) && isParticipation(value.participation) && isInstant(value.server_time);
 
 /** `createCampaignQuote` (B17; T33, T38, T39): what joining commits to. What is paid now is the product's part and the
  * fees, apart; the rest is the price without it, now and at the maximum; and there's a network to pay with. */

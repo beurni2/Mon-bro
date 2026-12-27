@@ -19,7 +19,7 @@ import { pickMoneySide, type MoneySide } from "./case-money.ts";
 import { PRODUCT_ENDS } from "./cases.ts";
 import { contractExample } from "./contract-examples.ts";
 import { HOLD_REASONS, type ShareState } from "./payments.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 type Body = Readonly<Record<string, unknown>>;
 const SENTINEL = "SENTINEL_NE_DOIT_PAS_PARAITRE";

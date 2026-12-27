@@ -31,6 +31,7 @@ const summary = <T extends object>(payout: T, more: object = {}) => ({
   branch: boutiqueA,
   holder: "shop",
   account_verified_at: "2026-11-20T09:02:00Z",
+  no_trace: false,
   ...more,
 });
 /** A record on another page, by its reference; `over` says that a case or a difference is. */
@@ -83,6 +84,7 @@ const page = <T extends object>(row: T, more: object = {}) => ({
   branch_money: money,
   history: [step("created", preparing.prepared_at)],
   can_send: false,
+  kept_by: [],
   can_check: false,
   server_time: NOW,
   ...more,

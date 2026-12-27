@@ -263,9 +263,10 @@ const formWords = (type: CaseAbout["type"]) =>
 export type CaseFormProps = {
   onBack: () => void;
   /** What it's about. A request or nothing in particular isn't a problem to report: « Contacter
-   * l’assistance », and where the answer will be. A pickup's case stops its handover: said before
-   * « Envoyer mon dossier ». */
+   * l’assistance », and where the answer will be. */
   type: CaseAbout["type"];
+  /** It stops a handover: said before « Envoyer mon dossier ». */
+  holds: boolean;
   about: AboutView | null;
   /** About a payment that several things may be wrong with: which one, asked first and alone. */
   problem: {
@@ -384,7 +385,7 @@ export function CaseForm(props: CaseFormProps) {
           {refused ? null : (
             <>
               {later ? null : <Evidence evidence={props.evidence} />}
-              {type === "reservation" ? (
+              {props.holds ? (
                 <Txt variant="sub" testID="support-holds">
                   {tb("support.holds")}
                 </Txt>

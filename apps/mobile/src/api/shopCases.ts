@@ -13,13 +13,13 @@ import type { Send } from "./session.ts";
 import {
   isBranchCase,
   isBranchCasePage,
+  SHOP_PROBLEMS,
   type BranchCaseBody,
   type BranchCasePageBody,
   type BranchCaseSummaryBody,
 } from "./shapes.ts";
 
 const KINDS = ["dispute", "payment_taken_back", "sale", "payout", "restriction"] as const;
-const PROBLEMS = ["not_supplied", "asked_more", "defective", "different"] as const;
 const OUTCOMES = ["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop", "closed"] as const;
 /** The steps with words of the shop's or to it, and those that say where the case stands. */
 const STEPS = [
@@ -35,7 +35,7 @@ const STEPS = [
 
 /** What it's about; null for one a later version adds, as each of the three below. */
 export type ShopCaseKind = (typeof KINDS)[number] | null;
-export type ShopCaseProblem = (typeof PROBLEMS)[number] | null;
+export type ShopCaseProblem = (typeof SHOP_PROBLEMS)[number] | null;
 export type ShopCaseOutcome = (typeof OUTCOMES)[number] | null;
 
 export type ShopCaseQuestion = {
@@ -86,7 +86,7 @@ const summaryOf = (body: BranchCaseSummaryBody): ShopCaseSummary => ({
   kind: known(KINDS, body.kind),
   state: body.state,
   simulated: body.simulated,
-  problem: known(PROBLEMS, body.problem),
+  problem: known(SHOP_PROBLEMS, body.problem),
   sale: body.sale ? { reference: body.sale.reference, title: body.sale.product_title } : null,
   payout: body.payout ? { reference: body.payout.reference, amount: body.payout.amount_xof } : null,
   held: body.held_xof ?? null,

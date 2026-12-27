@@ -1,6 +1,6 @@
 // While the queues load: the title's place and two groups of lines, nothing to press (ux §22), and
 // the state in words for assistive technology.
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 
 export default function Loading() {
   return (

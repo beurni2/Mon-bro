@@ -19,7 +19,7 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { categoryOptions } from "../../../../../src/schemas.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";

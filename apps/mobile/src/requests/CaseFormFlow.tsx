@@ -33,7 +33,7 @@ import type { Failure } from "../api/failures.ts";
 import { intentQuery } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { paymentQuery, type PaymentProblem, type TheirPayment } from "../api/payments.ts";
+import { holdsHandover, paymentQuery, type PaymentProblem, type TheirPayment } from "../api/payments.ts";
 import { retryable } from "../api/query.ts";
 import { purchaseQuery } from "../api/receipt.ts";
 import { reservationQuery } from "../api/reservations.ts";
@@ -285,8 +285,12 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
         void client.invalidateQueries({ queryKey: keys.reservation(about.id) });
         void client.invalidateQueries({ queryKey: keys.myReservations() });
       } else if (about.type === "purchase") void client.invalidateQueries({ queryKey: keys.purchase(about.id) });
-      // The payment leads to its case from now.
-      else if (isPayment) void client.invalidateQueries({ queryKey: keys.payment(about.id) });
+      // The payment leads to its case from now, and what it paid for may be held by it.
+      else if (isPayment) {
+        void client.invalidateQueries({ queryKey: keys.payment(about.id) });
+        void client.invalidateQueries({ queryKey: keys.reservations() });
+        void client.invalidateQueries({ queryKey: keys.myReservations() });
+      }
       if (!still()) return;
       // The photo as it is now: gone with the case, or still to add to it (F52).
       const { photo, uploadId } = latest.current.evidence;
@@ -481,6 +485,7 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
     <CaseForm
       onBack={back}
       type={about.type}
+      holds={isPickup || (paid !== null && holdsHandover(paid, problem))}
       about={gone ? null : card}
       problem={
         problems.length > 1 && refused === null

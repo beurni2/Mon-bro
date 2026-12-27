@@ -4,8 +4,8 @@
 // add up, no refund left before its shop's money was back, and unless the test speaks for the partner, they're the
 // simulated partner's too (./payment-world.ts, ./orders.ts). ../support/paid-decisions.test.ts has the case.
 import { randomUUID } from "node:crypto";
-import { keepMessage, type Movement } from "@monbro/api/testing";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { ensureStatements, keepMessage, type Movement } from "@monbro/api/testing";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { casesPath, send, shopsCase } from "../support/money-cases.ts";
 import { answeredCase, debtOf, givenBack, owing, paidOut } from "../support/paid-cases.ts";
@@ -13,9 +13,10 @@ import { ask, people, readAs, refusal, someone } from "./asks.ts";
 import { entriesOf, removeOrders } from "./orders.ts";
 import { DAY, HOUR, inTurn, MINUTE, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
+import { differencesOf } from "./statement-world.ts";
 
 const sql = appSql(10);
-beforeAll(() => newBooks(sql));
+beforeEach(() => newBooks(sql));
 // The payouts' preparation reads every shop, and each test starts its clock again.
 afterEach(async () => {
   await sql`DELETE FROM app.job`;
@@ -49,6 +50,9 @@ const repayment = (
   providerReference: `SIM-RBT-${debt.reference}`,
   ...over,
 });
+/** What the partner says of a movement it undoes now. */
+const undone = (world: PaymentWorld) =>
+  ({ status: "reversed", code: "TAKEN_BACK", reversedAt: world.now().epochMicroseconds }) as const;
 /** Told by the partner now; what came of it. */
 const tell = async (world: PaymentWorld, movement: Movement) => {
   const id = await world.tell(movement);
@@ -317,8 +321,6 @@ describe("a code nobody mapped, about the shop's money (T34)", () => {
 });
 
 describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", () => {
-  const taken = (world: PaymentWorld) =>
-    ({ status: "reversed", code: "TAKEN_BACK", reversedAt: world.now().epochMicroseconds }) as const;
   const REST = { amount: 11_000, providerReference: "SIM-RBT-REST" };
   /** An hour later: the refund still waits, and nobody asked the partner for it. */
   const stillWaits = async (world: PaymentWorld, its: Owing) => {
@@ -332,7 +334,7 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
     expect(await follows(world, its)).toBe("open");
   };
   it.each<[string, (world: PaymentWorld) => Partial<Movement>]>([
-    ["taken back", taken],
+    ["taken back", undone],
     ["refused", () => ({ status: "failed", code: "REFUSED", effectiveAt: null })],
     ["of another sum", () => ({ amount: 3_000 })],
     ["for another debt", () => ({ reference: "K4M7-ZZZZ" })],
@@ -361,7 +363,7 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
       const its = await owing(world);
       const part = repayment(world, its, { amount: 4_000 });
       await tell(world, part);
-      const event = await world.tell({ ...part, ...taken(world) });
+      const event = await world.tell({ ...part, ...undone(world) });
       await world.sql`
         UPDATE app.job SET run_at = run_at + interval '1 day' WHERE subject_id IN (
           SELECT id FROM app.partner_message WHERE event_id = ${event})`;
@@ -371,7 +373,7 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
     }),
   );
   it.each<[string, (world: PaymentWorld) => Partial<Movement>]>([
-    ["taken back", taken],
+    ["taken back", undone],
     ["refused", () => ({ status: "failed", code: "REFUSED", effectiveAt: null })],
   ])("is never counted when we hear that it was %s before we hear of it", (_, over) =>
     scripted(async (world) => {
@@ -402,7 +404,7 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
       const first = await its.refund();
       expect(first).toMatchObject({ state: "submitted" });
       expect(await follows(world, its)).toBe("resolved");
-      await tell(world, { ...whole, ...taken(world) });
+      await tell(world, { ...whole, ...undone(world) });
       const finance = await someone(world, "finance");
       expect(await studioRefund(world, finance, first.id)).toMatchObject({
         ...{ state: "in_progress", awaiting_recovery: false, late: false },
@@ -439,15 +441,23 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
       const whole = repayment(world, its);
       await tell(world, whole);
       expect(await its.refund()).toMatchObject({ state: "submitted", sends: false });
-      await tell(world, { ...whole, ...taken(world) });
+      await tell(world, { ...whole, ...undone(world) });
+      const { id, reference } = await its.refund();
+      const finance = await someone(world, "finance");
+      const going = { state: "in_progress", awaiting_recovery: false };
+      expect(await studioRefund(world, finance, id)).toMatchObject(going);
       // Its record holds nothing under this reference.
       world.recordRefund();
-      await world.pass(HOUR);
-      const { id, reference, state, sends } = await its.refund();
-      expect({ state, sends }).toEqual({ state: "submitted", sends: true });
+      const waits = { state: "due", awaiting_recovery: true, late: false, next_sending: "kept" };
+      // However long that takes, it's neither late nor sent again.
+      for (const passed of [MINUTE, HOUR, 30 * HOUR]) {
+        await world.pass(passed);
+        const read = await studioRefund(world, finance, id);
+        expect(read).toMatchObject(waits);
+        expect(read).not.toHaveProperty("sent_at");
+        expect(await its.refund()).toMatchObject({ state: "submitted", sends: false });
+      }
       expect(world.askedBack.filter((asked) => asked === `send ${reference}`)).toHaveLength(1);
-      const finance = await someone(world, "finance");
-      expect(await studioRefund(world, finance, id)).toMatchObject({ state: "due", awaiting_recovery: true });
     }),
   );
   it(
@@ -458,7 +468,7 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
       const whole = repayment(world, its);
       await tell(world, whole);
       const first = await its.refund();
-      await tell(world, { ...whole, ...taken(world) });
+      await tell(world, { ...whole, ...undone(world) });
       world.recordRefund(world.refundMovement(first, its.shop.merchant));
       await world.pass(HOUR);
       expect(await its.refund()).toMatchObject({ id: first.id, state: "confirmed" });
@@ -504,6 +514,32 @@ describe("with a payment the partner took back (spec §17; T39; F10)", () => {
       expect(world.askedBack).toHaveLength(calls);
       expect(await world.money(its.payment)).toEqual({});
       expect(await follows(world, its)).toBe("resolved");
+    }),
+  );
+  it(
+    "while a refund the partner never had waits again: it waits for nothing any more, and is cancelled, never sent again",
+    scripted(async (world) => {
+      const its = await owing(world);
+      world.holdRefunds();
+      const whole = repayment(world, its);
+      await tell(world, whole);
+      await tell(world, { ...whole, ...undone(world) });
+      world.recordRefund();
+      await world.pass(MINUTE);
+      const { id, reference } = await its.refund();
+      const finance = await someone(world, "finance");
+      expect(await studioRefund(world, finance, id)).toMatchObject({ state: "due", awaiting_recovery: true });
+      await takeBack(world, its);
+      expect(await its.refund()).toMatchObject({ state: "submitted" });
+      expect(await studioRefund(world, finance, id)).toMatchObject({ state: "in_progress", awaiting_recovery: false });
+      await ensureStatements(world);
+      await world.pass(3 * DAY);
+      expect(await its.refund()).toMatchObject({ state: "cancelled", trouble: null });
+      expect(world.askedBack.filter((asked) => asked === `send ${reference}`)).toHaveLength(1);
+      // The buyer is owed nothing, and nobody has to bear what the partner took: the shop does. Whether its return is
+      // there is for its own difference.
+      expect(await world.money(its.payment)).toEqual({});
+      expect(await differencesOf(world)).toMatchObject([{ movement: "shop_return", settled: false }]);
     }),
   );
   it(

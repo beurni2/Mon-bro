@@ -2,20 +2,23 @@
 // words (tu): what a reservation shows by its state as of now, by the server's clock (T1). To collect:
 // the amount, the shop, the deadline, then the code's card with its check (spec §14; T13, FQ50). Read
 // from the phone's copy, or offline: the same with its code masked. Reserved past its deadline it reads
-// expired at once, unless a case holds it. Ended or held: one status saying what happened. The code's
+// expired at once, unless a case holds it or a plan made it. Ended or held: one status saying what happened. The code's
 // own words (the check, the digits heard one by one) are here too; the screens only draw what these
 // give.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
 import { stateNow } from "../api/intents.ts";
-import type { OwnReservation, TheirReservation } from "../api/reservations.ts";
+import type { TheirRefund } from "../api/payments.ts";
+import type { OfPlan, OwnReservation, TheirReservation } from "../api/reservations.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
+import { refundLineOf } from "../payments/paymentWords.ts";
 import { place, type Said } from "./matchWords.ts";
 import {
   badgeOf,
   deadlineOf,
   dueOf,
+  isLate,
   pickupLines,
   productOf,
   referenceLine,
@@ -37,6 +40,9 @@ export type ReservationStatus = {
   line: Said | null;
 };
 
+/** What comes back of a payment, as its refund stands. */
+export type Refund = Pick<TheirRefund, "state" | "amount">;
+
 /** The request a reservation released, as « Ta recherche peut reprendre » names it. */
 export type Released = { state: IntentBody["state"]; expiresAt: string; title: string };
 
@@ -47,20 +53,28 @@ export type ReservationView = {
   status: ReservationStatus | null;
   product: ProductView;
   pay: Said | null;
+  /** With one a plan made (Stage 6): « Prix final », and « Acompte déjà payé » when that isn't all of it (T39). The
+   * phone's copy holds none (T14). */
+  parts: readonly { label: string; amount: Said; testID: string }[];
   pickup: { title: string; address: string; landmark: string | null; hours: readonly string[] } | null;
   /** None while a case holds it: the deadline waits for the case's decision (spec §14, §17). */
   deadline: Said | null;
-  /** The branch was suspended since, and it can still be collected (FQ46). */
-  suspended: boolean;
+  /** The branch was suspended since, and it can still be collected (FQ46): what to know then. */
+  suspended: string | null;
   /** The code's card with its check (« offer »), or masked, the reservation not read now (« masked »). */
   code: "offer" | "masked" | null;
-  /** The amount the check names (« J’ai vérifié le produit et le montant de 125 000 F CFA. »). */
+  /** The amount the check names (« J’ai vérifié le produit et le montant de 125 000 F CFA. »), or the product alone when
+   * there's nothing left to pay. */
   check: Said | null;
+  /** What to do with the code at the counter. */
+  howTo: string;
   reference: Said;
   /** « Ta recherche peut reprendre »: the request it released, still valid (spec §4, §14). */
   resume: { title: string; valid: Said } | null;
   /** « Voir mon reçu » (B24), for one collected and read with its purchase. */
   toReceipt: boolean;
+  /** « Voir mon paiement »: one a plan made that ended without a handover, where its money is. */
+  toPayment: boolean;
 };
 
 const saidAt = (key: "pickup.collectedOn" | "reserve.endedAt", iso: string, now: number): Said => ({
@@ -71,16 +85,20 @@ const saidAt = (key: "pickup.collectedOn" | "reserve.endedAt", iso: string, now:
 const isFull = (reservation: TheirReservation | OwnReservation): reservation is TheirReservation =>
   "product" in reservation;
 
-/** « J’ai vérifié le produit et le montant de 125 000 F CFA. », heard with the amount in words. */
-export const checkOf = (amount: number): Said => ({
-  text: tb("pickup.check", { amount: formatAmount(amount) }),
-  spoken: tb("pickup.check", { amount: spokenAmount(amount) }),
-});
+/** « J’ai vérifié le produit et le montant de 125 000 F CFA. », heard with the amount in words; with nothing left to pay,
+ * the product alone: no money is asked for at the counter. */
+export const checkOf = (amount: number): Said =>
+  amount === 0
+    ? { text: tb("pickup.checkNothing"), spoken: tb("pickup.checkNothing") }
+    : {
+        text: tb("pickup.check", { amount: formatAmount(amount) }),
+        spoken: tb("pickup.check", { amount: spokenAmount(amount) }),
+      };
 
 /** What the page is, as of now: a reservation to collect is ready, or held by a case; otherwise its
  * state. */
 export function kindOf(
-  reservation: Pick<TheirReservation, "state" | "deadline" | "onHold">,
+  reservation: Pick<TheirReservation, "state" | "deadline" | "onHold"> & { plan?: object },
   now: number,
 ): ReservationKind {
   const state = stateAt(reservation, now);
@@ -88,16 +106,51 @@ export function kindOf(
   return state;
 }
 
-/** What happened, by its state: none while it can be collected. */
+const partsOf = ({ finalPrice, paidOnline }: OfPlan) => [
+  { label: tb("plan.price.final"), amount: amountOf(finalPrice), testID: "reservation-final" },
+  // All of it paid, 0 F CFA left to pay says so.
+  ...(paidOnline < finalPrice
+    ? [{ label: tb("plan.participation.depositPaid"), amount: amountOf(paidOnline), testID: "reservation-paid" }]
+    : []),
+];
+const amountOf = (amount: number): Said => ({ text: formatAmount(amount), spoken: spokenAmount(amount) });
+
+/** One a plan made, ended without a handover: why, and its refund by its own state's words, once its payment is read
+ * (T34, T41). Nothing is said to be lost (T43). */
+function planEnded(ended: OfPlan["ended"], refund: Refund | null): ReservationStatus {
+  const title = {
+    not_supplied: tb("payments.reasons.not_supplied"),
+    dispute: tb("payments.reasons.dispute"),
+    payment_taken_back: tb("pickup.takenBack"),
+    other: tb("pickup.over"),
+  }[ended ?? "other"];
+  return { icon: "info", title, body: null, line: refund && refundLineOf(refund) };
+}
+
+/** What happened, by its state: none while it can be collected in time. */
 function statusOf(
   reservation: TheirReservation | OwnReservation,
   kind: ReservationKind,
   now: number,
   handedOverAt: string | null,
+  refund: Refund | null,
+  old: boolean,
 ): ReservationStatus | null {
+  if (reservation.plan && kind !== "ready" && kind !== "held" && kind !== "collected")
+    return planEnded("ended" in reservation.plan ? reservation.plan.ended : null, refund);
   switch (kind) {
     case "ready":
-      return null;
+      // A plan's last day has passed: it can still be handed over, and nothing is decided of its money (FQ135), as far
+      // as an answer of now says.
+      return isLate(reservation, now)
+        ? {
+            icon: "clock",
+            edge: "warn",
+            title: tb("reserve.expiredTitle"),
+            body: old ? null : tb("pickup.lateBody"),
+            line: null,
+          }
+        : null;
     case "held":
       // The counter can't hand it over until the case is decided (spec §14, §17).
       return { icon: "warning", edge: "warn", title: tb("pickup.heldTitle"), body: tb("pickup.heldBody"), line: null };
@@ -126,12 +179,19 @@ function statusOf(
 /**
  * « Ma réservation » as of now. `masked`: it can't be read now (offline, or its read failed), so it shows
  * as last read, in this session or by Mes réservations, and gives no code. `handedOverAt`: when a
- * collected one was handed over, once read. `request`: the request it released, once read.
+ * collected one was handed over, once read. `request`: the request it released, once read. `payment`: a
+ * plan's, once read, and what comes back of it. `old`: read a while ago, and not since.
  */
 export function reservationViewOf(
   reservation: TheirReservation | OwnReservation,
   now: number,
-  options: { masked?: boolean; handedOverAt?: string | null; request?: Released | null } = {},
+  options: {
+    masked?: boolean;
+    old?: boolean;
+    handedOverAt?: string | null;
+    request?: Released | null;
+    refund?: Refund | null;
+  } = {},
 ): ReservationView {
   const kind = kindOf(reservation, now);
   const live = kind === "ready" || kind === "held";
@@ -140,7 +200,14 @@ export function reservationViewOf(
   return {
     kind,
     badge: kind === "ready" ? badgeOf("reserved") : null,
-    status: statusOf(reservation, kind, now, options.handedOverAt ?? null),
+    status: statusOf(
+      reservation,
+      kind,
+      now,
+      options.handedOverAt ?? null,
+      options.refund ?? null,
+      options.old ?? false,
+    ),
     // The shop is named once: in its card, or beside the product when the page has no card.
     product: productOf(
       isFull(reservation)
@@ -159,11 +226,16 @@ export function reservationViewOf(
       pickup === null,
     ),
     pay: live ? dueOf(reservation.amountDue) : null,
+    parts: live && isFull(reservation) && reservation.plan ? partsOf(reservation.plan) : [],
     pickup,
-    deadline: kind === "ready" ? deadlineOf(reservation.deadline, now) : null,
-    suspended: kind === "ready" && isFull(reservation) && reservation.standing === "suspended",
+    deadline: kind === "ready" && !isLate(reservation, now) ? deadlineOf(reservation.deadline, now) : null,
+    suspended:
+      kind === "ready" && isFull(reservation) && reservation.standing === "suspended"
+        ? tb(reservation.plan ? "pickup.suspendedBody" : "reserve.suspendedBody")
+        : null,
     code: kind === "ready" ? (options.masked ? "masked" : "offer") : null,
     check: kind === "ready" && !options.masked ? checkOf(reservation.amountDue) : null,
+    howTo: tb(reservation.amountDue === 0 ? "pickup.howToNothing" : "pickup.howTo"),
     reference: referenceLine(reservation.reference),
     resume:
       (kind === "expired" || kind === "cancelled") &&
@@ -172,6 +244,7 @@ export function reservationViewOf(
         ? { title: request.title, valid: resumeValidOf(request.expiresAt, now) }
         : null,
     toReceipt: kind === "collected" && isFull(reservation),
+    toPayment: !live && kind !== "collected" && isFull(reservation) && reservation.plan !== undefined,
   };
 }
 

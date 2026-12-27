@@ -15,7 +15,7 @@ import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { gapLines, lacksWhatIsFixed } from "../../../../../../src/daily-pack.ts";
 import { entryHref, entryIdOf, entryPlaceOf, titleOf } from "../../../../../../src/entries.ts";
 import { allows } from "../../../../../../src/roles.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { Facts } from "../../../../facts.tsx";
 import { PageHead } from "../../../../head.tsx";

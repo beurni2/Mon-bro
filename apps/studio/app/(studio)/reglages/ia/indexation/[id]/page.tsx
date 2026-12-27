@@ -28,7 +28,7 @@ import {
   type PickedJob,
 } from "../../../../../../src/indexing.ts";
 import { allows } from "../../../../../../src/roles.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { Facts } from "../../../../facts.tsx";
 import { PageHead } from "../../../../head.tsx";

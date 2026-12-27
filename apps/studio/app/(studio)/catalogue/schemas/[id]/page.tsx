@@ -26,7 +26,7 @@ import {
   type PickedCategory,
   type StudioCategory,
 } from "../../../../../src/schemas.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Facts, Lines } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";

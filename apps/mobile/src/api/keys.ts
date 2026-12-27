@@ -92,6 +92,8 @@ export const keys = {
   /** Slice 7a (B22): one of the buyer's reservations, its amounts, deadline and branch: memory only
    * (T14), never a code (T13). */
   reservation: (reservationId: string) => ["reservation", reservationId] as const,
+  /** Every one of them read this session: a payment's page doesn't know which it paid for (Stage 6). */
+  reservations: () => ["reservation"] as const,
   /** Slice 7a (B22): what reserving one offer would hold now (amounts, deadline, pickup), by the
    * terms read: memory only (T14). */
   reservationPreview: (terms: string) => ["reservation-preview", terms] as const,
@@ -164,6 +166,8 @@ export const keys = {
   /** Stage 6, slice 2 (B15, B16): the Plans d'offre of some zones (`zonesKey`), and one: what anyone reads. */
   plans: (zones: string) => ["plans", zones] as const,
   plan: (planId: string) => ["plan", planId] as const,
+  /** Slice 5 (B04, B15): the plans the buyer takes part in that aren't decided yet. */
+  myPlans: () => ["my-plans"] as const,
   /** Slice 3 (B17): what joining one commits to, for this buyer: in memory while its page is open. */
   placeQuote: (planId: string) => ["place-quote", planId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
@@ -190,6 +194,9 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   // takes nobody whatever the copy says (T1).
   ["plans", "*"],
   ["plan", "*"],
+  // Slice 5 (B04, B15): the running plans the buyer takes part in, read offline: each as anyone reads it in a list, and
+  // where their place stands alone (`MyPlan`): no payment, no amount paid (T14).
+  ["my-plans"],
 ];
 
 /** The prices asked of a branch (M09) are under it, `["branch", id, "asked"]`, and one pack's
@@ -242,7 +249,8 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // with the time of their last refresh, so a pickup due today shows without a connection; their
   // fields whitelisted (src/api/reservations.ts `ownReservation`): the reference, state, branch,
   // title, quantity, amount due, deadline and when it ended, and since the api lane's PR #184 the
-  // product's condition and catalog photo (the variant's id, title and public image, ADR-046), never
+  // product's condition and catalog photo (the variant's id, title and public image, ADR-046), and
+  // with one a plan made whether its last day has passed and its money is simulated (T44), never
   // a code (T13). One reservation read alone
   // (`["reservation", id]`) stays in memory.
   ["my-reservations"],

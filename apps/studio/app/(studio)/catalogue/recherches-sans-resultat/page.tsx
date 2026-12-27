@@ -19,7 +19,7 @@ import { monthWords } from "../../../../src/ai.ts";
 import { call, type UnmetSearchPageBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { cursorOf, dayWords, editorHref, pickUnmetPage, unmetHref, unmetPath, whole } from "../../../../src/usage.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { Empty } from "../../empty.tsx";

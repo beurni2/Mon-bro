@@ -7,7 +7,7 @@
 // what they're looked for in, and shown on a phone too.
 import Link from "next/link";
 
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 import { Icon } from "../icons.tsx";
 
 export interface Filter {

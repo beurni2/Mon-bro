@@ -25,7 +25,7 @@ import {
 } from "./areas.ts";
 import { OLD_ADDRESSES } from "./old-addresses.ts";
 import type { StudioRole } from "./roles.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 type Roles = readonly StudioRole[] | null;
 

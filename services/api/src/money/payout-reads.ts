@@ -8,6 +8,7 @@ import type postgres from "postgres";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
+import { lostTrace, notHad, type NextSending } from "./differences.ts";
 import type { PartnerStatus } from "./payments.ts";
 import type { Holder } from "./payout-accounts.ts";
 import { payoutStateAt, type PayoutState, type StoredPayoutTrouble } from "./payouts.ts";
@@ -16,6 +17,7 @@ import {
   caseShown,
   differenceAbout,
   differenceShown,
+  endedWithoutTrace,
   historyOf,
   instantOf,
   us,
@@ -23,7 +25,7 @@ import {
   type CaseShown,
   type Sql,
 } from "./reads.ts";
-import { salesMoney, type Hold } from "./shares.ts";
+import { eachOnce, nothingKeeps, salesMoney, whatKeeps, type Hold } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -71,6 +73,8 @@ export interface PayoutRow {
   readonly state: PayoutState;
   readonly trouble: StoredPayoutTrouble | null;
   readonly refusal: "account" | "other" | null;
+  /** Whether it's over because the partner has no trace of it, or it had told us of it and has none since. */
+  readonly no_trace: boolean;
   readonly asks: boolean;
   readonly branch_id: string;
   readonly merchant_id: string;
@@ -100,9 +104,12 @@ export interface PayoutRow {
  * so what an operator previews is what they're shown. One with nothing to pay isn't there.
  */
 export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boolean): Promise<PayoutRow[]> {
+  const state = payoutStateAt(tx, pgInstant(now.epochMicroseconds));
   return tx<PayoutRow[]>`
-    SELECT p.id, p.reference, p.simulated, ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} AS state,
-           p.trouble, p.refusal, p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
+    SELECT p.id, p.reference, p.simulated, ${state} AS state, p.trouble, p.refusal,
+           (${state} = 'refused' AND ${endedWithoutTrace(tx, "payout", tx`p`)})
+             OR ${lostTrace(tx, "payout", tx`p`)} AS no_trace,
+           p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
            pays.amount_xof, pays.sales, pays.lines, a.id AS account_id, a.network, a.number_suffix, a.holder,
            ${us(tx, tx`a.settled_at`)} AS verified_us, ${us(tx, tx`p.created_at`)} AS prepared_us,
            ${us(tx, tx`p.approved_at`)} AS sent_us, ${us(tx, tx`p.confirmed_at`)} AS paid_us, p.provider_reference,
@@ -196,11 +203,31 @@ export const payoutSummary = (row: PayoutRow) => ({
   account_verified_at: instantOf(row.verified_us),
   ...(row.state === "to_verify" ? { trouble: row.trouble ?? "no_answer" } : {}),
   ...(row.state === "refused" && row.refusal !== null ? { refusal: row.refusal } : {}),
+  no_trace: row.no_trace,
   prepared_at: instantOf(row.prepared_us),
   ...(row.sent_us === null ? {} : { sent_at: instantOf(row.sent_us) }),
   ...(row.state === "paid" && row.paid_us !== null ? { paid_at: instantOf(row.paid_us) } : {}),
   ...wordOf(row),
 });
+
+/**
+ * Whether one sent leaves again (T41), while the partner's last word is that it has nothing of it, and what keeps it here
+ * (T42): what holds its sales or its shop, and a difference with the partner that may be it, which keeps it from being
+ * closed too.
+ */
+async function nextSending(
+  tx: Tx,
+  { id, merchant_id: merchant }: PayoutRow,
+  now: ServerNow,
+): Promise<{ readonly next?: NextSending; readonly keptBy: readonly Hold[] }> {
+  const its = await notHad(tx, "payout", id, merchant);
+  if (its === undefined) return { keptBy: [] };
+  const kept = await whatKeeps(tx, id, now);
+  const stated = its.stated.map((found) => ({ reason: "partner_difference" as const, until_us: null, ...found }));
+  if (its.over || kept.forGood) return { next: "none", keptBy: stated };
+  const next = nothingKeeps(kept) && stated.length === 0 ? "again" : "kept";
+  return { next, keptBy: eachOnce([...stated, ...kept.holds]) };
+}
 
 /** One payout as finance reads it (the contract's StudioPayout); undefined when there's none to read. */
 export async function studioPayout(
@@ -214,6 +241,7 @@ export async function studioPayout(
     SELECT ${caseAboutPayout(tx, tx`${row.id}`)} AS about,
            ${differenceAbout(tx, tx`f.payout_id = ${row.id}`)} AS difference
   `;
+  const { next, keptBy } = await nextSending(tx, row, now);
   return {
     ...payoutSummary(row),
     currency: "XOF",
@@ -231,6 +259,8 @@ export async function studioPayout(
     ...differenceShown(its?.difference ?? null),
     history: await historyOf(tx, "payout", row.id),
     can_send: row.state === "preparing",
+    ...(next === undefined ? {} : { next_sending: next }),
+    kept_by: keptBy.map(holdShown),
     can_check: row.asks,
     server_time: contractInstant(now.epochMicroseconds),
   };
@@ -364,7 +394,15 @@ export const payoutsToSend = (tx: Tx, now: ServerNow) =>
 export const salesHeld = (tx: Tx, now: ServerNow) =>
   tx`(SELECT count(*) FROM (${salesMoney(tx, stillThere(tx, now), now)}) each WHERE each.state = 'held')::int4`;
 
-/** The contract's StudioHeldSale: every reason, each with where it's followed. */
+/** The contract's StudioHold: a reason, and where it's followed. */
+const holdShown = (hold: Hold) => ({
+  reason: hold.reason,
+  since: instantOf(hold.since_us),
+  ...(hold.until_us === null ? {} : { until: instantOf(hold.until_us) }),
+  ...(hold.id === null || hold.reference === null ? {} : { followed_in: { id: hold.id, reference: hold.reference } }),
+});
+
+/** The contract's StudioHeldSale, with every reason. */
 export const heldSale = (row: HeldSaleRow) => ({
   sale_id: row.order_id,
   reference: row.reference,
@@ -379,12 +417,5 @@ export const heldSale = (row: HeldSaleRow) => ({
   ...(row.payable_from_us === null ? {} : { payable_from: instantOf(row.payable_from_us) }),
   holds: [...row.own_holds, ...row.shop_holds]
     .sort((a, b) => Number(BigInt(a.since_us) - BigInt(b.since_us)))
-    .map((hold) => ({
-      reason: hold.reason,
-      since: instantOf(hold.since_us),
-      ...(hold.until_us === null ? {} : { until: instantOf(hold.until_us) }),
-      ...(hold.id === null || hold.reference === null
-        ? {}
-        : { followed_in: { id: hold.id, reference: hold.reference } }),
-    })),
+    .map(holdShown),
 });

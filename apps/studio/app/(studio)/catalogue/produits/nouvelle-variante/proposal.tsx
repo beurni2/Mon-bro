@@ -9,7 +9,7 @@ import Link from "next/link";
 
 import type { ProposalBody } from "../../../../../src/api.ts";
 import type { StatedWords } from "../../../../../src/entry-form.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { shopWords } from "../../../../../src/submissions.ts";
 import { Described } from "../../described.tsx";
 import { NEW_VARIANT } from "../links.ts";

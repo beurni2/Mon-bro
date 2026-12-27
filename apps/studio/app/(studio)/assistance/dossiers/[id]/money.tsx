@@ -15,7 +15,7 @@ import {
 } from "../../../../../src/case-money.ts";
 import type { CaseEvent } from "../../../../../src/cases.ts";
 import { paymentHref, paymentWords, refundWords } from "../../../../../src/payments.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { Facts, Lines, type Fact } from "../../../facts.tsx";
 import { shareFact } from "../../../finances/share.tsx";

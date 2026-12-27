@@ -26,7 +26,7 @@ import {
 } from "../../../../src/payments.ts";
 import { waitsSimulated } from "../../../../src/money-health.ts";
 import { cursorIn } from "../../../../src/review-reports.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { overview, viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { PagesOfList } from "../../pages-of-list.tsx";

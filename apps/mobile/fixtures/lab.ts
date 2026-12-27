@@ -3130,13 +3130,22 @@ const labFan: TheirPlan = {
 };
 const labPlan = (more: Partial<TheirPlan>): TheirPlan => ({ ...labFan, ...more });
 const labPlace: MyPlace = {
+  id: "par_ventilateur",
   state: "paying",
   ended: null,
   paymentId: "pay_ventilateur",
   checking: true,
   settled: null,
   paid: 0,
+  canLeave: true,
+  back: null,
+  withFees: false,
+  refund: null,
+  balance: null,
+  pickupId: null,
 };
+/** One the plan's decision settled. */
+const labOver = { ...labPlace, checking: false, settled: "confirmed" as const, canLeave: false };
 const labRice = labPlan({
   id: "pl_riz",
   entry: planEntry("var_riz", "Riz parfumé · Marque du Marché · sac de 25\u00a0kg"),
@@ -3265,16 +3274,43 @@ export const labPlans = {
   /** The buyer's own place (B18, B20): being paid, confirmed one payment later, all of it paid, and refused. */
   paying: labPlan({ place: labPlace }),
   joined: labPlan({
-    place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000 },
+    place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000, back: 3_000 },
     confirmed: 18,
     next: { missing: 2, price: 12_000 },
   }),
   paidUp: {
     ...labRice,
-    place: { ...labPlace, state: "confirmed" as const, checking: false, settled: "confirmed" as const, paid: 14_000 },
+    place: {
+      ...labPlace,
+      state: "confirmed" as const,
+      checking: false,
+      settled: "confirmed" as const,
+      paid: 14_000,
+      back: 14_000,
+    },
   },
   notPaid: labPlan({
-    place: { ...labPlace, state: "ended", ended: "payment_failed", checking: false, settled: "failed" },
+    place: {
+      ...labPlace,
+      state: "ended",
+      ended: "payment_failed",
+      checking: false,
+      settled: "failed",
+      canLeave: false,
+    },
+  }),
+  /** « Annuler ma participation » (B20): she left, and her 3 000 are to come back. */
+  left: labPlan({
+    place: {
+      ...labPlace,
+      state: "ended",
+      ended: "buyer_cancelled",
+      checking: false,
+      settled: "confirmed",
+      paid: 3_000,
+      canLeave: false,
+      refund: { state: "due", amount: 3_000 },
+    },
   }),
   successful: labPlan({
     ...planDecided,
@@ -3284,6 +3320,51 @@ export const labPlans = {
     tiers: fanTiers(10_000),
   }),
   unsuccessful: labPlan({ ...planDecided, state: "unsuccessful", confirmed: 7, tiers: fanTiers(null) }),
+  /** What it came to for a buyer who was in it (B21), as handoff 8's F08 to F10 draw it: the fan at 10 000, the rice paid
+   * in full and 2 000 of it on its way back, the mixer short of three buyers. */
+  won: labPlan({
+    ...planDecided,
+    state: "successful",
+    confirmed: 30,
+    finalPrice: 10_000,
+    tiers: fanTiers(10_000),
+    place: { ...labOver, state: "counted", paid: 3_000, balance: 7_000, pickupId: "res_ventilateur" },
+  }),
+  wonPaidUp: {
+    ...labRice,
+    ...planDecided,
+    decidedAt: "2026-12-05T18:04:00Z",
+    serverTime: "2026-12-05T18:12:00Z",
+    state: "successful" as const,
+    confirmed: 75,
+    finalPrice: 12_000,
+    tiers: planTiers(75, 12_000, [1, 14_000], [30, 12_500], [75, 12_000]),
+    place: {
+      ...labOver,
+      state: "counted" as const,
+      paid: 14_000,
+      balance: 0,
+      pickupId: "res_riz",
+      refund: { state: "in_progress" as const, amount: 2_000 },
+    },
+  },
+  lost: labPlan({
+    ...planDecided,
+    id: "pl_mixeur",
+    entry: planEntry("var_mixeur", "Mixeur 1,5\u00a0L · 400\u00a0W"),
+    shop: { publicId: "bq_issa", name: "Comptoir Issa", zone: "Patte d’Oie", zoneId: "zon_patte_doie" },
+    state: "unsuccessful",
+    confirmed: 7,
+    upfront: { kind: "deposit", amount: 2_000, fees: 0, total: 2_000 },
+    tiers: fanTiers(null),
+    place: {
+      ...labOver,
+      state: "ended",
+      ended: "minimum_not_met",
+      paid: 2_000,
+      refund: { state: "in_progress", amount: 2_000 },
+    },
+  }),
   cancelled: labPlan({
     ...planDecided,
     state: "cancelled",
@@ -3291,4 +3372,96 @@ export const labPlans = {
     decidedAt: null,
     serverTime: labFan.serverTime,
   }),
+  stopped: labPlan({
+    ...planDecided,
+    state: "cancelled",
+    tiers: fanTiers(null),
+    decidedAt: null,
+    serverTime: labFan.serverTime,
+    place: {
+      ...labOver,
+      state: "ended",
+      ended: "plan_cancelled",
+      paid: 3_000,
+      refund: { state: "due", amount: 3_000 },
+    },
+  }),
+};
+
+/** « Ma réservation » for what a plan sold (B23; Stage 6, slice 6), as handoff 8's F11 draws it: the fan at 10 000 F CFA,
+ * 3 000 of it paid, to collect until 11 December at 18 h. Then all of it paid; its last day passed with nobody come;
+ * and one the shop couldn't supply. In the shapes src/api/reservations.ts keeps. */
+const labFanBranch = { id: labFan.shop.publicId, name: labFan.shop.name, zone: labFan.shop.zone };
+const labFanSold = {
+  id: "res_ventilateur",
+  reference: "F7QM-4TXD",
+  state: "reserved" as const,
+  branch: labFanBranch,
+  product: { variant: labFan.entry, condition: "new" as const, alternative: false },
+  quantity: 1,
+  total: 10_000,
+  amountDue: 7_000,
+  deadline: labFan.pickup.until,
+  onHold: false,
+  version: 1,
+  offer: null,
+  unitPrice: 10_000,
+  fees: [],
+  pickup: { ...wendPickup, address: "Gounghin · rue du marché · Ouagadougou" },
+  standing: "active" as const,
+  threadId: null,
+  storefrontId: labFan.shop.publicId,
+  purchaseId: "pur_ventilateur",
+  plan: {
+    paymentId: "pay_ventilateur",
+    finalPrice: 10_000,
+    paidOnline: 3_000,
+    simulated: true,
+    late: false,
+    ended: null,
+  },
+  serverTime: "2026-12-05T09:00:00.000Z",
+};
+const labFanListed = {
+  id: labFanSold.id,
+  reference: labFanSold.reference,
+  state: labFanSold.state,
+  branch: labFanBranch,
+  title: labFan.entry.title,
+  photo: listPhoto(labFan.entry),
+  condition: "new" as const,
+  quantity: 1,
+  amountDue: labFanSold.amountDue,
+  deadline: labFanSold.deadline,
+  onHold: false,
+  plan: { late: false },
+};
+export const labPlanPickup = {
+  readAt: labFanSold.serverTime,
+  deposit: labFanSold,
+  paidUp: { ...labFanSold, amountDue: 0, plan: { ...labFanSold.plan, paidOnline: 10_000 } },
+  lateAt: "2026-12-12T09:00:00.000Z",
+  late: { ...labFanSold, serverTime: "2026-12-12T09:00:00.000Z", plan: { ...labFanSold.plan, late: true } },
+  endedAt: "2026-12-08T11:00:00.000Z",
+  ended: {
+    ...labFanSold,
+    state: "resolved" as const,
+    amountDue: 0,
+    serverTime: "2026-12-08T11:00:00.000Z",
+    plan: { ...labFanSold.plan, ended: "not_supplied" as const },
+  },
+  refund: { state: "in_progress" as const, amount: 3_000 },
+  /** Mes réservations on 12 December: the fan nobody came for yet, and a plan's rice paid in full, until the 14th. */
+  listed: [
+    labFanListed,
+    {
+      ...labFanListed,
+      id: "res_riz_plan",
+      reference: "H2NV-9HRC",
+      title: labRice.entry.title,
+      photo: listPhoto(labRice.entry),
+      amountDue: 0,
+      deadline: "2026-12-14T18:00:00.000Z",
+    },
+  ],
 };

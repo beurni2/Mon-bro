@@ -2,7 +2,7 @@
 // review before reserving (F37), the new total to check (F40), the units gone (F42), and the words a
 // reservation's page shares with it (src/requests/pickupWords.ts gives the page). Times are the
 // branch's, from the server's clock (T1, T4): a reservation still reserved past its deadline reads
-// expired at once, unless a case holds it. The screens only draw what these give.
+// expired at once, unless a case holds it or a plan made it. The screens only draw what these give.
 // Slice 7b: the buyer's list (B22 / Mes réservations, F38: À retirer apart from the history) and
 // Accueil's pickup due today (B04 / Retrait du jour, F01), each reservation one card.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
@@ -78,12 +78,27 @@ export const dueOf = (amount: number): Said => ({
 });
 
 /** The state as of now by the server's clock (T1): a reservation still reserved past its deadline
- * has lapsed, unless a support case holds it (`on_hold`). */
-export function stateAt(reservation: Pick<TheirReservation, "state" | "deadline" | "onHold">, now: number) {
-  if (reservation.state === "reserved" && !reservation.onHold && now >= Date.parse(reservation.deadline))
+ * has lapsed, unless a support case holds it (`on_hold`), or a Plan d'offre made it: its buyer has paid (T43). */
+export function stateAt(
+  reservation: Pick<TheirReservation, "state" | "deadline" | "onHold"> & { plan?: object },
+  now: number,
+) {
+  if (
+    reservation.state === "reserved" &&
+    !reservation.onHold &&
+    !reservation.plan &&
+    now >= Date.parse(reservation.deadline)
+  )
     return "expired" as const;
   return reservation.state;
 }
+
+/** A plan's reservation whose last day has passed: still to hand over, and nothing decided of its money (FQ135). By the
+ * server's word, or by its clock since (T1). */
+export const isLate = (
+  { state, plan, deadline }: Pick<TheirReservation, "state" | "deadline"> & { plan?: { late: boolean } },
+  now: number,
+) => state === "reserved" && plan !== undefined && (plan.late || now >= Date.parse(deadline));
 
 export const badgeOf = (state: ReservationState) => tb(`reserve.badges.${state}`);
 
@@ -166,15 +181,16 @@ export const refusalBody = (kind: Ending) =>
 const branchDay = (iso: string) => formatFullDateTime(iso).split(" à ")[0] ?? iso;
 
 /** À retirer as of now by the server's clock (T1): reserved, its deadline not yet passed, or held by
- * a case. */
+ * a case, or made by a plan. */
 export const toCollect = (reservation: OwnReservation, now: number) => stateAt(reservation, now) === "reserved";
 
 /** Accueil's « Ton retrait du jour » (ux §05, "Behavior under change": a pickup due today moves
  * ahead of discovery): to collect, its deadline today in branch time by the server's clock, and one
- * the counter can hand over now, so not held by a case (spec §14, §17). */
+ * the counter can hand over now, so not held by a case (spec §14, §17), and whose time hasn't passed. */
 export const dueToday = (reservation: OwnReservation, now: number) =>
   toCollect(reservation, now) &&
   !reservation.onHold &&
+  !isLate(reservation, now) &&
   branchDay(reservation.deadline) === branchDay(new Date(now).toISOString());
 
 /** Mes réservations' two parts: À retirer in the server's order (the nearest deadline first), then
@@ -202,6 +218,8 @@ export type ReservationCardView = {
   /** « Neuf · quantité 1 ». */
   line: string;
   pay: Said | null;
+  /** To collect, and paid for with the simulated partner's money (T44): said over the cards, or in this one. */
+  simulated: boolean;
   deadline: Said | null;
   /** A case holds it: the counter can't hand it over until the case is decided. */
   held: string | null;
@@ -228,14 +246,18 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
         spoken: tb("reserve.dueSpoken", { amount: spokenAmount(reservation.amountDue) }),
       }
     : null;
-  // Held by a case, the deadline waits for the case's decision (spec §14, §17): none is said.
+  // Held by a case, the deadline waits for the case's decision (spec §14, §17): none is said. Past a plan's last day,
+  // that it has passed.
   const deadline =
-    live && !reservation.onHold
-      ? {
-          text: tb("reserve.before", { date: at(reservation.deadline, now) }),
-          spoken: tb("reserve.before", { date: formatFullDateTime(reservation.deadline) }),
-        }
-      : null;
+    !live || reservation.onHold
+      ? null
+      : isLate(reservation, now)
+        ? { text: tb("reserve.expiredTitle"), spoken: tb("reserve.expiredTitle") }
+        : {
+            text: tb("reserve.before", { date: at(reservation.deadline, now) }),
+            spoken: tb("reserve.before", { date: formatFullDateTime(reservation.deadline) }),
+          };
+  const simulated = live && Boolean(reservation.plan?.simulated);
   const held = live && reservation.onHold ? tb("reserve.onHoldBody") : null;
   // As the server says it. One that lapsed since the read ended at its deadline (T1); on a copy kept from
   // before the list said when, another says no time rather than its deadline.
@@ -256,6 +278,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     place: shownPlace,
     line,
     pay,
+    simulated,
     deadline,
     held,
     ended,

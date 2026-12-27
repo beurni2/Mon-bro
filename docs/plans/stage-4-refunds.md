@@ -36,7 +36,7 @@ A payment's own answers (B28, S09) now list its refunds. `ops money` can say how
 | Stored | Read as | What it is |
 |---|---|---|
 | `due` | `due` | Owed, not sent |
-| `submitted` | `in_progress`; `due` when the partner never had it and the worker sends it again next | The partner was asked, and hasn't said how it ended |
+| `submitted` | `in_progress`; `due` when the partner never had it and the worker sends it once more next, or once its shop's money is back | The partner was asked, and hasn't said how it ended |
 | `confirmed` | `confirmed` | The partner's evidence says the buyer has it (T34): the journal's entry is written then, at the partner's moment |
 | `exception` | `to_verify` | `refused`, `unknown_status` or `mismatch`: someone looks |
 | `resolved_unpaid` | `cancelled` | It gave nothing back, and another took its place |
@@ -50,7 +50,7 @@ One of the last two, or a confirmed one, may carry `mismatch`: the partner's rec
 
 - **One instruction, under one reference of ours,** drawn before the partner is called: the operation's key (T41). The worker marks it sent, then calls, with no transaction open (T24).
 - **A call without an answer is asked about,** at the pace of a payment's: never sent as another.
-- **The partner says it never had it,** two minutes after the call: the same instruction goes again, under the same reference. If it had once named a movement for it, nothing goes: `mismatch`, and someone looks. If something is heard of it before it goes again, its record is asked first.
+- **The partner says it never had it,** an hour after the call: the same instruction goes again once, under the same reference. Once the partner's record has had nothing of it for two days without a break, and its statements neither, it's closed as one that failed (`docs/plans/stage-4-never-had.md`). If it had once told us of it, nothing goes: `mismatch`, and someone looks. If something is heard of it before it goes again, its record is asked first.
 - **It waits, unsent, while its payment is in doubt,** since money that may never have been taken isn't given back.
 - **It waits too while more may have left that payment than we count** (T39): any refund of it carries `mismatch`, or has something heard and not settled by its record. That covers the refund it replaces, those before it, and one given back twice. And since payouts (`docs/plans/stage-4-settlements.md` section 5), while the shop may have been paid with that money by a payout the partner had refused.
 
@@ -67,13 +67,13 @@ One of the last two, or a confirmed one, may carry `mismatch`: the partner's rec
 
 ## 5. Refused: « Relancer le remboursement »
 
-Only the partner's own word that it failed for good, with no money moved, lets finance make another (T41). It closes this one and makes one for the same sum, under a new reference, with a reason: never two open at once. While its outcome isn't known, its payment is in doubt or was taken back, or more may have left that payment than we count, for the buyer or for the shop (section 4), « Relancer » is refused, and nothing is sent. The same press again, under its key, finds the one it made; any other finds a refund that's closed, and makes none.
+Only a refund that ended with no money moved lets finance make another (T41): the partner says that it failed for good, or never had it (`stage-4-never-had.md`). It closes this one and makes one for the same sum, under a new reference, with a reason: never two open at once. While its outcome isn't known, its payment is in doubt or was taken back, or more may have left that payment than we count, for the buyer or for the shop (section 4), « Relancer » is refused, and nothing is sent. The same press again, under its key, finds the one it made; any other finds a refund that's closed, and makes none.
 
 ## 6. A payment taken back
 
 The partner gives the buyer all their money, so nothing more is owed (T39). A case follows what's left to bear, and ends by itself once nothing is (`stage-4-disputes.md` section 9):
-- **A refund not sent, refused, or that the partner never had, is cancelled,** and what it would have given covers the taking back.
-- **One on its way, or refused with something heard since, is followed to its end first.** Confirmed: the buyer has that sum twice, and it waits, with the payment's `taken_back`, for who bears it (slices 7 and 9). Ended without paying: it's cancelled then, and its sum covers the taking back; if nothing is left to bear, the payment's `taken_back` goes.
+- **A refund not sent, refused, or closed as one that the partner never had, is cancelled,** and what it would have given covers the taking back.
+- **One on its way, one the partner says it never had that isn't closed yet, or one refused with something heard since, is followed to its end first.** Confirmed: the buyer has that sum twice, and it waits, with the payment's `taken_back`, for who bears it (slices 7 and 9). Ended without paying: it's cancelled then, and its sum covers the taking back; if nothing is left to bear, the payment's `taken_back` goes.
 
 ## 7. Who reads what
 

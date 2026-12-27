@@ -7,7 +7,7 @@
 // src/photos.test.ts tests it.
 import { cleanReason, clip } from "./command.ts";
 import { PUBLIC_PATH, READ_PATH, underStorage } from "./storage.ts";
-import { t, type StringKey } from "./strings.ts";
+import { t } from "./strings.ts";
 import { foldPhrase } from "./term-form.ts";
 
 /** An image's state (the contract's CatalogImageState), read by the API, never stored twice. */
@@ -368,10 +368,10 @@ export function variantWordsOf(value: unknown): string | null {
 
 // The words, Studio's own for what the frames don't name (FQ34's default, added to).
 
-export const stateWords = (state: PhotoState): string => t(`photos.states.${state}` as StringKey);
-export const refusalWords = (refusal: Refusal): string => t(`photos.refusals.${refusal}` as StringKey);
-export const rightsWords = (rights: Rights): string => t(`photos.rights.${rights}` as StringKey);
-export const kindWords = (kind: PhotoKind): string => t(`photos.kinds.${kind}` as StringKey);
+export const stateWords = (state: PhotoState): string => t(`photos.states.${state}`);
+export const refusalWords = (refusal: Refusal): string => t(`photos.refusals.${refusal}`);
+export const rightsWords = (rights: Rights): string => t(`photos.rights.${rights}`);
+export const kindWords = (kind: PhotoKind): string => t(`photos.kinds.${kind}`);
 
 /** The square a photo's page shows: the 320 px derivative, or the smallest above it, or none. */
 export function cardSquare(photo: Photo): PhotoSize | null {

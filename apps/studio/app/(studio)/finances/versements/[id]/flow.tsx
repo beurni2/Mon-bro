@@ -79,7 +79,7 @@ export function PayoutRecord({
       </>
     );
   }
-  const panel = last === undefined ? null : <EndingPanel ending={last.ending} explained={trouble !== null} />;
+  const panel = last === undefined ? null : <EndingPanel ending={last.ending} />;
   const aside = trouble !== null || sending !== null || canCheck || panel !== null;
   return (
     <>
@@ -113,7 +113,7 @@ export function PayoutRecord({
   );
 }
 
-function EndingPanel({ ending, explained }: { readonly ending: Ending; readonly explained: boolean }) {
+function EndingPanel({ ending }: { readonly ending: Ending }) {
   switch (ending.kind) {
     case "asked":
       return (
@@ -122,7 +122,6 @@ function EndingPanel({ ending, explained }: { readonly ending: Ending; readonly 
           said={ending.said}
           confirmed={ending.state === "paid"}
           nothingToAsk={t("payouts.check.nothingToAskBody")}
-          sentAgain={explained ? null : t("payouts.check.sentAgain")}
         />
       );
     case "noAnswer":

@@ -2,7 +2,7 @@
 // opaque, so there are no page numbers to show).
 import Link from "next/link";
 
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 
 export function PagesOfList({ next, first }: { readonly next: string | null; readonly first: string | null }) {
   return next === null && first === null ? null : (

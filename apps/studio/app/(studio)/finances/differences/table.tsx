@@ -9,7 +9,7 @@ import {
   sideWords,
   type DifferenceRow,
 } from "../../../../src/differences.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { dayWords } from "../../../../src/usage.ts";
 
 export function DifferencesTable({

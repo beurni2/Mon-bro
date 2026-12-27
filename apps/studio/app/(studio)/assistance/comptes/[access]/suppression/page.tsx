@@ -2,7 +2,7 @@
 // it comes with Stage 8 (../request-page.tsx).
 import type { Metadata } from "next";
 
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { RequestPage } from "../request-page.tsx";
 
 export const metadata: Metadata = { title: t("support.request.deletionTitle") };

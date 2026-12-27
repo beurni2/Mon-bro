@@ -6,7 +6,7 @@
 // filters by one, and "not resolved" is three.
 import type { OverviewBody } from "./api.ts";
 import { allows, financeAlone, type StudioOperation, type StudioRole } from "./roles.ts";
-import type { StringKey } from "./strings.ts";
+import type { StringKey } from "./page-strings.ts";
 
 type FinanceBody = NonNullable<OverviewBody["finance"]>;
 /** The overview's `finance`: an older API leaves out a count it doesn't make. */

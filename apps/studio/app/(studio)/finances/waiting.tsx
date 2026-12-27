@@ -6,7 +6,7 @@ import Link from "next/link";
 import { call, type MoneyHealthBody } from "../../../src/api.ts";
 import { mockCookie } from "../../../src/cookies.ts";
 import { pickMoneyHealth, waitingLines, type MoneyHealth, type MoneyPage } from "../../../src/money-health.ts";
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 
 /** The longest the page waits for its measures: they come beside its list, which never waits longer for them. */
 const LONGEST_MS = 3_000;

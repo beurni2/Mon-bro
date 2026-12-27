@@ -46,7 +46,7 @@ import { isPast } from "../../../../../src/instant.ts";
 import { payoutHref, payoutWords } from "../../../../../src/payouts.ts";
 import { lookChoices } from "../../../../../src/follow.ts";
 import { allows } from "../../../../../src/roles.ts";
-import { t, type StringKey } from "../../../../../src/strings.ts";
+import { t, type StringKey } from "../../../../../src/page-strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../../src/support.ts";
 import { viewerName, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";

@@ -7,7 +7,7 @@
 import { Suspense, type ReactNode } from "react";
 
 import { knownRoles } from "../../src/roles.ts";
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 import { environmentOf, viewerName, viewerRoles } from "../../src/viewer.ts";
 import { Interrupted } from "../interrupted.tsx";
 import { Wordmark } from "../wordmark.tsx";

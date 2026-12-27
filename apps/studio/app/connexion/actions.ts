@@ -33,7 +33,7 @@ import { field } from "../../src/form.ts";
 import { burkinaNumber, PHONE_LENGTH, sixDigits } from "../../src/phone.ts";
 import { endSession, revoke } from "../../src/sign-out.ts";
 import { failure, type StepResult } from "../../src/steps.ts";
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 
 /** The enrolment's key, shown once to its owner (the contract's SecondFactorEnrollment). */
 export interface EnrolmentResult extends StepResult {

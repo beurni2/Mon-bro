@@ -124,6 +124,10 @@
     "id": "B04-paiement-hors-connexion"
   },
   {
+    "id": "B04-plan-en-cours",
+    "reference": "design/reference/screens/B04-plan-en-cours.png"
+  },
+  {
     "id": "B04-donnees-anciennes",
     "reference": "design/reference/screens/B04-donnees-anciennes.png"
   },
@@ -978,6 +982,26 @@
     "reference": "design/reference/screens/B23-pret-a-retirer.png"
   },
   {
+    "id": "B23-retrait-d-un-plan",
+    "reference": "design/reference/screens/B23-retrait-d-un-plan.png"
+  },
+  {
+    "id": "B23-retrait-d-un-plan-bas",
+    "reference": "design/reference/screens/B23-retrait-d-un-plan.png"
+  },
+  {
+    "id": "B23-rien-a-payer"
+  },
+  {
+    "id": "B23-rien-a-payer-bas"
+  },
+  {
+    "id": "B23-plan-delai-passe"
+  },
+  {
+    "id": "B23-plan-non-fourni"
+  },
+  {
     "id": "B23-avant-verification"
   },
   {
@@ -1435,6 +1459,9 @@
     "reference": "design/reference/screens/B22-mes-reservations.png"
   },
   {
+    "id": "B22-mes-reservations-plans"
+  },
+  {
     "id": "B22-mes-reservations-historique",
     "reference": "design/reference/screens/B22-mes-reservations-historique.png"
   },
@@ -1453,6 +1480,12 @@
   {
     "id": "B15-aucun-plan-d-achat",
     "reference": "design/reference/screens/B15-aucun-plan-d-achat.png"
+  },
+  {
+    "id": "B15-je-participe"
+  },
+  {
+    "id": "B15-participations-non-lues"
   },
   {
     "id": "B15-complet"
@@ -1600,6 +1633,46 @@
   },
   {
     "id": "B20-paiement-echoue"
+  },
+  {
+    "id": "B20-acompte-confirme-bas"
+  },
+  {
+    "id": "B20-annuler-ma-participation",
+    "reference": "design/reference/screens/B20-annuler-ma-participation.png"
+  },
+  {
+    "id": "B20-annulation-non-confirmee"
+  },
+  {
+    "id": "B20-apres-la-date-limite"
+  },
+  {
+    "id": "B20-annulation-en-cours"
+  },
+  {
+    "id": "B21-prix-final-acompte",
+    "reference": "design/reference/screens/B21-prix-final-acompte.png"
+  },
+  {
+    "id": "B21-prix-final-remboursement-en-cours",
+    "reference": "design/reference/screens/B21-prix-final-remboursement-en-cours.png"
+  },
+  {
+    "id": "B21-prix-final-remboursement-confirme"
+  },
+  {
+    "id": "B21-retrait-bientot"
+  },
+  {
+    "id": "B21-produit-retire"
+  },
+  {
+    "id": "B21-minimum-non-atteint",
+    "reference": "design/reference/screens/B21-minimum-non-atteint.png"
+  },
+  {
+    "id": "B21-annule-par-la-boutique"
   },
   {
     "id": "B29-moi",

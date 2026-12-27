@@ -11,7 +11,7 @@ import { redirect } from "next/navigation";
 import { call, type FeatureSwitchChangeBody, type FeatureSwitchChangePageBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { allows } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { inverseOf, mayTurn, pickValue } from "../../../../../src/switches.ts";
 import { environmentOf, viewerRoles } from "../../../../../src/viewer.ts";
 import { ChangeLog } from "../../change-log.tsx";

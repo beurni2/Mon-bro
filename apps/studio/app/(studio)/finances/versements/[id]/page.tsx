@@ -14,20 +14,21 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { endedAs, partnerWords, paymentHref } from "../../../../../src/payments.ts";
 import {
   accountLines,
+  headWords,
   heldHref,
   listOf,
   payoutHref,
   payoutStepWords,
-  payoutWords,
   pickPayout,
   refusalInDoubt,
   sendingHref,
   shopName,
+  standsAs,
   type Payout,
 } from "../../../../../src/payouts.ts";
 import { idOf } from "../../../../../src/reading.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
 import { Facts, Lines } from "../../../facts.tsx";
@@ -39,6 +40,7 @@ import { DifferenceAboutIt } from "../../difference-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { ShopMoney } from "../shop-money.tsx";
+import { Why } from "../why.tsx";
 import { PayoutRecord } from "./flow.tsx";
 
 export const metadata: Metadata = { title: t("payouts.page.pageTitle") };
@@ -116,7 +118,7 @@ export default async function PayoutPage({
       key={payout.id}
       payoutId={payout.id}
       canCheck={payout.canCheck}
-      trouble={troubleOf(payout)}
+      trouble={troubleOf(payout, when)}
       sending={
         payout.canSend ? (
           <Link className="primary" href={sendingHref(payout.id)} prefetch={false}>
@@ -128,7 +130,7 @@ export default async function PayoutPage({
       head={
         <PageHead title={<WithReferences text={t("payouts.page.title", { reference: payout.reference })} />}>
           <div className="head-line">
-            <p className="badge">{payoutWords(payout.state)}</p>
+            <p className="badge">{standsAs(payout)}</p>
             <Simulation on={payout.simulated} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(payout.serverTime) })}</p>
@@ -156,7 +158,7 @@ export default async function PayoutPage({
       }
       history={
         <>
-          <MoneyHistory steps={payout.history} words={payoutStepWords} when={when} />
+          <MoneyHistory steps={payout.history} words={(step) => payoutStepWords(step, payout.history)} when={when} />
           <MoneyReferences
             references={[
               { label: t("payouts.page.ours"), reference: payout.reference },
@@ -172,21 +174,36 @@ export default async function PayoutPage({
 /** What's wrong, and what it means for the shop: an answer still to come or to be read, after how the partner had ended
  * the payout if it had; or its refusal. Once refused, another answer of the partner, or its statement (S12), may show
  * that it paid all the same: its sales then wait until that's settled (F13). */
-function troubleOf(payout: Payout): ReactNode {
-  const { trouble, refusal, difference, history, canCheck } = payout;
+function troubleOf(payout: Payout, when: When): ReactNode {
+  const { trouble, refusal, difference, history, canCheck, next } = payout;
   if (trouble !== null) {
     const ended = endedAs(history);
     return (
-      <StatusPanel tone="critical" title={t(`payouts.trouble.${trouble}`)} titleId="trouble-title">
+      <StatusPanel tone="critical" title={headWords(payout)} titleId="trouble-title">
         {ended === null ? null : (
           <p>{t(ended === "confirmed" ? "payouts.page.hadConfirmed" : "payouts.page.hadRefused")}</p>
         )}
-        <p>
-          {t(
-            // Refused, its sales may have left since in another payout.
-            trouble === "no_answer" && ended === "failed" ? "payouts.page.maybeReceived" : `payouts.meaning.${trouble}`,
-          )}
-        </p>
+        {next !== null && payout.noTrace ? null : (
+          <p>
+            {t(
+              next !== null
+                ? "payouts.page.notReceived"
+                : // Refused, its sales may have left since in another payout.
+                  trouble === "no_answer" && ended === "failed"
+                  ? "payouts.page.maybeReceived"
+                  : `payouts.meaning.${trouble}`,
+            )}
+          </p>
+        )}
+        <WhatNext payout={payout} when={when} />
+      </StatusPanel>
+    );
+  }
+  // Before a day has passed, nothing is wrong yet.
+  if (next !== null) {
+    return (
+      <StatusPanel tone="neutral" title={t("payouts.noTrace")} titleId="trouble-title">
+        <WhatNext payout={payout} when={when} />
       </StatusPanel>
     );
   }
@@ -196,14 +213,14 @@ function troubleOf(payout: Payout): ReactNode {
   return (
     <StatusPanel
       tone="critical"
-      title={t(
+      title={
         paidAfterAll || otherAnswer
-          ? "payouts.page.paidAfterAllTitle"
+          ? t("payouts.page.paidAfterAllTitle")
           : // While its record is still to be asked, no other payout takes its sales.
             refusal === "other" && !canCheck
-            ? "payouts.page.paidLaterTitle"
-            : `payouts.refusal.${refusal}`,
-      )}
+            ? t("payouts.page.paidLaterTitle")
+            : headWords(payout)
+      }
       titleId="trouble-title"
     >
       <p>
@@ -216,6 +233,31 @@ function troubleOf(payout: Payout): ReactNode {
         )}
       </p>
     </StatusPanel>
+  );
+}
+
+/** What becomes of one the partner has nothing of (T41, T42): the very same one leaves once more by itself; or something
+ * keeps it here, each reason with the way to where it's settled; or it leaves no more. Then how it ends. */
+function WhatNext({ payout, when }: { readonly payout: Payout; readonly when: When }) {
+  const { next, noTrace, keptBy } = payout;
+  if (next === null) return null;
+  if (next === "again") return <p>{t("payouts.check.again")}</p>;
+  return (
+    <>
+      <p>{t(`payouts.check.${noTrace ? "toldOf" : next}`)}</p>
+      {next === "kept" && keptBy.length === 0 ? <p>{t("payouts.check.waits")}</p> : null}
+      {keptBy.length === 0 ? null : (
+        <ul className="plain-list">
+          {keptBy.map((hold, index) => (
+            // One reason may keep it twice, in two records: their order is the key.
+            <li key={index}>
+              <Why hold={hold} of="payout" when={when} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>{t("payouts.check.closes")}</p>
+    </>
   );
 }
 

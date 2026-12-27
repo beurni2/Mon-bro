@@ -86,8 +86,10 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
               WHERE r.debit_id = p.debit_id AND r.id IS DISTINCT FROM f.refund_id
                 AND r.state IN ('due', 'submitted', 'exception')
                 -- As mayBePaid says it (./refunds.ts).
-                AND (r.ask_since IS NOT NULL OR (NOT r.to_send AND r.trouble IS DISTINCT FROM 'refused'))
+                AND (r.ask_since IS NOT NULL OR (r.sent_at IS NOT NULL AND r.trouble IS DISTINCT FROM 'refused'))
                 AND NOT ${answered(tx`r`)}
+                -- One that waits for the very money this one is about can't be waited for (FQ128).
+                AND (f.debt_id IS NULL OR r.waits_for IS DISTINCT FROM f.debt_id)
               ORDER BY r.owed_since, r.id COLLATE "C" LIMIT 1),
              (SELECT json_build_object('kind', 'payout', 'id', x.id, 'reference', x.reference)
               FROM app.payout_line l JOIN app.payout x ON x.id = l.payout_id
@@ -189,10 +191,12 @@ async function freed(
   const sales = await tx<(Pick<SaleMoney, "own_holds" | "shop_holds"> & { order_id: string })[]>`
     SELECT s.order_id, s.own_holds, s.shop_holds
     FROM (${salesMoney(tx, tx`o.id = ANY (${row.blocks.map(({ id }) => id)})`, now, {
-      id: row.id,
-      refund_id: its?.kind === "refund" ? its.id : null,
-      payout_id: its?.kind === "payout" ? its.id : null,
-      ...then,
+      corrected: {
+        id: row.id,
+        refund_id: its?.kind === "refund" ? its.id : null,
+        payout_id: its?.kind === "payout" ? its.id : null,
+        ...then,
+      },
     })}) s
   `;
   return row.blocks.map((sale) => {

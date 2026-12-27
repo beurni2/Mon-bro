@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-27 15:48 UTC, api/st6-plans-read
+**Updated:** 2026-12-27 16:12 UTC, api/st6-plans-read
 
 - **PRs:**
     - `api/st6-plans-read` (from `main` at `fba6499`), its PR next: Stage 6's slice 5, the Plans d'offre as buyers and guests read them (`docs/plans/stage-6-reads.md`): `listCampaigns`, `getCampaign`, `getMyCampaign`, `listMyParticipations`, empty until someone can take a place, and a shop's plans on its public page (`services/api/src/campaigns.ts`, `campaign-view.ts`, `storefront.ts`; `authz/campaigns.ts` `campaignPublic`). No migration. A saving may say `refunded_xof` and `corrected_at`, which nothing sends yet. And the privacy matrix draws no sign-in code that an amount in the database, or a sum the server makes of them, holds (`tests/src/privacy/world.ts` `keepApartFrom`).

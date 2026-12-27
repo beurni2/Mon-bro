@@ -1,7 +1,8 @@
 // Payouts with a partner that is slow, in any order (T34, T40, T41, T42, T56; F14, F16; FQ124; docs/plans/
 // stage-4-settlements.md sections 2 to 5). The partner here holds the truth: one movement at most for each instruction.
 // An instruction may never arrive or be turned down, an answer may be lost, its messages are late, repeated and out of
-// order, its record is up to a hundred seconds behind, and it's silent or unreadable for a while. Meanwhile shops sell
+// order, its record is up to a hundred seconds behind, and it's silent or unreadable for a while; its statement of each day
+// has what left on it. Meanwhile shops sell
 // from two branches, buyers open disputes, Studio restricts a shop, the partner can't pay an account any more and its
 // owner gives another, and finance sends whatever is ready and asks about what isn't settled. No sale is ever on its way
 // or paid twice, none was held when it left, and in the end every sale that nothing holds was paid once. At each step what
@@ -13,11 +14,18 @@
 //
 // Each run is drawn from its number, so one that fails is played again by it: `PAYOUT_RUNS=17-17`. The partner's part in
 // each payout is drawn apart, since the payouts' ids, new each time, decide whose turn comes first.
-import { PartnerUnreachable, PartnerUnreadable, salesMoney, type Movement } from "@monbro/api/testing";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  ensureStatements,
+  PartnerUnreachable,
+  PartnerUnreadable,
+  salesMoney,
+  type Movement,
+} from "@monbro/api/testing";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { report, staff } from "../support/money-cases.ts";
 import { ask, people, readAs, someone, type Json } from "./asks.ts";
+import { statesDaily } from "./correction-world.ts";
 import { drawn, type Draw } from "./drawn.ts";
 import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, MINUTE, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
@@ -36,8 +44,10 @@ import {
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(8);
-beforeAll(() => newBooks(sql));
-// The preparation reads every shop, and each run starts its clock again: the next one finds no other's sales.
+// The preparation reads every shop, a statement has everything its partner did, and each run starts its clock again: the
+// next one finds nothing of another's.
+beforeAll(() => removeOrders(sql));
+beforeEach(() => newBooks(sql));
 afterEach(async () => {
   await sql`DELETE FROM app.job`;
   await removeOrders(sql, people.splice(0));
@@ -84,6 +94,8 @@ function aPartner(
   /** By our references: what it holds of each instruction, as it was after each change. */
   const held = new Map<string, { readonly at: bigint; readonly movement: Movement }[]>();
   const asked = new Map<string, unknown>();
+  /** How many times each instruction left. */
+  const sent = new Map<string, number>();
   const messages: { readonly at: bigint; readonly ours: string; readonly says: Movement | null }[] = [];
   /** What it last told us of each, by a message or an answer. */
   const told = new Map<string, Movement["status"]>();
@@ -133,8 +145,12 @@ function aPartner(
     // The same instruction each time (T41).
     expect(asked.get(reference) ?? instruction).toEqual(instruction);
     asked.set(reference, instruction);
+    // Once, and once more when it never had it.
+    const times = (sent.get(reference) ?? 0) + 1;
+    sent.set(reference, times);
+    expect([reference, times]).toEqual([reference, Math.min(times, 2)]);
     if (!draws.has(reference)) await numbers();
-    const { chance } = drawnFor(reference);
+    const { chance, one } = drawnFor(reference);
     const isHeld = held.has(reference);
     // The money leaves now: for none of its sales may anything it told us of have left already.
     if (!isHeld)
@@ -145,7 +161,8 @@ function aPartner(
           if (other.reference !== reference)
             expect([other.reference, told.get(other.reference) ?? "failed"]).toEqual([other.reference, "failed"]);
       }
-    if (!isHeld && !kind && chance(0.15)) return { movements: [], declined: "NOT_ACCEPTED", raw: "turned down" };
+    if (!isHeld && !kind && chance(0.15))
+      return { movements: [], declined: one(["NOT_ACCEPTED", "ACCOUNT_CLOSED"]), raw: "turned down" };
     // It may never arrive, and its answer may be lost.
     if (!isHeld && (kind || chance(0.85))) {
       const at = chance(0.7) ? ({ status: "pending", effectiveAt: null } as const) : {};
@@ -156,6 +173,7 @@ function aPartner(
     return answer(reference, 0);
   };
   world.partner.lookupPayout = (reference) => answer(reference, kind ? 0 : drawnFor(reference).upTo(LAG));
+  statesDaily(world, () => [...held.keys()].flatMap((ours) => truth(ours) ?? []));
 
   /** No sale is on its way, or paid, twice; and a payout that ended says what the partner holds of it. */
   async function check() {
@@ -268,6 +286,7 @@ const runs = (turns: boolean) => {
           };
 
           for (let first = 2 + draw.upTo(3); first > 0; first -= 1) await sells();
+          await ensureStatements(world);
           await prepare(world);
           await theirs.goes(3 * DAY);
           const steps = [

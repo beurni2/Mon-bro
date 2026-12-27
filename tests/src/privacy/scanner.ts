@@ -191,8 +191,8 @@ const FINANCE_WORK = [
  */
 const PAYOUT = [
   ...["id", "reference", "simulated", "state", "branch", "amount_xof", "fees_xof", "sales", "network"],
-  ...["number_suffix", "holder", "account_verified_at", "trouble", "refusal", "prepared_at", "sent_at", "paid_at"],
-  "partner",
+  ...["number_suffix", "holder", "account_verified_at", "trouble", "refusal", "no_trace", "prepared_at", "sent_at"],
+  ...["paid_at", "partner"],
 ] as const;
 const PAYOUTS = {
   StudioPayoutPage: ["items", "next_cursor", "server_time"],
@@ -200,7 +200,7 @@ const PAYOUTS = {
   StudioPayout: [
     ...PAYOUT,
     ...["currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
-    ...["can_send", "can_check", "server_time"],
+    ...["can_send", "next_sending", "kept_by", "can_check", "server_time"],
   ],
   "StudioPayout.case": ["id", "reference", "resolved"],
   "StudioPayout.difference": ["id", "reference", "resolved"],
@@ -2360,6 +2360,7 @@ const AUDIENCES: Readonly<
       "awaiting_recovery",
       "late",
       "trouble",
+      "no_trace",
       "product_title",
       "branch",
       "partner",
@@ -2382,6 +2383,7 @@ const AUDIENCES: Readonly<
       "awaiting_recovery",
       "late",
       "trouble",
+      "no_trace",
       "product_title",
       "branch",
       "partner",
@@ -2403,6 +2405,7 @@ const AUDIENCES: Readonly<
       "history",
       "replaces",
       "replaced_by",
+      "next_sending",
       "can_check",
       "can_resend",
       "version",
@@ -2606,6 +2609,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "awaiting_recovery",
     "late",
     "trouble",
+    "no_trace",
     "product_title",
     "branch",
     "partner",
@@ -2628,6 +2632,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "awaiting_recovery",
     "late",
     "trouble",
+    "no_trace",
     "product_title",
     "branch",
     "partner",
@@ -2649,6 +2654,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "history",
     "replaces",
     "replaced_by",
+    "next_sending",
     "can_check",
     "can_resend",
     "version",

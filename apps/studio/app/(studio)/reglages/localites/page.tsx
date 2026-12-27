@@ -16,7 +16,7 @@ import { redirect } from "next/navigation";
 import { call, type LocalityListBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { overview, viewerRoles } from "../../../../src/viewer.ts";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";

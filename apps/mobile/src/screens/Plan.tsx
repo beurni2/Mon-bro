@@ -8,19 +8,26 @@
 // - What stops a plan is said first; what no longer holds goes with it.
 // - « Je participe » in the bar at the foot, for whoever may; a buyer who has a place reads where it stands instead,
 //   and what they paid and will pay, as F06 draws it (B20). « Partager » comes with W01 (slice 11).
+// - Once it's decided, a buyer who had a place in it reads what it means for them: src/screens/PlanOutcome.tsx (B21).
+// - « Annuler ma participation », quietly, last; asked in the page, with what comes back, as F08 has it and where B22
+//   asks it (D10).
 // Every word comes from src/plans/planWords.ts; the flow is src/plans/PlansFlow.tsx.
-import { StyleSheet, View } from "react-native";
+import { useRef, type ComponentRef, type Ref } from "react";
+import { StyleSheet, View, type Pressable } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { PlaceView, PlanOffer, PlanTerm, PlanView, TierView } from "../plans/planWords.ts";
+import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
+import { News, useBroughtUp } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { PackHead, Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { Simulated } from "./Payments.tsx";
+import { Outcome, OutcomeDock } from "./PlanOutcome.tsx";
 
 /** One step: from how many buyers, the price, its place on the ladder. In a row, or its buyers over the rest at
  * large text (ux §11). */
@@ -79,6 +86,23 @@ function Offer({ offer, onTerms }: { offer: PlanOffer; onTerms: () => void }) {
   );
 }
 
+/** Where this buyer's place stands. */
+function Place({ place, left }: { place: PlaceView | null; left: number | null }) {
+  const block = useRef<ComponentRef<typeof View>>(null);
+  useBroughtUp(left, block);
+  return place && (place.title ?? place.body) ? (
+    <View ref={block} collapsable={false} style={styles.lines} testID="plan-place">
+      {place.title ? (
+        <Txt variant="strong">
+          {place.title}
+          <Room />
+        </Txt>
+      ) : null}
+      {place.body ? <Txt accessibilityLabel={place.body.spoken}>{place.body.text}</Txt> : null}
+    </View>
+  ) : null;
+}
+
 /** What this buyer paid, and what's left at the counter. */
 function Sums({ place }: { place: PlaceView }) {
   const row = ({ label, amount }: PlaceView["left"][number], testID: string) => ({
@@ -102,6 +126,76 @@ function Sums({ place }: { place: PlaceView }) {
   );
 }
 
+/** « Annuler ma participation »: what it does, asked, sent, and what came of the last press. */
+export type LeaveProps = {
+  /** What it does; null once they can't. */
+  asked: Said | null;
+  asking: boolean;
+  busy: boolean;
+  /** What the last press came to; `said`, once each. */
+  notice: { text: string; said: string } | null;
+  /** The server asked them to wait, as `notice` says. */
+  waiting: boolean;
+  offline: boolean;
+  /** The press after which the plan says they left: where it's said comes into view. */
+  left: number | null;
+  /** Their payment, while the plan hasn't been read since a press. */
+  payment: string | null;
+  onAsk: () => void;
+  onConfirm: () => void;
+  onKeep: () => void;
+};
+
+type LeaveRef = Ref<ComponentRef<typeof Pressable> | null> | undefined;
+
+function Leave({ leave, leaveRef }: { leave: LeaveProps; leaveRef: LeaveRef }) {
+  const { asked, notice } = leave;
+  const why = leave.offline ? tb("plan.leave.offline") : leave.waiting ? notice?.text : undefined;
+  const waits = why ? { hint: why, disabled: true } : {};
+  return (
+    <>
+      {leave.offline && asked !== null ? (
+        <Txt variant="sub" testID="plan-leave-waits">
+          {tb("plan.leave.offline")}
+        </Txt>
+      ) : null}
+      <News said={notice?.said ?? null}>
+        <StatusCard icon="warning" title={notice?.text ?? ""} edge="warn" testID="plan-leave-notice" />
+      </News>
+      <News said={asked !== null && leave.asking ? "ask" : null}>
+        <StatusCard icon="warning" title={tb("plan.leave.title")} testID="plan-leave-ask">
+          <Txt accessibilityLabel={asked?.spoken}>{asked?.text}</Txt>
+          <Button
+            label={tb("plan.leave.ask")}
+            onPress={leave.onConfirm}
+            busy={leave.busy}
+            busyLabel={tb("plan.leave.leaving")}
+            {...waits}
+            testID="plan-leave-confirm"
+          />
+          <Button
+            kind="secondary"
+            label={tb("plan.leave.keep")}
+            onPress={leave.onKeep}
+            disabled={leave.busy}
+            testID="plan-leave-keep"
+          />
+        </StatusCard>
+      </News>
+      {asked === null || leave.asking ? null : (
+        <Button
+          kind="text"
+          label={tb("plan.leave.ask")}
+          onPress={leave.onAsk}
+          {...waits}
+          ref={leaveRef}
+          testID="plan-leave"
+        />
+      )}
+    </>
+  );
+}
+
 export type PlanPageProps = {
   onBack: () => void;
   /** Null until it's read, or when it can't be. */
@@ -116,20 +210,43 @@ export type PlanPageProps = {
   /** « Je participe »; held without a connection. */
   join: { onPress: () => void; offline: boolean } | null;
   onPayment: (paymentId: string) => void;
+  /** « Voir mon retrait »: the reservation the plan made (B22, B23). */
+  onPickup: (reservationId: string) => void;
+  leave: LeaveProps | null;
+  /** « Annuler ma participation »: where the reader goes back to once the question closes. */
+  leaveRef?: LeaveRef;
 };
 
 /** B16 · Paliers, Paiement intégral, Sous le minimum, Complet, Clôturé, Annulé. */
-export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms, join, onPayment }: PlanPageProps) {
+export function PlanPage({
+  onBack,
+  view,
+  gone,
+  outside,
+  stopped,
+  stale,
+  onTerms,
+  join,
+  onPayment,
+  onPickup,
+  leave,
+  leaveRef,
+}: PlanPageProps) {
   const stacked = useStacked();
   const place = view?.place ?? null;
-  const paymentId = place?.paymentId ?? null;
+  const paymentId = place?.paymentId ?? leave?.payment ?? null;
+  const outcome = view?.outcome ?? null;
   return (
     <Screen
       title={tb("plan.title")}
       onBack={onBack}
       backLabel={tb("daily.back")}
       dock={
-        view?.join && join ? (
+        outcome ? (
+          (outcome.pickup ?? outcome.payment) ? (
+            <OutcomeDock outcome={outcome} onPickup={onPickup} onPayment={onPayment} />
+          ) : undefined
+        ) : view?.join && join ? (
           <>
             {join.offline ? (
               <Txt variant="sub" style={styles.waits} testID="plan-join-waits">
@@ -157,7 +274,8 @@ export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms,
           <Button kind="secondary" label={tb("plan.others")} onPress={gone.onOthers} testID="plan-others" />
         </>
       ) : null}
-      {view ? (
+      {view && outcome ? <Outcome view={view} outcome={outcome} onPayment={onPayment} /> : null}
+      {view && !outcome ? (
         <>
           {view.simulated ? <Simulated /> : null}
           <PackHead entry={view.entry} detail={view.exact} />
@@ -176,17 +294,7 @@ export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms,
               {view.status.body ? <Txt>{view.status.body}</Txt> : null}
             </StatusCard>
           ) : null}
-          {place && (place.title ?? place.body) ? (
-            <View style={styles.lines} testID="plan-place">
-              {place.title ? (
-                <Txt variant="strong">
-                  {place.title}
-                  <Room />
-                </Txt>
-              ) : null}
-              {place.body ? <Txt>{place.body}</Txt> : null}
-            </View>
-          ) : null}
+          <Place place={place} left={leave?.left ?? null} />
           {view.price ? (
             <View style={styles.lines}>
               <View
@@ -230,13 +338,15 @@ export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms,
           {place?.paid ? <Sums place={place} /> : null}
           {paymentId !== null ? (
             <Link
-              label={tb("plan.participation.payment")}
+              // Named by what comes back once that's said above.
+              label={tb(place?.refunding ? "plan.participation.refund" : "plan.participation.payment")}
               onPress={() => {
                 onPayment(paymentId);
               }}
               testID="plan-payment"
             />
           ) : null}
+          {leave ? <Leave leave={leave} leaveRef={leaveRef} /> : null}
         </>
       ) : null}
     </Screen>
@@ -294,9 +404,20 @@ const styles = StyleSheet.create({
   },
   tiers: { gap: 14 },
   tier: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-  buyers: { flex: 4 },
-  // The amounts line up on their left, the marks on the page's right edge.
-  rest: { flex: 5, flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
+  // At 320 points, both widths are the row's: « 1 à 9 acheteurs », then « 15 000 F CFA » and « Maximum » (160), each on
+  // one line. A wider screen gives half of what it adds to each.
+  buyers: { flexGrow: 1, flexShrink: 1, flexBasis: 118 },
+  // The amounts line up on their left, the marks on the page's right edge; beside a longer amount, the mark goes under
+  // it, never past the edge.
+  rest: {
+    flexGrow: 1,
+    flexBasis: 162,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    columnGap: 8,
+  },
   marks: { alignItems: "flex-end" },
   under: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
   waits: { textAlign: "center" },
