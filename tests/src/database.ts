@@ -14,6 +14,7 @@ export const ROOT = join(import.meta.dirname, "..", "..");
 export const MIGRATIONS = join(ROOT, "db", "migrations");
 export const DEV_CLOCK_SQL = join(ROOT, "db", "dev", "dev_clock.sql");
 export const SIMULATED_PARTNER_SQL = join(ROOT, "db", "dev", "simulated_partner.sql");
+export const SIMULATED_PAGES_SQL = join(ROOT, "db", "dev", "simulated_pages.sql");
 export const BOOTSTRAP_SQL = join(ROOT, "db", "bootstrap.sql");
 
 /** tools/ci/toolchain.py's pins, read from the file, so the tests and ci's image never disagree. */

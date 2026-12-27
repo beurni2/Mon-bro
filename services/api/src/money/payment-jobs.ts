@@ -4,16 +4,23 @@
 // answer applied (./payment-word.ts).
 //
 // The instruction leaves once. It's marked as sent before the call, so whatever became of the call, the server asks
-// about it after and never sends it again.
+// about it after and never sends it again. For a place in a Plan d'offre it says until when the buyer may pay, and it
+// doesn't leave once that's past; the page the partner then gives is its buyer's to open (./payment-reads.ts; B18;
+// docs/plans/stage-6-partner-page.md).
 
+import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { jobAt, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
+import type { ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
 import { ASKED_RECENTLY_MS, askAgain, hearPartner, PATIENCE_MS, unheard, type PartnerReply } from "./partner-talk.ts";
-import type { PartnerAdapter } from "./partner.ts";
+import type { CollectionInstruction, PartnerAdapter } from "./partner.ts";
 import { applyWord, lockCase, type Case } from "./payment-word.ts";
-import { addStep, changePayment, waitsForPartner } from "./payments.ts";
+import { addStep, changePayment, lockPayments, waitsForPartner } from "./payments.ts";
+import { us } from "./reads.ts";
+
+type Tx = postgres.TransactionSql;
 
 /** Who asks: the worker, which alone sends the instruction; the buyer; or an operator, whose name the history keeps. */
 export type Asker = "worker" | "buyer" | { readonly operatorId: string };
@@ -21,6 +28,23 @@ export type Asker = "worker" | "buyer" | { readonly operatorId: string };
 /** The payments as they are, so an answer knows whether something else was applied since its question. */
 const markOf = (held: Case, first = held.payments[0].version) =>
   [first, ...held.payments.slice(1).map(({ id, version }) => `${id} ${String(version)}`)].join();
+
+/** The network its buyer chose for the place an order is for, and when it may no longer be paid: none for another order. */
+async function placeOf(tx: Tx, orderId: string): Promise<CollectionInstruction["place"]> {
+  const [place] = await tx<{ network: string; until_us: string }[]>`
+    SELECT r.network, ${us(tx, tx`least(r.held_until, c.closes_at)`)} AS until_us
+    FROM app.participation r JOIN app.campaign c ON c.id = r.campaign_id WHERE r.order_id = ${orderId}
+  `;
+  return place === undefined ? undefined : { network: place.network, until: BigInt(place.until_us) };
+}
+
+/** Keeps the address the partner last gave for a payment, which its caller has locked. */
+async function keepPage(tx: Tx, paymentId: string, page: string, now: ServerNow): Promise<void> {
+  const [kept] = await tx`SELECT 1 FROM app.payment WHERE id = ${paymentId} AND pay_url = ${page}`;
+  if (kept !== undefined) return;
+  const [first] = await lockPayments(tx, paymentId);
+  await changePayment(tx, first, now, { pay_url: page });
+}
 
 /** Asks the partner what became of a payment, or sends it its instruction the first time, and applies what it answers. */
 export async function askPartner(
@@ -37,10 +61,13 @@ export async function askPartner(
     const [first] = payments;
     const at = pgInstant(now.epochMicroseconds);
     if (!payments.some(waitsForPartner)) return "nothing_to_ask";
+    const place = first.sentAt === null ? await placeOf(tx, order.id) : undefined;
     if (first.sentAt === null) {
       if (byPerson) return "nothing_to_ask";
-      if (order.state !== "open" || order.paidBy !== null) {
-        // Its order ended before the partner heard of it: nothing was asked, so nothing was taken.
+      const late = place !== undefined && place.until <= now.epochMicroseconds;
+      if (order.state !== "open" || order.paidBy !== null || late) {
+        // Its order, or the time its place was held, ended before the partner heard of it: nothing was asked, so nothing
+        // was taken, and nobody is asked to pay for a place that may be gone (T35).
         await changePayment(tx, first, now, { state: "failed", settled_at: at });
         await addStep(tx, first.id, { kind: "failed" }, now);
         return "nothing_to_ask";
@@ -56,6 +83,7 @@ export async function askPartner(
       reference: first.reference,
       amount: order.dueNowXof + order.buyerFeesXof,
       merchant: held.merchant,
+      ...(place === undefined ? {} : { place }),
     };
     return {
       instruction,
@@ -98,6 +126,7 @@ export async function askPartner(
       latest: markOf(held) === mark && !(await unheard(tx, partner, reference)),
       byPerson,
     });
+    if (heard.page !== undefined) await keepPage(tx, paymentId, heard.page, held.now);
   });
   return "answered";
 }

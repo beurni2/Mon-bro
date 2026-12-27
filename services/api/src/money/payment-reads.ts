@@ -107,6 +107,8 @@ export interface PaymentRow {
   readonly repeats: string | null;
   readonly started_us: string;
   readonly network: string | null;
+  /** Where its buyer pays, while their place is held and the payment is pending: theirs alone, never Studio's (T9). */
+  readonly pay_url: string | null;
   /** Whether it's its order's payment (T35). */
   readonly has_place: boolean;
   /** Its order rests on what it took, which nobody has given back: also while the partner's answers about it disagree. */
@@ -156,6 +158,8 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            CASE WHEN ${toSettle(tx, at)} THEN coalesce(p.trouble, 'no_answer') END AS trouble,
            CASE WHEN ${toSettle(tx, at)} THEN ${us(tx, settlesSince(tx))} END AS since_us,
            p.repeats, ${us(tx, tx`p.started_at`)} AS started_us, p.network,
+           CASE WHEN p.state = 'pending' AND joined.ended_at IS NULL
+                 AND ${at} < least(joined.held_until, plan.closes_at) THEN p.pay_url END AS pay_url,
            p.state = 'confirmed' AND o.paid_by IS NOT DISTINCT FROM p.debit_id AS has_place,
            coalesce(p.state IN ('confirmed', 'to_verify') AND o.paid_by = p.debit_id, false) AS pays_its_order,
            EXISTS (SELECT 1 FROM app.support_case g WHERE g.payment_id = p.id AND g.decision = 'given_back') AS given_back,
@@ -186,6 +190,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
     LEFT JOIN app.debit d ON d.id = p.debit_id
     LEFT JOIN app.paid_order o ON o.id = p.order_id
     LEFT JOIN app.participation joined ON joined.order_id = o.id
+    LEFT JOIN app.campaign plan ON plan.id = joined.campaign_id
     LEFT JOIN app.app_user u ON u.id = o.user_id
     LEFT JOIN app.branch b ON b.id = o.branch_id
     LEFT JOIN LATERAL (${versionNumbered(tx, tx`o.variant_id`, tx`o.catalog_version`)}) accepted ON true
@@ -307,6 +312,7 @@ async function myPayment(tx: Tx, deps: Pick<Deps, "storage">, paymentId: string,
     problems: problemsOf(row),
     ...(caseId === undefined ? {} : { case_id: caseId }),
     ...(order.campaign_id === null ? {} : { campaign_id: order.campaign_id }),
+    ...(row.pay_url === null ? {} : { pay_url: row.pay_url }),
     can_check: canCheck(row),
     server_time: contractInstant(now.epochMicroseconds),
   };

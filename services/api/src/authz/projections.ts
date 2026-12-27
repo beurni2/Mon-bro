@@ -813,6 +813,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "problems[]",
       "case_id",
       "campaign_id",
+      "pay_url",
       "can_check",
       "server_time",
     ],

@@ -33,6 +33,7 @@ import {
   databaseUrl,
   rolledBack,
   ROOT,
+  SIMULATED_PAGES_SQL,
   SIMULATED_PARTNER_SQL,
   sqlState,
 } from "../database.ts";
@@ -832,6 +833,15 @@ describe("an answer that can't be read", () => {
       JSON.stringify({ transactions: [movement, { ...movement, amount: null }] }),
       JSON.stringify({ transactions: [], declined: 7 }),
       JSON.stringify({ transactions: [movement], declined: "NOT_ACCEPTED" }),
+      // A page no phone should be sent to.
+      ...[
+        7,
+        "",
+        "partner.example/a",
+        "http://partner.example/a",
+        "https://me@partner.example/a",
+        "https://partner.example/a b",
+      ].map((page) => JSON.stringify({ transactions: [movement], page })),
     ];
     for (const raw of bodies) {
       const adapter = says(raw);
@@ -847,6 +857,10 @@ describe("an answer that can't be read", () => {
     expect(await says(good).lookupCollection("ours")).toMatchObject({
       movements: [{ status: "confirmed" }],
       raw: good,
+    });
+    const page = "https://partner.example/p?t=1";
+    expect(await says(JSON.stringify({ transactions: [movement], page })).lookupCollection("ours")).toMatchObject({
+      page,
     });
   });
 
@@ -922,6 +936,10 @@ describe("its books", () => {
       // One table left is enough to refuse.
       expect(await simulatedPartnerPresent("dev", asPool(tx))).toBe(false);
       await expect(simulatedPartnerPresent("prod", asPool(tx))).rejects.toThrow(/T44/u);
+      // So is the table of its pages alone.
+      await dropBooks(tx);
+      await tx`CREATE TABLE app.simulated_page ()`;
+      await expect(simulatedPartnerPresent("prod", asPool(tx))).rejects.toThrow(/T44/u);
       await dropBooks(tx);
       expect(await simulatedPartnerPresent("dev", asPool(tx))).toBe(false);
       expect(await simulatedPartnerPresent("prod", asPool(tx))).toBe(false);
@@ -949,8 +967,8 @@ describe("its books", () => {
     try {
       await rolledBack(admin, async (tx) => {
         await dropBooks(tx);
-        const file = readFileSync(SIMULATED_PARTNER_SQL, "utf8");
-        expect(await sqlState(tx, (sp) => sp.unsafe(file))).toBe("42501");
+        for (const file of [SIMULATED_PARTNER_SQL, SIMULATED_PAGES_SQL])
+          expect(await sqlState(tx, (sp) => sp.unsafe(readFileSync(file, "utf8")))).toBe("42501");
         const left = await tx`SELECT 1 FROM pg_catalog.pg_class WHERE relname LIKE 'simulated%'`;
         expect(left).toEqual([]);
       });
@@ -965,6 +983,8 @@ describe("its books", () => {
        WHERE table_schema = 'app' AND table_name LIKE 'simulated%' ORDER BY name`;
     expect(columns.map(({ name }) => name)).toEqual([
       "amount_xof",
+      "answer",
+      "answered_at",
       "asked_xof",
       "bare",
       "calls",
@@ -974,12 +994,14 @@ describe("its books", () => {
       "copy",
       "delivered_at",
       "effective_at",
+      "ends_at",
       "event_id",
       "id",
       "kind",
       "line",
       "made_at",
       "merchant",
+      "network",
       "next_at",
       "outcome",
       "provider_reference",
@@ -990,6 +1012,7 @@ describe("its books", () => {
       "silent_until",
       "subject",
       "taken_back_at",
+      "token",
       "tries",
       "used_by",
     ]);

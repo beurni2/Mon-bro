@@ -115779,7 +115779,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "What the buyer was given back since they collected it, all its refunds together (A13). In whole F CFA."
+            "description": "What came back of `paid_xof` since it was collected, once the partner confirmed it, over all its refunds (A13, T34): never a price difference, nor anything else paid above the final price. In whole F CFA."
           },
           "corrected_at": {
             "type": "string",

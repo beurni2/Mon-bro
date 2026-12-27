@@ -1,0 +1,22 @@
+{
+  "title": "Simulation — aucun argent réel",
+  "about": "Cette page remplace celle de ton opérateur pendant les essais. Rien ne quitte ton compte.",
+  "amount": "Montant",
+  "network": "Réseau",
+  "reference": "Référence",
+  "until": "Tu peux répondre jusqu’à {time}.",
+  "pay": "Payer",
+  "refuse": "Refuser",
+  "later": "Fermer sans répondre",
+  "paid": "Tu as choisi de payer.",
+  "paid_next": "Ferme cette page et reviens dans Mon Bro pour savoir où en est ton paiement.",
+  "refused": "Tu as refusé de payer.",
+  "refused_next": "Rien n’est débité. Ferme cette page et reviens dans Mon Bro.",
+  "over": "Le temps pour payer est passé.",
+  "over_next": "Rien n’est débité. Ferme cette page et reviens dans Mon Bro.",
+  "left": "Tu n’as pas répondu.",
+  "left_next": "Rien n’est débité pour l’instant. Ferme cette page, ou reviens payer avant {time}.",
+  "back": "Revenir au paiement",
+  "missing": "Cette page n’existe pas.",
+  "missing_next": "Ferme-la et reviens dans Mon Bro."
+}

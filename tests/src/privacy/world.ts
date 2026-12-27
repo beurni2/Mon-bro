@@ -5182,6 +5182,15 @@ export async function plantWorld(
         SELECT p.reference AS payment, o.reference AS order
         FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${place.paymentId}`;
       if (its === undefined) throw new Error(`privacy: ${label} has no payment`);
+      // The partner gave a page for each: only whoever still pays there reads its address (B18; T35).
+      const token = randomBytes(32).toString("base64url");
+      await sql.begin(async (tx) => {
+        const now = new Date(Number((await clock.sample(tx)).epochMicroseconds / 1000n)).toISOString();
+        await tx`
+          UPDATE app.payment SET sent_at = ${now}, asked_at = ${now}, version = version + 1, updated_at = ${now},
+                                 pay_url = ${`https://partner.example/simulation/paiement/${token}`}
+          WHERE id = ${place.paymentId}`;
+      });
       const own = (values: readonly string[], onlyIn: readonly string[], what: string): Sentinel => ({
         ...shopSentinel(`${label}: ${what}`, values, [role]),
         ...{ onlyIn, alsoTo: PAYMENTS },
@@ -5192,6 +5201,9 @@ export async function plantWorld(
         own([its.payment], MY_PAYMENTS, "its payment's reference"),
         { ...shopSentinel(`${label}: its order`, [place.orderId, its.order, ...theirs], []), alsoTo: ONE_PAYMENT },
         shopSentinel(`${label}: its quote`, [place.quoteId], []),
+        paid
+          ? shopSentinel(`${label}: the partner's page, answered`, [token], [])
+          : { ...shopSentinel(`${label}: the partner's page`, [token], [role]), onlyIn: MY_PAYMENT },
       );
       return { payment: place.paymentId };
     };

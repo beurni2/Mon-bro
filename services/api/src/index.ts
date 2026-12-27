@@ -71,7 +71,7 @@ export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
 export { LIMITS } from "./auth/limits.ts";
 export { readKey, readTestCodes } from "./auth/config.ts";
 export { actsOf, MONEY_ACTS, MoneyScriptError, playMoney, type MoneyDeps } from "./ops/money.ts";
-export { simulatedPartnerPresent, simulatedPlays } from "./money/simulated-partner.ts";
+export { simulatedPagesPresent, simulatedPartnerPresent, simulatedPlays } from "./money/simulated-partner.ts";
 export {
   runStaffCommand,
   STAFF_COMMANDS,

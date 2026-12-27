@@ -36,6 +36,7 @@ import type { Deps } from "./deps.ts";
 import { countDenial, leadNamed } from "./eligibility-denials.ts";
 import { errorKind } from "./health.ts";
 import { newId } from "./ids.ts";
+import { servePages } from "./money/simulated-page.ts";
 import { fastifyPath, HANDLERS } from "./routes.ts";
 
 declare module "fastify" {
@@ -285,6 +286,14 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
         done();
       });
   }
+  // `dev`'s payment partner has pages of its own, outside the contract: another company's, which the API serves for it.
+  const { partnerPages } = deps;
+  if (partnerPages !== undefined)
+    void app.register((served, _options, done) => {
+      handOverBytes(served);
+      servePages(served, partnerPages);
+      done();
+    });
   return app;
 }
 
