@@ -934,11 +934,14 @@ const AUDIENCES: Readonly<
       "business_phone_suffix",
       "category_ids",
       "branches",
+      "branch_checks",
       "verification",
       "campaign_eligibility",
       "version",
       "created_at",
     ],
+    // An address's own check (FQ146), as its shop's owner alone reads it: what Studio asks for, and why.
+    BranchCheck: ["branch", "state", "requested_items", "reason", "submitted_at", "decided_at", "version"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
     ZoneRef: ["id", "name"],
     Verification: [
@@ -960,7 +963,19 @@ const AUDIENCES: Readonly<
   },
   // A branch's staff about that branch (M20): its details, never the merchant's record.
   branch: {
-    Branch: ["id", "merchant_id", "name", "locality", "zone", "address", "landmark", "hours", "photos", "version"],
+    Branch: [
+      "id",
+      "merchant_id",
+      "name",
+      "locality",
+      "zone",
+      "address",
+      "landmark",
+      "hours",
+      "photos",
+      "check_state",
+      "version",
+    ],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
@@ -1491,7 +1506,42 @@ const AUDIENCES: Readonly<
       "version",
     ],
     "StudioVerification.merchant": ["id", "business_name", "business_phone_suffix", "category_ids", "created_at"],
-    Branch: ["id", "merchant_id", "name", "locality", "zone", "address", "landmark", "hours", "photos", "version"],
+    // An address's own check (S03; FQ146): those waiting, and one with its shop, its photos, its documents' facts and
+    // its history.
+    StudioBranchCheckPage: ["items", "next_cursor", "server_time"],
+    StudioBranchCheckSummary: ["branch", "merchant", "state", "submitted_at"],
+    "StudioBranchCheckSummary.merchant": ["id", "business_name"],
+    StudioBranchCheck: [
+      "branch",
+      "merchant",
+      "state",
+      "documents",
+      "note",
+      "requested_items",
+      "history",
+      "version",
+      "server_time",
+    ],
+    "StudioBranchCheck.merchant": [
+      "id",
+      "business_name",
+      "business_phone_suffix",
+      "verification_id",
+      "verification_status",
+    ],
+    Branch: [
+      "id",
+      "merchant_id",
+      "name",
+      "locality",
+      "zone",
+      "address",
+      "landmark",
+      "hours",
+      "photos",
+      "check_state",
+      "version",
+    ],
     LocalityRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
@@ -2599,6 +2649,13 @@ const BRANCH_PHOTOS: SignedPlace = {
   kind: "read",
   object: { sibling: "id" },
 };
+/** An address's photos where Studio examines it (S03; FQ146). */
+const ADDRESS_PHOTOS: SignedPlace = {
+  audience: "studio",
+  path: ["branch", "photos", "[]", "url"],
+  kind: "read",
+  object: { sibling: "id" },
+};
 const DOSSIER_PHOTOS: SignedPlace = {
   audience: "studio",
   path: ["branches", "[]", "photos", "[]", "url"],
@@ -2678,6 +2735,8 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
   recordVerifiedOwnerName: [DOSSIER_PHOTOS],
+  getStudioBranchCheck: [ADDRESS_PHOTOS],
+  decideBranchCheck: [ADDRESS_PHOTOS],
   // A shop's page: its branches' photos, as in its verification's file. Its products' public squares.
   getStudioShop: [
     {

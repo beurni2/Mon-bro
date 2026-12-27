@@ -899,11 +899,14 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "business_phone_suffix",
       "category_ids[]",
       "branches:BranchRef[]",
+      "branch_checks:BranchCheck[]",
       "verification:Verification",
       "campaign_eligibility:CampaignEligibility",
       "version",
       "created_at",
     ],
+    // An address's own check, as the shop's owner alone reads it (FQ146): what Studio asks for, and why.
+    BranchCheck: ["branch:BranchRef", "state", "requested_items[]", "reason", "submitted_at", "decided_at", "version"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
     ZoneRef: ["id", "name"],
     Verification: [
@@ -946,6 +949,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "landmark",
       "hours:OpeningHours[]",
       "photos:PublicPhoto[]",
+      "check_state",
       "version",
     ],
     LocalityRef: ["id", "name"],
@@ -1583,6 +1587,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "landmark",
       "hours:OpeningHours[]",
       "photos:PublicPhoto[]",
+      "check_state",
       "version",
     ],
     LocalityRef: ["id", "name"],
@@ -1920,6 +1925,33 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // The shops (studio §7.1, §7.3): where each one's verification stands, and one shop's branches with
     // their public page, their products counted and their team, masked (T13): a role and the number's last
     // two digits, never a name. Never a document, a price, a stock quantity or an offer.
+    // S03 (FQ146): the addresses with a check of their own, and one as it's examined.
+    StudioBranchCheckPage: ["items:StudioBranchCheckSummary[]", "next_cursor", "server_time"],
+    StudioBranchCheckSummary: [
+      "branch:BranchRef",
+      "merchant:StudioBranchCheckSummary.merchant",
+      "state",
+      "submitted_at",
+    ],
+    "StudioBranchCheckSummary.merchant": ["id", "business_name"],
+    StudioBranchCheck: [
+      "branch:Branch",
+      "merchant:StudioBranchCheck.merchant",
+      "state",
+      "documents:VerificationDocument[]",
+      "note",
+      "requested_items[]",
+      "history:VerificationEvent[]",
+      "version",
+      "server_time",
+    ],
+    "StudioBranchCheck.merchant": [
+      "id",
+      "business_name",
+      "business_phone_suffix",
+      "verification_id",
+      "verification_status",
+    ],
     StudioShopPage: ["items:StudioShopSummary[]", "next_cursor", "server_time"],
     StudioShopSummary: [
       "id",

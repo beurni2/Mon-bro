@@ -190,7 +190,7 @@ export const BranchPrice = named(
 
 export const PricesHiddenReason = named(
   "PricesHiddenReason",
-  "Why none of the branch's prices reaches buyers now, whatever its lines say, the first that applies: branch_suspended (the branch or its merchant); not_permitted (its verification doesn't allow retail prices); zone_closed (its zone or its locality); prices_off (Le Prix du Jour is off there); branch_not_published (it was added since Studio's decision, so it has no public page yet: FQ88).",
+  "Why none of the branch's prices reaches buyers now, whatever its lines say, the first that applies: branch_suspended (the branch or its merchant); not_permitted (its verification doesn't allow retail prices); zone_closed (its zone or its locality); prices_off (Le Prix du Jour is off there); branch_not_published (it was added since the shop's file was sent, and its own check isn't approved yet: FQ146).",
   Type.Enum(["prices_off", "not_permitted", "branch_suspended", "zone_closed", "branch_not_published"]),
 );
 

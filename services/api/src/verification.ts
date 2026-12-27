@@ -12,6 +12,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import type { Person } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
 import { idempotencyKey, lockGeography, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -152,20 +153,28 @@ async function lockBranches(tx: postgres.TransactionSql, merchantId: string): Pr
 }
 
 /**
- * The branches' facts a submission is judged on, read under their locks. Read after the caller's
- * grants, as every route of the caller's reads its photos (the tests' clean-up relies on that order:
- * tests/src/accounts.ts `removeMerchants`).
+ * The facts a submission is judged on, read under the branches' locks: those of the addresses the merchant's
+ * file judges (one that has a check of its own never holds the file back: `app.branch_check_state`, FQ146), or of
+ * one branch, for that check (./branch-checks.ts). Read after the caller's grants, as every route of the caller's
+ * reads its photos (the tests' clean-up relies on that order: tests/src/accounts.ts `removeMerchants`).
  */
-async function branchesOf(tx: postgres.TransactionSql, merchantId: string): Promise<Readiness["branches"]> {
+export async function branchesOf(
+  tx: postgres.TransactionSql,
+  of: { readonly merchantId: string } | { readonly branchId: string },
+): Promise<Readiness["branches"]> {
+  const judged =
+    "branchId" in of
+      ? tx`b.id = ${of.branchId}`
+      : tx`b.merchant_id = ${of.merchantId} AND app.branch_check_state(b.id) IS NULL`;
   const rows = await tx<{ id: string; zone_open: boolean; periods: number }[]>`
     SELECT b.id, (z.active AND l.active) AS zone_open, pg_catalog.jsonb_array_length(b.hours) AS periods
     FROM app.branch b JOIN app.zone z ON z.id = b.zone_id JOIN app.locality l ON l.id = b.locality_id
-    WHERE b.merchant_id = ${merchantId}
+    WHERE ${judged}
     ORDER BY b.id
   `;
   const photos = await tx<{ branch_id: string; n: number }[]>`
     SELECT branch_id, count(*)::int AS n FROM app.branch_photo
-    WHERE merchant_id = ${merchantId} AND detached_at IS NULL GROUP BY branch_id
+    WHERE branch_id = ANY(${rows.map((row) => row.id)}) AND detached_at IS NULL GROUP BY branch_id
   `;
   const counted = new Map(photos.map((row) => [row.branch_id, row.n]));
   return rows.map((row) => ({ zoneOpen: row.zone_open, periods: row.periods, photos: counted.get(row.id) ?? 0 }));
@@ -182,55 +191,70 @@ function askedDocuments(row: VerificationRow): DocumentKind[] {
   );
 }
 
+/** The documents one sending names, by the caller, and the body's field a refusal names. */
+interface SentDocuments {
+  readonly ids: readonly string[];
+  readonly merchantId: string;
+  readonly person: Person;
+  readonly now: ServerNow;
+  readonly param: string;
+}
+
 /**
  * Checks each document's upload, locked by id after the branches (`lockUploads`): the caller's own
- * `verification_document` upload of this merchant, never submitted before and not discarded
- * (./upload-retention.ts), which `decide`'s `upload.create` still lets the caller make, and a branch document's branch one of the merchant's;
- * anything else NOT_FOUND (T7), then one not ready MEDIA_NOT_READY.
+ * `verification_document` upload of this merchant, never submitted before, with a file or with an address, and
+ * not discarded (./upload-retention.ts), which `decide`'s `upload.create` still lets the caller make; anything
+ * else NOT_FOUND (T7), then one not ready MEDIA_NOT_READY.
  */
-async function documentsRefused(
+export async function documentUploadsRefused(
   tx: postgres.TransactionSql,
-  submission: Submission,
-  merchantId: string,
-  person: Parameters<typeof decide>[0],
-  userId: string,
-  now: ServerNow,
+  sent: SentDocuments,
 ): Promise<Refused | undefined> {
-  if (submission.documents.length === 0) return undefined;
+  const { merchantId, person, now, param } = sent;
+  if (sent.ids.length === 0) return undefined;
+  const missing: Refused = { refusal: "NOT_FOUND", facts: { param } };
   if (!decide(person, { action: "upload.create", merchantId, purpose: "verification_document" }, now).allowed) {
-    return DOCUMENTS;
+    return missing;
   }
-  const ids = submission.documents.map((document) => document.upload_id).sort();
+  const ids = [...sent.ids].sort();
   const rows = await tx<
     { id: string; merchant_id: string; uploader_id: string; purpose: string; status: string; submitted: boolean }[]
   >`
     SELECT u.id, u.merchant_id, u.uploader_id, u.purpose, u.status,
-           EXISTS (SELECT 1 FROM app.verification_document d WHERE d.upload_id = u.id) AS submitted
+           (EXISTS (SELECT 1 FROM app.verification_document d WHERE d.upload_id = u.id)
+            OR EXISTS (SELECT 1 FROM app.branch_check_document k WHERE k.upload_id = u.id)) AS submitted
     FROM app.upload u WHERE u.id = ANY(${ids}) ORDER BY u.id
   `;
   const usable = rows.filter(
     (row) =>
       row.merchant_id === merchantId &&
-      row.uploader_id === userId &&
+      row.uploader_id === person.userId &&
       row.purpose === "verification_document" &&
       row.status !== "discarded" &&
       !row.submitted,
   );
-  if (usable.length !== ids.length) return DOCUMENTS;
+  if (usable.length !== ids.length) return missing;
+  if (usable.some((row) => row.status !== "ready")) return { refusal: "MEDIA_NOT_READY", facts: { param } };
+  return undefined;
+}
+
+/** Whether each branch the documents name is one of the merchant's; else NOT_FOUND, as a missing one is (T7). */
+async function branchesRefused(
+  tx: postgres.TransactionSql,
+  submission: Submission,
+  merchantId: string,
+): Promise<Refused | undefined> {
   const branchIds = [
     ...new Set(
       submission.documents.flatMap((document) => (document.branch_id === undefined ? [] : [document.branch_id])),
     ),
   ];
-  if (branchIds.length > 0) {
-    const [found] = await tx<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM app.branch WHERE id = ANY(${branchIds}) AND merchant_id = ${merchantId}
-    `;
-    if (found?.n !== branchIds.length) return DOCUMENTS;
-  }
-  if (usable.some((row) => row.status !== "ready"))
-    return { refusal: "MEDIA_NOT_READY", facts: { param: "documents" } };
-  return undefined;
+  if (branchIds.length === 0) return undefined;
+  const [found] = await tx<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM app.branch
+    WHERE id = ANY(${branchIds}) AND merchant_id = ${merchantId} AND app.branch_check_state(id) IS NULL
+  `;
+  return found?.n === branchIds.length ? undefined : DOCUMENTS;
 }
 
 /**
@@ -278,11 +302,19 @@ export async function submitVerification(
     if (!row) return { refusal: "NOT_FOUND" };
     if (row.status !== "draft" && row.status !== "needs_information") return { refusal: "STATE_CONFLICT" };
     if (documentsFault(body.documents)) return { refusal: "INVALID_REQUEST", facts: { param: "documents" } };
-    const refused = await documentsRefused(tx, body, merchantId, who.person, who.person.userId, who.now);
+    const refused =
+      (await branchesRefused(tx, body, merchantId)) ??
+      (await documentUploadsRefused(tx, {
+        ids: body.documents.map((document) => document.upload_id),
+        merchantId,
+        person: who.person,
+        now: who.now,
+        param: "documents",
+      }));
     if (refused) return refused;
     const missing = missingFor({
       categories: (await categoriesOf(tx, merchantId)).length,
-      branches: await branchesOf(tx, merchantId),
+      branches: await branchesOf(tx, { merchantId }),
       askedDocuments: askedDocuments(row),
       sentDocuments: body.documents.map((document) => document.kind),
     });

@@ -9,7 +9,7 @@ import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
-import { shop, staff, verify, type Shop } from "../pro/shops.ts";
+import { addLater, patchBranch, readyAddress, sendCheck, shop, staff, verify, type Shop } from "../pro/shops.ts";
 import { Catalog, size, word } from "../catalog/published.ts";
 
 const kit = makeKit();
@@ -677,6 +677,106 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
 });
 
 describe("dispatch to a branch a registration newly admits (T46; ADR-045)", () => {
+  it("tells an address added since its shop's file only once Studio has approved it, which sees and answers nothing before (FQ146)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const later = { ...at, branchId: await addLater(kit, at, zone.id, "Annexe") };
+    // Its owner prepares it meanwhile: its products, its hours, its photo.
+    const [registration] = await register(later, [[hisense, "new"]]);
+    await readyAddress(kit, at, later.branchId);
+    const intent = await published(await shopper([zone.id]));
+    const id = intent["id"] as string;
+    expect(await told(id, at.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    expect(await told(id, later.branchId)).toEqual([]);
+    const who = await clerk(later);
+    const seen = async () =>
+      (await leads(who, later.branchId)).json<{ items: Json[] }>().items.map((lead) => lead["id"]);
+    // Nor may it read the request by its id, report it, ask its buyer something or offer: each as if it weren't there.
+    const answers = async (about: string) => {
+      const asking = { branch_id: later.branchId };
+      const offer = {
+        ...asking,
+        registration_id: idOf(registration as Json),
+        intent_revision: 1,
+        quantity: 1,
+        unit_price_xof: 150_000,
+        fees: [],
+        valid_until: intent["expires_at"],
+        warranty_months: 12,
+      };
+      const sent = await Promise.all(
+        [
+          ["threads", asking],
+          ["offers", offer],
+        ].map(([path, payload]) =>
+          call(kit, "POST", `/v1/intents/${about}/${path as string}`, who.access, {
+            payload: payload as Json,
+            headers: { "idempotency-key": randomUUID() },
+          }),
+        ),
+      );
+      return sent.map((answer) => [answer.statusCode, answer.json<Json>()["code"]]);
+    };
+    const nothing = async () => {
+      await missingTo(who, later.branchId, id);
+      expect(await answers(id)).toEqual([
+        [404, "NOT_FOUND"],
+        [404, "NOT_FOUND"],
+      ]);
+    };
+    await nothing();
+    expect((await sendCheck(kit, at.owner.access, later.branchId)).statusCode).toBe(201);
+    await nothing();
+    const approved = await call(kit, "POST", `/v1/studio/branch-checks/${later.branchId}/decisions`, admin.access, {
+      payload: { decision: "approve" },
+      headers: { "if-match": '"1"', "idempotency-key": randomUUID() },
+    });
+    expect(approved.statusCode, approved.body).toBe(201);
+    expect(await told(id, later.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+    expect(await seen()).toEqual([id]);
+    // It may ask its buyer something now, and offer: refused only for the units it hasn't counted yet.
+    expect(await answers(id)).toEqual([
+      [201, undefined],
+      [409, "STOCK_CONFLICT"],
+    ]);
+  });
+
+  it("settles Studio's approval and the owner's own edit one after the other, with a request open there (T24)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const later = { ...at, branchId: await addLater(kit, at, zone.id, "Annexe") };
+    await register(later, [[hisense, "new"]]);
+    await readyAddress(kit, at, later.branchId);
+    const intent = await published(await shopper([zone.id]));
+    expect((await sendCheck(kit, at.owner.access, later.branchId)).statusCode).toBe(201);
+    // Both wait for the check, held here; the approval first, which then tells the address of the request.
+    const waiting = async (n: number) => {
+      for (let look = 0; look < 250; look += 1) {
+        const [row] = await kit.sql<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_catalog.pg_stat_activity
+          WHERE datname = pg_catalog.current_database() AND pg_catalog.cardinality(pg_catalog.pg_blocking_pids(pid)) > 0`;
+        if ((row?.n ?? 0) >= n) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error("leads: a request never waited for the check");
+    };
+    const started: Promise<LightMyRequestResponse>[] = [];
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.branch_check WHERE branch_id = ${later.branchId} FOR UPDATE`;
+      started.push(
+        call(kit, "POST", `/v1/studio/branch-checks/${later.branchId}/decisions`, admin.access, {
+          payload: { decision: "approve" },
+          headers: { "if-match": '"1"', "idempotency-key": randomUUID() },
+        }),
+      );
+      await waiting(1);
+      started.push(patchBranch(kit, at.owner.access, later.branchId, { landmark: "Face au marché" }));
+      await waiting(2);
+    });
+    expect((await Promise.all(started)).map((answer) => answer.statusCode)).toEqual([201, 200]);
+    expect(await told(intent["id"] as string, later.branchId)).toEqual([{ routing: 1, revision: 1 }]);
+  });
+
   it("tells it once per routing, ids only, when it registers, resumes, is available again or is approved", async () => {
     const zone = await area();
     await seller(zone.id, [[hisense, "new"]]);

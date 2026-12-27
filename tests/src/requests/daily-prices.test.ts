@@ -11,7 +11,7 @@ import { Counter, idOf, type Seller } from "../counter/counter.ts";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, HOUR_MS } from "../pro/daily-prices.ts";
-import { addBranch } from "../pro/shops.ts";
+import { addBranch, checkApproved } from "../pro/shops.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -305,7 +305,7 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
     expect(await compare(pack, zone.id)).toMatchObject({ followed: true, shops: 0, prices: [] });
   });
 
-  it("leaves out a branch added since Studio's decision, in the comparison and the list (FQ88)", async () => {
+  it("leaves out a branch added since its shop's file was sent, in the comparison and the list, until Studio approves it (FQ88, FQ146)", async () => {
     const pack = await daily.pack();
     const zone = await counter.area();
     const at = await daily.shop([pack], zone.id);
@@ -331,10 +331,8 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
     });
     expect(await compare(pack, zone.id)).toMatchObject({ shops: 1, range: { lowest_xof: 9_000, highest_xof: 9_000 } });
     expect(listOf(await read("", [zone.id]), "items")[0]).toMatchObject({ shops: 1, lowest: { amount_xof: 9_000 } });
-    // Studio decides again, with the branch there: it's compared.
-    await kit.sql`
-      UPDATE app.verification SET decided_at = (SELECT created_at FROM app.branch WHERE id = ${annexe.branchId})
-      WHERE merchant_id = ${at.merchantId}`;
+    // Studio approves the branch's own check (FQ146): it's compared.
+    await checkApproved(kit, annexe.branchId);
     expect(await compare(pack, zone.id)).toMatchObject({ shops: 2, range: { lowest_xof: 8_000, highest_xof: 9_000 } });
   });
 

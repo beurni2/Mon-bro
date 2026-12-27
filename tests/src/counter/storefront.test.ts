@@ -9,7 +9,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { addBranch, patchBranch, plantUpload, verify } from "../pro/shops.ts";
+import { addLater, checkApproved, patchBranch, plantUpload, verify } from "../pro/shops.ts";
 import { Counter, idOf, items, keyed, made, refusalOf, type Seller, type Who } from "./counter.ts";
 
 const kit = makeKit();
@@ -55,11 +55,6 @@ async function publicIdOf(branchId: string): Promise<string> {
   const [row] = await kit.sql<{ public_id: string }[]>`SELECT public_id FROM app.branch WHERE id = ${branchId}`;
   if (row === undefined) throw new Error("storefront: no such branch");
   return row.public_id;
-}
-
-/** Studio's decision on the merchant's verification recorded now, as `decideVerification` records it. */
-async function decidedNow(merchantId: string): Promise<void> {
-  await kit.sql`UPDATE app.verification SET decided_at = ${nowIso()} WHERE merchant_id = ${merchantId}`;
 }
 
 /** Every feature switched off at the branch from Studio (S14): the branch suspended (db/migrations/0013). */
@@ -149,11 +144,9 @@ describe("a public storefront (W03, B31; spec §18; T7, T9, T16)", () => {
     await verify(kit, at.merchantId, "restricted", ["confirm_daily_prices"]);
     expect((await publicOf(undefined, publicId)).statusCode).toBe(200);
 
-    // A branch added once Studio has decided stays off the public page until Studio has seen it (FQ88's
-    // default): missing alike, left out of the other branches, its preview not published.
-    await decidedNow(at.merchantId);
-    kit.clock.advance(1000);
-    const added = await addBranch(kit, at, zone.id, "Annexe Awa");
+    // A branch added since its shop's file was sent stays off the public page until Studio has approved it
+    // (FQ88, FQ146): missing alike, left out of the other branches, its preview not published.
+    const added = await addLater(kit, at, zone.id, "Annexe Awa");
     const addedId = await publicIdOf(added);
     for (const read of [publicOf, reviewsOf]) {
       const missing = await read(undefined, nobodys);
@@ -170,9 +163,9 @@ describe("a public storefront (W03, B31; spec §18; T7, T9, T16)", () => {
     const zone = await counter.area();
     const other = await counter.area();
     const at = await counter.seller(zone.id, 0);
-    const second = await addBranch(kit, at, other.id, "Maison Awa Pissy");
-    // Studio decided once both branches were there (FQ88).
-    await decidedNow(at.merchantId);
+    const second = await addLater(kit, at, other.id, "Maison Awa Pissy");
+    // Studio approved the second one's own check (FQ146).
+    await checkApproved(kit, second);
     const [firstId, secondId] = [await publicIdOf(at.branchId), await publicIdOf(second)];
     const first = (await publicOf(undefined, firstId)).json<Json>();
     expect((first["storefront"] as Json)["standing"]).toBe("verified");

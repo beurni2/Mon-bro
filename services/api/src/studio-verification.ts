@@ -245,7 +245,8 @@ export async function getStudioVerification(
 // ---- A document's contents.
 
 /**
- * A signed read URL for one submitted document (createDocumentReadUrl), for admin: the reason is
+ * A signed read URL for one document submitted with a shop's file or an address's own check
+ * (createDocumentReadUrl), for admin: the reason is
  * audited and committed first, so no URL goes out unaudited; then Storage signs a URL for the checked
  * copy, minutes long, served as an attachment (FQ37). Nothing is kept: each call signs anew.
  */
@@ -261,8 +262,10 @@ export async function createDocumentReadUrl(
     const actor = studioActor(request, "createDocumentReadUrl", now);
     if ("refusal" in actor) return actor;
     const [document] = await tx<{ content_type: string }[]>`
-      SELECT u.content_type FROM app.verification_document d JOIN app.upload u ON u.id = d.upload_id
-      WHERE d.upload_id = ${documentId}
+      SELECT u.content_type FROM app.upload u
+      WHERE u.id = ${documentId}
+        AND (EXISTS (SELECT 1 FROM app.verification_document d WHERE d.upload_id = u.id)
+             OR EXISTS (SELECT 1 FROM app.branch_check_document k WHERE k.upload_id = u.id))
     `;
     if (!document) return { refusal: "NOT_FOUND" as const };
     await audit(tx, {
@@ -471,8 +474,8 @@ export async function decideVerification(
         await dispatchNewlyAdmitted(tx, { branchIds: branches.map((one) => one.id), requestId: request.id, now });
       }
       if (status === "approved" || status === "restricted") {
-        // Its storefronts published now (FQ88: the branches there at this decision): each photo they
-        // show gets its public copy queued for the worker (ADR-056; ./branch-photo-jobs.ts).
+        // Its storefronts published now (the addresses this file judges, and those their own check approved: FQ88,
+        // FQ146): each photo they show gets its public copy queued for the worker (ADR-056; ./branch-photo-jobs.ts).
         await photosMoved(tx, { merchantId: locked.merchant_id }, now);
       }
       return dossierAnswer(tx, verificationId, now);
