@@ -30,7 +30,7 @@ The app and web lanes build on the contract's mock from the api lane's slices 2a
 | 2a. Contract: the buyer, the public plan, a shop's open plans | B15 to B21, B31 | W01, W03 |
 | 2b. Contract: the shop | M13 to M18, B23 | |
 | 2c. Contract: Studio | | S03, S06, S09 to S12's words |
-| 3, 4a to 4c. The pool, drafts, publishing, the end of a plan nobody joined | M13, M14, M18's line | |
+| 3, 4a to 4c. The pool, a draft's check, publishing, the end of a plan nobody joined | M13, M14, M18's line | |
 | 5. The plans' reads | B15, B16, B31 | W01, its image; the shop's public page |
 | 6a to 6d. Joining, the partner's page, the partner's word, leaving | B17's quote | |
 | 7a to 7d. The close, the purchase, each buyer's money, what ends a purchase. Then « Paid joins » is turned on, on the founder's yes | B17 to B21, B23, B28, M15 | S09, S10 |

@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-27 00:16 UTC, api/st6-plan
+**Updated:** 2026-12-27 00:27 UTC, api/st6-plan
 
 - **PRs:**
     - `api/st6-plan` (from `main` at `0ca7c1d`), its PR next: Stage 6's plan for the server (`docs/plans/stage-6-api.md`) and the stage's index (`docs/plans/stage-6.md`), ADR-078, ADR-079, FQ140 to FQ143, and Gate B's answer. Documents only.

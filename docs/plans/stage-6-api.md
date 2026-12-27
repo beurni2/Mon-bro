@@ -31,13 +31,13 @@ The founder, 26 December 2026, 10:04 UTC: "once stage 4 concludes, skip stage 5 
 
 | State | When | What can happen |
 |---|---|---|
-| `draft` | The shop is writing it | Everything changes; no stock moves; nobody else sees it |
 | `scheduled` | Published, before its opening | It can be cancelled |
 | `open` | From the opening to the close, by the server's clock | Joining, paying, cancelling a place, cancelling the plan |
 | `verifying` | From the close's instant until the decision, about ten minutes at most (FQ142) | The payments already started are settled. No buyer joins or leaves; the plan can still be cancelled |
 | `successful`, `unsuccessful` | Decided, for good | Pickup, or the money goes back |
 | `cancelled` | By the shop or by Studio, until the decision (spec §12; FQ143) | All the money goes back, the stock too |
 
+- **A draft stays on the shop's phone** (spec §25's local drafts), as a request's and an offer's do today. The server checks it as often as asked and keeps nothing of it, so the first thing it writes is a published plan. Spec §30's two calls are that check and the publication.
 - **`scheduled`, `open` and `verifying` are read from the clock, not written by a job** (T1, T55): a late worker never leaves a closed plan open.
 - **Suspended is apart:** Studio stops new places on one plan, or the shop's activity, or the switch « Plans d'offre » does it for more. Whoever holds or has paid a place keeps it, and the close goes on (FQ143). A place that lapsed isn't given back meanwhile. A buyer reads that the plan takes nobody new, never why (A14).
 
@@ -46,11 +46,11 @@ The founder, 26 December 2026, 10:04 UTC: "once stage 4 concludes, skip stage 5 
 - **Who:** the branch's owner or manager (`publish_offers`). The shop must have the activity `offer_plans` (Studio, S03), a verified payout account (the shop's own, for all its branches; Stage 4, slice 8a), and the switches on. Each missing thing is named, for M13 and for S03 (spec §18). These are spec §2's « settlement identity », « operational readiness » and « paid feature »; the merchant's answer stops saying `not_started`.
 - **From what:** an active registration at that branch, new or used, whose variant is published and has an approved photo (T65, T71; cat §10.2). Without a photo, publishing waits (FQ67).
 - **What the shop gives:** the places; the smallest number of buyers; two to four prices (FQ131); a deposit or the full price (FQ132); opening, close, an earlier end to cancellations if it wants one; the first and last day of pickup, the last one until the shop closes, on a day it opens (FQ133); the warranty, in months, as an offer has it.
-- **What the server answers before publishing:** each problem on its own field, with a stable code, from `scheduleProblems` and the dates' rules (T31). And, for each price, what one piece brings online and at the counter, so the shop sees its least profitable case (spec §10.2).
+- **What the server answers before publishing:** each problem on its own field, with a stable code, from `scheduleProblems` and the dates' rules (T31). And, for each price, what one piece brings online and at the counter, so the shop sees its least profitable case (spec §10.2). The publication names what was checked by its hash. If the product's name or photo, or the shop's address or hours, changed in between, it's refused and the page checks again: what is published is exactly what the shop read (ai §4.3).
 - **The deposit's limits.** Between 20 and 30 % of the lowest price, in steps of 500 F CFA. When no such step falls between the two, the first one above 20 %. Under 1 500 F CFA at the lowest price, the plan is paid in full (FQ132).
 - **The stock** (T22, T23). Publishing moves as many units as there are places from the branch's free stock into the plan's pool, and refuses when there aren't enough, saying how many are free (A09). A shop can't take units back while the plan runs.
 - **A unit found missing or broken** (spec §9): a count or a declared loss takes free units first, then promised ones, which stay promised and uncovered, as today (0028). While the branch's line has an uncovered unit, its plan takes nobody new. Those who paid keep their place, and after the close the shop says whom it can't supply (section 7).
-- **After publishing, nothing changes** (FQ136's default). The shop cancels and publishes again; « Reprendre » makes a new draft from the old terms.
+- **After publishing, nothing changes** (FQ136's default). The shop cancels and publishes again; « Reprendre » fills a new draft on the phone from the old terms.
 
 ## 5. Joining and paying
 
@@ -72,7 +72,7 @@ The founder, 26 December 2026, 10:04 UTC: "once stage 4 concludes, skip stage 5 
 The job of a plan's close is written when it's published. Each step is one transaction, and each can run again.
 
 1. **The roster.** It says who was in at the close's instant: every confirmed place, and every held place whose five minutes end after the close. It compares stored times, never when someone woke. **Whoever first takes the plan's lock after the close writes it before anything else,** the worker as a rule, the partner's word or a cancellation otherwise. So nothing that comes late is ever taken for early (T3, F15). From then on no buyer joins and none leaves.
-2. **The check.** The partner is asked at once about each payment not settled. A payment on the roster counts if the partner says it took the money before the close, the sum is right and nothing took it back (F15). The check lasts ten minutes from its first question (FQ25), a second or so after the close as a rule, or less when every payment has its answer (FQ142).
+2. **The check.** The partner is asked at once about each payment not settled. A payment on the roster counts if the partner says it took the money before the close, the sum is right and nothing took it back (F15). A place already confirmed counts even while someone at Mon Bro looks at its payment again: what the partner said stands until its word, or two people, undo it (T34). The check lasts ten minutes from its first question (FQ25), a second or so after the close as a rule, or less when every payment has its answer (FQ142).
 3. **The decision,** under the plan's lock alone: N, successful or not, the final price, a reference and an hour of its own, the version of the rules, and for each place whether it counts, why not, and its amounts: left at pickup, given back. It writes the jobs of steps 4 and 5 and touches no stock and no order.
 4. **The units nobody will collect** go back from the pool to free stock, by one job keyed by the plan: those nobody took when the plan succeeded, all of them when it failed or was cancelled.
 5. **Each buyer's money and pickup,** by a job for each order of the plan still open, on the roster or not, keyed by the plan and the place (F11). The order gets its final price and its purchase (section 7), or ends, so that whatever is paid later goes back whole. When the order of a place that counted has already ended, by a case or a payment taken back, its unit goes to free stock instead. When the plan failed or was cancelled, this job moves no unit: step 4 did. A crash between two buyers loses nothing and repeats nothing.
@@ -103,7 +103,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 - An open page: nothing is pushed to it; it reads again every 30 seconds.
 - A buyer's place: in the plan's own answer, with where its payment stands, so a place that ended while the partner hasn't answered still says not to pay again (T35). `GET /v1/me/participations` lists the places whose plan is running. Once a plan has succeeded, the pickup is among the purchases Stage 2 lists.
 - The list: the fields its lines need, « full for now » and « suspended » each apart from the state, no plan that has ended. « Suspended » is one answer for every cause: Studio, a switch, paid joins off, a unit found missing. So nobody reads a shop's stock, or its trouble, in a plan (T10, A14). A plan outside the buyer's zones names its zone.
-- The limits of FQ131 to FQ133: sent with the draft, so changing one changes no app.
+- The limits of FQ131 to FQ133: sent with whether the shop can publish, so changing one changes no app.
 - An earlier end to cancellations: possible for the shop, shown to the buyer, fixed once published; the close by default.
 - A refund: « à venir » from the decision until the partner is asked, then Stage 4's words; late after 24 hours (FQ126).
 - « Les conditions du plan »: ai §10.3's explanation keys with their amounts and dates, from the plan's own terms, no model involved (T73).
@@ -122,11 +122,11 @@ The job of a plan's close is written when it's published. Each step is one trans
 |---|---|---|---|---|
 | 1 | `api/st6-plan` | This plan, the index, ADR-078, ADR-079, the questions; Gate B's record | | |
 | 2a | `api/st6-contract-buyer` | Contract, part 1: the list, the plan, the quote, the place, cancelling it, the outcome, the public plan, a shop's open plans | | (the mock) B15 to B21, B31, W01 |
-| 2b | `api/st6-contract-shop` | Contract, part 2: the draft, its checks, publishing, progress, cancelling, the purchases, the counter's amounts, M18's running plans | | (the mock) M13 to M18, B23 |
+| 2b | `api/st6-contract-shop` | Contract, part 2: whether the shop may, a draft's check, publishing, progress, cancelling, the purchases, the counter's amounts, M18's running plans | | (the mock) M13 to M18, B23 |
 | 2c | `api/st6-contract-studio` | Contract, part 3: S06 and its three acts, S03's missing things, the close's delay; the word « Plan d'offre » in S09 to S12 | | (the mock) S03, S06 |
 | 3 | `api/st6-pool` | 0075: the plan's pool in the stock's ledger, a unit found missing in it included | A09 | Nothing to see |
-| 4a | `api/st6-drafts` | The plan, its version, its prices; drafts and their checks; who may publish | T31's refusals | M13, but for its last button |
-| 4b | `api/st6-publish` | Publishing, the snapshot, the shop's own reads. Its switch stays off on `dev` until 4c | CAT-08 | |
+| 4a | `api/st6-checks` | The rules of a plan's terms and dates; a draft's check; whether the shop may publish | T31's refusals | M13, but for its last button |
+| 4b | `api/st6-publish` | The plan's tables; publishing, the snapshot, the shop's own reads. Its switch stays off on `dev` until 4c | CAT-08 | |
 | 4c | `api/st6-end` | The end of a plan nobody has joined: its cancellation, its close, its units back; M18's running plans | F07's failure, with nobody | M13, M14, M18's line |
 | 5 | `api/st6-plans-read` | The list, the plan, its conditions, the public plan, a shop's open plans; suspension | A14's reads | B15, B16, B31, W01 |
 | 6a | `api/st6-join` | The quote, the acceptances, the place and its payment. « Paid joins » stays off on `dev` until 7d | F01, F02, A11 | B17's quote |
@@ -202,3 +202,5 @@ Plans d'achat, linked proposals and the sharing of a buying plan (Stage 7); the 
 One fresh subagent read the first draft of this plan, the two decisions and the four questions against the specifications, the invariants, the app lane's plan and Stage 4's code on 26 December 2026 (23:25 to 23:30 UTC): 6 must-fix, 8 should-fix, 3 small, all fixed or answered. It then read the corrected text (23:35 to 23:39 UTC): one must-fix, the units of a plan that failed, three should-fix and two small, all fixed.
 - **What was wrong:** a worker that wakes late could have let in a payment made after the close (now section 6, step 1); the units nobody took went back inside the decision, against its own lock; two paths that could have waited for each other once a case ended a purchase (now the table of section 10); slices in an order that would have left plans on `dev` with no end, and buyers with no purchase; a shop said to read the pickup code.
 - **What was missing:** another sum than asked, and orders with no place; a cancellation with a thousand paid places; Studio's own cancellation; which cases a plan's purchase has; the shop's open plans on its page.
+
+Writing the contract's shop part changed two things afterwards (27 December, 00:30 UTC). A draft isn't kept on the server any more: the specification asks for local drafts, requests and offers already work so, and a table, a version and a cleaning job go. And section 6 now says what becomes, at the close, of a confirmed place whose payment is looked at again.
