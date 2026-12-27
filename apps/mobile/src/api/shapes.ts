@@ -1207,6 +1207,7 @@ const isPrivatePhoto = (value: unknown) =>
   isText(value.id) &&
   typeof value.url === "string" &&
   value.url.startsWith("https://") &&
+  isOptional(value.small_url, (small) => typeof small === "string" && small.startsWith("https://")) &&
   isInstant(value.url_expires_at);
 
 /** A request's short reference as the server draws it (FQ48): two groups of four capitals and

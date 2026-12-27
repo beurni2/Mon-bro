@@ -1918,7 +1918,7 @@ export type FakeLead = {
   description: string;
   accepts_alternatives: boolean;
   warranty: "required" | "preferred" | "not_needed";
-  photos: { id: string; url: string; url_expires_at: string }[];
+  photos: { id: string; url: string; small_url?: string; url_expires_at: string }[];
   matches: {
     registration_id: string;
     variant: Record<string, unknown>;
@@ -2004,6 +2004,7 @@ export function addLead(branchId: string, more: Partial<FakeLead> = {}): FakeLea
       {
         id: `upl_ref_${id}`,
         url: `https://${STORAGE}/object/sign/private/requests/upl_ref_${id}?token=lead-photo-sentinel`,
+        small_url: `https://${STORAGE}/object/sign/private/requests/upl_ref_${id}_small?token=lead-photo-sentinel`,
         url_expires_at: "2026-12-09T09:00:00.000Z",
       },
     ],
@@ -2110,6 +2111,7 @@ export function theirOffer(intent: FakeIntent, more: Partial<FakeTheirOffer> = {
       {
         id: `pho_offer_${String(world.theirOffers.length + 1)}`,
         url: `https://${STORAGE}/private/offer-${String(world.theirOffers.length + 1)}.jpg?token=signed`,
+        small_url: `https://${STORAGE}/private/offer-${String(world.theirOffers.length + 1)}-small.jpg?token=signed`,
         url_expires_at: "2026-12-09T08:15:00.000Z",
       },
     ],
