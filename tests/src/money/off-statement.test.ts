@@ -4,15 +4,19 @@
 // what it keeps from leaving again, and ./statement-random.test.ts weeks of them among all the rest. After each test our
 // books add up, and they're the partner's too, payment by payment.
 import { accountLock, ensureStatements, type StatementLine } from "@monbro/api/testing";
+import { randomUUID } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
-import { answered, people, refusal, someone, type Json } from "./asks.ts";
+import { send } from "../support/money-cases.ts";
+import { answered, people, readAs, refusal, someone, type Json } from "./asks.ts";
 import {
   attachAnswer,
   correct,
+  decided,
   deciding,
   journal,
+  lineFor,
   lineOf,
   NOTHING,
   offered,
@@ -135,6 +139,47 @@ async function another(
            'partner_only', said.id, day, ${Math.abs(xof)}, 1, at, at, at, 1
     FROM began, said`;
   return { id };
+}
+
+type Two = Awaited<ReturnType<typeof two>>;
+/** The same line, two days later. */
+const twoDaysOn = (line: StatementLine): StatementLine => ({
+  ...line,
+  effectiveAt: line.effectiveAt + 2n * 86_400_000_000n,
+});
+/** The two that aren't settled, the first found first. */
+async function openTwo(world: PaymentWorld): Promise<readonly [SeenDifference, SeenDifference]> {
+  const [first, second, ...others] = (await differencesOf(world)).filter(({ settled }) => !settled);
+  if (first === undefined || second === undefined || others.length > 0) throw new Error("not two");
+  return [first, second];
+}
+/**
+ * `sale` is paid back on no line of its day's statement, then as much leaves with none: our books have that money as gone
+ * already, whatever else they miss, so it isn't written off, before the refund is settled nor after. Gives the second.
+ */
+async function goneAlready(world: PaymentWorld, who: Two, sale: Awaited<ReturnType<typeof paid>>) {
+  await sale.end("buyer_cancelled");
+  await world.pass(10 * MINUTE);
+  amend(world, today(world), (lines) => lines.filter(({ kind }) => kind !== "refund"));
+  changes(world, today(world, 1), -15_000);
+  await nextDay(world);
+  await nextDay(world);
+  const [refund, off] = await openTwo(world);
+  expect([refund.movement, off.movement]).toEqual(["refund", "off_statement"]);
+  expect(await kindsOf(world, who.author, off)).toEqual(OURS);
+  await correct(world, who, refund.id, "keep_ours");
+  expect(await kindsOf(world, who.author, off)).toEqual(OURS);
+  return off;
+}
+/** The account begins the next day with `xof` less, with no line, and two people may say that it's a fee: they do. */
+async function feeTaken(world: PaymentWorld, who: Two, xof: number) {
+  changes(world, today(world, 1), -xof);
+  await nextDay(world);
+  await nextDay(world);
+  const its = await open(world);
+  expect(its).toMatchObject({ movement: "off_statement", theirs: xof });
+  expect(await kindsOf(world, who.author, its)).toEqual(ANY);
+  await correct(world, who, its.id, "partner_fee");
 }
 
 /** A payment of 15 000, whose day's statement comes; then the account begins the next day with `xof` more, or less. */
@@ -653,39 +698,315 @@ describe("what left is written off only when our books miss it (T38, T40; FQ127)
       const mistake = await open(world);
       expect(await kindsOf(world, who.author, mistake)).toEqual(ANY);
       await correct(world, who, mistake.id, "keep_ours");
-      // A refund is gone from our books alone, then as much leaves with no line: it's that one, or another mistake.
-      await sale.end("buyer_cancelled");
-      await world.pass(10 * MINUTE);
-      amend(world, today(world), (lines) => lines.filter(({ kind }) => kind !== "refund"));
-      changes(world, today(world, 1), -15_000);
-      await nextDay(world);
-      await nextDay(world);
-      const [refund, off] = (await differencesOf(world)).filter(({ settled }) => !settled);
-      if (refund === undefined || off === undefined) throw new Error("not two");
-      expect([refund.movement, off.movement]).toEqual(["refund", "off_statement"]);
-      expect(await kindsOf(world, who.author, off)).toEqual(OURS);
-      await correct(world, who, refund.id, "keep_ours");
-      expect(await kindsOf(world, who.author, off)).toEqual(OURS);
-      await correct(world, who, off.id, "keep_ours");
-      // A true fee is written off all the same, before that money is back and after.
-      const fee = async (xof: number) => {
-        changes(world, today(world, 1), -xof);
-        await nextDay(world);
-        await nextDay(world);
-        const its = await open(world);
-        expect(await kindsOf(world, who.author, its)).toEqual(ANY);
-        await correct(world, who, its.id, "partner_fee");
-      };
-      await fee(700);
+      // It's that refund, or another mistake.
+      await correct(world, who, (await goneAlready(world, who, sale)).id, "keep_ours");
+      // A true fee is written off all the same, before that money is back and after, as large as it was too.
+      await feeTaken(world, who, 700);
       changes(world, today(world, 1), 15_000);
       await nextDay(world);
       await nextDay(world);
       await correct(world, who, (await open(world)).id, "keep_ours");
-      await fee(500);
+      await feeTaken(world, who, 15_000);
       await nextDay(world);
       expect((await dayAsRead(world, who.author, today(world, -1))).at(-1)).toBe(0);
     })(),
   );
+  it.each([["the same reference", {}] as const, ["another", { providerReference: "SIM-REF-AGAIN" }] as const])(
+    "nor when they miss a refund that left twice, under %s: another refund may be this one",
+    (_, again) =>
+      scripted(async (world) => {
+        await ensureStatements(world);
+        for (let n = 0; n < 3; n += 1) await paid(world);
+        const [first, sale] = [await paid(world), await paid(world)];
+        const who = await two(world);
+        await first.end("buyer_cancelled");
+        await world.pass(10 * MINUTE);
+        amend(world, today(world), (lines) => [...lines, { ...lineOf(lines, "refund"), ...again }]);
+        await nextDay(world);
+        await nextDay(world);
+        const twice = await open(world);
+        expect(twice).toMatchObject({ movement: "refund", kind: "twice" });
+        await correct(world, who, twice.id, "keep_ours");
+        await goneAlready(world, who, sale);
+      })(),
+  );
+  it(
+    "nor when more was said of what they miss, and undone since: a refund may be this one",
+    scripted(async (world) => {
+      await ensureStatements(world);
+      for (let n = 0; n < 4; n += 1) await paid(world);
+      const who = await two(world);
+      await world.plays.withdraw(15_000);
+      let taken: readonly StatementLine[] = [];
+      amend(world, today(world), (lines) => ((taken = [lineOf(lines, "withdrawal")]), [...lines]));
+      await nextDay(world);
+      await nextDay(world);
+      await correct(world, who, (await open(world)).id, "keep_ours");
+      // 1 000 more leave under its reference, then come back the next day: that one ends by itself.
+      const more = taken.map((line) => ({ ...twoDaysOn(line), amount: 1_000 }));
+      amend(world, today(world), (lines) => [...lines, ...more]);
+      amend(world, today(world, 1), (lines) => [
+        ...lines,
+        ...more.map((line) => ({ ...line, direction: "in" as const, effectiveAt: line.effectiveAt + 86_400_000_000n })),
+      ]);
+      await nextDay(world);
+      expect(await open(world)).toMatchObject({ movement: "other", theirs: 16_000 });
+      await nextDay(world);
+      const sale = await paid(world);
+      await nextDay(world);
+      expect((await differencesOf(world)).map(({ settled }) => settled)).toEqual([true, true]);
+      await goneAlready(world, who, sale);
+    }),
+  );
+  it(
+    "nor when it may be money that came in with no line, kept as our side, whatever else they miss since",
+    scripted(async (world) => {
+      await ensureStatements(world);
+      for (let n = 0; n < 3; n += 1) await paid(world);
+      const first = await paid(world);
+      const who = await two(world);
+      await first.end("buyer_cancelled");
+      await world.pass(10 * MINUTE);
+      let left: readonly StatementLine[] = [];
+      amend(world, today(world), (lines) => ((left = [lineOf(lines, "refund")]), [...lines]));
+      changes(world, today(world, 1), 15_000);
+      await nextDay(world);
+      await nextDay(world);
+      await correct(world, who, (await open(world)).id, "keep_ours");
+      amend(world, today(world), (lines) => [...lines, ...left.map(twoDaysOn)]);
+      await nextDay(world);
+      await nextDay(world);
+      await correct(world, who, (await open(world)).id, "keep_ours");
+      changes(world, today(world, 1), -15_000);
+      await nextDay(world);
+      await nextDay(world);
+      const off = await open(world);
+      expect(await kindsOf(world, who.author, off)).toEqual(OURS);
+      // Kept too, it's what undid the first: the next one is neither.
+      await correct(world, who, off.id, "keep_ours");
+      await feeTaken(world, who, 15_000);
+    }),
+  );
+  it(
+    "nor when two refunds may each be this one: as much that left since stands for one alone, and more for none",
+    scripted(async (world) => {
+      await ensureStatements(world);
+      for (let n = 0; n < 5; n += 1) await paid(world);
+      const sales = [await paid(world), await paid(world)];
+      const who = await two(world);
+      for (const sale of sales) await sale.end("buyer_cancelled");
+      await world.pass(10 * MINUTE);
+      amend(world, today(world), (lines) => lines.filter(({ kind }) => kind !== "refund"));
+      for (const [night, xof] of [45_000, 15_000, 15_000, 15_000].entries())
+        changes(world, today(world, night + 1), -xof);
+      for (let n = 0; n < 5; n += 1) await nextDay(world);
+      const found = (await differencesOf(world)).filter(({ settled }) => !settled);
+      const nights = found.filter(({ movement }) => movement === "off_statement");
+      for (const { id, movement } of found) if (movement === "refund") await correct(world, who, id, "keep_ours");
+      const last = nights.at(-1);
+      if (nights.length !== 4 || last === undefined) throw new Error("not four");
+      for (const { id } of nights.slice(0, 3)) {
+        expect(await kindsOf(world, who.author, last)).toEqual(OURS);
+        await correct(world, who, id, "keep_ours");
+      }
+      expect(await kindsOf(world, who.author, last)).toEqual(ANY);
+    }),
+  );
+  it(
+    "nor when what stood for a refund turns out to be a payout of ours: the refund may be this one again",
+    scripted(async (world) => {
+      const its = await lost(world, "payout", false);
+      for (let n = 0; n < 3; n += 1) await paid(world);
+      const sale = await paid(world);
+      const who = await two(world);
+      changes(world, today(world, 1), -15_000);
+      await nextDay(world);
+      await nextDay(world);
+      await correct(world, who, (await open(world)).id, "keep_ours");
+      await sale.end("buyer_cancelled");
+      await world.pass(10 * MINUTE);
+      const line = { ...lineFor(its.movement()), reference: null };
+      amend(world, today(world), (lines) => [...lines.filter(({ kind }) => kind !== "refund"), line]);
+      await nextDay(world);
+      await nextDay(world);
+      for (const { id } of await openTwo(world)) await correct(world, who, id, "keep_ours");
+      its.record(its.movement());
+      await world.tell(its.movement());
+      changes(world, today(world, 1), -15_000);
+      await nextDay(world);
+      await nextDay(world);
+      const off = await open(world);
+      expect(await its.look()).toMatchObject({ state: "confirmed" });
+      expect(await kindsOf(world, who.author, off)).toEqual(OURS);
+      await correct(world, who, off.id, "keep_ours");
+      await feeTaken(world, who, 15_000);
+    }),
+  );
+  it(
+    "but each thing that left stands for the first it may be, and then none of them holds as much back",
+    scripted(async (world) => {
+      await ensureStatements(world);
+      for (let n = 0; n < 5; n += 1) await paid(world);
+      const sale = await paid(world);
+      const who = await two(world);
+      const settle = async () => {
+        await nextDay(world);
+        await nextDay(world);
+        await correct(world, who, (await open(world)).id, "keep_ours");
+      };
+      // Money in with no line, then as much out on a line that's nothing of ours: the one undid the other.
+      changes(world, today(world, 1), 15_000);
+      await settle();
+      await world.plays.withdraw(15_000);
+      await settle();
+      // Then a refund on no line, and as much out with none.
+      await correct(world, who, (await goneAlready(world, who, sale)).id, "keep_ours");
+      await feeTaken(world, who, 15_000);
+    }),
+  );
+  it.each([
+    ["the one that left twice", "twice"],
+    ["the one on no line", "ours_only"],
+  ])("nor when the last of two refunds is settled while a loss is approved: %s", (_, last) =>
+    scripted(async (world) => {
+      await ensureStatements(world);
+      for (let n = 0; n < 3; n += 1) await paid(world);
+      const sales = [await paid(world), await paid(world)];
+      const who = await two(world);
+      changes(world, today(world, 1), -15_000);
+      await nextDay(world);
+      await nextDay(world);
+      const off = await open(world);
+      await attachAnswer(world, who.author, off.id);
+      const loss = await proposed(world, who.author, off.id, "loss");
+      // One refund that left twice, which our books miss, and one on no line, which this money may be.
+      for (const sale of sales) await sale.end("buyer_cancelled");
+      await world.pass(10 * MINUTE);
+      amend(world, today(world), (lines) => {
+        const its = lineOf(lines, "refund");
+        return [...lines.filter(({ kind }) => kind !== "refund"), its, its];
+      });
+      await nextDay(world);
+      await nextDay(world);
+      const refunds = (await differencesOf(world)).filter(({ movement }) => movement === "refund");
+      const its = refunds.find(({ kind }) => kind === last);
+      const other = refunds.find(({ kind }) => kind !== last);
+      if (its === undefined || other === undefined) throw new Error("not both");
+      await correct(world, who, other.id, "keep_ours");
+      await attachAnswer(world, who.author, its.id);
+      const keeps = await proposed(world, who.author, its.id, "keep_ours");
+      let status = 0;
+      // Our books' days are what the first question reads: the loss waits there while the other is settled.
+      await inTurn(
+        world,
+        (tx) => tx`LOCK TABLE app.account_day IN ACCESS EXCLUSIVE MODE`,
+        [async () => void ({ statusCode: status } = await deciding(world, who.approver, loss["id"], "approve"))],
+        async () => {
+          await decided(world, who.approver, keeps["id"], "approve");
+        },
+      );
+      expect(status).toBe(409);
+      expect(await journal(world, null)).toEqual([]);
+    })(),
+  );
+  it.each(KINDS)(
+    "but a line that was nothing here, kept as our side, holds nothing back once it's a %s of ours",
+    (kind) =>
+      scripted(async (world) => {
+        const its = await lost(world, kind, false);
+        for (let n = 0; n < 2; n += 1) await paid(world);
+        const who = await two(world);
+        const line = { ...lineFor(its.movement()), reference: null };
+        amend(world, today(world), (lines) => [...lines, line]);
+        await nextDay(world);
+        await nextDay(world);
+        await correct(world, who, (await open(world)).id, "keep_ours");
+        its.record(its.movement());
+        await world.tell(its.movement());
+        await world.pass(DAY);
+        expect(await its.look()).toMatchObject({ state: "confirmed" });
+        await feeTaken(world, who, 700);
+      })(),
+  );
+  it(
+    "but a payment on no line, then taken back on none, holds nothing back: neither side has any of it",
+    trial(async (world) => {
+      await ensureStatements(world);
+      for (let n = 0; n < 3; n += 1) await paid(world);
+      const sale = await paid(world);
+      const who = await two(world);
+      const [{ theirs }] = await world.sql<[{ theirs: string }]>`
+        SELECT provider_reference AS theirs FROM app.debit WHERE id = ${sale.payment.debit}`;
+      await world.plays.misstate(theirs, "collection", null);
+      await nextDay(world);
+      await nextDay(world);
+      await correct(world, who, (await open(world)).id, "keep_ours");
+      await world.plays.takeBack(theirs);
+      await world.plays.misstate(theirs, "reversal", null);
+      await world.pass(HOUR);
+      await nextDay(world);
+      await nextDay(world);
+      const back = await open(world);
+      expect(back).toMatchObject({ movement: "taken_back", kind: "ours_only" });
+      await correct(world, who, back.id, "keep_ours");
+      await feeTaken(world, who, 15_000);
+    }),
+  );
+  it(
+    "but a refund on no line, kept as our side, doesn't hold back a fee smaller than it that they miss",
+    scripted(async (world) => {
+      await ensureStatements(world);
+      for (let n = 0; n < 3; n += 1) await paid(world);
+      const sale = await paid(world);
+      const who = await two(world);
+      changes(world, today(world, 1), -15_000);
+      await nextDay(world);
+      await nextDay(world);
+      await correct(world, who, (await open(world)).id, "keep_ours");
+      await sale.end("buyer_cancelled");
+      await world.pass(10 * MINUTE);
+      amend(world, today(world), (lines) => lines.filter(({ kind }) => kind !== "refund"));
+      await nextDay(world);
+      await nextDay(world);
+      await correct(world, who, (await open(world)).id, "keep_ours");
+      await feeTaken(world, who, 700);
+    }),
+  );
+  it("but what was kept of the first day holds nothing back once an earlier one is the first", async () => {
+    const hears = { messages: false, answers: true };
+    await trial(async (world) => {
+      await ensureStatements(world);
+      await world.plays.debitUnasked("mer_another", 4_000);
+      await world.plays.charge(5_000);
+      await nextDay(world);
+      await world.start(await world.order());
+      await nextDay(world);
+      const who = await two(world);
+      await correct(world, who, (await offStatement(world)).id, "keep_ours");
+      // The debit of the day before is told of: the account began that day, and what was kept of the next one is nothing.
+      hears.messages = true;
+      await world.pass(MINUTE);
+      await nextDay(world);
+      await lookNow(world);
+      await nextDay(world);
+      for (const { id, movement } of await openTwo(world))
+        if (movement === "fee") await correct(world, who, id, "partner_fee");
+        else {
+          const version = Number((await readDifference(world, who.author, id))["version"]);
+          const path = `/v1/studio/differences/${id}/returns`;
+          const back = send(
+            world,
+            who.author,
+            path,
+            { reason: "Personne ne le connaît." },
+            { version, key: randomUUID() },
+          );
+          readAs("giveBackStudioDifference", await back);
+        }
+      await world.pass(DAY);
+      await feeTaken(world, who, 700);
+    }, hears)();
+  });
   it(
     "not when its statement puts right what they had and it lacked: a payment's line that comes late",
     scripted(async (world) => {
@@ -900,14 +1221,26 @@ describe("what left is written off only when our books miss it (T38, T40; FQ127)
       expect(await kindsOf(world, await someone(world, "finance"), await offStatement(world))).toEqual(ANY);
     })(),
   );
-  it(
-    "nor for one that left from another account",
+  it.each([
+    ["one that left and has no answer yet", (world: PaymentWorld) => lost(world, "refund", false)] as const,
+    [
+      "a refund on no line, kept as our side",
+      async (world: PaymentWorld) => {
+        await ensureStatements(world);
+        const sale = await paid(world);
+        await sale.end("buyer_cancelled");
+        await world.pass(10 * MINUTE);
+        amend(world, today(world), (lines) => lines.filter(({ kind }) => kind !== "refund"));
+      },
+    ] as const,
+  ])("nor for what's another account's: %s", (_, first) =>
     scripted(async (world) => {
-      await lost(world, "refund", false);
+      await first(world);
       await nextDay(world);
       await nextDay(world);
       const { provider, environment } = world.partner;
-      const who = await someone(world, "finance");
+      const who = await two(world);
+      for (const { id } of await differencesOf(world)) await correct(world, who, id, "keep_ours");
       for (const [index, account] of [
         ["another_partner", environment],
         [provider, "another_place"],
@@ -925,9 +1258,9 @@ describe("what left is written off only when our books miss it (T38, T40; FQ127)
                                        closing_xof, closed_at)
           SELECT f.provider, f.environment, f.day, 0, 0, 0, 0, 0, f.opened_at + interval '1 day'
           FROM app.difference f WHERE f.id = ${id}`;
-        expect(await kindsOf(world, who, { id })).toEqual(ANY);
+        expect(await kindsOf(world, who.author, { id })).toEqual(ANY);
       }
-    }),
+    })(),
   );
 });
 

@@ -99,7 +99,7 @@ interface About {
   readonly debt_id?: string;
 }
 /** What differs, of one movement. */
-interface Gap {
+export interface Gap {
   readonly about: About;
   readonly kind: DifferenceKind;
   readonly ours: Ours | null;
@@ -475,7 +475,11 @@ async function gapsOf(
 }
 
 /** Those of a payment asked for and its repeats, or of a debit nobody asked for: what each took, and what was taken back. */
-async function gapsOfPayments(tx: Tx, partner: Partner, payments: readonly [Payment, ...Payment[]]): Promise<Looked> {
+export async function gapsOfPayments(
+  tx: Tx,
+  partner: Partner,
+  payments: readonly [Payment, ...Payment[]],
+): Promise<Looked> {
   const [first] = payments;
   const ids = payments.map(({ id }) => id);
   const rows = await tx<
@@ -535,7 +539,7 @@ async function gapsOfPayments(tx: Tx, partner: Partner, payments: readonly [Paym
     const explained = (held.get(debitId)?.unexplained_funds ?? 0) === 0;
     const own = lacks || explained ? await gapsOf(tx, partner, about, [recorded], line) : [];
     // Once two people settled that it's there all the same, nobody has said yet whose it is.
-    if (explained || (lacks && (await kept(tx, partner, own)).size === 0)) gaps.push(...own);
+    if (explained || (lacks && (await settledAsOurs(tx, partner, own)).size === 0)) gaps.push(...own);
     else {
       // Recorded as it came, and nobody has said yet whose it is: it differs from what we asked for, if we did.
       const { asked_xof: asked } = row;
@@ -616,7 +620,7 @@ const withWrittenOff = (ours: readonly Ours[], off: Awaited<ReturnType<typeof wr
 ];
 
 /** Those of a refund or a payout: once refused, or closed, what the partner has of it is a movement we don't. */
-async function gapsOfInstruction(
+export async function gapsOfInstruction(
   tx: Tx,
   partner: Partner,
   table: InstructionTable,
@@ -813,7 +817,7 @@ export async function keptAsSaid(
 }
 
 /** Those of what a shop gave back of a debt: what was counted, and what the partner told of and couldn't be. */
-async function gapsOfDebt(tx: Tx, partner: Partner, debtId: string): Promise<Looked> {
+export async function gapsOfDebt(tx: Tx, partner: Partner, debtId: string): Promise<Looked> {
   const [debt] = await tx<{ reference: string; payment_id: string; merchant_id: string }[]>`
     SELECT s.reference, p.id AS payment_id, b.merchant_id
     FROM app.shop_debt s JOIN app.payment p ON p.debit_id = s.debit_id JOIN app.debit d ON d.id = s.debit_id
@@ -858,7 +862,12 @@ async function gapsOfDebt(tx: Tx, partner: Partner, debtId: string): Promise<Loo
 }
 
 /** That of a movement nothing here is about: one of the partner's own, or one it names as nothing we have. */
-async function gapOfStray(tx: Tx, partner: Partner, kind: StatementLine["kind"], reference: string): Promise<Looked> {
+export async function gapOfStray(
+  tx: Tx,
+  partner: Partner,
+  kind: StatementLine["kind"],
+  reference: string,
+): Promise<Looked> {
   const lines = await inStatements(tx, partner, kind, [reference], null, null);
   const words =
     kind === "reversal" ? [] : await inMessages(tx, partner, kind, tx`m.said ->> 'providerReference' = ${reference}`);
@@ -885,7 +894,7 @@ const startOf = (day: string): bigint => BigInt(Date.parse(`${day}T00:00:00Z`)) 
  * left our books too; with every day of which that can be said. The same sum the other way ends none by itself: in a
  * campaign everyone pays the same price, so it may be somebody else's money.
  */
-async function gapsOfAccount(tx: Tx, partner: Partner): Promise<Looked & { readonly days: readonly string[] }> {
+export async function gapsOfAccount(tx: Tx, partner: Partner): Promise<Looked & { readonly days: readonly string[] }> {
   const changes = await changesOf(tx, partner);
   const off = await writtenOff(tx, partner, "off_statement", tx`true`);
   const left = changes.map((its) => {
@@ -1064,7 +1073,7 @@ export async function settleDifference(
  * So is money a shop gave back that a message denies again, and more that left than ours once it may be written off, when it
  * couldn't as it was approved (`stated`).
  */
-async function kept(
+export async function settledAsOurs(
   tx: Tx,
   { provider, environment }: Partner,
   gaps: readonly Gap[],
@@ -1175,7 +1184,7 @@ async function bring(
   now: ServerNow,
   word: Word | null,
 ): Promise<boolean> {
-  const settled = await kept(tx, partner, all);
+  const settled = await settledAsOurs(tx, partner, all);
   const gaps = all.filter((gap) => !settled.has(gap));
   // A statement that comes after still shows it: its day doesn't agree, and what differs is settled.
   for (const [gap, id] of settled) await shownIn(tx, gap, id);
@@ -1293,46 +1302,12 @@ export async function hasStated(
 }
 
 /**
- * What two people said that the partner still has to put back (FQ127), our side being right: what left it and isn't ours, or
- * what it lacks of ours. Its statements may have put some of it right since, so what it has of each is read now, by the
- * last difference about it. What came in or left with nothing of ours to it puts right what was kept before the other way;
- * what it lacks or has of a movement of ours doesn't, since that's still to come by itself. In the order they moved, ours
- * an hour early, for the two clocks.
- */
-async function toPutBack(tx: Tx, { provider, environment }: Partner): Promise<number> {
-  const lines = Object.entries(KIND_OF).map(([movement, kind]) => tx`WHEN ${movement} THEN ${kind}`);
-  const kept = await tx<{ more: number; ours: boolean }[]>`
-    SELECT f.ours_xof IS NOT NULL AS ours,
-           (CASE f.direction WHEN 'in' THEN 1 ELSE -1 END
-            * (CASE f.movement WHEN 'off_statement' THEN f.partner_xof ELSE has.xof END - coalesce(f.ours_xof, 0)))::float8 AS more
-    FROM app.difference f JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved' AND c.kind = 'keep_ours'
-    CROSS JOIN LATERAL (
-      SELECT coalesce(sum(CASE l.direction WHEN f.direction THEN l.amount_xof ELSE -l.amount_xof END), 0) AS xof
-      FROM app.statement_line l JOIN app.partner_statement s ON s.id = l.statement_id
-      WHERE s.provider = f.provider AND s.environment = f.environment
-        AND l.provider_reference = f.provider_reference AND l.kind = CASE f.movement ${lines} END) has
-    WHERE f.provider = ${provider} AND f.environment = ${environment} AND NOT EXISTS (
-      SELECT 1 FROM app.difference x WHERE x.provider = f.provider AND x.environment = f.environment
-        AND x.movement = f.movement AND x.provider_reference = f.provider_reference
-        AND (x.settled_at IS NULL OR x.settled_at > f.settled_at))
-    ORDER BY coalesce(f.ours_at - interval '1 hour', f.partner_at), f.id COLLATE "C"
-  `;
-  const left = { comes: 0, leaves: 0 };
-  for (const { more, ours } of kept) {
-    const [still, other] = more < 0 ? (["comes", "leaves"] as const) : (["leaves", "comes"] as const);
-    const put = ours ? 0 : Math.min(left[other], Math.abs(more));
-    left[other] -= put;
-    left[still] += Math.abs(more) - put;
-  }
-  return left.comes;
-}
-
-/**
  * Whether the partner holds less than our books by all of what one says left with no line (T38, T40), so that writing it off
  * never brings them below what it holds: else they have it as gone already, by a refund it put on no statement for example.
- * As the last day it gave ended, with what we posted of it since, and past what the other open differences explain and what
- * it still has to put back. Not while one of those differences says that it holds more than we count, since that may be this
- * very money; nor before the statement of each day until then is here and compared, since it may explain some of it.
+ * As the last day it gave ended, with what we posted of it since, and past what the other open differences explain. Not
+ * while one of those says that it holds more than we count, since that may be this very money; nor before the statement of
+ * each day until then is here and compared, since it may explain some of it. What two people kept as ours may hide some of
+ * it too: ./kept-ours.ts says so.
  */
 export async function lacksIt(
   tx: Tx,
@@ -1340,14 +1315,13 @@ export async function lacksIt(
   { id, xof }: { readonly id: string; readonly xof: number },
 ): Promise<boolean> {
   const { provider, environment } = partner;
-  const back = await toPutBack(tx, partner);
   const [row] = await tx<{ lacks: boolean }[]>`
     SELECT NOT others.more AND NOT EXISTS (
              SELECT 1 FROM generate_series(${firstDay(tx, partner)}, s.day, interval '1 day') g (day)
              WHERE NOT EXISTS (
                SELECT 1 FROM app.partner_statement w WHERE w.provider = s.provider AND w.environment = s.environment
                  AND w.day = g.day::date AND w.compared_at IS NOT NULL))
-           AND d.closing_xof - s.closing_xof + since.xof + others.less - ${back} >= ${xof} AS lacks
+           AND d.closing_xof - s.closing_xof + since.xof + others.less >= ${xof} AS lacks
     FROM (SELECT provider, environment, day, closing_xof FROM app.partner_statement
           WHERE provider = ${provider} AND environment = ${environment} ORDER BY day DESC LIMIT 1) s
     JOIN app.account_day d ON d.provider = s.provider AND d.environment = s.environment AND d.day = s.day

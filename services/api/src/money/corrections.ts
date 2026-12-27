@@ -41,6 +41,7 @@ import {
 } from "./differences.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { post, postOutside } from "./journal.ts";
+import { mayBeGone } from "./kept-ours.ts";
 import { payWith } from "./payment-word.ts";
 import type { Partner } from "./payments.ts";
 import type { Sql } from "./reads.ts";
@@ -180,7 +181,9 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
     doubts.length === 0 &&
     (await hasStated(tx, facts, row, its)) &&
     (row.movement !== "off_statement" ||
-      (!facts.on_its_way && (await lacksIt(tx, facts, { id: row.id, xof: row.partner_xof ?? 0 }))));
+      (!facts.on_its_way &&
+        (await lacksIt(tx, facts, { id: row.id, xof: row.partner_xof ?? 0 })) &&
+        !(await mayBeGone(tx, facts, row.partner_xof ?? 0))));
   // Another of its movements may still be the money we asked for.
   const kinds = kindsOf(row, facts, mayWriteOff).filter(([kind]) => !confirms || clears(kind));
   const ends = confirms || its?.confirmed === true || its?.failed === true;
