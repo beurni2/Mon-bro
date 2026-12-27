@@ -1,0 +1,116 @@
+// S06's Plans d'offre for Studio's smoke tests, where the contract's examples don't give them (e2e/fixtures.ts
+// says how the test front serves them, and e2e/geography.spec.ts checks each against the contract). The story
+// is the contract's own (packages/contracts src/fixtures/studio-campaigns.ts): on Friday 4 December, Boutique
+// A's fan closes at 18:00, its television opens the next morning, and its oil missed its minimum.
+import { messageOf } from "@monbro/contracts";
+
+import { contractExample } from "../src/contract-examples.ts";
+import type { WebFixture } from "./fixtures.ts";
+
+type Body = Readonly<Record<string, unknown>>;
+const list = { operation: "listStudioCampaigns", method: "GET", path: "/v1/studio/campaigns", status: 200 } as const;
+const read = {
+  operation: "getStudioCampaign",
+  method: "GET",
+  path: "/v1/studio/campaigns/{campaign_id}",
+  status: 200,
+} as const;
+
+const linesOf = (name: string) => contractExample("listStudioCampaigns", name)["items"] as readonly Body[];
+const plan = (name: string): Body => contractExample("getStudioCampaign", name);
+
+const FRIDAY = "2026-12-04T11:00:00Z";
+const [fan = {}, television = {}] = linesOf("running");
+const [late = {}] = linesOf("late");
+const [oil = {}] = linesOf("ended");
+/** The fan's line once it has ended, as its page says it. */
+const ended = (name: string, id: string): Body => {
+  const { state, confirmed, final_xof } = plan(name);
+  const line = Object.fromEntries(Object.entries(fan).filter(([field]) => field !== "provisional_xof"));
+  return { ...line, id, state, confirmed, being_paid: 0, free: 0, ...(final_xof === undefined ? {} : { final_xof }) };
+};
+const running = plan("running");
+const upfront = running["upfront"] as Body;
+const collecting = plan("collecting");
+const cancelled = plan("cancelled_by_shop");
+
+export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
+  // The first page of two; then a page whose plans have ended since it was opened: the list goes on from its first.
+  "web-plans-first-page": { ...list, body: { items: [fan, television], next_cursor: "page-2", server_time: FRIDAY } },
+  "web-plans-page-emptied": {
+    ...list,
+    body: { items: [], server_time: FRIDAY },
+    inTurn: [
+      { items: [], server_time: FRIDAY },
+      { items: [fan, television], server_time: FRIDAY },
+    ],
+  },
+  // A cursor the API no longer takes.
+  "web-plans-bad-cursor": {
+    ...list,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: messageOf("INVALID_REQUEST"),
+      request_id: "req_web_plans_cursor",
+      param: "cursor",
+    },
+  },
+  // Two results awaited too long, then the television.
+  "web-plans-late": {
+    ...list,
+    body: {
+      items: [{ ...late, id: "pl_riz_boutique_b", closes_at: "2026-12-04T17:30:00Z" }, late, television],
+      server_time: "2026-12-04T18:20:00Z",
+    },
+  },
+  // One of each end: a success with its final price, a cancellation, a minimum missed.
+  "web-plans-ended": {
+    ...list,
+    body: {
+      items: [ended("successful", "pl_reussi"), ended("cancelled", "pl_annule"), oil],
+      server_time: "2026-12-04T19:00:00Z",
+    },
+  },
+  // Every place is paid or being paid.
+  "web-plan-full": { ...read, body: { ...running, being_paid: 6, free: 0 } },
+  // Closed to new buyers for two reasons at once, neither the plan's own; paid in full, with fees, a used product
+  // without a warranty, and an earlier last day to leave.
+  "web-plan-not-open": {
+    ...read,
+    body: {
+      ...running,
+      stops: ["shop_restricted", "not_open"],
+      product: { ...(running["product"] as Body), condition: "used" },
+      warranty_months: 0,
+      cancel_before: "2026-12-04T12:00:00Z",
+      upfront: { ...upfront, kind: "full", amount_xof: running["maximum_xof"], fees_xof: 150 },
+    },
+  },
+  // A piece broke after the close, with five still to collect.
+  "web-plan-short": {
+    ...read,
+    body: { ...collecting, stock: { ...(collecting["stock"] as Body), short: 1 } },
+  },
+  // Closed to new buyers before it opens: nobody has paid yet.
+  "web-plan-scheduled-stopped": { ...read, body: { ...plan("scheduled"), stops: ["not_open"] } },
+  // Ended with nobody in it: at its close, or cancelled before it opened.
+  "web-plan-nobody": {
+    ...read,
+    body: {
+      ...plan("unsuccessful"),
+      confirmed: 0,
+      back_xof: 0,
+      close: { listed: 0, to_check: 0, decided_at: "2026-12-02T18:00:05Z", not_counted: [] },
+    },
+  },
+  "web-plan-cancelled-early": {
+    ...read,
+    body: {
+      ...cancelled,
+      confirmed: 0,
+      back_xof: 0,
+      opens_at: "2026-12-04T08:00:00Z",
+    },
+  },
+};

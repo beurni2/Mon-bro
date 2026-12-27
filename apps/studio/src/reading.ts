@@ -44,6 +44,11 @@ export const oneOf =
 /** An answer Studio can't read whole: the page says it couldn't be read, rather than show a part. */
 class Unread extends Error {}
 
+/** Refuses the answer: its fields each read, but they contradict each other. */
+export function unread(): never {
+  throw new Unread();
+}
+
 /** A field that must be there. */
 export function must<T>(value: unknown, pick: (value: unknown) => T | null): T {
   const picked = pick(value);

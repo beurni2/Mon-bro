@@ -23,6 +23,7 @@ import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
 import { PHOTO_FIXTURES, PHOTO_ON_CARD } from "./photo-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { PAYOUT_FIXTURES } from "./payout-fixtures.ts";
+import { PLAN_FIXTURES } from "./plan-fixtures.ts";
 import { REFUND_FIXTURES } from "./refund-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
 import { SETTLEMENT_FIXTURES } from "./settlement-fixtures.ts";
@@ -2579,6 +2580,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...BRANCH_CHECK_FIXTURES,
   // S05's checks of the day's prices (e2e/check-fixtures.ts).
   ...CHECK_FIXTURES,
+  // S06's Plans d'offre (e2e/plan-fixtures.ts).
+  ...PLAN_FIXTURES,
   ...PAYMENT_FIXTURES,
   ...PAYOUT_FIXTURES,
   ...REFUND_FIXTURES,

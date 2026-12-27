@@ -414,6 +414,12 @@ export const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioPriceCheck: "example=web-check" },
   },
+  { path: "/assistance/marche/plans-offre", heading: "Plans d’offre", forms: 2 },
+  {
+    path: "/assistance/marche/plans-offre/pl_ventilateur_boutique_a",
+    heading: "Ventilateur sur pied 16 pouces",
+    forms: 0,
+  },
   // S05: the queue's filters are a search in the address (a state, a zone's id, nothing private).
   {
     path: "/assistance/signalements/demandes",
