@@ -485,3 +485,102 @@ a {
   text-align: center;
   text-decoration: none;
 }
+
+/* A plan's name on its shop's page, and the shop's on its plan's: each a whole target (48 points). */
+.listed h3 a,
+.shop-link a {
+  display: flex;
+  align-items: center;
+  min-height: var(--mon_bro-touch-target);
+}
+
+/* W01, a Plan d'offre (handoff 8's B16 and B21): its blocks stand apart by their space alone. */
+.plan {
+  container-type: inline-size;
+  gap: var(--mon_bro-space-5);
+}
+
+.plan .row {
+  flex-wrap: wrap;
+}
+
+.plan .row dd {
+  margin-left: auto;
+}
+
+.plan-name {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line-height);
+  letter-spacing: -0.014em;
+}
+
+/* The page's one amount on sunshine, while it's provisional (brand p5). */
+.price-now,
+.price-final {
+  /* An amount never breaks (T48): at 200 % on a small phone it grows as far as the page is wide. */
+  font-size: min(var(--type-amount-size), 13.5cqi);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.price-now > span {
+  display: inline-block;
+  padding: var(--mon_bro-space-1) var(--mon_bro-space-2);
+  border-radius: 4px;
+  background: var(--mon_bro-sunshine);
+}
+
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--mon_bro-space-2);
+}
+
+.ladder li > :first-child {
+  flex: 1 0 100%;
+}
+
+.ladder li > strong {
+  white-space: nowrap;
+}
+
+.ladder li > .mark {
+  margin-left: auto;
+  text-align: right;
+}
+
+/* Three columns where the words fit, two lines each where they don't (200 % text). */
+@container (min-width: 17rem) {
+  .ladder li {
+    display: grid;
+    grid-template-columns: minmax(6.9rem, 5fr) minmax(5.5rem, 4fr) minmax(4.5rem, 3fr);
+  }
+
+  .ladder li > .mark {
+    margin-left: 0;
+    white-space: normal;
+  }
+}
+
+.primary-button {
+  min-height: var(--mon_bro-touch-target);
+  padding: var(--mon_bro-space-2) var(--mon_bro-space-4);
+  border: 0;
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-forest);
+  color: var(--mon_bro-surface);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

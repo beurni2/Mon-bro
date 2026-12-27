@@ -1,12 +1,13 @@
 // A test double of the v1 API for the site's smoke tests (playwright.config.ts): it answers W03's
-// two operations from e2e/fixtures.ts by `public_id`, NOT_FOUND for any other id, and 404 for any
-// other path; an answer with `delayMs` waits that long first. It remembers each request's method,
+// two operations from e2e/fixtures.ts by `public_id` and W01's from e2e/plan-fixtures.ts by the plan's id,
+// NOT_FOUND for any other id, and 404 for any other path; an answer with `delayMs` waits that long first. It remembers each request's method,
 // path, header names and header values, which a test reads at GET /__test/seen (and clears with
 // POST /__test/reset), so a test can show what the site's server sent: nothing of the visitor's. It
 // listens on 127.0.0.1 only and runs only under Playwright; nothing in the site knows it exists.
 import { createServer, type ServerResponse } from "node:http";
 
 import { error, FIXTURES, type Answer } from "./fixtures.ts";
+import { PLANS } from "./plan-fixtures.ts";
 
 const PORT = Number(process.argv[2] ?? "4120");
 
@@ -30,6 +31,7 @@ function send(response: ServerResponse, answer: Answer): void {
 }
 
 const STOREFRONT = /^\/v1\/storefronts\/([^/]+)(\/reviews)?$/u;
+const PLAN = /^\/v1\/campaigns\/([^/]+)$/u;
 
 createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -48,6 +50,12 @@ createServer((request, response) => {
     headers: Object.keys(request.headers).sort(),
     values: request.rawHeaders.filter((_, index) => index % 2 === 1).join("\n"),
   });
+  const plan = request.method === "GET" ? PLAN.exec(url.pathname) : null;
+  if (plan !== null) {
+    const id = decodeURIComponent(plan[1] ?? "");
+    send(response, (Object.hasOwn(PLANS, id) ? PLANS[id] : undefined) ?? error("NOT_FOUND"));
+    return;
+  }
   const match = request.method === "GET" ? STOREFRONT.exec(url.pathname) : null;
   if (match === null) {
     send(response, { status: 404, body: { message: "Not a route of this double" } });

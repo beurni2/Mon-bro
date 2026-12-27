@@ -7,6 +7,7 @@
 // 2 December 2026, Ouagadougou, synthetic names (T60). SENTINEL sits in every field the page must
 // never show; the spec fails if it reaches the HTML.
 import { messageOf, statusOf, type ErrorCodeName } from "@monbro/contracts";
+import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 
 export const SENTINEL = "SENTINEL-W03-must-not-show";
 /** The Storage prefix the site's CSP allows (playwright.config.ts SUPABASE_URL). */
@@ -93,7 +94,26 @@ const HUILE = price("Huile végétale Marque du Marché · bidon de 5 L", 5_700,
 });
 const allOf = (prices: readonly unknown[], count = prices.length): Prices => ({ prices, price_count: count });
 
-function storefront(publicId: string, fields: Record<string, unknown> = {}, prices = allOf([])): Answer {
+/** One of the shop's plans, from the contract's own example of a storefront that has one. */
+const [FAN] =
+  openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
+    .value.campaigns;
+const plan = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
+  ...FAN,
+  id,
+  product: { ...FAN?.product, variant: { ...FAN?.product.variant, id: SENTINEL, title } },
+  shop: { ...FAN?.shop, name: SENTINEL },
+  buyers: [{ name: SENTINEL, phone: SENTINEL }],
+  ...fields,
+});
+
+function storefront(
+  publicId: string,
+  fields: Record<string, unknown> = {},
+  prices = allOf([]),
+  /** Left out: an API that doesn't say them. */
+  campaigns?: readonly unknown[],
+): Answer {
   return {
     status: 200,
     body: {
@@ -122,6 +142,7 @@ function storefront(publicId: string, fields: Record<string, unknown> = {}, pric
         },
       ],
       ...prices,
+      ...(campaigns === undefined ? {} : { campaigns }),
       server_time: SERVER_TIME,
     },
   };
@@ -181,7 +202,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   },
   // W03 / Sections vides (F15): no address or landmark, no review yet.
   sf_vide: {
-    storefront: storefront("sf_vide", { address: "", landmark: undefined }),
+    storefront: storefront("sf_vide", { address: "", landmark: undefined }, allOf([]), []),
     reviews: NO_REVIEWS,
   },
   // W03 / Restreinte ou fermée (F13), restricted: "Boutique vérifiée" with FQ42's line.
@@ -204,6 +225,38 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
       ],
     }),
     reviews: TWO_OF_24,
+  },
+  // W03's plans: one open with a deposit, one that opens later, one without a free place and paid in full, and
+  // a fourth behind « Voir tous les plans ».
+  sf_plans: {
+    storefront: storefront("sf_plans", {}, allOf([]), [
+      plan("pl_ventilateur", "Ventilateur sur pied 16 pouces"),
+      plan("pl_riz", "Riz parfumé Marque du Marché · sac de 25 kg", {
+        state: "scheduled",
+        confirmed: 0,
+        provisional_xof: 14_500,
+        maximum_xof: 14_500,
+        opens_at: "2026-12-03T08:00:00Z",
+        closes_at: "2026-12-05T18:00:00Z",
+      }),
+      plan("pl_huile", "Huile végétale Marque du Marché · bidon de 5 L", {
+        full_for_now: true,
+        confirmed: 30,
+        provisional_xof: 5_200,
+        maximum_xof: 5_700,
+        upfront: { kind: "full", amount_xof: 5_700, fees_xof: 0, total_xof: 5_700 },
+        closes_at: "2026-12-06T18:00:00Z",
+      }),
+      plan("pl_marmite", "Marmite en aluminium 10 L", { suspended: true, closes_at: "2026-12-07T18:00:00Z" }),
+    ]),
+    reviews: NO_REVIEWS,
+  },
+  // A plan that breaks the contract: its section can't be read, never « Aucun Plan d’offre actif ».
+  sf_plans_illisibles: {
+    storefront: storefront("sf_plans_illisibles", {}, allOf([]), [
+      plan("pl_ventilateur", "Ventilateur sur pied 16 pouces", { maximum_xof: undefined }),
+    ]),
+    reviews: NO_REVIEWS,
   },
   // W03 / Prix du Jour (F20): two current prices, their packs without a photograph, and one whose 24
   // hours end at the very time of the read, which an API must not send (T2).

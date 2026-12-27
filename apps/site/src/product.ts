@@ -1,0 +1,83 @@
+// A catalog product as the site's pages show it (cat §4.1, §4.2; T4, T9, T71): its title, its pack and its
+// approved photograph.
+import type { CatalogImage, CatalogImageSize, Pack } from "@monbro/contracts";
+import type { Static } from "typebox";
+
+import { field, isSize, record, storedUrl, words } from "./answer.ts";
+import { t } from "./strings.ts";
+
+type PackBody = Static<typeof Pack>;
+type PackUnit = NonNullable<PackBody["size"]>["unit"];
+type ImageBody = Static<typeof CatalogImage>;
+type ImageSizeBody = Static<typeof CatalogImageSize>;
+
+/** A price's catalog photograph, approved in Studio (T71): the product, never the shop's own item. */
+export interface ProductPhoto {
+  readonly url: string;
+  /** A square's side, in pixels. */
+  readonly side: number;
+  readonly alt: string;
+  readonly kind: ProductPhotoKind;
+}
+
+export const PRODUCT_PHOTO_KINDS = ["exact", "representative"] as const;
+export type ProductPhotoKind = (typeof PRODUCT_PHOTO_KINDS)[number];
+
+const isPhotoKind = (value: unknown): value is ProductPhotoKind =>
+  typeof value === "string" && (PRODUCT_PHOTO_KINDS as readonly string[]).includes(value);
+
+/** A variant's approved photograph in its smallest size, all that a price's place needs, from the
+ * public copies alone (cat §4.2); null, so « Pas de photo », for none and for one whose kind or address
+ * the page can't trust (T71). */
+export function productPhotoOf(value: unknown, storage: string | null): ProductPhoto | null {
+  const image = record(value);
+  if (image === null) return null;
+  const read = (key: Extract<keyof ImageBody, string>) => field(image, key);
+  const kind = read("kind");
+  const sizes = read("sizes");
+  if (!isPhotoKind(kind) || !Array.isArray(sizes)) return null;
+  const smallest = record(sizes[0]);
+  if (smallest === null) return null;
+  const publicCopies = storage === null ? null : `${storage}public/`;
+  const url = storedUrl(field(smallest, "url" satisfies keyof ImageSizeBody), publicCopies);
+  const side = field(smallest, "width" satisfies keyof ImageSizeBody);
+  return url === null || !isSize(side) ? null : { url, side, alt: words(read("alt_text")) ?? "", kind };
+}
+
+/** The units as the catalog's titles write them ("Huile végétale · 5 L"). */
+const UNITS: Readonly<Record<PackUnit, string>> = { g: "g", kg: "kg", ml: "mL", l: "L" };
+const isUnit = (value: unknown): value is PackUnit => typeof value === "string" && Object.hasOwn(UNITS, value);
+
+const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
+
+/** A pack as Studio writes it (apps/studio/src/catalog.ts `packText`): "sac de 25 kg", "carton de
+ * 12 × 1,5 L", "12 unités"; "" for a single item with nothing more to say, null for a pack that breaks
+ * the contract. */
+export function packWords(value: unknown): string | null {
+  const pack = record(value);
+  if (pack === null) return null;
+  const read = (key: Extract<keyof PackBody, string>) => field(pack, key);
+  const count = read("count");
+  if (!isSize(count)) return null;
+  let inner = count > 1 ? t("storefront.pack.units", { count }) : "";
+  if (read("size") !== undefined) {
+    const { value: amount, unit } = record(read("size")) ?? {};
+    if (typeof amount !== "number" || !(amount > 0) || !isUnit(unit)) return null;
+    const size = `${NUMBER.format(amount)}\u00A0${UNITS[unit]}`;
+    inner = count > 1 ? `${String(count)}\u00A0×\u00A0${size}` : size;
+  }
+  const container = words(read("container"));
+  if (container === null) return inner;
+  return inner === "" ? container : t("storefront.pack.inContainer", { container, inner });
+}
+
+/** Whether a title states a pack: one of its parts, between its « · », is the pack's own words,
+ * whatever their spaces and capitals. Anything less exact ("25 L" holds "5 L") doesn't count. */
+export function states(title: string, pack: string): boolean {
+  const plain = (text: string) => text.replace(/\s+/gu, " ").trim().toLowerCase();
+  return pack === "" || title.split("·").some((part) => plain(part) === plain(pack));
+}
+
+/** A product's title as the page writes it: a number and its unit never part at a line's end ("sac de
+ * 25 kg", ux §22), whatever space the catalog's title has. */
+export const titleWords = (title: string): string => title.replace(/(\d) (?=\p{L}{1,3}(?!\p{L}))/gu, "$1\u00A0");

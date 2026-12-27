@@ -1,13 +1,10 @@
 // W03's model (spec §21; ux §21, W03; FQ42, FQ44; T9, T16): the fields the public storefront shows,
 // picked one by one from the API's answers and checked, so that a field the contract adds later never
 // reaches the page unread, and an answer that breaks the contract shows "Service indisponible" (or
-// "Avis indisponibles") rather than half a page that says something false. Nothing here is an id:
-// not the branch's, a review's or a category's.
+// "Avis indisponibles") rather than half a page that says something false. The one id here is each
+// plan's public one, for the way to its page: not the branch's, a review's or a category's.
 import type {
-  CatalogImage,
-  CatalogImageSize,
   CatalogVariantSummary,
-  Pack,
   PublicReviewPage,
   PublicStorefront,
   PublicStorefrontView,
@@ -17,6 +14,9 @@ import type {
 import { quoteIsCurrent } from "@monbro/domain/time";
 import type { Static } from "typebox";
 
+import { field, isInstant, isSize, microseconds, record, refName, storedUrl, words, type Fields } from "./answer.ts";
+import { pickedShopPlan, type ShopPlan } from "./plan.ts";
+import { packWords, productPhotoOf, states, type ProductPhoto } from "./product.ts";
 import { t, type StringKey } from "./strings.ts";
 
 type ViewBody = Static<typeof PublicStorefrontView>;
@@ -26,16 +26,6 @@ type ReviewBody = ReviewPageBody["items"][number];
 type SummaryBody = Static<typeof RatingSummary>;
 type PriceBody = Static<typeof StorefrontPrice>;
 type VariantBody = Static<typeof CatalogVariantSummary>;
-type PackBody = Static<typeof Pack>;
-type PackUnit = NonNullable<PackBody["size"]>["unit"];
-type ImageBody = Static<typeof CatalogImage>;
-type ImageSizeBody = Static<typeof CatalogImageSize>;
-
-/** The contract's id pattern (packages/contracts/src/common.ts ID_PATTERN; src/storefront.test.ts
- * checks they agree). A `public_id` outside it is never sent to the API. */
-const PUBLIC_ID = /^[A-Za-z0-9_-]{1,64}$/u;
-
-export const isPublicId = (value: string): boolean => PUBLIC_ID.test(value);
 
 export const STANDINGS = ["verified", "restricted", "closed"] as const;
 export type Standing = (typeof STANDINGS)[number];
@@ -54,18 +44,6 @@ export interface Photo {
   readonly width: number;
   readonly height: number;
 }
-
-/** A price's catalog photograph, approved in Studio (T71): the product, never the shop's own item. */
-export interface ProductPhoto {
-  readonly url: string;
-  /** A square's side, in pixels. */
-  readonly side: number;
-  readonly alt: string;
-  readonly kind: ProductPhotoKind;
-}
-
-export const PRODUCT_PHOTO_KINDS = ["exact", "representative"] as const;
-export type ProductPhotoKind = (typeof PRODUCT_PHOTO_KINDS)[number];
 
 /** A retail price of this shop's, current at the read (T2): the exact product and pack, the amount
  * for one pack, and when the shop confirmed it. */
@@ -99,6 +77,9 @@ export interface Storefront {
   readonly standing: Standing;
   /** Null when they can't be read, which is never said as "Aucun prix en ce moment". */
   readonly prices: Prices | null;
+  /** Its Plans d'offre open or about to open; null when they can't be read; "unsaid" while the API leaves
+   * them out of its answer. */
+  readonly plans: readonly ShopPlan[] | null | "unsaid";
   readonly serverTime: string;
 }
 
@@ -126,42 +107,8 @@ export interface Reviews {
   readonly more: boolean;
 }
 
-const INSTANT = /^((?!00)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?Z$/u;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
 const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/u;
-
-type Fields = Readonly<Record<string, unknown>>;
-
-const record = (value: unknown): Fields | null =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Fields) : null;
-
-/** A field of the answer, by the name its contract type gives it (each call names the type with
- * `satisfies` or a typed key, so a field renamed there fails typecheck here). */
-function field(from: Fields, key: string): unknown {
-  return Object.hasOwn(from, key) ? from[key] : undefined;
-}
-
-const words = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() !== "" ? value.trim() : null;
-
-const refName = (value: unknown): string | null => {
-  const ref = record(value);
-  return ref === null ? null : words(field(ref, "name"));
-};
-
-/** An instant as the contract writes one, that the calendar has: `Date.parse` alone reads 31 November
- * as 1 December, and 24:00 as the next day. The years before 100, which JavaScript's dates can't tell
- * from the 1900s, aren't one. */
-function isInstant(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const [, seconds, fraction = ""] = INSTANT.exec(value) ?? [];
-  const at = Date.parse(value);
-  return (
-    seconds !== undefined &&
-    !Number.isNaN(at) &&
-    new Date(at).toISOString() === `${seconds}.${fraction.padEnd(3, "0")}Z`
-  );
-}
 
 const isDay = (value: unknown): value is Day =>
   typeof value === "string" && (DAYS as readonly string[]).includes(value);
@@ -175,83 +122,12 @@ function periodOf(value: unknown): Period | null {
   return { day, opens, closes };
 }
 
-const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
-
-/** An image's address at the storage prefix the site's CSP allows (src/headers.ts), and nowhere
- * else. It's checked and kept as the browser will ask for it, its "." and ".." segments resolved,
- * since that is what the CSP checks; the prefix starts "https://" (src/config.ts storagePrefix). */
-function storedUrl(value: unknown, storage: string | null): string | null {
-  if (typeof value !== "string" || storage === null) return null;
-  let href: string;
-  try {
-    href = new URL(value).href;
-  } catch {
-    return null;
-  }
-  return href.startsWith(storage) ? href : null;
-}
-
 function photoOf(value: unknown, storage: string | null): Photo | null {
   const one = record(value);
   if (one === null) return null;
   const { width, height } = one;
   const url = storedUrl(one["url"], storage);
   return url === null || !isSize(width) || !isSize(height) ? null : { url, width, height };
-}
-
-const isPhotoKind = (value: unknown): value is ProductPhotoKind =>
-  typeof value === "string" && (PRODUCT_PHOTO_KINDS as readonly string[]).includes(value);
-
-/** A variant's approved photograph in its smallest size, all that a price's place needs, from the
- * public copies alone (cat §4.2); null, so « Pas de photo », for none and for one whose kind or address
- * the page can't trust (T71). */
-function productPhotoOf(value: unknown, storage: string | null): ProductPhoto | null {
-  const image = record(value);
-  if (image === null) return null;
-  const read = (key: Extract<keyof ImageBody, string>) => field(image, key);
-  const kind = read("kind");
-  const sizes = read("sizes");
-  if (!isPhotoKind(kind) || !Array.isArray(sizes)) return null;
-  const smallest = record(sizes[0]);
-  if (smallest === null) return null;
-  const publicCopies = storage === null ? null : `${storage}public/`;
-  const url = storedUrl(field(smallest, "url" satisfies keyof ImageSizeBody), publicCopies);
-  const side = field(smallest, "width" satisfies keyof ImageSizeBody);
-  return url === null || !isSize(side) ? null : { url, side, alt: words(read("alt_text")) ?? "", kind };
-}
-
-/** The units as the catalog's titles write them ("Huile végétale · 5 L"). */
-const UNITS: Readonly<Record<PackUnit, string>> = { g: "g", kg: "kg", ml: "mL", l: "L" };
-const isUnit = (value: unknown): value is PackUnit => typeof value === "string" && Object.hasOwn(UNITS, value);
-
-const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
-
-/** A pack as Studio writes it (apps/studio/src/catalog.ts `packText`): "sac de 25 kg", "carton de
- * 12 × 1,5 L", "12 unités"; "" for a single item with nothing more to say, null for a pack that breaks
- * the contract. */
-function packWords(value: unknown): string | null {
-  const pack = record(value);
-  if (pack === null) return null;
-  const read = (key: Extract<keyof PackBody, string>) => field(pack, key);
-  const count = read("count");
-  if (!isSize(count)) return null;
-  let inner = count > 1 ? t("storefront.pack.units", { count }) : "";
-  if (read("size") !== undefined) {
-    const { value: amount, unit } = record(read("size")) ?? {};
-    if (typeof amount !== "number" || !(amount > 0) || !isUnit(unit)) return null;
-    const size = `${NUMBER.format(amount)}\u00A0${UNITS[unit]}`;
-    inner = count > 1 ? `${String(count)}\u00A0×\u00A0${size}` : size;
-  }
-  const container = words(read("container"));
-  if (container === null) return inner;
-  return inner === "" ? container : t("storefront.pack.inContainer", { container, inner });
-}
-
-/** Whether a title states a pack: one of its parts, between its « · », is the pack's own words,
- * whatever their spaces and capitals. Anything less exact ("25 L" holds "5 L") doesn't count. */
-function states(title: string, pack: string): boolean {
-  const plain = (text: string) => text.replace(/\s+/gu, " ").trim().toLowerCase();
-  return pack === "" || title.split("·").some((part) => plain(part) === plain(pack));
 }
 
 function priceOf(value: unknown, storage: string | null): Price | null {
@@ -270,9 +146,6 @@ function priceOf(value: unknown, storage: string | null): Price | null {
   const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage);
   return { title, pack: states(title, pack) ? null : pack, amountXof: amountXof as number, confirmedAt, photo };
 }
-
-/** A contract instant in the domain's whole epoch microseconds. */
-const microseconds = (instant: string): bigint => BigInt(Date.parse(instant)) * 1000n;
 
 /** The most the API sends (the contract's `maxItems`; src/storefront.test.ts checks they agree). */
 export const MOST_PRICES = 100;
@@ -294,6 +167,17 @@ function pickedPrices(view: Fields, serverTime: string, storage: string | null):
   if (prices.some((one) => microseconds(one.confirmedAt) > now.epochMicroseconds)) return null;
   const items = prices.filter((one) => quoteIsCurrent(microseconds(one.confirmedAt), now));
   return { items, more: (count as number) > prices.length };
+}
+
+/** The shop's plans in the API's order, or null when the answer breaks the contract, even in one plan. One
+ * whose end has come by the server's time of the read is left out (T1). */
+function pickedPlans(view: Fields, serverTime: string): Storefront["plans"] {
+  const sent = field(view, "campaigns" satisfies keyof ViewBody);
+  if (sent === undefined) return "unsaid";
+  if (!Array.isArray(sent)) return null;
+  const plans = sent.map(pickedShopPlan);
+  if (!plans.every((one): one is ShopPlan => one !== null)) return null;
+  return plans.filter((one) => microseconds(one.closesAt) > microseconds(serverTime));
 }
 
 const isStanding = (value: unknown): value is Standing =>
@@ -331,6 +215,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
     photos: photos.map((one) => photoOf(one, storage)).filter((one): one is Photo => one !== null),
     standing,
     prices: pickedPrices(view, serverTime, storage),
+    plans: pickedPlans(view, serverTime),
     serverTime,
   };
 }
@@ -393,10 +278,6 @@ export function pickedReviews(answer: unknown): Reviews | null {
 }
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** A product's title as the page writes it: a number and its unit never part at a line's end ("sac de
- * 25 kg", ux §22), whatever space the catalog's title has. */
-export const titleWords = (title: string): string => title.replace(/(\d) (?=\p{L}{1,3}(?!\p{L}))/gu, "$1\u00A0");
 
 /** "8 h" on the hour, "08:30" otherwise (FQ29), from the contract's "HH:MM". */
 export function timeWords(time: string): string {

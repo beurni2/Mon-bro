@@ -5,11 +5,11 @@
 // Introuvable as handoff 3's F14. Only the model's fields reach the HTML; an unknown, an unpublished
 // and a malformed id answer the site's one missing page; the page reads the same without JavaScript.
 import { ApiError, messageOf, OPERATIONS, standardErrors, statusOf, type ErrorCodeName } from "@monbro/contracts";
-import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
 import { FIXTURES, SENTINEL, STORAGE, UNPUBLISHED, type Answer } from "./fixtures.ts";
-import { accessible, shoot } from "./helpers.ts";
+import { accessible, served, shoot } from "./helpers.ts";
 
 const API = "http://127.0.0.1:4120"; // playwright.config.ts API_PORT
 
@@ -49,7 +49,7 @@ test("every fixture is an answer its operation's contract allows", () => {
   };
   for (const [id, fixture] of Object.entries(FIXTURES)) {
     // These break the contract on purpose: the page must refuse what they break.
-    if (id === "sf_cassee" || id === "sf_prix_casses") continue;
+    if (["sf_cassee", "sf_prix_casses", "sf_plans_illisibles"].includes(id)) continue;
     check("getPublicStorefront", fixture.storefront, `${id} storefront`);
     if (fixture.reviews !== undefined) check("listStorefrontReviews", fixture.reviews, `${id} reviews`);
   }
@@ -72,7 +72,7 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
     "x-real-ip": "203.0.113.7",
     forwarded: "for=203.0.113.7",
     // Only the site's proxy says whether its read went unanswered: a visitor's word is dropped.
-    "x-monbro-storefront": "unavailable",
+    "x-monbro-probe": "unavailable",
   });
   await resetSeen();
   const response = await page.goto("/boutique/sf_boutique_a", { referer: `https://wa.me/${PLANTED}` });
@@ -102,7 +102,8 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   await expect(page.getByText("Face à la station-service")).toBeVisible();
   await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
   await expect(page.getByText("Dimanche · fermé")).toBeVisible();
-  await expect(heading(page, 3, "Aucun Plan d’offre actif")).toBeVisible();
+  // The API didn't say its plans: the page doesn't say « aucun » (docs/plans/stage-6-web.md).
+  await expect(page.getByText("Plans d’offre actifs")).toHaveCount(0);
   await expect(heading(page, 3, "Aucun prix en ce moment")).toBeVisible();
 
   const reviews = page.getByRole("list").filter({ hasText: "Achat vérifié" });
@@ -170,7 +171,7 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
       "x-forwarded-for",
       "x-real-ip",
       "forwarded",
-      "x-monbro-storefront",
+      "x-monbro-probe",
     ]) {
       expect(request.headers, name).not.toContain(name);
     }
@@ -204,7 +205,8 @@ test("W03 / Restreinte ou fermée: a restricted branch stays verified, with FQ42
     page.getByText("Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."),
   ).toBeVisible();
   await expect(page.getByText("Adresse et façade examinées.")).toHaveCount(0);
-  await expect(heading(page, 2, "Plans d’offre actifs")).toBeVisible();
+  // The API didn't say its plans: the page doesn't say « aucun ».
+  await expect(page.getByText("Plans d’offre actifs")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "W03-restreinte");
 });
@@ -271,7 +273,6 @@ test("W03 / Prix du Jour: the shop's current prices, each with its pack, its amo
     "Adresse et repère",
     "Horaires",
     "Le Prix du Jour",
-    "Plans d’offre actifs",
     "Avis issus d’achats terminés",
   ]);
   // No id, no field the page doesn't read, and no price in what a messenger keeps of the page (T9, T11).
@@ -282,6 +283,52 @@ test("W03 / Prix du Jour: the shop's current prices, each with its pack, its amo
   for (const absent of ["Riz", "500", "CFA", "Prix du Jour"]) expect(told, absent).not.toContain(absent);
   await accessible(page);
   await shoot(page, "W03-prix-du-jour");
+});
+
+/** Each plan's line, in the page's order. */
+const planRows = (page: Page) =>
+  page.getByRole("heading", { level: 2, name: "Plans d’offre actifs" }).locator("xpath=..").getByRole("listitem");
+
+test("W03 / Plans d'offre: each open plan's price with its maximum, what is paid now, until when, and its page", async ({
+  page,
+}) => {
+  const response = await page.goto("/boutique/sf_plans");
+  const rows = planRows(page);
+  await expect(page.getByText("Simulation — aucun argent réel")).toHaveCount(1);
+  const fan = rows.nth(0);
+  await expect(fan.getByRole("link", { name: "Ventilateur sur pied 16 pouces" })).toHaveAttribute(
+    "href",
+    "/plan-offre/pl_ventilateur",
+  );
+  await expect(fan.locator(".row")).toHaveText([
+    /^Prix collectif provisoire13\s500\sF\sCFA/u,
+    /^Maximum15\s000\sF\sCFA/u,
+    /^Acompte3\s000\sF\sCFA/u,
+  ]);
+  await expect(fan.getByText(/^Jusqu’au vendredi 4\sdécembre à 18\sh$/u)).toBeVisible();
+  // Not open yet: when it opens, and no price of the moment.
+  const rice = rows.nth(1);
+  await expect(rice.getByText(/^Ce plan ouvre le jeudi 3\sdécembre à 8\sh\.$/u)).toBeVisible();
+  await expect(rice.locator(".row")).toHaveText([/^Maximum14\s500\sF\sCFA/u, /^Acompte3\s000\sF\sCFA/u]);
+  const oil = rows.nth(2);
+  await expect(oil.locator(".row").last()).toHaveText(/^Paiement intégral5\s700\sF\sCFA/u);
+  await expect(oil.getByText("Toutes les places sont prises pour le moment.")).toBeVisible();
+  // The fourth opens in place, without a script.
+  await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeHidden();
+  await accessible(page);
+  await shoot(page, "W03-plans-offre");
+  await page.getByText("Voir tous les plans").click();
+  await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeVisible();
+  await expect(rows.nth(3).getByText("Ce plan ne prend pas de nouveaux participants pour le moment.")).toBeVisible();
+  expect((await response?.text()) ?? "").not.toContain(SENTINEL);
+});
+
+test("W03 / Plans d'offre: plans that can't be read are never « aucun »", async ({ page }) => {
+  await page.goto("/boutique/sf_plans_illisibles");
+  await expect(heading(page, 3, "Plans indisponibles")).toBeVisible();
+  await expect(page.getByText("Aucun Plan d’offre actif")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "W03-plans-indisponibles");
 });
 
 /** Answers the products' photographs with blanks of their size; gives the addresses asked for. */
@@ -359,20 +406,6 @@ test("W03 / Prix du Jour: prices that can't be read say so, never that there are
   await accessible(page);
   await shoot(page, "W03-prix-indisponibles");
 });
-
-/** A missing page as served, with what differs on every response set aside: the nonce, the date,
- * and the address itself where the router's state repeats it. */
-async function served(response: APIResponse) {
-  const csp = response.headers()["content-security-policy"] ?? "";
-  const nonce = /'nonce-([^']+)'/u.exec(csp)?.[1] ?? "(none)";
-  const headers = Object.fromEntries(
-    Object.entries(response.headers()).filter(
-      ([name]) => !["date", "content-security-policy", "x-middleware-rewrite"].includes(name),
-    ),
-  );
-  const body = (await response.text()).replaceAll(nonce, "NONCE").replace(/\\"c\\":\[[^\]]*\]/u, "ADDRESS");
-  return { status: response.status(), headers, body, csp: csp.replaceAll(nonce, "NONCE") };
-}
 
 test("W03 / Introuvable: an unknown, an unpublished and a malformed id answer the site's one missing page", async ({
   page,
@@ -541,19 +574,16 @@ test("W03 / Avis indisponibles: reviews that don't load say so, and the rest of 
 test("W03 / Service indisponible: an API that refuses or breaks the contract, a way to try again, not indexed", async ({
   page,
 }) => {
-  // After the proxy's read got no usable answer, the page doesn't ask again; an answer the proxy
-  // could read but the page can't is read twice.
-  for (const [id, reads] of [
-    ["sf_indisponible", 1],
-    ["sf_cassee", 2],
-  ] as const) {
+  // One read, by the proxy: the page doesn't ask again. The answer is 503, never kept as the shop's page.
+  for (const id of ["sf_indisponible", "sf_cassee"]) {
     await resetSeen();
     const response = await page.goto(`/boutique/${id}`);
     expect(
       (await seenByApi()).map((r) => r.path),
       id,
-    ).toEqual(Array<string>(reads).fill(`/v1/storefronts/${id}`));
-    expect(response?.status(), id).toBe(200);
+    ).toEqual([`/v1/storefronts/${id}`]);
+    expect(response?.status(), id).toBe(503);
+    expect(response?.headers(), id).toMatchObject({ "retry-after": "60", "referrer-policy": "no-referrer" });
     await expect(heading(page, 1, "Service indisponible")).toBeVisible();
     await expect(page.getByText("Réessaie plus tard.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", `/boutique/${id}`);
