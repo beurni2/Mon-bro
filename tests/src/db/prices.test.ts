@@ -193,7 +193,7 @@ describe("a shop's price (app.retail_quote)", () => {
 });
 
 describe("whether guests read a branch's storefront (app.branch_published; spec §18; FQ88)", () => {
-  it("asks its merchant's verification, approved or restricted, and the branch there when Studio decided it", async () => {
+  it("asks its merchant's verification, approved or restricted, and the branch there when it was first sent", async () => {
     await rolledBack(sql, async (tx) => {
       const published = async (which: string) => {
         const [row] = await tx<{ published: boolean }[]>`SELECT app.branch_published(${which}) AS published`;
@@ -223,7 +223,7 @@ describe("whether guests read a branch's storefront (app.branch_published; spec 
         expect(await one(status, before, AT), status).toBe(true);
         expect(await one(status, AT, AT), status).toBe(true);
         expect(await one(status, after, AT), status).toBe(false);
-        // Decided again since, with the branch there.
+        // First sent since, with the branch there.
         expect(await one(status, after, LATER), status).toBe(true);
         // Approved with no decision recorded, dev's seed: when the verification was made.
         expect(await one(status, AT, null), status).toBe(true);

@@ -266,7 +266,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
     ),
     reviews: NO_REVIEWS,
   },
-  // A price that breaks the contract (no amount): the prices can't be read, never "Aucun prix récent".
+  // A price that breaks the contract (no amount): the prices can't be read, never "Aucun prix en ce moment".
   sf_prix_casses: {
     storefront: storefront("sf_prix_casses", {}, allOf([{ ...RIZ, amount_xof: undefined }, HUILE])),
     reviews: NO_REVIEWS,

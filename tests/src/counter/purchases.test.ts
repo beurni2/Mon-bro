@@ -9,10 +9,11 @@ import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { unkept } from "../accounts.ts";
 import { Catalog, size, word } from "../catalog/published.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { shop, staff, verify, type Shop } from "../pro/shops.ts";
+import { patchBranch, shop, staff, verify, type Shop } from "../pro/shops.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -645,6 +646,33 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
       payload: {},
       headers: { ...keyed(randomUUID()), "if-match": `"${String(version)}"` },
     });
+
+  it("still hands over what was reserved at an address Studio must now check by itself: told of no new request, its sale goes on, in the zone it was made in (FQ146, T59, T65)", async () => {
+    const { at, awa, intent, purchaseId, code } = await world(2);
+    const zone = (intent["zones"] as Json[])[0] as Json;
+    // As though it had been added after its shop's file was sent: it sold before Studio's check of each address began.
+    await kit.sql.begin((tx) =>
+      unkept(
+        tx,
+        ["branch"],
+        () => tx`UPDATE app.branch SET created_at = created_at + interval '1 second',
+                                       updated_at = updated_at + interval '1 second' WHERE id = ${at.branchId}`,
+      ),
+    );
+    const [stands] = await kit.sql<{ state: string | null; open: boolean }[]>`
+      SELECT app.branch_check_state(${at.branchId}) AS state, app.branch_published(${at.branchId}) AS open`;
+    expect(stands).toEqual({ state: "to_send", open: false });
+    const ben = await shopper([zone["id"] as string]);
+    await expect(published(ben)).rejects.toThrow("NO_ELIGIBLE_BRANCH");
+    const elsewhere = await patchBranch(kit, at.owner.access, at.branchId, { zone_id: (await area()).id });
+    expect([elsewhere.statusCode, elsewhere.json<Json>()]).toMatchObject([409, { code: "STATE_CONFLICT" }]);
+    expect(made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)))).toMatchObject({
+      state: "collected",
+    });
+    expect((await call(kit, "GET", `/v1/purchases/${purchaseId}`, awa.access)).json<Json>()).toMatchObject({
+      state: "collected",
+    });
+  });
 
   it("never tells a shop that no longer answers the request that its buyer came back: its offer sold, lead, list and Accueil read the same to the byte, it isn't withdrawn, nor declined (T65; FQ69)", async () => {
     // Its product paused since the sale, or its shop no longer allowed to answer, its product still in Mes produits.

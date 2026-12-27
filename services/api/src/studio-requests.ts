@@ -24,7 +24,7 @@ import { problem } from "./answers.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { currentPhotos, intentRows, productOf, requirementsOf, withPhotoUrls } from "./intents.ts";
+import { currentPhotos, intentRows, productOf, requirementsOf } from "./intents.ts";
 import { branchState, offerRows, standings, type BranchState, type OfferRow } from "./offer-states.ts";
 import { standing } from "./offers.ts";
 import { stateAt } from "./request-state.ts";
@@ -33,6 +33,7 @@ import { send } from "./respond.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
 import { studioActor } from "./studio-verification.ts";
 import { operatorOf } from "./operators.ts";
+import { signPrivatePhotos } from "./photos.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
@@ -357,7 +358,7 @@ interface ReportRow {
 }
 
 /**
- * The contract's StudioIntent at `now`, its photos by id (signed after the transaction, `withPhotoUrls`, T14):
+ * The contract's StudioIntent at `now`, its photos by id (signed after the transaction, `signPrivatePhotos`, T14):
  * never the budget (T8); the buyer by their account reference.
  */
 async function studioIntentOf(
@@ -441,7 +442,7 @@ export async function getStudioIntent(deps: Deps, request: FastifyRequest, reply
     return { value: await studioIntentOf(tx, deps, intentId, now), now };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
-  await withPhotoUrls(deps, photosIn(answer.value), answer.now);
+  await signPrivatePhotos(deps, photosIn(answer.value), answer.now);
   return send(reply, 200, "studio", "StudioIntent", answer.value);
 }
 

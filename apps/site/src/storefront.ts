@@ -97,7 +97,7 @@ export interface Storefront {
   readonly hours: readonly Period[];
   readonly photos: readonly Photo[];
   readonly standing: Standing;
-  /** Null when they can't be read, which is never said as "Aucun prix récent". */
+  /** Null when they can't be read, which is never said as "Aucun prix en ce moment". */
   readonly prices: Prices | null;
   readonly serverTime: string;
 }
@@ -279,7 +279,7 @@ export const MOST_PRICES = 100;
 
 /** The shop's prices that count at the server's time of the read (T1, T2), or null when the answer
  * breaks the contract, even in one price: a price left out for that would leave the shop without it,
- * or say "Aucun prix récent" of a shop that has one. The API sends only current ones; the page checks
+ * or say "Aucun prix en ce moment" of a shop that has one. The API sends only current ones; the page checks
  * again and leaves out one whose 24 hours have passed. One confirmed after the server's time of the
  * read is a broken answer, and so is one without the prices: the API always sends them, none included. */
 function pickedPrices(view: Fields, serverTime: string, storage: string | null): Prices | null {

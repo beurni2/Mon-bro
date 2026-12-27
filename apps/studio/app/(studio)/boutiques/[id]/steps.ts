@@ -87,7 +87,7 @@ export function versionOf(value: unknown): number | null {
 }
 
 /** What a form sent, as the draft it makes: a field another form takes is left empty, and activities and
- * items outside the contract's are dropped. */
+ * items that aren't Studio's own choices are dropped. */
 export function draftOf(
   step: Step,
   sent: {

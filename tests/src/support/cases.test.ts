@@ -417,6 +417,7 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     expect(shown.map((photo) => photo["id"])).toEqual(photos);
     for (const photo of shown) {
       expect(photo["url"]).toContain(`/checked/${photo["id"] as string}?`);
+      expect(photo["small_url"]).toBe(photo["url"]);
       expect(photo["url_expires_at"]).toEqual(expect.any(String));
     }
     expect(value["history"]).toEqual([{ kind: "opened", at: value["opened_at"], text: STATEMENT, photos: 2 }]);

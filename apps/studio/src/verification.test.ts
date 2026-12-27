@@ -202,6 +202,13 @@ describe("the decision bodies", () => {
       reason: "Veuillez remplacer la photo de façade.",
     });
     expect(missingOf({ decision: "request_information" })).toEqual(["items", "reason"]);
+    // An item the app can't send again never leaves Studio, alone or among others.
+    for (const item of ["business_name", "business_phone", "categories", "branch_zone", "branch_hours"] as const) {
+      expect(missingOf({ decision: "request_information", items: [item], reason: "À compléter." })).toEqual(["items"]);
+      expect(
+        bodyOf({ decision: "request_information", items: [item, "branch_photo"], reason: "À compléter." }),
+      ).toHaveProperty("requested_items", ["branch_photo"]);
+    }
   });
 
   it("reject with a reason, and only the reason", () => {
@@ -219,9 +226,9 @@ describe("the decision bodies", () => {
     }
   });
 
-  it("offer every activity and item the contract names", () => {
+  it("offer every activity the contract names, and each item the shop can send again from the app (T53)", () => {
     expect(ACTIVITIES).toHaveLength(3);
-    expect(ITEMS).toHaveLength(9);
+    expect(ITEMS).toEqual(["branch_address", "branch_photo", "identity_document", "branch_document"]);
     for (const activity of ACTIVITIES) bodyOf({ activities: [activity], reason: "Conforme." });
     for (const item of ITEMS) bodyOf({ decision: "request_information", items: [item], reason: "À compléter." });
   });

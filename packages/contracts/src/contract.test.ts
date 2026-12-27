@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(293);
+    expect(OPERATIONS.length).toBe(297);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -438,6 +438,7 @@ describe("the errors", () => {
     for (const id of [
       "decideCatalogProposal",
       "decideVerification",
+      "decideBranchCheck",
       "dismissStudioIntentReports",
       "decideStudioReviewReport",
       "decideStudioMessageReport",
@@ -526,6 +527,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       "ImageReadUrl.url",
       // Signed for each reader after the authorization check, short-lived (T14): a request's photos
       // for its buyer and its eligible branches, an offer's photos for its buyer alone (T71).
+      "PrivatePhoto.small_url",
       "PrivatePhoto.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
@@ -1382,7 +1384,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...image,
       ...pack,
     ];
-    const photo = of("PrivatePhoto", ["id", "url", "url_expires_at"]);
+    const photo = of("PrivatePhoto", ["id", "url", "small_url", "url_expires_at"]);
     const requirement = ["type", "key", "label", "display", "importance", "source", "value"];
     const requirements = [
       ...of("ChoiceRequirement", requirement),
@@ -1759,7 +1761,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     // whitelist on purpose.
     const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
     const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...of("ZoneRef", ["id", "name"])];
-    const photo = of("PrivatePhoto", ["id", "url", "url_expires_at"]);
+    const photo = of("PrivatePhoto", ["id", "url", "small_url", "url_expires_at"]);
     const operator = of("Operator", ["user_id", "display_name"]);
     const money = of("SupportMoney", ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"]);
     const appeal = of("SupportAppeal", ["statement", "sent_at", "answer", "answered_at"]);

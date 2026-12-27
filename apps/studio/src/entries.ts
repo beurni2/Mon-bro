@@ -16,6 +16,19 @@ export type BlockingCheck = CheckName;
 /** An entry the duplicates check lists (CatalogPublishDuplicate). */
 export type Duplicate = PublishPreviewBody["duplicates"][number];
 export type Card = PublishPreviewBody["card"];
+
+/** A public card's image as the publication's preview draws it: its smallest derivative of at least
+ * 320 pixels, or its largest when all are smaller, with its alt text and what it shows (T71); null for a card without one. */
+export function cardImage(image: Card["image"]): {
+  readonly url: string;
+  readonly side: number;
+  readonly alt: string;
+  readonly kind: "exact" | "representative";
+} | null {
+  if (image === undefined) return null;
+  const size = image.sizes.find(({ width }) => width >= 320) ?? image.sizes.at(-1);
+  return size === undefined ? null : { url: size.url, side: size.width, alt: image.alt_text, kind: image.kind };
+}
 export type Attribute = EntryVersion["attributes"][number];
 export type Condition = NonNullable<EntryVersion["conditions"]>[number];
 

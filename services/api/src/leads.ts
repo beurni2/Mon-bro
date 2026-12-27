@@ -42,15 +42,7 @@ import { contentOf, variantCard, versionOf, type VersionJson } from "./catalog-e
 import { catalogImageOf } from "./catalog-images.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import {
-  currentPhotos,
-  dispatch,
-  intentRows,
-  productOf,
-  requirementsOf,
-  withPhotoUrls,
-  type IntentRow,
-} from "./intents.ts";
+import { currentPhotos, dispatch, intentRows, productOf, requirementsOf, type IntentRow } from "./intents.ts";
 import {
   alternativeRegistrations,
   branchState,
@@ -60,7 +52,7 @@ import {
   type BranchState,
   type OfferRow,
 } from "./offer-states.ts";
-import { photoList } from "./photos.ts";
+import { photoList, signPrivatePhotos } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
@@ -595,7 +587,7 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
     return { lead, now };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  await withPhotoUrls(deps, photoList(answer.lead["photos"]), answer.now);
+  await signPrivatePhotos(deps, photoList(answer.lead["photos"]), answer.now);
   return send(reply, 200, "lead", "Lead", answer.lead);
 }
 

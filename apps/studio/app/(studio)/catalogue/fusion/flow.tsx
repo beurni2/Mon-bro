@@ -3,8 +3,9 @@
 // §26; ux §27; T1, T54, T59), from a variant's page:
 // - the choice: the duplicate, then the product kept, each found with the catalog's search and named
 //   by its label, its pack and its specs; both in the page's address (./page.tsx);
-// - the check: the branches, stock lines and units the merge moves and the history kept; beside
-//   them the three checks, the reason, and a plain line that a merge can't be undone (spec §24). It
+// - the check: the branches, stock lines, units and shops' registrations the merge moves, those it
+//   removes and why, the open requests and offers, and the history kept; beside them what the two
+//   products plainly don't share, the three checks, the reason, and a plain line that a merge can't be undone (spec §24). It
 //   counts down from the time the API gave it (T1), and at zero shows "Aperçu périmé" itself, with
 //   the reason kept, as the API would;
 // - a merge that waits while units are reserved or pooled, the merge made, and the refused state.
@@ -15,7 +16,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { VariantBody } from "../../../../src/api.ts";
-import { MERGE_CHECKS, mergeBody, variantLine, type MergeCheck, type MergeMissing } from "../../../../src/catalog.ts";
+import {
+  differences,
+  MERGE_CHECKS,
+  mergeBody,
+  variantLine,
+  type MergeCheck,
+  type MergeMissing,
+} from "../../../../src/catalog.ts";
 import { secondsLeft } from "../../../../src/command.ts";
 import { entryHref } from "../../../../src/entries.ts";
 import { dailyEnds, dailyUseFacts } from "../../../../src/daily-pack.ts";
@@ -96,7 +104,9 @@ export function MergeFlow({
     case "choose":
       return <ChooseView {...shared} source={source} target={target} found={found} problem={state.problem} />;
     case "preview":
-      return <PreviewView key={state.preview.body.preview_id} {...shared} state={state} />;
+      return (
+        <PreviewView key={state.preview.body.preview_id} {...shared} source={source} target={target} state={state} />
+      );
     case "stale":
       return <StaleView {...shared} state={state} />;
     // Units of the duplicate are reserved or pooled, so the merge waits for them (UNITS_COMMITTED);
@@ -175,10 +185,13 @@ function ProblemPanel({
   problem,
   step,
   doubt = false,
+  concluded = false,
 }: {
   readonly problem: Problem;
   readonly step: "preview" | "merge";
   readonly doubt?: boolean;
+  /** The view under it already says whether something was merged. */
+  readonly concluded?: boolean;
 }) {
   const unknown = problem.kind === "unreachable" && step === "merge";
   const titleKey: StringKey = unknown
@@ -200,6 +213,16 @@ function ProblemPanel({
         <p>{t(unknown ? "catalog.merge.unknown" : doubt ? "common.noAnswer" : "common.unchanged")}</p>
       ) : null}
       {problem.kind === "gone" ? <p>{t("catalog.merge.variantGone")}</p> : null}
+      {problem.kind === "unfit" ? (
+        <>
+          <p>{t("catalog.merge.unfit")}</p>
+          {concluded ? null : (
+            <p className={doubt ? "strong" : undefined}>
+              {t(doubt ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
+            </p>
+          )}
+        </>
+      ) : null}
       {problem.kind === "refused" ? (
         <>
           {doubt && step === "merge" ? (
@@ -210,7 +233,7 @@ function ProblemPanel({
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
-      {problem.kind === "gone" ? null : <p className="secondary">{t("common.help")}</p>}
+      {problem.kind === "gone" || problem.kind === "unfit" ? null : <p className="secondary">{t("common.help")}</p>}
     </StatusPanel>
   );
 }
@@ -394,9 +417,46 @@ const Named = ({ variant }: { readonly variant: Previewed["body"]["source"] }) =
   </>
 );
 
+/** The shops' registrations a merge removes, and why (the contract's `registrations_doubled` and
+ * `registrations_ended`): none, nothing. */
+function Removed({ doubled, ended }: { readonly doubled: number; readonly ended: number }) {
+  if (doubled + ended === 0) return null;
+  return (
+    <section className="stack" aria-labelledby="removed">
+      <h2 id="removed">{t("catalog.merge.removedTitle")}</h2>
+      <ul className="plain-list">
+        {ended === 0 ? null : (
+          <li>{t(ended === 1 ? "catalog.merge.endedSale.one" : "catalog.merge.endedSale.many", { n: ended })}</li>
+        )}
+        {doubled === 0 ? null : (
+          <li>{t(doubled === 1 ? "catalog.merge.doubled.one" : "catalog.merge.doubled.many", { n: doubled })}</li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/** The open requests and offers that name the duplicate, and what becomes of them (T65, T72). */
+function Open({ requests, offers }: { readonly requests: number; readonly offers: number }) {
+  return (
+    <section className="stack" aria-labelledby="open">
+      <h2 id="open">{t("catalog.merge.openTitle")}</h2>
+      <Facts
+        facts={[
+          { label: t("catalog.merge.requests"), value: requests, figure: true },
+          { label: t("catalog.merge.offers"), value: offers, figure: true },
+        ]}
+      />
+      {requests === 0 ? null : <p>{t("catalog.merge.requestsGo")}</p>}
+      {offers === 0 ? null : <p>{t("catalog.merge.offersGo")}</p>}
+    </section>
+  );
+}
+
 /** What the merge does, as the API's preview counted it: the branches, stock lines, units and shops'
- * registrations moved into the product kept, through the ledger (the contract's VariantMerge; T22), and the history that
- * stays (spec §26; T59); beside it, what can be done. */
+ * registrations moved into the product kept, through the ledger (the contract's VariantMerge; T22), those it
+ * removes, the open requests and offers, and the history that stays (spec §26; T59); beside it, what can be
+ * done. */
 function StepView({
   titleRef,
   title,
@@ -408,7 +468,10 @@ function StepView({
   readonly preview: Previewed | null;
   readonly children: ReactNode;
 }) {
-  const daily = preview?.body.affected.daily_pack;
+  const affected = preview?.body.affected;
+  const doubled = affected?.registrations_doubled ?? 0;
+  const ended = affected?.registrations_ended ?? 0;
+  const daily = affected?.daily_pack;
   const counted = daily === undefined ? [] : dailyUseFacts(daily);
   return (
     <>
@@ -436,12 +499,16 @@ function StepView({
                       ? null
                       : {
                           label: t("catalog.merge.registrations"),
-                          value: preview.body.affected.registrations,
+                          value: Math.max(0, preview.body.affected.registrations - doubled - ended),
                           figure: true,
                         },
                   ]}
                 />
               </section>
+              <Removed doubled={doubled} ended={ended} />
+              {affected?.open_requests === undefined || affected.open_offers === undefined ? null : (
+                <Open requests={affected.open_requests} offers={affected.open_offers} />
+              )}
               {daily === undefined ? null : (
                 <section className="stack" aria-labelledby="daily">
                   <h2 id="daily">{t("catalog.entries.daily.fact")}</h2>
@@ -466,8 +533,25 @@ function StepView({
   );
 }
 
-function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<MergeState, { view: "preview" }> }) {
+function PreviewView({
+  source,
+  target,
+  state,
+  ...shared
+}: Shared & {
+  /** Both products as the page read them, to say what they plainly don't share. */
+  readonly source: Loaded | null;
+  readonly target: Loaded | null;
+  readonly state: Extract<MergeState, { view: "preview" }>;
+}) {
   const { preview } = state;
+  const differ =
+    source?.kind === "ok" &&
+    target?.kind === "ok" &&
+    source.variant.id === preview.body.source.id &&
+    target.variant.id === preview.body.target.id
+      ? differences(source.variant, target.variant)
+      : [];
   const { act, pending, titleRef } = shared;
   const [reason, setReason] = useState(state.reason);
   const [checks, setChecks] = useState<readonly MergeCheck[]>(state.checks);
@@ -528,8 +612,20 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
         className="stack"
         noValidate
       >
-        <fieldset className="choices" aria-describedby="checks-error">
+        <fieldset
+          className="choices"
+          aria-describedby={differ.length === 0 ? "checks-error" : "differences checks-error"}
+        >
           <legend className="card-lead">{t("catalog.merge.checksTitle")}</legend>
+          {differ.length === 0 ? null : (
+            <div id="differences" className="stack">
+              {differ.map((line) => (
+                <p key={line} className="notice">
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
           {MERGE_CHECKS.map((check, index) => (
             <label key={check} className="choice">
               <input
@@ -604,7 +700,9 @@ function StaleView({
   const doubt = state.uncertain === true;
   return (
     <StepView titleRef={titleRef} title={t("catalog.merge.staleTitle")} preview={preview}>
-      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="preview" doubt={doubt} />}
+      {state.problem === undefined ? null : (
+        <ProblemPanel problem={state.problem} step="preview" doubt={doubt} concluded />
+      )}
       <div className="stack">
         <p>{t("catalog.merge.stale")}</p>
         <p className={doubt ? "strong" : undefined}>

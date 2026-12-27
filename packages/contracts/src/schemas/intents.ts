@@ -209,8 +209,23 @@ export const PrivatePhoto = named(
   "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, or a support case's evidence, for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
   Type.Object({
     id: id(),
-    url: Type.String({ format: "uri", pattern: "^https://", description: "Works until `url_expires_at`." }),
-    url_expires_at: instant("When the URL stops working: an hour at most."),
+    url: Type.String({
+      format: "uri",
+      pattern: "^https://",
+      description:
+        "The whole photo, at most 4 096 pixels a side: loaded when its reader opens it. Works until `url_expires_at`.",
+    }),
+    small_url: Type.Optional(
+      Type.String({
+        format: "uri",
+        pattern: "^https://",
+        description:
+          "The same photo, whole, at most 640 pixels a side, always a JPEG (what was transparent is white): for a page that shows it before anyone opens it (T52). Works until `url_expires_at`. `url` itself for a photo checked before small copies were kept. Always sent; optional until both apps read it.",
+      }),
+    ),
+    url_expires_at: instant(
+      "When both URLs stop working: an hour at most. Each answer signs new ones, so a page that already shows the photo goes on with the ones it has until then, in memory only.",
+    ),
   }),
 );
 

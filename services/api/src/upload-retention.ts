@@ -18,7 +18,7 @@ import { newId } from "./ids.ts";
 import { PRIVATE_BUCKET } from "./storage/buckets.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
-import { checkedPath, pendingPath } from "./uploads.ts";
+import { checkedPath, pendingPath, smallPath } from "./uploads.ts";
 
 /** How long a ready upload waits for a command to attach it: a day after it became ready (FQ40's default). */
 export const UNATTACHED_KEEP_MS = 86_400_000;
@@ -113,7 +113,7 @@ export async function retainUploads(
   if (ids.length > 0) {
     await deps.storage.remove(
       PRIVATE_BUCKET.id,
-      ids.flatMap((id) => [checkedPath(id), pendingPath(id)]),
+      ids.flatMap((id) => [checkedPath(id), smallPath(id), pendingPath(id)]),
     );
   }
   return deps.sql.begin((tx) => recorded(tx, deps, job, ids, discarded.full || earlier.full));

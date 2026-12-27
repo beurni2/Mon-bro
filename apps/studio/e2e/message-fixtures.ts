@@ -54,7 +54,7 @@ const wendPissy = {
 const awaOpen = {
   id: "rpt_msg_awa_r",
   state: "open",
-  message_id: "msg_tv43_r_awa_2",
+  message_id: "msg_Obp2tNUEc5Gcq4b2zEyiQtv43",
   thread_id: "thr_tv43_r_awa",
   branch: maisonAwa,
   author: "buyer",

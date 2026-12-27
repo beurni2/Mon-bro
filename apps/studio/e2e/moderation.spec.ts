@@ -305,7 +305,7 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
   await expect(fact(follow, "Réservations")).toHaveText("0");
   await expect(page.getByRole("region", { name: "Signalements" }).getByRole("listitem")).toHaveText([
     /^Coordonnées personnelles\s*Boutique Awa · Pissy · 2\s+décembre à 09:30$/u,
-    /^Autre motif\s*Wend Électronique · Pissy · .*La description promet un modèle qui n’existe pas au catalogue\.$/su,
+    /^Autre motif\s*Wend Électronique · Pissy · .*La description promet un modèle qui n’existe pas au catalogue\. Non+$/su,
   ]);
   // The reference photo: a link signed for this operator, opened apart with no referrer (T14).
   const photo = request.getByRole("link", { name: "Photo 1, s’ouvre dans un nouvel onglet" });

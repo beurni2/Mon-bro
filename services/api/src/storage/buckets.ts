@@ -14,9 +14,9 @@ export interface BucketSpec {
 }
 
 /**
- * Pending uploads, the worker's checked copies, verification documents, branch photos (a published
- * storefront's have a public copy too: ADR-056), the catalog's original photographs (ADR-046), and voice
- * recordings while they're transcribed (`voice/<id>`, ADR-060): read only through the short-lived URLs the
+ * Pending uploads, the worker's checked copies and a private photo's small one (T52), verification documents,
+ * branch photos (a published storefront's have a public copy too: ADR-056), the catalog's original photographs
+ * (ADR-046), and voice recordings while they're transcribed (`voice/<id>`, ADR-060): read only through the short-lived URLs the
  * API signs after its check, or by the API itself (T14). Its size and types are the contract's
  * `UploadCreate`, `CatalogImageUploadRequest` and `VoiceRecordingCreate` together (buckets.test.ts holds
  * them so), so Storage refuses at the door a type the API would refuse; the API reads a recording up to its
