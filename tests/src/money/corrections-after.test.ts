@@ -5,7 +5,7 @@ import { ensureStatements, type Movement, type StatementLine } from "@monbro/api
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { debtOf, owing } from "../support/paid-cases.ts";
-import { answered, people, refusal, type Json } from "./asks.ts";
+import { answered, people, refusal, someone, type Json } from "./asks.ts";
 import {
   attachAnswer,
   correct,
@@ -514,6 +514,72 @@ describe("money that came for nothing of ours, which its statement leaves out (T
 });
 
 describe("money a shop gave back that a message denies (T34, T41; F14)", () => {
+  /** Denied `after` it was back and the refund that waited for it left, of which the partner has nothing. */
+  const deniedOnceSent = async (world: PaymentWorld, after: number) => {
+    const its = await owing(world);
+    world.holdRefunds();
+    const whole: Movement = {
+      ...world.movement(its.debt, its.shop.merchant),
+      ...{ kind: "repayment", providerReference: `SIM-RBT-${its.debt.reference}` },
+    };
+    await world.tell(whole);
+    await world.work();
+    const { id: refund, reference } = await its.refund();
+    world.recordRefund();
+    await world.pass(after);
+    const reversedAt = world.now().epochMicroseconds;
+    await world.tell({ ...whole, status: "reversed", code: "TAKEN_BACK", reversedAt });
+    await world.pass(MINUTE);
+    const finance = await someone(world, "finance");
+    return {
+      ...its,
+      ...{ refundId: refund, reference },
+      sent: () => world.askedBack.filter((question) => question === `send ${reference}`).length,
+      read: () => answered(world, finance, "getStudioRefund", `/v1/studio/refunds/${refund}`),
+    };
+  };
+  it(
+    "is awaited again by a refund the partner never had, however long, which leaves once more when it's settled as back",
+    scripted(async (world) => {
+      const who = await two(world);
+      const { refundId: refund, reference, sent, read, ...its } = await deniedOnceSent(world, MINUTE);
+      for (let days = 0; days < 4; days += 1) {
+        await nextDay(world);
+        expect(await its.refund()).toMatchObject({ state: "submitted", trouble: null, sends: false });
+        expect(await read()).toMatchObject({
+          state: "due",
+          awaiting_recovery: true,
+          late: false,
+          next_sending: "kept",
+        });
+      }
+      expect(sent()).toBe(1);
+      const { id } = await open(world);
+      await correct(world, who, id, "keep_ours");
+      await world.work();
+      expect(await debtOf(world, its.payment.debit)).toMatchObject({ left: 0 });
+      expect(sent()).toBe(2);
+      expect(await read()).toMatchObject({ awaiting_recovery: false, sent_at: expect.any(String) as string });
+      world.recordRefund(world.refundMovement({ reference, amount: 15_000 }, its.shop.merchant));
+      await world.pass(HOUR);
+      expect(await its.refund()).toMatchObject({ id: refund, state: "confirmed", trouble: null });
+    }),
+  );
+  it(
+    "isn't awaited by one that left twice already, nor by one that a statement may have: they go no more, or not yet",
+    scripted(async (world) => {
+      const twice = await deniedOnceSent(world, HOUR);
+      expect(twice.sent()).toBe(2);
+      const going = { state: "in_progress", awaiting_recovery: false };
+      expect(await twice.read()).toMatchObject({ ...going, next_sending: "none" });
+      const { sent, read, shop } = await deniedOnceSent(world, MINUTE);
+      expect(await read()).toMatchObject({ state: "due", awaiting_recovery: true, next_sending: "kept" });
+      const unnamed = { reference: null, providerReference: "SIM-RMB-UNNAMED" };
+      await stated(world, world.refundMovement({ reference: "", amount: 15_000 }, shop.merchant, unnamed));
+      expect(await read()).toMatchObject({ ...going, next_sending: "kept", difference: { resolved: false } });
+      expect(sent()).toBe(1);
+    }),
+  );
   it(
     "is back once two people settled that it is: the refund that waited for it leaves; another word denies it again",
     scripted(async (world) => {

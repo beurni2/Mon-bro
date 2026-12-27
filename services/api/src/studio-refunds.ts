@@ -22,7 +22,7 @@ import {
 import type { Deps } from "./deps.ts";
 import type { PartnerReply } from "./money/partner-talk.ts";
 import type { Partner } from "./money/payments.ts";
-import { askRefund, canMakeAgain, mayLeave } from "./money/refund-jobs.ts";
+import { askRefund, canMakeAgain } from "./money/refund-jobs.ts";
 import {
   readRefundState,
   refundEnded,
@@ -33,7 +33,7 @@ import {
   studioRefund,
   type RefundState,
 } from "./money/refund-reads.ts";
-import { lockRefund, type RefundCase } from "./money/refund-word.ts";
+import { lockRefund, mayLeave, type RefundCase } from "./money/refund-word.ts";
 import { addRefundStep, changeRefund, isOwed, makeRefund } from "./money/refunds.ts";
 import { send } from "./respond.ts";
 import { studioActor } from "./studio-verification.ts";

@@ -1,6 +1,6 @@
 // What the partner's word does to a payout (spec §15, §16; T34, T40, T41, T56; F14, F16; ADR-077;
 // docs/plans/stage-4-settlements.md section 5). It's read as a refund's is (./instruction-word.ts); here's what's its own:
-// every sale's share leaves, or none does; and one the partner refused is closed, so its sales join another.
+// every sale's share leaves, or none does; and one the partner refused, or never had, is closed, so its sales join another.
 
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
@@ -12,6 +12,7 @@ import type { Word } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
 import type { Partner } from "./payments.ts";
 import { changePayout, isOnItsWay, lockPayouts, type HeldPayout } from "./payouts.ts";
+import { nothingKeeps, whatKeeps } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -87,6 +88,7 @@ export const PAYOUT: InstructionKind<PayoutCase> = {
       })),
       now,
     ),
+  mayGoAgain: async (tx, { its, now }) => (nothingKeeps(await whatKeeps(tx, its.id, now)) ? "goes" : "held"),
   // It's over: its sales are payable again, by a later payout, unless something holds them.
   refuse: async (tx, { its, partner, now }, columns, code) => {
     if (partner.refusesAccount === undefined) throw new Error("payout-word: only the partner's record says it failed");

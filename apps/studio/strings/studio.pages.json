@@ -1559,7 +1559,7 @@
       "noOne": "Personne",
       "look": "À revoir : {when}",
       "emptyToCheckTitle": "Aucun remboursement à vérifier",
-      "emptyToCheck": "Un remboursement refusé, ou sans confirmation après 24 heures, apparaît ici.",
+      "emptyToCheck": "Un remboursement refusé, sans trace chez le partenaire, ou sans confirmation après 24 heures, apparaît ici.",
       "emptyOpenTitle": "Aucun remboursement en cours",
       "emptyOpen": "Un remboursement à envoyer, ou déjà demandé au partenaire, apparaît ici.",
       "emptyOverTitle": "Aucun remboursement terminé",
@@ -1580,7 +1580,7 @@
       "unsentTitle": "Pas encore envoyé après 24 heures",
       "stillWaits": "L’acheteur attend toujours son argent.",
       "unsent": "L’envoi au partenaire est automatique et ne se lance pas d’ici.",
-      "notReceived": "Le partenaire dit n’avoir jamais reçu la demande. Mon Bro la lui renvoie.",
+      "notReceived": "Le partenaire dit n’avoir jamais reçu la demande.",
       "awaitingTitle": "Pas encore parti",
       "awaiting": "La boutique a déjà reçu l’argent de cette vente. Le remboursement part dès que le partenaire a tout récupéré.",
       "mayLack": "Pour cet achat, le partenaire a peut-être moins d’argent que ce que Mon Bro a noté.",
@@ -1591,7 +1591,7 @@
       "replacedTitle": "Remplacé par un autre remboursement",
       "replaces": "Ouvrir le remboursement qu’il remplace",
       "hadConfirmed": "Le partenaire a déjà confirmé ce remboursement.",
-      "hadRefused": "Le partenaire a déjà refusé ce remboursement.",
+      "hadRefused": "Le partenaire avait d’abord dit que ce remboursement n’était pas parti.",
       "notNow": "On ne peut pas le relancer pour le moment : une réponse du partenaire reste à vérifier. Revenez dans quelques minutes. Si rien n’a changé, regardez le paiement et ses remboursements.",
       "refundTitle": "Ce remboursement",
       "reason": "Raison",
@@ -1614,6 +1614,17 @@
       "owed": "Reste à rendre",
       "takenBack": "Repris par le partenaire",
       "ours": "Remboursement"
+    },
+    "check": {
+      "again": "S’il ne l’a toujours pas, Mon Bro lui renvoie la même demande une dernière fois, au plus tôt une heure après l’envoi.",
+      "keptByDifference": "Mon Bro ne lui renvoie rien pour le moment : une différence avec le partenaire reste à régler.",
+      "keptByAnswer": "Mon Bro ne lui renvoie rien pour le moment : une autre réponse du partenaire reste à vérifier.",
+      "takenBack": "Mon Bro ne lui renvoie rien : il a déjà repris ce paiement.",
+      "toldOf": "Le partenaire avait parlé de ce remboursement : l’acheteur a peut-être reçu son argent.",
+      "none": "La même demande est déjà partie deux fois : Mon Bro ne la renvoie plus.",
+      "difference": "Une différence avec le partenaire reste aussi à régler.",
+      "closes": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, et si rien d’autre ne le retient, ce remboursement pourra être relancé ici.",
+      "closesOnceSettled": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce remboursement pourra être relancé ici, une fois ce point réglé."
     }
   },
   "payouts": {
@@ -1651,7 +1662,7 @@
       "emptySentTitle": "Aucun versement en cours",
       "emptySent": "Un versement envoyé reste ici jusqu’à la réponse du partenaire.",
       "emptyOverTitle": "Aucun versement terminé",
-      "emptyOver": "Un versement réglé ou refusé apparaît ici.",
+      "emptyOver": "Un versement réglé, refusé ou sans trace chez le partenaire apparaît ici.",
       "unavailableTitle": "Versements indisponibles"
     },
     "meaning": {
@@ -1693,12 +1704,21 @@
       "caseOpen": "Dossier de la boutique en cours : {reference}",
       "caseOver": "Dossier de la boutique résolu : {reference}",
       "hadConfirmed": "Le partenaire a déjà confirmé ce versement.",
-      "hadRefused": "Le partenaire a déjà refusé ce versement.",
+      "hadRefused": "Le partenaire avait d’abord dit que ce versement n’était pas parti.",
       "maybeReceived": "La boutique a peut-être déjà reçu l’argent.",
-      "paidAfterAllTitle": "Versement peut-être payé malgré le refus",
+      "notReceived": "Le partenaire dit n’avoir jamais reçu ce versement.",
+      "paidAfterAllTitle": "Versement peut-être payé malgré tout",
       "paidAfterAll": "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
-      "otherAnswer": "Le partenaire a donné une autre réponse depuis son refus. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats.",
-      "paidLaterTitle": "Ces achats peuvent partir dans un autre versement"
+      "otherAnswer": "Le partenaire a donné une autre réponse depuis. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats.",
+      "paidLaterTitle": "Ses achats non bloqués peuvent partir dans un autre versement"
+    },
+    "check": {
+      "again": "S’il ne l’a toujours pas, Mon Bro lui renvoie le même versement une dernière fois, au plus tôt une heure après l’envoi.",
+      "kept": "Mon Bro ne le lui renvoie pas pour le moment.",
+      "waits": "Un dossier sur un achat de ce versement a été réglé : l’argent de cet achat attend 48 heures à partir de là.",
+      "toldOf": "Le partenaire avait parlé de ce versement : la boutique a peut-être reçu l’argent.",
+      "none": "Mon Bro ne le renvoie plus : il est déjà parti deux fois, ou la boutique est payée sur un autre compte depuis.",
+      "closes": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement."
     },
     "send": {
       "title": "Envoyer les versements",
@@ -1728,9 +1748,7 @@
       "colWhyWaiting": "Ce qu’on attend",
       "colSince": "Bloqué depuis",
       "colAction": "Action",
-      "accountFrom": "Le compte de la boutique est vérifié. Il pourra servir à partir du {when}.",
       "account": "Son propriétaire le donne dans Espace Pro, puis le partenaire le vérifie.",
-      "difference": "Nos comptes et ceux du partenaire diffèrent.",
       "restriction": "Un administrateur en voit la raison dans « Boutiques » ou dans l’historique de « Fonctions ».",
       "openCase": "Ouvrir le dossier {reference}",
       "openDifference": "Ouvrir la différence {reference}",

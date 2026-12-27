@@ -15,16 +15,16 @@ import {
   caseShown,
   differenceAbout,
   differenceShown,
+  endedWithoutTrace,
   historyOf,
   instantOf,
-  refundAwaits,
   us,
   wordOf,
   type CaseAbout,
   type CaseShown,
   type Sql,
 } from "./reads.ts";
-import { lacksFor } from "./differences.ts";
+import { lacksFor, lostTrace, mayBeOf, mayLeaveAgain, notHad, stillNotHad, type NextSending } from "./differences.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
 
@@ -39,18 +39,38 @@ const SETTLED_WITHIN = "24 hours";
 export const refundOwed = (tx: Tx) => tx`r.state IN ('due', 'submitted', 'exception')`;
 export const refundEnded = (tx: Tx) => tx`r.state IN ('confirmed', 'resolved_unpaid', 'cancelled')`;
 /**
+ * Whether `r`, still to leave, waits for its shop's money: decided, but the shop had been paid, and that isn't all back. One
+ * sent once that the partner never had waits for it again when that money didn't stay (T41): not one that its statements may
+ * have, nor one that no longer leaves by itself, nor one whose buyer has all their money again.
+ */
+export const refundAwaits = (tx: Tx) => tx`(
+  coalesce(app.debt_left(r.waits_for) > 0, false)
+  AND NOT EXISTS (SELECT 1 FROM app.payment p WHERE p.debit_id = r.debit_id AND p.state = 'reversed')
+  AND (r.state = 'due' OR (r.state = 'submitted' AND (r.to_send OR (${stillNotHad(tx, tx`r`)} AND ${mayLeaveAgain(
+    tx,
+    "refund",
+    tx`r`,
+    tx`(SELECT b.merchant_id FROM app.debit d JOIN app.paid_order o ON o.id = d.order_id
+          JOIN app.branch b ON b.id = o.branch_id WHERE d.id = r.debit_id)`,
+  )})))))`;
+/**
  * Whether `r` is late at `at` (T1). One that waited for its shop's money could be sent from the moment it was all back,
  * so its time runs from there.
  */
 const isLate = (tx: Tx, at: string) => tx`(
   ${refundOwed(tx)} AND NOT ${refundAwaits(tx)}
   AND coalesce((SELECT s.returned_at FROM app.shop_debt s WHERE s.id = r.waits_for), r.owed_since) + ${SETTLED_WITHIN}::interval <= ${at})`;
-/** The state `r` reads as at `at`: one the partner never had, to be sent again, is due as before. */
+/** The state `r` reads as at `at`: one the partner never had, that goes again or waits to, is due as before. */
 export const readRefundState = (tx: Tx, at: string) => tx`(
   CASE WHEN r.state = 'exception' OR ${isLate(tx, at)} THEN 'to_verify'
-       WHEN r.state = 'submitted' THEN CASE WHEN r.to_send THEN 'due' ELSE 'in_progress' END
+       WHEN r.state = 'submitted' THEN CASE WHEN r.to_send OR ${refundAwaits(tx)} THEN 'due' ELSE 'in_progress' END
        WHEN r.state = 'resolved_unpaid' THEN 'cancelled'
        ELSE r.state END)`;
+/**
+ * Whether the partner has said something else of `r` since it was closed with nothing given back, which its record is still
+ * to settle: the buyer may have that money, so it reads as an answer that doesn't match.
+ */
+const inDoubt = (tx: Tx) => tx`(r.trouble = 'refused' AND r.ask_since IS NOT NULL)`;
 /** Whether someone has to look at `r` at `at` (the contract's `trouble`). */
 export const refundToCheck = (tx: Tx, at: string) => tx`(r.trouble IS NOT NULL OR ${isLate(tx, at)})`;
 
@@ -122,9 +142,11 @@ interface RefundRow {
   readonly awaits: boolean;
   readonly trouble: StoredRefundTrouble | "late" | null;
   readonly stored_state: StoredRefundState;
+  /** Whether it's `refused` because the partner has no trace of it, or it had told us of it and has none since. */
+  readonly no_trace: boolean;
   /** Whether its record at the partner is still to be asked. */
   readonly asking: boolean;
-  /** Whether nothing may leave its payment now, as `mayLeave` of ./refund-jobs.ts says. */
+  /** Whether nothing may leave its payment now, as `mayLeave` of ./refund-word.ts says. */
   readonly doubted: boolean;
   readonly assignee_id: string | null;
   readonly assignee_name: string | null;
@@ -165,8 +187,13 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
   return tx<RefundRow[]>`
     SELECT r.id, r.reference, p.id AS payment_id, p.reference AS payment_reference, r.simulated,
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
-           ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
-           r.state AS stored_state, r.ask_since IS NOT NULL AS asking,
+           ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits,
+           CASE WHEN ${inDoubt(tx)} THEN 'mismatch' WHEN r.trouble IS NULL AND ${isLate(tx, at)} THEN 'late'
+                ELSE r.trouble END AS trouble,
+           r.state AS stored_state,
+           (r.trouble IS NOT DISTINCT FROM 'refused' AND r.ask_since IS NULL AND ${endedWithoutTrace(tx, "refund", tx`r`)})
+             OR ${lostTrace(tx, "refund", tx`r`)} AS no_trace,
+           r.ask_since IS NOT NULL AS asking,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL OR ${deniedUnasked(tx)}
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
                           AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL))
@@ -183,7 +210,9 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            ${caseAboutForStudio(tx, tx`p.id`)} AS about,
            ${differenceAbout(
              tx,
-             tx`f.refund_id = r.id OR (r.state IN ('due', 'submitted', 'exception') AND ${lacksFor(tx)})`,
+             tx`f.refund_id = r.id OR (r.state IN ('due', 'submitted', 'exception') AND ${lacksFor(tx)})
+                OR (((r.state = 'submitted' AND r.partner_status = 'not_received') OR ${lostTrace(tx, "refund", tx`r`)})
+                      AND ${mayBeOf(tx, "refund", tx`r`, tx`b.merchant_id`)})`,
            )} AS difference,
            d.taken_xof::float8 AS taken_xof, held.fees AS fees_xof, held.back AS back_xof, held.owed AS owed_xof,
            held.taken_back AS taken_back_xof, o.final_price_xof::float8 AS final_price_xof,
@@ -230,6 +259,7 @@ export const refundSummary = (row: RefundRow) => ({
   awaiting_recovery: row.awaits,
   late: row.late,
   ...(row.trouble === null ? {} : { trouble: row.trouble }),
+  no_trace: row.no_trace,
   ...(row.product_title === null || row.branch_id === null
     ? {}
     : { product_title: row.product_title, branch: branchOf({ ...row, branch_id: row.branch_id }) }),
@@ -240,6 +270,16 @@ export const refundSummary = (row: RefundRow) => ({
   updated_at: instantOf(row.updated_us),
 });
 
+/** Whether one sent leaves again (T41), while the partner's last word is that it has nothing of it; undefined otherwise. */
+async function nextSending(
+  tx: Tx,
+  { id, merchant_id: merchant, doubted }: RefundRow,
+): Promise<NextSending | undefined> {
+  const its = await notHad(tx, "refund", id, merchant);
+  if (its === undefined) return undefined;
+  return its.over ? "none" : doubted || its.stated.length > 0 ? "kept" : "again";
+}
+
 /** One refund as finance reads it (the contract's StudioRefund): every sum is given, and none is left to work out (T38). */
 export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Promise<Record<string, unknown>> {
   const [row] = await refundRows(tx, tx`r.id = ${refundId}`, now);
@@ -249,6 +289,7 @@ export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Pr
     { amount: row.owed_xof, state: "due" as const },
   ];
   const canResend = canMakeAgain({ state: row.stored_state, trouble: row.trouble, doubted: row.doubted });
+  const next = await nextSending(tx, row);
   return {
     ...refundSummary(row),
     currency: "XOF",
@@ -267,6 +308,7 @@ export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Pr
     history: await historyOf(tx, "refund", row.id),
     ...(row.replaces === null ? {} : { replaces: row.replaces }),
     ...(row.replaced_by === null ? {} : { replaced_by: row.replaced_by }),
+    ...(next === undefined ? {} : { next_sending: next }),
     // The one next step: another is made, or this one is asked about.
     can_check: !canResend && canAskAbout({ state: row.stored_state, trouble: row.trouble, asking: row.asking }),
     can_resend: canResend,

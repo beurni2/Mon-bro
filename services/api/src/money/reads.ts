@@ -5,6 +5,7 @@ import type postgres from "postgres";
 import { operatorOf } from "../operators.ts";
 import { contractInstant, fromMicros } from "../time/instants.ts";
 import { shopAppeals } from "../side-state.ts";
+import type { InstructionTable } from "./instructions.ts";
 import type { PartnerStatus } from "./payments.ts";
 
 type Tx = postgres.TransactionSql;
@@ -13,30 +14,18 @@ export type Sql = postgres.PendingQuery<postgres.Row[]>;
 export const us = (tx: Tx, column: Sql) => tx`(extract(epoch FROM ${column}) * 1000000)::int8::text`;
 export const instantOf = (micros: string) => contractInstant(fromMicros(micros) ?? 0n);
 
-/** Whether `r`, still to be sent, waits for its shop's money: decided, but the shop had been paid, and that isn't all back. */
-export const refundAwaits = (tx: Tx) =>
-  tx`((r.state = 'due' OR (r.state = 'submitted' AND r.to_send)) AND coalesce(app.debt_left(r.waits_for) > 0, false))`;
-
 /**
  * The buyer's case about a payment (a column): one that goes on, the one about its shop first (FQ130), else the last;
- * null for none. For its buyer, one goes on too while the refund it decided waits for its shop's money (FQ128).
+ * null for none. `resolved` says of a case `c` whether it's over, for whom it's told.
  */
-export const caseAbout = (tx: Tx, payment: Sql) =>
-  aboutUntil(
-    tx,
-    payment,
-    tx`(c.state = 'resolved' AND NOT EXISTS (
-          SELECT 1 FROM app.shop_debt s JOIN app.refund r ON r.waits_for = s.id
-          WHERE s.decided_case_id = c.id AND ${refundAwaits(tx)}))`,
-  );
-/** The same for Studio, for which one goes on too while its shop's appeal waits: never said to its buyer (T9). */
-export const caseAboutForStudio = (tx: Tx, payment: Sql) =>
-  aboutUntil(tx, payment, tx`(c.state = 'resolved' AND NOT ${shopAppeals(tx)})`);
-const aboutUntil = (tx: Tx, payment: Sql, resolved: Sql) => tx`(
+export const caseAbout = (tx: Tx, payment: Sql, resolved: Sql) => tx`(
   SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', ${resolved}, 'problem', c.problem)
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
   ORDER BY ${resolved}, NOT ${resolved} AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
            c.opened_at DESC, c.id LIMIT 1)`;
+/** For Studio, one goes on too while its shop's appeal waits: never said to its buyer (T9). */
+export const caseAboutForStudio = (tx: Tx, payment: Sql) =>
+  caseAbout(tx, payment, tx`(c.state = 'resolved' AND NOT ${shopAppeals(tx)})`);
 /**
  * The case the server opened about money of `payment` to get back (../money-recovery.ts): the last that goes on, else the
  * last. One goes on too while its shop contests what it was told it bears.
@@ -92,6 +81,22 @@ export const wordOf = (row: {
           ...(row.partner_effective_us === null ? {} : { effective_at: instantOf(row.partner_effective_us) }),
         },
       };
+
+/** Whether what the partner says in the step `e` of a refund or a payout tells of it: a code nobody mapped tells nothing. */
+export const tellsOf = (tx: Tx, e: Sql) => tx`(${e}.said NOT IN ('not_received', 'unknown'))`;
+/**
+ * Whether the refund or the payout of `row` (a table's alias), over with nothing paid, ended because the partner has no
+ * trace of it, and not because it refused it (T41): the last it had told of it before, if anything, wasn't that it failed;
+ * and it hasn't said so since.
+ */
+export function endedWithoutTrace(tx: Tx, table: InstructionTable, row: Sql) {
+  const [steps, of] = [tx`app.${tx(`${table}_event`)}`, tx(`${table}_id`)];
+  return tx`coalesce((
+    SELECT (SELECT x.said FROM ${steps} x WHERE x.${of} = ${row}.id AND x.seq < e.seq AND ${tellsOf(tx, tx`x`)}
+            ORDER BY x.seq DESC LIMIT 1) IS DISTINCT FROM 'failed'
+           AND NOT EXISTS (SELECT 1 FROM ${steps} x WHERE x.${of} = ${row}.id AND x.seq > e.seq AND x.said = 'failed')
+    FROM ${steps} e WHERE e.${of} = ${row}.id AND e.kind = 'failed' ORDER BY e.seq DESC LIMIT 1), false)`;
+}
 
 /** The steps of a payment, a refund or a payout, the oldest first (the contract's MoneyEvent): what the partner said, never its message (T56). */
 export async function historyOf(

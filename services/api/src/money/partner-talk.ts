@@ -63,6 +63,26 @@ export const saysAgain = (last: LastSaid | undefined, status: string, movement: 
  * what we hold, proves nothing before then.
  */
 export const RECORD_LAG_MS = 120_000;
+/**
+ * How long after it left an instruction that the partner's record doesn't have goes again (T41): a record far behind has
+ * shown it by then, and a short outage of the partner's is over.
+ */
+export const GOES_AGAIN_MS = 3_600_000;
+/** How many times one leaves by itself: as it's sent, then once more if the partner never had it. */
+export const MOST_SENT = 2;
+/** How long what its record answered still says that one may leave again: held longer, it's asked about first. */
+export const STILL_SAID_MS = 600_000;
+/**
+ * How long its record has to say that it doesn't have one, without a break and since it last left, before that one is said
+ * never to have reached it, once the statements of those days have come without it too (F13).
+ */
+export const NEVER_HAD_MS = 48 * 3_600_000;
+/**
+ * How long its record may go unheard before those days begin again. It's asked every six hours at the most (`gapMs`): one
+ * question without an answer breaks nothing, two in a row do. A partner back from an outage may still carry out what it
+ * had, and its record be behind.
+ */
+export const UNHEARD_MS = 15 * 3_600_000;
 
 /**
  * Makes `call` with no transaction open, and keeps what it answered (T24, T56); null when no answer came in
