@@ -88,6 +88,8 @@ export interface PayoutInstruction extends Instruction {
 export interface PayoutNetwork {
   readonly id: string;
   readonly name: string;
+  /** The most one payout may pay there, in whole francs, as its contract says; null while it names none (FQ21). */
+  readonly mostXof: number | null;
 }
 
 /** Whether one account is in one name (spec §18, §32; FQ129). It moves no money, so asking twice does nothing twice. */

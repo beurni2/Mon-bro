@@ -6,7 +6,7 @@ Slice 5 of `docs/plans/stage-4-web.md` (S11; F14's second half; FQ23, FQ124, FQ1
 
 « Versements » joins Finances, after « Remboursements », for administration and finance.
 
-- **« Versements aux boutiques »,** `/finances/versements`. One choice above the list: « À envoyer » first (the payouts the server prepared), « À vérifier » (no answer, one nobody understands, one that doesn't match), « Envoyés » (waiting for the partner), « Terminés » (« Réglé », or refused). A line for each: the shop and its zone, the payout's reference, the account it goes to (the network, two digits, in whose name), the sum and its date. Under « À envoyer », one button: « Vérifier et envoyer ces versements ». No total of money on the list (studio §9.1).
+- **« Versements aux boutiques »,** `/finances/versements`. One choice above the list: « À envoyer » first (the payouts the server prepared), « À vérifier » (no answer, one nobody understands, one that doesn't match), « Envoyés » (waiting for the partner), « Terminés » (« Réglé », or refused). A line for each: the shop and its zone, the payout's reference, the account it goes to (the network, two digits, in whose name), the sum and its date. A shop may have several: the partner pays so much at once and no more (`docs/plans/stage-4-payout-ceilings.md`). Under « À envoyer », one button: « Vérifier et envoyer ces versements ». No total of money on the list (studio §9.1).
 - **« Envoyer les versements »,** `/finances/versements/envoi`, or `/finances/versements/<id>/envoi` for one alone: the last look (S11 / Approbation), section 3.
 - **One payout,** `/finances/versements/<id>`: its sum, its shop and account with the date the partner verified it; the purchases it pays; what the partner holds for that shop; what happened; its references. Beside them, the one next step: « Vérifier et envoyer » while it's to be sent, « Vérifier le statut » when its outcome isn't known. A payout refused has nothing to press: its purchases go into a later one, prepared by the server.
 - **« Argent bloqué ou en attente »,** `/finances/versements/bloques`: the purchases whose money can't be paid yet, for every shop or for one. Two lists: « Bloqué », with every reason and the way to where it's settled, or, for the two that hold the whole shop, who sees to its account and where its restriction's reason is (Stage 8 ends one); « En attente », for the pickup or the 48 hours after it. No button releases anything (T43), and one sentence says so.
@@ -20,6 +20,7 @@ Slice 5 of `docs/plans/stage-4-web.md` (S11; F14's second half; FQ23, FQ124, FQ1
 | State | Label |
 |---|---|
 | `preparing` | À envoyer |
+| `preparing`, with `refused_before` at two or more | À envoyer, and « Argent déjà refusé 2 fois par le partenaire »; on its page and nowhere else, what to do: « Demandez-lui pourquoi avant d’envoyer ce versement. » (`docs/plans/stage-4-payout-ceilings.md`) |
 | `sent` | Envoyé au partenaire |
 | `paid` | Réglé |
 | `to_verify`, `no_answer` | Résultat toujours attendu: the shop may already have the money, and is never paid a second time |
@@ -37,7 +38,7 @@ An account is « Réseau A · +226 •• •• •• 42 », never its number 
 ## 3. Sending (FQ124)
 
 - **The sums are the server's,** asked each time the page is read (`previewStudioPayouts`), a hundred payouts at most; past that, the page says that the others go in a second sending. Nothing is ticked, typed or added up here (T38).
-- **One button,** « Envoyer ces 2 versements », under who gets how much, on which account, the total as the API gives it, and « Un versement envoyé ne peut plus être annulé. ». A payout that can't leave any more is named apart, with why.
+- **One button,** « Envoyer ces 2 versements », under who gets how much, on which account, the total as the API gives it with how many shops it's for, each counted once, and « Un versement envoyé ne peut plus être annulé. ». A payout that can't leave any more is named apart, with why.
 - **All of them or none.** The page sends the preview's id. When a sum or an account moved, or after its ten minutes, nothing leaves: the page says so and shows the new sums.
 - **Once (T54).** One key for a preview: a double press, or the same press after a lost answer, sends once. With no answer the page says that they may have left, keeps the preview past its ten minutes, and stays in doubt until that key is answered. A page opened anew can't know of a lost answer: when it can't read the sums it never says that nothing left, and with nothing to send it leads to « Envoyés ».
 - **Sent isn't paid.** « Versements envoyés au partenaire »: the partner still has to confirm.
@@ -55,7 +56,7 @@ An account is « Réseau A · +226 •• •• •• 42 », never its number 
 
 - `src/payouts.test.ts`: the fields shown alone (T9, T13); an answer that can't be read whole is refused; every value of the contract's lists has its words, and one it adds fails; « Réglé » with the partner's confirmation alone (T34); every state is in one list.
 - `src/payout-steps.test.ts`: the sending names the preview alone; the key kept after a lost answer; each refusal; a question carries a reason and no key.
-- `e2e/payouts.spec.ts`: the four lists; the last look, sent once though its answer was lost; something moved, or time ran out; one that can't leave; a role taken back; one payout in each state; the money held, for all shops and one; each size.
+- `e2e/payouts.spec.ts`: the four lists; money refused before, and two payouts of one shop; the last look, sent once though its answer was lost; something moved, or time ran out; one that can't leave; a role taken back; one payout in each state; the money held, for all shops and one; each size.
 - `areas.test.ts`, `work.test.ts`, `e2e/pages.ts`, `navigation.spec.ts`, `overview.spec.ts` and `resend.spec.ts` gain the new pages and the form that sends.
 
 ## 6. On `dev`

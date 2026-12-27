@@ -40,6 +40,7 @@ import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { Simulation } from "../simulation.tsx";
 import { moneyHealth, Waiting } from "../waiting.tsx";
+import { RefusedBefore } from "./refused-before.tsx";
 
 export const metadata: Metadata = { title: t("payouts.title") };
 
@@ -222,6 +223,7 @@ function Row({
     <>
       <span className={head === null ? "strong" : undefined}>{place.shop}</span>
       <span className="cell-line secondary">{place.zone}</span>
+      <RefusedBefore refusedBefore={item.refusedBefore} />
     </>
   );
   const at = list === "to_send" ? item.preparedAt : list === "over" ? (item.endedAt ?? item.sentAt) : item.sentAt;

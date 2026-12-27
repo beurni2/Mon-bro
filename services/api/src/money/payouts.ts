@@ -24,9 +24,6 @@ import type { Sql } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
 
-/** How many sales one payout pays at most (the contract's StudioPayout). */
-export const MOST_SALES = 200;
-
 /** `dropped`: its last sale was held before it was sent, and nobody reads it any more. */
 export type StoredPayoutState = "preparing" | "submitted" | "confirmed" | "exception" | "refused" | "dropped";
 /** The contract's PayoutTrouble, but `no_answer`: the clock says that one, at each read (T55; FQ126). */

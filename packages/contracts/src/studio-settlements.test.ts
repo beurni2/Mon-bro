@@ -162,6 +162,7 @@ describe("the payouts' examples", () => {
       if (value.state === "refused") expect(said, where).toBe("failed");
       expect("trouble" in value, `${where} trouble`).toBe(value.state === "to_verify");
       expect("refusal" in value, `${where} refusal`).toBe(value.state === "refused");
+      expect("refused_before" in value, `${where} refused_before`).toBe(value.state === "preparing");
       expect(at(value.account_verified_at), `${where} account`).toBeLessThan(at(value.prepared_at));
       if ("can_send" in value) {
         expect(value.can_send, `${where} can_send`).toBe(value.state === "preparing");
@@ -244,6 +245,19 @@ describe("the payouts' examples", () => {
       list(two?.payouts).map((one) => [one.id, one.amount_xof, "sent"]),
     );
     expect(sent?.total_xof).toBe(two?.total_xof);
+  });
+});
+
+describe("money the partner refused before (S11; T34, T41)", () => {
+  it("is counted while its payout is prepared, in the list, on its page and at the last look", () => {
+    const counts = ["listStudioPayouts", "getStudioPayout", "previewStudioPayouts"].map((operation) =>
+      objects([operation], "prepared_at", "refused_before").map(({ value }) => value.refused_before),
+    );
+    for (const each of counts) expect(new Set(each)).toEqual(new Set([0, 2]));
+    const { refused_before: field } = schemas["StudioPayout"]?.properties as Record<string, JsonObject>;
+    expect(field).toMatchObject({ type: "integer", minimum: 0 });
+    // One sent by a server that doesn't count yet reads all the same.
+    expect(schemas["StudioPayout"]?.required).not.toContain("refused_before");
   });
 });
 

@@ -95,6 +95,8 @@ export interface PayoutRow {
   /** The partner has no trace of it (T41): it refused nothing, and the payout ended so; or it had told us of it before, and is
    * still asked. An older API doesn't say. */
   readonly noTrace: boolean;
+  /** While it's to be sent, how many times the partner refused its money already, and 0 afterwards. An older API doesn't say. */
+  readonly refusedBefore: number;
   readonly preparedAt: string;
   readonly sentAt: string | null;
   /** When the partner says it was paid, or that it was refused. */
@@ -121,6 +123,7 @@ function pickRow(value: unknown): PayoutRow {
     trouble: may(row["trouble"], oneOf(PAYOUT_TROUBLES)),
     refusal: may(row["refusal"], oneOf(PAYOUT_REFUSALS)),
     noTrace: may(row["no_trace"], flag) ?? false,
+    refusedBefore: may(row["refused_before"], count) ?? 0,
     preparedAt: must(row["prepared_at"], instant),
     sentAt: may(row["sent_at"], instant),
     endedAt: may(row["paid_at"], instant) ?? (state === "refused" ? (partner?.at ?? null) : null),
@@ -249,7 +252,12 @@ export interface LeftOut {
 export interface SendingPreview {
   readonly id: string;
   readonly simulated: boolean;
-  readonly payouts: readonly Pick<PayoutRow, "id" | "reference" | "place" | "amountXof" | "account">[];
+  readonly payouts: readonly Pick<
+    PayoutRow,
+    "id" | "reference" | "place" | "amountXof" | "account" | "refusedBefore"
+  >[];
+  /** How many shops they're for: one has several when the partner wouldn't pay all its money at once. */
+  readonly shops: number;
   readonly leftOut: readonly LeftOut[];
   readonly totalXof: number;
   readonly serverTime: string;
@@ -263,13 +271,13 @@ export const pickSendingPreview = (value: unknown): SendingPreview | null =>
     return {
       id: must(preview["preview_id"], idOf),
       simulated: must(preview["simulated"], flag),
-      payouts: each(preview["payouts"], pickRow, LIST_MAX).map(({ id, reference, place, amountXof, account }) => ({
-        id,
-        reference,
-        place,
-        amountXof,
-        account,
-      })),
+      payouts: each(preview["payouts"], pickRow, LIST_MAX).map(
+        ({ id, reference, place, amountXof, account, refusedBefore }) => ({
+          ...{ id, reference, place, amountXof, account, refusedBefore },
+        }),
+      ),
+      shops: new Set(each(preview["payouts"], (payout) => must(record(record(payout)["branch"])["id"], idOf), LIST_MAX))
+        .size,
       leftOut: each(
         preview["left_out"],
         (left) => {
@@ -480,12 +488,15 @@ export const accountLines = ({ network, suffix, holder }: Account): readonly [st
   t(`payouts.holder.${holder}`),
 ];
 export const shopName = ({ shop, zone }: Place): string => `${shop} · ${zone}`;
-/** "68 500 F CFA pour 2 boutiques": a sending holds one payout a shop. */
-export const totalWords = (totalXof: number, payouts: number): string =>
-  t(payouts === 1 ? "payouts.send.totalOne" : "payouts.send.totalMany", {
+/** "68 500 F CFA pour 2 boutiques", however many payouts each has. */
+export const totalWords = ({ totalXof, shops }: Pick<SendingPreview, "totalXof" | "shops">): string =>
+  t(shops === 1 ? "payouts.send.totalOne" : "payouts.send.totalMany", {
     amount: formatAmount(totalXof),
-    n: String(payouts),
+    n: String(shops),
   });
+/** Whether the partner has refused its money twice or more: sent again as it is, it may well be refused again, so why is
+ * asked first. Once alone, a refusal may have been the moment's. */
+export const refusedOften = ({ refusedBefore }: Pick<PayoutRow, "refusedBefore">): boolean => refusedBefore >= 2;
 
 /** What a step of a payout's `history` says: its own words where a payment's would name a payment. */
 export function payoutStepWords(step: Step, history: readonly Step[] = []): string {

@@ -82707,7 +82707,8 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -82731,7 +82732,8 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         }
                       ],
                       "left_out": [],
@@ -82769,7 +82771,8 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -82793,7 +82796,8 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         }
                       ],
                       "left_out": [
@@ -82813,6 +82817,70 @@
                         }
                       ],
                       "total_xof": 68500,
+                      "expires_at": "2026-12-08T10:12:00Z",
+                      "server_time": "2026-12-08T10:02:00Z"
+                    }
+                  },
+                  "refused_before": {
+                    "summary": "Two shops, and the partner has refused the money of one twice",
+                    "value": {
+                      "preview_id": "prv_payouts_4",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "payouts": [
+                        {
+                          "id": "pyo_a_1208",
+                          "reference": "G7VM-5RPS",
+                          "simulated": true,
+                          "state": "preparing",
+                          "amount_xof": 40000,
+                          "fees_xof": 0,
+                          "sales": 1,
+                          "network": "Réseau A",
+                          "number_suffix": "42",
+                          "prepared_at": "2026-12-08T06:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "holder": "shop",
+                          "account_verified_at": "2026-11-20T09:02:00Z",
+                          "no_trace": false,
+                          "refused_before": 0
+                        },
+                        {
+                          "id": "pyo_issa_1208",
+                          "reference": "D8JT-4QMV",
+                          "simulated": true,
+                          "state": "preparing",
+                          "amount_xof": 75000,
+                          "fees_xof": 0,
+                          "sales": 1,
+                          "network": "Réseau B",
+                          "number_suffix": "31",
+                          "prepared_at": "2026-12-08T06:00:00Z",
+                          "branch": {
+                            "id": "br_comptoir_issa_patte_doie",
+                            "merchant_id": "mer_comptoir_issa",
+                            "name": "Comptoir Issa",
+                            "zone": {
+                              "id": "zone_patte_doie",
+                              "name": "Patte d’Oie"
+                            }
+                          },
+                          "holder": "owner",
+                          "account_verified_at": "2026-11-24T11:35:00Z",
+                          "no_trace": false,
+                          "refused_before": 2
+                        }
+                      ],
+                      "left_out": [],
+                      "total_xof": 115000,
                       "expires_at": "2026-12-08T10:12:00Z",
                       "server_time": "2026-12-08T10:02:00Z"
                     }
@@ -83289,7 +83357,8 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -83313,7 +83382,8 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         }
                       ],
                       "server_time": "2026-12-08T10:00:00Z"
@@ -83345,7 +83415,8 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -83369,7 +83440,8 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "no_trace": false
+                          "no_trace": false,
+                          "refused_before": 0
                         },
                         {
                           "id": "pyo_a_1207",
@@ -83500,6 +83572,64 @@
                             "status": "failed",
                             "heard_at": "2026-12-08T09:10:00Z"
                           }
+                        }
+                      ],
+                      "server_time": "2026-12-08T10:00:00Z"
+                    }
+                  },
+                  "refused_before": {
+                    "summary": "Two to send: the partner has refused the money of one twice",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "pyo_a_1208",
+                          "reference": "G7VM-5RPS",
+                          "simulated": true,
+                          "state": "preparing",
+                          "amount_xof": 40000,
+                          "fees_xof": 0,
+                          "sales": 1,
+                          "network": "Réseau A",
+                          "number_suffix": "42",
+                          "prepared_at": "2026-12-08T06:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "holder": "shop",
+                          "account_verified_at": "2026-11-20T09:02:00Z",
+                          "no_trace": false,
+                          "refused_before": 0
+                        },
+                        {
+                          "id": "pyo_issa_1208",
+                          "reference": "D8JT-4QMV",
+                          "simulated": true,
+                          "state": "preparing",
+                          "amount_xof": 75000,
+                          "fees_xof": 0,
+                          "sales": 1,
+                          "network": "Réseau B",
+                          "number_suffix": "31",
+                          "prepared_at": "2026-12-08T06:00:00Z",
+                          "branch": {
+                            "id": "br_comptoir_issa_patte_doie",
+                            "merchant_id": "mer_comptoir_issa",
+                            "name": "Comptoir Issa",
+                            "zone": {
+                              "id": "zone_patte_doie",
+                              "name": "Patte d’Oie"
+                            }
+                          },
+                          "holder": "owner",
+                          "account_verified_at": "2026-11-24T11:35:00Z",
+                          "no_trace": false,
+                          "refused_before": 2
                         }
                       ],
                       "server_time": "2026-12-08T10:00:00Z"
@@ -83661,6 +83791,7 @@
                       "holder": "shop",
                       "account_verified_at": "2026-11-20T09:02:00Z",
                       "no_trace": false,
+                      "refused_before": 0,
                       "currency": "XOF",
                       "lines": [
                         {
@@ -83679,6 +83810,63 @@
                         "on_its_way_xof": 0,
                         "waiting_xof": 120000,
                         "blocked_xof": 20000
+                      },
+                      "history": [
+                        {
+                          "kind": "created",
+                          "at": "2026-12-08T06:00:00Z"
+                        }
+                      ],
+                      "can_send": true,
+                      "kept_by": [],
+                      "can_check": false,
+                      "server_time": "2026-12-08T10:00:00Z"
+                    }
+                  },
+                  "refused_before": {
+                    "summary": "Its money was refused twice: to ask why before sending it",
+                    "value": {
+                      "id": "pyo_issa_1208",
+                      "reference": "D8JT-4QMV",
+                      "simulated": true,
+                      "state": "preparing",
+                      "amount_xof": 75000,
+                      "fees_xof": 0,
+                      "sales": 1,
+                      "network": "Réseau B",
+                      "number_suffix": "31",
+                      "prepared_at": "2026-12-08T06:00:00Z",
+                      "branch": {
+                        "id": "br_comptoir_issa_patte_doie",
+                        "merchant_id": "mer_comptoir_issa",
+                        "name": "Comptoir Issa",
+                        "zone": {
+                          "id": "zone_patte_doie",
+                          "name": "Patte d’Oie"
+                        }
+                      },
+                      "holder": "owner",
+                      "account_verified_at": "2026-11-24T11:35:00Z",
+                      "no_trace": false,
+                      "refused_before": 2,
+                      "currency": "XOF",
+                      "lines": [
+                        {
+                          "sale_id": "ord_kit_w5rd",
+                          "reference": "W5RD-8NHL",
+                          "payment_id": "pay_kit_w5rd",
+                          "product_title": "Kit solaire",
+                          "amount_xof": 75000,
+                          "collected_at": "2026-12-04T09:20:00Z"
+                        }
+                      ],
+                      "branch_money": {
+                        "simulated": true,
+                        "at_partner_xof": 75000,
+                        "ready_xof": 75000,
+                        "on_its_way_xof": 0,
+                        "waiting_xof": 0,
+                        "blocked_xof": 0
                       },
                       "history": [
                         {
@@ -122945,6 +123133,11 @@
             "type": "boolean",
             "description": "Whether the partner has no trace of it (T41; F13). With `refused`: when it was closed, the partner had refused nothing; it had said for two days without a break that it had nothing of it, with its statements of those days here and nothing of it in them. False for one that a message of the partner's said it refused, even with no trace of it since. With `mismatch`: the partner had told us of it before, never that it was done, and says now that it has nothing of it. False for any other, `next_sending` or not, and once the partner says of one closed so that it failed."
           },
+          "refused_before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "While `preparing`: how many payouts that held one of its sales the partner has refused, for the sale that met the most of them. One the partner has no trace of isn't one. Absent once it's sent."
+          },
           "prepared_at": {
             "type": "string",
             "format": "date-time",
@@ -123434,6 +123627,11 @@
           "no_trace": {
             "type": "boolean",
             "description": "Whether the partner has no trace of it (T41; F13). With `refused`: when it was closed, the partner had refused nothing; it had said for two days without a break that it had nothing of it, with its statements of those days here and nothing of it in them. False for one that a message of the partner's said it refused, even with no trace of it since. With `mismatch`: the partner had told us of it before, never that it was done, and says now that it has nothing of it. False for any other, `next_sending` or not, and once the partner says of one closed so that it failed."
+          },
+          "refused_before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "While `preparing`: how many payouts that held one of its sales the partner has refused, for the sale that met the most of them. One the partner has no trace of isn't one. Absent once it's sent."
           },
           "prepared_at": {
             "type": "string",

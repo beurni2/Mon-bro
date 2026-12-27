@@ -85,6 +85,11 @@ const payoutFields = {
   trouble: opt(PayoutTrouble),
   refusal: opt(PayoutRefusal),
   no_trace: Type.Boolean({ description: NO_TRACE }),
+  refused_before: opt(
+    count(
+      "While `preparing`: how many payouts that held one of its sales the partner has refused, for the sale that met the most of them. One the partner has no trace of isn't one. Absent once it's sent.",
+    ),
+  ),
   prepared_at: instant("When it was prepared."),
   sent_at: opt(instant("When it was sent. Absent while `preparing`.")),
   paid_at: opt(instant("With `paid`: when the partner says the account received it.")),

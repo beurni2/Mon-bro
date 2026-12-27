@@ -39,6 +39,7 @@ import {
   pickSending,
   pickSendingPreview,
   refusalInDoubt,
+  refusedOften,
   sendingHref,
   standsAs,
   totalWords,
@@ -188,6 +189,27 @@ describe("what holds a sale, or keeps a payout here (T42)", () => {
   });
 });
 
+describe("money the partner refused before (S11; T34, T41)", () => {
+  it("is said from the second time, of a payout to send, in the list, on its page and at the last look", () => {
+    expect([0, 1, 2, 7].map((refusedBefore) => refusedOften({ refusedBefore }))).toEqual([false, false, true, true]);
+    expect(pickPayoutPage(example("listStudioPayouts", "refused_before"))?.items.map(refusedOften)).toEqual([
+      false,
+      true,
+    ]);
+    expect(payout("refused_before")).toMatchObject({ state: "preparing", refusedBefore: 2 });
+    expect(pickSendingPreview(example("previewStudioPayouts", "refused_before"))?.payouts.map(refusedOften)).toEqual([
+      false,
+      true,
+    ]);
+    for (const state of ["sent", "to_verify", "paid", "refused"]) expect(payout(state)?.refusedBefore, state).toBe(0);
+  });
+  it("is said of none by an API older than Studio, and one that can't be read is refused", () => {
+    expect(pickPayout(without(example("getStudioPayout", "refused_before"), "refused_before"))?.refusedBefore).toBe(0);
+    for (const count of [-1, 1.5, "2", null])
+      expect(payout("refused_before", { refused_before: count }), String(count)).toBeNull();
+  });
+});
+
 describe("a refusal in doubt", () => {
   const doubt = (canCheck: boolean, ...said: readonly (Step["said"] | "refusal")[]) =>
     refusalInDoubt({
@@ -220,6 +242,7 @@ describe("a list of payouts", () => {
       trouble: "no_answer",
       refusal: null,
       noTrace: false,
+      refusedBefore: 0,
       preparedAt: "2026-12-08T06:00:00Z",
       sentAt: "2026-12-08T09:00:00Z",
       endedAt: null,
@@ -374,6 +397,13 @@ describe("a sending", () => {
         why: "nothing_left",
       },
     ]);
+    // Two payouts of one shop are for one shop.
+    const [first, second] = example("previewStudioPayouts", "two")["payouts"] as { branch: object }[];
+    const shops = (...payouts: object[]) =>
+      pickSendingPreview({ ...example("previewStudioPayouts", "two"), payouts })?.shops;
+    expect(shops({ ...first }, { ...second })).toBe(2);
+    expect(shops({ ...first }, { ...second, branch: first?.branch }, { ...second })).toBe(2);
+    expect(shops({ ...first }, { ...second, branch: first?.branch })).toBe(1);
     // Nothing added up here: the total is the API's, even one that wouldn't match.
     expect(pickSendingPreview({ ...example("previewStudioPayouts", "two"), total_xof: 1 })?.totalXof).toBe(1);
     expect(pickSendingPreview(example("previewStudioPayouts", "nothing"))?.payouts).toEqual([]);
@@ -459,8 +489,8 @@ describe("the words", () => {
   });
 
   it("say how much for how many shops", () => {
-    expect(totalWords(40_000, 1)).toBe(`40${NNBSP}000${NBSP}F${NBSP}CFA pour 1 boutique`);
-    expect(totalWords(68_500, 2)).toBe(`68${NNBSP}500${NBSP}F${NBSP}CFA pour 2 boutiques`);
+    expect(totalWords({ totalXof: 40_000, shops: 1 })).toBe(`40${NNBSP}000${NBSP}F${NBSP}CFA pour 1 boutique`);
+    expect(totalWords({ totalXof: 68_500, shops: 2 })).toBe(`68${NNBSP}500${NBSP}F${NBSP}CFA pour 2 boutiques`);
   });
 });
 

@@ -240,6 +240,57 @@ test("S11 / Approbation: who gets how much, then sent once though its answer was
   await expect(section(page, "Aucun versement à envoyer")).toBeVisible();
 });
 
+test("S11 / money the partner refused twice says so in the list, on its page and at the last look, before anyone sends it", async ({
+  page,
+  context,
+}) => {
+  const times = "Argent déjà refusé 2 fois par le partenaire";
+  await signedIn(context, {
+    listStudioPayouts: "example=refused_before",
+    getStudioPayout: "example=refused_before",
+    previewStudioPayouts: "example=refused_before",
+  });
+  await page.goto(LIST);
+  const said = rows(page, "Versements à envoyer").filter({ hasText: times });
+  await expect(rows(page, "Versements à envoyer")).toHaveCount(2);
+  await expect(said).toHaveCount(1);
+  await expect(said).toContainText("Comptoir Issa");
+  await accessible(page);
+  await shoot(page, "S11-versements-deja-refuse", ["390", "1280"]);
+
+  await said.getByRole("link", { name: /^Ouvrir le versement/u }).click();
+  await expect(badge(page)).toHaveText("À envoyer");
+  await expect(section(page, times)).toContainText("Demandez-lui pourquoi avant d’envoyer ce versement.");
+  // It can still be sent: the partner may take it now.
+  await expect(link(page, "Vérifier et envoyer")).toBeVisible();
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S11-versement-deja-refuse");
+
+  await page.goto(LOOK);
+  await expect(rows(page, "Qui reçoit combien").filter({ hasText: times })).toHaveCount(1);
+  await expect(page.getByText(/^115\s+000\s+F\s+CFA pour 2 boutiques$/u)).toBeVisible();
+  await expect(button(page, "Envoyer ces 2 versements")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S11-envoi-deja-refuse");
+});
+
+test("S11 / Approbation: a shop whose money leaves in two payouts, more than the partner pays at once, is one shop", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    listStudioPayouts: TO_SEND,
+    previewStudioPayouts: "example=web-payouts-look-in-two",
+  });
+  await page.goto(LOOK);
+  await expect(rows(page, "Qui reçoit combien")).toHaveText([/^Boutique A.*G7VM-5RPS/su, /^Boutique A.*V8KT-3MHP/su]);
+  await expect(page.getByText(/^80\s+000\s+F\s+CFA pour 1 boutique$/u)).toBeVisible();
+  await expect(button(page, "Envoyer ces 2 versements")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S11-envoi-une-boutique", ["390", "1280"]);
+});
+
 test("S11 / Approbation: something moved, or time ran out: nothing leaves, and the sums are read again (T1)", async ({
   page,
   context,
