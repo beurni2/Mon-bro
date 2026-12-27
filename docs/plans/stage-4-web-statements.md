@@ -7,7 +7,7 @@ Slice 6 of `docs/plans/stage-4-web.md` (S12; F13; FQ127; T40 to T44, T56), in tw
 « Relevés » and « Différences » join Finances, after « Versements », for administration and finance.
 
 - **« Relevés du partenaire »,** `/finances/releves`: one line a day, the last first, « Tout concorde » or how many differences are left to settle. A day whose statement hasn't come is named above the list: the server keeps asking, and nobody uploads one.
-- **One statement,** `/finances/releves/<id>`: that day's differences; then the day's sums on each side, at the start, in, out, corrections, at the end. What earlier days left is said to come from them, so a day whose movements all agree never hides it. The partner's file itself is never here (T56).
+- **One statement,** `/finances/releves/<id>`: that day's differences; then the day's sums on each side, at the start, in, out, corrections, at the end. What earlier days left is said to come from them, so a day whose movements all agree never hides it; what the day itself began with, more or less, isn't: it's a difference of that day's. The partner's file itself is never here (T56).
 - **« Différences »,** `/finances/differences`: « À régler » first, then « Réglées ».
 - **One difference,** `/finances/differences/<id>`: what differs in one sentence, then what Mon Bro has and what the partner has, side by side; what money it holds; the payment, the refund or the payout it's about; its proofs, its corrections and its history. It's a record of its own: no case is opened beside it (F13).
 - **À traiter** gains « Différences à régler », once the API counts them. A payment, a refund, a payout and an amount held lead to their difference.
@@ -19,7 +19,7 @@ Slice 6 of `docs/plans/stage-4-web.md` (S12; F13; FQ127; T40 to T44, T56), in tw
 | Kind | Title | What it says, after what moved |
 |---|---|---|
 | `ours_only` | Chez nous seulement | Its sum, and that the partner's statement doesn't have it |
-| `partner_only` | Chez le partenaire seulement | Its sum, and that by our accounts this money didn't move; or, for money that came in, that Mon Bro had noted nothing for it |
+| `partner_only` | Chez le partenaire seulement | Its sum, and that by our accounts this money didn't move; or, for money that came in, that Mon Bro had noted nothing for it; or, for money that no line of a statement has, that the account began that day with as much more, or less (`stage-4-off-statement.md`) |
 | `twice` | En double chez le partenaire | Each side's sum, and how many times the partner has it |
 | `amount` | Montants différents | Each side's sum |
 

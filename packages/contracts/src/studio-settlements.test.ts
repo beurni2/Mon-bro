@@ -380,6 +380,29 @@ describe("the statements' and differences' examples", () => {
     }
   });
 
+  it("say what came in or left with no line: a day that didn't begin as the one before had ended (T40)", () => {
+    const page = (operation: string, name: string) =>
+      values(operation).find(({ where }) => where.endsWith(`/${name}`))?.value ?? {};
+    const [before, day] = [page("getStudioStatement", "agrees"), page("getStudioStatement", "off_statement")];
+    const its = page("getStudioDifference", "off_statement");
+    const [closed, opened] = [before.partner as JsonObject, day.partner as JsonObject];
+    expect([num(opened.opening_xof) - num(closed.closing_xof), day.off_statement_xof]).toEqual([
+      its.gap_xof,
+      its.gap_xof,
+    ]);
+    expect(day.opening_gap_xof).toBe(num(before.gap_xof) + num(its.gap_xof));
+    expect([its.statement_id, its.day]).toEqual([day.id, day.day]);
+    const all = differences.filter(({ value }) => value.movement === "off_statement");
+    expect(all).toHaveLength(3);
+    for (const { where, value } of all) {
+      expect([value.kind, value.blocks], where).toEqual(["partner_only", []]);
+      // The partner named nothing, and nothing of ours is asked about.
+      expect("reference" in (value.partner as JsonObject), where).toBe(false);
+      for (const about of ["payment", "refund", "payout"]) expect(about in value, `${where} ${about}`).toBe(false);
+      expect(value.can_check, where).toBe(false);
+    }
+  });
+
   it("hold every sale of a payout refused and then found paid, so it isn't paid twice", () => {
     const page = values("getStudioDifference").find(({ where }) => where.endsWith("/paid_after_refusal"))?.value;
     const refused = values("getStudioPayout").find(({ where }) => where.endsWith("/refused"))?.value;
@@ -434,6 +457,8 @@ describe("the statements' and differences' examples", () => {
         case "payout":
           if (less || kind === "partner_only") return ["keep_ours"];
           return kind === "twice" ? ["keep_ours", "loss"] : ["keep_ours", "loss", "partner_fee"];
+        case "off_statement":
+          return out ? ["keep_ours", "loss", "partner_fee"] : ["keep_ours"];
         default:
           return out ? ["keep_ours", "loss", "partner_fee"] : [];
       }

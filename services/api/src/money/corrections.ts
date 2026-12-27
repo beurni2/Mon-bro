@@ -26,7 +26,7 @@ import {
   type Said,
 } from "./correction-records.ts";
 import type { DifferenceRead } from "./difference-reads.ts";
-import { KIND_OF, type HeldDifference, type HeldSubject } from "./difference-subjects.ts";
+import type { HeldDifference, HeldSubject } from "./difference-subjects.ts";
 import {
   addDifferenceStep,
   changeDifference,
@@ -128,7 +128,8 @@ function kindsOf(
   const keeps = ["keep_ours", 0] as const;
   // Not less, but in parts, of one that still waits for its whole sum.
   if (more <= 0) return [keeps];
-  if (direction === "in" || movement === "taken_back") return [];
+  // Money that came in with no line has no payer to give it back to: only our side may stand.
+  if (direction === "in" || movement === "taken_back") return movement === "off_statement" ? [keeps] : [];
   if (!mayWriteOff) return [keeps];
   // Money its buyer has by mistake and money still owed to them are settled together, not one written off.
   const owed = movement === "refund" && facts.owes_more;
@@ -153,7 +154,7 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
         certain &&
         (reference === row.provider_reference || (row.kind === "twice" && amountXof === row.partner_xof)),
     );
-  const mayWriteOff = doubts.length === 0 && (await hasStated(tx, facts, row, KIND_OF[row.movement], its));
+  const mayWriteOff = doubts.length === 0 && (await hasStated(tx, facts, row, its));
   // Another of its movements may still be the money we asked for.
   const kinds = kindsOf(row, facts, mayWriteOff).filter(([kind]) => !confirms || clears(kind));
   const ends = confirms || its?.confirmed === true || its?.failed === true;
@@ -287,7 +288,7 @@ export async function approve(
   now: ServerNow,
 ): Promise<void> {
   const facts = await factsOf(tx, row);
-  const stated = row.direction === "out" && (await hasStated(tx, facts, row, KIND_OF[row.movement], facts.its));
+  const stated = row.direction === "out" && (await hasStated(tx, facts, row, facts.its));
   // The instruction moved the money, whatever sum the partner says: it's ours that's posted, at the partner's own moment.
   const movedAt = fromMicros(row.partner_us);
   if (row.ours_recorded === false && subject.confirmOurs !== undefined) {

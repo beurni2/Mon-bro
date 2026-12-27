@@ -3,6 +3,7 @@
 // payout, a shop's debt or a movement nothing here is about, what each side has for each of its movements, and what
 // differs: from the database alone, as it is under the locks its own words take. Then it opens what's new, brings up to
 // date what's open, and settles what no longer differs. It posts nothing, and doing it twice changes nothing.
+// `examineAccount` does so for what the account changed by with no line (docs/plans/stage-4-off-statement.md).
 //
 // - Ours is what we recorded on the partner's word, or only what we asked for while that isn't settled.
 // - Theirs is what a statement has; of a movement no statement has yet, what the partner last told us of it. That it says
@@ -21,6 +22,7 @@ import { dayOf, fromMicros, later, pgInstant } from "../time/instants.ts";
 import { outdate } from "./correction-records.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { heldOfEach } from "./journal.ts";
+import { changesOf, standing } from "./partner-account.ts";
 import { MOST_SENT, NEVER_HAD_MS, type Word } from "./partner-talk.ts";
 import type { Movement, StatementLine } from "./partner.ts";
 import type { Columns, Partner, Payment } from "./payments.ts";
@@ -30,7 +32,8 @@ type Tx = postgres.TransactionSql;
 type Way = "in" | "out";
 
 /** The contract's MovementKind. */
-export type DifferenceMovement = "payment" | "refund" | "payout" | "taken_back" | "shop_return" | "fee" | "other";
+export type DifferenceMovement =
+  "payment" | "refund" | "payout" | "taken_back" | "shop_return" | "fee" | "other" | "off_statement";
 export type DifferenceKind = "ours_only" | "partner_only" | "twice" | "amount";
 
 /** What the partner calls a movement, in the contract's words. */
@@ -42,6 +45,16 @@ export const MOVEMENT_OF: Readonly<Record<StatementLine["kind"], DifferenceMovem
   repayment: "shop_return",
   fee: "fee",
   withdrawal: "other",
+};
+/** And the other way round: none for money that moved with no line. */
+export const KIND_OF: Readonly<Record<Exclude<DifferenceMovement, "off_statement">, StatementLine["kind"]>> = {
+  payment: "collection",
+  taken_back: "reversal",
+  refund: "refund",
+  payout: "payout",
+  shop_return: "repayment",
+  fee: "fee",
+  other: "withdrawal",
 };
 
 /** A movement as we have it. */
@@ -59,6 +72,7 @@ interface Ours {
 }
 /** A movement as the partner has it. */
 interface Told {
+  /** The partner's own; the day, for what the account changed by with no line. */
   readonly reference: string;
   readonly direction: Way;
   /** Its sum, each time. */
@@ -142,18 +156,24 @@ export async function mayLack(tx: Tx, debitId: string): Promise<boolean> {
   return row?.may === true;
 }
 
+/** The day the instruction `row` first left, on the partner's clock at the earliest: an hour apart from ours. */
+const firstLeft = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
+  SELECT ((min(e.at) - interval '1 hour') AT TIME ZONE 'UTC')::date FROM app.${tx(`${table}_event`)} e
+  WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent')`;
 /**
  * Whether the open difference `f` may be about the instruction `row` (a table's alias), that the partner's record doesn't
  * have (F13; spec §16): it says so, or its movement is of the same kind and nothing here is about it. Not one of a day
- * before `row` first left, an hour apart for the two clocks, nor one that the partner said is for another shop than
- * `merchant`, an expression (null: none was named).
+ * before `row` first left, nor one that the partner said is for another shop than `merchant`, an expression (null: none
+ * was named). Money that left with no line may be its too, alone or among others': at least its sum, that a day began
+ * without once it had left.
  */
 export const mayBeOf = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`(
   f.settled_at IS NULL AND f.provider = ${row}.provider AND f.environment = ${row}.environment
   AND (f.${tx(`${table}_id`)} = ${row}.id OR (
-    f.movement = ${table} AND ${ofNothing(tx)}
-    AND f.day >= (SELECT ((min(e.at) - interval '1 hour') AT TIME ZONE 'UTC')::date FROM app.${tx(`${table}_event`)} e
-                  WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent')
+    f.movement = 'off_statement' AND f.direction = 'out' AND f.partner_xof >= ${row}.amount_xof
+    AND f.day > ${firstLeft(tx, table, row)}
+  ) OR (
+    f.movement = ${table} AND ${ofNothing(tx)} AND f.day >= ${firstLeft(tx, table, row)}
     AND NOT EXISTS (
       SELECT 1 FROM app.partner_message m
       WHERE m.provider = f.provider AND m.environment = f.environment AND m.said ->> 'kind' = ${table}
@@ -850,6 +870,36 @@ async function gapOfStray(tx: Tx, partner: Partner, kind: StatementLine["kind"],
   return { gaps, names: [] };
 }
 
+/** When a day begins, there and in Ouagadougou. */
+const startOf = (day: string): bigint => BigInt(Date.parse(`${day}T00:00:00Z`)) * 1000n;
+/**
+ * What the account changed by with no line and still stands (./partner-account.ts), but for what two people wrote off,
+ * which left our books too; with every day of which that can be said.
+ */
+async function gapsOfAccount(tx: Tx, partner: Partner): Promise<Looked & { readonly days: readonly string[] }> {
+  const changes = await changesOf(tx, partner);
+  const off = await writtenOff(tx, partner, "off_statement", tx`true`);
+  const left = changes.map((its) => {
+    const gone = off.find(({ reference }) => reference === its.day);
+    return gone === undefined ? its : { ...its, xof: its.xof + gone.amountXof };
+  });
+  const gaps = standing(left.filter(({ xof }) => xof !== 0)).map(({ day, statementId, xof }): Gap => {
+    const direction = xof > 0 ? "in" : "out";
+    return {
+      about: { movement: "off_statement", direction },
+      kind: "partner_only",
+      ours: null,
+      told: {
+        ...{ reference: day, direction, amountXof: Math.abs(xof), times: 1, parts: [] },
+        ...{ at: startOf(day), statementId, elsewhere: false },
+      },
+      statementId,
+      stated: direction === "out",
+    };
+  });
+  return { gaps, names: [], days: changes.map(({ day }) => day) };
+}
+
 // ---- Kept.
 
 interface Row {
@@ -1218,15 +1268,16 @@ export const lockStray = (tx: Tx, { provider, environment }: Partner, kind: Stat
 export async function hasStated(
   tx: Tx,
   partner: Partner,
-  its: Pick<Row, "movement" | "provider_reference">,
-  kind: StatementLine["kind"],
+  { movement, provider_reference: reference }: Pick<Row, "movement" | "provider_reference">,
   about: { readonly kind: InstructionTable; readonly id: string } | null,
 ): Promise<boolean> {
   const { gaps } =
-    about === null
-      ? await gapOfStray(tx, partner, kind, its.provider_reference)
-      : await gapsOfInstruction(tx, partner, about.kind, about.id);
-  const key = keyOf(its.movement, its.provider_reference);
+    about !== null
+      ? await gapsOfInstruction(tx, partner, about.kind, about.id)
+      : movement === "off_statement"
+        ? await gapsOfAccount(tx, partner)
+        : await gapOfStray(tx, partner, KIND_OF[movement], reference);
+  const key = keyOf(movement, reference);
   return gaps.some((gap) => gap.stated && keyOf(gap.about.movement, referenceOf(gap)) === key);
 }
 
@@ -1247,3 +1298,11 @@ export const examineStray = async (
     now,
     null,
   );
+
+/** What the account at the partner changed by between two of its statements, with no line (`accountLock` held). */
+export async function examineAccount(tx: Tx, partner: Partner, now: ServerNow): Promise<boolean> {
+  const { days, ...looked } = await gapsOfAccount(tx, partner);
+  // One of a day whose statement before is missing stays as it is until that one comes.
+  const which = tx`f.movement = 'off_statement' AND f.provider_reference = ANY (${[...days]})`;
+  return bring(tx, partner, which, [], looked, now, null);
+}

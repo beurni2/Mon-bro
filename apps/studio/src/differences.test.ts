@@ -100,6 +100,13 @@ describe("the contract's words", () => {
     expect(movementWords({ movement: "other", partner: side, ours: null })).toBe("Argent sorti, sans explication");
     const back = difference("not_asked")?.partner ?? null;
     expect(movementWords({ movement: "other", partner: back, ours: null })).toBe("Argent entré, sans explication");
+    // Or when no statement has it.
+    const [left, came] = [difference("off_statement"), difference("off_statement_in")];
+    if (left === null || came === null) throw new Error("off_statement");
+    expect([movementWords(left), movementWords(came)]).toEqual([
+      "Argent sorti, absent des relevés",
+      "Argent entré, absent des relevés",
+    ]);
   });
 
   it("say in one sentence what moved, and what each side has of it", () => {
@@ -126,6 +133,15 @@ describe("the contract's words", () => {
     );
     // Money that came in is in our accounts, as it came.
     expect(meaning("not_asked")).toMatch(/ : 4 000 F CFA\. Mon Bro n’avait rien noté pour cet argent\.$/u);
+    // No line has it: only what a day began with says it.
+    expect(meaning("off_statement")).toBe(
+      "Argent sorti, absent des relevés : 1 200 F CFA. " +
+        "Le compte chez le partenaire a commencé le 9 décembre 2026 avec cette somme en moins.",
+    );
+    expect(meaning("off_statement_in")).toBe(
+      "Argent entré, absent des relevés : 1 200 F CFA. " +
+        "Le compte chez le partenaire a commencé le 9 décembre 2026 avec cette somme en plus.",
+    );
   });
 
   it("say so when the partner has it all, but in parts: no sum differs, and it still waits", () => {

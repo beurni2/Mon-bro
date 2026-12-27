@@ -1842,7 +1842,9 @@
       "partner_only_in": "{movement} : {amount}. Mon Bro n’avait rien noté pour cet argent.",
       "both": "{movement} : {ours} chez nous, {partner} chez le partenaire.",
       "asked": "{movement} : {ours} demandés, {partner} chez le partenaire.",
-      "inParts": "{movement} : {amount} demandés. Le partenaire a la même somme, en plusieurs fois."
+      "inParts": "{movement} : {amount} demandés. Le partenaire a la même somme, en plusieurs fois.",
+      "offStatementIn": "{movement} : {amount}. Le compte chez le partenaire a commencé le {day} avec cette somme en plus.",
+      "offStatementOut": "{movement} : {amount}. Le compte chez le partenaire a commencé le {day} avec cette somme en moins."
     },
     "movement": {
       "payment": "Paiement d’un acheteur",
@@ -1852,7 +1854,9 @@
       "shop_return": "Argent rendu par une boutique",
       "fee": "Frais du partenaire",
       "otherIn": "Argent entré, sans explication",
-      "otherOut": "Argent sorti, sans explication"
+      "otherOut": "Argent sorti, sans explication",
+      "offStatementIn": "Argent entré, absent des relevés",
+      "offStatementOut": "Argent sorti, absent des relevés"
     },
     "state": {
       "open": "À régler",

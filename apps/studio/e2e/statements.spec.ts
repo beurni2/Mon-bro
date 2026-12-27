@@ -262,6 +262,66 @@ test("S12 / Relevé: a day that agrees, with a correction and what's to put back
   ).toHaveAttribute("href", `${DAY}?curseur=page-2`);
 });
 
+test("S12 / Relevé: a day that began with less than the one before had ended with, which no line says", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioStatement: "example=off_statement",
+    listStudioDifferences: "example=web-differences-of-day-no-line",
+    getStudioDifference: "example=off_statement",
+  });
+  await page.goto(`${STATEMENTS}/stm_1209`);
+  await expect(title(page)).toHaveText(/^Relevé du 9\s+décembre\s2026$/u);
+  await expect(badge(page)).toHaveText("1 différence à régler");
+  await expect(rows(page, "Différences de ce jour")).toHaveText([
+    /^Chez le partenaire seulement\s*Argent sorti, absent des relevés\s*T6KH-3WPM\s*Rien\s*1\s+200\s+F\s+CFA\s*Ouvrir/su,
+  ]);
+  const sums = section(page, "Les comptes du jour");
+  await expect(rows(page, "Les comptes du jour").first()).toHaveText(
+    /^Au début du jour\s*571\s+500\s+F\s+CFA\s*570\s+300\s+F\s+CFA$/su,
+  );
+  await expect(fact(sums, "Mouvements du partenaire")).toHaveText("4");
+  await expect(fact(sums, "Identiques chez nous")).toHaveText("4");
+  // It's this very day's, so it isn't said to come from the days before.
+  await expect(fact(sums, "Différence au début du jour")).toHaveText(/^1\s+200\s+F\s+CFA$/u);
+  await expect(fact(sums, "Différence à la fin du jour")).toHaveText(/^1\s+200\s+F\s+CFA$/u);
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S12-releve-debut-different");
+
+  await mock(context, { getStudioDifference: "example=off_statement" });
+  await page.goto(`${LIST}/dif_sans_ligne`);
+  await expect(standing(page)).toHaveText(
+    /^Chez le partenaire seulement\s*Argent sorti, absent des relevés\s: 1\s+200\s+F\s+CFA\. Le compte chez le partenaire a commencé le 9\s+décembre\s2026 avec cette somme en moins\.\s*Le partenaire ne peut pas être interrogé d’ici sur ce mouvement\. Si vous avez sa réponse écrite, joignez-la dans «\sPreuves\s»\.$/u,
+  );
+  await expect(button(page, "Vérifier le statut")).toHaveCount(0);
+  await expect(link(page, "Corriger nos comptes")).toBeVisible();
+  await expect(rows(page, "Les deux côtés")).toHaveText([
+    /^Chez nous\s*Rien\s*$/su,
+    /^Chez le partenaire\s*1\s+200\s+F\s+CFA\s*9\s+décembre à 0\s+h$/su,
+  ]);
+  await expect(link(page, "Ouvrir le relevé")).toHaveAttribute("href", `${STATEMENTS}/stm_1209`);
+  await expect(section(page, "Argent bloqué")).toHaveCount(0);
+  // The partner named no movement: there's its own reference alone.
+  await expect(section(page, "Références")).not.toContainText("Chez le partenaire");
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S12-difference-absente-des-releves");
+  await mock(context, { getStudioDifference: "example=off_statement_in" });
+  await page.reload();
+  await expect(standing(page)).toContainText(
+    /^Chez le partenaire seulement\s*Argent entré, absent des relevés\s: 1\s+200\s+F\s+CFA\. Le compte chez le partenaire a commencé le 9\s+décembre\s2026 avec cette somme en plus\./u,
+  );
+  await mock(context, { getStudioDifference: "example=off_statement_back" });
+  await page.reload();
+  await expect(standing(page)).toContainText("Le partenaire et nos comptes disent maintenant la même chose.");
+  await expect(fact(section(page, "Ce que disaient les deux côtés"), "Mouvement")).toHaveText(
+    "Argent sorti, absent des relevés",
+  );
+  await expect(link(page, "Corriger nos comptes")).toHaveCount(0);
+});
+
 test("S12 / Différences: those to settle, both sides, the day and who follows each; then the settled ones", async ({
   page,
   context,

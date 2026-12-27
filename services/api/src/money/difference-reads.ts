@@ -12,6 +12,7 @@ import { correctionsOf, optionsOf, type Correcting } from "./correction-records.
 import { correcting } from "./corrections.ts";
 import type { DifferenceKind, DifferenceMovement, SettledBy } from "./differences.ts";
 import { givesBackXof } from "./give-back.ts";
+import { changesOf } from "./partner-account.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
 import { salesMoney } from "./shares.ts";
 
@@ -113,12 +114,14 @@ export async function studioStatement(tx: Tx, statementId: string, now: ServerNo
   `;
   if (sums === undefined || borne === undefined) throw new Error("difference-reads: a statement went missing");
   const { theirs, ours } = sums;
+  const off = (await changesOf(tx, row)).find((change) => change.statementId === statementId);
   return {
     ...statementSummary(row),
     currency: "XOF",
     partner: theirs,
     ours,
     opening_gap_xof: theirs.opening_xof - ours.opening_xof,
+    ...(off === undefined || off.xof === 0 ? {} : { off_statement_xof: off.xof }),
     gap_xof: theirs.closing_xof - ours.closing_xof,
     to_cover_xof: borne.to_cover_xof,
     server_time: contractInstant(now.epochMicroseconds),
@@ -265,7 +268,8 @@ export const differenceSummary = (row: DifferenceRead, waits: boolean) => ({
     ? {}
     : {
         partner: {
-          reference: row.provider_reference,
+          // The partner named nothing for money that moved with no line: the day stands there.
+          ...(row.movement === "off_statement" ? {} : { reference: row.provider_reference }),
           direction: row.direction,
           amount_xof: row.partner_xof,
           times: row.partner_times,

@@ -32,12 +32,22 @@ import {
   whole,
 } from "./reading.ts";
 import { t } from "./page-strings.ts";
+import { dayWords } from "./usage.ts";
 
 // ---- The contract's closed lists ----
 
 export const DIFFERENCE_KINDS = ["ours_only", "partner_only", "twice", "amount"] as const;
 export type DifferenceKind = (typeof DIFFERENCE_KINDS)[number];
-export const MOVEMENTS = ["payment", "refund", "payout", "taken_back", "shop_return", "fee", "other"] as const;
+export const MOVEMENTS = [
+  "payment",
+  "refund",
+  "payout",
+  "taken_back",
+  "shop_return",
+  "fee",
+  "other",
+  "off_statement",
+] as const;
 export type Movement = (typeof MOVEMENTS)[number];
 export const DIFFERENCE_STATES = ["open", "correction_proposed", "settled"] as const;
 export type DifferenceState = (typeof DIFFERENCE_STATES)[number];
@@ -338,10 +348,13 @@ export const statementDifferencesQuery = (statementId: string): string =>
 
 // ---- Words ----
 
-/** What moved: a buyer's payment, a refund, a payout; or money nothing explains, in or out. */
+/** What moved: a buyer's payment, a refund, a payout; or money that nothing explains, or that no statement has, in or out. */
 export function movementWords({ movement, partner, ours: own }: Pick<DifferenceRow, "movement" | "partner" | "ours">) {
-  if (movement !== "other") return t(`differences.movement.${movement}`);
-  return t((partner ?? own)?.direction === "out" ? "differences.movement.otherOut" : "differences.movement.otherIn");
+  const out = (partner ?? own)?.direction === "out";
+  if (movement === "other") return t(out ? "differences.movement.otherOut" : "differences.movement.otherIn");
+  if (movement === "off_statement")
+    return t(out ? "differences.movement.offStatementOut" : "differences.movement.offStatementIn");
+  return t(`differences.movement.${movement}`);
 }
 const totalOf = (side: DifferenceSide | null): number => (side === null ? 0 : side.amountXof * side.times);
 /** Whether the partner has all of what we asked for, but in parts: the sums don't differ, and it isn't confirmed. */
@@ -353,10 +366,15 @@ export const kindWords = (difference: Pick<Difference, "kind" | "ours" | "partne
 
 /** How the two sides differ, in one sentence: what moved, and each one's sum. */
 export function meaningWords(
-  difference: Pick<Difference, "kind" | "movement" | "ours" | "partner" | "statementId">,
+  difference: Pick<Difference, "kind" | "movement" | "ours" | "partner" | "statementId" | "day">,
 ): string {
   const { kind, ours: own, partner } = difference;
   const movement = movementWords(difference);
+  if (difference.movement === "off_statement") {
+    // No line has it: that day's own sum at its start does.
+    const key = partner?.direction === "in" ? "offStatementIn" : "offStatementOut";
+    return t(`differences.meaning.${key}`, { movement, amount: sideWords(partner), day: dayWords(difference.day) });
+  }
   if (kind === "ours_only") {
     // Its statement leaves it out; the partner may still have it.
     const key = difference.statementId === null ? "ours_only" : "ours_not_in_statement";

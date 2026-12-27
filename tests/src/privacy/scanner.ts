@@ -258,7 +258,16 @@ const DIFFERENCES = {
   StudioStatementSummary: STATEMENT,
   StudioStatement: [
     ...STATEMENT,
-    ...["currency", "partner", "ours", "opening_gap_xof", "gap_xof", "to_cover_xof", "server_time"],
+    ...[
+      "currency",
+      "partner",
+      "ours",
+      "opening_gap_xof",
+      "off_statement_xof",
+      "gap_xof",
+      "to_cover_xof",
+      "server_time",
+    ],
   ],
   StatementSide: ["opening_xof", "in_xof", "out_xof", "corrections_xof", "closing_xof"],
   StudioDifferencePage: ["items", "next_cursor", "server_time"],

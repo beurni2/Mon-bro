@@ -52,6 +52,11 @@ const [fan, rice] = [difference("amount"), difference("wrong_amount")];
 const open = contractExample("listStudioDifferences", "open");
 const [, , , payoutRow] = contractExample("listStudioDifferences", "all")["items"] as [object, object, object, object];
 const [, , fanRow] = open["items"] as [object, object, object];
+/** Money that left with no line, as the list has it. */
+const noLineRow = without(
+  difference("off_statement"),
+  ...["currency", "proofs", "corrections", "options", "history", "can_check", "version", "server_time"],
+);
 /** The rice's, followed by Ben until the next day at 9:00. */
 const followed = {
   ...rice,
@@ -335,6 +340,7 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-differences-first-page": { ...list, body: { ...open, next_cursor: "page-2" } },
   "web-differences-settled": { ...list, body: { ...open, items: [payoutRow] } },
   "web-differences-of-day": { ...list, body: { ...open, items: [fanRow] } },
+  "web-differences-of-day-no-line": { ...list, body: { ...open, items: [noLineRow] } },
   "web-differences-of-day-settled": { ...list, body: { ...open, items: [{ ...fanRow, state: "settled" }] } },
   "web-differences-page-emptied": {
     ...list,

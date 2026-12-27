@@ -26,7 +26,7 @@ Mon Bro sends a refund or a payout to the partner once, under a reference drawn 
 
 Until then its money could still leave, and nobody saw what the partner did meanwhile. A person's questions change nothing of them.
 
-**The statements** it takes are those of each day from the one it first left to the one after those two days began, here and compared, with no open difference about it, nor about a movement of its kind that nothing here is about: that may be this very one, without our reference. A movement of a day before it first left can't be, nor one that the partner said was for another shop. While a statement is missing or such a difference is open, it's asked about on.
+**The statements** it takes are those of each day from the one it first left to the one after those two days began, here and compared, with no open difference about it, nor about a movement of its kind that nothing here is about: that may be this very one, without our reference. A movement of a day before it first left can't be, nor one that the partner said was for another shop. Nor is one closed while money that left the account with no line at all may be its (`stage-4-off-statement.md`, section 3). While a statement is missing or such a difference is open, it's asked about on.
 
 **Closed, a payout** frees its sales: the next one takes those nothing holds, and a decision that waited to know where the money was is applied (FQ128). **Closed, a refund** is finance's to make again, by « Relancer le remboursement », as any the partner refused.
 

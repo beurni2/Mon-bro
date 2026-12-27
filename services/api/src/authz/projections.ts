@@ -2850,6 +2850,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "partner:StatementSide",
       "ours:StatementSide",
       "opening_gap_xof",
+      "off_statement_xof",
       "gap_xof",
       "to_cover_xof",
       "server_time",

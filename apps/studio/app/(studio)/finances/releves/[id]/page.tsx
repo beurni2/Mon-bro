@@ -169,7 +169,7 @@ function ItsDifferences({
 
 /** A day of the account at the partner, line by line, as each side has it. */
 function Sums({ statement, when }: { readonly statement: Statement; readonly when: When }) {
-  const { partner, ours, openingGapXof, toCoverXof, state, open } = statement;
+  const { partner, ours, openingGapXof, offStatementXof, toCoverXof, state, open } = statement;
   // While the day is being compared, how far apart the two are says nothing yet.
   const gapXof = state === "checking" ? 0 : statement.gapXof;
   // Every movement of the day agrees, and yet the two moved apart, or closer: they count one on different days (T40).
@@ -218,7 +218,9 @@ function Sums({ statement, when }: { readonly statement: Statement; readonly whe
                 value: (
                   <>
                     <span className="block figure">{gapWords(openingGapXof)}</span>
-                    <span className="block secondary">{t("statements.page.fromBefore")}</span>
+                    {offStatementXof === null ? (
+                      <span className="block secondary">{t("statements.page.fromBefore")}</span>
+                    ) : null}
                   </>
                 ),
               },

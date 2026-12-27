@@ -83,10 +83,13 @@ describe("one day", () => {
       partner: { openingXof: 612_000, inXof: 96_000, outXof: 130_500, correctionsXof: 0, closingXof: 577_500 },
       ours: { openingXof: 612_000, inXof: 96_000, outXof: 130_000, correctionsXof: 0, closingXof: 578_000 },
       openingGapXof: 0,
+      offStatementXof: null,
       gapXof: -500,
       toCoverXof: 0,
       serverTime: "2026-12-08T10:00:00Z",
     });
+    // The day that began with less than the one before had ended with, which no line says.
+    expect(pickStatement(example("getStudioStatement", "off_statement"))?.offStatementXof).toBe(-1_200);
     for (const [name, value] of Object.entries(contractExamples("getStudioStatement"))) {
       expect(pickStatement(value), name).not.toBeNull();
     }
@@ -101,6 +104,7 @@ describe("one day", () => {
       { ours: { ...side, out_xof: 0.5 } },
       { partner: { ...side, closing_xof: "577500" } },
       { opening_gap_xof: undefined },
+      { off_statement_xof: "-1200" },
       { gap_xof: null },
       { to_cover_xof: -500 },
       { server_time: undefined },

@@ -164,6 +164,8 @@ Eighteen operations, all Studio's, for finance and administration alone:
 | … it has more | | `partner_fee`, `loss`, `keep_ours` |
 | … it sent it twice | | `loss`, `keep_ours` |
 | Its own fee, or money out that nothing of ours explains | | `partner_fee`, `loss`, `keep_ours`, the first two once a statement has it |
+| Money out with no line at all: a day that began with less than the one before had ended with (`off_statement`, `stage-4-off-statement.md`) | The same sum comes back with no line either, to the franc | `partner_fee`, `loss`, `keep_ours` |
+| … money in | The same sum leaves with no line either, to the franc | `keep_ours` |
 | What a shop gave back: only the partner has it, ¹ or for more | Recorded as it came, when it's no more than the debt; ¹ else up to it | |
 | … it has less, or doesn't have it | When a message says it, the debt and its case are open again for the whole of it; ¹ when only the statement does, or for a part | `keep_ours` |
 

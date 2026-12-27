@@ -44,7 +44,7 @@ import {
   sold,
 } from "./payout-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
-import { amend, differencesOf, holdBack, lookNow, nextDay, onlyDifference, today } from "./statement-world.ts";
+import { amend, changes, differencesOf, holdBack, lookNow, nextDay, onlyDifference, today } from "./statement-world.ts";
 
 const sql = appSql(8);
 beforeAll(() => removeOrders(sql, []));
@@ -687,6 +687,95 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
       record(movement());
       await world.pass(HOUR);
       expect(await look()).toMatchObject({ trouble: "mismatch", asks: false });
+    }),
+  );
+});
+
+describe("money that left with no line on any statement may be it (T34, T40; docs/plans/stage-4-off-statement.md)", () => {
+  /** What finance reads of one that this difference keeps from going on. */
+  const keptBy = (kind: Kind, id: string) =>
+    kind === "refund"
+      ? { difference: { id, resolved: false } }
+      : { kept_by: [{ reason: "partner_difference", followed_in: { id } }] };
+
+  it.each(KINDS)("a %s doesn't go again while it may, then does once two people said what left", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      // Nobody can ask about it for two days, the second of which begins with that much less.
+      Object.assign(world.script, { [kind]: new PartnerUnreachable("it's down") });
+      changes(world, today(world, 1), -its.movement().amount);
+      await nextDay(world);
+      await nextDay(world);
+      its.record();
+      await world.pass(NEXT_QUESTION);
+      expect([its.sends(), await its.look()]).toMatchObject([1, { state: "submitted", said: "not_received" }]);
+      const { id, movement } = await onlyDifference(world);
+      expect(movement).toBe("off_statement");
+      expect(await readBy(world, kind, its.id)).toMatchObject({ next_sending: "kept", ...keptBy(kind, id) });
+      await correct(world, await two(world), id, "loss");
+      expect(await readBy(world, kind, its.id)).toMatchObject({ next_sending: "again" });
+      await world.pass(NEXT_QUESTION);
+      expect(its.sends()).toBe(2);
+    })(),
+  );
+  it.each(KINDS.flatMap((kind) => [[kind, "its very sum", 0] as const, [kind, "more than its sum", 2_000] as const]))(
+    "nor is a %s closed while it may, when what left is %s",
+    (kind, _, more) =>
+      scripted(async (world) => {
+        const its = await lost(world, kind);
+        changes(world, today(world, 1), -its.movement().amount - more);
+        await world.pass(4 * DAY);
+        expect([its.sends(), await its.look()]).toMatchObject([2, { state: "submitted", trouble: null }]);
+        const { id, movement } = await onlyDifference(world);
+        expect(movement).toBe("off_statement");
+        expect(await readBy(world, kind, its.id)).toMatchObject(keptBy(kind, id));
+        await correct(world, await two(world), id, "partner_fee");
+        await world.pass(NEXT_QUESTION);
+        expect(await its.look()).toMatchObject(CLOSED[kind]);
+      })(),
+  );
+  it.each(KINDS)("a %s goes on by itself once that money came back the way it left", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      const { amount } = its.movement();
+      changes(world, today(world, 1), -amount);
+      changes(world, today(world, 4), amount);
+      await world.pass(4 * DAY);
+      expect(await its.look()).toMatchObject({ state: "submitted", trouble: null });
+      await nextDay(world);
+      expect(await onlyDifference(world)).toMatchObject({ movement: "off_statement", settled: true });
+      await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
+    })(),
+  );
+  it.each(
+    KINDS.flatMap((kind) => [
+      [kind, "less than its sum", 1, (amount: number) => 100 - amount] as const,
+      [kind, "on the day it first left, before it did", 0, (amount: number) => -amount] as const,
+      [kind, "the other way", 1, (amount: number) => amount] as const,
+    ]),
+  )("a %s doesn't wait for money that moved %s", (kind, _, day, xof) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      changes(world, today(world, day), xof(its.movement().amount));
+      await world.pass(4 * DAY);
+      expect(await onlyDifference(world)).toMatchObject({ movement: "off_statement", settled: false });
+      expect([its.sends(), await its.look()]).toMatchObject([2, CLOSED[kind]]);
+    })(),
+  );
+  it(
+    "one that left soon after midnight does wait for what that day began without: the partner's clock isn't ours",
+    scripted(async (world) => {
+      await paid(world);
+      await ensureStatements(world);
+      // Twenty minutes into the next day.
+      await world.pass(16 * HOUR + 20 * MINUTE);
+      const its = await lost(world, "refund");
+      changes(world, today(world), -its.movement().amount);
+      await world.pass(4 * DAY);
+      expect([its.sends(), await its.look()]).toMatchObject([2, { state: "submitted", trouble: null }]);
+      const { id } = await onlyDifference(world);
+      expect(await readBy(world, "refund", its.id)).toMatchObject(keptBy("refund", id));
     }),
   );
 });

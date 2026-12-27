@@ -343,6 +343,10 @@ const page7Settled = statementPage({ ...statement7, state: "settled", open_diffe
 const day8 = [side(day7[0].closing_xof, 34_000, 40_000), side(day7[1].closing_xof, 34_000, 40_000, -500)] as const;
 const page8 = statementPage(statement8, ...day8, dec(9, "08:00"), 500);
 const page8Checking = statementPage(statement(8, [6, 0, 0, 0], { state: "checking" }), ...day8, dec(9, "05:51"), 500);
+/** The 9th began with 1 200 less at the partner than the 8th had ended with, though each of its lines is ours too. */
+const statement9 = statement(9, [4, 4, 1, 1], { state: "differs" });
+const day9 = [side(day8[0].closing_xof - 1_200, 21_000, 0), side(day8[1].closing_xof, 21_000, 0)] as const;
+const page9 = { ...statementPage(statement9, ...day9, dec(10, "08:00"), 500), off_statement_xof: -1_200 };
 
 // S12: the differences.
 
@@ -759,6 +763,56 @@ const settledPage = difference(settledRow, {
   version: 4,
 });
 
+/** Money that left the partner between two days, that no line says: it gave no reference, and nothing of ours is asked. */
+const noLine = difference(
+  {
+    id: "dif_sans_ligne",
+    reference: "T6KH-3WPM",
+    simulated: true,
+    kind: "partner_only",
+    movement: "off_statement",
+    state: "open",
+    statement_id: statement9.id,
+    day: statement9.day,
+    partner: { direction: "out", amount_xof: 1_200, times: 1, at: dec(9, "00:00") },
+    gap_xof: -1_200,
+    blocks: [] as object[],
+    opened_at: dec(10, "05:52"),
+    updated_at: dec(10, "05:52"),
+  },
+  {
+    options: [
+      option("keep_ours", {}, true),
+      option("partner_fee", { amount_xof: 1_200 }),
+      option("loss", { amount_xof: 1_200, lost_xof: 1_200 }),
+    ],
+    history: [step("found", dec(10, "05:52"))],
+    can_check: false,
+    server_time: dec(10, "08:00"),
+  },
+);
+/** The same, put back two nights later the way it left: the two sides agree again. */
+const noLineBack = {
+  ...noLine,
+  state: "settled",
+  settled_by: "partner",
+  settled_at: dec(12, "05:50"),
+  options: [] as object[],
+  history: [...noLine.history, step("settled", dec(12, "05:50"))],
+  updated_at: dec(12, "05:50"),
+  version: 2,
+  server_time: dec(12, "08:00"),
+};
+/** More at the partner than there should be: nobody paid it, so there's nobody to give it back to. */
+const noLineIn = {
+  ...noLine,
+  id: "dif_sans_ligne_entree",
+  reference: "Q4ZR-7NFC",
+  partner: { ...noLine.partner, direction: "in" },
+  gap_xof: 1_200,
+  options: [option("keep_ours", {}, true)],
+};
+
 // S07: who bears a payment the partner took back (spec §17; FQ127).
 
 const reversal = STUDIO_MONEY_CASES.reversal;
@@ -1062,6 +1116,7 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
     settled: { summary: "The same day, its difference settled the next", value: page7Settled },
     agrees: { summary: "The two agree, by the correction of that day: 500 for Mon Bro to put back", value: page8 },
     checking: { summary: "Just fetched: its lines are being compared", value: page8Checking },
+    off_statement: { summary: "It began with 1 200 less than the day before had ended with", value: page9 },
   },
   listStudioDifferences: {
     open: {
@@ -1096,6 +1151,12 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       summary: "A payout one statement left out and the next one has: the two sides agree again",
       value: settledPage,
     },
+    off_statement: {
+      summary: "1 200 left the partner with no line: a person explains it, or it comes back",
+      value: noLine,
+    },
+    off_statement_back: { summary: "The same, put back two nights later with no line either", value: noLineBack },
+    off_statement_in: { summary: "1 200 came in with no line: only our side may stand", value: noLineIn },
   },
   reconcileStudioDifference: {
     same: {
