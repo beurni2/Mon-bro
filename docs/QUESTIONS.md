@@ -774,3 +774,23 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** neither for now. An alert speaks of the day's prices alone. A plan runs 14 days at most and its page says at once what it can reach; whoever wants it joins or shares it. If people ask for it, an alert of Les bons plans' own can come after the pilot.
     - The other readings: an alert on the plan's own page (« Préviens-moi à 12 000 F CFA »), useful once messages exist (Stage 5); or A12 as written, an exception to T66.
     - Needed by: Stage 6.
+- **FQ140. Who can say that a shop can't supply a buyer of its plan.**
+    - Spec §12: after a successful close, "record inability to supply as a fulfillment failure with the applicable return", and §13 gives back all that's left of what the buyer paid. No source says who in the shop may do it. It sends money back and breaks a promise. Raised by the app lane's Stage 6 plan, agreed with the api lane.
+    - **Default:** the owner or the manager, for one buyer at a time, with a reason. The page names what goes back before it asks, and the money leaves at once, without waiting for Studio, which sees each one. The final price stays what it was for the others.
+    - The other readings: Studio approves each one, so the buyer waits; or a cashier may too, since they are at the counter.
+    - Needed by: Stage 6.
+- **FQ141. How many places a Plan d'offre can have.**
+    - Spec §10.1 sets no limit; its example has 30. A close decides everyone's price in one act and must stay fast (spec §33), and a mistyped « 10000 » would block a shop's stock. Raised by the api lane's Stage 6 plan.
+    - **Default:** from 2 to 1 000, and never more than the branch's free units (T23).
+    - The other readings: 200 at most for the pilot; or no limit but the stock.
+    - Needed by: Stage 6.
+- **FQ142. When a plan's price is set, after its close.**
+    - Spec §12 and FQ25 give ten minutes to check the last payments. When every payment already has its answer, nothing is left to wait for. Raised by the api lane's Stage 6 plan; FQ137 gives the page's words.
+    - **Default:** as soon as every payment has its answer, and about ten minutes after the close at the latest: ten minutes from the first question asked to the partner, a second or so after the close.
+    - The other reading: always ten minutes after, so that the announced hour is the real one.
+    - Needed by: Stage 6.
+- **FQ143. What becomes of an open plan when Studio restricts or suspends its shop.**
+    - FQ46 answers it for reservations already made: they stay. A plan holds the money of people who paid, and more could still pay. Raised by the api lane's Stage 6 plan; test A14.
+    - **Default:** the plan takes nobody new at once. Those who paid keep their place, the close goes on, and the shop is paid only once it's allowed again (T42). If Studio judges that the shop won't deliver, its administration cancels the plan before its price is set, with a reason, and everyone's money goes back. After that, each buyer's case decides.
+    - The other readings: every open plan of a restricted shop is cancelled at once; or new buyers may still join, since the shop may be cleared within the day.
+    - Needed by: Stage 6.

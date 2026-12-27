@@ -79,7 +79,7 @@ A reader of this section can say who sees a buyer's budget (only the buyer and t
 | Server | A Fastify API and a worker in one image on Fly.io, Paris, with plain SQL and an OpenAPI contract generated from TypeBox | sections 6 and 7; ADR-003, ADR-005, ADR-024 |
 | Data | Supabase Postgres and Storage, Paris, with the tables in an `app` schema owned by `monbro_app`. Supabase's own data API is off, and a probe checks it after every deploy | ADR-003, ADR-012; T15 |
 | Identity | The API's own: phone numbers and one-time codes through an SMS adapter (provider: FQ11), rotating sessions, a TOTP second factor for Studio | ADR-008; T21 |
-| Money | The partner adapter of spec §15, with the simulated partner in `dev`; a double-entry journal mirroring the partner; refunds, reconciliation and settlement controls | ADR-009; T34 to T44 |
+| Money | The partner adapter of spec §15, with the simulated partner in `dev`; a double-entry journal mirroring the partner; refunds, reconciliation and settlement controls. Built in Stage 4 (`services/api/src/money/`): paid orders, payments on the partner's word, refunds, cases about a payment and their decisions, payout accounts, payouts to shops, statements and their differences | ADR-009, ADR-076, ADR-077; T34 to T44; `docs/plans/stage-4-api.md` |
 | Files | Private buckets read through short-lived URLs after the authorization check; public derivatives for merchandising photos, made from the first public page (Stage 2's W03): until then a branch's photos are short-lived signed URLs too, so a refused shop's photo is never public (`docs/plans/stage-1-verification.md`) | ADR-010; T14 |
 | Time | The database's clock, read after the locks; Africa/Ouagadougou for display; a clock only `dev` can move | ADR-011; T1 to T5 |
 | Design | The founder's brand V1 and Claude Design's frames, through handoffs from the app lane; Claude Code never designs | ADR-006; T50; `docs/DESIGN-HANDOFF.md` |
@@ -148,7 +148,7 @@ How work reaches `main`: a slice on its own branch, with its tests written first
 Stages and gates (`docs/MILESTONES.md`; ADR-019):
 - Stage 0 → Gate 0: foundations and spikes;
 - Stages 1 and 2 → Gate A: geography, accounts, branches and catalog; Trouve-moi ça, reservation and pickup;
-- Stages 3 and 4 → Gate B: Le Prix du Jour; money infrastructure with the simulated partner;
+- Stages 3 and 4 → Gate B: Le Prix du Jour; money infrastructure with the simulated partner (passed on 2026-12-26; the founder then asked for Stage 6 before Stage 5);
 - Stages 5, 6 and 7 → Gate C: store apps, push and links; Plans d'offre; Plans d'achat and sharing;
 - Stage 8 → Gate D: operations, privacy and readiness;
 - Gate E: the controlled pilot, only with a contracted partner.
