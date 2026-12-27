@@ -7,7 +7,8 @@
 //   so a message that says one failed has the record asked, and changes nothing by itself.
 // - One it never had goes again by itself once, the very same, an hour after it left, if nothing holds it. It's closed as
 //   one that failed two days after it last left, still never had, once the statements of those days have come without it:
-//   what comes next is a person's to decide.
+//   what comes next is a person's to decide. One that it told us of, and has no trace of since, never goes again, and is
+//   closed so two days after that word.
 // - Nothing is posted by guess: another sum, or a second one, waits for a person, and for the partner's statement.
 
 import type postgres from "postgres";
@@ -29,12 +30,14 @@ import {
   RECORD_LAG_MS,
   saysAgain,
   STILL_SAID_MS,
+  unheard,
   type Answer,
   type LastSaid,
   type Word,
 } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
 import type { Columns, Partner, PartnerStatus } from "./payments.ts";
+import { tellsOf } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -46,6 +49,12 @@ export interface InstructionCase {
   readonly merchant: string | null;
   readonly now: ServerNow;
 }
+
+/**
+ * What one that the partner's record never had does next (T41, T42): it goes again, unless something holds it here; or it
+ * waits for money that has to come back first, as before it ever left, and isn't closed however long that takes.
+ */
+export type Again = "goes" | "waits" | "held";
 
 /** What's its own of a refund, or of a payout. */
 export interface InstructionKind<Case extends InstructionCase> {
@@ -63,8 +72,8 @@ export interface InstructionKind<Case extends InstructionCase> {
    * `columns`.
    */
   refuse(tx: Tx, held: Case, columns: Columns, code: string | null): Promise<void>;
-  /** Whether one that never reached the partner may leave again now. Where there is none, it waits for what holds it to end. */
-  mayGoAgain?(tx: Tx, held: Case): Promise<boolean>;
+  /** Whether anything here holds one that the partner's record never had. */
+  mayGoAgain(tx: Tx, held: Case): Promise<Again>;
   /** Once its record was heard to the end. */
   concluded?(tx: Tx, held: Case): Promise<void>;
   /** After any word of the partner's about it, a message's or its record's. */
@@ -289,18 +298,20 @@ async function conclude<Case extends InstructionCase>(
     const asHeld =
       own === (its.state === "confirmed" ? its.amountXof : 0) &&
       movements.every((movement) => movement.status === "failed" || paysPart(kind.table, held, movement));
-    // One that didn't move the money, of which it said since that it did, or named a movement it has no trace of, may
+    // One that didn't move the money, of which it said since that it did, or that it told us of and has no trace of, may
     // have moved it.
-    const told = its.state === "confirmed" ? null : await toldOtherwise(tx, kind.table, its, movements);
+    const told = its.state === "confirmed" ? null : await toldOtherwise(tx, kind.table, its, movements, declined);
     const agreed = asHeld && (told === null || (told === "named" && (await neverHad(tx, kind.table, held, answer))));
     // What it lacks may still come. Money that moved besides the one that paid, or may, it says already.
     const besides = movements.some(
       ({ status, providerReference }) =>
         its.state === "confirmed" && status !== "failed" && providerReference !== its.providerReference,
     );
-    // How it ended stays, and a person looks.
+    // How it ended stays, and a person looks. Its record says more with time, of one it has no trace of and of one it has
+    // in progress alike.
     const trouble = agreed ? null : caughtUp || besides ? "mismatch" : its.trouble;
-    const on = asHeld && told === "named" && !agreed ? askedOn(held) : {};
+    const unsettled = movements.some(({ status }) => status === "pending" || status === "unknown");
+    const on = unsettled || (asHeld && told === "named" && !agreed) ? askedOn(held) : {};
     return follows(tx, kind, held, { ...columns, ...(trouble === its.trouble ? {} : { trouble }), ...on });
   }
 
@@ -308,7 +319,7 @@ async function conclude<Case extends InstructionCase>(
   if (stands === "refused") {
     if (its.trouble === "refused") return write(tx, kind, held, columns);
     const failed = movements.findLast(({ status }) => status === "failed");
-    await kind.refuse(tx, held, columns, declined ?? failed?.code ?? null);
+    await kind.refuse(tx, held, columns, declined ?? failed?.code ?? (await refusedWith(tx, kind.table, its.id)));
     return addInstructionStep(tx, kind.table, its.id, { kind: "failed" }, now);
   }
   await follows(tx, kind, held, { ...columns, ...stands });
@@ -328,7 +339,7 @@ async function follows<Case extends InstructionCase>(
   if (columns["to_send"] === true) await turn(0);
   else if (its.askSince === null && typeof columns["ask_since"] === "string") await turn(ASKED_RECENTLY_MS);
 }
-/** Has it asked about on, since it named a movement that its record doesn't have: its silence says more with time. */
+/** Has it asked about on: what its record says of it, or lacks, says more with time. */
 const askedOn = ({ its, now }: InstructionCase): Columns => ({
   ask_since: pgInstant(its.askSince ?? now.epochMicroseconds),
 });
@@ -392,15 +403,19 @@ async function standing<Case extends InstructionCase>(
     return doubtful(its, "mismatch");
   if (some("unknown")) return doubtful(its, "unknown_status");
   if (some("pending")) return its.state === "submitted" ? {} : { state: "submitted", trouble: null };
-  const told = await toldOtherwise(tx, table, its, movements);
+  const told = await toldOtherwise(tx, table, its, movements, answer.declined);
   if (told === "moved") return caughtUp ? doubtful(its, "mismatch") : {};
   if (told === null && (answer.declined !== null || movements.length > 0)) return "refused";
   // One it turned down as it was asked, of which it holds nothing either, or its record may still be behind.
   if ((told === null && its.trouble === "refused") || !caughtUp) return {};
-  const goes = told === null && (await goesAgain(tx, kind, held));
-  if (!goes && (await neverHad(tx, table, held, answer))) return "refused";
+  const again = told === null ? await goesAgain(tx, kind, held) : "held";
+  if (again === "held" && (await neverHad(tx, table, held, answer))) return "refused";
   if (told === "named") return { ...doubtful(its, "mismatch"), ...askedOn(held) };
-  return { state: "submitted", trouble: null, to_send: goes && asked(answer, GOES_AGAIN_MS, its.sentAt) };
+  return {
+    state: "submitted",
+    trouble: null,
+    to_send: again === "goes" && asked(answer, GOES_AGAIN_MS, its.sentAt),
+  };
 }
 
 /**
@@ -416,48 +431,76 @@ const neverHad = async (
   asked(answer, NEVER_HAD_MS, its.sentAt, its.askSince) && (await neverStated(tx, table, its.id, merchant));
 
 /**
- * Whether one the partner never had goes again: the very same instruction, under the same reference (T41), unless a
+ * Whether one the partner never had goes again: the very same instruction, under the same reference (T41), once, unless a
  * statement may have it, or something holds it since.
  */
 async function goesAgain<Case extends InstructionCase>(
   tx: Tx,
   { table, mayGoAgain }: Pick<InstructionKind<Case>, "table" | "mayGoAgain">,
   held: Case,
-): Promise<boolean> {
+): Promise<Again> {
   const [row] = await tx<{ may: boolean }[]>`
     SELECT ${mayLeaveAgain(tx, table, tx`i`, tx`${held.merchant}::text`)} AS may FROM app.${tx(table)} i
     WHERE i.id = ${held.its.id}
   `;
-  return row?.may === true && (mayGoAgain === undefined || (await mayGoAgain(tx, held)));
+  return row?.may === true ? mayGoAgain(tx, held) : "held";
 }
-/** The same as it's about to leave: what the partner's record said a while ago, before what held it ended, is asked again. */
-export const leavesAgain = async <Case extends InstructionCase>(
+/**
+ * The same as it's about to leave. That the partner never had it has to be the last thing heard of it, a moment ago: when
+ * it was asked about since without an answer, when the word is older, or when a message about it waits for its turn, its
+ * record is asked first.
+ */
+export async function leavesAgain<Case extends InstructionCase>(
   tx: Tx,
   kind: Pick<InstructionKind<Case>, "table" | "mayGoAgain">,
   held: Case,
-): Promise<boolean> =>
-  held.its.askedAt !== null &&
-  held.now.epochMicroseconds < later(held.its.askedAt, STILL_SAID_MS) &&
-  (await goesAgain(tx, kind, held));
+): Promise<boolean> {
+  const { its, partner, now } = held;
+  const { notHadAt, askedAt, reference } = its;
+  if (notHadAt === null || notHadAt < (askedAt ?? 0n) || now.epochMicroseconds >= later(notHadAt, STILL_SAID_MS))
+    return false;
+  return !(await unheard(tx, partner, reference)) && (await goesAgain(tx, kind, held)) === "goes";
+}
 
 /**
  * Where nothing its record holds moved the money, how it may have moved all the same: by one it had said was done
- * (`moved`), or only by one it told us of and has no trace of (`named`); null for neither.
+ * (`moved`), or only by one it told us of and has no trace of (`named`); null for neither. A message that only says that
+ * something changed tells of one too, unless its record has one, or it had turned the instruction down.
  */
 async function toldOtherwise(
   tx: Tx,
   table: InstructionTable,
   its: HeldInstruction,
   movements: readonly Movement[],
+  declined: string | null,
 ): Promise<"moved" | "named" | null> {
-  const told = await tx<{ named: string | null; moved: boolean }[]>`
-    SELECT provider_reference AS named, bool_or(said IN ('confirmed', 'reversed')) AS moved
+  const told = await tx<{ named: string | null; moved: boolean | null; hinted: boolean; refused: boolean | null }[]>`
+    SELECT provider_reference AS named, bool_or(said IN ('confirmed', 'reversed')) AS moved,
+           bool_or(kind = 'heard' AND said IS NULL) AS hinted, bool_or(said = 'failed') AS refused
     FROM app.${tx(`${table}_event`)}
-    WHERE ${tx(`${table}_id`)} = ${its.id} AND said IS NOT NULL GROUP BY provider_reference
+    WHERE ${tx(`${table}_id`)} = ${its.id} AND (said IS NOT NULL OR kind = 'heard') GROUP BY provider_reference
   `;
-  if (told.some(({ moved }) => moved)) return "moved";
+  if (told.some(({ moved }) => moved === true)) return "moved";
   const known = new Set(movements.map(({ providerReference }) => providerReference));
-  return told.some(({ named }) => named !== null && !known.has(named)) ? "named" : null;
+  const nothing = movements.length === 0 && declined === null;
+  return told.some(({ named, hinted, refused }) =>
+    named === null ? nothing && hinted && refused !== true : !known.has(named),
+  )
+    ? "named"
+    : null;
+}
+
+/**
+ * The partner's own code for one that a message of its said it refused, and that its record has no trace of; null for one
+ * that it said anything else of, or nothing.
+ */
+async function refusedWith(tx: Tx, table: InstructionTable, id: string): Promise<string | null> {
+  const [last] = await tx<{ said: string; code: string | null }[]>`
+    SELECT e.said, m.said ->> 'code' AS code
+    FROM app.${tx(`${table}_event`)} e LEFT JOIN app.partner_message m ON m.id = e.message_id
+    WHERE e.${tx(`${table}_id`)} = ${id} AND ${tellsOf(tx, tx`e`)} ORDER BY e.seq DESC LIMIT 1
+  `;
+  return last?.said === "failed" ? last.code : null;
 }
 
 const write = async <Case extends InstructionCase>(

@@ -12,7 +12,7 @@ import type { Word } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
 import type { Partner } from "./payments.ts";
 import { changePayout, isOnItsWay, lockPayouts, type HeldPayout } from "./payouts.ts";
-import { nothingHolds } from "./shares.ts";
+import { nothingKeeps, whatKeeps } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -88,7 +88,7 @@ export const PAYOUT: InstructionKind<PayoutCase> = {
       })),
       now,
     ),
-  mayGoAgain: (tx, { its, now }) => nothingHolds(tx, its.id, now),
+  mayGoAgain: async (tx, { its, now }) => (nothingKeeps(await whatKeeps(tx, its.id, now)) ? "goes" : "held"),
   // It's over: its sales are payable again, by a later payout, unless something holds them.
   refuse: async (tx, { its, partner, now }, columns, code) => {
     if (partner.refusesAccount === undefined) throw new Error("payout-word: only the partner's record says it failed");

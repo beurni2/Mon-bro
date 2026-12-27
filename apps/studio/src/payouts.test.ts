@@ -19,10 +19,10 @@ import {
   heldOf,
   heldQuery,
   HOLDERS,
+  holdWords,
   LEFT_OUT,
   listOf,
   listValue,
-  nextWords,
   PAYOUT_LISTS,
   PAYOUT_REFUSALS,
   PAYOUT_STATES,
@@ -42,6 +42,7 @@ import {
   sendingHref,
   standsAs,
   totalWords,
+  type Hold,
 } from "./payouts.ts";
 
 const NBSP = "\u00a0";
@@ -86,10 +87,10 @@ describe("the contract's words", () => {
   it("say « réglé » of one the partner confirmed, and of no other (T34)", () => {
     const paid = PAYOUT_STATES.flatMap((state) =>
       [null, ...PAYOUT_TROUBLES].flatMap((trouble) =>
-        [null, ...PAYOUT_REFUSALS].map((refusal) => ({ state, trouble, refusal, neverHad: false })),
+        [null, ...PAYOUT_REFUSALS].map((refusal) => ({ state, trouble, refusal, noTrace: false })),
       ),
     ).filter((one) => /réglé|versé|reçu|payé/iu.test(headWords(one)));
-    expect(paid).toEqual([{ state: "paid", trouble: null, refusal: null, neverHad: false }]);
+    expect(paid).toEqual([{ state: "paid", trouble: null, refusal: null, noTrace: false }]);
     for (const kind of EVENT_KINDS.filter((one) => one !== "confirmed")) {
       expect(payoutStepWords({ kind, said: null } as Step), kind).not.toMatch(/réglé|versé(?!\p{L})|reçu/iu);
     }
@@ -100,7 +101,7 @@ describe("one the partner never had (T41)", () => {
   const closed = { state: "refused", trouble: null, refusal: "other" } as const;
   it("is never said to have been refused, in the list, on its page and in its history", () => {
     const [refused, never] = (["failed", "not_received"] as const).map((status) => ({
-      ...{ ...closed, neverHad: status === "not_received" },
+      ...{ ...closed, noTrace: status === "not_received" },
       history: [
         { kind: "sent", said: null },
         { kind: "answered", said: status },
@@ -119,32 +120,69 @@ describe("one the partner never had (T41)", () => {
       "Versement refusé par le partenaire",
     ]);
     expect(said(never)).toEqual([
-      "Jamais reçu par le partenaire",
-      "Jamais reçu par le partenaire",
-      "Fermé : le partenaire ne l’a jamais reçu",
+      "Aucune trace chez le partenaire",
+      "Aucune trace chez le partenaire",
+      "Fermé\u00a0: aucune trace chez le partenaire",
     ]);
     // Where the reason isn't known, none is given; and an account to look at is.
     expect(payoutWords("refused")).toBe("Non effectué");
     expect(headWords({ ...refused, refusal: "account" })).toBe(strings.payouts.refusal.account);
     // How it ended is the API's to say, whatever the partner has said since.
-    expect(pickPayout({ ...example("getStudioPayout", "refused"), never_had: true })).toMatchObject({
-      neverHad: true,
+    expect(pickPayout({ ...example("getStudioPayout", "refused"), no_trace: true })).toMatchObject({
+      noTrace: true,
       partner: { status: "failed" },
     });
   });
-  it("says what comes next: the same one, a last time; nothing while something keeps it here; or nothing more", () => {
-    const { sentAgain, kept, none, closes } = strings.payouts.check;
-    const read = (goes_again: boolean, times: number) => {
-      const late = example("getStudioPayout", "to_verify");
-      const sent = Array.from({ length: times }, () => ({ kind: "sent", at: "2026-12-08T09:00:00Z" }));
-      const picked = pickPayout({ ...late, goes_again, history: sent });
-      const asked = pickAskedPayout({ reply: "answered", payout: { ...late, goes_again, history: sent } });
-      expect(asked?.next).toBe(picked?.next);
-      return picked && nextWords(picked);
+
+  it("is said to leave again, to be kept here with every reason, or to leave no more, as the API says it", () => {
+    const late = example("getStudioPayout", "to_verify");
+    const read = (more: object) => {
+      const picked = pickPayout({ ...late, ...more });
+      const asked = pickAskedPayout({ reply: "answered", payout: { ...late, ...more } });
+      expect(asked).toMatchObject({ next: picked?.next, keptBy: picked?.keptBy });
+      return picked && { next: picked.next, keptBy: picked.keptBy };
     };
-    expect(read(true, 1)).toEqual([sentAgain]);
-    expect(read(false, 1)).toEqual([kept, closes]);
-    expect(read(false, 2)).toEqual([none, closes]);
+    const case_ = { id: "cas_x", reference: "C7JY-4RTP" };
+    const holds = [
+      { reason: "dispute", since: "2026-12-08T09:30:00Z", followed_in: case_ },
+      { reason: "account_not_verified", since: "2026-12-08T09:40:00Z", until: "2026-12-11T09:40:00Z" },
+    ];
+    expect(read({ next_sending: "again", kept_by: [] })).toEqual({ next: "again", keptBy: [] });
+    expect(read({ next_sending: "none", kept_by: [] })).toEqual({ next: "none", keptBy: [] });
+    expect(read({ next_sending: "kept", kept_by: holds })).toEqual({
+      next: "kept",
+      keptBy: [
+        { reason: "dispute", until: null, followedIn: case_ },
+        { reason: "account_not_verified", until: "2026-12-11T09:40:00Z", followedIn: null },
+      ],
+    });
+    // Any other says nothing of it.
+    expect(read({})).toEqual({ next: null, keptBy: [] });
+    for (const more of [{ next_sending: "twice" }, { next_sending: "kept", kept_by: [{ reason: "guessed" }] }]) {
+      expect(pickPayout({ ...late, ...more }), JSON.stringify(more)).toBeNull();
+    }
+  });
+});
+
+describe("what holds a sale, or keeps a payout here (T42)", () => {
+  const when = (at: string) => `<${at}>`;
+  const followedIn = { id: "x", reference: "C7JY-4RTP" };
+  const words = (reason: Hold["reason"], of: "sale" | "payout", more: Partial<Hold> = {}) =>
+    holdWords({ reason, until: null, followedIn: null, ...more }, of, when);
+  it("is said of one sale as its payment's page says it", () => {
+    for (const reason of HOLD_REASONS) expect(words(reason, "sale")).toBe(strings.payments.hold[reason]);
+  });
+  it("is said of a payout without naming one sale as the only one", () => {
+    const said = HOLD_REASONS.map((reason) => words(reason, "payout"));
+    expect(new Set(said).size).toBe(HOLD_REASONS.length);
+    for (const line of said) expect(line).not.toMatch(/cet achat/iu);
+  });
+  it("says until when an account waits, and that a difference has its record", () => {
+    for (const of of ["sale", "payout"] as const) {
+      expect(words("account_not_verified", of, { until: "2026-12-11T09:40:00Z" })).toContain("<2026-12-11T09:40:00Z>");
+      expect(words("partner_difference", of, { followedIn })).toBe(strings.payouts.held.difference);
+      expect(words("partner_difference", of)).toBe(strings.payments.hold.partner_difference);
+    }
   });
 });
 
@@ -179,7 +217,7 @@ describe("a list of payouts", () => {
       account: { network: "Réseau A", suffix: "42", holder: "shop", verifiedAt: "2026-11-20T09:02:00Z" },
       trouble: "no_answer",
       refusal: null,
-      neverHad: false,
+      noTrace: false,
       preparedAt: "2026-12-08T06:00:00Z",
       sentAt: "2026-12-08T09:00:00Z",
       endedAt: null,
@@ -296,9 +334,12 @@ describe("one payout", () => {
   });
 
   it("reads an API older than Studio, which doesn't say how one the partner never had stands", () => {
-    const older = (state: string) => without(without(example("getStudioPayout", state), "never_had"), "goes_again");
-    expect(pickPayout(older("refused"))).toMatchObject({ neverHad: false, next: "kept" });
-    expect(pickAskedPayout({ reply: "answered", payout: older("to_verify") })).toMatchObject({ next: "kept" });
+    const older = (state: string) => without(without(example("getStudioPayout", state), "no_trace"), "kept_by");
+    expect(pickPayout(older("refused"))).toMatchObject({ noTrace: false, next: null, keptBy: [] });
+    expect(pickAskedPayout({ reply: "answered", payout: older("to_verify") })).toMatchObject({
+      next: null,
+      keptBy: [],
+    });
   });
 
   it("keeps the reply to a question and what the partner said, apart from where the payout stands (T34)", () => {
@@ -306,7 +347,9 @@ describe("one payout", () => {
       reply: "answered",
       said: "confirmed",
       state: "paid",
-      next: "kept",
+      serverTime: "2026-12-08T10:10:00Z",
+      next: null,
+      keptBy: [],
     });
     const elsewhere = { ...example("getStudioPayout", "paid"), state: "to_verify", trouble: "mismatch" };
     expect(pickAskedPayout({ reply: "answered", payout: elsewhere })).toMatchObject({

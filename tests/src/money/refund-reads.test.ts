@@ -153,7 +153,10 @@ describe("a refund, for its buyer (B28; T9, T34)", () => {
       const pressed = async () =>
         readAs("reconcileStudioRefund", await post(world, finance, refund, "reconcile", { reason: "Toujours rien." }));
       world.clock.advance(2 * MINUTE);
-      expect(await pressed()).toMatchObject({ reply: "answered", refund: { state: "in_progress", goes_again: true } });
+      expect(await pressed()).toMatchObject({
+        reply: "answered",
+        refund: { state: "in_progress", next_sending: "again" },
+      });
       world.clock.advance(HOUR);
       const { reply, refund: page } = await pressed();
       expect([reply, page]).toEqual(["answered", expect.objectContaining({ state: "due", can_check: true })]);

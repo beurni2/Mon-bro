@@ -10,9 +10,11 @@ import { describe, expect, it } from "vitest";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import {
   ACTORS,
+  closedWithoutTrace,
   endedAs,
   EVENT_KINDS,
   HOLD_REASONS,
+  NEXT_SENDINGS,
   ORDER_STATES,
   PARTNER_STATUSES,
   PAYMENT_KINDS,
@@ -30,7 +32,6 @@ import {
   REFUND_STATES,
   refundWords,
   REPLIES,
-  saysNeverHad,
   SHARE_STATES,
   stepWords,
   toCheckQuery,
@@ -86,6 +87,7 @@ describe("the contract's closed lists", () => {
       expect(Object.keys(its).sort(), schema).toEqual([...values].sort());
     }
     expect([...(named("PartnerReply").enum ?? [])].sort()).toEqual([...REPLIES].sort());
+    expect([...(named("NextSending").enum ?? [])].sort()).toEqual([...NEXT_SENDINGS].sort());
     expect([...(named("StudioPaymentToCheck").properties?.["waits_for"]?.enum ?? [])].sort()).toEqual(
       [...ACTORS].sort(),
     );
@@ -123,15 +125,36 @@ describe("how the partner had ended one", () => {
   });
 });
 
-describe("whether the partner says it never had one", () => {
-  const word = (status: "not_received" | "failed", at: string) => ({ status, at: `2026-12-05T${at}Z` });
-  const left = (...times: readonly string[]) => times.map((at) => ({ kind: "sent" as const, at: `2026-12-05T${at}Z` }));
-  it("counts since it last left: the same one, sent again since, may have arrived (T41)", () => {
-    expect(saysNeverHad(word("not_received", "10:00:00"), left("09:00:00"))).toBe(true);
-    expect(saysNeverHad(word("not_received", "10:00:00"), left("09:00:00", "10:00:01"))).toBe(false);
-    expect(saysNeverHad(word("not_received", "10:00:02"), left("09:00:00", "10:00:01"))).toBe(true);
-    expect(saysNeverHad(word("failed", "10:00:00"), left("09:00:00"))).toBe(false);
-    expect(saysNeverHad(null, left("09:00:00"))).toBe(false);
+describe("what closed one that gave nothing", () => {
+  /** The last step, closing it, after what the partner said: null for a message that says no more than that something changed. */
+  const closed = (...said: readonly Step["said"][]) => {
+    const history = [
+      { kind: "sent", said: null },
+      ...said.map((word) => ({ kind: "heard", said: word })),
+      { kind: "failed", said: null },
+    ] as Step[];
+    const last = history.at(-1);
+    return last !== undefined && closedWithoutTrace(last, history);
+  };
+  it("is that the partner has no trace of it, or its refusal, whatever its record lacks since (T41)", () => {
+    expect(closed("not_received")).toBe(true);
+    expect(closed("pending", "not_received")).toBe(true);
+    expect(closed(null, "not_received", "unknown", "not_received")).toBe(true);
+    expect(closed("failed")).toBe(false);
+    // A message said that it refused it: its record's silence since doesn't unsay it.
+    expect(closed("failed", "not_received")).toBe(false);
+    expect(closed("failed", "unknown", "not_received")).toBe(false);
+    expect(closed("not_received", "failed")).toBe(false);
+  });
+  it("is read of a step that closed one alone, in what came before it", () => {
+    const [sent, never, close, later] = [
+      { kind: "sent", said: null },
+      { kind: "answered", said: "not_received" },
+      { kind: "failed", said: null },
+      { kind: "heard", said: "failed" },
+    ] as [Step, Step, Step, Step];
+    expect(closedWithoutTrace(close, [sent, never, close, later])).toBe(true);
+    expect(closedWithoutTrace(never, [sent, never, close])).toBe(false);
   });
 });
 

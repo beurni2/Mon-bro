@@ -184,7 +184,10 @@ describe("asking the partner", () => {
     expect(await asked(`  ${REASON} `)).toEqual({
       last: {
         reason: `  ${REASON} `,
-        ending: { kind: "asked", reply: "answered", said: "confirmed", state: "paid", next: "kept" },
+        ending: {
+          ...{ kind: "asked", reply: "answered", said: "confirmed", state: "paid", serverTime: "2026-12-08T10:10:00Z" },
+          ...{ next: null, keptBy: [] },
+        },
       },
       reread: true,
     });

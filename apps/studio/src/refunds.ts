@@ -1,13 +1,13 @@
 // S10's rules (spec §17, §19, §22, §24, §30; ux §20; studio §9.1, §9.3; F12, F16; T1, T9, T13, T34, T38 to T41,
 // T56): what the pages of the refunds show, their words and their addresses. "Remboursé" stands on the partner's
 // confirmation alone, and no sum is worked out here: each is the API's. Another refund is offered only once this one
-// gave nothing back, refused by the partner or never had by it, and never while the partner can still be asked about it
+// gave nothing back, refused by the partner or without a trace there, and never while the partner can still be asked about it
 // (T41).
 // Only the fields shown reach the pages. src/refunds.test.ts tests them.
 import { pickFollowing, type Following } from "./follow.ts";
 import {
-  closedNeverHad,
-  nextSending,
+  closedWithoutTrace,
+  NEXT_SENDINGS,
   PARTNER_STATUSES,
   pickCaseAbout,
   pickPlace,
@@ -17,7 +17,6 @@ import {
   REFUND_REASONS,
   REFUND_STATES,
   REPLIES,
-  saysNeverHad,
   stepWords,
   type CaseAbout,
   type NextSending,
@@ -63,8 +62,8 @@ export interface RefundRow {
   /** It leaves only once the shop's money is back at the partner (FQ128). */
   readonly awaitingRecovery: boolean;
   readonly trouble: RefundTrouble | null;
-  /** Refused, because the partner never had it (T41), whatever it has said since; an older API doesn't say. */
-  readonly neverHad: boolean;
+  /** Refused, because the partner has no trace of it (T41), whatever it has said since; an older API doesn't say. */
+  readonly noTrace: boolean;
   readonly product: string | null;
   readonly place: Place | null;
   readonly partner: Word | null;
@@ -87,7 +86,7 @@ function pickRow(value: unknown): RefundRow {
     state,
     awaitingRecovery: must(row["awaiting_recovery"], flag),
     trouble: may(row["trouble"], oneOf(REFUND_TROUBLES)),
-    neverHad: may(row["never_had"], flag) ?? false,
+    noTrace: may(row["no_trace"], flag) ?? false,
     product: mayText(row["product_title"]),
     place: may(row["branch"], pickPlace),
     partner,
@@ -109,8 +108,27 @@ export interface RefundPage {
 /** A page of refunds (StudioRefundPage), or null when something in it isn't what Studio reads. */
 export const pickRefundPage = (value: unknown): RefundPage | null => pickPage(value, pickRow);
 
-export interface Refund extends RefundRow {
+/** What says whether one the partner never had leaves again, and why not (T39, T41). */
+export interface WhatNext {
+  /** Whether it does, while the partner says it never had it; null for any other. */
+  readonly next: NextSending | null;
   readonly paymentId: string;
+  /** Whether it waits for its shop's money. */
+  readonly awaitingRecovery: boolean;
+  /** What the partner took back of the payment by itself. */
+  readonly takenBackXof: number;
+  /** The difference with the partner about it, or that makes it wait (S12): the one not settled, else the last. */
+  readonly difference: CaseAbout | null;
+}
+const pickNext = (refund: Readonly<Record<string, unknown>>): WhatNext => ({
+  next: may(refund["next_sending"], oneOf(NEXT_SENDINGS)),
+  paymentId: must(refund["payment_id"], idOf),
+  awaitingRecovery: must(refund["awaiting_recovery"], flag),
+  takenBackXof: must(refund["taken_back_xof"], amount),
+  difference: may(refund["difference"], pickCaseAbout),
+});
+
+export interface Refund extends RefundRow, WhatNext {
   readonly paymentReference: string;
   /** The refund's reference at the partner. */
   readonly partnerReference: string | null;
@@ -119,8 +137,6 @@ export interface Refund extends RefundRow {
   readonly finalXof: number | null;
   readonly givenBackXof: number;
   readonly owedBackXof: number;
-  /** What the partner took back of the payment by itself. */
-  readonly takenBackXof: number;
   /** The partner was asked for it at least once. */
   readonly wasSent: boolean;
   /** When the partner says the buyer had it. */
@@ -130,10 +146,6 @@ export interface Refund extends RefundRow {
   readonly replaces: string | null;
   readonly replacedBy: string | null;
   readonly case: CaseAbout | null;
-  /** The difference with the partner about it, or that makes it wait (S12): the one not settled, else the last. */
-  readonly difference: CaseAbout | null;
-  /** What becomes of it while the partner says it never had it. */
-  readonly next: NextSending;
   readonly canCheck: boolean;
   readonly canResend: boolean;
   readonly version: number;
@@ -146,10 +158,9 @@ const versionNumber = (value: unknown): number | null =>
 function pickWhole(value: unknown): Refund {
   const refund = record(value);
   const canCheck = must(refund["can_check"], flag);
-  const history = each(refund["history"], pickStep);
   return {
     ...pickRow(refund),
-    paymentId: must(refund["payment_id"], idOf),
+    ...pickNext(refund),
     paymentReference: must(refund["payment_reference"], ours),
     partnerReference: may(refund["provider_reference"], theirs),
     receivedXof: must(refund["received_xof"], amount),
@@ -157,15 +168,12 @@ function pickWhole(value: unknown): Refund {
     finalXof: may(refund["final_price_xof"], amount),
     givenBackXof: must(refund["confirmed_back_xof"], amount),
     owedBackXof: must(refund["refund_owed_xof"], amount),
-    takenBackXof: must(refund["taken_back_xof"], amount),
     wasSent: may(refund["sent_at"], instant) !== null,
     confirmedAt: may(refund["confirmed_at"], instant),
-    history,
+    history: each(refund["history"], pickStep),
     replaces: may(refund["replaces"], idOf),
     replacedBy: may(refund["replaced_by"], idOf),
     case: may(refund["case"], pickCaseAbout),
-    difference: may(refund["difference"], pickCaseAbout),
-    next: nextSending(may(refund["goes_again"], flag) ?? false, history),
     canCheck,
     // The contract never allows both. Should an answer say so, the partner is asked first (T41).
     canResend: must(refund["can_resend"], flag) && !canCheck,
@@ -178,26 +186,27 @@ export const pickRefund = (value: unknown): Refund | null => whole(() => pickWho
 
 /**
  * Whether it leaves, or can be made again, only once its difference with the partner is settled (S12; F13): the partner
- * may hold less of its payment than we count. One already on its way waits for nothing, one sent again after the partner
- * said it never had it included; nor does one that doesn't leave again.
+ * may hold less of its payment than we count. One already on its way waits for nothing.
  */
-export function waitsForDifference(
-  refund: Pick<Refund, "difference" | "state" | "trouble" | "wasSent" | "partner" | "canResend" | "history" | "next">,
-): boolean {
-  const { difference, state, trouble, wasSent, partner, canResend, history, next } = refund;
+export function waitsForDifference({
+  difference,
+  state,
+  trouble,
+  wasSent,
+  canResend,
+}: Pick<Refund, "difference" | "state" | "trouble" | "wasSent" | "canResend">): boolean {
   if (difference === null || difference.resolved) return false;
   if (trouble === "refused") return !canResend;
-  if (trouble === "late") return !wasSent || (next === "again" && saysNeverHad(partner, history));
+  if (trouble === "late") return !wasSent;
   return trouble === null && state === "due";
 }
 
 /** What came of asking the partner (StudioRefundCheck): its reply and what it last said, then where the refund
  * stands for Mon Bro, which the partner's word alone doesn't settle (T34), and what becomes of one it never had. */
-export interface AskedRefund {
+export interface AskedRefund extends WhatNext {
   readonly reply: Reply;
   readonly said: PartnerStatus | null;
   readonly state: RefundState;
-  readonly next: NextSending;
 }
 export const pickAskedRefund = (value: unknown): AskedRefund | null =>
   whole(() => {
@@ -207,7 +216,7 @@ export const pickAskedRefund = (value: unknown): AskedRefund | null =>
       reply: must(check["reply"], oneOf(REPLIES)),
       said: may(refund["partner"], (word) => oneOf(PARTNER_STATUSES)(pickWord(word).status)),
       state: must(refund["state"], oneOf(REFUND_STATES)),
-      next: nextSending(may(refund["goes_again"], flag) ?? false, each(refund["history"], pickStep)),
+      ...pickNext(refund),
     };
   });
 
@@ -258,16 +267,29 @@ export function refundsQuery(list: RefundList, cursor: string | null): string {
 // ---- Words ----
 
 /** What stands first on a line and on the page: what's wrong when something is, or where the refund stands. */
-export const headWords = (refund: Pick<RefundRow, "trouble" | "state" | "awaitingRecovery" | "neverHad">): string => {
-  const { trouble, neverHad } = refund;
+export const headWords = (refund: Pick<RefundRow, "trouble" | "state" | "awaitingRecovery" | "noTrace">): string => {
+  const { trouble, noTrace } = refund;
   if (trouble === null) return refundWords(refund);
-  // One it never had is closed like one it refused (T41), and isn't said to be.
-  return t(trouble === "refused" && neverHad ? "refunds.neverHad" : `refunds.trouble.${trouble}`);
+  // One it has no trace of is closed like one it refused (T41), and isn't said to be.
+  return t(trouble === "refused" && noTrace ? "refunds.noTrace" : `refunds.trouble.${trouble}`);
 };
 
-/** What comes next for one the partner says it never had, sentence by sentence (T41). */
-export const nextWords = ({ next }: Pick<Refund, "next">): readonly string[] =>
-  next === "again" ? [t("refunds.check.sentAgain")] : [t(`refunds.check.${next}`), t("refunds.check.closes")];
+/** What becomes of one the partner says it never had (T41), as its page says it; null for any other, and for one that waits
+ * for its shop's money again, which the page says as before it first left. A difference that keeps it here stands under the
+ * head of its page; a word of the partner's about its money, on its payment's. */
+export function whatBecomes({
+  next,
+  awaitingRecovery,
+  takenBackXof,
+  difference,
+}: Omit<WhatNext, "paymentId">): "again" | "takenBack" | "none" | "keptByDifference" | "keptByAnswer" | null {
+  if (next === null || awaitingRecovery) return null;
+  if (next === "again") return next;
+  // Nothing is owed any more: once it's sure that this one gave nothing back, it's closed without another.
+  if (takenBackXof > 0) return "takenBack";
+  if (next === "none") return next;
+  return difference !== null && !difference.resolved ? "keptByDifference" : "keptByAnswer";
+}
 
 /** What a step of a refund's `history` says; what the partner said and what it was asked, as a payment's do. */
 export function refundStepWords(step: Step, history: readonly Step[] = []): string {
@@ -275,7 +297,7 @@ export function refundStepWords(step: Step, history: readonly Step[] = []): stri
     case "confirmed":
       return t("refunds.step.refund.confirmed");
     case "failed":
-      return t(closedNeverHad(step, history) ? "refunds.step.neverHad" : "refunds.step.failed");
+      return t(closedWithoutTrace(step, history) ? "refunds.step.noTrace" : "refunds.step.failed");
     case "created":
     case "reversed":
     case "cancelled":

@@ -7,8 +7,8 @@ import { askInstruction, followInstruction, waitsForPartner, type AskedKind, typ
 import { leavesAgain } from "./instruction-word.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
-import { lockRefund, REFUND, type RefundCase } from "./refund-word.ts";
-import { addRefundStep, mayHaveLeft, type StoredRefundState } from "./refunds.ts";
+import { lockRefund, mayLeave, REFUND, type RefundCase } from "./refund-word.ts";
+import { addRefundStep, type StoredRefundState } from "./refunds.ts";
 
 /** What says how one stands. */
 export interface Stands {
@@ -34,30 +34,16 @@ export interface MayMakeAgain extends Stands {
 export const canMakeAgain = ({ state, trouble, doubted }: MayMakeAgain): boolean =>
   state === "exception" && trouble === "refused" && !doubted;
 
-/**
- * Whether money may leave the payment for this refund. Not while it's in doubt, since what the partner may never have
- * taken isn't given back; nor while more may have left it than we count, for the buyer or for the shop, since what's left
- * may then not be there; nor while a difference says so, whatever the partner's record answers (F13); nor before the money
- * its shop had been paid is all back (FQ128): another buyer's would pay it.
- */
-export const mayLeave = ({
-  its,
-  paymentDoubted,
-  paidOut,
-  lacking,
-  refunds,
-}: Pick<RefundCase, "its" | "paymentDoubted" | "paidOut" | "lacking" | "refunds">): boolean =>
-  !its.awaitsRecovery && !paymentDoubted && !paidOut && !lacking && !refunds.some(mayHaveLeft);
-
 const ASKED_REFUND: AskedKind<RefundCase> = {
   ...REFUND,
   lock: lockRefund,
   waits: (refund) => refund.state === "due" || waitsForPartner(refund),
   canAsk: (refund) => canAskAbout({ ...refund, asking: refund.askSince !== null }),
   leaves: async (tx, held) => {
-    if (!mayLeave(held)) return "held";
-    // One the partner never had goes again on a word just heard of it (T41).
-    if (held.its.sentAt !== null && !(await leavesAgain(tx, REFUND, held))) return "asks";
+    // One the partner never had goes again on a word just heard of it, if nothing holds it by then (T41).
+    if (held.its.sentAt !== null) {
+      if (!(await leavesAgain(tx, REFUND, held))) return "asks";
+    } else if (!mayLeave(held)) return "held";
     await addRefundStep(tx, held.its.id, { kind: "sent" }, held.now);
     return "leaves";
   },

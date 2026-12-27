@@ -3,9 +3,9 @@
 // it: what's wrong and what it means for the shop; then the one next step the API allows, the way to its last look
 // before it's sent, or « Vérifier le statut » once it was. What came of asking stands over the form and takes the
 // focus. Once the payout is gone, or the role, nothing of it stays on the page (T6, T7).
+import { formatDateTime } from "@monbro/domain/format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { nextWords } from "../../../../../src/payouts.ts";
 import { t } from "../../../../../src/strings.ts";
 import { useStep } from "../../../../use-step.ts";
 import { Refused } from "../../../refused.tsx";
@@ -14,6 +14,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { AskedPanel, AskForm } from "../../ask.tsx";
 import { askStep } from "./actions.ts";
 import type { AskState, Ending } from "./steps.ts";
+import { WhatNext } from "./what-next.tsx";
 
 const UNASKED: AskState = {};
 
@@ -123,7 +124,9 @@ function EndingPanel({ ending, explained }: { readonly ending: Ending; readonly 
           said={ending.said}
           confirmed={ending.state === "paid"}
           nothingToAsk={t("payouts.check.nothingToAskBody")}
-          whatNext={explained ? [] : nextWords(ending)}
+          whatNext={
+            explained ? null : <WhatNext {...ending} when={(at) => formatDateTime(at, { now: ending.serverTime })} />
+          }
         />
       );
     case "noAnswer":

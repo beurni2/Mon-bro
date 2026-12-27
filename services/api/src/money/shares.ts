@@ -224,21 +224,45 @@ export async function saleMoney(tx: Tx, orderId: string, now: ServerNow): Promis
 export const reasonsOf = (holds: readonly Hold[]): readonly HoldReason[] =>
   REASONS.filter((reason) => holds.some((hold) => hold.reason === reason));
 
-/**
- * Whether nothing holds the money of a payout sent that never left. Nothing did when an operator sent it (F14); but whatever
- * holds one of its sales since, or its shop, keeps it here (T42), and it goes to no account but the one its shop is paid
- * on now.
- */
-export async function nothingHolds(tx: Tx, payoutId: string, now: ServerNow): Promise<boolean> {
-  const itsSales = tx`o.id IN (SELECT l.order_id FROM app.payout_line l WHERE l.payout_id = ${payoutId})`;
-  const [held] = await tx`
-    SELECT 1 FROM (${salesMoney(tx, itsSales, now, { neverLeft: payoutId })}) s WHERE s.state <> 'payable'
-    UNION ALL
+/** What keeps here a payout sent that never left. */
+export interface Kept {
+  /**
+   * Whether each of its sales may be paid today, as it could when an operator sent it (T42). One that isn't is held, or
+   * waits its hours again since a dispute about it was decided (FQ125, FQ128).
+   */
+  readonly payable: boolean;
+  /** What holds its sales, or its shop, each once: the oldest first. */
+  readonly holds: readonly Hold[];
+  /** Whether it never leaves again: its shop is paid on another account now. */
+  readonly forGood: boolean;
+}
+/** The same, as of `now`: nothing did when an operator sent it (F14). */
+export async function whatKeeps(tx: Tx, payoutId: string, now: ServerNow): Promise<Kept> {
+  // An array: its sales are chosen first, since working out the money of each costs far more.
+  const itsSales = tx`o.id = ANY (ARRAY(SELECT l.order_id FROM app.payout_line l WHERE l.payout_id = ${payoutId}))`;
+  const sales = await tx<Pick<SaleMoney, "own_holds" | "shop_holds">[]>`
+    SELECT s.own_holds, s.shop_holds FROM (${salesMoney(tx, itsSales, now, { neverLeft: payoutId })}) s
+    WHERE s.state <> 'payable'
+  `;
+  const moved = await tx`
     SELECT 1 FROM app.payout p JOIN app.payout_account a ON a.id = p.account_id
     WHERE p.id = ${payoutId} AND a.replaced_at IS NOT NULL
-    LIMIT 1
   `;
-  return held === undefined;
+  return {
+    payable: sales.length === 0,
+    holds: eachOnce(sales.flatMap(({ own_holds: own, shop_holds: shops }) => [...own, ...shops])),
+    forGood: moved.length > 0,
+  };
+}
+/** Whether nothing does. */
+export const nothingKeeps = ({ payable, forGood }: Kept): boolean => payable && !forGood;
+
+/** Holds, the oldest first: of those followed in one record, or that hold a whole shop, the first. */
+export function eachOnce(holds: readonly Hold[]): readonly Hold[] {
+  const sorted = [...holds].sort((a, b) => Number(BigInt(a.since_us) - BigInt(b.since_us)));
+  return sorted.filter(
+    (hold, index) => sorted.findIndex(({ reason, id }) => reason === hold.reason && id === hold.id) === index,
+  );
 }
 
 /** The contract's ShopShare. */

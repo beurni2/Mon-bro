@@ -511,23 +511,24 @@ describe("the partner's word (T34, T56; F03, F04)", () => {
       const { order, payment, of, say, holds, silent } = await recorded(world);
       await world.work();
       await holds(0);
-      // Its payment in doubt, the instruction waits to go again.
+      // Its payment in doubt, the instruction doesn't go again, and is asked about meanwhile.
       world.script.answer = new PartnerUnreachable("a silence");
       await world.hint(payment);
       await world.pass(2 * HOUR);
-      expect(await of(0)).toMatchObject({ state: "submitted", sends: true, said: "not_received" });
+      expect(await of(0)).toMatchObject({ state: "submitted", sends: false, asks: false, said: "not_received" });
       await silent(0);
       await world.hint(await of(0), "refund");
       await world.pass(HOUR);
       expect(await of(0)).toMatchObject({ state: "submitted", sends: false, asks: true });
+      // A message told of it, and its record has no trace of one: it never goes again, and is asked about on.
       await holds(0);
       await world.pass(HOUR);
-      expect(await of(0)).toMatchObject({ sends: true, asks: false });
+      expect(await of(0)).toMatchObject({ trouble: "mismatch", sends: false, asks: true, said: "not_received" });
       // Said to be on its way: nothing goes again, whatever becomes of the payment.
       await holds(0, await say(0, PENDING));
       await world.tell(await say(0, PENDING));
-      await world.work();
-      expect(await of(0)).toMatchObject({ state: "submitted", sends: false, asks: false });
+      await world.pass(HOUR);
+      expect(await of(0)).toMatchObject({ state: "submitted", trouble: null, sends: false, asks: false });
       world.script.answer = null;
       await world.pass(DAY);
       expect(await world.payment(order)).toMatchObject({ state: "confirmed", asks: false });

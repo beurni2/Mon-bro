@@ -143,29 +143,65 @@ export async function mayLack(tx: Tx, debitId: string): Promise<boolean> {
 }
 
 /**
- * Whether the partner's statements may have the instruction `row` (a table's alias) that its record doesn't, and nobody has
- * explained it yet (F13; spec §16): a difference about it, or about a movement of its kind that nothing here is about and
- * that the partner didn't say is for another shop than `merchant`, an expression (null: none was named).
+ * Whether the open difference `f` may be about the instruction `row` (a table's alias), that the partner's record doesn't
+ * have (F13; spec §16): it says so, or its movement is of the same kind and nothing here is about it. Not one of a day
+ * before `row` first left, an hour apart for the two clocks, nor one that the partner said is for another shop than
+ * `merchant`, an expression (null: none was named).
  */
-const mayBeStated = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`
-  EXISTS (
-    SELECT 1 FROM app.difference f
-    WHERE f.provider = ${row}.provider AND f.environment = ${row}.environment AND f.settled_at IS NULL
-      AND (f.${tx(`${table}_id`)} = ${row}.id OR (f.movement = ${table} AND ${ofNothing(tx)} AND NOT EXISTS (
-             SELECT 1 FROM app.partner_message m
-             WHERE m.provider = f.provider AND m.environment = f.environment AND m.said ->> 'kind' = ${table}
-               AND m.said ->> 'providerReference' = f.provider_reference AND m.said ->> 'merchant' <> ${merchant}))))`;
+export const mayBeOf = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`(
+  f.settled_at IS NULL AND f.provider = ${row}.provider AND f.environment = ${row}.environment
+  AND (f.${tx(`${table}_id`)} = ${row}.id OR (
+    f.movement = ${table} AND ${ofNothing(tx)}
+    AND f.day >= (SELECT ((min(e.at) - interval '1 hour') AT TIME ZONE 'UTC')::date FROM app.${tx(`${table}_event`)} e
+                  WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent')
+    AND NOT EXISTS (
+      SELECT 1 FROM app.partner_message m
+      WHERE m.provider = f.provider AND m.environment = f.environment AND m.said ->> 'kind' = ${table}
+        AND m.said ->> 'providerReference' = f.provider_reference AND m.said ->> 'merchant' <> ${merchant}))))`;
+const mayBeStated = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) =>
+  tx`EXISTS (SELECT 1 FROM app.difference f WHERE ${mayBeOf(tx, table, row, merchant)})`;
 /**
- * Whether one that the partner's record never had may leave once more by itself (T41): not a third time, since where its
- * record never shows what it does, each would move the money again; nor while its statements may have it.
+ * Whether the instruction `row` left as often as one does by itself (T41): where the partner's record never shows what it
+ * does, each time more would move the money again.
  */
-export const mayLeaveAgain = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`(
+export const leftTwice = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
   (SELECT count(*) FROM app.${tx(`${table}_event`)} e
-   WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent') < ${MOST_SENT}
-  AND NOT ${mayBeStated(tx, table, row, merchant)})`;
+   WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent') >= ${MOST_SENT})`;
+/** Whether one that the partner's record never had may leave once more by itself (T41): not while its statements may have it. */
+export const mayLeaveAgain = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) =>
+  tx`(NOT ${leftTwice(tx, table, row)} AND NOT ${mayBeStated(tx, table, row, merchant)})`;
+/** Whether the partner's record says of `row`, sent, that it never had it, and has nothing more to say of it: heard since it last left. */
+export const stillNotHad = (tx: Tx, row: Sql) => tx`(
+  ${row}.state = 'submitted' AND ${row}.ask_since IS NULL
+  AND ${row}.partner_status IS NOT DISTINCT FROM 'not_received' AND ${row}.partner_heard_at > ${row}.sent_at)`;
+/** The contract's NextSending: whether one that the partner never had leaves once more by itself (T41). */
+export type NextSending = "again" | "kept" | "none";
+/** What says it, of one sent: whether it left as often as one does, and what may be it all the same. */
+export interface NotHad {
+  readonly twice: boolean;
+  /** The open differences that may be about it, the oldest first. */
+  readonly stated: readonly { readonly id: string; readonly reference: string; readonly since_us: string }[];
+}
+/** The same of a refund or a payout that the partner still says it never had; undefined of any other. */
+export async function notHad(
+  tx: Tx,
+  table: InstructionTable,
+  id: string,
+  merchant: string | null,
+): Promise<NotHad | undefined> {
+  const [row] = await tx<NotHad[]>`
+    SELECT ${leftTwice(tx, table, tx`i`)} AS twice,
+           (SELECT coalesce(json_agg(json_build_object('id', f.id, 'reference', f.reference, 'since_us', ${us(tx, tx`f.opened_at`)})
+                                     ORDER BY f.opened_at, f.id COLLATE "C"), '[]'::json)
+            FROM app.difference f WHERE ${mayBeOf(tx, table, tx`i`, tx`${merchant}::text`)}) AS stated
+    FROM app.${tx(table)} i
+    WHERE i.id = ${id} AND ${stillNotHad(tx, tx`i`)}
+  `;
+  return row;
+}
 /**
  * Whether the partner's statements say, as its record does, that it never had one: each was compared, from the day it first
- * left to the day after it last did, or after the partner last named a movement of it, and none may have it.
+ * left to the day after it last did, or after the partner last told us of it, and none may have it.
  */
 export async function neverStated(
   tx: Tx,
@@ -181,7 +217,8 @@ export async function neverStated(
     ) AND NOT ${mayBeStated(tx, table, tx`i`, tx`${merchant}::text`)} AS never
     FROM app.${tx(table)} i CROSS JOIN LATERAL (
       SELECT (min(e.at) FILTER (WHERE e.kind = 'sent') AT TIME ZONE 'UTC')::date AS first,
-             (max(e.at) FILTER (WHERE e.kind = 'sent' OR e.provider_reference IS NOT NULL) AT TIME ZONE 'UTC')::date + 1 AS last
+             (max(e.at) FILTER (WHERE e.kind IN ('sent', 'heard') OR e.provider_reference IS NOT NULL)
+                AT TIME ZONE 'UTC')::date + 1 AS last
       FROM app.${tx(`${table}_event`)} e WHERE e.${tx(`${table}_id`)} = i.id) days
     WHERE i.id = ${id}
   `;

@@ -10,7 +10,6 @@ import { redirect } from "next/navigation";
 
 import { call, type HeldSalePageBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { differenceHref } from "../../../../../src/differences.ts";
 import { paymentHref } from "../../../../../src/payments.ts";
 import {
   HELD_STATES,
@@ -22,13 +21,10 @@ import {
   shopName,
   type HeldSale,
   type HeldState,
-  type Hold,
 } from "../../../../../src/payouts.ts";
-import { refundHref } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
-import { caseHref, filterOf } from "../../../assistance/dossiers/filter.ts";
 import { Empty } from "../../../empty.tsx";
 import { Filters } from "../../../filters.tsx";
 import { PageHead } from "../../../head.tsx";
@@ -37,6 +33,7 @@ import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { ShopMoney } from "../shop-money.tsx";
+import { Why } from "../why.tsx";
 
 export const metadata: Metadata = { title: t("payouts.held.title") };
 
@@ -214,7 +211,7 @@ function Row({ item, withShop, when }: { readonly item: HeldSale; readonly withS
         )}
         {holds.map((hold, index) => (
           // One reason may hold it twice, in two records: their order is the key.
-          <Why key={index} hold={hold} when={when} />
+          <Why key={index} hold={hold} of="sale" when={when} />
         ))}
       </td>
       {state === "held" ? (
@@ -232,62 +229,4 @@ function Row({ item, withShop, when }: { readonly item: HeldSale; readonly withS
       </td>
     </tr>
   );
-}
-
-/** What holds it, in words: an account the partner has checked says from when it serves (FQ129), and a difference with
- * the partner that has its own record is one, no longer an answer still to be checked. */
-function holdWords({ reason, until, followedIn }: Hold, when: When): string {
-  if (until !== null) return t("payouts.held.accountFrom", { when: when(until) });
-  if (reason === "partner_difference" && followedIn !== null) return t("payouts.held.difference");
-  return t(`payments.hold.${reason}`);
-}
-
-/** One reason, and the way to where it's settled. The two that hold the whole shop have no record of their own: they
- * say who settles them. */
-function Why({ hold, when }: { readonly hold: Hold; readonly when: When }) {
-  const { reason, until, followedIn } = hold;
-  return (
-    <span className="block">
-      {holdWords(hold, when)}
-      {until === null && reason === "account_not_verified" ? (
-        <span className="block secondary">{t("payouts.held.account")}</span>
-      ) : null}
-      {reason === "shop_restricted" ? <span className="block secondary">{t("payouts.held.restriction")}</span> : null}
-      {followedIn === null ? null : (
-        <span className="block">
-          <Followed reason={reason} followedIn={followedIn} />
-        </span>
-      )}
-    </span>
-  );
-}
-
-function Followed({
-  reason,
-  followedIn: { id, reference },
-}: {
-  readonly reason: Hold["reason"];
-  readonly followedIn: NonNullable<Hold["followedIn"]>;
-}) {
-  switch (reason) {
-    case "dispute":
-    case "payment_reversed":
-      return (
-        <Link className="link-button" href={caseHref(id, filterOf({}), null)} prefetch={false}>
-          {t("payouts.held.openCase", { reference })}
-        </Link>
-      );
-    case "refund_open":
-      return (
-        <Link className="link-button" href={refundHref(id)} prefetch={false}>
-          {t("payouts.held.openRefund", { reference })}
-        </Link>
-      );
-    default:
-      return (
-        <Link className="link-button" href={differenceHref(id)} prefetch={false}>
-          {t("payouts.held.openDifference", { reference })}
-        </Link>
-      );
-  }
 }

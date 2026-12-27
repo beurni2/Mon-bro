@@ -160,17 +160,22 @@ export const StudioPaidOrder = named(
   }),
 );
 
+// Of a refund or a payout that the partner never had.
+
+export const NextSending = named(
+  "NextSending",
+  "Whether a refund or a payout sent leaves again, while the partner says, since it last left, that it never had it (T41). again: an hour after it left, the server asks once more, and if it's still so sends the very same one, by itself. kept: not while something here keeps it, a payout's `kept_by`, or the refund's payment, its `difference` or its shop's money (`awaiting_recovery`); then as `again`. none: it doesn't, since it left twice, or since its shop is paid on another account now, or nothing of one of its sales is its shop's any more. One the partner still doesn't have two days after it last left is closed (`no_trace`), but for a refund that waits for its shop's money.",
+  Type.Enum(["again", "kept", "none"]),
+);
 /** On a refund and on a payout. */
-export const GOES_AGAIN =
-  "The partner says it never had it, and if it still doesn't an hour after it left, the server sends the very same one once more by itself (T41): a refund as soon as nothing holds it, a payout only while nothing holds its sales, its shop or its account. Never a third time, nor while the partner's statements may have it.";
-export const NEVER_HAD =
-  "With `refused`: it ended because the partner never had it, and not because it refused it, whatever the partner has said since: still without it two days after it last left, with the statements of those days here and nothing of it in them (T41; F13).";
+export const NO_TRACE =
+  "With `refused`: the partner refused nothing; it has no trace of it, two days after it last left and after we last heard of it, with its statements of those days here and nothing of it in them (T41; F13). It stays so whatever the partner says later. False for one that a message of the partner's said it refused, even with no trace of it since.";
 
 // Refunds (S10).
 
 export const RefundTrouble = named(
   "RefundTrouble",
-  "Why a refund is to be checked: refused, the partner says it failed for good, or never had it (`never_had` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
+  "Why a refund is to be checked: refused, the partner says it failed for good, or has no trace of it (`no_trace` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
   Type.Enum(["refused", "unknown_status", "mismatch", "late"]),
 );
 
@@ -188,7 +193,7 @@ const refundFields = {
   }),
   late: Type.Boolean({ description: "FQ126's 24 hours passed without the partner's confirmation." }),
   trouble: opt(RefundTrouble),
-  never_had: Type.Boolean({ description: NEVER_HAD }),
+  no_trace: Type.Boolean({ description: NO_TRACE }),
   product_title: opt(Type.String({ description: "Absent for a debit no order explains." })),
   branch: opt(BranchRef),
   partner: opt(PartnerWord),
@@ -230,21 +235,21 @@ export const StudioRefund = named(
     ),
     case: buyersCase(),
     difference: about(
-      "The difference with the partner about it, or one that makes it wait because the partner may hold less of its payment than we count (S12), where it's settled: the one not settled, else the last. Absent when there was none.",
+      "The difference with the partner about it, or one that makes it wait because the partner may hold less of its payment than we count, or because it may be about it (`next_sending`), where it's settled (S12): the one not settled, else the last. Absent when there was none.",
     ),
     sent_at: opt(instant("When the partner was first asked. Never with `due`.")),
     confirmed_at: opt(instant("With `confirmed`: when the partner says the buyer had it.")),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     replaces: opt(id("The refund it took the place of.")),
     replaced_by: opt(id("The refund that took its place.")),
-    goes_again: Type.Boolean({ description: GOES_AGAIN }),
+    next_sending: opt(NextSending),
     can_check: Type.Boolean({
       description:
         "Asking the partner about this very instruction is the next step: it was sent, and isn't settled, or the partner says otherwise than how it ended. Never with `can_resend`.",
     }),
     can_resend: Type.Boolean({
       description:
-        "Another may be made for the same sum: this one failed for good, or the partner never had it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
+        "Another may be made for the same sum: this one failed for good, or the partner has no trace of it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
     }),
     version: version(),
     server_time: serverTime(),

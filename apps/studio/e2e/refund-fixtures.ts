@@ -50,6 +50,19 @@ const over = {
   ],
 };
 const waiting = refund("awaiting_recovery");
+/** Sent once its shop's money was back, never had by the partner; that money isn't all back any more. */
+const awaitsAgain = {
+  ...waiting,
+  next_sending: "kept",
+  partner: { status: "not_received", heard_at: "2026-12-12T08:58:00Z" },
+  history: [
+    ...(waiting["history"] as object[]),
+    { kind: "sent", at: "2026-12-11T14:30:00Z", amount_xof: waiting["amount_xof"] },
+    { kind: "answered", at: "2026-12-11T14:32:00Z", said: "not_received" },
+  ],
+  can_check: true,
+  server_time: "2026-12-12T09:00:00Z",
+};
 /** What's owed: one that waits for the shop's money, never late, after the two others. */
 const open = {
   ...all,
@@ -125,33 +138,38 @@ const silent = (value: Record<string, unknown>, sent_at: string) => ({
   ],
 });
 /** Its first word: it never had the instruction. The very same one leaves once more, or something keeps it here. */
-const notReceived = ({ history, ...value }: ReturnType<typeof silent>, goes_again = true) => ({
+const notReceived = ({ history, ...value }: ReturnType<typeof silent>, next_sending: "again" | "kept" = "again") => ({
   ...value,
-  goes_again,
+  next_sending,
   partner: { status: "not_received", heard_at: "2026-12-05T09:59:00Z" },
   history: [...history, { kind: "answered", at: "2026-12-05T09:59:00Z", said: "not_received" }],
 });
 const going = silent(refund("in_progress"), "2026-12-05T09:30:00Z");
-const lateSilent = silent(late, "2026-12-03T18:01:00Z");
+/** Owed for more than a day, and it left a quarter of an hour ago; or as soon as it was owed. */
+const lateSilent = silent(late, "2026-12-05T09:45:00Z");
+const longSilent = silent(late, "2026-12-03T18:01:00Z");
 /** An hour later it left a second time, and was never asked about since: it may have arrived. */
 const sentAgain = {
-  ...lateSilent,
-  sent_at: "2026-12-03T19:01:30Z",
+  ...longSilent,
   partner: { status: "not_received", heard_at: "2026-12-03T19:01:00Z" },
   history: [
-    ...lateSilent.history,
+    ...longSilent.history,
     { kind: "answered", at: "2026-12-03T19:01:00Z", said: "not_received" },
     { kind: "sent", at: "2026-12-03T19:01:30Z", amount_xof: late["amount_xof"] },
     { kind: "no_answer", at: "2026-12-03T19:01:30Z" },
   ],
 };
 /** The partner still says it never had it: Mon Bro sends it no more. */
-const twiceNotReceived = { ...sentAgain, partner: { status: "not_received", heard_at: "2026-12-05T09:59:00Z" } };
+const twiceNotReceived = {
+  ...sentAgain,
+  partner: { status: "not_received", heard_at: "2026-12-05T09:59:00Z" },
+  next_sending: "none",
+};
 /** Closed two days after it last left, still never had, with the statements of those days: another can be made. */
 const neverHad = {
-  ...twiceNotReceived,
+  ...without(twiceNotReceived, "next_sending"),
   trouble: "refused",
-  never_had: true,
+  no_trace: true,
   partner: { status: "not_received", heard_at: "2026-12-06T00:05:00Z" },
   can_check: false,
   can_resend: true,
@@ -200,7 +218,7 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-refund-refused-stuck": { ...read, body: refusedStuck },
   "web-refund-held": { ...read, body: { ...contractExample("relaunchStudioRefund", "made"), ...lacking } },
   "web-refund-held-late": { ...read, body: { ...unsent, ...lacking } },
-  "web-refund-held-not-received": { ...read, body: { ...notReceived(lateSilent), ...lacking } },
+  "web-refund-held-not-received": { ...read, body: { ...notReceived(longSilent, "kept"), ...lacking } },
   "web-refund-held-shop": { ...read, body: { ...refund("awaiting_recovery"), ...lacking } },
   "web-refund-held-refused": { ...read, body: { ...without(refusedStuck, "case"), ...lacking } },
   "web-refund-held-over": {
@@ -250,8 +268,16 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
     status: 200,
     body: { reply: "answered", refund: notReceived(going) },
   },
-  // Its statements may have it: nothing leaves again before that's explained.
-  "web-refund-kept-not-received": { ...read, body: notReceived(lateSilent, false) },
+  // A word of the partner's about its payment is still to be checked: nothing leaves again before.
+  "web-refund-kept-not-received": { ...read, body: notReceived(longSilent, "kept") },
+  // Its shop's money was all back when it left, and isn't any more: it waits for it again.
+  "web-refund-awaits-again": { ...read, body: awaitsAgain },
+  "web-refund-check-awaits-again": { ...reconcile, status: 200, body: { reply: "answered", refund: awaitsAgain } },
+  // The partner has taken the whole payment back since: nothing is owed any more.
+  "web-refund-kept-taken-back": {
+    ...read,
+    body: { ...notReceived(longSilent, "kept"), taken_back_xof: late["received_xof"] },
+  },
   "web-refund-sent-again": { ...read, body: sentAgain },
   "web-refund-twice-not-received": { ...read, body: twiceNotReceived },
   "web-refund-never-had": { ...read, body: neverHad },

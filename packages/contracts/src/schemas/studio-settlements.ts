@@ -26,7 +26,7 @@ import { named, opt } from "../registry.ts";
 import { currency, moneyReference, PartnerReply, simulated } from "./payments.ts";
 import { PayoutHolder, PayoutState, saleReference } from "./shop-money.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
-import { about, GOES_AGAIN, HoldReason, MoneyEvent, NEVER_HAD, PartnerWord } from "./studio-payments.ts";
+import { about, HoldReason, MoneyEvent, NextSending, NO_TRACE, PartnerWord } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 import { StudioProof } from "./support.ts";
 
@@ -65,7 +65,7 @@ export const PayoutTrouble = named(
 
 export const PayoutRefusal = named(
   "PayoutRefusal",
-  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else, one it never had included (`never_had` tells). Either way its sales are free, and the next preparation takes those that are payable.",
+  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else, one it has no trace of included (`no_trace` tells). Either way its sales are free, and the next preparation takes those that are payable.",
   Type.Enum(["account", "other"]),
 );
 
@@ -84,7 +84,7 @@ const payoutFields = {
   account_verified_at: instant("When the partner confirmed the account is in that name."),
   trouble: opt(PayoutTrouble),
   refusal: opt(PayoutRefusal),
-  never_had: Type.Boolean({ description: NEVER_HAD }),
+  no_trace: Type.Boolean({ description: NO_TRACE }),
   prepared_at: instant("When it was prepared."),
   sent_at: opt(instant("When it was sent. Absent while `preparing`.")),
   paid_at: opt(instant("With `paid`: when the partner says the account received it.")),
@@ -131,6 +131,23 @@ export const StudioBranchMoney = named(
   }),
 );
 
+export const StudioHold = named(
+  "StudioHold",
+  "One reason a sale's money is held, or that keeps here a payout the partner never had, and where it's followed.",
+  Type.Object({
+    reason: HoldReason,
+    since: instant("Since when."),
+    until: opt(
+      instant(
+        "With `account_not_verified`, once the partner has checked the account: when its 72 hours end (FQ129). Absent when no date ends it.",
+      ),
+    ),
+    followed_in: record(
+      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch.",
+    ),
+  }),
+);
+
 export const StudioPayout = named(
   "StudioPayout",
   "One payout as finance reads it (S11): its sum, its account, its sales, what the partner said of it, and what may be done now.",
@@ -153,7 +170,11 @@ export const StudioPayout = named(
     ),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     can_send: Type.Boolean({ description: "It may be sent now, once previewed: it's `preparing`." }),
-    goes_again: Type.Boolean({ description: GOES_AGAIN }),
+    next_sending: opt(NextSending),
+    kept_by: Type.Array(StudioHold, {
+      description:
+        "With `next_sending` `kept`, what keeps it here, each once, the oldest first: what holds one of its sales or its shop since it was sent (T42), and a difference with the partner that may be it. Empty when one of its sales only waits its 48 hours again, after a case was decided for the shop (FQ125), and otherwise.",
+    }),
     can_check: Type.Boolean({
       description:
         "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`, and the partner was told of it, which the server does a moment after the operator sends it.",
@@ -172,23 +193,6 @@ export const StudioPayoutCheck = named(
   "StudioPayoutCheck",
   "What the partner answered about this same payout, and the payout as it is now.",
   Type.Object({ reply: PartnerReply, payout: StudioPayout }),
-);
-
-export const StudioHold = named(
-  "StudioHold",
-  "One reason a sale's money is held, and where it's followed.",
-  Type.Object({
-    reason: HoldReason,
-    since: instant("Since when."),
-    until: opt(
-      instant(
-        "With `account_not_verified`, once the partner has checked the account: when its 72 hours end (FQ129). Absent when no date ends it.",
-      ),
-    ),
-    followed_in: record(
-      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch.",
-    ),
-  }),
 );
 
 export const StudioHeldSale = named(

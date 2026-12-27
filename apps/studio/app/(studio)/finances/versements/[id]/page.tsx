@@ -11,13 +11,12 @@ import type { ReactNode } from "react";
 
 import { call, type PayoutBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { endedAs, partnerWords, paymentHref, saysNeverHad } from "../../../../../src/payments.ts";
+import { endedAs, partnerWords, paymentHref } from "../../../../../src/payments.ts";
 import {
   accountLines,
   headWords,
   heldHref,
   listOf,
-  nextWords,
   payoutHref,
   payoutStepWords,
   pickPayout,
@@ -42,6 +41,7 @@ import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { ShopMoney } from "../shop-money.tsx";
 import { PayoutRecord } from "./flow.tsx";
+import { WhatNext } from "./what-next.tsx";
 
 export const metadata: Metadata = { title: t("payouts.page.pageTitle") };
 
@@ -118,7 +118,7 @@ export default async function PayoutPage({
       key={payout.id}
       payoutId={payout.id}
       canCheck={payout.canCheck}
-      trouble={troubleOf(payout)}
+      trouble={troubleOf(payout, when)}
       sending={
         payout.canSend ? (
           <Link className="primary" href={sendingHref(payout.id)} prefetch={false}>
@@ -174,29 +174,26 @@ export default async function PayoutPage({
 /** What's wrong, and what it means for the shop: an answer still to come or to be read, after how the partner had ended
  * the payout if it had; or its refusal. Once refused, another answer of the partner, or its statement (S12), may show
  * that it paid all the same: its sales then wait until that's settled (F13). */
-function troubleOf(payout: Payout): ReactNode {
-  const { trouble, refusal, difference, history, canCheck, partner } = payout;
+function troubleOf(payout: Payout, when: When): ReactNode {
+  const { trouble, refusal, difference, history, canCheck } = payout;
   if (trouble !== null) {
     const ended = endedAs(history);
-    const neverHad = trouble === "no_answer" && ended === null && saysNeverHad(partner, history);
     return (
       <StatusPanel tone="critical" title={t(`payouts.trouble.${trouble}`)} titleId="trouble-title">
         {ended === null ? null : (
           <p>{t(ended === "confirmed" ? "payouts.page.hadConfirmed" : "payouts.page.hadRefused")}</p>
         )}
-        {(neverHad
-          ? [t("payouts.page.notReceived"), ...nextWords(payout)]
-          : [
-              t(
-                // Refused, its sales may have left since in another payout.
+        <p>
+          {t(
+            payout.next !== null
+              ? "payouts.page.notReceived"
+              : // Refused, its sales may have left since in another payout.
                 trouble === "no_answer" && ended === "failed"
-                  ? "payouts.page.maybeReceived"
-                  : `payouts.meaning.${trouble}`,
-              ),
-            ]
-        ).map((line) => (
-          <p key={line}>{line}</p>
-        ))}
+                ? "payouts.page.maybeReceived"
+                : `payouts.meaning.${trouble}`,
+          )}
+        </p>
+        <WhatNext {...payout} when={when} />
       </StatusPanel>
     );
   }

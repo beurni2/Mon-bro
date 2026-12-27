@@ -12,13 +12,12 @@ import type { ReactNode } from "react";
 import { call, type RefundBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { lookChoices } from "../../../../../src/follow.ts";
-import { endedAs, partnerWords, paymentHref, refundWords, saysNeverHad } from "../../../../../src/payments.ts";
+import { endedAs, partnerWords, paymentHref, refundWords } from "../../../../../src/payments.ts";
 import { idOf } from "../../../../../src/reading.ts";
 import {
   headWords,
   isOver,
   listOf,
-  nextWords,
   pickRefund,
   refundHref,
   refundStepWords,
@@ -38,6 +37,7 @@ import { DifferenceAboutIt } from "../../difference-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { RefundRecord } from "./flow.tsx";
+import { WhatNext } from "./what-next.tsx";
 
 export const metadata: Metadata = { title: t("refunds.page.pageTitle") };
 
@@ -164,7 +164,7 @@ export default async function RefundPage({
  * goes its way. One that never left, or that the partner never had, isn't said to have maybe
  * reached the buyer, however late it is. */
 function troubleOf(refund: Refund): ReactNode {
-  const { trouble, replacedBy, partner, history } = refund;
+  const { trouble, replacedBy, history } = refund;
   // The way to that difference stands under the head of the page.
   const held = !waitsForDifference(refund) ? null : (
     <>
@@ -173,8 +173,7 @@ function troubleOf(refund: Refund): ReactNode {
     </>
   );
   if (trouble !== null) {
-    const late =
-      trouble !== "late" ? null : !refund.wasSent ? "unsent" : saysNeverHad(partner, history) ? "notReceived" : null;
+    const late = trouble !== "late" ? null : !refund.wasSent ? "unsent" : refund.next !== null ? "notReceived" : null;
     // « Remboursé » may stand above: it's said first how the partner had ended it (F13).
     const ended = trouble === "mismatch" ? endedAs(history) : null;
     return (
@@ -186,14 +185,11 @@ function troubleOf(refund: Refund): ReactNode {
         {ended === null ? null : (
           <p>{t(ended === "confirmed" ? "refunds.page.hadConfirmed" : "refunds.page.hadRefused")}</p>
         )}
-        {late === "unsent" || (late !== null && held !== null) ? <p>{t("refunds.page.stillWaits")}</p> : null}
-        {late === null ? (
-          <p>{t(`refunds.meaning.${trouble}`)}</p>
-        ) : held === null ? (
-          [t(`refunds.page.${late}`), ...(late === "notReceived" ? nextWords(refund) : [])].map((line) => (
-            <p key={line}>{line}</p>
-          ))
-        ) : null}
+        {late === "unsent" ? <p>{t("refunds.page.stillWaits")}</p> : null}
+        {late === "unsent" && held !== null ? null : (
+          <p>{t(late === null ? `refunds.meaning.${trouble}` : `refunds.page.${late}`)}</p>
+        )}
+        <WhatNext {...refund} />
         {held}
         {late === "unsent" && held === null ? <p className="secondary">{t("common.help")}</p> : null}
         {trouble === "refused" && !refund.canResend && held === null ? (

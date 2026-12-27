@@ -104,6 +104,11 @@ export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 export const REPLIES = ["answered", "unreachable", "asked_recently", "nothing_to_ask"] as const;
 export type Reply = (typeof REPLIES)[number];
 
+/** Whether a refund or a payout sent leaves again, while the partner says it never had it (T41): the very same one, once
+ * more, by itself; not while something keeps it here; or no more. An API older than Studio doesn't say. */
+export const NEXT_SENDINGS = ["again", "kept", "none"] as const;
+export type NextSending = (typeof NEXT_SENDINGS)[number];
+
 // ---- Reading an answer ----
 
 const REFERENCE_MIN = 4;
@@ -351,19 +356,6 @@ export const endedAs = (steps: readonly Pick<Step, "kind">[]): "confirmed" | "fa
   return last === "confirmed" || last === "failed" ? last : null;
 };
 
-/** Whether the partner says it never had a refund or a payout, since that last left (T41): an older word doesn't say whether
- * the same one, sent again since, arrived. */
-export function saysNeverHad(partner: Word | null, history: readonly Pick<Step, "kind" | "at">[]): boolean {
-  if (partner?.status !== "not_received") return false;
-  const sentAt = history.findLast(({ kind }) => kind === "sent")?.at;
-  return sentAt === undefined || Date.parse(partner.at) >= Date.parse(sentAt);
-}
-/** What becomes of one it says it never had, still open (T41): the very same one leaves once more by itself; something
- * keeps it here; or it left twice, and never a third time. */
-export type NextSending = "again" | "kept" | "none";
-export const nextSending = (goesAgain: boolean, history: readonly Pick<Step, "kind">[]): NextSending =>
-  goesAgain ? "again" : history.filter(({ kind }) => kind === "sent").length > 1 ? "none" : "kept";
-
 /** A case about a payment or a refund (S07): the one not resolved, else the last. */
 export interface CaseAbout {
   readonly id: string;
@@ -506,8 +498,12 @@ export function stepWords(step: Step): string {
   }
   return t(`payments.step.${step.kind}`);
 }
-/** Whether a refund's or a payout's `step` closed one the partner never had, and not one it refused (T41): what it last said
- * before it, in that `history`, tells. */
-export const closedNeverHad = (step: Step, history: readonly Step[]): boolean =>
-  step.kind === "failed" &&
-  history.slice(0, history.indexOf(step)).findLast(({ said }) => said !== null)?.said === "not_received";
+/** Whether a refund's or a payout's `step` closed one the partner has no trace of, and not one it refused (T41): what it
+ * said before it, in that `history`, tells. Its last word was that it has nothing, and it had refused nothing before. */
+export function closedWithoutTrace(step: Step, history: readonly Step[]): boolean {
+  if (step.kind !== "failed") return false;
+  const said = history.slice(0, history.indexOf(step)).flatMap((one) => one.said ?? []);
+  return said.at(-1) === "not_received" && said.findLast(tells) !== "failed";
+}
+/** Whether a word tells of a movement: not that it has nothing, nor one nobody could read. */
+const tells = (said: PartnerStatus): boolean => said !== "not_received" && said !== "unknown";

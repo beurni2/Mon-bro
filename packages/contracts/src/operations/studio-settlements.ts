@@ -89,7 +89,7 @@ export const STUDIO_SETTLEMENT_OPERATIONS: Operation[] = [
     path: "/v1/studio/payouts/{payout_id}/reconcile",
     summary: "Ask the partner about a payout",
     description:
-      "S11 / « Vérifier le statut »: asks the partner about this very payout, with the reason, and waits a few seconds at most. It never makes another: one the partner never had is sent once more by the server, the same (`goes_again`; T41). It asks at most once every 15 seconds. One not sent yet, paid or refused answers `nothing_to_ask`.",
+      "S11 / « Vérifier le statut »: asks the partner about this very payout, with the reason, and waits a few seconds at most. It never makes another: one the partner never had is sent once more by the server, the same (`next_sending`; T41). It asks at most once every 15 seconds. One not sent yet, paid or refused answers `nothing_to_ask`.",
     studioRoles: FINANCE,
     body: s.StudioPayoutReconcile,
     ok: { status: 200, json: s.StudioPayoutCheck },

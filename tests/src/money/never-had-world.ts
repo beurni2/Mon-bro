@@ -13,7 +13,7 @@ import {
   staff,
   studioStep,
 } from "../support/money-cases.ts";
-import { answered, type Json } from "./asks.ts";
+import { answered, someone, type Json } from "./asks.ts";
 import { MINUTE, paid, type PaymentWorld, type SeenRefund } from "./payment-world.ts";
 import {
   HELD_FOR,
@@ -110,6 +110,19 @@ export type PayoutLost = Awaited<ReturnType<typeof payoutLost>>;
 
 export const lost = (world: PaymentWorld, kind: Kind): Promise<Lost> =>
   kind === "refund" ? refundLost(world) : payoutLost(world);
+
+/** « Vérifier le statut », pressed now: what the partner answered, and what the page then reads. */
+export async function pressed(world: PaymentWorld, kind: Kind, id: string): Promise<Json> {
+  const finance = await someone(world, "finance");
+  const [path, name] = [`/v1/studio/${kind}s/${id}`, kind === "refund" ? "StudioRefund" : "StudioPayout"];
+  const asked = await answered(world, finance, `reconcile${name}`, `${path}/reconcile`, {
+    reason: "Cet argent est toujours attendu.",
+  });
+  expect(asked["reply"]).toBe("answered");
+  const read = await answered(world, finance, `get${name}`, path);
+  expect((asked[kind] as Json)["next_sending"]).toBe(read["next_sending"]);
+  return read;
+}
 
 /** Why a sale's money is held for its shop, as Studio's list of what's held says it; null when it isn't there. */
 export async function heldBy(world: PaymentWorld, who: string, orderId: string): Promise<unknown> {

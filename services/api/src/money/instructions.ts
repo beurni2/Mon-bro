@@ -27,6 +27,8 @@ export interface HeldInstruction {
   readonly toSend: boolean;
   readonly sentAt: bigint | null;
   readonly askedAt: bigint | null;
+  /** When the partner's record last said that it has nothing of it, while that's the partner's last word. */
+  readonly notHadAt: bigint | null;
   /** Since when its record has to be asked: something was heard that only it can settle. */
   readonly askSince: bigint | null;
   /** The partner's own reference: the movement's that paid it once there is one, else the last it named. */
@@ -43,16 +45,20 @@ export interface InstructionRow<State extends string, Trouble extends Instructio
   to_send: boolean;
   sent_at: string | null;
   asked_at: string | null;
+  not_had_at: string | null;
   ask_since: string | null;
   provider_reference: string | null;
   version: number;
 }
-export const INSTRUCTION_COLUMNS = `id, reference, state, trouble, to_send, provider_reference, version, ${[
-  "sent_at",
-  "asked_at",
-  "ask_since",
-]
-  .map((column) => `(extract(epoch FROM ${column}) * 1000000)::int8::text AS ${column}`)
+export const INSTRUCTION_COLUMNS = `id, reference, state, trouble, to_send, provider_reference, version, ${Object.entries(
+  {
+    sent_at: "sent_at",
+    asked_at: "asked_at",
+    not_had_at: "CASE partner_status WHEN 'not_received' THEN partner_heard_at END",
+    ask_since: "ask_since",
+  },
+)
+  .map(([name, instant]) => `(extract(epoch FROM ${instant}) * 1000000)::int8::text AS ${name}`)
   .join(", ")}`;
 export const heldOfRow = <State extends string, Trouble extends InstructionTrouble>(
   row: InstructionRow<State, Trouble>,
@@ -64,6 +70,7 @@ export const heldOfRow = <State extends string, Trouble extends InstructionTroub
   toSend: row.to_send,
   sentAt: fromMicros(row.sent_at),
   askedAt: fromMicros(row.asked_at),
+  notHadAt: fromMicros(row.not_had_at),
   askSince: fromMicros(row.ask_since),
   providerReference: row.provider_reference,
   version: row.version,

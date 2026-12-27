@@ -582,15 +582,19 @@ test("S11 / Vérifier le statut: each answer says what it is, and nothing more",
   await expect(reason(page)).toHaveValue(REASON);
   // Never had by the partner: the server sends the same one once more, an hour after it left (T41).
   await mock(context, {
-    getStudioPayout: "example=sent",
+    getStudioPayout: "example=web-payout-sent-then-not-received",
     reconcileStudioPayout: "example=web-payout-check-not-received",
   });
   await page.goto(UNSURE);
   await reason(page).fill(REASON);
   await button(page, "Vérifier le statut").click();
+  await expect(panel(page)).toHaveText(/^Le partenaire a répondu\s:\sdemande jamais reçue$/u);
   await expect(said).toContainText(
     "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie le même versement, une dernière fois.",
   );
+  await expect(page.locator("main")).not.toContainText("peut-être");
+  await accessible(page);
+  await shoot(page, "S11-versement-jamais-recu-repart", ["390", "1280"]);
 
   // Gone, or the role: nothing of it stays (T6, T7).
   await mock(context, { getStudioPayout: "example=to_verify" });
@@ -631,7 +635,7 @@ test("S11 / Versement: an answer nobody can read, one for another sum, and the p
   await mock(context, { getStudioPayout: "example=refused" });
   await page.goto(UNSURE);
   await expect(badge(page)).toHaveText("Refusé par le partenaire");
-  await expect(section(page, "Ces achats peuvent partir dans un autre versement")).toContainText(
+  await expect(section(page, "Ses achats non bloqués peuvent partir dans un autre versement")).toContainText(
     "Le partenaire dit n’avoir rien versé.",
   );
   await expect(page.locator(".record-actions").getByRole("button")).toHaveCount(0);
@@ -669,7 +673,7 @@ test("S11 / Versement: an answer nobody can read, one for another sum, and the p
   ).toHaveAttribute("href", `${UNSURE}?etat=envoyes`);
 });
 
-test("S11 / Versement: one the partner never had, sent twice, then closed: never said to be refused, and its sales are free (T41, T42)", async ({
+test("S11 / Versement: one the partner never had: what keeps it here, each reason with its way out; sent twice; then closed, never said to be refused, its sales free (T41, T42)", async ({
   page,
   context,
 }) => {
@@ -677,27 +681,46 @@ test("S11 / Versement: one the partner never had, sent twice, then closed: never
   const never = "Résultat toujours attenduLe partenaire dit n’avoir jamais reçu ce versement.";
   const closes =
     "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement.";
-  // Something keeps it here: which of the sales are blocked is a press away.
+  const kept = `${never}Mon Bro ne le lui renvoie pas pour le moment.`;
+  const unsure = section(page, "Résultat toujours attendu");
   await signedIn(context, { getStudioPayout: "example=web-payout-kept-not-received" });
   await page.goto(UNSURE);
-  await expect(section(page, "Résultat toujours attendu")).toHaveText(
-    `${never}Mon Bro ne le lui renvoie pas pour le moment : un de ces achats est bloqué, le compte de la boutique a changé, ou une différence avec le partenaire reste à régler.${closes}`,
+  await expect(unsure).toHaveText(
+    `${kept}Un dossier est ouvert sur un achat de ce versement.Ouvrir le dossier C7JY-4RTPNos comptes et ceux du partenaire diffèrent.Ouvrir la différence Q4MB-6TWK${closes}`,
   );
-  await expect(link(page, "Voir les achats bloqués")).toBeVisible();
+  await expect(unsure.getByRole("link", { name: "Ouvrir le dossier C7JY-4RTP" })).toHaveAttribute(
+    "href",
+    "/assistance/dossiers/cas_kit",
+  );
+  await expect(unsure.getByRole("link", { name: "Ouvrir la différence Q4MB-6TWK" })).toHaveAttribute(
+    "href",
+    "/finances/differences/dif_versement",
+  );
+  await expect(main).not.toContainText(/peut-être|refusé/iu);
   await accessible(page);
   await shoot(page, "S11-versement-jamais-recu-retenu", ["390", "1280"]);
+  // The two that hold a whole shop say who settles them, or when they end.
+  await mock(context, { getStudioPayout: "example=web-payout-kept-by-shop" });
+  await page.goto(UNSURE);
+  await expect(unsure).toHaveText(
+    /^Résultat.*pour le moment\.Le compte de la boutique est vérifié\. Il pourra servir à partir du 11\s+décembre à 09:20\.Les activités de la boutique sont limitées ou suspendues\.Un administrateur en voit la raison/u,
+  );
+  // A case decided for the shop: its money waits again, and nothing blocks it.
+  await mock(context, { getStudioPayout: "example=web-payout-kept-waiting" });
+  await page.goto(UNSURE);
+  await expect(unsure).toHaveText(
+    `${kept}Un dossier sur un achat de ce versement vient d’être réglé\u00a0: son argent attend encore 48 heures.${closes}`,
+  );
   // Sent again and not asked since, it may have arrived: what the partner said before doesn't count.
   await mock(context, { getStudioPayout: "example=web-payout-sent-again" });
   await page.goto(UNSURE);
-  await expect(section(page, "Résultat toujours attendu")).toHaveText(
+  await expect(unsure).toHaveText(
     "Résultat toujours attenduLa boutique a peut-être déjà reçu l’argent. Mon Bro ne lui verse rien une deuxième fois.",
   );
   await mock(context, { getStudioPayout: "example=web-payout-twice-not-received" });
   await page.goto(UNSURE);
   await expect(badge(page)).toHaveText("À vérifier");
-  await expect(section(page, "Résultat toujours attendu")).toHaveText(
-    `${never}Mon Bro ne le lui renvoie plus.${closes}`,
-  );
+  await expect(unsure).toHaveText(`${never}Mon Bro ne le lui renvoie plus.${closes}`);
   await expect(button(page, "Vérifier le statut")).toBeVisible();
   await expect(main).not.toContainText(/peut-être|refusé/iu);
   await accessible(page);
@@ -705,11 +728,11 @@ test("S11 / Versement: one the partner never had, sent twice, then closed: never
 
   await mock(context, { getStudioPayout: "example=web-payout-never-had" });
   await page.goto(UNSURE);
-  await expect(badge(page)).toHaveText("Jamais reçu par le partenaire");
-  await expect(section(page, "Ces achats peuvent partir dans un autre versement")).toContainText(
+  await expect(badge(page)).toHaveText("Aucune trace chez le partenaire");
+  await expect(section(page, "Ses achats non bloqués peuvent partir dans un autre versement")).toContainText(
     "Le partenaire dit n’avoir rien versé.",
   );
-  await expect(page.getByText("Fermé : le partenaire ne l’a jamais reçu")).toBeVisible();
+  await expect(page.getByText("Fermé : aucune trace chez le partenaire")).toBeVisible();
   await expect(page.locator(".record-actions").getByRole("button")).toHaveCount(0);
   await expect(main).not.toContainText(/peut-être|refusé/iu);
   await accessible(page);

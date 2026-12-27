@@ -440,14 +440,22 @@ describe("a return the partner then says otherwise of (T34, T39; F14; FQ128)", (
       await tell(world, whole);
       expect(await its.refund()).toMatchObject({ state: "submitted", sends: false });
       await tell(world, { ...whole, ...taken(world) });
+      const { id, reference } = await its.refund();
+      const finance = await someone(world, "finance");
+      const going = { state: "in_progress", awaiting_recovery: false };
+      expect(await studioRefund(world, finance, id)).toMatchObject(going);
       // Its record holds nothing under this reference.
       world.recordRefund();
-      await world.pass(HOUR);
-      const { id, reference, state, sends } = await its.refund();
-      expect({ state, sends }).toEqual({ state: "submitted", sends: true });
+      const waits = { state: "due", awaiting_recovery: true, late: false, next_sending: "kept" };
+      // However long that takes, it's neither late nor sent again.
+      for (const passed of [MINUTE, HOUR, 30 * HOUR]) {
+        await world.pass(passed);
+        const read = await studioRefund(world, finance, id);
+        expect(read).toMatchObject(waits);
+        expect(read).not.toHaveProperty("sent_at");
+        expect(await its.refund()).toMatchObject({ state: "submitted", sends: false });
+      }
       expect(world.askedBack.filter((asked) => asked === `send ${reference}`)).toHaveLength(1);
-      const finance = await someone(world, "finance");
-      expect(await studioRefund(world, finance, id)).toMatchObject({ state: "due", awaiting_recovery: true });
     }),
   );
   it(

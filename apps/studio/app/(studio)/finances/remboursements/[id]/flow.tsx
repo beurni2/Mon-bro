@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from
 
 import { decisionStepOf } from "../../../../../src/decision.ts";
 import { NOTHING_TYPED, type Following, type LookChoice, type Typed } from "../../../../../src/follow.ts";
-import { nextWords, refundHref } from "../../../../../src/refunds.ts";
+import { refundHref } from "../../../../../src/refunds.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { useStep } from "../../../../use-step.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
@@ -28,6 +28,7 @@ import { Follow } from "../../follow.tsx";
 import { refundStep } from "./actions.ts";
 import { review } from "./review.ts";
 import type { Action, Ending, RefundState } from "./steps.ts";
+import { WhatNext } from "./what-next.tsx";
 
 /** The refund as the forms need it. */
 export interface Asked {
@@ -359,7 +360,7 @@ function EndingPanel({
           said={ending.said}
           confirmed={ending.state === "confirmed"}
           nothingToAsk={t("refunds.check.nothingToAskBody")}
-          whatNext={explained ? [] : nextWords(ending)}
+          whatNext={explained ? null : <WhatNext {...ending} />}
         >
           {doubts}
         </AskedPanel>

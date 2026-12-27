@@ -11,7 +11,19 @@ import { appSql } from "../database.ts";
 import { operator, report, suspended } from "../support/money-cases.ts";
 import { answered, ask, people, readAs, someone, type Json } from "./asks.ts";
 import { lineFor } from "./correction-world.ts";
-import { CLOSED, decided, heldBy, KINDS, lost, payoutLost, refundLost, type PayoutLost } from "./never-had-world.ts";
+import {
+  CLOSED,
+  decided,
+  heldBy,
+  KINDS,
+  lost,
+  payoutLost,
+  pressed,
+  refundLost,
+  type Kind,
+  type Lost,
+  type PayoutLost,
+} from "./never-had-world.ts";
 import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, MINUTE, paid, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
 import { verifiedAccount } from "./payout-rows.ts";
@@ -50,19 +62,6 @@ const scripted = (body: (world: PaymentWorld) => Promise<void>) => trial(body, u
 const NEARLY = 46 * HOUR;
 const OVER = 10 * HOUR;
 
-/** « Vérifier le statut », pressed now: what the partner answered, and what the page then reads. */
-async function pressed(world: PaymentWorld, kind: "refund" | "payout", id: string): Promise<Json> {
-  const finance = await someone(world, "finance");
-  const [path, name] = [`/v1/studio/${kind}s/${id}`, kind === "refund" ? "StudioRefund" : "StudioPayout"];
-  const asked = await answered(world, finance, `reconcile${name}`, `${path}/reconcile`, {
-    reason: "Cet argent est toujours attendu.",
-  });
-  expect(asked["reply"]).toBe("answered");
-  const read = await answered(world, finance, `get${name}`, path);
-  expect((asked[kind] as Json)["goes_again"]).toBe(read["goes_again"]);
-  return read;
-}
-
 describe("goes again by itself once, the very same (T41)", () => {
   it.each(KINDS)(
     "a %s, an hour after it left; still never had two days after that, it's closed as one that failed",
@@ -99,9 +98,9 @@ describe("goes again by itself once, the very same (T41)", () => {
       await world.work();
       expect(sends()).toBe(2);
       await world.pass(2 * DAY - 20 * SECOND);
-      expect(await pressed(world, "refund", id)).toMatchObject({ trouble: "late", never_had: false });
+      expect(await pressed(world, "refund", id)).toMatchObject({ trouble: "late", no_trace: false });
       world.clock.advance(20 * SECOND);
-      expect(await pressed(world, "refund", id)).toMatchObject({ trouble: "refused", never_had: true });
+      expect(await pressed(world, "refund", id)).toMatchObject({ trouble: "refused", no_trace: true });
       expect(await look()).toMatchObject(CLOSED.refund);
     }),
   );
@@ -199,35 +198,118 @@ describe("goes again by itself once, the very same (T41)", () => {
   );
 });
 
+/** Its record says again that it has nothing, an hour after it left: the worker's next turn would send it. */
+async function aboutToGo(world: PaymentWorld, kind: Kind, its: Lost): Promise<void> {
+  world.clock.advance(HOUR);
+  await pressed(world, kind, its.id);
+  expect([its.sends(), await its.look()]).toMatchObject([1, { state: "submitted", sends: true }]);
+}
+
 describe("goes again only on a word just heard (T41)", () => {
-  it(
-    "a refund held for its payment since the partner said it never had it is asked about first",
+  const about = async (world: PaymentWorld, kind: Kind) => {
+    const its = await lost(world, kind);
+    await aboutToGo(world, kind, its);
+    return its;
+  };
+  it.each(KINDS)("a %s, not when nobody answered the question asked since", (kind) =>
     scripted(async (world) => {
-      const { id, sale, look, sends, movement, record } = await refundLost(world);
-      world.script.answer = new PartnerUnreachable("a silence");
-      await world.hint(sale.payment);
-      await world.pass(2 * HOUR);
-      expect([sends(), await look()]).toMatchObject([1, { state: "submitted", sends: true }]);
-      expect(await pressed(world, "refund", id)).toMatchObject({ goes_again: true });
-      // Its record has it at last, and nobody asks while it's held.
+      const { id, sends, look, record } = await about(world, kind);
+      Object.assign(world.script, { [kind]: new PartnerUnreachable("a silence") });
+      world.clock.advance(20 * SECOND);
+      const name = kind === "refund" ? "StudioRefund" : "StudioPayout";
+      const asked = await answered(
+        ...([
+          world,
+          await someone(world, "finance"),
+          `reconcile${name}`,
+          `/v1/studio/${kind}s/${id}/reconcile`,
+        ] as const),
+        { reason: "Cet argent est toujours attendu." },
+      );
+      expect(asked["reply"]).not.toBe("answered");
+      await world.pass(5 * MINUTE);
+      expect(sends()).toBe(1);
+      record();
+      await world.pass(HOUR);
+      expect([sends(), await look()]).toMatchObject([2, { state: "submitted", said: "not_received" }]);
+    })(),
+  );
+  it.each(KINDS)("a %s, nor ten minutes after that word: its record is asked first, and may have it", (kind) =>
+    scripted(async (world) => {
+      const { sends, look, movement, record } = await about(world, kind);
+      // Nothing ran meanwhile.
+      world.clock.advance(10 * MINUTE);
       record(movement());
-      world.script.answer = null;
-      await world.pass(DAY);
+      await world.work();
+      expect([sends(), await look()]).toMatchObject([1, { state: "confirmed", trouble: null }]);
+    })(),
+  );
+  it.each(KINDS)("a %s, nor while a message about it waits for its turn", (kind) =>
+    scripted(async (world) => {
+      const { sends, look, movement } = await about(world, kind);
+      await world.tell(movement({ status: "pending", effectiveAt: null }));
+      await world.sql`UPDATE app.job SET run_at = run_at + interval '1 minute' WHERE kind = 'partner.message'`;
+      await world.work();
+      expect(sends()).toBe(1);
+      await world.pass(HOUR);
+      expect([sends(), await look()]).toMatchObject([1, { state: "exception", trouble: "mismatch", asks: true }]);
+    })(),
+  );
+});
+
+describe("a refund that never left is kept here while its payment is in doubt (T39, T41)", () => {
+  /** Its payment is in doubt: something changed of it, and nobody answers what. */
+  const doubted = async (world: PaymentWorld) => {
+    const its = await refundLost(world);
+    world.script.answer = new PartnerUnreachable("a silence");
+    await world.hint(its.sale.payment);
+    await world.pass(2 * HOUR);
+    expect([its.sends(), await its.look()]).toMatchObject([1, { state: "submitted", sends: false }]);
+    expect(await pressed(world, "refund", its.id)).toMatchObject({ next_sending: "kept" });
+    return its;
+  };
+  it(
+    "and still asked about: its record may have it at last",
+    scripted(async (world) => {
+      const { look, sends, movement, record } = await doubted(world);
+      record(movement());
+      await world.pass(HOUR);
       expect([sends(), await look()]).toMatchObject([1, { state: "confirmed", trouble: null }]);
     }),
   );
   it(
-    "and goes then, when its record still has nothing",
+    "and goes once that's settled, when its record still has nothing",
     scripted(async (world) => {
-      const { sale, sends } = await refundLost(world);
-      world.script.answer = new PartnerUnreachable("a silence");
-      await world.hint(sale.payment);
-      await world.pass(2 * HOUR);
-      expect(sends()).toBe(1);
+      const { sends } = await doubted(world);
       world.script.answer = null;
       await world.pass(HOUR);
       expect(sends()).toBe(2);
     }),
+  );
+  it.each([
+    ["a minute after it left", 0],
+    ["as it's about to go again", 1],
+  ])(
+    "one whose payment the partner took back %s never goes again, and is cancelled once nothing says that it was made",
+    (_, hours) =>
+      scripted(async (world) => {
+        const its = await refundLost(world);
+        const { id, sale, look, sends } = its;
+        await (hours === 0 ? world.pass(MINUTE) : aboutToGo(world, "refund", its));
+        await world.plays.takeBack(sale.payment.theirs ?? "");
+        // The partner's message is read first.
+        await world.sql`UPDATE app.job SET run_at = run_at + interval '1 minute' WHERE kind = 'refund.follow'`;
+        await world.work();
+        expect(await look()).toMatchObject({ state: "submitted" });
+        await world.pass(3 * HOUR);
+        expect([sends(), await look()]).toMatchObject([1, { state: "submitted", sends: false }]);
+        expect(await pressed(world, "refund", id)).toMatchObject({ next_sending: "kept", taken_back_xof: 15_000 });
+        await world.pass(NEARLY - (3 + hours) * HOUR);
+        expect(await look()).toMatchObject({ state: "submitted" });
+        await world.pass(OVER);
+        expect([sends(), await look()]).toMatchObject([1, { state: "cancelled", trouble: null }]);
+        expect(await world.money(await world.payment(sale.order))).toEqual({});
+      })(),
   );
 });
 
@@ -243,28 +325,32 @@ describe("a payout that never left is held as any sale is, before it goes again 
     });
   };
   const HOLDS: Readonly<
-    Record<string, readonly [reason: string, (world: PaymentWorld, its: PayoutLost) => Promise<unknown>]>
+    Record<string, readonly [reason: string, next: string, (world: PaymentWorld, its: PayoutLost) => Promise<unknown>]>
   > = {
     "its buyer reports a problem": [
       "dispute",
+      "kept",
       (world, { sale }) => report(world, sale.buyer, sale.payment.id, "defective"),
     ],
-    "its shop is restricted": ["shop_restricted", restricted],
-    "its branch is suspended": ["shop_restricted", (world, { shop, admin }) => suspended(world, shop, admin)],
-    "its shop is paid on another account": ["account_not_verified", movedAccount],
+    "its shop is restricted": ["shop_restricted", "kept", restricted],
+    "its branch is suspended": ["shop_restricted", "kept", (world, { shop, admin }) => suspended(world, shop, admin)],
+    // Whatever becomes of that account, this payout is for the one before.
+    "its shop is paid on another account": ["account_not_verified", "none", movedAccount],
   };
+  const reasons = (read: Json): unknown[] => (read["kept_by"] as Json[]).map(({ reason }) => reason);
   it.each(Object.entries(HOLDS))(
     "%s: it never goes again, and its sale is held once it's closed",
-    (_, [reason, holds]) =>
+    (_, [reason, next, holds]) =>
       scripted(async (world) => {
         const its = await payoutLost(world);
         const { admin, shop, sale, id, look, sends } = its;
         await world.pass(2 * MINUTE);
         world.clock.advance(20 * SECOND);
-        expect(await pressed(world, "payout", id)).toMatchObject({ goes_again: true });
+        expect(await pressed(world, "payout", id)).toMatchObject({ next_sending: "again", kept_by: [] });
         await holds(world, its);
         world.clock.advance(20 * SECOND);
-        expect(await pressed(world, "payout", id)).toMatchObject({ goes_again: false });
+        const read = await pressed(world, "payout", id);
+        expect([read["next_sending"], reasons(read)]).toEqual([next, next === "kept" ? [reason] : []]);
         await world.pass(NEARLY);
         // Asked about all along, and still what an operator sent.
         expect([sends(), await look()]).toMatchObject([1, { state: "submitted", sends: false, pays: [sale.order] }]);
@@ -285,6 +371,32 @@ describe("a payout that never left is held as any sale is, before it goes again 
       await decided(world, its, "supplied_as_agreed");
       await world.pass(DAY);
       expect([its.sends(), await its.look()]).toMatchObject([1, { state: "submitted" }]);
+      expect(await pressed(world, "payout", its.id)).toMatchObject({ next_sending: "kept", kept_by: [] });
+    }),
+  );
+  it(
+    "Studio reads all that keeps it here, each once, the oldest first, and where it's followed (S11)",
+    scripted(async (world) => {
+      const its = await payoutLost(world, [15_000, 9_000, 6_000]);
+      const [, second, third] = its.sales;
+      if (second === undefined || third === undefined) throw new Error("three sales");
+      const cases = [];
+      for (const { buyer, payment } of [third, second]) {
+        world.clock.advance(MINUTE);
+        cases.push(await report(world, buyer, payment.id, "defective"));
+      }
+      world.clock.advance(MINUTE);
+      await suspended(world, its.shop, its.admin);
+      world.clock.advance(MINUTE);
+      const read = await pressed(world, "payout", its.id);
+      expect(read).toMatchObject({
+        next_sending: "kept",
+        kept_by: [
+          ...cases.map(({ id, reference }) => ({ reason: "dispute", followed_in: { id, reference } })),
+          { reason: "shop_restricted" },
+        ],
+      });
+      expect(reasons(read)).toHaveLength(3);
     }),
   );
   it(
@@ -349,18 +461,18 @@ describe("a payout that never left is held as any sale is, before it goes again 
 
 describe("Studio says whether it goes once more, and whether the partner ever had it (S10, S11; T41)", () => {
   it.each(KINDS)(
-    "of a %s: yes until it left a second time, then that it never had it, whatever it says since",
+    "of a %s: yes until it left a second time, then that it has no trace of it, whatever it says since",
     (kind) =>
       scripted(async (world) => {
         const its = await lost(world, kind);
         world.clock.advance(20 * SECOND);
-        expect(await pressed(world, kind, its.id)).toMatchObject({ goes_again: true, never_had: false });
+        expect(await pressed(world, kind, its.id)).toMatchObject({ next_sending: "again", no_trace: false });
         world.clock.advance(HOUR);
-        expect(await pressed(world, kind, its.id)).toMatchObject({ goes_again: true });
+        expect(await pressed(world, kind, its.id)).toMatchObject({ next_sending: "again" });
         expect(its.sends()).toBe(1);
         await world.work();
         world.clock.advance(20 * SECOND);
-        expect(await pressed(world, kind, its.id)).toMatchObject({ goes_again: false, never_had: false });
+        expect(await pressed(world, kind, its.id)).toMatchObject({ next_sending: "none", no_trace: false });
         expect(its.sends()).toBe(2);
         await world.pass(3 * DAY);
         const finance = await someone(world, "finance");
@@ -371,13 +483,37 @@ describe("Studio says whether it goes once more, and whether the partner ever ha
             kind === "refund" ? "getStudioRefund" : "getStudioPayout",
             `/v1/studio/${kind}s/${its.id}`,
           );
-        expect(await read()).toMatchObject({ goes_again: false, never_had: true });
+        const closed = await read();
+        expect([closed["no_trace"], closed["next_sending"]]).toEqual([true, undefined]);
         // Its record has one that failed, after all.
         its.record(its.movement({ status: "failed", code: "REFUSED" }));
         await world.tell(its.movement({ status: "failed", code: "REFUSED" }));
         await world.pass(HOUR);
-        expect(await read()).toMatchObject({ never_had: true, partner: { status: "failed" } });
+        expect(await read()).toMatchObject({ no_trace: true, partner: { status: "failed" } });
         expect(await its.look()).toMatchObject(CLOSED[kind]);
+      })(),
+  );
+  it.each(KINDS)(
+    "of a %s sent again without an answer: nothing, since what it said before was of the first; then no more",
+    (kind) =>
+      scripted(async (world) => {
+        const its = await lost(world, kind);
+        const silence = () => Promise.reject(new PartnerUnreachable("a silence"));
+        Object.assign(world.partner, { [kind === "refund" ? "requestRefund" : "submitPayout"]: silence });
+        world.clock.advance(HOUR);
+        await pressed(world, kind, its.id);
+        await world.work();
+        expect((await its.steps()).slice(-2)).toEqual(["sent", "no_answer"]);
+        const read = await answered(
+          world,
+          await someone(world, "finance"),
+          kind === "refund" ? "getStudioRefund" : "getStudioPayout",
+          `/v1/studio/${kind}s/${its.id}`,
+        );
+        expect(read).toMatchObject({ partner: { status: "not_received" } });
+        expect(read).not.toHaveProperty("next_sending");
+        world.clock.advance(20 * SECOND);
+        expect(await pressed(world, kind, its.id)).toMatchObject({ next_sending: "none" });
       })(),
   );
   it.each(KINDS)("of a %s it refused: that it had it", (kind) =>
@@ -394,7 +530,7 @@ describe("Studio says whether it goes once more, and whether the partner ever ha
         `/v1/studio/${kind}s?limit=50`,
       );
       const row = (list["items"] as Json[]).find(({ id }) => id === its.id);
-      expect(row).toMatchObject({ never_had: false });
+      expect(row).toMatchObject({ no_trace: false });
     })(),
   );
 });

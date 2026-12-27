@@ -65492,7 +65492,7 @@
                           "payment_id": "pay_debby_ventilateur",
                           "payment_reference": "B3KT-7WQE",
                           "simulated": true,
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Ventilateur sur pied 16 pouces",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -65611,7 +65611,7 @@
                           "payment_id": "pay_debby_huile",
                           "payment_reference": "D9CW-3ZFA",
                           "simulated": true,
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Huile végétale · 5 L",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -65832,7 +65832,7 @@
                           "payment_id": "pay_debby_polo_2",
                           "payment_reference": "W9JC-5TBN",
                           "simulated": true,
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Polo en coton · taille M",
                           "branch": {
                             "id": "br_maison_awa_gounghin",
@@ -66665,7 +66665,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false
+                          "no_trace": false
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -66689,7 +66689,7 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "never_had": false
+                          "no_trace": false
                         }
                       ],
                       "left_out": [],
@@ -66727,7 +66727,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false
+                          "no_trace": false
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -66751,7 +66751,7 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "never_had": false
+                          "no_trace": false
                         }
                       ],
                       "left_out": [
@@ -66979,7 +66979,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false,
+                          "no_trace": false,
                           "sent_at": "2026-12-08T10:05:00Z"
                         },
                         {
@@ -67004,7 +67004,7 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "never_had": false,
+                          "no_trace": false,
                           "sent_at": "2026-12-08T10:05:00Z"
                         }
                       ],
@@ -67247,7 +67247,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false
+                          "no_trace": false
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -67271,7 +67271,7 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "never_had": false
+                          "no_trace": false
                         }
                       ],
                       "server_time": "2026-12-08T10:00:00Z"
@@ -67303,7 +67303,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false
+                          "no_trace": false
                         },
                         {
                           "id": "pyo_awa_1208",
@@ -67327,7 +67327,7 @@
                           },
                           "holder": "owner",
                           "account_verified_at": "2026-11-27T15:10:00Z",
-                          "never_had": false
+                          "no_trace": false
                         },
                         {
                           "id": "pyo_a_1207",
@@ -67353,7 +67353,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false,
+                          "no_trace": false,
                           "partner": {
                             "status": "confirmed",
                             "heard_at": "2026-12-07T08:01:00Z",
@@ -67384,7 +67384,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false,
+                          "no_trace": false,
                           "partner": {
                             "status": "confirmed",
                             "heard_at": "2026-11-25T09:00:00Z",
@@ -67422,7 +67422,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false,
+                          "no_trace": false,
                           "trouble": "no_answer",
                           "partner": {
                             "status": "pending",
@@ -67452,7 +67452,7 @@
                           },
                           "holder": "shop",
                           "account_verified_at": "2026-11-20T09:02:00Z",
-                          "never_had": false,
+                          "no_trace": false,
                           "refusal": "other",
                           "partner": {
                             "status": "failed",
@@ -67618,7 +67618,7 @@
                       },
                       "holder": "shop",
                       "account_verified_at": "2026-11-20T09:02:00Z",
-                      "never_had": false,
+                      "no_trace": false,
                       "currency": "XOF",
                       "lines": [
                         {
@@ -67645,7 +67645,7 @@
                         }
                       ],
                       "can_send": true,
-                      "goes_again": false,
+                      "kept_by": [],
                       "can_check": false,
                       "server_time": "2026-12-08T10:00:00Z"
                     }
@@ -67674,7 +67674,7 @@
                       },
                       "holder": "shop",
                       "account_verified_at": "2026-11-20T09:02:00Z",
-                      "never_had": false,
+                      "no_trace": false,
                       "sent_at": "2026-12-08T10:05:00Z",
                       "currency": "XOF",
                       "lines": [
@@ -67710,7 +67710,7 @@
                         }
                       ],
                       "can_send": false,
-                      "goes_again": false,
+                      "kept_by": [],
                       "can_check": true,
                       "server_time": "2026-12-08T10:05:00Z"
                     }
@@ -67740,7 +67740,7 @@
                       },
                       "holder": "shop",
                       "account_verified_at": "2026-11-20T09:02:00Z",
-                      "never_had": false,
+                      "no_trace": false,
                       "trouble": "no_answer",
                       "partner": {
                         "status": "pending",
@@ -67793,7 +67793,7 @@
                         }
                       ],
                       "can_send": false,
-                      "goes_again": false,
+                      "kept_by": [],
                       "can_check": true,
                       "server_time": "2026-12-08T10:00:00Z",
                       "provider_reference": "SIM-OUT-000044",
@@ -67830,7 +67830,7 @@
                       },
                       "holder": "shop",
                       "account_verified_at": "2026-11-20T09:02:00Z",
-                      "never_had": false,
+                      "no_trace": false,
                       "partner": {
                         "status": "confirmed",
                         "heard_at": "2026-12-07T08:01:00Z",
@@ -67902,7 +67902,7 @@
                         }
                       ],
                       "can_send": false,
-                      "goes_again": false,
+                      "kept_by": [],
                       "can_check": false,
                       "server_time": "2026-12-08T10:00:00Z",
                       "provider_reference": "SIM-OUT-000041"
@@ -67933,7 +67933,7 @@
                       },
                       "holder": "shop",
                       "account_verified_at": "2026-11-20T09:02:00Z",
-                      "never_had": false,
+                      "no_trace": false,
                       "refusal": "other",
                       "partner": {
                         "status": "failed",
@@ -67982,7 +67982,7 @@
                         }
                       ],
                       "can_send": false,
-                      "goes_again": false,
+                      "kept_by": [],
                       "can_check": false,
                       "server_time": "2026-12-08T10:00:00Z",
                       "provider_reference": "SIM-OUT-000045"
@@ -68102,7 +68102,7 @@
       "post": {
         "operationId": "reconcileStudioPayout",
         "summary": "Ask the partner about a payout",
-        "description": "S11 / « Vérifier le statut »: asks the partner about this very payout, with the reason, and waits a few seconds at most. It never makes another: one the partner never had is sent once more by the server, the same (`goes_again`; T41). It asks at most once every 15 seconds. One not sent yet, paid or refused answers `nothing_to_ask`. Studio roles: finance, admin.",
+        "description": "S11 / « Vérifier le statut »: asks the partner about this very payout, with the reason, and waits a few seconds at most. It never makes another: one the partner never had is sent once more by the server, the same (`next_sending`; T41). It asks at most once every 15 seconds. One not sent yet, paid or refused answers `nothing_to_ask`. Studio roles: finance, admin.",
         "x-studio-roles": [
           "finance",
           "admin"
@@ -68169,7 +68169,7 @@
                         },
                         "holder": "shop",
                         "account_verified_at": "2026-11-20T09:02:00Z",
-                        "never_had": false,
+                        "no_trace": false,
                         "partner": {
                           "status": "confirmed",
                           "heard_at": "2026-12-08T10:10:00Z",
@@ -68241,7 +68241,7 @@
                           }
                         ],
                         "can_send": false,
-                        "goes_again": false,
+                        "kept_by": [],
                         "can_check": false,
                         "server_time": "2026-12-08T10:10:00Z",
                         "provider_reference": "SIM-OUT-000044",
@@ -68281,7 +68281,7 @@
                         },
                         "holder": "shop",
                         "account_verified_at": "2026-11-20T09:02:00Z",
-                        "never_had": false,
+                        "no_trace": false,
                         "trouble": "no_answer",
                         "partner": {
                           "status": "pending",
@@ -68334,7 +68334,7 @@
                           }
                         ],
                         "can_send": false,
-                        "goes_again": false,
+                        "kept_by": [],
                         "can_check": true,
                         "server_time": "2026-12-08T10:00:00Z",
                         "provider_reference": "SIM-OUT-000044",
@@ -69944,7 +69944,7 @@
                           "payment_id": "pay_debby_huile",
                           "payment_reference": "D9CW-3ZFA",
                           "simulated": true,
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Huile végétale · 5 L",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -69978,7 +69978,7 @@
                           "awaiting_recovery": false,
                           "late": false,
                           "trouble": "refused",
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Kit solaire",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -70016,7 +70016,7 @@
                           "payment_id": "pay_debby_huile",
                           "payment_reference": "D9CW-3ZFA",
                           "simulated": true,
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Huile végétale · 5 L",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -70050,7 +70050,7 @@
                           "payment_id": "pay_debby_ventilateur",
                           "payment_reference": "B3KT-7WQE",
                           "simulated": true,
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Ventilateur sur pied 16 pouces",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -70079,7 +70079,7 @@
                           "awaiting_recovery": false,
                           "late": false,
                           "trouble": "refused",
-                          "never_had": false,
+                          "no_trace": false,
                           "product_title": "Kit solaire",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -70246,7 +70246,7 @@
                       "payment_id": "pay_debby_huile",
                       "payment_reference": "D9CW-3ZFA",
                       "simulated": true,
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -70309,7 +70309,6 @@
                           "note": "Le partenaire répond « en cours » depuis deux jours."
                         }
                       ],
-                      "goes_again": false,
                       "can_check": true,
                       "can_resend": false,
                       "version": 3,
@@ -70330,7 +70329,7 @@
                       "awaiting_recovery": false,
                       "late": false,
                       "trouble": "refused",
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Kit solaire",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -70377,7 +70376,6 @@
                           "at": "2026-12-05T07:15:00Z"
                         }
                       ],
-                      "goes_again": false,
                       "can_check": false,
                       "can_resend": true,
                       "version": 2,
@@ -70398,7 +70396,7 @@
                       "payment_id": "pay_debby_ventilateur",
                       "payment_reference": "B3KT-7WQE",
                       "simulated": true,
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Ventilateur sur pied 16 pouces",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -70440,7 +70438,6 @@
                           "said": "pending"
                         }
                       ],
-                      "goes_again": false,
                       "can_check": true,
                       "can_resend": false,
                       "version": 2,
@@ -70461,7 +70458,7 @@
                       "payment_id": "pay_debby_huile",
                       "payment_reference": "D9CW-3ZFA",
                       "simulated": true,
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -70539,7 +70536,6 @@
                           "at": "2026-12-05T10:01:00Z"
                         }
                       ],
-                      "goes_again": false,
                       "can_check": false,
                       "can_resend": false,
                       "version": 4,
@@ -70561,7 +70557,7 @@
                       "payment_id": "pay_debby_huile",
                       "payment_reference": "D9CW-3ZFA",
                       "simulated": true,
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -70653,7 +70649,6 @@
                           "amount_xof": 6000
                         }
                       ],
-                      "goes_again": false,
                       "can_check": true,
                       "can_resend": false,
                       "version": 6,
@@ -70676,7 +70671,7 @@
                       "payment_id": "pay_debby_ventilateur",
                       "payment_reference": "B3KT-7WQE",
                       "simulated": true,
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Ventilateur sur pied 16 pouces",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -70705,7 +70700,6 @@
                           }
                         }
                       ],
-                      "goes_again": false,
                       "can_check": false,
                       "can_resend": false,
                       "version": 1,
@@ -70883,7 +70877,7 @@
                       "payment_id": "pay_debby_huile",
                       "payment_reference": "D9CW-3ZFA",
                       "simulated": true,
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -70946,7 +70940,6 @@
                           "note": "Le partenaire répond « en cours » depuis deux jours."
                         }
                       ],
-                      "goes_again": false,
                       "can_check": true,
                       "can_resend": false,
                       "version": 3,
@@ -71146,7 +71139,7 @@
                         "payment_id": "pay_debby_huile",
                         "payment_reference": "D9CW-3ZFA",
                         "simulated": true,
-                        "never_had": false,
+                        "no_trace": false,
                         "product_title": "Huile végétale · 5 L",
                         "branch": {
                           "id": "br_boutique_a_gounghin",
@@ -71224,7 +71217,6 @@
                             "at": "2026-12-05T10:01:00Z"
                           }
                         ],
-                        "goes_again": false,
                         "can_check": false,
                         "can_resend": false,
                         "version": 4,
@@ -71249,7 +71241,7 @@
                         "payment_id": "pay_debby_huile",
                         "payment_reference": "D9CW-3ZFA",
                         "simulated": true,
-                        "never_had": false,
+                        "no_trace": false,
                         "product_title": "Huile végétale · 5 L",
                         "branch": {
                           "id": "br_boutique_a_gounghin",
@@ -71312,7 +71304,6 @@
                             "note": "Le partenaire répond « en cours » depuis deux jours."
                           }
                         ],
-                        "goes_again": false,
                         "can_check": true,
                         "can_resend": false,
                         "version": 3,
@@ -71336,7 +71327,7 @@
                         "payment_id": "pay_debby_huile",
                         "payment_reference": "D9CW-3ZFA",
                         "simulated": true,
-                        "never_had": false,
+                        "no_trace": false,
                         "product_title": "Huile végétale · 5 L",
                         "branch": {
                           "id": "br_boutique_a_gounghin",
@@ -71399,7 +71390,6 @@
                             "note": "Le partenaire répond « en cours » depuis deux jours."
                           }
                         ],
-                        "goes_again": false,
                         "can_check": true,
                         "can_resend": false,
                         "version": 3,
@@ -71521,7 +71511,7 @@
       "post": {
         "operationId": "relaunchStudioRefund",
         "summary": "Make a refund again",
-        "description": "S10 / « Relancer le remboursement »: only while `can_resend`: this one failed for good, or the partner never had it, with nothing given back, and the payment still holds that sum; else STATE_CONFLICT with nothing sent. It closes this refund as cancelled and makes another for the same sum, never two open at once (T41; F12). Answers the new one, and so does a retry with the same key. Studio roles: finance, admin.",
+        "description": "S10 / « Relancer le remboursement »: only while `can_resend`: this one failed for good, or the partner has no trace of it, with nothing given back, and the payment still holds that sum; else STATE_CONFLICT with nothing sent. It closes this refund as cancelled and makes another for the same sum, never two open at once (T41; F12). Answers the new one, and so does a retry with the same key. Studio roles: finance, admin.",
         "x-studio-roles": [
           "finance",
           "admin"
@@ -71580,7 +71570,7 @@
                       "state": "due",
                       "awaiting_recovery": false,
                       "late": false,
-                      "never_had": false,
+                      "no_trace": false,
                       "product_title": "Kit solaire",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -71610,7 +71600,6 @@
                           "note": "Refusé par le partenaire, rien n’a été rendu."
                         }
                       ],
-                      "goes_again": false,
                       "can_check": false,
                       "can_resend": false,
                       "version": 1,
@@ -83940,7 +83929,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: nothing blocks a sale any more once its payout is sent. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`). In whole F CFA."
+            "description": "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: whatever blocks one of its sales since, it counts here, not as blocked. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`). In whole F CFA."
           },
           "waiting_xof": {
             "type": "integer",
@@ -93213,6 +93202,15 @@
         },
         "additionalProperties": false
       },
+      "NextSending": {
+        "description": "Whether a refund or a payout sent leaves again, while the partner says, since it last left, that it never had it (T41). again: an hour after it left, the server asks once more, and if it's still so sends the very same one, by itself. kept: not while something here keeps it, a payout's `kept_by`, or the refund's payment, its `difference` or its shop's money (`awaiting_recovery`); then as `again`. none: it doesn't, since it left twice, or since its shop is paid on another account now, or nothing of one of its sales is its shop's any more. One the partner still doesn't have two days after it last left is closed (`no_trace`), but for a refund that waits for its shop's money.",
+        "type": "string",
+        "enum": [
+          "again",
+          "kept",
+          "none"
+        ]
+      },
       "NumberAttribute": {
         "description": "A number attribute, in its unit.",
         "type": "object",
@@ -94816,7 +94814,7 @@
         }
       },
       "PayoutRefusal": {
-        "description": "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else, one it never had included (`never_had` tells). Either way its sales are free, and the next preparation takes those that are payable.",
+        "description": "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else, one it has no trace of included (`no_trace` tells). Either way its sales are free, and the next preparation takes those that are payable.",
         "type": "string",
         "enum": [
           "account",
@@ -96758,7 +96756,7 @@
         ]
       },
       "RefundTrouble": {
-        "description": "Why a refund is to be checked: refused, the partner says it failed for good, or never had it (`never_had` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
+        "description": "Why a refund is to be checked: refused, the partner says it failed for good, or has no trace of it (`no_trace` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
         "type": "string",
         "enum": [
           "refused",
@@ -102559,7 +102557,7 @@
         }
       },
       "StudioHold": {
-        "description": "One reason a sale's money is held, and where it's followed.",
+        "description": "One reason a sale's money is held, or that keeps here a payout the partner never had, and where it's followed.",
         "type": "object",
         "required": [
           "reason",
@@ -104227,14 +104225,14 @@
           "number_suffix",
           "holder",
           "account_verified_at",
-          "never_had",
+          "no_trace",
           "prepared_at",
           "currency",
           "lines",
           "branch_money",
           "history",
           "can_send",
-          "goes_again",
+          "kept_by",
           "can_check",
           "server_time"
         ],
@@ -104300,9 +104298,9 @@
           "refusal": {
             "$ref": "#/components/schemas/PayoutRefusal"
           },
-          "never_had": {
+          "no_trace": {
             "type": "boolean",
-            "description": "With `refused`: it ended because the partner never had it, and not because it refused it, whatever the partner has said since: still without it two days after it last left, with the statements of those days here and nothing of it in them (T41; F13)."
+            "description": "With `refused`: the partner refused nothing; it has no trace of it, two days after it last left and after we last heard of it, with its statements of those days here and nothing of it in them (T41; F13). It stays so whatever the partner says later. False for one that a message of the partner's said it refused, even with no trace of it since."
           },
           "prepared_at": {
             "type": "string",
@@ -104407,9 +104405,15 @@
             "type": "boolean",
             "description": "It may be sent now, once previewed: it's `preparing`."
           },
-          "goes_again": {
-            "type": "boolean",
-            "description": "The partner says it never had it, and if it still doesn't an hour after it left, the server sends the very same one once more by itself (T41): a refund as soon as nothing holds it, a payout only while nothing holds its sales, its shop or its account. Never a third time, nor while the partner's statements may have it."
+          "next_sending": {
+            "$ref": "#/components/schemas/NextSending"
+          },
+          "kept_by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioHold"
+            },
+            "description": "With `next_sending` `kept`, what keeps it here, each once, the oldest first: what holds one of its sales or its shop since it was sent (T42), and a difference with the partner that may be it. Empty when one of its sales only waits its 48 hours again, after a case was decided for the shop (FQ125), and otherwise."
           },
           "can_check": {
             "type": "boolean",
@@ -104719,7 +104723,7 @@
           "number_suffix",
           "holder",
           "account_verified_at",
-          "never_had",
+          "no_trace",
           "prepared_at"
         ],
         "properties": {
@@ -104784,9 +104788,9 @@
           "refusal": {
             "$ref": "#/components/schemas/PayoutRefusal"
           },
-          "never_had": {
+          "no_trace": {
             "type": "boolean",
-            "description": "With `refused`: it ended because the partner never had it, and not because it refused it, whatever the partner has said since: still without it two days after it last left, with the statements of those days here and nothing of it in them (T41; F13)."
+            "description": "With `refused`: the partner refused nothing; it has no trace of it, two days after it last left and after we last heard of it, with its statements of those days here and nothing of it in them (T41; F13). It stays so whatever the partner says later. False for one that a message of the partner's said it refused, even with no trace of it since."
           },
           "prepared_at": {
             "type": "string",
@@ -105165,7 +105169,7 @@
           "state",
           "awaiting_recovery",
           "late",
-          "never_had",
+          "no_trace",
           "owed_since",
           "updated_at",
           "currency",
@@ -105176,7 +105180,6 @@
           "taken_back_xof",
           "still_refundable_xof",
           "history",
-          "goes_again",
           "can_check",
           "can_resend",
           "version",
@@ -105230,9 +105233,9 @@
           "trouble": {
             "$ref": "#/components/schemas/RefundTrouble"
           },
-          "never_had": {
+          "no_trace": {
             "type": "boolean",
-            "description": "With `refused`: it ended because the partner never had it, and not because it refused it, whatever the partner has said since: still without it two days after it last left, with the statements of those days here and nothing of it in them (T41; F13)."
+            "description": "With `refused`: the partner refused nothing; it has no trace of it, two days after it last left and after we last heard of it, with its statements of those days here and nothing of it in them (T41; F13). It stays so whatever the partner says later. False for one that a message of the partner's said it refused, even with no trace of it since."
           },
           "product_title": {
             "type": "string",
@@ -105364,7 +105367,7 @@
                 "type": "boolean"
               }
             },
-            "description": "The difference with the partner about it, or one that makes it wait because the partner may hold less of its payment than we count (S12), where it's settled: the one not settled, else the last. Absent when there was none."
+            "description": "The difference with the partner about it, or one that makes it wait because the partner may hold less of its payment than we count, or because it may be about it (`next_sending`), where it's settled (S12): the one not settled, else the last. Absent when there was none."
           },
           "sent_at": {
             "type": "string",
@@ -105395,9 +105398,8 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The refund that took its place."
           },
-          "goes_again": {
-            "type": "boolean",
-            "description": "The partner says it never had it, and if it still doesn't an hour after it left, the server sends the very same one once more by itself (T41): a refund as soon as nothing holds it, a payout only while nothing holds its sales, its shop or its account. Never a third time, nor while the partner's statements may have it."
+          "next_sending": {
+            "$ref": "#/components/schemas/NextSending"
           },
           "can_check": {
             "type": "boolean",
@@ -105405,7 +105407,7 @@
           },
           "can_resend": {
             "type": "boolean",
-            "description": "Another may be made for the same sum: this one failed for good, or the partner never had it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known."
+            "description": "Another may be made for the same sum: this one failed for good, or the partner has no trace of it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known."
           },
           "version": {
             "type": "integer",
@@ -105535,7 +105537,7 @@
           "state",
           "awaiting_recovery",
           "late",
-          "never_had",
+          "no_trace",
           "owed_since",
           "updated_at"
         ],
@@ -105587,9 +105589,9 @@
           "trouble": {
             "$ref": "#/components/schemas/RefundTrouble"
           },
-          "never_had": {
+          "no_trace": {
             "type": "boolean",
-            "description": "With `refused`: it ended because the partner never had it, and not because it refused it, whatever the partner has said since: still without it two days after it last left, with the statements of those days here and nothing of it in them (T41; F13)."
+            "description": "With `refused`: the partner refused nothing; it has no trace of it, two days after it last left and after we last heard of it, with its statements of those days here and nothing of it in them (T41; F13). It stays so whatever the partner says later. False for one that a message of the partner's said it refused, even with no trace of it since."
           },
           "product_title": {
             "type": "string",

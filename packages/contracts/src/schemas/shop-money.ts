@@ -73,7 +73,7 @@ export const BranchFinances = named(
       "Ready to pay out, a payout still `preparing` included: a sale blocked since leaves it at once.",
     ),
     on_its_way_xof: totalXof(
-      "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: nothing blocks a sale any more once its payout is sent. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`).",
+      "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: whatever blocks one of its sales since, it counts here, not as blocked. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`).",
     ),
     waiting_xof: totalXof(
       "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125).",

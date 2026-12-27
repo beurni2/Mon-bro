@@ -3949,14 +3949,14 @@
       "team": "L’équipe Mon Bro",
       "look": "À revoir : {when}",
       "emptyToCheckTitle": "Aucun remboursement à vérifier",
-      "emptyToCheck": "Un remboursement refusé, jamais reçu par le partenaire, ou sans confirmation après 24 heures, apparaît ici.",
+      "emptyToCheck": "Un remboursement refusé, sans trace chez le partenaire, ou sans confirmation après 24 heures, apparaît ici.",
       "emptyOpenTitle": "Aucun remboursement en cours",
       "emptyOpen": "Un remboursement à envoyer, ou déjà demandé au partenaire, apparaît ici.",
       "emptyOverTitle": "Aucun remboursement terminé",
       "emptyOver": "Un remboursement terminé ou fermé apparaît ici.",
       "unavailableTitle": "Remboursements indisponibles"
     },
-    "neverHad": "Jamais reçu par le partenaire",
+    "noTrace": "Aucune trace chez le partenaire",
     "trouble": {
       "late": "Pas de confirmation après 24 heures",
       "refused": "Refusé par le partenaire",
@@ -3975,7 +3975,7 @@
         "confirmed": "Remboursement confirmé"
       },
       "failed": "Remboursement refusé par le partenaire",
-      "neverHad": "Fermé : le partenaire ne l’a jamais reçu",
+      "noTrace": "Fermé : aucune trace chez le partenaire",
       "reversed": "Remboursement repris par le partenaire",
       "cancelled": "Fermé, rien n’a été rendu",
       "relaunched": "Remplacé par un autre remboursement"
@@ -4036,8 +4036,10 @@
       "about": "Mon Bro lui demande où en est ce remboursement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce remboursement est déjà connu, ou il n’a pas encore été envoyé au partenaire.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce remboursement.",
-      "sentAgain": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie la même demande, une dernière fois.",
-      "kept": "Mon Bro ne lui renvoie rien pour le moment : ses relevés montrent peut-être ce remboursement, et cette différence reste à régler.",
+      "again": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie la même demande, une dernière fois.",
+      "keptByDifference": "Mon Bro ne lui renvoie rien pour le moment : une différence avec le partenaire reste à régler.",
+      "keptByAnswer": "Mon Bro ne lui renvoie rien pour le moment : une autre réponse du partenaire reste à vérifier.",
+      "takenBack": "Mon Bro ne lui renvoie rien : il a déjà repris ce paiement.",
       "none": "Mon Bro ne lui renvoie plus cette demande.",
       "closes": "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce remboursement pourra être relancé ici."
     },
@@ -4120,7 +4122,7 @@
       "emptySentTitle": "Aucun versement en cours",
       "emptySent": "Un versement envoyé reste ici jusqu’à la réponse du partenaire.",
       "emptyOverTitle": "Aucun versement terminé",
-      "emptyOver": "Un versement réglé, refusé ou jamais reçu par le partenaire apparaît ici.",
+      "emptyOver": "Un versement réglé, refusé ou sans trace chez le partenaire apparaît ici.",
       "unavailableTitle": "Versements indisponibles"
     },
     "state": {
@@ -4130,7 +4132,7 @@
       "to_verify": "À vérifier",
       "refused": "Non effectué"
     },
-    "neverHad": "Jamais reçu par le partenaire",
+    "noTrace": "Aucune trace chez le partenaire",
     "trouble": {
       "no_answer": "Résultat toujours attendu",
       "unknown_status": "Réponse du partenaire incomprise",
@@ -4155,7 +4157,7 @@
       "created": "Versement préparé",
       "confirmed": "Versement confirmé",
       "failed": "Versement refusé par le partenaire",
-      "neverHad": "Fermé : le partenaire ne l’a jamais reçu",
+      "noTrace": "Fermé : aucune trace chez le partenaire",
       "reversed": "Versement repris par le partenaire"
     },
     "page": {
@@ -4198,14 +4200,15 @@
       "paidAfterAllTitle": "Versement peut-être payé malgré tout",
       "paidAfterAll": "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
       "otherAnswer": "Le partenaire a donné une autre réponse depuis. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats.",
-      "paidLaterTitle": "Ces achats peuvent partir dans un autre versement"
+      "paidLaterTitle": "Ses achats non bloqués peuvent partir dans un autre versement"
     },
     "check": {
       "about": "Mon Bro lui demande où en est ce versement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce versement est déjà connu, ou il n’a pas encore été envoyé.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce versement.",
-      "sentAgain": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie le même versement, une dernière fois.",
-      "kept": "Mon Bro ne le lui renvoie pas pour le moment : un de ces achats est bloqué, le compte de la boutique a changé, ou une différence avec le partenaire reste à régler.",
+      "again": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie le même versement, une dernière fois.",
+      "kept": "Mon Bro ne le lui renvoie pas pour le moment.",
+      "waits": "Un dossier sur un achat de ce versement vient d’être réglé : son argent attend encore 48 heures.",
       "none": "Mon Bro ne le lui renvoie plus.",
       "closes": "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement."
     },
@@ -4258,6 +4261,11 @@
       "accountFrom": "Le compte de la boutique est vérifié. Il pourra servir à partir du {when}.",
       "account": "Son propriétaire le donne dans Espace Pro, puis le partenaire le vérifie.",
       "difference": "Nos comptes et ceux du partenaire diffèrent.",
+      "ofItsSales": {
+        "dispute": "Un dossier est ouvert sur un achat de ce versement.",
+        "refund_open": "Le remboursement d’un achat de ce versement n’est pas terminé.",
+        "payment_reversed": "Le partenaire a repris le paiement d’un achat de ce versement."
+      },
       "restriction": "Un administrateur en voit la raison dans « Boutiques » ou dans l’historique de « Fonctions ».",
       "openCase": "Ouvrir le dossier {reference}",
       "openRefund": "Ouvrir le remboursement {reference}",
