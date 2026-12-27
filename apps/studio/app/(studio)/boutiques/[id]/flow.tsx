@@ -19,7 +19,7 @@ import {
   ACTIVITIES,
   blankDraft,
   cleanOwner,
-  DECISIONS_OF,
+  decisionsOn,
   holdsMoney,
   ITEMS_OF,
   OWNER_MAX,
@@ -100,7 +100,6 @@ const WORDS_OF = {
     changedTitle: "verification.decide.changedTitle",
     changed: "verification.decide.changed",
     changedAsk: "verification.decide.changedAsk",
-    itemsHelp: "verification.decide.itemsHelp",
   },
   branch: {
     operation: "decideBranchCheck",
@@ -110,7 +109,6 @@ const WORDS_OF = {
     changedTitle: "branchCheck.decide.changedTitle",
     changed: "branchCheck.decide.changed",
     changedAsk: "branchCheck.decide.changedAsk",
-    itemsHelp: "branchCheck.decide.itemsHelp",
   },
 } as const;
 
@@ -244,7 +242,9 @@ export function VerificationFlow({
               <></>
             </Refused>
           ) : open ? (
-            <div>{DECISIONS_OF[of].map((view) => offer(view, t(`verification.decide.open.${view}`)))}</div>
+            <div>
+              {decisionsOn(of, record.branch?.shop).map((view) => offer(view, t(`verification.decide.open.${view}`)))}
+            </div>
           ) : (
             <>
               {outcome}
@@ -351,7 +351,6 @@ function VerificationFields({
           field="items"
           name="item"
           legend={t("verification.decide.items")}
-          help={t(WORDS_OF[of].itemsHelp)}
           choices={ITEMS_OF[of]}
           chosen={draft.items}
           word={(item) => t(`verification.item.${item}`)}
@@ -501,7 +500,14 @@ const BRANCH_HELP: Partial<Record<Step, StringKey>> = {
 };
 
 function wordsFor(record: VerificationFacts, view: Step): { label: StringKey; help: StringKey; missing: StringKey } {
-  const help = record.branch === undefined ? undefined : BRANCH_HELP[view];
+  // A file's request names no address: with several, the message says which.
+  const asksOneOfSeveral = view === "request_information" && record.several;
+  const help =
+    record.branch !== undefined
+      ? BRANCH_HELP[view]
+      : asksOneOfSeveral
+        ? "verification.decide.messageHelpSeveral"
+        : undefined;
   return { ...WORDS[view], ...(help === undefined ? {} : { help }) };
 }
 
@@ -512,7 +518,10 @@ const waits = ({ moneyWaits }: { readonly moneyWaits: boolean }): readonly strin
 /** What an address's approval or refusal does at once: buyers meet it once its shop is let in, and never
  * if its shop was refused. */
 function branchEffect(shop: VerificationStatus, view: Step): readonly string[] {
-  if (view === "reject") return [t("branchCheck.decide.rejected")];
+  if (view === "reject") {
+    const again = shop === "rejected" ? [] : [t("branchCheck.decide.rejectedAgain")];
+    return [t("branchCheck.decide.rejected"), ...again];
+  }
   const opens = isLetIn(shop) ? "opens" : shop === "rejected" ? "opensNothing" : "opensLater";
   return [t(`branchCheck.decide.${opens}`), t("branchCheck.decide.final")];
 }

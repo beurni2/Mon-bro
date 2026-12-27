@@ -119,7 +119,7 @@ describe("a decision's form", () => {
     expect(draftOf("request_information", sent)).toEqual({
       decision: "request_information",
       activities: [],
-      items: ["branch_address", "branch_photo"],
+      items: ["branch_address", "branch_zone", "branch_photo"],
       owner: "",
       reason: "Note",
     });
@@ -430,11 +430,15 @@ describe("an address's own check (FQ146)", () => {
         "branch",
       ),
     ).toEqual({ ...blankDraft("approve"), reason: "Oui" });
-    // Nothing of the shop itself is asked of one address, nor what the app can't send for it yet.
+    // Nothing of the shop itself is asked of one address.
     const items = ["business_name", "identity_document", "branch_hours", "branch_zone", "branch_photo"];
     expect(
       draftOf("request_information", { activities: [], items, owner: "", reason: "La façade ?" }, "branch"),
-    ).toEqual({ ...blankDraft("request_information"), items: ["branch_photo"], reason: "La façade ?" });
+    ).toEqual({
+      ...blankDraft("request_information"),
+      items: ["branch_zone", "branch_hours", "branch_photo"],
+      reason: "La façade ?",
+    });
   });
 
   it("closes for an operator who no longer reads it", async () => {

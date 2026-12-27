@@ -99,6 +99,7 @@ const overviewBody = (
   queues: readonly { readonly queue: string; readonly open: number }[] = [
     { queue: "catalog_proposals", open: 0 },
     { queue: "verifications", open: 0 },
+    { queue: "branch_checks", open: 0 },
     { queue: "support_cases", open: 0 },
     { queue: "intent_reports", open: 0 },
     { queue: "review_reports", open: 0 },
@@ -116,12 +117,13 @@ const overviewBody = (
   server_time: SERVER_TIME,
 });
 
-// The six queues slice 8's contract counts (api PR #180), given out of F47's order, each with cases.
-const sixQueues = [
+// The seven queues the contract counts (api PRs #180 and #453), given out of the page's order, each with cases.
+const sevenQueues = [
   { queue: "message_reports", open: 2 },
   { queue: "support_cases", open: 3 },
   { queue: "verifications", open: 1 },
   { queue: "review_reports", open: 1 },
+  { queue: "branch_checks", open: 5 },
   { queue: "intent_reports", open: 4 },
   { queue: "catalog_proposals", open: 2 },
 ];
@@ -253,7 +255,7 @@ const awaAfter = {
   ),
   asked: awaDecided(
     "needs_information",
-    { requested_items: ["branch_address", "branch_photo"] },
+    { requested_items: ["branch_address", "branch_zone", "branch_photo"] },
     "Veuillez remplacer la photo de façade illisible et confirmer l’adresse de retrait.",
   ),
   rejected: awaDecided("rejected", {}, "L’adresse de retrait et la façade n’ont pas pu être vérifiées."),
@@ -1397,7 +1399,6 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...dossier,
     body: awaDecided(
       "needs_information",
-      // The zone, asked before Studio stopped offering it: still said.
       { requested_items: ["branch_photo", "branch_address", "branch_zone"] },
       "Veuillez confirmer l’adresse de retrait.",
     ),
@@ -1469,15 +1470,15 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-admin": { ...overview, body: overviewBody(["admin"]) },
   "web-support": { ...overview, body: overviewBody(["support"]) },
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
-  // S01 / Bureau with the six queues, read by an admin, then by support.
-  "web-overview-queues": { ...overview, body: overviewBody(["admin"], "dev", sixQueues) },
-  "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sixQueues) },
+  // S01 / Bureau with the seven queues, read by an admin, then by support.
+  "web-overview-queues": { ...overview, body: overviewBody(["admin"], "dev", sevenQueues) },
+  "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sevenQueues) },
   // The same with counts support may not read, which the API never sends: Studio shows none of them either.
   "web-overview-queues-support-planted": {
     ...overview,
-    body: { ...overviewBody(["support"]), queues: sixQueues, finance: { ...financeCounts, money_cases: 2 } },
+    body: { ...overviewBody(["support"]), queues: sevenQueues, finance: { ...financeCounts, money_cases: 2 } },
   },
-  // Finance's own counts (S09 to S12), read by finance alone, with the cases it reads (FQ71), then beside the six
+  // Finance's own counts (S09 to S12), read by finance alone, with the cases it reads (FQ71), then beside the seven
   // queues by an administrator, who has those cases in `support_cases`; none waiting; and support's, which the API
   // never sends.
   "web-overview-finance": {
@@ -1486,7 +1487,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-overview-queues-finance": {
     ...overview,
-    body: { ...overviewBody(["admin", "finance"], "dev", sixQueues), finance: financeCounts },
+    body: { ...overviewBody(["admin", "finance"], "dev", sevenQueues), finance: financeCounts },
   },
   "web-overview-finance-none": {
     ...overview,
@@ -1505,15 +1506,15 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-overview-finance-planted": {
     ...overview,
-    body: { ...overviewBody(["support"], "dev", sixQueues), finance: financeCounts },
+    body: { ...overviewBody(["support"], "dev", sevenQueues), finance: financeCounts },
   },
-  // Two proposals waiting, and nothing in the other five.
+  // Two proposals waiting, and nothing in the other six.
   "web-overview-queues-some": {
     ...overview,
     body: overviewBody(
       ["admin"],
       "dev",
-      sixQueues.map((row) => (row.queue === "catalog_proposals" ? row : { ...row, open: 0 })),
+      sevenQueues.map((row) => (row.queue === "catalog_proposals" ? row : { ...row, open: 0 })),
     ),
   },
   // Stage 2A, S01's budget line (FQ98): inference stopped at 100 %, read by admin and finance; and

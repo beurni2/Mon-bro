@@ -130,7 +130,8 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #442, merged on 2026-12-27 (`546c23ef7`): Studio asks a shop only for what the app can send again.
     - PR #445, merged on 2026-12-27 (`b0b76d63c`): what ends and what goes on, said before an archive, a merge, a switch or a closing.
     - PR #449, merged on 2026-12-27 (`277af9e2f`): Studio's check of a shop's new address.
-- **In progress:** `web/st6-ask-for-more`: Studio asks a shop for eight items instead of four; PR #454, waiting for its approval.
+    - PR #454, merged on 2026-12-27 (`83cb8f1a1`): Studio asks a shop for eight items instead of four.
+- **In progress:** `web/st6-ask-zone`: Studio asks a shop for everything its file holds, and one address for its zone and hours; its PR to open.
 - **Next:** the other corrections the founder put before Stage 6's building, as the api lane's parts reach `main`; then `web/st6-public-plan` on the api lane's contract, part 1; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
