@@ -94,22 +94,26 @@ async function switched(key: string, scope: string, scopeId: string, enabled: bo
   if (applied.statusCode !== 201) throw new Error(`requests: the switch answered ${applied.body}`);
 }
 
-/** A buyer's upload planted as the worker leaves it: no merchant, ready unless said, its checked copy stored. */
+/**
+ * A buyer's upload planted as the worker leaves it: no merchant, ready unless said, its checked copy stored, and its
+ * small one when `small` (one checked before there was any has none: T52).
+ */
 async function photo(
   ownerId: string,
   status: "ready" | "pending" = "ready",
   purpose = "request_photo",
+  small = false,
 ): Promise<string> {
   const id = uid("upl");
   const ready = status === "ready";
   await kit.sql`
     INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
-                            width, height, url_expires_at, created_at, ready_at, updated_at)
+                            width, height, small_copy, url_expires_at, created_at, ready_at, updated_at)
     VALUES (${id}, NULL, ${ownerId}, ${purpose}, 'image/jpeg', 120000, ${status}, ${ready ? 98000 : null},
-            ${ready ? 1200 : null}, ${ready ? 900 : null}, '2026-12-02T10:38:00Z', '2026-12-02T08:40:00Z',
+            ${ready ? 1200 : null}, ${ready ? 900 : null}, ${small}, '2026-12-02T10:38:00Z', '2026-12-02T08:40:00Z',
             ${ready ? "2026-12-02T08:41:00Z" : null}, '2026-12-02T08:41:00Z')`;
-  if (ready) {
-    kit.storage.objects.set(`monbro-private/checked/${id}`, {
+  for (const copy of [...(ready ? ["checked"] : []), ...(small ? ["small"] : [])]) {
+    kit.storage.objects.set(`monbro-private/${copy}/${id}`, {
       bytes: new Uint8Array([1, 2, 3]),
       contentType: "image/jpeg",
       cacheControl: "no-store",
@@ -493,17 +497,27 @@ describe("createIntent (spec §4; ai §7.3; T8, T54, T65)", () => {
     expect((reread["zones"] as Json[]).map((each) => each["id"])).toEqual([zone]);
   });
 
-  it("shows the buyer's ready photos in order through URLs signed for an hour, less a margin (T14)", async () => {
+  it("shows the buyer's ready photos in order, each whole and small, through URLs signed for an hour, less a margin, in one call (T14, T52)", async () => {
     const zone = await area();
     await seller(zone, [[hisense, "new"]]);
     const awa = await shopper([zone]);
-    const [first, second] = [await photo(awa.id), await photo(awa.id)];
+    // One the worker made a small copy of, and one checked before there was any, shown whole in both places.
+    const [first, second] = [await photo(awa.id), await photo(awa.id, "ready", "request_photo", true)];
+    const calls = kit.storage.calls.length;
     const intent = await published(awa, publication({ photo_upload_ids: [second, first] }));
+    const signing = kit.storage.calls.slice(calls).filter((one) => one.operation === "sign_read");
+    expect(signing.map((one) => one.paths)).toEqual([[`checked/${second}`, `small/${second}`, `checked/${first}`]]);
     const photos = intent["photos"] as Json[];
     expect(photos.map((each) => each["id"])).toEqual([second, first]);
+    const names = photos.map((each) =>
+      ["url", "small_url"].map((key) => kit.storage.readSigned(each[key] as string)?.name),
+    );
+    expect(names).toEqual([
+      [`monbro-private/checked/${second}`, `monbro-private/small/${second}`],
+      [`monbro-private/checked/${first}`, `monbro-private/checked/${first}`],
+    ]);
     for (const each of photos) {
-      expect(Object.keys(each).sort()).toEqual(["id", "url", "url_expires_at"]);
-      expect(each["url"]).toMatch(/^https:\/\//u);
+      expect(Object.keys(each).sort()).toEqual(["id", "small_url", "url", "url_expires_at"]);
       expect(micros(each["url_expires_at"]) - micros(intent["server_time"])).toBe(3570n * 1_000_000n);
     }
     // Nothing signed is kept: the receipt holds the answer without its URLs.

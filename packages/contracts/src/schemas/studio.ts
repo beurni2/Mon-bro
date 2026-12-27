@@ -348,7 +348,27 @@ export const VariantMergePreview = named(
       units: count("Units on hand those lines hold."),
       registrations: opt(
         count(
-          "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c.",
+          "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, but those of the two counts below, which the merge removes with the open offers made from them. Always sent since slice 2c.",
+        ),
+      ),
+      registrations_doubled: opt(
+        count(
+          "Of `registrations`, those whose branch registered the target in that condition already: that registration stays as it is, sold or paused. Always sent; optional until Studio reads it.",
+        ),
+      ),
+      registrations_ended: opt(
+        count(
+          "Of `registrations`, those in a condition the target isn't sold in: their branch stops selling the product, for good. Always sent; optional until Studio reads it.",
+        ),
+      ),
+      open_requests: opt(
+        count(
+          "Open requests that name the duplicate: they go on, answered by the shops that sell the target. Counts only (T8). Always sent; optional until Studio reads it.",
+        ),
+      ),
+      open_offers: opt(
+        count(
+          "Open offers made for the duplicate. One whose registration moves goes on at its terms, as long as the target answers its request too; the others end. Always sent; optional until Studio reads it.",
         ),
       ),
       daily_pack: opt(DailyPackUse),

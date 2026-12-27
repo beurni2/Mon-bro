@@ -2288,6 +2288,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -14015,6 +14016,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-08T11:05:00Z"
                         }
                       ],
@@ -14085,6 +14087,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -14325,6 +14328,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -14405,6 +14409,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T16:00:00Z"
                         }
                       ],
@@ -14485,6 +14490,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-11T11:00:00Z"
                         }
                       ],
@@ -14574,6 +14580,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -14664,6 +14671,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-11T10:00:00Z"
                         }
                       ],
@@ -15020,6 +15028,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-10T12:30:00Z"
                         }
                       ],
@@ -15296,6 +15305,7 @@
                         {
                           "id": "upl_case_shop_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                           "url_expires_at": "2026-12-08T11:05:00Z"
                         }
                       ],
@@ -24911,6 +24921,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T09:40:00Z"
                         }
                       ],
@@ -25150,6 +25161,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -25240,6 +25252,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -25462,6 +25475,7 @@
                           {
                             "id": "upl_tv43_reference",
                             "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                             "url_expires_at": "2026-12-02T11:00:00Z"
                           }
                         ],
@@ -25560,6 +25574,7 @@
                           {
                             "id": "upl_tv43_reference",
                             "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                             "url_expires_at": "2026-12-02T11:00:00Z"
                           }
                         ],
@@ -25816,6 +25831,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-03T13:00:00Z"
                         }
                       ],
@@ -26119,6 +26135,7 @@
                             {
                               "id": "upl_boutique_a_tv_carton",
                               "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                              "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                               "url_expires_at": "2026-12-02T10:30:00Z"
                             }
                           ],
@@ -26627,6 +26644,7 @@
                         {
                           "id": "upl_tv43_reference",
                           "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-08T11:00:00Z"
                         }
                       ],
@@ -34829,6 +34847,7 @@
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -34935,6 +34954,7 @@
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                           "url_expires_at": "2026-12-02T11:20:00Z"
                         }
                       ],
@@ -35247,6 +35267,7 @@
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
                           "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
@@ -39007,7 +39028,7 @@
       "post": {
         "operationId": "previewReservation",
         "summary": "Review a reservation before making it",
-        "description": "For the offer's buyer, the buyer a private answer was given to, or anyone signed in at a day's price (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it.",
+        "description": "For the offer's buyer, the buyer a private answer was given to, or anyone signed in at a day's price (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or removed, a variant archived, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. An offer whose product Studio merged into another since is reserved as it stands: the product it agreed is the one named, reviewed and kept (T72), and the unit is taken from its branch's line of the one it became (T64); a merge that commits while the reservation waits for it, OFFER_STALE. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -39366,7 +39387,7 @@
       "post": {
         "operationId": "createReservation",
         "summary": "Reserve",
-        "description": "For the offer's buyer, or a signed-in buyer at a day's price or at the answer given to them (B22; spec §14, §28; T19): one transaction checks the source's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves an offer's request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it. Nothing is reserved on any error.",
+        "description": "For the offer's buyer, or a signed-in buyer at a day's price or at the answer given to them (B22; spec §14, §28; T19): one transaction checks the source's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves an offer's request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or removed, a variant archived, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. An offer whose product Studio merged into another since is reserved as it stands: the product it agreed is the one named, reviewed and kept (T72), and the unit is taken from its branch's line of the one it became (T64); a merge that commits while the reservation waits for it, OFFER_STALE. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it. Nothing is reserved on any error.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -45658,7 +45679,9 @@
                         "variants": 0,
                         "registrations": 1,
                         "open_requests": 0,
-                        "open_offers": 0
+                        "open_offers": 0,
+                        "reservations": 0,
+                        "units": 2
                       },
                       "expires_at": "2026-12-02T08:55:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -45678,6 +45701,8 @@
                         "registrations": 2,
                         "open_requests": 1,
                         "open_offers": 1,
+                        "reservations": 1,
+                        "units": 4,
                         "daily_pack": {
                           "registrations": 2,
                           "prices": 2,
@@ -73564,6 +73589,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:30:00Z"
                         }
                       ],
@@ -73811,6 +73837,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:30:00Z"
                         }
                       ],
@@ -74454,6 +74481,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-10T12:00:00Z"
                           }
                         ],
@@ -74471,6 +74499,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-10T12:00:00Z"
                         }
                       ],
@@ -74983,6 +75012,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-10T12:00:00Z"
                           }
                         ],
@@ -75000,6 +75030,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-10T12:00:00Z"
                         }
                       ],
@@ -75175,6 +75206,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-11T11:00:00Z"
                           }
                         ],
@@ -75192,6 +75224,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-11T11:00:00Z"
                         }
                       ],
@@ -75878,6 +75911,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-07T10:00:00Z"
                         }
                       ],
@@ -76422,6 +76456,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T13:30:00Z"
                         }
                       ],
@@ -76776,6 +76811,7 @@
                           {
                             "id": "upl_case_shop_1",
                             "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_shop_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_shop_1?token=mock",
                             "url_expires_at": "2026-12-11T10:00:00Z"
                           }
                         ],
@@ -76799,6 +76835,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-11T10:00:00Z"
                         }
                       ],
@@ -77184,6 +77221,7 @@
                         {
                           "id": "upl_case_ben_fan",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_ben_fan?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_ben_fan?token=mock",
                           "url_expires_at": "2026-12-07T10:00:00Z"
                         }
                       ],
@@ -77362,7 +77400,7 @@
       "post": {
         "operationId": "previewVariantMerge",
         "summary": "Preview merging a duplicate variant",
-        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052): units in a condition the target's latest published catalog version doesn't allow (new alone for one never published), where nothing could move them again, or more than the target's line can hold, answer INVALID_REQUEST naming `source_variant_id`. Studio roles: admin.",
+        "description": "Counts what a merge would touch (S02; ux §27): the branches, stock lines and units, the registrations and which of them it removes, the open requests and offers that name the duplicate. Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052): units in a condition the target's latest published catalog version doesn't allow (new alone for one never published), where nothing could move them again, or more than the target's line can hold, answer INVALID_REQUEST naming `source_variant_id`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -77407,7 +77445,11 @@
                         "branches": 1,
                         "stock_lines": 1,
                         "units": 2,
-                        "registrations": 1
+                        "registrations": 1,
+                        "registrations_doubled": 0,
+                        "registrations_ended": 0,
+                        "open_requests": 1,
+                        "open_offers": 1
                       },
                       "expires_at": "2026-12-02T09:10:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -79107,6 +79149,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:30:00Z"
                         }
                       ],
@@ -79164,6 +79207,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T13:30:00Z"
                         }
                       ],
@@ -79236,6 +79280,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T17:00:00Z"
                         }
                       ],
@@ -79555,6 +79600,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T14:00:00Z"
                         }
                       ],
@@ -79792,6 +79838,7 @@
                         {
                           "id": "upl_case_debby_1",
                           "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/cases/upl_case_debby_1?token=mock",
                           "url_expires_at": "2026-12-03T12:15:00Z"
                         }
                       ],
@@ -84660,7 +84707,7 @@
         }
       },
       "CatalogArchivePreview": {
-        "description": "What archiving would touch, counted now (cat §2.3). Counts only: never a request's details (T8). An archive stops new registrations and requests at once; every snapshot that names the entry stays as agreed (T72).",
+        "description": "What archiving would touch, counted now (cat §2.3). Counts only: never a request's details (T8). An archive stops new registrations and requests at once and is final (FQ78); every snapshot that names the entry stays as agreed (T72), and a reservation held is still collected. Applying it checks the counts again, but `units`, which sales move all day.",
         "type": "object",
         "required": [
           "preview_id",
@@ -84700,12 +84747,22 @@
               "open_requests": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Open requests that name it, which keep their snapshot."
+                "description": "Open requests that name it, or a variant merged into it. Each keeps its snapshot, and no shop answers it any more."
               },
               "open_offers": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Open offers that name it."
+                "description": "Open offers that sell it, and any other on a request that names it: nobody can reserve them any more. Not counted: an alternative offered on another request, which ends too if its shop answered that request only through this product."
+              },
+              "reservations": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Reservations of it held now, which stay at their terms: each is still handed over, while its shop has the unit, or cancelled. Always sent; optional until Studio reads it."
+              },
+              "units": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Units of it on hand at every branch. Those a reservation holds are still handed over; the others stay counted and can't move any more (FQ78). Always sent; optional until Studio reads it."
               },
               "daily_pack": {
                 "$ref": "#/components/schemas/DailyPackUse"
@@ -90664,7 +90721,7 @@
           },
           "archived": {
             "type": "boolean",
-            "description": "The entry was archived since: the request stays open with its offers, but no branch becomes eligible for it; revise it to another product or close it (cat §2.3)."
+            "description": "The entry was archived since: the request stays open, but no branch is eligible for it any more and its offers have ended; revise it to another product or close it (cat §2.3). false for a variant Studio merged into one still published: the request goes on as that one's (T64)."
           }
         }
       },
@@ -94110,13 +94167,19 @@
             "type": "string",
             "format": "uri",
             "pattern": "^https://",
-            "description": "Works until `url_expires_at`."
+            "description": "The whole photo, at most 4 096 pixels a side: loaded when its reader opens it. Works until `url_expires_at`."
+          },
+          "small_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "The same photo, whole, at most 640 pixels a side, always a JPEG (what was transparent is white): for a page that shows it before anyone opens it (T52). Works until `url_expires_at`. `url` itself for a photo checked before small copies were kept. Always sent; optional until both apps read it."
           },
           "url_expires_at": {
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the URL stops working: an hour at most."
+            "description": "When both URLs stop working: an hour at most. Each answer signs new ones, so a page that already shows the photo goes on with the ones it has until then, in memory only."
           }
         }
       },
@@ -106895,7 +106958,27 @@
               "registrations": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c."
+                "description": "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, but those of the two counts below, which the merge removes with the open offers made from them. Always sent since slice 2c."
+              },
+              "registrations_doubled": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Of `registrations`, those whose branch registered the target in that condition already: that registration stays as it is, sold or paused. Always sent; optional until Studio reads it."
+              },
+              "registrations_ended": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Of `registrations`, those in a condition the target isn't sold in: their branch stops selling the product, for good. Always sent; optional until Studio reads it."
+              },
+              "open_requests": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Open requests that name the duplicate: they go on, answered by the shops that sell the target. Counts only (T8). Always sent; optional until Studio reads it."
+              },
+              "open_offers": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Open offers made for the duplicate. One whose registration moves goes on at its terms, as long as the target answers its request too; the others end. Always sent; optional until Studio reads it."
               },
               "daily_pack": {
                 "$ref": "#/components/schemas/DailyPackUse"

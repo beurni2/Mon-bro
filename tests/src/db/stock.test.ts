@@ -215,12 +215,15 @@ describe("a movement", () => {
     });
   });
 
-  it("comes from a branch only for an active variant", async () => {
+  it("comes from a branch only for an active variant, but the handover of what was reserved before its archive (0075)", async () => {
     await rolledBack(sql, async (tx) => {
       const brn = await branch(tx);
       const archived = await variant(tx, "archived");
       await newLine(tx, brn, archived);
-      expect(await sqlState(tx, (sp) => moveRow(sp, brn, archived))).toBe(REFUSED);
+      for (const reason of ["received", "shelf_sale", "count", "discrepancy"])
+        expect(await sqlState(tx, (sp) => moveRow(sp, brn, archived, { reason })), reason).toBe(REFUSED);
+      // Past this rule, the ledger's own asks a handover for its reservation.
+      expect(await sqlState(tx, (sp) => moveRow(sp, brn, archived, { reason: "handover" }))).toBe(CHECK);
     });
   });
 
@@ -284,6 +287,11 @@ describe("a merge", () => {
       const other = await variant(tx);
       await merge(tx, other, target);
       expect(await sqlState(tx, (sp) => merged(sp, other, target))).toBe("none");
+      // No branch moves its units any more, a handover included: a merge leaves none reserved on it (T22; 0075).
+      const brn = await branch(tx);
+      await newLine(tx, brn, other);
+      for (const reason of ["received", "handover"])
+        expect(await sqlState(tx, (sp) => moveRow(sp, brn, other, { reason })), reason).toBe(REFUSED);
       // Once merged, a variant can't be merged again, nor its merge changed.
       expect(await sqlState(tx, (sp) => merge(sp, other, source))).toBe(UNIQUE);
       expect(

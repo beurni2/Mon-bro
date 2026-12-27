@@ -59,7 +59,7 @@ import { catalogImageOf } from "./catalog-images.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { ownAccount } from "./me.ts";
-import { PHOTO_URL_SECONDS, photoList, signPhotos } from "./photos.ts";
+import { photoList, signPrivatePhotos } from "./photos.ts";
 import { completeGuidance, lockGuidanceFor } from "./intent-guidance.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
@@ -73,8 +73,6 @@ import { lockMyUploads } from "./uploads.ts";
 
 /** A request's life from its publication or renewal (FQ25: seven days). */
 export const INTENT_LIFE_US = 7n * 86_400_000_000n;
-/** Taken off a private photo's `url_expires_at`, for the clocks between the database and Storage. */
-export const PRIVATE_PHOTO_MARGIN_SECONDS = 30;
 /** The most zones a request may add to Mes zones (the contract's `extra_zone_ids`), all edits together. */
 export const ADDED_ZONES_MAX = 50;
 
@@ -407,6 +405,14 @@ export interface IntentRow extends StateFacts {
 }
 
 /**
+ * Whether the entry `e` left the catalog, so that no branch can become eligible for a request naming it: archived,
+ * unless Studio merged it into a variant still published, which its requests go on with (./authz/eligibility.ts).
+ */
+const goneFromCatalog = (tx: postgres.TransactionSql) => tx`(e.archived_at IS NOT NULL AND NOT EXISTS (
+  SELECT FROM app.variant m JOIN app.catalog_entry kept ON kept.id = app.variant_now(m.id)
+  WHERE m.id = e.id AND m.merged_into IS NOT NULL AND kept.archived_at IS NULL))`;
+
+/**
  * The requests `rest` selects (a fragment after `WHERE`, on the request `i`), each with its current
  * revision's terms, or with revision `at`'s (a number) when given: a branch whose lead ended reads the
  * revision its offer answered (./leads.ts).
@@ -419,7 +425,7 @@ export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
            ${reservedUntilUs(tx)} AS reserved_until_us,
            (EXTRACT(EPOCH FROM i.created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM i.updated_at) * 1000000)::int8::text AS updated_us,
-           r.entry_id, r.entry_version, e.kind, e.archived_at IS NOT NULL AS archived, v.version AS product,
+           r.entry_id, r.entry_version, e.kind, ${goneFromCatalog(tx)} AS archived, v.version AS product,
            r.requirements, r.condition, r.quantity, r.warranty, r.accepts_alternatives
     FROM app.intent i
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = ${at === undefined ? tx`i.revision` : at}
@@ -479,7 +485,7 @@ export function requirementsOf(row: IntentRow): Record<string, unknown>[] {
 
 /**
  * The contract's Intent, for its buyer: with the budget (T8), the photos by id (their URLs are signed
- * after the transaction, `withPhotoUrls`), how many branches the predicate admits now, and how many
+ * after the transaction, `signPrivatePhotos`), how many branches the predicate admits now, and how many
  * offers the buyer can list (./offer-states.ts `offersReceived`).
  */
 async function intentOf(
@@ -526,32 +532,13 @@ async function intentOf(
   };
 }
 
-/**
- * Signs each private photo's read URL in `photos` (an Intent's), after the transaction with no lock held
- * (T24), an hour long (T14), and says until when it works: the server's clock sampled before the
- * signature, less a margin. Nothing it adds is ever kept: a receipt stores the answer without it.
- */
-export async function withPhotoUrls(
-  deps: Pick<Deps, "storage" | "sql" | "clock">,
-  photos: Record<string, unknown>[],
-  now?: ServerNow,
-): Promise<void> {
-  if (photos.length === 0) return;
-  const at = now ?? (await deps.sql.begin((tx) => deps.clock.sample(tx)));
-  await signPhotos(deps, photos);
-  const expires = contractInstant(
-    at.epochMicroseconds + BigInt(PHOTO_URL_SECONDS - PRIVATE_PHOTO_MARGIN_SECONDS) * 1_000_000n,
-  );
-  for (const photo of photos) photo["url_expires_at"] = expires;
-}
-
 /** `runCommand`'s finish for an answer holding an Intent, itself or at `field`: its photos' URLs signed. */
 function finishIntent(deps: Deps, field?: "intent"): Finish {
   return async (answer) => {
     const out = structuredClone(answer) as Record<string, unknown>;
     const holder = field === undefined ? out : out[field];
     if (holder !== null && typeof holder === "object" && !Array.isArray(holder)) {
-      await withPhotoUrls(deps, photoList((holder as Record<string, unknown>)["photos"]));
+      await signPrivatePhotos(deps, photoList((holder as Record<string, unknown>)["photos"]));
     }
     return out;
   };
@@ -808,7 +795,7 @@ export async function getIntent(deps: Deps, request: FastifyRequest, reply: Fast
     return { intent: await intentOf(tx, deps, intentId, now), now };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  await withPhotoUrls(deps, photoList(answer.intent["photos"]), answer.now);
+  await signPrivatePhotos(deps, photoList(answer.intent["photos"]), answer.now);
   return send(reply, 200, "self", "Intent", answer.intent);
 }
 

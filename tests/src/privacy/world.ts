@@ -2850,6 +2850,16 @@ export async function plantWorld(
     refused: await plantFollowable(),
   };
 
+  /** A private photo's two copies in the fake Storage, as the worker puts them (T52). */
+  function privateCopies(id: string): void {
+    for (const copy of ["checked", "small"])
+      storage.objects.set(`monbro-private/${copy}/${id}`, {
+        bytes: new Uint8Array([1, 2, 3]),
+        contentType: "image/jpeg",
+        cacheControl: "no-store",
+      });
+  }
+
   /**
    * A buyer's upload (no merchant; db/migrations/0023), ready with its checked copy in the fake Storage
    * unless `status` says the worker hasn't passed it.
@@ -2863,16 +2873,12 @@ export async function plantWorld(
     const ready = status === "ready";
     await tx`
       INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
-                              ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+                              ready_byte_size, width, height, small_copy, url_expires_at, created_at, ready_at,
+                              updated_at)
       VALUES (${id}, NULL, ${uploader}, 'request_photo', 'image/jpeg', 120000, ${status},
               ${status === "rejected" ? "unreadable" : null}, ${ready ? 54321 : null}, ${ready ? 1200 : null},
-              ${ready ? 900 : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
-    if (!ready) return;
-    storage.objects.set(`monbro-private/checked/${id}`, {
-      bytes: new Uint8Array([1, 2, 3]),
-      contentType: "image/jpeg",
-      cacheControl: "no-store",
-    });
+              ${ready ? 900 : null}, ${ready}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
+    if (ready) privateCopies(id);
   }
 
   /** A merchant's upload by `uploader`, ready with its checked copy in the fake Storage (db/migrations/0025). */
@@ -2885,14 +2891,10 @@ export async function plantWorld(
   ): Promise<void> {
     await tx`
       INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
-                              width, height, url_expires_at, created_at, ready_at, updated_at)
-      VALUES (${id}, ${merchant}, ${uploader}, ${purpose}, 'image/jpeg', 120000, 'ready', 54321, 1200, 900, ${AT},
+                              width, height, small_copy, url_expires_at, created_at, ready_at, updated_at)
+      VALUES (${id}, ${merchant}, ${uploader}, ${purpose}, 'image/jpeg', 120000, 'ready', 54321, 1200, 900, true, ${AT},
               ${DAY_BEFORE}, ${AT}, ${AT})`;
-    storage.objects.set(`monbro-private/checked/${id}`, {
-      bytes: new Uint8Array([1, 2, 3]),
-      contentType: "image/jpeg",
-      cacheControl: "no-store",
-    });
+    privateCopies(id);
   }
 
   /**
@@ -6989,14 +6991,10 @@ export async function plantWorld(
       named(label, [id], reader, ONE_MONEY_CASE);
       await sql`
         INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
-                                width, height, url_expires_at, created_at, ready_at, updated_at)
+                                width, height, small_copy, url_expires_at, created_at, ready_at, updated_at)
         VALUES (${id}, ${shops ? merchant : null}, ${shops ? staffUsers["staff.owner"] : owner}, 'case_evidence',
-                'image/jpeg', 120000, 'ready', 54321, 1200, 900, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
-      storage.objects.set(`monbro-private/checked/${id}`, {
-        bytes: new Uint8Array([1, 2, 3]),
-        contentType: "image/jpeg",
-        cacheControl: "no-store",
-      });
+                'image/jpeg', 120000, 'ready', 54321, 1200, 900, true, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
+      privateCopies(id);
       return id;
     };
     const theirs = await photo("the owning buyer's photo in their case about a payment", false, OWNER_CASES);
@@ -7513,16 +7511,12 @@ export async function plantWorld(
         const ready = status === "ready";
         await tx`
           INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
-                                  ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+                                  ready_byte_size, width, height, small_copy, url_expires_at, created_at, ready_at,
+                                  updated_at)
           VALUES (${id}, NULL, ${owner}, 'case_evidence', 'image/jpeg', 120000, ${status}, ${ready ? 54321 : null},
-                  ${ready ? 1200 : null}, ${ready ? 900 : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
-        if (ready) {
-          storage.objects.set(`monbro-private/checked/${id}`, {
-            bytes: new Uint8Array([1, 2, 3]),
-            contentType: "image/jpeg",
-            cacheControl: "no-store",
-          });
-        }
+                  ${ready ? 1200 : null}, ${ready ? 900 : null}, ${ready}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null},
+                  ${AT})`;
+        if (ready) privateCopies(id);
       }
       const open = async (
         which: CaseOf,
@@ -7956,7 +7950,7 @@ export async function plantWorld(
         INSERT INTO app.catalog_archive_preview (id, operator_id, entry_id, entry_version, affected, created_at,
                                                  expires_at)
         VALUES (${id}, ${random("usr")}, ${entry}, 1,
-                ${sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0 })},
+                ${sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 })},
                 pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
       return id;
     },

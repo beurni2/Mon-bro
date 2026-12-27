@@ -2,8 +2,8 @@
 // §27; S02; T1, T22, T24, T54, T55, T59; docs/plans/stage-1-stock.md).
 //
 // A preview counts what merging a duplicate into another variant would touch: the branches that hold
-// its units, its stock lines and their units, its branches' registrations, for the operator who made
-// it, for PREVIEW_MINUTES. The merge is a command (./command.ts): its receipt; both variants locked,
+// its units, its stock lines and their units, its branches' registrations and those the merge would
+// remove, the open requests and offers that name it, for the operator who made it, for PREVIEW_MINUTES. The merge is a command (./command.ts): its receipt; both variants locked,
 // then the duplicate's row in Le Prix du Jour (ADR-071), then the duplicate's registrations and the target's at those branches (ADR-053), then the
 // duplicate's lines and the target's at those branches, in the ledger's order (./stock-ledger.ts);
 // the clock; the policy; the preview checked again, the duplicate's lines' reservations past their
@@ -33,6 +33,7 @@ import { dailyPack, dailyPackUse, endDailyPack } from "./daily-packs.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
+import { openOffersNaming, openRequestsNaming } from "./open-requests.ts";
 import {
   covering,
   lineOrder,
@@ -114,13 +115,14 @@ async function sourceRegistrations(tx: postgres.TransactionSql, variantId: strin
 }
 
 /**
- * Locks the duplicate's registrations not removed, and the target's at the same branch in the same
- * condition, in id order (ADR-053: after the variants, before the lines).
+ * The duplicate's registrations not removed, and the target's at the same branch in the same condition, in id
+ * order; for the merge itself, locked (ADR-053: after the variants, before the lines).
  */
-async function lockRegistrations(
+async function bothRegistrations(
   tx: postgres.TransactionSql,
   sourceId: string,
   targetId: string,
+  lock: boolean,
 ): Promise<RegistrationFacts[]> {
   return tx<RegistrationFacts[]>`
     SELECT p.id, p.branch_id, p.variant_id, p.condition, p.state, p.availability, p.version
@@ -132,8 +134,27 @@ async function lockRegistrations(
                            WHERE s.variant_id = ${sourceId} AND s.state <> 'removed'
                              AND s.branch_id = p.branch_id AND s.condition = p.condition)))
     ORDER BY p.id COLLATE "C"
-    FOR NO KEY UPDATE OF p
+    ${lock ? tx`FOR NO KEY UPDATE OF p` : tx``}
   `;
+}
+
+/**
+ * Why the merge removes a registration of the duplicate instead of moving it, or undefined when it moves: `ended`,
+ * the target's catalog entry wouldn't take it (registerBranchProducts' rules); `doubled`, its branch has the target
+ * registered in that condition already, among `both`, which keeps its own state (ADR-053: a merge never grants a
+ * branch demand it didn't have).
+ */
+function removedByMerge(
+  row: RegistrationFacts,
+  both: readonly RegistrationFacts[],
+  targetId: string,
+  target: Parameters<typeof registrable>[0],
+): "ended" | "doubled" | undefined {
+  if (!registrable(target, row.condition)) return "ended";
+  const already = both.some(
+    (other) => other.variant_id === targetId && other.branch_id === row.branch_id && other.condition === row.condition,
+  );
+  return already ? "doubled" : undefined;
 }
 
 const ref = (variant: VariantLock) => ({ id: variant.id, label: variant.label });
@@ -181,6 +202,16 @@ export async function previewVariantMerge(
     const branches = new Set(lines.filter((line) => line.on_hand > 0).map((line) => line.branch_id)).size;
     const units = lines.reduce((sum, line) => sum + line.on_hand, 0);
     const registrations = await sourceRegistrations(tx, source.id);
+    // What the merge ends, and what goes on as the target's: shown, not kept with the preview, since none of it
+    // makes the merge another one.
+    const both = await bothRegistrations(tx, source.id, target.id, false);
+    const removed = both
+      .filter((row) => row.variant_id === source.id)
+      .map((row) => removedByMerge(row, both, target.id, takes));
+    const [open] = await tx<{ open_requests: number; open_offers: number }[]>`
+      SELECT (${openRequestsNaming(tx, source.id, now)}) AS open_requests,
+             (${openOffersNaming(tx, source.id, now)}) AS open_offers`;
+    if (open === undefined) throw new Error("studio-merge: a preview's counts went missing");
     const followed = await dailyPack(tx, source.id);
     const id = newId("vmp");
     const expires = later(now, PREVIEW_MINUTES * 60_000);
@@ -207,6 +238,9 @@ export async function previewVariantMerge(
             stock_lines: lines.length,
             units,
             registrations: registrations.length,
+            registrations_doubled: removed.filter((why) => why === "doubled").length,
+            registrations_ended: removed.filter((why) => why === "ended").length,
+            ...open,
             ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, source.id, now) }),
           },
           expires_at: contractInstant(expires),
@@ -278,7 +312,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     const usable = source?.status === "active" && target?.status === "active";
     // The duplicate's row in Le Prix du Jour, if it's followed there, which the merge ends (ADR-071).
     const followed = usable ? await dailyPack(tx, source.id, "update") : null;
-    const registrations = usable ? await lockRegistrations(tx, source.id, target.id) : [];
+    const registrations = usable ? await bothRegistrations(tx, source.id, target.id, true) : [];
     // Which lines to lock, by branch and condition alone: their counts are read again under the locks, at
     // the clock read after them (T1), so the clock sampled here decides nothing.
     const found = usable ? await sourceLines(tx, source.id, await deps.clock.sample(tx)) : [];
@@ -381,12 +415,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // lock, which a publication or an archive takes first), it is removed too.
     const opened = new Set<string>();
     for (const row of moving) {
-      const kept =
-        !registrable(takes.get(target.id), row.condition) ||
-        registrations.some(
-          (other) =>
-            other.variant_id === target.id && other.branch_id === row.branch_id && other.condition === row.condition,
-        );
+      const kept = removedByMerge(row, registrations, target.id, takes.get(target.id)) !== undefined;
       const [changed] = await tx<RegistrationFacts[]>`
         UPDATE app.branch_product
         SET variant_id = ${kept ? row.variant_id : target.id}, state = ${kept ? "removed" : row.state},

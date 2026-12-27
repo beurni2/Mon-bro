@@ -1042,7 +1042,7 @@ Update 2026-12-25 (api lane, `api/st4-payout-account`): the payout account is `a
 Update 2026-12-26 (api lane, `api/st4-shop-finances`): a sending of payouts takes the switches' lock, shared, before any row, as every read of a switch that decides something does (`lockSwitches`): a branch's suspension from S14 commits first and the sending sees it, or waits for it. The worker's daily preparation doesn't: what it puts aside is asked again when it's sent.
 Update 2026-12-26 (api lane, `api/st4-paid-decisions`): the case that follows what a shop owes (0068) is locked after the case whose decision made it owe, and both before the order: whoever acts on either takes the two (`lockCaseAndOrder`, `services/api/src/support-cases.ts`). A debt and what came back of it belong to their order and have no lock of their own.
 
-## ADR-078 · A place of a plan that succeeded becomes a reservation, of a fourth source · 2026-12-26 · proposed
+## ADR-078 · A place of a plan that succeeded becomes a reservation, of a fourth source · 2026-12-26 · approved
 Context: when a Plan d'offre succeeds, each buyer who counted collects one unit at the branch: a code, a counter, what's left to pay, a receipt, a review, a case. Stage 2 built all of that for a reservation, whose source is a private offer, a shop's private answer about a pack, or a price of the day (`app.reservation`, 0027, 0052). Spec §14 describes one pickup and one handover, and §9 lets a plan's unit go from its pool to `committed` and then out at the handover.
 Decision:
 - **A place that counted becomes a reservation whose source is `campaign`,** made by the job that settles each buyer after the close (T36). It names its place, once, and keeps the plan's terms as the buyer accepted them, the final price and what's left to collect (T72).
@@ -1058,7 +1058,7 @@ Alternatives:
 Consequences: every read of a reservation learns a fourth source, and whatever ends one without its order (the lapse, the buyer's cancellation, Stage 2's case) refuses this source, in the database too. « Mes réservations » and Ventes show a plan's purchase beside the others, and nothing before the close. To undo: nothing rests on it before slice 7b.
 Links: spec §9, §12 to §14, §27; `docs/INVARIANTS.md` T13, T22, T23, T25, T36, T39, T43, T72; ADR-042, ADR-076; `docs/plans/stage-6-api.md` section 7.
 
-## ADR-079 · A plan's row decides, and the partner's word locks it before the order · 2026-12-26 · proposed
+## ADR-079 · A plan's row decides, and the partner's word locks it before the order · 2026-12-26 · approved
 Context: T24 puts the campaign before the stock and the money, and `participation` after the stock, a word from before any plan existed. A plan's place changes with the partner's word, its five minutes, the buyer, the shop, Studio and the close, and each changes how many are free. ADR-077 has the partner's word lock the paid order first; a close locks the plan, then would want the orders. The two would wait for each other.
 Decision:
 - **The plan's row is the lock of everything that belongs to it:** its version, prices, quotes, places, consents and close are written only by who holds it, and have no place of their own in the order. T24's `participation` becomes, once the plan has succeeded, the reservation of ADR-078, where ADR-042 already put it.

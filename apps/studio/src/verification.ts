@@ -27,15 +27,11 @@ export const STATUSES: readonly VerificationStatus[] = [
 /** The activities a verification permits (the contract's Activity), in the spec's order (§18). */
 export const ACTIVITIES: readonly Activity[] = ["answer_requests", "confirm_daily_prices", "offer_plans"];
 
-/** What Studio can ask a shop for (the contract's VerificationItem): the business, its branches,
- * then its documents. */
+/** What Studio asks a shop for: of the contract's VerificationItem, those Espace Pro has a field to send
+ * again (its `RESENDABLE`, apps/mobile/src/screens/Verification.tsx), so that Studio asks for nothing
+ * the shop can't answer (T53). The others join the list once the app sends them. */
 export const ITEMS: readonly VerificationItem[] = [
-  "business_name",
-  "business_phone",
-  "categories",
   "branch_address",
-  "branch_zone",
-  "branch_hours",
   "branch_photo",
   "identity_document",
   "branch_document",

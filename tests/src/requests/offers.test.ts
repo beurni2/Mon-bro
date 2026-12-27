@@ -979,6 +979,8 @@ describe("the buyer's offers: getOffer, listIntentMatches, declineOffer (B09; FQ
     const photos = read["photos"] as Json[];
     expect(photos.map(idOf)).toEqual([front, back]);
     expect(photos[0]?.["url"]).toContain(`checked/${front}`);
+    // These were checked before small copies were kept: shown whole in both places (T52).
+    expect(photos.map((each) => each["small_url"])).toEqual(photos.map((each) => each["url"]));
     const now = BigInt(Date.parse(read["server_time"] as string));
     expect(BigInt(Date.parse(photos[0]?.["url_expires_at"] as string)) - now).toBe(3_570_000n);
     expect(items(await matches(awa, id))[0]?.["photos"]).toHaveLength(2);

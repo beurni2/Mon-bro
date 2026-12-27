@@ -8,6 +8,7 @@ import { fakeEmbedding, lapseReservation, type ClaimedJob } from "@monbro/api/te
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Catalog } from "../catalog/published.ts";
 import { buyer, call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, DAY_MS, HOUR_MS } from "../pro/daily-prices.ts";
@@ -642,6 +643,18 @@ describe.each(KINDS)("reserving at a %s (createReservation; B22; ADR-072)", (kin
     made(await reserve(one.who, offerBody(offer)));
     kit.clock.advance(10 * 60_000);
     made(await reserve(one.who, body(one)));
+  });
+
+  it("reserved before Studio archives the pack, is handed over; nothing new starts on it (cat §2.3; T72)", async () => {
+    const one = await quote(kind);
+    const kept = made(await reserve(one.who, body(one)));
+    const admin = await operator(kit, "admin");
+    await new Catalog(kit, places, () => admin).archive(one.pack);
+    expect(codeOf(await reserve(await counter.shopper([one.at.zoneId]), body(one)))[0]).toBeGreaterThanOrEqual(400);
+    expect(await reservationOf(one.who, kept)).toMatchObject({ state: "reserved" });
+    const handed = made(await redeem(one, kept, await counter.codeOf(one.who, kept)));
+    expect(handed).toMatchObject({ state: "collected" });
+    expect(await lineOf(one)).toMatchObject({ on_hand: 2, free: 2, reserved: 0 });
   });
 
   it("starts nothing on a pack Studio merged into one it doesn't follow (T64)", async () => {

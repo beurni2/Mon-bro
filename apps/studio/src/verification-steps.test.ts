@@ -101,7 +101,7 @@ describe("a decision's form", () => {
   it("keeps each field only for the form that takes it, in the contract's order, and a text clipped a little past its length", () => {
     const sent = {
       activities: ["offer_plans", "everything", "answer_requests"],
-      items: ["branch_photo", "everything", "categories"],
+      items: ["branch_photo", "everything", "categories", "branch_address"],
       owner: "Awa Exemple",
       reason: "Note",
     };
@@ -119,7 +119,7 @@ describe("a decision's form", () => {
     expect(draftOf("request_information", sent)).toEqual({
       decision: "request_information",
       activities: [],
-      items: ["categories", "branch_photo"],
+      items: ["branch_address", "branch_photo"],
       owner: "",
       reason: "Note",
     });

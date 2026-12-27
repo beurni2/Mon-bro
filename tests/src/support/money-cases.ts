@@ -215,7 +215,7 @@ export function silentAbout(answer: unknown, ...what: readonly string[]): void {
 export function timeless(answer: Json): unknown {
   return JSON.parse(
     JSON.stringify(answer, (key, value: unknown) =>
-      key === "server_time" || key === "url" || key === "url_expires_at" ? undefined : value,
+      ["server_time", "url", "small_url", "url_expires_at"].includes(key) ? undefined : value,
     ),
   );
 }

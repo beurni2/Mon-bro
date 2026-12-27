@@ -456,7 +456,14 @@ test("information is asked from its form: the items, and one message the shop re
   await row(page, ASK).click();
   await expect(form(page)).toContainText("La boutique complète son dossier, puis le renvoie.");
   const items = form(page).getByRole("group", { name: "Éléments à compléter" }).getByRole("checkbox");
-  await expect(items).toHaveCount(9);
+  // Only what the shop can send again from the app, and the others said (T53).
+  await expect(items).toHaveCount(4);
+  for (const name of ["Adresse de retrait", "Photo de la façade", "Pièce d’identité", "Justificatif de la boutique"]) {
+    await expect(box(page, name)).toBeVisible();
+  }
+  await expect(form(page).getByRole("group", { name: "Éléments à compléter" })).toHaveAccessibleDescription(
+    /^Le nom commercial, le téléphone, les catégories, la zone et les horaires ne peuvent pas encore être redemandés\./u,
+  );
   // What's missing is said at its field, and nothing is sent.
   await form(page).getByRole("button", { name: "Envoyer la demande" }).click();
   await expect(form(page).getByText("Choisissez au moins un élément à compléter.")).toBeVisible();
@@ -623,7 +630,7 @@ test("a refusal says it closes the file, and its reason is what the shop reads (
   await expect(checked(page)).toHaveText([
     /^Décision\s*Refuser la boutique$/u,
     /^Concerne\s*Maison Awa, 2 boutiques/u,
-    /^Dès la confirmation\s*La boutique ne pourra pas renvoyer ce dossier\. S’il manque une information, demandez-la plutôt\.$/u,
+    /^Dès la confirmation\s*La boutique ne pourra pas renvoyer ce dossier\. Pour une adresse, une photo ou une pièce à corriger, demandez-la plutôt\.$/u,
     /^Motif lu par la boutique\s*L’adresse de retrait/u,
   ]);
   await answers(context, "web-awa-after-rejected", { decideVerification: "example=web-awa-decided-rejected" });
