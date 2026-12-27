@@ -62,8 +62,8 @@ export interface RefundRow {
   /** It leaves only once the shop's money is back at the partner (FQ128). */
   readonly awaitingRecovery: boolean;
   readonly trouble: RefundTrouble | null;
-  /** The partner has no trace of it (T41): it refused nothing, whatever it has said since the refund ended so; or it had told us
-   * of it before, and is still asked. An older API doesn't say. */
+  /** The partner has no trace of it (T41): it refused nothing, and the refund ended so; or it had told us of it before, and is
+   * still asked. An older API doesn't say. */
   readonly noTrace: boolean;
   readonly product: string | null;
   readonly place: Place | null;

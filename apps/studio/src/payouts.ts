@@ -92,8 +92,8 @@ export interface PayoutRow {
   readonly account: Account;
   readonly trouble: PayoutTrouble | null;
   readonly refusal: PayoutRefusal | null;
-  /** The partner has no trace of it (T41): it refused nothing, whatever it has said since the payout ended so; or it had told us
-   * of it before, and is still asked. An older API doesn't say. */
+  /** The partner has no trace of it (T41): it refused nothing, and the payout ended so; or it had told us of it before, and is
+   * still asked. An older API doesn't say. */
   readonly noTrace: boolean;
   readonly preparedAt: string;
   readonly sentAt: string | null;

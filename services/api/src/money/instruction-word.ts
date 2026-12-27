@@ -19,6 +19,7 @@ import { later, pgInstant } from "../time/instants.ts";
 import { examineInstruction, mayLeaveAgain, neverHad } from "./differences.ts";
 import {
   addInstructionStep,
+  waitsForPartner,
   type HeldInstruction,
   type InstructionTable,
   type InstructionTrouble,
@@ -202,12 +203,15 @@ async function applyWord<Case extends InstructionCase>(
     if (word.movements === null || word.movements.length === 0) {
       const status = word.movements === null ? "unknown" : word.declined !== null ? "failed" : "not_received";
       const words = await says(tx, kind, held, word, status, null);
-      if (word.latest) await write(tx, kind, held, words);
+      // Of one that comes late, only that nobody could read it counts: it may have had something of it.
+      await write(tx, kind, held, word.latest ? words : status === "unknown" ? saysSomething(held.its) : {});
       held = await kind.again(tx, held);
     }
     if (word.latest) {
       await conclude(tx, kind, held, word, nothingSince(first.its, word));
-      await kind.concluded?.(tx, await kind.again(tx, held));
+      const after = await kind.again(tx, held);
+      await turnComes(tx, table, first.its, after);
+      await kind.concluded?.(tx, after);
       return;
     }
   }
@@ -338,7 +342,7 @@ async function conclude<Case extends InstructionCase>(
     const trouble = agreed ? null : caughtUp || besides ? "mismatch" : its.trouble;
     const unsettled = movements.some(({ status }) => status === "pending" || status === "unknown");
     const on = unsettled || (asHeld && told === "named" && !agreed) ? askedOn(held) : {};
-    return follows(tx, kind, held, { ...columns, ...(trouble === its.trouble ? {} : { trouble }), ...on });
+    return write(tx, kind, held, { ...columns, ...(trouble === its.trouble ? {} : { trouble }), ...on });
   }
 
   const stands = await standing(tx, kind, held, answer, movements, caughtUp, never);
@@ -348,22 +352,24 @@ async function conclude<Case extends InstructionCase>(
     await kind.refuse(tx, held, columns, declined ?? failed?.code ?? (await refusedWith(tx, kind.table, its.id)));
     return addInstructionStep(tx, kind.table, its.id, { kind: "failed" }, now);
   }
-  await follows(tx, kind, held, { ...columns, ...stands });
+  await write(tx, kind, held, { ...columns, ...stands });
 }
 
-/** Writes how one stands after its record was heard, and has the worker's turn come when it's to go again, or be asked on. */
-async function follows<Case extends InstructionCase>(
+/**
+ * Has the worker's turn come after an answer: to send one again now, the same instruction under the same reference (T41);
+ * or to ask about one that had nothing more to say `before` it and has again, as a person's question may find it, or whose
+ * record is to be asked on.
+ */
+async function turnComes(
   tx: Tx,
-  kind: InstructionKind<Case>,
-  held: Case,
-  columns: Columns,
+  table: InstructionTable,
+  before: HeldInstruction,
+  { its, now }: InstructionCase,
 ): Promise<void> {
-  const { its, now } = held;
-  await write(tx, kind, held, columns);
-  const turn = (afterMs: number) => jobAt(tx, `${kind.table}.follow`, its.id, newId("job"), later(now, afterMs), now);
-  // Sent again now, the same instruction under the same reference (T41).
-  if (columns["to_send"] === true) await turn(0);
-  else if (its.askSince === null && typeof columns["ask_since"] === "string") await turn(ASKED_RECENTLY_MS);
+  const asks =
+    waitsForPartner(its) && (!waitsForPartner(before) || (before.askSince === null && its.askSince !== null));
+  if (!its.toSend && !asks) return;
+  await jobAt(tx, `${table}.follow`, its.id, newId("job"), later(now, its.toSend ? 0 : ASKED_RECENTLY_MS), now);
 }
 /** Has it asked about on: what its record says of it, or lacks, says more with time. */
 const askedOn = ({ its, now }: InstructionCase): Columns => ({
@@ -551,15 +557,14 @@ async function says<Case extends InstructionCase>(
     await addInstructionStep(tx, kind.table, its.id, { kind: "heard", messageId: word.messageId, ...step }, now);
   else if (word.byPerson || !saysAgain(await lastSaid(tx, kind.table, its, movement), status, movement))
     await addInstructionStep(tx, kind.table, its.id, { kind: "answered", answerId: word.answerId, ...step }, now);
-  const nothing = word.from === "record" && (status === "not_received" || status === "failed");
-  const ends = nothing ? {} : saysSomething(its);
   // In progress, said by a message after how it ended, is an older word that arrives late (F04).
-  if (word.from === "message" && status === "pending" && (!kind.isOpen(its) || its.trouble === "refused")) return ends;
+  if (word.from === "message" && status === "pending" && (!kind.isOpen(its) || its.trouble === "refused")) return {};
+  const nothing = word.from === "record" && (status === "not_received" || status === "failed");
   return {
     partner_status: status,
     partner_heard_at: pgInstant(now.epochMicroseconds),
     partner_effective_at: movement?.effectiveAt == null ? null : pgInstant(movement.effectiveAt),
-    ...ends,
+    ...(nothing ? {} : saysSomething(its)),
     // What it names, it has: nothing is sent again.
     ...(movement === null || its.state === "confirmed"
       ? {}

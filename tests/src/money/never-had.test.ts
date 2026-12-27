@@ -463,7 +463,7 @@ describe("a payout that never left is held as any sale is, before it goes again 
 
 describe("Studio says whether it goes once more, and whether the partner ever had it (S10, S11; T41)", () => {
   it.each(KINDS)(
-    "of a %s: yes until it left a second time, then that it has no trace of it, whatever it says since",
+    "of a %s: yes until it left a second time, then that it has no trace of it, until it says that it failed",
     (kind) =>
       scripted(async (world) => {
         const its = await lost(world, kind);
@@ -491,7 +491,7 @@ describe("Studio says whether it goes once more, and whether the partner ever ha
         its.record(its.movement({ status: "failed", code: "REFUSED" }));
         await world.tell(its.movement({ status: "failed", code: "REFUSED" }));
         await world.pass(HOUR);
-        expect(await read()).toMatchObject({ no_trace: true, partner: { status: "failed" } });
+        expect(await read()).toMatchObject({ no_trace: false, partner: { status: "failed" } });
         expect(await its.look()).toMatchObject(CLOSED[kind]);
       })(),
   );
@@ -538,6 +538,33 @@ describe("Studio says whether it goes once more, and whether the partner ever ha
 });
 
 describe("made after all, once it was closed (T41, F16)", () => {
+  it.each(KINDS)("a %s isn't said to have moved nothing, from the partner's word on that it was done", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.pass(3 * DAY);
+      const read = async () =>
+        answered(
+          world,
+          await someone(world, "finance"),
+          kind === "refund" ? "getStudioRefund" : "getStudioPayout",
+          `/v1/studio/${kind}s/${its.id}`,
+        );
+      expect(await read()).toMatchObject({ no_trace: true });
+      // A payout closed is over, and its page allows for the doubt by what its history says.
+      const doubted = { ...(kind === "refund" ? { state: "to_verify", trouble: "mismatch" } : { state: "refused" }) };
+      const since = { ...doubted, no_trace: false, can_check: true };
+      await world.tell(its.movement({ amount: its.movement().amount - 100 }));
+      // Its record has nothing of it yet, then nobody can ask about it.
+      await world.pass(0);
+      expect([(await its.look())?.said, await read()]).toMatchObject(["not_received", since]);
+      Object.assign(world.script, { [kind]: new PartnerUnreachable("it's down") });
+      await world.pass(3 * HOUR);
+      expect(await read()).toMatchObject(since);
+      its.record();
+      await world.pass(7 * HOUR);
+      expect(await read()).toMatchObject({ state: "to_verify", trouble: "mismatch", no_trace: false });
+    })(),
+  );
   it.each([
     ["a message", (world: PaymentWorld, movement: Movement) => world.tell(movement)],
     [

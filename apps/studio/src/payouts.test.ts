@@ -131,7 +131,7 @@ describe("one the partner never had (T41)", () => {
     // Where the reason isn't known, none is given; and an account to look at is.
     expect(payoutWords("refused")).toBe("Non effectué");
     expect(headWords({ ...refused, refusal: "account" })).toBe(strings.payouts.refusal.account);
-    // How it ended is the API's to say, whatever the partner has said since.
+    // How it ended is the API's to say, never the partner's last word.
     expect(pickPayout({ ...example("getStudioPayout", "refused"), no_trace: true })).toMatchObject({
       noTrace: true,
       partner: { status: "failed" },

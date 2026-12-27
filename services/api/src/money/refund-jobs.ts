@@ -3,8 +3,9 @@
 
 import type { Deps } from "../deps.ts";
 import type { ClaimedJob, WorkerDeps } from "../jobs.ts";
-import { askInstruction, followInstruction, waitsForPartner, type AskedKind, type Asker } from "./instruction-jobs.ts";
+import { askInstruction, followInstruction, type AskedKind, type Asker } from "./instruction-jobs.ts";
 import { leavesAgain } from "./instruction-word.ts";
+import { waitsForPartner } from "./instructions.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
 import { lockRefund, mayLeave, REFUND, type RefundCase } from "./refund-word.ts";

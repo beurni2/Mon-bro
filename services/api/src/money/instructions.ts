@@ -85,6 +85,9 @@ export const heldOfRow = <State extends string, Trouble extends InstructionTroub
   providerReference: row.provider_reference,
   version: row.version,
 });
+/** Whether there's something to hear of one: how it ends, or what its record says of something heard since. */
+export const waitsForPartner = ({ state, trouble, askSince }: HeldInstruction): boolean =>
+  state === "submitted" || trouble === "unknown_status" || askSince !== null;
 
 /** Writes what changes on one as its lock found it. What puts it in doubt, or ends the doubt, says when. */
 export async function writeInstruction(

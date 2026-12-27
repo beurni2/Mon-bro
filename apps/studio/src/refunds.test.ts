@@ -85,7 +85,7 @@ describe("one the partner never had (T41)", () => {
     expect(headWords({ ...closed, trouble: "mismatch", noTrace: false })).toBe(
       "Réponse qui ne correspond pas à la demande",
     );
-    // How it ended is the API's to say, whatever the partner has said since.
+    // How it ended is the API's to say, never the partner's last word.
     const ended = refund("refused", { no_trace: true });
     expect(ended?.partner?.status).toBe("failed");
     expect(ended && headWords(ended)).toBe("Aucune trace chez le partenaire");

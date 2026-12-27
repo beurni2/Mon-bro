@@ -2,14 +2,14 @@
 // docs/plans/stage-4-never-had.md): when they begin, and what begins them again. Its money may then leave another way, so
 // nothing the partner did meanwhile may go unseen: neither what it told us of, nor what it didn't answer. Each day's
 // statement comes, and has nothing of it, unless the test says otherwise (./never-had-statements.test.ts has their part).
-import { PartnerUnreachable } from "@monbro/api/testing";
+import { PartnerUnreachable, PartnerUnreadable } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { appSql } from "../database.ts";
 import { randomId } from "../random.ts";
 import { answered, people } from "./asks.ts";
 import { CLOSED, decided, KINDS, lost, payoutLost, pressed, type Kind, type Lost } from "./never-had-world.ts";
 import { removeOrders } from "./orders.ts";
-import { DAY, HOUR, MINUTE, trialOn, type PaymentWorld } from "./payment-world.ts";
+import { DAY, HOUR, MINUTE, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(8);
@@ -29,6 +29,7 @@ afterAll(async () => {
 const scripted = (body: (world: PaymentWorld) => Promise<void>) => trialOn(sql)(body, undefined, false);
 const PENDING = { status: "pending", code: "IN_PROGRESS", effectiveAt: null } as const;
 const FAILED = { status: "failed", code: "REFUSED", effectiveAt: null } as const;
+const UNKNOWN = { status: "unknown", code: "A_NEW_CODE", effectiveAt: null } as const;
 const another = () => `SIM-NUL-${randomId("mvt")}`;
 
 /** Once a day went by, one is asked about every six hours: the answer to the next question. */
@@ -91,12 +92,20 @@ describe("they begin when its record last held money that may move (F13)", () =>
       await closesTwoDaysFrom(world, kind, its, { ...LOST_TRACE, said: "failed" });
     })(),
   );
-  it.each(KINDS)("of a %s under way for another sum: it's asked about on, and they begin once it has nothing", (kind) =>
+  it.each(
+    KINDS.flatMap(
+      (kind) =>
+        [
+          [kind, "under way for another sum", PENDING],
+          [kind, "of another sum with a code nobody mapped", UNKNOWN],
+        ] as const,
+    ),
+  )("of a %s %s: it's asked about on, and they begin once it has nothing", (kind, _, word) =>
     scripted(async (world) => {
       const its = await lost(world, kind);
-      its.record(its.movement({ ...PENDING, amount: its.movement().amount - 100 }));
+      its.record(its.movement({ ...word, amount: its.movement().amount - 100 }));
       await world.pass(3 * DAY);
-      expect(await its.look()).toMatchObject({ ...LOST_TRACE, said: "pending" });
+      expect(await its.look()).toMatchObject({ ...LOST_TRACE, said: word.status });
       its.record();
       await nextAnswer(world);
       await closesTwoDaysFrom(world, kind, its, { ...LOST_TRACE, said: "not_received" });
@@ -184,6 +193,22 @@ describe("days without an answer aren't days without it (T41, F13)", () => {
       expect(await its.look()).toMatchObject(lostOnes === "one" ? CLOSED[kind] : NOT_HAD);
       await world.pass(2 * DAY);
       expect(await its.look()).toMatchObject(CLOSED[kind]);
+    })(),
+  );
+  it.each(KINDS)("of a %s, an answer that comes late and that nobody can read begins them again", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.pass(40 * HOUR);
+      // The worker's question waits for its answer: a person asks meanwhile, and hears first that it has nothing.
+      const question = vi.spyOn(world.partner, kind === "refund" ? "lookupRefund" : "lookupPayout");
+      question.mockImplementationOnce(async () => {
+        world.clock.advance(20 * SECOND);
+        expect(await pressed(world, kind, its.id)).toMatchObject({ partner: { status: "not_received" } });
+        throw new PartnerUnreadable("a refund or a payout", "a test's answer");
+      });
+      await nextAnswer(world);
+      expect((await its.steps()).slice(-2)).toEqual(["answered not_received", "answered unknown"]);
+      await closesTwoDaysFrom(world, kind, its, NOT_HAD);
     })(),
   );
   it.each(KINDS)("a person's questions change nothing of them, for a %s", (kind) =>

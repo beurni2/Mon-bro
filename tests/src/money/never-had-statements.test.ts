@@ -318,6 +318,12 @@ describe("nothing goes in its place meanwhile (T39, T42; FQ128)", () => {
 describe("one it told us of, and has no trace of since (T34, T41)", () => {
   const PENDING = { status: "pending", code: "IN_PROGRESS", effectiveAt: null } as const;
   const FAILED = { status: "failed", code: "REFUSED", effectiveAt: null } as const;
+  const UNKNOWN = { status: "unknown", code: "A_NEW_CODE", effectiveAt: null } as const;
+  /** What its record may have of one that isn't over. */
+  const NOT_OVER = [
+    ["under way", PENDING],
+    ["with a code nobody mapped", UNKNOWN],
+  ] as const;
   /** How it told us. The message that says only that something changed names no movement: its record would say what. */
   const WORDS = {
     "its message says it refused": (world, _, its) => world.tell(its.movement(FAILED)),
@@ -368,7 +374,7 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
     scripted(async (world) => {
       const its = await lost(world, kind);
       await world.tell(its.movement(FAILED));
-      its.record(its.movement({ status: "unknown", code: "A_NEW_CODE", effectiveAt: null }));
+      its.record(its.movement(UNKNOWN));
       await world.pass(HOUR);
       expect(await its.look()).toMatchObject({ state: "exception", trouble: "unknown_status" });
       its.record();
@@ -434,6 +440,25 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
       expect(read).toMatchObject({ trouble: "mismatch", no_trace: false });
       expect(read).not.toHaveProperty("next_sending");
     })(),
+  );
+  it.each(KINDS.flatMap((kind) => NOT_OVER.map(([name, word]) => [kind, name, word] as const)))(
+    "and once a person's question finds such a %s %s, it's asked about again until it ends",
+    (kind, _, word) =>
+      scripted(async (world) => {
+        const its = await lost(world, kind);
+        const amount = its.movement().amount - 100;
+        await world.tell(its.movement({ amount }));
+        await world.pass(HOUR);
+        await world.tell(its.movement({ ...FAILED, amount }));
+        await world.pass(DAY);
+        // Nothing more is asked of it: a person looks.
+        expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch", asks: false });
+        its.record(its.movement(word));
+        await pressed(world, kind, its.id);
+        its.record(its.movement());
+        await world.pass(HOUR);
+        expect(await its.look()).toMatchObject({ state: "confirmed" });
+      })(),
   );
   it(
     "and by the code of that word: of a payout, that it can't pay that account",
@@ -584,20 +609,19 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
       expect(await readBy(world, "refund", id)).toMatchObject({ can_resend: true });
     }),
   );
-  it(
-    "of a payout closed already, that it then has under way: it's asked about until it has ended",
+  it.each(NOT_OVER)("of a payout closed already, that it then has %s: it's asked about until it has ended", (_, word) =>
     scripted(async (world) => {
       const { shop, sale, look, movement, record } = await payoutLost(world);
       await world.pass(3 * DAY);
-      record(movement(PENDING));
-      await world.tell(movement(PENDING));
+      record(movement(word));
+      await world.tell(movement(word));
       await world.pass(3 * DAY);
       expect(await look()).toMatchObject({ state: "refused", trouble: "mismatch", asks: true });
       record(movement(FAILED));
       await world.pass(DAY);
       expect(await look()).toMatchObject(CLOSED.payout);
       expect((await payoutsOf(world, shop)).at(-1)).toMatchObject({ state: "preparing", pays: [sale.order] });
-    }),
+    })(),
   );
   it(
     "and so it is when a person's question finds it so",

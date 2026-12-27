@@ -13,7 +13,7 @@ import { jobAt, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import type { Clock } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
 import { applyInstructionWord, type InstructionCase, type InstructionKind } from "./instruction-word.ts";
-import { addInstructionStep, type HeldInstruction } from "./instructions.ts";
+import { addInstructionStep } from "./instructions.ts";
 import {
   ASKED_RECENTLY_MS,
   askAgain,
@@ -30,10 +30,6 @@ type Tx = postgres.TransactionSql;
 
 /** Who asks: the worker, which alone sends the instruction, or an operator, with their reason. */
 export type Asker = "worker" | { readonly operatorId: string; readonly reason: string };
-
-/** Whether there's something to hear of one: how it ends, or what its record says of something heard since. */
-export const waitsForPartner = ({ state, trouble, askSince }: HeldInstruction): boolean =>
-  state === "submitted" || trouble === "unknown_status" || askSince !== null;
 
 /** How a refund, or a payout, is sent and asked about. */
 export interface AskedKind<Case extends InstructionCase> extends InstructionKind<Case> {
@@ -79,9 +75,7 @@ export async function askInstruction<Case extends InstructionCase>(
         { kind: "asked", byOperator: asker.operatorId, note: asker.reason },
         now,
       );
-    // What its record had nothing of until now may be there from now on (T41).
-    const leaving = send ? { ...kind.sending(its, at), nothing_since: null } : {};
-    await kind.change(tx, its, now, { asked_at: at, ...leaving });
+    await kind.change(tx, its, now, { asked_at: at, ...(send ? kind.sending(its, at) : {}) });
     return { held, send, version: its.version + 1 };
   });
   if (typeof question === "string") return question;
