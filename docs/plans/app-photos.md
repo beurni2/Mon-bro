@@ -26,7 +26,8 @@ are counted, and the catalog's and a shop's public page's have sizes of their ow
   (T14).
 - **The whole one:** a press opens it in the app's sheet, as large as the sheet allows. « Chargement… », then the photo; or
   « Photo non disponible » and « Réessayer », which tries at once and reads the page again. « Fermer », Android's back and
-  the shade close it, and a screen reader is back on the photo it opened.
+  the shade close it, and a screen reader is back on the photo it opened. While there's no photo to show, its place is
+  small, so that both buttons are in view.
 - **Larger:** a press on the open photo shows it two and a half times larger, around where it was pressed, to look at a
   detail; it slides under the finger, and another press shows it whole again (ux §03: « tap-to-zoom. Show defects at a usable
   scale »). It's one image, laid out at the larger size from the start, so it's loaded and decoded once.

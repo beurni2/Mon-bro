@@ -190,6 +190,9 @@ export function WholePhoto({
 const LARGER = 2.5;
 /** What the sheet holds beside the photo at the usual text size: its handle, its title and « Fermer ». */
 const AROUND = 200;
+/** The least the photo gets, and all its place takes while there's none to show, so that « Réessayer » and
+ * « Fermer » are both in view. */
+const LEAST = 220;
 
 function Loaded({
   photo,
@@ -204,7 +207,7 @@ function Loaded({
 }) {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const height = Math.max(220, Math.round(window.height * 0.9) - AROUND - insets.bottom);
+  const height = Math.max(LEAST, Math.round(window.height * 0.9) - AROUND - insets.bottom);
   const [width, setWidth] = useState(0);
   const { state, uri, key, onLoad, onError, again } = useLoaded(photo.url, photo.read);
   /** « Réessayer » stays while it's tried again: a reader's focus is on it. */
@@ -215,11 +218,13 @@ function Loaded({
   const down = useRef<ComponentRef<typeof ScrollView>>(null);
   const times = at ? LARGER : 1;
   const loading = state === "loading" || state === "late";
+  /** It didn't come, or is slow to: « Réessayer » is there until it does, in the same place under the finger. */
+  const none = state === "failed" || state === "late" || (retried && state === "loading");
   useAnnounce(loading ? null : state, state === "failed" ? words.failed : words.spoken);
   return (
     <>
       <View
-        style={[styles.box, { height }]}
+        style={[styles.box, { height: none ? LEAST : height }]}
         onLayout={(event) => {
           setWidth(event.nativeEvent.layout.width - 2 * EDGE);
         }}
@@ -291,7 +296,7 @@ function Loaded({
         )}
       </View>
       {state === "shown" ? <Txt variant="sub">{at ? words.whole : words.larger}</Txt> : null}
-      {state === "failed" || state === "late" || (retried && state === "loading") ? (
+      {none ? (
         <Button
           label={words.retry}
           busy={state === "loading"}

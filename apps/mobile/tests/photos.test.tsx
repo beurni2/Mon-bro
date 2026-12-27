@@ -420,6 +420,24 @@ test("the open photo says it's loading, under nothing, then shows larger where i
   ]);
 });
 
+test("one that didn't come leaves its place to « Réessayer » and « Fermer », and takes it back once it's there", async () => {
+  const { image } = await PAGES["the buyer's offer"]([signed(1)]);
+  const whole = await openWhole(image(1));
+  const tall = () =>
+    Number((StyleSheet.flatten(screen.getByTestId(`${whole}-box`).props.style as ViewStyle) ?? {}).height);
+  const full = tall();
+  expect(full).toBeGreaterThan(220);
+  await happens(`${whole}-image`, "error");
+  expect(tall()).toBe(220);
+  // Tried again: the button doesn't move while it is.
+  await press(`${whole}-retry`);
+  expect(tall()).toBe(220);
+  await act(() => jest.advanceTimersByTimeAsync(31_000));
+  expect(tall()).toBe(220);
+  await happens(`${whole}-image`, "load");
+  expect(tall()).toBe(full);
+});
+
 test("one lost while it's larger is whole again once « Réessayer » has brought it back", async () => {
   const { image } = await PAGES["the buyer's offer"]([signed(1)]);
   const whole = await openWhole(image(1));
