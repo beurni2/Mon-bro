@@ -69,6 +69,10 @@ const named = (name: string) => {
   return schema;
 };
 
+/** What Studio knows before the contract has it, for the server to send it safely the day it does: a refund of a Plan
+ * d'offre that Mon Bro cancelled (S06). */
+const AHEAD: Readonly<Record<string, readonly string[]>> = { RefundReason: ["plan_cancelled"] };
+
 describe("the contract's closed lists", () => {
   it("are Studio's, value for value, each with its words", () => {
     const words = strings.payments;
@@ -83,7 +87,8 @@ describe("the contract's closed lists", () => {
       ["ShareState", SHARE_STATES, words.share],
       ["PaidOrderState", ORDER_STATES, words.order],
     ] as const) {
-      expect([...(named(schema).enum ?? [])].sort(), schema).toEqual([...values].sort());
+      const known = new Set([...(named(schema).enum ?? []), ...(AHEAD[schema] ?? [])]);
+      expect([...known].sort(), schema).toEqual([...values].sort());
       expect(Object.keys(its).sort(), schema).toEqual([...values].sort());
     }
     expect([...(named("PartnerReply").enum ?? [])].sort()).toEqual([...REPLIES].sort());

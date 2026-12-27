@@ -10,11 +10,13 @@ import {
   actionBody,
   allowedFor,
   CASE_KINDS,
+  caseKindOf,
   eventWords,
   freesTheShare,
   holdsTheShare,
   kindsFor,
   newsDue,
+  openedByServer,
   outcomesFor,
   outcomeWords,
   pickCase,
@@ -30,6 +32,7 @@ import {
   type SupportCase,
   type Typed,
 } from "./cases.ts";
+import { caseKindWords } from "./support.ts";
 import { contractExample as example } from "./contract-examples.ts";
 import { SHARE_STATES, type ShareState } from "./payments.ts";
 
@@ -83,6 +86,17 @@ describe("the queue", () => {
     const [item] = money.items;
     expect(pickSummary({ ...item, problem: undefined })?.problem).toBeNull();
     expect(pickSummary({ ...item, problem: "stolen" })).toBeNull();
+  });
+
+  it("reads a Plan d'offre's cases, each with its words, the day the server opens the first", () => {
+    const money = example("listStudioSupportCases", "money") as { items: Record<string, unknown>[] };
+    const read = (kind: string) => {
+      const c = pickSummary({ ...money.items[0], kind, opened_by: "studio", problem: undefined });
+      return c === null ? null : caseKindWords(c.kind);
+    };
+    expect(read("purchase_not_collected")).toBe("Achat non retiré à temps");
+    expect(read("purchase_not_supplied")).toBe("Produit non fourni par la boutique");
+    expect(read("purchase_lost")).toBeNull();
   });
 
   it("keeps the next page's cursor, and a case about the account has no title", () => {
@@ -280,15 +294,25 @@ describe("what a case and a role allow", () => {
     expect(freesTheShare({ money: { ...money, holdsShare: null } })).toBe(false);
   });
 
-  it("reads every kind, but for finance alone: the ones of its work (FQ71)", () => {
+  it("asks for every kind, but for finance alone: the ones of its work (FQ71)", () => {
+    // Every kind the contract has: a Plan d'offre's two are read when they come, and not asked for yet.
+    const asked = [
+      ...["pickup_problem", "purchase_problem", "payment_problem", "money_recovery", "shop_sale", "shop_payout"],
+      ...["shop_restriction", "account_recovery", "deletion_request", "other"],
+    ];
     const money = ["payment_problem", "money_recovery", "shop_sale", "shop_payout"];
     expect(kindsFor(["finance"])).toEqual(money);
     for (const roles of [["admin"], ["support"], ["finance", "support"], ["finance", "admin"], [], null] as const) {
-      expect(kindsFor(roles), String(roles)).toEqual(CASE_KINDS);
+      expect(kindsFor(roles), String(roles)).toEqual(asked);
     }
     // The same kinds take proofs; a shop's question about its restriction doesn't, though it names no account.
     expect(CASE_KINDS.filter((kind) => takesProofs({ kind }))).toEqual(money);
-    expect(CASE_KINDS.filter((kind) => aboutMoney({ kind }))).toEqual([...money, "shop_restriction"]);
+    const plans = ["purchase_not_collected", "purchase_not_supplied"];
+    expect(CASE_KINDS.filter((kind) => aboutMoney({ kind }))).toEqual([...plans, ...money, "shop_restriction"]);
+    // An address naming a kind the API can't be asked for is read without it.
+    expect([...plans, ...asked].filter((kind) => caseKindOf(kind) !== null)).toEqual(asked);
+    // The server opens a Plan d'offre's by itself, as it does money to get back.
+    expect(CASE_KINDS.filter((kind) => openedByServer({ kind }))).toEqual([...plans, "money_recovery"]);
   });
 
   it("lets support take, note and write, never decide (FQ71)", () => {

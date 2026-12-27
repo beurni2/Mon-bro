@@ -1435,6 +1435,8 @@
     "caseKind": {
       "pickup_problem": "Problème au retrait",
       "purchase_problem": "Problème après l’achat",
+      "purchase_not_collected": "Achat non retiré à temps",
+      "purchase_not_supplied": "Produit non fourni par la boutique",
       "account_recovery": "Numéro perdu ou réattribué",
       "deletion_request": "Demande de suppression",
       "other": "Autre demande",
