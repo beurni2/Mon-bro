@@ -115,6 +115,12 @@ export async function releaseLapsed(tx: postgres.TransactionSql, line: Line, now
   return after;
 }
 
+/** The variant's reservations held at `at`, by a case or before their deadline (T1), as one count for Studio's archive. */
+export const heldReservations = (tx: postgres.TransactionSql, variantId: string, at: string) => tx`
+  SELECT count(*)::int FROM app.reservation r
+  WHERE r.variant_id = ${variantId} AND r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})
+`;
+
 /**
  * The units of a line (its branch, variant and condition, as SQL on the caller's rows) that reservations
  * past their deadline at `at` still hold until a release: given back at a read (T1), as the release will

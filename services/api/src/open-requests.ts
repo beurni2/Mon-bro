@@ -22,22 +22,32 @@ export function openRequestsReaching(
   `;
 }
 
-/** The open requests whose current revision names the catalog entry `entryId`, as one count. */
+/** The catalog entry `entryId` and the variants merged into it since, which read as it now (T64), as `named`. */
+const named = (tx: postgres.TransactionSql, entryId: string) => tx`
+  named (id) AS (
+    SELECT ${entryId}::text
+    UNION
+    SELECT v.id::text FROM named n JOIN app.variant v ON v.merged_into = n.id
+  )
+`;
+
+/** The open requests whose current revision names the catalog entry `entryId`, or a variant merged into it, as one count. */
 export function openRequestsNaming(
   tx: postgres.TransactionSql,
   entryId: string,
   now: ServerNow,
 ): postgres.PendingQuery<postgres.Row[]> {
   return tx`
+    WITH RECURSIVE ${named(tx, entryId)}
     SELECT count(*)::int
     FROM app.intent i JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
-    WHERE r.entry_id = ${entryId}
+    WHERE r.entry_id IN (SELECT id FROM named)
       AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${pgInstant(now.epochMicroseconds)}) = 'active'
   `;
 }
 
 /**
- * The open offers that name the variant `variantId`, as one count: by their current version's snapshot
+ * The open offers that sell the variant `variantId`, as one count: by their current version's snapshot
  * (T72), or by their registration now, which a merge may have moved onto it (ADR-053). Open: sent and
  * neither withdrawn nor declined, within their validity, on an open request, from a registration still
  * active and not marked unavailable (./offer-states.ts reads the same terms). Read without the
@@ -49,15 +59,41 @@ export function openOffersNaming(
   variantId: string,
   now: ServerNow,
 ): postgres.PendingQuery<postgres.Row[]> {
+  return tx`
+    SELECT count(*)::int ${openOffers(tx, now)} AND (v.variant_id = ${variantId} OR p.variant_id = ${variantId})
+  `;
+}
+
+/**
+ * The open offers that an archive of the catalog entry `entryId` ends by itself, as one count: those that sell it
+ * (`openOffersNaming`), and every other on a request that names it or a variant merged into it, since no branch
+ * answers that request any more: a family's variants, or an alternative. An alternative on another request, whose
+ * branch answered it only through the entry, ends too and isn't counted: that asks the predicate of each request.
+ */
+export function openOffersEndedBy(
+  tx: postgres.TransactionSql,
+  entryId: string,
+  now: ServerNow,
+): postgres.PendingQuery<postgres.Row[]> {
+  return tx`
+    WITH RECURSIVE ${named(tx, entryId)}
+    SELECT count(*)::int ${openOffers(tx, now)}
+      AND (v.variant_id = ${entryId} OR p.variant_id = ${entryId}
+           OR EXISTS (SELECT FROM app.intent_revision r JOIN named n ON n.id = r.entry_id
+                      WHERE r.intent_id = i.id AND r.revision = i.revision))
+  `;
+}
+
+/** The open offers at `now`, from `FROM` on: the offer `o`, its version `v`, its request `i`, its registration `p`. */
+const openOffers = (tx: postgres.TransactionSql, now: ServerNow) => {
   const at = pgInstant(now.epochMicroseconds);
   return tx`
-    SELECT count(*)::int
     FROM app.offer o
     JOIN app.offer_version v ON v.offer_id = o.id AND v.version = o.version
     JOIN app.intent i ON i.id = o.intent_id
     JOIN app.branch_product p ON p.id = o.registration_id
-    WHERE (v.variant_id = ${variantId} OR p.variant_id = ${variantId}) AND o.state = 'sent' AND v.valid_until > ${at}
+    WHERE o.state = 'sent' AND v.valid_until > ${at}
       AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) = 'active'
       AND p.state = 'active' AND p.availability <> 'unavailable'
   `;
-}
+};

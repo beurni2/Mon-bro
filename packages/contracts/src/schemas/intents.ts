@@ -139,7 +139,7 @@ export const IntentProduct = named(
     image: opt(CatalogImage),
     archived: Type.Boolean({
       description:
-        "The entry was archived since: the request stays open with its offers, but no branch becomes eligible for it; revise it to another product or close it (cat §2.3).",
+        "The entry was archived since: the request stays open, but no branch is eligible for it any more and its offers have ended; revise it to another product or close it (cat §2.3). false for a variant Studio merged into one still published: the request goes on as that one's (T64).",
     }),
   }),
 );

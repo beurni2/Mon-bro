@@ -106,7 +106,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/variant-merge-previews",
     summary: "Preview merging a duplicate variant",
     description:
-      "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052): units in a condition the target's latest published catalog version doesn't allow (new alone for one never published), where nothing could move them again, or more than the target's line can hold, answer INVALID_REQUEST naming `source_variant_id`.",
+      "Counts what a merge would touch (S02; ux §27): the branches, stock lines and units, the registrations and which of them it removes, the open requests and offers that name the duplicate. Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052): units in a condition the target's latest published catalog version doesn't allow (new alone for one never published), where nothing could move them again, or more than the target's line can hold, answer INVALID_REQUEST naming `source_variant_id`.",
     studioRoles: ["admin"],
     body: st.VariantMergePreviewRequest,
     ok: { status: 200, json: st.VariantMergePreview },

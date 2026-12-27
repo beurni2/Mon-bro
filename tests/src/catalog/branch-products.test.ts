@@ -546,6 +546,8 @@ describe("Studio's counts of registrations (getStudioCatalogEntry, previewCatalo
       registrations: 2,
       open_requests: 0,
       open_offers: 0,
+      reservations: 0,
+      units: 0,
     });
     // A registration made since the preview: the archive answers PREVIEW_STALE.
     await registered(rival.branchId, idOf(tv), "new", rival.owner.access);
@@ -722,7 +724,16 @@ describe("a merge moves registrations and lines condition by condition (ADR-052,
     expect((await receive(first, idOf(duplicate), 4, "used")).statusCode).toBe(201);
     const previewed = await preview(idOf(duplicate), idOf(target));
     expect(previewed.statusCode).toBe(200);
-    expect(previewed.json<Json>()["affected"]).toEqual({ branches: 1, stock_lines: 1, units: 4, registrations: 2 });
+    expect(previewed.json<Json>()["affected"]).toEqual({
+      branches: 1,
+      stock_lines: 1,
+      units: 4,
+      registrations: 2,
+      registrations_doubled: 1,
+      registrations_ended: 0,
+      open_requests: 0,
+      open_offers: 0,
+    });
     const merged = await merge(previewed.json<Json>()["preview_id"] as string);
     expect(merged.statusCode).toBe(201);
     expect(await registrationRow(moving["id"] as string)).toEqual({
@@ -821,7 +832,11 @@ describe("a merge moves registrations and lines condition by condition (ADR-052,
     const used = await registered(branch, idOf(duplicate), "used");
     const fresh = await registered(branch, idOf(duplicate), "new");
     const previewed = await preview(idOf(duplicate), idOf(target));
-    expect(previewed.json<Json>()["affected"]).toMatchObject({ registrations: 2 });
+    expect(previewed.json<Json>()["affected"]).toMatchObject({
+      registrations: 2,
+      registrations_doubled: 0,
+      registrations_ended: 1,
+    });
     expect((await merge(previewed.json<Json>()["preview_id"] as string)).statusCode).toBe(201);
     expect(await registrationRow(used["id"] as string)).toMatchObject({
       state: "removed",

@@ -614,7 +614,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       value: {
         preview_id: "prv_archive_telesahel_43ts",
         entry: ref(studioTelesahel, telesahelCard.title),
-        affected: { variants: 0, registrations: 1, open_requests: 0, open_offers: 0 },
+        affected: { variants: 0, registrations: 1, open_requests: 0, open_offers: 0, reservations: 0, units: 2 },
         expires_at: "2026-12-02T08:55:00Z",
         server_time: SERVER_TIME,
       },
@@ -624,7 +624,15 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       value: {
         preview_id: "prv_archive_ecranor_43ex1",
         entry: ref(studioEcranor, ecranorCard.title),
-        affected: { variants: 0, registrations: 2, open_requests: 1, open_offers: 1, daily_pack: ecranorUse },
+        affected: {
+          variants: 0,
+          registrations: 2,
+          open_requests: 1,
+          open_offers: 1,
+          reservations: 1,
+          units: 4,
+          daily_pack: ecranorUse,
+        },
         expires_at: "2026-12-02T08:55:00Z",
         server_time: SERVER_TIME,
       },

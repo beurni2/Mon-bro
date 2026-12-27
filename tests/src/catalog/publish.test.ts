@@ -629,7 +629,7 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
     const body = shown.json<Json>();
     expect(body).toMatchObject({
       entry: { id: familyId, kind: "family", title: (fam["published"] as Json)["title"] },
-      affected: { variants: 2, registrations: 0, open_requests: 0, open_offers: 0 },
+      affected: { variants: 2, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 },
     });
     const served = Date.parse(body["server_time"] as string);
     expect(Date.parse(body["expires_at"] as string) - served).toBe(10 * 60_000);
@@ -684,7 +684,14 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
       });
     expect((await receive(5)).statusCode).toBe(201);
     const shown = (await archivePreview(id)).json<Json>();
-    expect(shown["affected"]).toEqual({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0 });
+    expect(shown["affected"]).toEqual({
+      variants: 0,
+      registrations: 0,
+      open_requests: 0,
+      open_offers: 0,
+      reservations: 0,
+      units: 5,
+    });
     expect((await archive(shown["preview_id"] as string)).statusCode).toBe(201);
     expect(await stageOneVariant(id)).toMatchObject({ status: "archived", version: 2 });
     expect((await stageOneRead(id)).json<Json>()["status"]).toBe("archived");
@@ -707,7 +714,7 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
     await kit.sql`
       INSERT INTO app.catalog_archive_preview (id, operator_id, entry_id, entry_version, affected, created_at, expires_at)
       VALUES (${expiring}, ${admin.id}, ${familyId}, ${fam["version"] as number},
-              ${kit.sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0 })},
+              ${kit.sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 })},
               ${new Date(at - 11 * 60_000).toISOString()}, ${new Date(at - 60_000).toISOString()})`;
     const expired = await archive(expiring);
     expect([expired.statusCode, codeOf(expired)]).toEqual([409, "PREVIEW_STALE"]);
