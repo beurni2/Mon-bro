@@ -1,4 +1,4 @@
--- 0084: money that came in or left at the partner with no line on any statement (docs/plans/stage-4-off-statement.md;
+-- 0085: money that came in or left at the partner with no line on any statement (docs/plans/stage-4-off-statement.md;
 -- spec §16; F13; T34, T40, T42): a day began with another sum than the one before had ended with. It's a difference like
 -- the others, about a movement nobody named. The partner gave no reference for it, so the day stands in its place, and a
 -- day has one at most that isn't settled (`difference_one_open`).

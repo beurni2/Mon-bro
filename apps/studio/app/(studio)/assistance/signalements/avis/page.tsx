@@ -35,10 +35,10 @@ import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Empty } from "../../../empty.tsx";
 import { Filters } from "../../../filters.tsx";
 import { PageHead } from "../../../head.tsx";
+import { ListsOf } from "../../../lists-of.tsx";
 import { PagesOfList } from "../../../pages-of-list.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { ReportTypes } from "../types.tsx";
 
 export const metadata: Metadata = { title: t("reviews.queue.title") };
 
@@ -83,7 +83,7 @@ export default async function ReviewReportQueuePage({
     return (
       <>
         <PageHead title={title} />
-        <ReportTypes />
+        <ListsOf of="reports" />
         <StatusPanel tone="critical" title={t("reviews.queue.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -139,7 +139,7 @@ export default async function ReviewReportQueuePage({
         <p className="secondary">{refreshed}</p>
       </PageHead>
       <div className="list-tools">
-        <ReportTypes />
+        <ListsOf of="reports" />
         <Filters
           list="/assistance/signalements/avis"
           none={page.items.length === 0}

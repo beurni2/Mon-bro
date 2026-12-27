@@ -1841,6 +1841,7 @@ const atCounter = {
   reference: "R3K8-4TXD",
   state: "ready" as const,
   branch: { id: "br_awa_gounghin", name: "Maison Awa", zone: "Gounghin" },
+  variantId: poloM.id,
   title: poloM.title,
   attributes: poloM.attributes,
   condition: "new" as const,
@@ -1918,6 +1919,75 @@ export const labCounter = {
   lastTry: "2026-12-02T14:10:00.000Z",
   /** Trop d’essais: the seconds the server gives to wait. */
   waitSeconds: 540,
+};
+
+const FAN = { title: "Ventilateur sur pied 16\u00a0pouces", attributes: [], condition: "new" as const, quantity: 1 };
+const fanSale = {
+  ...atCounter,
+  ...FAN,
+  id: "pur_ventilateur_1",
+  reference: "R7M2-5QHD",
+  variantId: "var_ventilateur_sur_pied",
+  branch: { id: "br_boutique_a", name: "Boutique A", zone: "Gounghin" },
+  amountDue: 7_000,
+  reservationId: "res_ventilateur_1",
+  deadline: "2026-12-12T18:00:00.000Z",
+  serverTime: "2026-12-05T11:00:00.000Z",
+  plan: { id: "cmp_ventilateur", finalPrice: 10_000, paidOnline: 3_000, late: false, simulated: true, ended: null },
+};
+const fanCard = {
+  ...counterReady,
+  ...FAN,
+  id: fanSale.id,
+  reference: fanSale.reference,
+  amountDue: 7_000,
+  deadline: fanSale.deadline,
+  plan: { late: false, simulated: true },
+};
+/** What a Plan d'offre sold, at Boutique A · Gounghin on 5 December, 11 h (handoff 8's F17): 3 000 of the final 10 000
+ * paid online and 7 000 to collect; one paid in full; one nobody came for, read after its last day. */
+export const labPlanSales = {
+  now: fanSale.serverTime,
+  deposit: fanSale,
+  inFull: {
+    ...fanSale,
+    id: "pur_ventilateur_2",
+    reference: "T4WB-8CNK",
+    amountDue: 0,
+    plan: { ...fanSale.plan, paidOnline: 10_000 },
+  },
+  late: { ...fanSale, serverTime: "2026-12-14T09:00:00.000Z", plan: { ...fanSale.plan, late: true } },
+  notSupplied: {
+    ...fanSale,
+    state: "cancelled" as const,
+    amountDue: 0,
+    plan: { ...fanSale.plan, ended: "not_supplied" as const },
+  },
+  takenBack: {
+    ...fanSale,
+    state: "cancelled" as const,
+    amountDue: 0,
+    plan: { ...fanSale.plan, ended: "payment_taken_back" as const },
+  },
+  collected: {
+    ...fanSale,
+    state: "collected" as const,
+    amountDue: 0,
+    receipt: {
+      paidAtCounter: 7_000,
+      paidOnline: 3_000,
+      handedOverAt: "2026-12-05T11:00:00.000Z",
+      counterReceiptReference: "A-3218",
+    },
+    handedOverBy: "cashier" as const,
+  },
+  board: [
+    fanCard,
+    { ...fanCard, id: "pur_ventilateur_2", reference: "T4WB-8CNK", amountDue: 0 },
+    { ...counterReady, deadline: "2026-12-06T14:00:00.000Z" },
+  ],
+  lateBoard: [{ ...fanCard, plan: { late: true, simulated: true } }],
+  reason: "Le ventilateur est arrivé cassé et je n’en ai plus.",
 };
 
 const pricesAt = "2026-12-02T09:10:00.000Z";

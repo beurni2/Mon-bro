@@ -4,15 +4,20 @@
 import { formatAmount } from "@monbro/domain/format";
 
 import { labCounter } from "../fixtures/lab.ts";
+import type { CounterPurchase } from "../src/api/purchases.ts";
 import { tp } from "../src/copy/index.ts";
 import { shownReference, spokenReference } from "../src/ui/reference.ts";
 import {
   boardCardOf,
   boardOf,
   boardStateAt,
+  cannotOf,
   codeOf,
   handoverOf,
+  isLate,
   lastTryOf,
+  orderOf,
+  overOf,
   RECEIPT_LENGTH,
   receiptNumberOf,
   receiptOf,
@@ -107,7 +112,7 @@ test("the shop's receipt number is sent trimmed, at most the contract's 40 signs
 });
 
 test("M17's handover names what to collect, what was paid online, and asks the receipt number only when money is due", () => {
-  const view = handoverOf(labCounter.ready);
+  const view = handoverOf(labCounter.ready, now);
   expect(view.head.text).toBe(
     tp("counter.handover.head", {
       reference: shownReference("R3K8-4TXD"),
@@ -119,7 +124,7 @@ test("M17's handover names what to collect, what was paid online, and asks the r
   expect(view.paidOnline.text).toBe(formatAmount(0));
   expect(view.needsReceipt).toBe(true);
   expect(view.ack.text).toBe(`J’ai encaissé ${formatAmount(2_500)} et je remets le produit au client.`);
-  const nothingDue = handoverOf({ ...labCounter.ready, amountDue: 0 });
+  const nothingDue = handoverOf({ ...labCounter.ready, amountDue: 0 }, now);
   expect(nothingDue.needsReceipt).toBe(false);
 });
 
@@ -165,4 +170,108 @@ test("the last try and too many tries are said in the branch's time and the wait
   expect(lastTryOf(Date.parse(labCounter.lastTry)).text).toBe(`Dernier essai · 2${NBSP}décembre à 14:10`);
   expect(tooManyOf(null)).toBe(tp("counter.handover.rateLimitedLater"));
   expect(tooManyOf(120)).not.toBe(tp("counter.handover.rateLimitedLater"));
+});
+
+describe("one a Plan d'offre made (Stage 6, slice 9)", () => {
+  const plan = { id: "cmp_1", finalPrice: 10_000, paidOnline: 3_000, late: false, simulated: false, ended: null };
+  const sale = (more: Partial<CounterPurchase> = {}): CounterPurchase => ({
+    ...labCounter.ready,
+    amountDue: 7_000,
+    plan,
+    ...more,
+  });
+  const last = Date.parse(labCounter.ready.deadline);
+
+  test("no deadline ends it: past its last day it's still to hand over, and says so (T43, FQ135)", () => {
+    const line = { ...ready, plan: { late: false, simulated: false } };
+    const passed = Date.parse(ready.deadline);
+    expect(boardStateAt(line, passed - 1)).toBe("ready");
+    expect(boardStateAt(line, passed)).toBe("ready");
+    expect(isLate(line, passed - 1)).toBe(false);
+    expect(isLate(line, passed)).toBe(true);
+    // The server's own word, whatever the phone has counted since.
+    expect(isLate({ ...line, plan: { late: true, simulated: false } }, passed - 1)).toBe(true);
+    // An ordinary reservation is never late: it has ended.
+    expect(isLate(ready, passed + 1)).toBe(false);
+    const card = boardCardOf(line, passed);
+    expect(card?.time?.text).toBe(`Dernier jour passé · 3${NBSP}décembre à 14${NBSP}h`);
+    expect(card?.time?.spoken).toContain("Dernier jour passé le jeudi 3");
+    expect(boardCardOf(line, passed - 1)?.time?.text).toBe(`Échéance · 3${NBSP}décembre à 14${NBSP}h`);
+    // Those still expected come first, or one nobody came for would stand before the day's own for good.
+    const next = { ...ready, id: "pur_next", deadline: "2026-12-04T14:00:00.000Z" };
+    expect(boardOf([line, next], passed, "ready").cards.map((one) => one.id)).toEqual([next.id, line.id]);
+    // A case holds it, a handover or an end closes it, as for any other.
+    expect(boardStateAt({ ...line, onHold: true }, passed)).toBe("held");
+    expect(boardStateAt({ ...line, state: "collected" }, passed)).toBe("collected");
+    expect(boardStateAt({ ...line, state: "cancelled" }, passed)).toBe("ended");
+  });
+
+  test("the final price is said with the two parts it's made of, 0 F CFA included", () => {
+    const view = handoverOf(sale(), last - 1);
+    expect(view.final).toMatchObject({ label: tp("plans.own.price.final"), text: formatAmount(10_000) });
+    expect(view.paidOnline.text).toBe(formatAmount(3_000));
+    expect(view.due.text).toBe(formatAmount(7_000));
+    expect(view.needsReceipt).toBe(true);
+    expect(view.late).toBeNull();
+    expect(handoverOf(sale(), last).late).toBe(tp("counter.handover.late"));
+    const full = handoverOf(sale({ amountDue: 0, plan: { ...plan, paidOnline: 10_000 } }), last - 1);
+    expect(full.due.text).toBe(formatAmount(0));
+    expect(full.needsReceipt).toBe(false);
+    // Nothing was collected: the tick never says it was.
+    expect(full.ack.text).toBe(tp("counter.handover.ackNothing"));
+    expect(full.ack.text).not.toContain("encaissé");
+    // One no plan made has no final price, and paid nothing online.
+    expect(handoverOf(labCounter.ready, last - 1)).toMatchObject({
+      final: null,
+      late: null,
+      paidOnline: { text: formatAmount(0) },
+    });
+    expect(orderOf(sale())).toMatchObject({
+      final: { text: formatAmount(10_000) },
+      paidOnline: { text: formatAmount(3_000) },
+    });
+  });
+
+  test("the simulated partner's money is known wherever the sale shows, and never another's (T44)", () => {
+    const pretend = { ...plan, simulated: true };
+    const ended = labCounter.ready.deadline;
+    const receipt = { paidAtCounter: 7_000, paidOnline: 3_000, handedOverAt: ended, counterReceiptReference: null };
+    const said = (of: CounterPurchase["plan"]) => {
+      const bare = { ...labCounter.ready, amountDue: 7_000 };
+      const one = of ? { ...bare, plan: of } : bare;
+      const line = of ? { ...ready, plan: { late: false, simulated: of.simulated } } : ready;
+      const over = { ...one, state: "cancelled" as const, amountDue: 0 };
+      return [
+        handoverOf(one, last - 1).simulated,
+        orderOf(one).simulated,
+        receiptOf({ ...one, state: "collected", receipt }, last)?.simulated,
+        boardCardOf(line, last - 1)?.simulated,
+        boardCardOf({ ...line, onHold: true }, last - 1)?.simulated,
+        ...(of ? [overOf(over)?.simulated, cannotOf(one)?.simulated] : []),
+      ];
+    };
+    expect(new Set(said(pretend))).toEqual(new Set([true]));
+    expect(new Set(said(plan))).toEqual(new Set([false]));
+    expect(new Set(said(undefined))).toEqual(new Set([false]));
+  });
+
+  test("why it's over is said as far as the answer says it, and never as a refund done (T9, T34)", () => {
+    const over = (ended: NonNullable<CounterPurchase["plan"]>["ended"]) =>
+      overOf(sale({ state: "cancelled", amountDue: 0, plan: { ...plan, ended } }))?.why.text;
+    expect(over("not_supplied")).toBe(tp("counter.over.notSupplied", { amount: formatAmount(3_000) }));
+    expect(over("dispute")).toBe(tp("counter.over.dispute"));
+    expect(over("payment_taken_back")).toBe(tp("counter.over.takenBack"));
+    expect(over(null)).toBe(tp("counter.over.unsaid"));
+    // Still to hand over, handed over, or never a plan's: no such page.
+    expect(overOf(sale())).toBeNull();
+    expect(overOf(sale({ state: "collected" }))).toBeNull();
+    expect(overOf({ ...labCounter.ready, state: "cancelled" })).toBeNull();
+  });
+
+  test("« Je ne peux pas fournir ce produit » says what goes back, only for one still to hand over (F12)", () => {
+    expect(cannotOf(sale())?.back.text).toContain(`${formatAmount(3_000)} reviennent au client`);
+    expect(cannotOf(sale({ state: "collected" }))).toBeNull();
+    expect(cannotOf(sale({ state: "cancelled" }))).toBeNull();
+    expect(cannotOf(labCounter.ready)).toBeNull();
+  });
 });

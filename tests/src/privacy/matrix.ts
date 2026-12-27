@@ -541,6 +541,61 @@ function campaignPublication(
   };
 }
 
+/** What « Payer » sends of a quote a phone no longer has: whoever has their place gets it, whatever this says (F01). */
+const lostQuote = (quoteId: string) => ({
+  ...{ quote_id: quoteId, terms_hash: "0".repeat(64), network_id: "reseau_a", accepts_maximum_xof: 1 },
+  accepts_terms: true,
+});
+/**
+ * « Payer » in the plan `which` (joinCampaign; B17), as each who signed in to the app sends what they were just quoted
+ * there: `fresh`; that key and body sent just before; that key sent before with another body; without a key; or a price
+ * they weren't told. Whoever has a place there already isn't quoted, and sends an old quote.
+ */
+function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "keyless" | "untold") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { headers } = keyed(kind === "keyless");
+    let body: Readonly<Record<string, unknown>> = lostQuote(unknownId("cqt"));
+    if (!credentials || !isPerson(role)) return { body, headers };
+    const url = `/v1/campaigns/${planted(world).campaigns[which]}` as const;
+    const authorization = { authorization: `Bearer ${credentials.access}` };
+    const asked = await inject({
+      ...{ method: "POST", url: `${url}/quotes`, headers: { ...authorization, "idempotency-key": randomUUID() } },
+      as: { role, audience: "self" },
+    });
+    if (asked.statusCode === 201) {
+      const quote = asked.json<{
+        id: string;
+        terms_hash: string;
+        maximum_xof: number;
+        outside_my_zones: boolean;
+        networks: { id: string }[];
+      }>();
+      body = {
+        ...{ quote_id: quote.id, terms_hash: quote.terms_hash, network_id: quote.networks[0]?.id },
+        ...{ accepts_maximum_xof: quote.maximum_xof + (kind === "untold" ? 1 : 0), accepts_terms: true },
+        ...(quote.outside_my_zones ? { accepts_pickup_outside_my_zones: true } : {}),
+      };
+    }
+    if (kind === "replay" || kind === "mismatch") {
+      const first = await inject({
+        ...{ method: "POST", url: `${url}/participations`, headers: { ...authorization, ...headers }, payload: body },
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 202) throw new Error(`privacy: ${role}'s first « Payer » answered ${first.body}`);
+      if (kind === "mismatch") body = { ...body, accepts_maximum_xof: 2 };
+    }
+    return { body, headers };
+  };
+}
+/** The buyers' plans (B16, B17): `people` for whoever signed in to the app, but the two buyers who have a place. */
+const joinerCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Cell> => ({
+  ...byKind(UNAUTHENTICATED, people, UNAUTHENTICATED),
+  ...{ "buyer.owner": placed, "buyer.other": placed },
+});
+const buyersPlan = (which: PlantedPlan | "unknown") => (world: World) => ({
+  campaign_id: which === "unknown" ? unknownId("pl") : planted(world).campaigns[which],
+});
+
 /** A Plan d'offre's draft (previewBranchCampaign): ten pieces of what `sells` names, two prices, a deposit, days ahead. */
 function campaignDraft(sells: (w: ReturnType<typeof planted>) => string) {
   return ({ world }: CellContext): Promise<Prepared> => {
@@ -5323,6 +5378,18 @@ export const MATRIX: readonly Row[] = [
         name: "the other buyer's",
         database: "answers",
         params: paymentAt("others"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "the owning buyer's, of their place in a plan",
+        database: "answers",
+        params: (world) => ({ payment_id: planted(world).campaigns.places["buyer.owner"].payment }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's, of theirs",
+        database: "answers",
+        params: (world) => ({ payment_id: planted(world).campaigns.places["buyer.other"].payment }),
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
@@ -16508,6 +16575,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
       {
+        name: "the one both buyers have a place in, each reading their own",
+        database: "answers",
+        params: buyersPlan("joined"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
         name: "the first branch's, whose page isn't public",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.first }),
@@ -16522,10 +16595,143 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
-    // The running plans a buyer has a place in (B04, B15; T9, T32): nobody has one yet.
+    // What joining would commit them to (B17; T7, T18, T33): their own alone, and it holds nothing.
+    operationId: "createCampaignQuote",
+    states: [
+      {
+        name: "the shop that's paid's",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: joinerCells(self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyersPlan("shown"),
+        cells: joinerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the one both buyers have a place in",
+        database: "answers",
+        params: buyersPlan("joined"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: joinerCells(self(201), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that shop cancelled",
+        database: "answers",
+        params: buyersPlan("ended"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: joinerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: buyersPlan("first"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // « Payer » (B17; T7, T9, T18, T32 to T34, T54): each one's own place and payment, never how many others are paying.
+    operationId: "joinCampaign",
+    states: [
+      {
+        name: "terms accepted at a price they weren't told",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: joining("shown", "untold"),
+        cells: joinerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: joining("shown", "keyless"),
+        cells: joinerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "with a stranger's quote",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: ({ world }) =>
+          Promise.resolve({
+            body: lostQuote(planted(world).campaigns.strangersQuote),
+            headers: keyed(false).headers,
+          }),
+        cells: joinerCells(self(409, "QUOTE_STALE")),
+      },
+      {
+        name: "as they were quoted",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "fresh"),
+        cells: joinerCells(self(202)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "replay"),
+        cells: joinerCells(self(202)),
+      },
+      {
+        name: "the same key with another body",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "mismatch"),
+        cells: joinerCells(self(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "an old quote, where both buyers have a place",
+        database: "answers",
+        params: buyersPlan("joined"),
+        request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
+        cells: joinerCells(self(409, "QUOTE_STALE"), self(202)),
+      },
+      {
+        name: "one that shop cancelled",
+        database: "answers",
+        params: buyersPlan("ended"),
+        request: joining("ended", "fresh"),
+        cells: joinerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: buyersPlan("first"),
+        request: joining("first", "fresh"),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The running plans a buyer has a place in (B04, B15; T9, T32), each with their own place alone.
     operationId: "listMyParticipations",
     states: [
       { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "after the one both buyers have a place in",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).campaigns.joined } }),
+        cells: joinerCells(self(422, "INVALID_REQUEST"), self(200)),
+      },
       {
         name: "a cursor that names nothing",
         database: "answers",

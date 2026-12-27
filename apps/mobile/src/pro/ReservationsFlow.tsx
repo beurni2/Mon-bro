@@ -37,6 +37,8 @@ import { hasCapability } from "./words.ts";
 /** Ventes' pages (src/pro/CounterFlow.tsx): M16, M17, the counter's search, then M12's. */
 export const SALES = "/pro/ventes";
 export const HANDOVER = "/pro/ventes/remise";
+/** « Je ne peux pas fournir ce produit », for one a Plan d'offre made (`?id=`; F12). */
+export const CANNOT = "/pro/ventes/impossible";
 export const COUNTER = "/pro/ventes/comptoir";
 export const RESERVATIONS = "/pro/ventes/reservations";
 export const RELEASED = "/pro/ventes/reservation";
@@ -130,7 +132,7 @@ export function ReservationsHome() {
       }
       onOpen={(id) => {
         const one = kept?.data.items.find((each) => each.id === id);
-        if (one && stateAt(one, now) === "reserved")
+        if (one && (one.plan || stateAt(one, now) === "reserved"))
           router.push({ pathname: HANDOVER, params: { id: one.purchaseId } });
         else router.push({ pathname: RELEASED, params: { id } });
       }}

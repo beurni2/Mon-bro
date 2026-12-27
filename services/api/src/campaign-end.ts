@@ -2,9 +2,10 @@
 // a cancellation, whichever takes its row's lock first (ADR-079). Its end is a row of its own that nothing changes
 // (db/migrations/0081), written with the event that tells of it and the job that gives its units back.
 //
-// Nobody can take a place yet (`api/st6-join`), so a plan that closes had no buyer: it's unsuccessful at once, with no
-// payment to wait for (FQ142). No money moves here. The slice that creates the places makes these two ends refuse a plan
-// that has any, until they count them (docs/plans/stage-6-end.md section 2).
+// Neither end counts anyone yet. A plan in which someone has a place doesn't end (db/migrations/0084): « Annuler le plan »
+// refuses it, and its close waits (docs/plans/stage-6-join.md section 4). So one that closes here had no buyer left: it's
+// unsuccessful at once, with no payment to wait for (FQ142), and no money moves. The slices that give each buyer their
+// money or their purchase replace that (`api/st6-leave`, `api/st6-close`).
 
 import type postgres from "postgres";
 import { drainPool } from "./campaign-pool.ts";
@@ -35,11 +36,14 @@ export interface LockedCampaign {
   readonly ended: boolean;
 }
 
-/** Takes the plan's lock, which every end of it waits for (T24, ADR-079). Undefined when there's no such plan. */
+/**
+ * Takes the plan's lock, which every end of it and every « Payer » wait for (T24, ADR-079). Undefined when there's no such
+ * plan. Never FOR UPDATE: a quote names the plan by its key, and would wait too (./staff.ts says it of a shop).
+ */
 export async function lockCampaign(tx: Tx, campaignId: string): Promise<LockedCampaign | undefined> {
   const [plan] = await tx<{ branch_id: string; closes_us: string }[]>`
     SELECT branch_id, (EXTRACT(EPOCH FROM closes_at) * 1000000)::int8::text AS closes_us
-    FROM app.campaign WHERE id = ${campaignId} FOR UPDATE
+    FROM app.campaign WHERE id = ${campaignId} FOR NO KEY UPDATE
   `;
   if (plan === undefined) return undefined;
   // In a statement of its own, so it sees the end of whoever held the lock before.
@@ -75,8 +79,19 @@ export async function endCampaign(
   await jobDue(tx, "campaign.units", plan.id, newId("job"), now);
 }
 
-/** What the close ended with, for its log line. */
-export type CloseOutcome = "unsuccessful" | "ended" | "early" | "gone" | "superseded";
+/**
+ * Whether someone has a place in the plan, held or paid. Such a plan can't end yet, nor be cancelled: what each buyer is
+ * then owed or collects comes with `api/st6-leave` and `api/st6-close`, before « Paid joins » is ever on
+ * (docs/plans/stage-6-join.md). The database refuses it too (0084).
+ */
+export async function hasBuyers(tx: Tx, campaignId: string): Promise<boolean> {
+  const [place] =
+    await tx`SELECT 1 FROM app.participation WHERE campaign_id = ${campaignId} AND ended_at IS NULL LIMIT 1`;
+  return place !== undefined;
+}
+
+/** What the close ended with, for its log line. `buyers`: it waits, someone being in it. */
+export type CloseOutcome = "unsuccessful" | "ended" | "early" | "buyers" | "gone" | "superseded";
 
 /**
  * The worker's `campaign.close` job, due at a plan's close: decides it, unless it was cancelled meanwhile. A page reads
@@ -93,6 +108,7 @@ export async function closeCampaign(deps: WorkerDeps, job: ClaimedJob): Promise<
       const wait = Math.min(MAX_WAIT_MS, Math.ceil(Number(plan.closes - now.epochMicroseconds) / 1000));
       return (await waitJob(tx, job, now, wait)) ? "early" : "superseded";
     }
+    if (await hasBuyers(tx, job.subjectId)) return (await waitJob(tx, job, now, MAX_WAIT_MS)) ? "buyers" : "superseded";
     const ended = { id: job.subjectId, branchId: plan.branchId };
     await endCampaign(tx, ended, { outcome: "unsuccessful" }, newId("req"), now);
     return (await finishJob(tx, job, now)) ? "unsuccessful" : "superseded";

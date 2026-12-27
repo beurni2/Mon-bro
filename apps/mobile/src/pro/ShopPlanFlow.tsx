@@ -35,7 +35,7 @@ import { useProContext } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import { changePlan, planDraft, usePlanDraft, usePlansFull, usePlansUnread } from "./planDrafts.ts";
 import { NEW_PLAN, type PlanFields } from "./planForm.ts";
-import { OFFERS, PLAN_FROM_OFFERS, SHOP_PLAN } from "./planRoutes.ts";
+import { OFFERS, PLAN_FROM_OFFERS, PLAN_SALES, SHOP_PLAN } from "./planRoutes.ts";
 import { staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import {
   fieldsOfPlan,
@@ -53,7 +53,7 @@ import { hasCapability } from "./words.ts";
 export function usePlanRights() {
   const context = useProContext();
   const active = context.active;
-  const holds = (capability: "publish_offers" | "view_settlements" | "adjust_stock") =>
+  const holds = (capability: "publish_offers" | "view_settlements" | "adjust_stock" | "confirm_pickups") =>
     active !== null && hasCapability(active.capabilities, capability);
   const may = holds("publish_offers");
   return {
@@ -63,6 +63,8 @@ export function usePlanRights() {
     may,
     reads: may || holds("view_settlements"),
     counts: holds("adjust_stock"),
+    /** Who reads what's left to hand over of one (FQ140). */
+    handsOver: may || holds("confirm_pickups"),
   };
 }
 
@@ -164,7 +166,7 @@ export function ShopPlanFlow() {
 }
 
 function OnePlan({ planId }: { planId: string }) {
-  const { context, active, branchId, may, reads, counts } = usePlanRights();
+  const { context, active, branchId, may, reads, counts, handsOver } = usePlanRights();
   const header = useProHeader(context);
   const router = useRouter();
   const send = useApi();
@@ -322,6 +324,13 @@ function OnePlan({ planId }: { planId: string }) {
           { withAnchor: true },
         );
       }}
+      onSales={
+        handsOver && plan?.result && plan.result.toHandOver > 0
+          ? () => {
+              router.push({ pathname: PLAN_SALES, params: { id: plan.id } });
+            }
+          : null
+      }
       again={{
         resume,
         // Beginning one more takes the place of the oldest: it's said before the press.

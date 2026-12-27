@@ -2599,6 +2599,7 @@ const branchReservationOf = (one: FakeReservation) => ({
   stock_exception: one.stock_exception,
   purchase_id: one.purchase_id,
   created_at: one.created_at,
+  ...campaignOf(one),
 });
 
 /** Reserved as of this read first, the nearest deadline first; then the rest, the last ended first in
@@ -2730,6 +2731,7 @@ const branchPurchaseSummaryOf = (one: FakeReservation) => {
     on_hold: one.on_hold,
     deadline: one.deadline,
     ...(state === "collected" ? { handed_over_at: world.handedOver[id] ?? world.intentTime } : {}),
+    ...campaignOf(one),
   };
 };
 
@@ -2756,8 +2758,8 @@ const branchPurchaseOf = (one: FakeReservation) => {
             branch: one.branch,
             ...receiptTerms(one),
             total_xof: one.total_xof,
-            paid_at_counter_xof: one.total_xof,
-            paid_online_xof: 0,
+            paid_at_counter_xof: (one.total_xof as number) - (one.campaign?.paid_online_xof ?? 0),
+            paid_online_xof: one.campaign?.paid_online_xof ?? 0,
             outstanding_xof: 0,
             ...(counterReference ? { counter_receipt_reference: counterReference } : {}),
             handed_over_at: world.handedOver[id] ?? world.intentTime,
@@ -2765,6 +2767,7 @@ const branchPurchaseOf = (one: FakeReservation) => {
           handed_over_by: "cashier",
         }
       : {}),
+    ...campaignOf(one),
     server_time: world.intentTime,
   };
 };
@@ -2785,8 +2788,15 @@ function counterAnswer(method: string, path: string, query: URLSearchParams, bod
     // doesn't work at, or another branch's purchase, missing (T7, T20).
     const access = accessAt(at);
     if (!access) return refusal(404, "NOT_FOUND");
-    if (!access.capabilities.includes("confirm_pickups")) return refusal(403, "FORBIDDEN");
-    const mine = world.reservations.filter((it) => (it.branch as { id: string }).id === at);
+    // Whoever publishes plans there reads those a plan made, and no other (the contract's part 2).
+    const all = access.capabilities.includes("confirm_pickups");
+    if (!all && !access.capabilities.includes("publish_offers")) return refusal(403, "FORBIDDEN");
+    const mine = world.reservations.filter(
+      (it) =>
+        (it.branch as { id: string }).id === at &&
+        (all || it.campaign) &&
+        (query.get("campaign_id") ?? it.campaign?.campaign_id) === it.campaign?.campaign_id,
+    );
     if (one) {
       const found = mine.find((it) => it.purchase_id === one[2]);
       return found ? json(200, branchPurchaseOf(found)) : refusal(404, "NOT_FOUND");
@@ -2799,6 +2809,21 @@ function counterAnswer(method: string, path: string, query: URLSearchParams, bod
       .sort((a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id));
     const rest = items.filter((it) => it.state !== "ready").reverse();
     return json(200, { ...paged([...ready, ...rest], query), server_time: world.intentTime });
+  }
+  const cannot = /^\/v1\/branches\/([^/]+)\/purchases\/([^/]+)\/not-supplied$/.exec(path);
+  if (method === "POST" && cannot) {
+    const access = accessAt(cannot[1] ?? "");
+    if (!access) return refusal(404, "NOT_FOUND");
+    if (!access.capabilities.includes("publish_offers")) return refusal(403, "FORBIDDEN");
+    const found = world.reservations.find(
+      (it) => it.purchase_id === cannot[2] && (it.branch as { id: string }).id === cannot[1],
+    );
+    if (!found) return refusal(404, "NOT_FOUND");
+    if (!found.campaign || purchaseStateOf(found) !== "ready") return refusal(409, "STATE_CONFLICT");
+    if (!(body as { reason?: string }).reason?.trim()) return refusal(422, "INVALID_REQUEST", { param: "reason" });
+    found.state = "resolved";
+    found.campaign = { ...found.campaign, ended_because: "not_supplied" };
+    return json(201, branchPurchaseOf(found));
   }
   const redeem = /^\/v1\/purchases\/([^/]+)\/redeem$/.exec(path);
   if (method === "POST" && redeem) {

@@ -1,0 +1,349 @@
+// Joining a Plan d'offre (the contract's createCampaignQuote and joinCampaign; B17; spec §11, §13; F01, F02, A11; T1, T3,
+// T7, T18, T24, T32 to T35, T37, T44, T54, T55; FQ25, FQ143; docs/plans/stage-6-join.md). A quote says what joining
+// commits to, for one buyer, and holds nothing. « Payer » names it, with what the buyer accepted as they read it. Under
+// the plan's lock it takes one place for five minutes, beside the paid order and the payment the partner is then asked
+// for (./money/payment-jobs.ts), all in one transaction. No partner is called here, and nothing here confirms anything:
+// the partner's word alone gives the place for good (T34).
+//
+// Whoever has a place, or a payment not settled for one they had, is told so before anything else: they may have paid,
+// and must never read that nothing was taken (T35).
+
+import { CAMPAIGN_QUOTE_LIFETIME, PLACE_LIFETIME } from "@monbro/domain/time";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type postgres from "postgres";
+import { problem } from "./answers.ts";
+import { campaignSeenBy } from "./authz/campaigns.ts";
+import { lockCampaign } from "./campaign-end.ts";
+import {
+  balanceOf,
+  campaignRows,
+  isFull,
+  maximumOf,
+  pickupTermsOf,
+  provisionalOf,
+  shopOf,
+  type CampaignRow,
+} from "./campaign-view.ts";
+import {
+  idempotencyKey,
+  lockGeography,
+  lockSwitches,
+  outbox,
+  requestHash,
+  runCommand,
+  type Outcome,
+  type Receipt,
+  type Refusing,
+} from "./command.ts";
+import type { Deps } from "./deps.ts";
+import { newId } from "./ids.ts";
+import { lockOrder, openOrder } from "./money/paid-orders.ts";
+import type { PartnerAdapter } from "./money/partner.ts";
+import { startPayment } from "./money/payments.ts";
+import { lastPlace, participationOf } from "./participations.ts";
+import { allowed, type Refused } from "./pro.ts";
+import { callerId } from "./reservations.ts";
+import type { Condition } from "./stock-ledger.ts";
+import type { ServerNow } from "./time/clock.ts";
+import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+
+type Tx = postgres.TransactionSql;
+
+/** The buyer's fees of a plan's payment: none (docs/plans/stage-6-api.md section 5; T38). */
+const FEES_XOF = 0;
+
+const CONFLICT: Refused = { refusal: "STATE_CONFLICT" };
+const STALE: Refused = { refusal: "QUOTE_STALE" };
+const FULL: Refused = { refusal: "CAMPAIGN_FULL" };
+const invalid = (param: string): Refused => ({ refusal: "INVALID_REQUEST", facts: { param } });
+
+/** Who asks about the plan the path names: anyone signed in who may read it (T6). To anyone else it isn't there (T7). */
+async function joiner(
+  deps: Deps,
+  tx: Tx,
+  request: FastifyRequest,
+): Promise<{ readonly userId: string; readonly now: ServerNow } | Refused> {
+  const { campaign_id: id } = request.params as { campaign_id: string };
+  const who = await allowed(deps, tx, request, { action: "app.call" }, false);
+  if ("refusal" in who) return who;
+  const { userId } = who.person;
+  const [plan] = await tx`
+    SELECT 1 FROM app.campaign c
+    WHERE c.id = ${id} AND ${campaignSeenBy(tx, { id: tx`c.id`, branch: tx`c.branch_id` }, userId)}`;
+  return plan === undefined ? { refusal: "NOT_FOUND" } : { userId, now: who.now };
+}
+
+/** Runs one of the two commands under its key (T54); without one, the policy's refusal comes before the header's (T7). */
+async function command(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  operationId: string,
+  body: (tx: Tx) => Promise<Outcome>,
+): Promise<FastifyReply> {
+  const mayReplay = async (tx: Tx): Promise<Refusing> => {
+    const who = await joiner(deps, tx, request);
+    return "refusal" in who ? who : undefined;
+  };
+  const key = idempotencyKey(request.headers["idempotency-key"]);
+  if (key === undefined) {
+    const refused = (await deps.sql.begin(mayReplay)) ?? invalid("Idempotency-Key");
+    return problem(reply, refused.refusal, refused.facts);
+  }
+  const receipt: Receipt = {
+    callerId: callerId(request),
+    operationId,
+    key,
+    hash: requestHash(request.method, request.url, request.body),
+    mayReplay,
+  };
+  return runCommand(deps, reply, receipt, body);
+}
+
+/** Whether a payment of theirs for this plan isn't settled, whatever became of its place: they may have paid (T35). */
+async function unsettled(tx: Tx, campaignId: string, userId: string): Promise<boolean> {
+  const [payment] = await tx`
+    SELECT 1 FROM app.participation r JOIN app.payment p ON p.order_id = r.order_id
+    WHERE r.campaign_id = ${campaignId} AND r.user_id = ${userId} AND p.state IN ('pending', 'to_verify') LIMIT 1`;
+  return payment !== undefined;
+}
+
+/** The plan as it stands at `now`, which its reader was allowed to see. */
+async function planAt(tx: Tx, id: string, now: ServerNow): Promise<CampaignRow> {
+  const [row] = await campaignRows(tx, tx`c.id = ${id}`, now);
+  if (row === undefined) throw new Error("campaign-join: a plan went missing in its own transaction");
+  return row;
+}
+
+/**
+ * The partner that takes payments for this plan now; undefined when it takes nobody: it isn't open yet or any more, it's
+ * stopped (./authz/campaigns.ts `campaignStops`), or no partner of its own kind is there: made-up money never pays for a
+ * real plan, nor real money for a made-up one (T44).
+ */
+const partnerFor = (deps: Pick<Deps, "partner">, plan: CampaignRow): PartnerAdapter | undefined =>
+  plan.state === "open" && plan.stops.length === 0 && deps.partner?.simulated === plan.simulated
+    ? deps.partner
+    : undefined;
+
+/** Whether the shop is outside the zones they shop in (T18). */
+async function outsideZones(tx: Tx, userId: string, zoneId: string): Promise<boolean> {
+  const [mine] = await tx`SELECT 1 FROM app.buyer_zone WHERE user_id = ${userId} AND zone_id = ${zoneId}`;
+  return mine === undefined;
+}
+
+/**
+ * What joining commits to now (createCampaignQuote; B17; T33), kept ten minutes, or until the plan's close if that's
+ * sooner. It holds no place, so it takes none of the locks « Payer » takes, and never waits for one. In turn: a place or a payment not settled, or a plan that takes nobody,
+ * STATE_CONFLICT; none free now, CAMPAIGN_FULL.
+ */
+export async function createCampaignQuote(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { campaign_id: campaignId } = request.params as { campaign_id: string };
+  return command(deps, request, reply, "createCampaignQuote", async (tx) => {
+    const who = await joiner(deps, tx, request);
+    if ("refusal" in who) return who;
+    const { userId, now } = who;
+    const last = await lastPlace(tx, campaignId, userId, now);
+    if (last !== null && last.ended_because === null) return CONFLICT;
+    if (await unsettled(tx, campaignId, userId)) return CONFLICT;
+    const plan = await planAt(tx, campaignId, now);
+    const partner = partnerFor(deps, plan);
+    if (partner === undefined) return CONFLICT;
+    if (isFull(plan)) return FULL;
+
+    const id = newId("cqt");
+    const closes = BigInt(plan.closes_us);
+    const lasts = now.epochMicroseconds + CAMPAIGN_QUOTE_LIFETIME;
+    const expires = lasts < closes ? lasts : closes;
+    const outside = await outsideZones(tx, userId, plan.zone_id);
+    const at = pgInstant(now.epochMicroseconds);
+    // Those of theirs that no place was taken with say nothing any more once they're over; a minute after, so none goes
+    // from under a « Payer » that read it in its last moment.
+    await tx`
+      DELETE FROM app.campaign_quote q
+      WHERE q.campaign_id = ${campaignId} AND q.user_id = ${userId} AND q.expires_at <= ${at}::timestamptz - interval '1 minute'
+        AND NOT EXISTS (SELECT 1 FROM app.participation r WHERE r.quote_id = q.id)`;
+    await tx`
+      INSERT INTO app.campaign_quote ${tx({
+        id,
+        campaign_id: campaignId,
+        user_id: userId,
+        terms_hash: plan.terms_hash,
+        maximum_xof: maximumOf(plan),
+        due_now_xof: plan.upfront_xof,
+        buyer_fees_xof: FEES_XOF,
+        provisional_xof: provisionalOf(plan),
+        networks: partner.collectionNetworks.map((network) => network.id),
+        outside_zones: outside,
+        made_at: at,
+        expires_at: pgInstant(expires),
+      })}`;
+    const value = {
+      id,
+      campaign_id: campaignId,
+      shop: shopOf(plan),
+      terms_hash: plan.terms_hash,
+      simulated: plan.simulated,
+      currency: "XOF",
+      kind: plan.upfront,
+      due_now_xof: plan.upfront_xof,
+      fees_now_xof: FEES_XOF,
+      total_now_xof: plan.upfront_xof + FEES_XOF,
+      provisional_xof: provisionalOf(plan),
+      maximum_xof: maximumOf(plan),
+      balance: balanceOf(plan),
+      networks: partner.collectionNetworks.map(({ id: network, name }) => ({ id: network, name })),
+      pickup: pickupTermsOf(plan),
+      outside_my_zones: outside,
+      cancel_before: contractInstant(BigInt(plan.cancel_before_us)),
+      expires_at: contractInstant(expires),
+      server_time: contractInstant(now.epochMicroseconds),
+    };
+    return { ok: { status: 201, audience: "self", schema: "CampaignQuote", value, now } };
+  });
+}
+
+/** « Payer », as the phone sends it (the contract's CampaignJoin). */
+interface Join {
+  readonly quote_id: string;
+  readonly terms_hash: string;
+  readonly network_id: string;
+  readonly accepts_maximum_xof: number;
+  readonly accepts_pickup_outside_my_zones?: true;
+}
+
+/**
+ * Whether what's accepted is what this buyer was quoted for this plan, and still holds: a quote that isn't theirs, that
+ * was used, that's over, or that names other terms is QUOTE_STALE, and so is one that a change of their zones or of the
+ * partner's networks made untrue. Then the highest price, the network and the pickup outside their zones, each as the
+ * quote said it, or INVALID_REQUEST naming it (T18, T33; A11).
+ */
+async function refusedConsent(
+  tx: Tx,
+  body: Join,
+  its: { readonly userId: string; readonly plan: CampaignRow; readonly partner: PartnerAdapter },
+  now: ServerNow,
+): Promise<Refused | undefined> {
+  const { userId, plan, partner } = its;
+  const [quote] = await tx<{ maximum_xof: string; networks: string[]; outside_zones: boolean; expires_us: string }[]>`
+    SELECT q.maximum_xof, q.networks, q.outside_zones,
+           (extract(epoch FROM q.expires_at) * 1000000)::int8::text AS expires_us
+    FROM app.campaign_quote q
+    WHERE q.id = ${body.quote_id} AND q.campaign_id = ${plan.id} AND q.user_id = ${userId}
+      AND q.terms_hash = ${body.terms_hash} AND q.terms_hash = ${plan.terms_hash}
+      AND NOT EXISTS (SELECT 1 FROM app.participation r WHERE r.quote_id = q.id)`;
+  if (quote === undefined || now.epochMicroseconds >= (fromMicros(quote.expires_us) ?? 0n)) return STALE;
+  if (!quote.outside_zones && (await outsideZones(tx, userId, plan.zone_id))) return STALE;
+  if (body.accepts_maximum_xof !== Number(quote.maximum_xof)) return invalid("accepts_maximum_xof");
+  if (!quote.networks.includes(body.network_id)) return invalid("network_id");
+  if (!partner.collectionNetworks.some(({ id }) => id === body.network_id)) return STALE;
+  if (quote.outside_zones && body.accepts_pickup_outside_my_zones !== true)
+    return invalid("accepts_pickup_outside_my_zones");
+  return undefined;
+}
+
+/**
+ * « Payer » (joinCampaign; B17; T32 to T34). The policy; the locks in T24's order: the zones and the switches, shared,
+ * the plan, its shop's line, the shop's file and its address, shared; the policy again at the clock after them (T1).
+ * Then, in turn: the place they already have, with its payment, as it is (F01); a payment not settled, or a plan that
+ * takes nobody, STATE_CONFLICT; what they accepted (`refusedConsent`); no place free, CAMPAIGN_FULL (F02). The place is
+ * held from that clock, with its order at the plan's terms and its payment (T33).
+ */
+export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+  const { campaign_id: campaignId } = request.params as { campaign_id: string };
+  const body = request.body as Join;
+  return command(deps, request, reply, "joinCampaign", async (tx) => {
+    const first = await joiner(deps, tx, request);
+    if ("refusal" in first) return first;
+    await lockGeography(tx, "shared");
+    await lockSwitches(tx, "shared");
+    await lockCampaign(tx, campaignId);
+    await lockSide(tx, campaignId);
+    const who = await joiner(deps, tx, request);
+    if ("refusal" in who) return who;
+    const { userId, now } = who;
+
+    const joined = async (resumed: boolean): Promise<Outcome> => {
+      const place = await lastPlace(tx, campaignId, userId, now);
+      if (place === null) throw new Error("campaign-join: a place went missing in its own transaction");
+      const value = {
+        participation: participationOf(place),
+        resumed,
+        server_time: contractInstant(now.epochMicroseconds),
+      };
+      return { ok: { status: 202, audience: "self", schema: "CampaignJoined", value, now } };
+    };
+    const last = await lastPlace(tx, campaignId, userId, now);
+    if (last !== null && last.ended_because === null) return joined(true);
+    if (await unsettled(tx, campaignId, userId)) return CONFLICT;
+    const plan = await planAt(tx, campaignId, now);
+    const partner = partnerFor(deps, plan);
+    if (partner === undefined) return CONFLICT;
+    const refused = await refusedConsent(tx, body, { userId, plan, partner }, now);
+    if (refused) return refused;
+    if (isFull(plan)) return FULL;
+
+    const orderId = await openOrder(
+      tx,
+      {
+        source: "campaign",
+        buyerId: userId,
+        branchId: plan.branch_id,
+        variantId: plan.variant_id,
+        catalogVersion: plan.catalog_version,
+        condition: plan.condition,
+        paymentModel: plan.upfront,
+        maximumXof: maximumOf(plan),
+        dueNowXof: plan.upfront_xof,
+        buyerFeesXof: FEES_XOF,
+      },
+      now,
+    );
+    const placeId = newId("par");
+    const at = pgInstant(now.epochMicroseconds);
+    await tx`
+      INSERT INTO app.participation ${tx({
+        id: placeId,
+        campaign_id: campaignId,
+        user_id: userId,
+        quote_id: body.quote_id,
+        network: body.network_id,
+        order_id: orderId,
+        taken_at: at,
+        held_until: pgInstant(now.epochMicroseconds + PLACE_LIFETIME),
+        version: 1,
+        updated_at: at,
+      })}`;
+    const payment = await startPayment(tx, await lockOrder(tx, orderId), partner, now);
+    if (payment.outcome !== "started") throw new Error("campaign-join: a new order already had a payment");
+    await outbox(tx, {
+      type: "participation.held",
+      aggregateType: "participation",
+      aggregateId: placeId,
+      aggregateVersion: 1,
+      requestId: request.id,
+      now,
+      payload: { campaign_id: campaignId },
+    });
+    return joined(false);
+  });
+}
+
+/**
+ * What else says whether the plan takes anyone, held still after its own lock: its shop's line (a unit missing), the
+ * shop's file and its address, none of which this changes.
+ */
+async function lockSide(tx: Tx, campaignId: string): Promise<void> {
+  const [plan] = await tx<{ branch_id: string; merchant_id: string; variant_id: string; condition: Condition }[]>`
+    SELECT branch_id, merchant_id, variant_id, condition FROM app.campaign WHERE id = ${campaignId}`;
+  if (plan === undefined) throw new Error("campaign-join: a plan went missing in its own transaction");
+  await tx`
+    SELECT 1 FROM app.branch_stock
+    WHERE branch_id = ${plan.branch_id} AND variant_id = ${plan.variant_id} AND condition = ${plan.condition}
+    FOR SHARE`;
+  await tx`SELECT 1 FROM app.verification WHERE merchant_id = ${plan.merchant_id} FOR SHARE`;
+  await tx`SELECT 1 FROM app.branch WHERE id = ${plan.branch_id} FOR SHARE`;
+}

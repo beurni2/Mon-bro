@@ -84,8 +84,8 @@ export interface PayoutInstruction extends Instruction {
   readonly account: string;
 }
 
-/** A mobile money network it pays out to. */
-export interface PayoutNetwork {
+/** A mobile money network, as the partner names it. */
+export interface MoneyNetwork {
   readonly id: string;
   readonly name: string;
 }
@@ -208,6 +208,8 @@ export interface PartnerAdapter {
   /** Whether its money is made up (T44): copied to every record, and every screen says so. */
   readonly simulated: boolean;
 
+  /** The networks it takes payments from here, in the order to show them. */
+  readonly collectionNetworks: readonly MoneyNetwork[];
   /** Asks the partner to debit a buyer. The buyer's number is given on the partner's own page, never here (T13). */
   startCollection(instruction: CollectionInstruction): Promise<Heard>;
   lookupCollection(reference: string): Promise<Heard>;
@@ -220,7 +222,7 @@ export interface PartnerAdapter {
   /** Whether a payout refused with that code failed because of its account, which then pays nobody any more (FQ129). */
   refusesAccount(code: string): boolean;
   /** The networks it pays out to, in the order to show them. */
-  readonly payoutNetworks: readonly PayoutNetwork[];
+  readonly payoutNetworks: readonly MoneyNetwork[];
   /** Asks whether an account is in the name given, and asks again until it's known. */
   checkAccount(question: AccountQuestion): Promise<AccountAnswer>;
   /** The account's day, its lines in any order, or null while the partner hasn't closed it. */

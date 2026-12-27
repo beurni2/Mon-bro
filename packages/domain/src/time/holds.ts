@@ -9,6 +9,12 @@ const MICROSECONDS_PER_DAY = 24n * 60n * MICROSECONDS_PER_MINUTE;
 /** An ordinary hold lasts 24 hours (spec §14; FQ25 keeps it until calibration). */
 export const HOLD_LIFETIME = 24n * 60n * MICROSECONDS_PER_MINUTE;
 
+/** A place in a Plan d'offre is held five minutes while its payment is asked for (T35; FQ25). */
+export const PLACE_LIFETIME = 5n * MICROSECONDS_PER_MINUTE;
+
+/** What a buyer read before paying for a place holds ten minutes, and never past the plan's close (T33; spec §11). */
+export const CAMPAIGN_QUOTE_LIFETIME = 10n * MICROSECONDS_PER_MINUTE;
+
 export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
 
 /** One opening period in branch time, as the contract's OpeningHours: `opens` before `closes`, "HH:MM". */

@@ -23,7 +23,7 @@ import { Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { BoardCard } from "./Counter.tsx";
+import { BoardCards } from "./Counter.tsx";
 import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 
 /** Why nothing could be read, with nothing kept to show. */
@@ -156,7 +156,7 @@ export function CounterDashboard(props: CounterDashboardProps) {
           <Loading />
         )
       ) : props.cards.length > 0 ? (
-        props.cards.map((card) => <BoardCard key={card.id} card={card} onOpen={props.onOpen} stateSaid />)
+        <BoardCards cards={props.cards} onOpen={props.onOpen} stateSaid />
       ) : (
         <Txt variant="sub" testID="pro-home-none">
           {tp("counter.none.ready")}

@@ -12,7 +12,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { mayPublish } from "./authz/campaigns.ts";
 import { previewOf, publisher, soldBy } from "./campaign-drafts.ts";
-import { closeAt, endCampaign, lockCampaign } from "./campaign-end.ts";
+import { closeAt, endCampaign, hasBuyers, lockCampaign } from "./campaign-end.ts";
 import { fillPool } from "./campaign-pool.ts";
 import { unreadable, type Draft } from "./campaign-terms.ts";
 import { branchCampaignOf, branchCardOf, campaignRows, campaignsAt, type CampaignRow } from "./campaign-view.ts";
@@ -216,9 +216,10 @@ async function pageOf(deps: Deps, tx: Tx, branchId: string, campaignId: string, 
 
 /**
  * Cancels a plan (« Annuler le plan », cancelBranchCampaign; M14; spec §12), under its key (T54), until it's decided:
- * the policy, the plan's lock, the policy again at the clock after it (T1). One already decided or cancelled,
- * STATE_CONFLICT; another branch's, NOT_FOUND, with a key or without (T7). A shop that may publish no more may still
- * cancel. Its units go back by a job (./campaign-end.ts `returnUnits`).
+ * the policy, the plan's lock, the policy again at the clock after it (T1). One already decided or cancelled, or that
+ * someone has a place in (./campaign-end.ts `hasBuyers`), STATE_CONFLICT; another branch's, NOT_FOUND, with a key or
+ * without (T7). A shop that may publish no more may still cancel. Its units go back by a job (./campaign-end.ts
+ * `returnUnits`).
  */
 export async function cancelBranchCampaign(
   deps: Deps,
@@ -241,7 +242,7 @@ export async function cancelBranchCampaign(
     const plan = await lockCampaign(tx, id);
     const who = await publisher(deps, tx, request);
     if ("refusal" in who) return who;
-    if (plan === undefined || plan.ended) return { refusal: "STATE_CONFLICT" };
+    if (plan === undefined || plan.ended || (await hasBuyers(tx, id))) return { refusal: "STATE_CONFLICT" };
     const end = { outcome: "cancelled", cancelledBy: receipt.callerId } as const;
     await endCampaign(tx, { id, branchId }, end, request.id, who.now);
     return pageOf(deps, tx, branchId, id, who.now);

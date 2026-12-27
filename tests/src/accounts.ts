@@ -42,6 +42,7 @@ export const KEPT_MONEY = [
   "journal_line",
   "journal_entry",
   "debit",
+  "participation",
   "paid_order",
 ] as const;
 
@@ -125,7 +126,8 @@ export async function removePaidOrders(
            lines AS (DELETE FROM app.journal_line
                      WHERE entry_id IN (SELECT id FROM app.journal_entry WHERE debit_id = ANY(${debits}))),
            entries AS (DELETE FROM app.journal_entry WHERE debit_id = ANY(${debits})),
-           taken AS (DELETE FROM app.debit WHERE id = ANY(${debits}))
+           taken AS (DELETE FROM app.debit WHERE id = ANY(${debits})),
+           places AS (DELETE FROM app.participation WHERE order_id = ANY(${orders}))
       DELETE FROM app.paid_order WHERE id = ANY(${orders})`,
   );
 }
@@ -157,6 +159,7 @@ export async function removeMerchants(
     tx`SELECT o.id FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id
        WHERE b.merchant_id = ANY(${merchants}) OR o.user_id = ANY(${users})`,
   );
+  await tx`DELETE FROM app.campaign_quote WHERE user_id = ANY(${users})`;
   await tx`LOCK TABLE app.staff_invitation IN ACCESS EXCLUSIVE MODE`;
   await tx`
     LOCK TABLE app.branch_photo_copy, app.branch_photo, app.branch_check_document, app.branch_check_step,
@@ -395,6 +398,8 @@ async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]
   await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
   await unkept(tx, ["stock_move", "campaign_end", "campaign"], async () => {
     await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
+    // The places taken with them went with their orders (`removePaidOrders`).
+    await tx`DELETE FROM app.campaign_quote WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_end WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign WHERE id = ANY(${ids})`;
     // The deferred key between the two is judged now: a trigger can't be set back while it waits.
