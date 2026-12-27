@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { plantVariant } from "../catalog/variants.ts";
 import { call, label, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
+import { approvedImage, plantCampaign, plantEnd } from "../pro/campaign-rows.ts";
 import { shop, type Shop } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
 
@@ -17,6 +18,9 @@ const kit = makeKit();
 const places = new Places(kit);
 let boutique: Shop;
 let category: string;
+let photo: string;
+
+const now = () => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
 
 beforeAll(async () => {
   const tag = label();
@@ -24,6 +28,7 @@ beforeAll(async () => {
   const zone = await places.zone(city.id, true, `Gounghin ${tag}`);
   category = (await places.category(true, undefined, `Ventilateurs ${tag}`)).id;
   boutique = await shop(kit, zone.id, [category]);
+  photo = await approvedImage(kit.sql, (await operator(kit, "admin")).id, now());
 });
 afterAll(async () => {
   await places.remove();
@@ -59,19 +64,30 @@ function onLine<T>(variantId: string, act: (tx: TransactionSql, line: Line) => P
 }
 
 /** Publishes a plan of `units` places, as far as the stock goes: its id, and what the ledger answered. */
-async function plan(variantId: string, units: number, campaignId = randomId("cam")) {
-  const filled = await onLine(variantId, (tx, line) =>
-    fillPool(
+async function plan(variantId: string, units: number) {
+  const { branchId, owner } = boutique;
+  const campaignId = randomId("pl");
+  const filled = await onLine(variantId, async (tx, line) => {
+    const set = await fillPool(
       tx,
       line,
-      { campaignId, personId: boutique.owner.id, units },
+      { campaignId, personId: owner.id, units },
       { key: randomUUID(), requestId: `req_${"p".repeat(22)}`, now: kit.clock.peek() },
-    ),
-  );
+    );
+    if ("refusal" in set) return set;
+    const [imageId, personId, at] = [photo, owner.id, now()];
+    await plantCampaign(tx, { id: campaignId, branchId, variantId, imageId, personId, places: units, at });
+    return set;
+  });
   return { campaignId, filled };
 }
+/** The plan's units go back, once it has ended: cancelled by its shop, unless it was already. */
 const ends = (variantId: string, campaignId: string) =>
-  onLine(variantId, (tx, line) => drainPool(tx, line, campaignId, kit.clock.peek()));
+  onLine(variantId, async (tx, line) => {
+    const [ended] = await tx`SELECT 1 FROM app.campaign_end WHERE campaign_id = ${campaignId}`;
+    if (ended === undefined) await plantEnd(tx, { campaignId, at: now(), by: boutique.owner.id });
+    return drainPool(tx, line, campaignId, kit.clock.peek());
+  });
 
 /**
  * Runs `first` then `second`, each of which locks the line of `variantId`, in that order: the line is held until both
@@ -197,7 +213,8 @@ describe("giving a plan's units back", () => {
     const [fan, lamp] = [await article(10), await article(5)];
     const [mine] = [await plan(fan, 4), await plan(fan, 5), await plan(lamp, 5)];
     await expect(ends(lamp, mine.campaignId)).rejects.toThrow("all the units of its own pool");
-    await expect(ends(fan, randomId("cam"))).rejects.toThrow("no units set aside");
+    const nobodys = onLine(fan, (tx, line) => drainPool(tx, line, randomId("pl"), kit.clock.peek()));
+    await expect(nobodys).rejects.toThrow("no units set aside");
     await ends(fan, mine.campaignId);
     expect(await counts(fan)).toEqual({ on_hand: 10, free: 5, reserved: 0, pooled: 5 });
     expect(await counts(lamp)).toEqual({ on_hand: 5, free: 0, reserved: 0, pooled: 5 });
@@ -241,6 +258,37 @@ describe("a unit of a plan found missing (spec §9)", () => {
     await record({ reason: "received", variant_id: fan, quantity: 3 });
     expect(await counts(fan)).toEqual({ on_hand: 5, free: 1, reserved: 0, pooled: 4 });
     expect(await openExceptions(fan)).toBe(0);
+  });
+});
+
+describe("a product archived while a plan holds units of it (FQ78)", () => {
+  it("still takes a count or a loss, and nothing else, until the plan has given them back", async () => {
+    const fan = await article(6);
+    const { campaignId } = await plan(fan, 4);
+    await kit.sql`UPDATE app.variant SET status = 'archived', version = version + 1 WHERE id = ${fan}`;
+    const answered = async (body: Json) => {
+      const answer = await record({ variant_id: fan, ...body });
+      return [answer.statusCode, answer.json<Json>()["code"]];
+    };
+    const [taken, refused] = [
+      [201, undefined],
+      [409, "STATE_CONFLICT"],
+    ];
+    expect(await answered({ reason: "discrepancy", quantity: 3, note: "Pales cassées" })).toEqual(taken);
+    expect(await counts(fan)).toEqual({ on_hand: 3, free: 0, reserved: 0, pooled: 4, uncovered: 1 });
+    expect(await answered({ reason: "count", counted_on_hand: 4, expected_version: 3 })).toEqual(taken);
+    expect(await answered({ reason: "received", quantity: 1 })).toEqual(refused);
+    expect(await answered({ reason: "shelf_sale", quantity: 1 })).toEqual(refused);
+    // Its used ones, which no plan has, have no line and get none.
+    expect((await answered({ reason: "discrepancy", condition: "used", quantity: 1, note: "Cassé" }))[0]).not.toBe(201);
+    // The loss waits for the line while the plan ends: there's nothing left to say it of.
+    const [, late] = await inTurn(
+      fan,
+      () => ends(fan, campaignId),
+      () => record({ reason: "discrepancy", variant_id: fan, quantity: 1, note: "Cassé" }),
+    );
+    expect(late.json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    expect(await counts(fan)).toEqual({ on_hand: 4, free: 4, reserved: 0, pooled: 0 });
   });
 });
 

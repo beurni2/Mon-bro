@@ -206,6 +206,12 @@ export async function removeMerchants(
   // What 0008 keeps: the photos and documents of these merchants or made by these accounts, and the
   // merchants' verification history.
   const uploads = tx`SELECT id FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
+  // What 0080 keeps: their plans, and those showing a library's image made from one of these uploads.
+  await removeCampaigns(
+    tx,
+    tx`SELECT id FROM app.campaign WHERE merchant_id = ANY(${merchants})
+       OR image_id IN (SELECT id FROM app.catalog_image WHERE upload_id IN (${uploads}))`,
+  );
   // What 0031 keeps: those photos' public copies' records, and their jobs.
   const photos = tx`SELECT upload_id FROM app.branch_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
   // A photo's jobs, and any queued for one of these uploads never attached (a test's own).
@@ -366,6 +372,31 @@ async function removeImages(tx: TransactionSql, images: PendingQuery<Row[]>): Pr
   await tx`ALTER TABLE app.catalog_image ENABLE TRIGGER catalog_image_not_deleted`;
 }
 
+/**
+ * Removes the plans `campaigns` selects, their ends, their jobs and the movements of their units (0079 to 0081): their
+ * lines are the caller's to remove.
+ */
+async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]>): Promise<void> {
+  const ids = (await tx<{ id: string }[]>`${campaigns}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  const moves = tx`SELECT id FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
+  await removeStockExceptions(
+    tx,
+    tx`SELECT id FROM app.stock_exception
+       WHERE (branch_id, variant_id) IN (SELECT branch_id, variant_id FROM app.campaign WHERE id = ANY(${ids}))`,
+  );
+  await removeLooks(tx, moves);
+  await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
+  await unkept(tx, ["stock_move", "campaign_end", "campaign"], async () => {
+    await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
+    await tx`DELETE FROM app.campaign_end WHERE campaign_id = ANY(${ids})`;
+    await tx`DELETE FROM app.campaign WHERE id = ANY(${ids})`;
+    // The deferred key between the two is judged now: a trigger can't be set back while it waits.
+    await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+    await tx`SET CONSTRAINTS ALL DEFERRED`;
+  });
+}
+
 /** Removes the looks the worker still has to take for these movements (0053). */
 const removeLooks = (tx: TransactionSql, moves: PendingQuery<Row[]>) =>
   tx`DELETE FROM app.job WHERE kind = 'stock_move.match' AND subject_id IN (${moves})`;
@@ -477,6 +508,7 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
     IN ACCESS EXCLUSIVE MODE`;
   const variants = tx`
     SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id WHERE p.category_id = ANY(${categories})`;
+  await removeCampaigns(tx, tx`SELECT id FROM app.campaign WHERE variant_id IN (${variants})`);
   await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE variant_id IN (${variants})`);
   await removeInquiries(tx, tx`SELECT id FROM app.price_inquiry WHERE variant_id IN (${variants})`);
   await tx`DELETE FROM app.favourite WHERE variant_id IN (${variants})`;

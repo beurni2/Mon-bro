@@ -1210,6 +1210,22 @@ const AUDIENCES: Readonly<
     CampaignTier: ["from", "to", "unit_xof", "current"],
     CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
     CampaignPickup: ["place", "from", "until"],
+    // One it published, followed (M14, M18; T9, T10): its numbers and its terms. Never a buyer, a payment or a code.
+    BranchCampaignPage: ["items", "next_cursor", "server_time"],
+    BranchCampaignSummary: [
+      ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
+      ...["provisional_xof", "maximum_xof", "opens_at", "stops", "closes_at"],
+    ],
+    BranchCampaign: [
+      ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
+      ...["provisional_xof", "opens_at", "closes_at", "registration_id", "maximum_xof", "warranty_months", "tiers"],
+      ...["upfront", "cancel_before", "pickup", "next", "result_expected_at", "stops", "if_cancelled", "server_time"],
+      // Once it has ended: when, what goes back, and that its shop cancelled it, never who of the shop.
+      ...["decided_at", "back_xof", "cancelled"],
+    ],
+    "BranchCampaign.cancelled": ["at", "by"],
+    CampaignNext: ["missing", "unit_xof"],
+    CampaignIfCancelled: ["buyers", "back_xof"],
     PickupPlace: ["address", "landmark", "hours"],
     PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
     PayoutNetwork: ["id", "name"],
@@ -2799,6 +2815,18 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   // Mes produits' cards (M07): each registration's variant's squares.
   listBranchProducts: [squares("branch", "items", "[]", "variant", "image")],
+  // What a shop's search for its products finds (M07; ai §19): each entry's squares and its variants'.
+  createProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  getProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  sendProductSelectionGuidanceMessage: cardSquares("branch", "candidates", "[]", "entry"),
+  answerProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  discardProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  // A Plan d'offre's product, for its shop: as it's checked, published and followed (M13, M14).
+  previewBranchCampaign: [squares("branch", "product", "variant", "image")],
+  publishBranchCampaign: [squares("branch", "product", "variant", "image")],
+  getBranchCampaign: [squares("branch", "product", "variant", "image")],
+  cancelBranchCampaign: [squares("branch", "product", "variant", "image")],
+  listBranchCampaigns: [squares("branch", "items", "[]", "product", "variant", "image")],
   registerBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
   updateBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
   // A shop's prices' cards (M08), on each line and beside each one refused that has a price.
@@ -3354,7 +3382,8 @@ export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[
   const findings: Finding[] = [];
   indexSentinels(sentinels);
   lines.forEach((line, index) => {
-    const add = (detail: string) => findings.push({ check: "log", where: `log line ${String(index + 1)}`, detail });
+    const add = (detail: string, fields = "") =>
+      findings.push({ check: "log", where: `log line ${String(index + 1)}${fields}`, detail });
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
@@ -3379,7 +3408,17 @@ export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[
     const text = JSON.stringify(kept);
     const flat = normalized(text);
     const hits = sentinelsAt(flat);
-    if (hits.size > 0) for (const sentinel of sentinels) if (hits.has(sentinel)) add(`carries ${sentinel.label}`);
+    if (hits.size > 0) {
+      // Which fields hold it, by name alone: a planted code met in `reqId`, random by nature, can be chance.
+      const holding = ({ forms }: Sentinel) => {
+        const fields = Object.entries(kept).filter(([, value]) => {
+          const held = normalized(JSON.stringify(value));
+          return forms.some((form) => held.includes(normalized(form)));
+        });
+        return fields.length === 0 ? "" : ` (${fields.map(([key]) => key).join(", ")})`;
+      };
+      for (const sentinel of sentinels) if (hits.has(sentinel)) add(`carries ${sentinel.label}`, holding(sentinel));
+    }
     for (const pattern of PHONE_PATTERNS) if (pattern.test(text)) add(`carries a phone number (${pattern.source})`);
     if (BEARER.test(text)) add("carries a bearer token");
     if (storageMarks(text).length > 0) add("carries a signed Storage URL or an object's place");

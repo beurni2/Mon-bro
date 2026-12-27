@@ -25,6 +25,7 @@ import {
 import { named, opt, tagged } from "../registry.ts";
 import { CampaignSummary } from "./campaigns.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
+import { simulated } from "./payments.ts";
 import { countUntil, StorefrontPrice } from "./prices.ts";
 import { PickupPlace, PublicStorefront } from "./pro.ts";
 
@@ -115,6 +116,7 @@ export const CampaignPurchase = named(
     paid_online_xof: amountXof(
       "« Déjà payé en ligne »: the part of the final price paid online. What was paid above it goes back, and isn't here. The rest is what the counter collects. If the shop can't supply it, this is what goes back.",
     ),
+    simulated: opt(simulated()),
     late: Type.Boolean({
       description:
         "The last day of collection has passed: it's still there to hand over, and Mon Bro follows it with a case (FQ135). false once it's handed over or ended.",

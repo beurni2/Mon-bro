@@ -5,14 +5,16 @@ The git cases run real git on scratch repositories: a bare one, which allows fil
 GitHub, stands in for the server with its `evidence` branch. A race is staged by letting another
 clone push between the publish's fetch and its push. Contact sheets are stubbed, except in one case
 that runs ImageMagick when the machine has it (GitHub's runner has none outside the `web` workflow's
-shots job: docs/LIMITATIONS.md).
+sheets job: docs/LIMITATIONS.md).
 
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
 import contextlib
 import io
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +24,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import ci_steps  # noqa: E402
 import web_evidence  # noqa: E402
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -101,6 +104,26 @@ class Workflow(unittest.TestCase):
             self.assertNotIn(word, publish, word)
         self.assertIn("sparse-checkout: tools/ci", publish)
         self.assertEqual(publish.count("run: "), 1)
+
+    def test_each_job_waits_for_the_one_before_and_nothing_runs_despite_a_failure(self):
+        text = self.web_yml()
+        jobs = [(job, "".join(re.findall(r"^    needs: (.*)$", body, re.M))) for job, body in
+                re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", text[text.index("\njobs:\n"):] + "\n", re.M)]
+        self.assertEqual(jobs, [("parts", ""), ("shots", "parts"), ("sheets", "[parts, shots]"), ("publish", "sheets")])
+        self.assertEqual(re.findall(r"^ +if: .*$", text, re.M), ["        if: failure()"], "a job runs only when those before it passed")
+        self.assertNotIn("continue-on-error", text)
+
+    def test_every_part_has_a_job_and_the_sheets_know_which_there_were(self):
+        text = self.web_yml()
+        shots = text[text.index("\n  shots:\n"):text.index("\n  sheets:\n")]
+        self.assertIn("      matrix:\n        include: ${{ fromJSON(needs.parts.outputs.parts) }}\n", shots)
+        self.assertIn("      fail-fast: false", shots)
+        self.assertIn("          APP: ${{ matrix.app }}\n          PART: ${{ matrix.part }}\n", shots)
+        self.assertIn('shoot --app "$APP" --part "$PART"', shots)
+        self.assertIn("          name: web-part-${{ matrix.app }}-${{ matrix.part }}\n", shots)
+        sheets = text[text.index("\n  sheets:\n"):text.index("\n  publish:\n")]
+        self.assertIn("          PARTS: ${{ needs.parts.outputs.parts }}\n", sheets)
+        self.assertIn("          pattern: web-part-*\n", sheets)
 
 
 class TouchedApps(unittest.TestCase):
@@ -430,15 +453,17 @@ class Main(unittest.TestCase):
            "GITHUB_RUN_ID": "7", "GITHUB_TOKEN": "t", "GITHUB_EVENT_NAME": "push", "BEFORE": web_evidence.ZERO}
 
     def setUp(self):
-        self.saved = (dict(os.environ), web_evidence.publish, web_evidence.shoot)
+        self.saved = (dict(os.environ), web_evidence.publish, web_evidence.shoot, web_evidence.join, web_evidence.apps_for_run)
         self.calls = []
         web_evidence.publish = lambda *a, **k: self.calls.append(("publish", a, k)) or 0
         web_evidence.shoot = lambda *a, **k: self.calls.append(("shoot", a, k)) or 0
+        web_evidence.join = lambda *a, **k: self.calls.append(("join", a, k)) or 0
+        web_evidence.apps_for_run = lambda *a, **k: self.calls.append(("apps", a, k)) or ["studio"]
 
     def tearDown(self):
         os.environ.clear()
         os.environ.update(self.saved[0])
-        web_evidence.publish, web_evidence.shoot = self.saved[1], self.saved[2]
+        web_evidence.publish, web_evidence.shoot, web_evidence.join, web_evidence.apps_for_run = self.saved[1:]
 
     def main(self, argv, **env):
         os.environ.clear()
@@ -450,9 +475,24 @@ class Main(unittest.TestCase):
         self.assertEqual(self.calls, [("publish", ("/s", "https://github.com/o/r.git", "web/x", SHA,
                                                    "https://github.com/o/r/actions/runs/7"), {"token": "t"})])
 
-    def test_shoot_takes_the_event_the_branch_and_the_push(self):
-        self.assertEqual(self.main(["shoot", "--out", "/o"]), 0)
-        self.assertEqual(self.calls, [("shoot", ("/o", "push", "web/x", web_evidence.ZERO, SHA), {})])
+    def test_parts_takes_the_event_the_branch_and_the_push_and_writes_the_jobs_to_run(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            output = os.path.join(folder, "output")
+            write(output, b"before=1\n")
+            self.assertEqual(self.main(["parts"], GITHUB_OUTPUT=output), 0)
+            with open(output, encoding="utf-8") as f:
+                before, line = f.read().splitlines()
+        self.assertEqual(self.calls, [("apps", ("push", "web/x", web_evidence.ZERO, SHA), {})])
+        self.assertEqual(before, "before=1")
+        self.assertEqual(json.loads(line.removeprefix("parts=")), web_evidence.parts_of(["studio"]))
+
+    def test_shoot_takes_an_app_and_a_part(self):
+        self.assertEqual(self.main(["shoot", "--app", "studio", "--part", "3", "--out", "/o"]), 0)
+        self.assertEqual(self.calls, [("shoot", ("/o", "studio", 3), {})])
+
+    def test_join_takes_the_parts_there_were(self):
+        self.assertEqual(self.main(["join", "--source", "/s", "--out", "/o"], PARTS='[{"app":"site","part":1}]'), 0)
+        self.assertEqual(self.calls, [("join", ("/s", "/o", [{"app": "site", "part": 1}]), {})])
 
     def test_a_tag_is_refused(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -466,55 +506,184 @@ def stub_sheets(folder, app):
     return [name]
 
 
+class PartsOf(unittest.TestCase):
+    def test_the_parts_are_ci_s_own(self):
+        self.assertEqual(sorted(web_evidence.APPS.values()), sorted(ci_steps.PARTS["web-smoke"]))
+        parts = web_evidence.parts_of(["site", "studio"])
+        self.assertEqual([(p["app"], p["part"]) for p in parts],
+                         [(app, n) for app in ("site", "studio")
+                          for n in range(1, ci_steps.PARTS["web-smoke"][web_evidence.APPS[app]] + 1)])
+
+    def test_an_app_the_branch_left_alone_has_no_job(self):
+        self.assertEqual({p["app"] for p in web_evidence.parts_of(["site"])}, {"site"})
+
+
+def ran(app, part, of, tests, these):
+    """What a part says it ran, as ci_steps.py `part` writes it."""
+    return json.dumps({"step": "web-smoke", "package": web_evidence.APPS[app], "part": part, "of": of,
+                       "tests": len(tests), "digest": ci_steps.digest_of(map(ci_steps.key_of, tests)),
+                       "ran": sorted(map(ci_steps.key_of, these))})
+
+
+class SmokePart(unittest.TestCase):
+    """`smoke_part` runs `ci`'s own step, and hands on what it says it ran."""
+
+    def smoke(self, code, text=""):
+        calls = []
+
+        def part(steps, step, package, number):
+            calls.append((step, package, number))
+            if text:
+                with open(steps.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                    f.write(text)
+            return code
+        with mock.patch.object(ci_steps.Steps, "part", part):
+            return web_evidence.smoke_part("studio", 2), calls
+
+    def test_a_part_that_passed(self):
+        self.assertEqual(self.smoke(0, 'part={"part":2}\n'), ((0, '{"part":2}\n'), [("web-smoke", "apps/studio", 2)]))
+
+    def test_a_part_that_failed(self):
+        self.assertEqual(self.smoke(1)[0], (1, None))
+
+
 class Shoot(Scratch):
     def setUp(self):
         super().setUp()
-        self.repo = os.path.join(self.root, "repo")
-        self.sh("git", "init", "-q", "-b", "main", self.repo)
-        main = self.commit(self.repo, "README.md")
-        self.sh("git", "update-ref", "refs/remotes/origin/main", main, cwd=self.repo)
-        self.sh("git", "switch", "-q", "-c", "web/x", cwd=self.repo)
         self.out = os.path.join(self.root, "out")
         self.calls = []
         self.cwd = os.getcwd()
-        os.chdir(self.repo)
+        os.chdir(self.root)
 
     def tearDown(self):
         os.chdir(self.cwd)
         super().tearDown()
 
-    def runner(self, failing=(), shot=PNG):
-        def run(command):
-            self.calls.append(command)
-            app = command[2][len("./apps/"):]
-            write(os.path.join(self.repo, "apps", app, "screens", f"{app}-state-390.png"), shot)
-            return subprocess.CompletedProcess(command, 1 if app in failing else 0)
-        return run
+    def shoot(self, code=0, shot=PNG):
+        def smoke(app, part):
+            self.calls.append((app, part))
+            for width in ("320", "390") if shot is not None else ():
+                write(os.path.join("apps", app, "screens", f"{app}-state-{width}.png"), shot)
+            return code, "what ran" if code == 0 else None
+        with contextlib.redirect_stdout(io.StringIO()):
+            return web_evidence.shoot(self.out, "studio", 2, smoke=smoke)
 
-    def shoot(self, event, head, run):
-        return web_evidence.shoot(self.out, event, "web/x", web_evidence.ZERO, head, run=run, sheets=stub_sheets)
+    def test_a_part_s_screenshots_and_what_it_ran(self):
+        self.assertEqual(self.shoot(), 0)
+        self.assertEqual(self.calls, [("studio", 2)])
+        self.assertEqual(os.listdir(self.out), ["studio-2"])
+        self.assertEqual(sorted(os.listdir("out/studio-2")), ["part.json", "screens"])
+        self.assertEqual(sorted(os.listdir("out/studio-2/screens")), ["studio-state-320.png", "studio-state-390.png"])
+        with open("out/studio-2/part.json", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "what ran")
 
-    def test_builds_the_run_folder_publish_accepts(self):
-        head = self.commit(self.repo, "apps/studio/app/page.tsx")
-        self.assertEqual(self.shoot("push", head, self.runner()), 0)
-        self.assertEqual(self.calls, [["pnpm", "--filter", "./apps/studio", "run", "test:smoke"]])
-        self.assertEqual(sorted(os.listdir(self.out)), ["contact-studio-390.jpg", "studio"])
-        self.assertEqual(web_evidence.check(self.out), ({"studio": ["studio-state-390.png"]}, ["contact-studio-390.jpg"]))
-
-    def test_every_app_runs_before_a_failure_fails(self):
-        head = self.commit(self.repo, "packages/domain/x.ts")
-        self.assertEqual(self.shoot("push", head, self.runner(failing=("site",))), 1)
-        self.assertEqual([c[2] for c in self.calls], ["./apps/site", "./apps/studio"])
-        self.assertFalse(os.path.exists(self.out), "nothing to publish")
+    def test_a_part_that_failed_leaves_nothing_to_put_together(self):
+        self.assertEqual(self.shoot(code=1), 1)
+        self.assertFalse(os.path.exists(self.out))
 
     def test_a_screenshot_that_is_not_a_png_fails(self):
-        head = self.commit(self.repo, "apps/site/x.ts")
         with self.assertRaises(ValueError):
-            self.shoot("push", head, self.runner(shot=b"GIF89a"))
+            self.shoot(shot=b"GIF89a")
 
-    def test_no_screenshot_fails(self):
-        head = self.commit(self.repo, "apps/site/x.ts")
-        self.assertEqual(self.shoot("push", head, lambda c: subprocess.CompletedProcess(c, 0)), 1)
+    def test_a_part_whose_tests_take_no_screenshot_still_says_what_it_ran(self):
+        self.assertEqual(self.shoot(shot=None), 0)
+        self.assertEqual(os.listdir("out/studio-2/screens"), [])
+
+
+class Join(Scratch):
+    """The parts of a run put back together: every test and every screenshot once, or nothing."""
+
+    TESTS = "abcde"
+
+    def setUp(self):
+        super().setUp()
+        self.source, self.out = os.path.join(self.root, "parts"), os.path.join(self.root, "out")
+        patcher = mock.patch.object(ci_steps, "PARTS", {"db-tests": {"tests": 2},
+                                                        "web-smoke": {"apps/site": 1, "apps/studio": 2}})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.wanted = web_evidence.parts_of(["site", "studio"])
+        self.part("site", 1, 1, "xy", "xy", "W01-ouvert-390.png")
+        self.part("studio", 1, 2, self.TESTS, "ab", "S01-zones-390.png", "S01-zones-1280.png")
+        self.part("studio", 2, 2, self.TESTS, "cde", "S02-fiches-390.png")
+
+    def part(self, app, part, of, tests, these, *shots):
+        folder = os.path.join(self.source, f"{app}-{part}")
+        shutil.rmtree(folder, ignore_errors=True)
+        write(os.path.join(folder, "part.json"), ran(app, part, of, tests, these).encode())
+        for shot in shots:  # an artifact holds no empty folder
+            write(os.path.join(folder, "screens", shot), PNG + f"{app}-{part}".encode())
+
+    def join(self, wanted=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = web_evidence.join(self.source, self.out, self.wanted if wanted is None else wanted, sheets=stub_sheets)
+        return code, out.getvalue()
+
+    def refused(self, message, wanted=None):
+        code, out = self.join(wanted)
+        self.assertEqual(code, 1, out)
+        self.assertIn(message, out)
+        self.assertFalse(os.path.exists(self.out), "nothing to publish")
+
+    def test_builds_the_run_folder_publish_accepts(self):
+        self.assertEqual(self.join()[0], 0)
+        self.assertEqual(web_evidence.check(self.out), (
+            {"site": ["W01-ouvert-390.png"],
+             "studio": ["S01-zones-1280.png", "S01-zones-390.png", "S02-fiches-390.png"]},
+            ["contact-site-390.jpg", "contact-studio-390.jpg"]))
+
+    def test_only_the_touched_apps_parts_are_wanted(self):
+        shutil.rmtree(os.path.join(self.source, "site-1"))
+        self.assertEqual(self.join(web_evidence.parts_of(["studio"]))[0], 0)
+        self.assertEqual(sorted(os.listdir(self.out)), ["contact-studio-390.jpg", "studio"])
+
+    def test_a_part_with_no_screenshot_is_taken_when_its_app_has_some(self):
+        self.part("studio", 2, 2, self.TESTS, "cde")
+        self.assertEqual(self.join()[0], 0)
+
+    def test_a_part_missing(self):
+        shutil.rmtree(os.path.join(self.source, "studio-2"))
+        self.refused("the parts here are site-1, studio-1, not site-1, studio-1, studio-2")
+
+    def test_a_part_nobody_asked_for(self):
+        self.refused("not studio-1, studio-2", web_evidence.parts_of(["studio"]))
+
+    def test_no_part_wanted(self):
+        shutil.rmtree(self.source)
+        os.makedirs(self.source)
+        self.refused("the parts here are none, not any", [])
+
+    def test_a_test_nobody_ran(self):
+        self.part("studio", 2, 2, self.TESTS, "cd", "S02-fiches-390.png")
+        self.refused("web-smoke: its parts ran 4 test(s)")
+
+    def test_a_part_under_another_s_name(self):
+        self.part("studio", 2, 2, self.TESTS, "ab", "S02-fiches-390.png")
+        self.refused("(2 different) of 5")
+
+    def test_a_split_that_isn_t_ci_s(self):
+        for part, these in ((1, "ab"), (2, "cde")):
+            self.part("studio", part, 3, self.TESTS, these, f"S0{part}-390.png")
+        self.refused("apps/studio's web-smoke: not each of its 2 part(s) once")
+
+    def test_a_part_that_doesn_t_say_what_it_ran(self):
+        write(os.path.join(self.source, "studio-2", "part.json"), b"")
+        self.refused("not each of its 2 part(s) once")
+
+    def test_an_app_with_no_screenshot(self):
+        self.part("site", 1, 1, "xy", "xy")
+        self.refused("site's smoke tests wrote no screenshot")
+
+    def test_two_parts_with_one_screenshot_s_name(self):
+        self.part("studio", 2, 2, self.TESTS, "cde", "S01-zones-390.png")
+        self.refused("studio's S01-zones-390.png was taken by two parts")
+
+    def test_a_screenshot_that_is_not_a_png(self):
+        write(os.path.join(self.source, "studio-2", "screens", "S02-fiches-390.png"), b"GIF89a")
+        with self.assertRaises(ValueError):
+            self.join()
+        self.assertFalse(os.path.exists(self.out))
 
 
 def png_header(path, width, height):

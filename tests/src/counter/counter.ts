@@ -246,20 +246,23 @@ export class Counter {
     );
   }
 
+  /** What `who` is answered for reserving the offer as read (B22). */
+  reserving(who: Person, offer: Json) {
+    return call(this.kit, "POST", "/v1/reservations", who.access, {
+      payload: {
+        source: { type: "offer", offer_id: idOf(offer), offer_version: offer["version"] },
+        branch_id: (offer["branch"] as Json)["id"],
+        variant_id: ((offer["product"] as Json)["variant"] as Json)["id"],
+        quantity: offer["quantity"],
+        accepted_total_xof: offer["total_xof"],
+      },
+      headers: keyed(randomUUID()),
+    });
+  }
+
   /** `who` reserves the offer as read (B22). */
   async reserved(who: Person, offer: Json): Promise<Json> {
-    return made(
-      await call(this.kit, "POST", "/v1/reservations", who.access, {
-        payload: {
-          source: { type: "offer", offer_id: idOf(offer), offer_version: offer["version"] },
-          branch_id: (offer["branch"] as Json)["id"],
-          variant_id: ((offer["product"] as Json)["variant"] as Json)["id"],
-          quantity: offer["quantity"],
-          accepted_total_xof: offer["total_xof"],
-        },
-        headers: keyed(randomUUID()),
-      }),
-    );
+    return made(await this.reserving(who, offer));
   }
 
   async codeOf(who: Person, reservation: Json): Promise<string> {
