@@ -28,10 +28,10 @@ export interface BranchFacts {
 
 /**
  * Whether guests read a branch's storefront (spec §18, §32: public active storefronts; FQ88), as the
- * database's `app.branch_published` answers it (db/migrations/0050): its merchant's verification approved
- * or restricted, and the branch there when Studio decided it, so the page shows only "verified branch
- * information" (spec §18). A branch added since stays off the public page until the founder answers FQ88
- * (nothing verifies one branch again yet). Written there alone, since a price counts by it too (./prices.ts).
+ * database's `app.branch_published` answers it (db/migrations/0077): its merchant's verification approved
+ * or restricted, and the branch judged with it or approved by its own check (FQ146), so the page shows only
+ * "verified branch information" (spec §18). Written there alone, since a price counts by it too (./prices.ts),
+ * and the eligibility predicate asks it first (T65).
  */
 export interface StorefrontFacts {
   readonly published: boolean;

@@ -294,6 +294,23 @@ describe("getStudioAiBudget and S01's line", () => {
     expect(row?.spent).toBe("17000000");
   });
 
+  it("charges a call recorded again once, its first transaction's end unknown (ADR-061)", async () => {
+    const month = await freshMonth();
+    const call = call1(1_000);
+    const record = () => kit.sql.begin((tx) => recordUsage(tx, kit.clock, call));
+    // Undone, it charged nothing; then it's charged, and never again.
+    await expect(
+      kit.sql.begin(async (tx) => {
+        await recordUsage(tx, kit.clock, call);
+        throw new Error("undone");
+      }),
+    ).rejects.toThrow("undone");
+    expect(await record()).toMatchObject({ costUsdMicros: 1_000_000, spending: { spentUsdMicros: 1_000_000 } });
+    expect(await record()).toMatchObject({ costUsdMicros: 0, spending: { spentUsdMicros: 1_000_000 }, crossed: [] });
+    // Another call like it is another charge.
+    expect((await charge(1_000)).spending).toMatchObject({ month, spentUsdMicros: 2_000_000 });
+  });
+
   it("charges a month that turned while its charge waited for the month's lock to the month it turned to", async () => {
     const month = await freshMonth();
     const resumes = nextMonthStart(BigInt(Date.parse(`${month}-01T10:00:00Z`)) * 1000n);

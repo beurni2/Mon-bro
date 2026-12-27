@@ -240,10 +240,12 @@ function finishBuyerOffer(deps: Deps): Finish {
 async function previousWithin(deps: Pick<Deps, "sql">, offerId: string, previous: unknown): Promise<boolean> {
   const total = (previous as { total_xof?: unknown } | null)?.total_xof;
   if (typeof total !== "number") return false;
-  const [row] = await deps.sql<{ budget_xof: number }[]>`
-    SELECT i.max_total_xof::int4 AS budget_xof FROM app.offer o JOIN app.intent i ON i.id = o.intent_id
-    WHERE o.id = ${offerId}
-  `;
+  const [row] = await deps.sql.begin(
+    (tx) => tx<{ budget_xof: number }[]>`
+      SELECT i.max_total_xof::int4 AS budget_xof FROM app.offer o JOIN app.intent i ON i.id = o.intent_id
+      WHERE o.id = ${offerId}
+    `,
+  );
   return withinBudget({ total_xof: total, budget_xof: row?.budget_xof ?? null });
 }
 

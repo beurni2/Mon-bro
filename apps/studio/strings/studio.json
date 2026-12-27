@@ -13,6 +13,7 @@
     "work": "À traiter",
     "catalog": "Catalogue",
     "shops": "Boutiques",
+    "branches": "Nouvelles adresses",
     "shop": "Boutique",
     "assistance": "Assistance",
     "finance": "Finances",
@@ -164,6 +165,7 @@
     },
     "queue": {
       "verifications": "Boutiques à examiner",
+      "branch_checks": "Nouvelles adresses à examiner",
       "catalog_proposals": "Catalogue à compléter",
       "support_cases": "Dossiers à résoudre",
       "intent_reports": "Demandes signalées",
@@ -527,7 +529,7 @@
         "reject": "Confirmer et refuser"
       },
       "items": "Éléments à compléter",
-      "itemsHelp": "Le nom commercial, le téléphone, les catégories, la zone et les horaires ne peuvent pas encore être redemandés.",
+      "itemsHelp": "La zone ne peut pas encore être redemandée.",
       "itemsMissing": "Choisissez au moins un élément à compléter.",
       "messageHelp": "La boutique complète son dossier, puis le renvoie.",
       "activities": "Activités permises",
@@ -545,7 +547,7 @@
       "publishedMany": "Les pages publiques de ces boutiques deviennent visibles.",
       "moneyWaits": "L’argent des ventes en ligne attend tant que la boutique est restreinte : aucun versement ne part.",
       "noLift": "Studio ne permet pas encore de lever une restriction.",
-      "rejected": "La boutique ne pourra pas renvoyer ce dossier. Pour une adresse, une photo ou une pièce à corriger, demandez-la plutôt.",
+      "rejected": "La boutique ne pourra pas renvoyer ce dossier. Si un élément est à corriger, demandez-le plutôt.",
       "plansApart": "Les Plans d’offre demandent en plus des vérifications à part.",
       "askedShop": "La boutique peut compléter son dossier et le renvoyer.",
       "changedTitle": "Le dossier a changé",
@@ -599,6 +601,67 @@
       "refused": "La demande n’a pas abouti."
     }
   },
+  "branchCheck": {
+    "list": {
+      "title": "Nouvelles adresses",
+      "about": "Une adresse ajoutée après l’envoi du dossier de la boutique se vérifie à part. Les acheteurs ne la voient qu’une fois l’adresse et le dossier approuvés.",
+      "loading": "Chargement des adresses…",
+      "address": "Adresse",
+      "shop": "Boutique",
+      "state": "État",
+      "sent": "Envoyée",
+      "which": "l’adresse {name}, {id}",
+      "emptyTitle": "Aucune adresse à examiner",
+      "empty": "Une adresse apparaît ici dès qu’une boutique l’envoie.",
+      "filteredTitle": "Aucune adresse dans cet état",
+      "filtered": "Choisissez un autre état, ou revenez aux adresses à examiner.",
+      "unavailableTitle": "Adresses indisponibles"
+    },
+    "page": {
+      "title": "Nouvelle adresse",
+      "loading": "Chargement de l’adresse…",
+      "sentOn": "Envoyée le {time}",
+      "infoTitle": "Informations de l’adresse",
+      "shop": "Boutique",
+      "shopFile": "Dossier de la boutique",
+      "notFoundTitle": "Adresse introuvable",
+      "notFound": "Cette adresse n’existe pas, ou la boutique ne l’a pas envoyée pour une vérification à part.",
+      "unavailableTitle": "Page de l’adresse indisponible"
+    },
+    "step": {
+      "submitted": "Adresse envoyée",
+      "approved": "Adresse approuvée",
+      "rejected": "Adresse refusée"
+    },
+    "decide": {
+      "does": {
+        "approve": "Approuver l’adresse",
+        "reject": "Refuser l’adresse"
+      },
+      "itemsHelp": "La zone et les horaires ne peuvent pas encore être redemandés.",
+      "messageHelp": "La boutique complète l’adresse, puis la renvoie.",
+      "reasonHelp": "Dites pourquoi l’adresse ne peut pas être acceptée.",
+      "opens": "La page publique de l’adresse devient visible. La boutique y reçoit des demandes si ses activités le permettent.",
+      "opensLater": "Rien ne change pour les acheteurs tant que le dossier de la boutique n’est pas approuvé.",
+      "opensNothing": "La boutique a été refusée : approuver cette adresse ne change rien pour les acheteurs.",
+      "rejected": "Les acheteurs ne verront pas cette adresse, et la boutique ne pourra pas la renvoyer. Elle pourra l’ajouter à nouveau, pour une autre vérification. Pour une photo ou une pièce à corriger, demandez-la plutôt.",
+      "final": "Studio ne permet pas de revenir sur cette décision.",
+      "askedShop": "La boutique peut compléter l’adresse et la renvoyer.",
+      "changedTitle": "L’adresse a changé",
+      "changed": "Elle a changé depuis votre lecture et a été relue. Votre texte est conservé : relisez l’adresse, puis vérifiez votre décision à nouveau.",
+      "changedAsk": "Elle a changé depuis votre lecture et a été relue. Votre texte est conservé : relisez l’adresse avant d’envoyer votre demande.",
+      "adminOnly": "Seul un administrateur peut décider de cette adresse.",
+      "waiting": "La boutique doit d’abord compléter l’adresse. Aucune décision n’est possible d’ici là."
+    },
+    "shop": {
+      "check": "Vérification de l’adresse",
+      "toSend": "Pas encore envoyée par la boutique",
+      "examine": "Examiner l’adresse",
+      "open": "Voir la vérification",
+      "opensToo": "Une autre adresse, déjà approuvée, le devient aussi : {list}.",
+      "opensTooMany": "D’autres adresses, déjà approuvées, le deviennent aussi : {list}."
+    }
+  },
   "shops": {
     "list": {
       "title": "Boutiques",
@@ -643,7 +706,6 @@
       "publicPage": "Page publique",
       "publicState": {
         "none": "Pas en ligne",
-        "added": "Pas en ligne : ajoutée après la vérification",
         "verified": "En ligne",
         "restricted": "En ligne, avec des activités restreintes",
         "closed": "En ligne, mais affichée comme indisponible : zone fermée ou boutique suspendue"

@@ -169,10 +169,9 @@ export async function getStudioCatalogMeasures(
          WHERE s.kind = 'variant' AND EXISTS (
            SELECT 1 FROM app.branch_product r
            JOIN app.branch b ON b.id = r.branch_id
-           JOIN app.verification m ON m.merchant_id = b.merchant_id AND m.status IN ('approved', 'restricted')
            JOIN app.zone z ON z.id = b.zone_id AND z.active
            JOIN app.locality l ON l.id = b.locality_id AND l.active
-           WHERE r.variant_id = s.entry_id AND r.state = 'active')) AS registered_entries,
+           WHERE r.variant_id = s.entry_id AND r.state = 'active' AND app.branch_published(b.id))) AS registered_entries,
         (SELECT count(*)::int FROM session) AS selection_sessions,
         (SELECT count(*)::int FROM session s
          WHERE EXISTS (

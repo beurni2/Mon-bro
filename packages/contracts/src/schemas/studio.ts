@@ -29,6 +29,7 @@ import { CatalogProposalRegistration, CatalogProposalStatus, ItemCondition, Prop
 import {
   Activity,
   Branch,
+  BranchCheckState,
   branchStanding,
   CampaignEligibility,
   Capability,
@@ -69,10 +70,18 @@ export const StudioQueue = named(
   "One queue's open cases.",
   Type.Object({
     queue: Type.Enum(
-      ["catalog_proposals", "verifications", "support_cases", "intent_reports", "review_reports", "message_reports"],
+      [
+        "catalog_proposals",
+        "verifications",
+        "branch_checks",
+        "support_cases",
+        "intent_reports",
+        "review_reports",
+        "message_reports",
+      ],
       {
         description:
-          "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions; `support_cases`, the cases not resolved (S04); `intent_reports`, `review_reports` and `message_reports`, the reported requests (S05), reviews and thread messages not yet decided.",
+          "The queues that exist so far; later stages add theirs. `catalog_proposals` counts the missing products waiting for Studio, shops' proposals and, from slice 2d, buyers' suggestions; `verifications`, the shops' files sent and waiting for Studio's answer; `branch_checks`, the addresses added since that were sent and wait for theirs (FQ146); `support_cases`, the cases not resolved (S04); `intent_reports`, `review_reports` and `message_reports`, the reported requests (S05), reviews and thread messages not yet decided.",
       },
     ),
     open: count("Cases waiting."),
@@ -548,6 +557,85 @@ export const VerificationDecision = tagged(
   [VerificationApprove, VerificationRequestInformation, VerificationRestrict, VerificationReject],
 );
 
+/** What Studio can ask of an address: its own items among a verification's. */
+export const BRANCH_ITEMS = [
+  "branch_address",
+  "branch_zone",
+  "branch_hours",
+  "branch_photo",
+  "branch_document",
+] as const;
+
+const checkedShop = () =>
+  Type.Object({
+    id: id(),
+    business_name: Type.String(),
+    business_phone_suffix: phoneSuffix(),
+    verification_id: id("The shop's own file, which `GET /v1/studio/verifications/{verification_id}` opens."),
+    verification_status: VerificationStatus,
+  });
+
+export const StudioBranchCheckSummary = named(
+  "StudioBranchCheckSummary",
+  "An address waiting for its own check, or answered (S03; FQ146).",
+  Type.Object({
+    branch: BranchRef,
+    merchant: Type.Object({ id: id(), business_name: Type.String() }),
+    state: BranchCheckState,
+    submitted_at: instant("When it was last sent."),
+  }),
+);
+
+export const StudioBranchCheckPage = timedPage(
+  "StudioBranchCheckPage",
+  "The addresses in one state, the longest sent first.",
+  StudioBranchCheckSummary,
+);
+
+export const StudioBranchCheck = named(
+  "StudioBranchCheck",
+  "An address as Studio examines it (S03; FQ146): the branch with its photos, its shop, the documents' facts and the history. It may be answered whatever the shop's own file says; the address meets buyers only while that file is approved or restricted, and its own check approved.",
+  Type.Object({
+    branch: Branch,
+    merchant: checkedShop(),
+    state: BranchCheckState,
+    documents: Type.Array(VerificationDocument),
+    note: opt(Type.String({ description: "The owner's note, with its last sending." })),
+    requested_items: Type.Array(VerificationItem, {
+      description: "While it needs information, what Studio asked for; once sent again, the request it answers.",
+    }),
+    history: Type.Array(VerificationEvent, { description: "Oldest first." }),
+    version: version("Raised too when the shop changes the address while Studio is looking."),
+    server_time: serverTime(),
+  }),
+);
+
+export const BranchCheckApprove = named(
+  "BranchCheckApprove",
+  "Approve the address: it meets buyers from now on, with what the shop's own file permits. There's no taking it back here: suspending the branch stops it later (S14).",
+  input({ decision: Type.Literal("approve"), reason: opt(reason()) }),
+);
+export const BranchCheckRequestInformation = named(
+  "BranchCheckRequestInformation",
+  "Ask the shop for more about the address, naming each item.",
+  input({
+    decision: Type.Literal("request_information"),
+    requested_items: Type.Array(Type.Enum([...BRANCH_ITEMS]), { minItems: 1, uniqueItems: true }),
+    reason: reason("What's needed, as the shop will read it."),
+  }),
+);
+export const BranchCheckReject = named(
+  "BranchCheckReject",
+  "Refuse the address, for good, saying why. Its owner may add it afresh, which starts another check.",
+  input({ decision: Type.Literal("reject"), reason: reason("Why, as the shop will read it.") }),
+);
+export const BranchCheckDecision = tagged(
+  "BranchCheckDecision",
+  "Studio's answer on an address's own check (S03; FQ146).",
+  "decision",
+  [BranchCheckApprove, BranchCheckRequestInformation, BranchCheckReject],
+);
+
 export const FeatureKey = named(
   "FeatureKey",
   "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the five AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search and the private offer's guidance; `ai_price_guidance`, Le Prix du Jour's search in the buyer's words; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
@@ -698,7 +786,7 @@ export const StudioShopBranch = named(
     branch: Branch,
     published: Type.Boolean({
       description:
-        "Whether guests can open its public page, as `StorefrontPreview.published` says it to the shop: false until the merchant's verification is approved, and for a branch added after Studio last decided it (FQ88).",
+        "Whether guests can open its public page, as `StorefrontPreview.published` says it to the shop: false until the merchant's verification is approved, and for a branch whose own check isn't approved yet (FQ146).",
     }),
     public_id: opt(
       id("Its public page's id, `/boutique/<public_id>`, once it's published: Studio links no page guests can't open."),

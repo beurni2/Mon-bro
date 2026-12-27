@@ -153,7 +153,7 @@ async function quotedPrice(tx: Tx, priceId: string, now: ServerNow): Promise<Quo
  * An answer stands while it's held, within its day (T2; FQ110), its shop's last word to this buyer about the
  * pack (the one they read: ./price-inquiries.ts), its shop still behind it (T65) and the pack still followed:
  * nothing new starts on one Studio stopped (ADR-072). Its shop is always in a zone the buyer asked in (T18): it
- * could answer only there, and neither a branch's zone nor one asked in ever goes.
+ * could answer only there, a branch that has answered keeps its zone (./pro.ts `mayMove`), and one asked in never goes.
  */
 async function quotedAnswer(tx: Tx, answerId: string, now: ServerNow): Promise<Quoted> {
   const [row] = await tx<(Omit<Quoted, "stands"> & { held: boolean; answered_us: string })[]>`

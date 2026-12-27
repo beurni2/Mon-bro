@@ -64,10 +64,14 @@ export function highestCrossed(spending: MonthSpending): Threshold | null {
   return [...THRESHOLDS].reverse().find((t) => spending.crossed[t] !== null) ?? null;
 }
 
+/** The row of each call recorded: the same call recorded again, its first transaction's end unknown, is charged once. */
+const ROWS = new WeakMap<Usage, string>();
+
 /**
  * Records one call or cache answer, and charges its cost to its month. Takes the month row's lock when there
  * is a cost to charge, then reads the server's time (T1), so a usage row's time is never before its month's
- * last change. Answers the month as it stands after the charge, and the thresholds this charge crossed.
+ * last change. Answers the month as it stands after the charge, and the thresholds this charge crossed. A `usage`
+ * already recorded charges nothing more.
  */
 export async function recordUsage(
   tx: postgres.TransactionSql,
@@ -82,15 +86,18 @@ export async function recordUsage(
           outputTokens: usage.outputTokens,
           audioMs: usage.audioMs,
         });
+  const id = ROWS.get(usage) ?? newId("aiu");
+  ROWS.set(usage, id);
   const { now, month } = cost > 0 ? await lockMonth(tx, clock) : await readMonth(tx, await clock.sample(tx));
-  await tx`
+  const recorded = await tx`
     INSERT INTO app.ai_usage (id, mode, role, provider, model, prompt_version, response_version, input_tokens,
                               output_tokens, audio_ms, latency_ms, outcome, cost_usd_micros, at)
-    VALUES (${newId("aiu")}, ${usage.mode}, ${usage.model.role}, ${usage.model.provider}, ${usage.model.model},
+    VALUES (${id}, ${usage.mode}, ${usage.model.role}, ${usage.model.provider}, ${usage.model.model},
             ${usage.versions?.prompt ?? null}, ${usage.versions?.response ?? null}, ${usage.inputTokens},
             ${usage.outputTokens}, ${usage.audioMs}, ${usage.latencyMs}, ${usage.outcome}, ${cost},
-            ${pgInstant(now.epochMicroseconds)})`;
-  if (cost === 0) return { costUsdMicros: 0, spending: month, crossed: [] };
+            ${pgInstant(now.epochMicroseconds)})
+    ON CONFLICT (id) DO NOTHING`;
+  if (cost === 0 || recorded.count === 0) return { costUsdMicros: 0, spending: month, crossed: [] };
   const spent = month.spentUsdMicros + cost;
   const crossed = THRESHOLDS.filter((t) => month.crossed[t] === null && spent * 100 >= month.limitUsdMicros * t);
   const at = pgInstant(now.epochMicroseconds);

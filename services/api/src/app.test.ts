@@ -3,37 +3,38 @@
 import { CodeRequest, OPERATIONS } from "@monbro/contracts";
 import Type from "typebox";
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
-import type { Sql } from "postgres";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildApp, nulField } from "./app.ts";
 import { HANDLERS, PLANNED } from "./routes.ts";
 import { fakeEmbedding } from "./ai/embedding.ts";
 import { fakeSpeech } from "./ai/speech.ts";
 import { fakeLanguage } from "./ai/language.ts";
 import { recordingSms, testAuth } from "./auth/testing.ts";
+import type { Pool } from "./db/connection.ts";
 import { fakeStorage } from "./storage/testing.ts";
 import { fakeClock } from "./time/testing.ts";
 
 type Json = Record<string, unknown>;
 
-/** A pool whose transactions answer the isolation the clocks check, or fail as a database that's down. */
-function pool(up = true): Sql {
+/** What a database that's down fails with. */
+const DOWN = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432 user=monbro_app"), { code: "ECONNREFUSED" });
+
+/** A pool whose transactions answer the isolation the clocks check, or fail with `failure`. */
+function pool(failure?: Error): Pool {
   const tx = (() => Promise.resolve([{ isolation: "read committed" }])) as unknown;
   return {
     begin: (body: (tx: unknown) => unknown) =>
-      up
-        ? Promise.resolve(body(tx))
-        : Promise.reject(
-            Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432 user=monbro_app"), { code: "ECONNREFUSED" }),
-          ),
-  } as unknown as Sql;
+      failure === undefined ? Promise.resolve(body(tx)) : Promise.reject(failure),
+  } as unknown as Pool;
 }
 
-function app(options: { up?: boolean } = {}) {
+/** The API on stubbed pools: `failure` is what its requests' pool fails with, `health` the health check's own. */
+function app(options: { failure?: Error; health?: Error; healthSql?: Pool } = {}) {
   const lines: string[] = [];
   const instance = buildApp(
     {
-      sql: pool(options.up ?? true),
+      sql: pool(options.failure),
+      healthSql: options.healthSql ?? pool(options.health),
       clock: fakeClock("2026-12-02T08:40:00.123456Z"),
       auth: testAuth(),
       sms: recordingSms(),
@@ -62,6 +63,7 @@ describe("the API's routes", () => {
     const instance = buildApp(
       {
         sql: pool(),
+        healthSql: pool(),
         clock: fakeClock("2026-12-02T08:40:00Z"),
         auth: testAuth(),
         sms: recordingSms(),
@@ -117,7 +119,7 @@ describe("GET /v1/health", () => {
   });
 
   it("answers 503 with no body when the database doesn't, and logs only the failure's kind (T13)", async () => {
-    const { instance, lines } = app({ up: false });
+    const { instance, lines } = app({ health: DOWN });
     const answer = await instance.inject({ method: "GET", url: "/v1/health" });
     expect(answer.statusCode).toBe(503);
     expect(answer.body).toBe("");
@@ -127,6 +129,71 @@ describe("GET /v1/health", () => {
     expect(log).toMatch(/Error:ECONNREFUSED/u);
     // The planted message's parts, never a bare 5432: pino's own time and pid can hold those digits.
     expect(log).not.toMatch(/connect ECONNREFUSED|monbro_app|127\.0\.0\.1|:5432/u);
+  });
+
+  it("asks one question at a time, however many come: whoever comes meanwhile shares its answer, or its failure", async () => {
+    const answers: ((failure?: Error) => void)[] = [];
+    const waiting = {
+      begin: () =>
+        new Promise((resolve, reject) => {
+          answers.push((failure) => {
+            if (failure === undefined) resolve(fakeClock("2026-12-02T08:40:00Z").peek());
+            else reject(failure);
+          });
+        }),
+    } as unknown as Pool;
+    const { instance } = app({ healthSql: waiting });
+    const checks = async (failure?: Error) => {
+      const asked = Array.from({ length: 50 }, () => instance.inject({ method: "GET", url: "/v1/health" }));
+      await vi.waitFor(() => {
+        expect(answers).toHaveLength(1);
+      });
+      // Every other one is there, waiting, by the event loop's next turn.
+      await new Promise((resolve) => setImmediate(resolve));
+      answers.splice(0).forEach((answer) => {
+        answer(failure);
+      });
+      return (await Promise.all(asked)).map(({ statusCode }) => statusCode);
+    };
+    expect(new Set(await checks())).toEqual(new Set([200]));
+    // The next is a question of its own.
+    expect(new Set(await checks(DOWN))).toEqual(new Set([503]));
+    expect(new Set(await checks())).toEqual(new Set([200]));
+  });
+
+  it("asks on its own connection: requests that find none, or no database, don't make it fail", async () => {
+    const { instance } = app({ failure: Object.assign(new Error("QUEUE_TIMEOUT"), { code: "QUEUE_TIMEOUT" }) });
+    expect((await instance.inject({ method: "GET", url: "/v1/localities" })).statusCode).toBe(503);
+    expect((await instance.inject({ method: "GET", url: "/v1/health" })).statusCode).toBe(200);
+  });
+});
+
+describe("a database that fails a request", () => {
+  const read = async (failure: Error) => {
+    const { instance, lines } = app({ failure });
+    const answer = await instance.inject({ method: "GET", url: "/v1/localities" });
+    expect(answer.body).toBe("");
+    expect(answer.headers["cache-control"]).toBe("private, no-store");
+    const [line] = lines.map((each) => JSON.parse(each) as Json).filter((each) => each["event"] !== undefined);
+    expect(line).toMatchObject({ event: "unexpected_failure" });
+    expect(lines.join("")).not.toMatch(/monbro_app|Sentinelle/u);
+    return { status: answer.statusCode, kind: line?.["kind"] };
+  };
+  const postgres = (code: string) =>
+    Object.assign(new Error("Key (name)=(Sentinelle) already exists"), { name: "PostgresError", code });
+
+  it("answers 503 with no body when it's out of reach or busy, or stopped a statement at its limit", async () => {
+    expect(await read(DOWN)).toEqual({ status: 503, kind: "Error:ECONNREFUSED" });
+    const queue = Object.assign(new Error("QUEUE_TIMEOUT"), { code: "QUEUE_TIMEOUT" });
+    expect(await read(queue)).toEqual({ status: 503, kind: "Error:QUEUE_TIMEOUT" });
+    for (const code of ["55P03", "57014", "40P01"]) {
+      expect(await read(postgres(code)), code).toEqual({ status: 503, kind: `PostgresError:${code}` });
+    }
+  });
+
+  it("answers 500 with no body for anything else, a fault of the code's own among them", async () => {
+    expect(await read(postgres("23505"))).toEqual({ status: 500, kind: "PostgresError:23505" });
+    expect(await read(new TypeError("Sentinelle"))).toEqual({ status: 500, kind: "TypeError" });
   });
 });
 

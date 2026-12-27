@@ -708,6 +708,12 @@
     "reference": "design/reference/screens/B09-offre.png"
   },
   {
+    "id": "B09-offre-photos"
+  },
+  {
+    "id": "B09-offre-photo-ouverte"
+  },
+  {
     "id": "B09-alternative",
     "reference": "design/reference/screens/B09-alternative.png"
   },
@@ -1536,6 +1542,12 @@
     "reference": "design/reference/screens/M02-informations-demandees-envoi.png"
   },
   {
+    "id": "M02-informations-entreprise"
+  },
+  {
+    "id": "M02-informations-entreprise-bas"
+  },
+  {
     "id": "M02-approuvee",
     "reference": "design/reference/screens/M02-approuvee.png"
   },
@@ -1664,6 +1676,9 @@
   {
     "id": "M05-detail-bas",
     "reference": "design/reference/screens/M05-detail.png"
+  },
+  {
+    "id": "M05-photo-ouverte"
   },
   {
     "id": "M05-a-reconfirmer",

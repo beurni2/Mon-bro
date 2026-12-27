@@ -10,6 +10,7 @@
 // (`theirOffer`); offers, prices and their photos' signed URLs stay in memory, never on the phone
 // (src/api/keys.ts; T14). An answer about another request, or another offer, is no answer.
 import { commandHeaders } from "./commands.ts";
+import { privatePhoto, type PrivatePhoto } from "./photos.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
@@ -44,7 +45,7 @@ export type TheirOffer = TheirTerms & {
   branch: { id: string; name: string; zone: string };
   quantity: number;
   /** The actual item, through short-lived URLs (T14, T71): memory only. */
-  photos: { id: string; url: string }[];
+  photos: PrivatePhoto[];
   state: MatchState;
   receivedAt: string;
   revisedAt: string | null;
@@ -87,7 +88,7 @@ export const theirOffer = (body: BuyerOfferBody): TheirOffer => ({
   intentRevision: body.intent_revision,
   branch: { id: body.branch.id, name: body.branch.name, zone: body.branch.zone.name },
   quantity: body.quantity,
-  photos: body.photos.map((photo) => ({ id: photo.id, url: photo.url })),
+  photos: body.photos.map((photo) => privatePhoto(photo, body.server_time)),
   state: body.state,
   receivedAt: body.received_at,
   revisedAt: body.revised_at ?? null,

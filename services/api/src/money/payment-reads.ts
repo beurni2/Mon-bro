@@ -384,9 +384,11 @@ export async function checkPaymentAttempt(
  * under; one that nobody asked for has nothing to be asked by. A partner this server doesn't have gives no answer.
  */
 export async function askAbout(deps: Deps, paymentId: string, asker: Exclude<Asker, "worker">): Promise<PartnerReply> {
-  const [asked] = await deps.sql<{ id: string; order_id: string | null; provider: string; environment: string }[]>`
-    SELECT coalesce(repeats, id) AS id, order_id, provider, environment FROM app.payment WHERE id = ${paymentId}
-  `;
+  const [asked] = await deps.sql.begin(
+    (tx) => tx<{ id: string; order_id: string | null; provider: string; environment: string }[]>`
+      SELECT coalesce(repeats, id) AS id, order_id, provider, environment FROM app.payment WHERE id = ${paymentId}
+    `,
+  );
   if (asked === undefined) throw new Error("payment-reads: the payment to ask about went missing");
   if (asked.order_id === null) return "nothing_to_ask";
   const { partner } = deps;

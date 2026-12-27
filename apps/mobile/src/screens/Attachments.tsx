@@ -10,7 +10,7 @@
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import { useAnnounce } from "../ui/a11y.ts";
+import { useAnnounceRefusal } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
@@ -30,6 +30,9 @@ type Actions = {
   /** Disabled while the application is being sent, or offline. */
   disabled?: boolean | undefined;
   error?: AttachError | null | undefined;
+  /** The count of the form's tries, and whether this is the first item refused: the one said on each (ux §03). */
+  attempt?: number | undefined;
+  first?: boolean | undefined;
   testID: string;
 };
 
@@ -39,8 +42,10 @@ export type PhotoCardProps = Actions & {
   of?: "facade" | "product" | undefined;
   /** Nothing yet; a photo chosen on this screen; the branch's photo already saved. */
   state: "none" | "chosen" | "saved";
-  /** F25: Studio asked for a readable photo; the one before stays in the history. */
+  /** F25: Studio asked for a readable photo. */
   requested?: boolean | undefined;
+  /** F25: there's one already, which stays in the history. */
+  replace?: boolean | undefined;
   /** Where the chosen photo goes: with the application, or with the items Studio asked for. */
   goesWith?: "file" | "request" | undefined;
   onGallery: () => void;
@@ -54,11 +59,11 @@ function errorWords(error: AttachError, of: "photo" | "document"): string {
   return tp(`attach.errors.${error}`);
 }
 
-function Problem({ error, words, testID }: { error: AttachError | null | undefined; words: string; testID: string }) {
-  useAnnounce(error ?? null, error ? words : undefined);
+function Problem({ error, words, attempt, first = true, testID }: Omit<Actions, "disabled"> & { words: string }) {
+  useAnnounceRefusal(error, words, attempt ?? 0, first);
   if (!error) return null;
   return (
-    <Txt variant="sub" tone="critical" accessibilityRole="alert" testID={`${testID}-error`}>
+    <Txt variant="sub" tone="critical" accessibilityRole={first ? "alert" : undefined} testID={`${testID}-error`}>
       {words}
     </Txt>
   );
@@ -145,7 +150,7 @@ export function PhotoCard(props: PhotoCardProps) {
         )
       : product
         ? tp("attach.productNone")
-        : props.requested
+        : props.requested && props.replace
           ? tp("attach.photoKept")
           : props.state === "saved"
             ? tp("attach.photoSaved")
@@ -202,7 +207,7 @@ export function PhotoCard(props: PhotoCardProps) {
           />
         </>
       )}
-      <Problem error={props.error} words={error} testID={props.testID} />
+      <Problem {...props} words={error} />
     </Card>
   );
 }
@@ -254,7 +259,7 @@ export function DocumentCard(props: DocumentCardProps) {
           testID={`${props.testID}-add`}
         />
       )}
-      <Problem error={props.error} words={error} testID={props.testID} />
+      <Problem {...props} words={error} />
     </Card>
   );
 }

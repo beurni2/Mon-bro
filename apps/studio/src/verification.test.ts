@@ -2,7 +2,7 @@
 // bodies the contract takes and what a form lacks (docs/plans/stage-1-web.md, slice 2), the masked
 // business phone (T13), opening hours and document sizes as the brand writes them. The bodies are
 // checked against the contract's VerificationDecision schema, so a change there fails here.
-import { VerificationDecision, VerifiedOwnerName } from "@monbro/contracts";
+import { VerificationDecision, VerificationItem, VerifiedOwnerName } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 import Schema from "typebox/schema";
 
@@ -12,9 +12,10 @@ import {
   decidable,
   stepBody,
   DECISIONS,
+  DECISIONS_OF,
   holdsMoney,
   hourWords,
-  ITEMS,
+  ITEMS_OF,
   lastEvent,
   isHttps,
   maskedPhone,
@@ -202,13 +203,12 @@ describe("the decision bodies", () => {
       reason: "Veuillez remplacer la photo de façade.",
     });
     expect(missingOf({ decision: "request_information" })).toEqual(["items", "reason"]);
-    // An item the app can't send again never leaves Studio, alone or among others.
-    for (const item of ["business_name", "business_phone", "categories", "branch_zone", "branch_hours"] as const) {
-      expect(missingOf({ decision: "request_information", items: [item], reason: "À compléter." })).toEqual(["items"]);
-      expect(
-        bodyOf({ decision: "request_information", items: [item, "branch_photo"], reason: "À compléter." }),
-      ).toHaveProperty("requested_items", ["branch_photo"]);
-    }
+    // The zone, which the app can't change yet, never leaves Studio, alone or among others.
+    const zone = "branch_zone";
+    expect(missingOf({ decision: "request_information", items: [zone], reason: "À compléter." })).toEqual(["items"]);
+    expect(
+      bodyOf({ decision: "request_information", items: [zone, "categories"], reason: "À compléter." }),
+    ).toHaveProperty("requested_items", ["categories"]);
   });
 
   it("reject with a reason, and only the reason", () => {
@@ -226,11 +226,37 @@ describe("the decision bodies", () => {
     }
   });
 
+  it("on an address by itself: approved without activities, with a note; asked for what proves it; never restricted", () => {
+    expect(DECISIONS_OF.branch).toEqual(["request_information", "approve", "reject"]);
+    expect(ITEMS_OF.branch).toEqual(["branch_address", "branch_photo", "branch_document"]);
+    const typed = draft({ activities: ["answer_requests"], owner: "Awa Exemple", reason: " Conforme. " });
+    expect(stepBody({ ...typed, decision: "approve" }, "branch")).toEqual({
+      body: { decision: "approve", reason: "Conforme." },
+    });
+    expect(stepBody(blankDraft("approve"), "branch")).toEqual({ missing: ["reason"] });
+    const asking = { ...typed, decision: "request_information" as const };
+    // Nothing of the shop itself, nor what the app can't send for one address yet.
+    for (const item of ["business_name", "business_phone", "categories", "identity_document"] as const) {
+      expect(stepBody({ ...asking, items: [item] }, "branch"), item).toEqual({ missing: ["items"] });
+    }
+    for (const item of ["branch_zone", "branch_hours"] as const) {
+      expect(stepBody({ ...asking, items: [item] }, "branch"), item).toEqual({ missing: ["items"] });
+    }
+    expect(stepBody({ ...asking, items: ["identity_document", "branch_photo"] }, "branch")).toEqual({
+      body: { decision: "request_information", requested_items: ["branch_photo"], reason: "Conforme." },
+    });
+    expect(stepBody({ ...typed, decision: "reject" }, "branch")).toEqual({
+      body: { decision: "reject", reason: "Conforme." },
+    });
+  });
+
   it("offer every activity the contract names, and each item the shop can send again from the app (T53)", () => {
     expect(ACTIVITIES).toHaveLength(3);
-    expect(ITEMS).toEqual(["branch_address", "branch_photo", "identity_document", "branch_document"]);
+    // All the contract names but the zone, which the app can't change yet.
+    expect(ITEMS_OF.shop).toEqual(VerificationItem.enum.filter((item) => item !== "branch_zone"));
     for (const activity of ACTIVITIES) bodyOf({ activities: [activity], reason: "Conforme." });
-    for (const item of ITEMS) bodyOf({ decision: "request_information", items: [item], reason: "À compléter." });
+    for (const item of ITEMS_OF.shop)
+      bodyOf({ decision: "request_information", items: [item], reason: "À compléter." });
   });
 });
 

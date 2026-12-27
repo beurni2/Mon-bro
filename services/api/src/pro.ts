@@ -26,6 +26,7 @@ import { problem, type ErrorFacts } from "./answers.ts";
 import { STAFF_ROLES, type Person, type StaffRole } from "./authz/actor.ts";
 import { capabilitiesOf } from "./authz/capabilities.ts";
 import { decide, rolesAt, type BranchFacts, type Request } from "./authz/decide.ts";
+import { addressMoved, lockCheck, ownChecks, type CheckState } from "./branch-check-facts.ts";
 import {
   canonicalJson,
   idempotencyKey,
@@ -170,6 +171,22 @@ export async function openZone(tx: postgres.TransactionSql, zoneId: string): Pro
   return row?.locality_id ?? null;
 }
 
+/**
+ * Whether the address may still move to another zone: nobody is judging it, nor has (its shop's file, or its own check,
+ * is a draft or needs information), and it has offered, answered and reserved nothing. What it told a buyer names its
+ * zone, which a move never changes (T59, T18).
+ */
+async function mayMove(tx: postgres.TransactionSql, branchId: string): Promise<boolean> {
+  const [row] = await tx<{ state: string; told: boolean }[]>`
+    SELECT COALESCE(app.branch_check_state(b.id), v.status) AS state,
+           EXISTS (SELECT 1 FROM app.offer WHERE branch_id = b.id)
+             OR EXISTS (SELECT 1 FROM app.price_answer WHERE branch_id = b.id)
+             OR EXISTS (SELECT 1 FROM app.reservation WHERE branch_id = b.id) AS told
+    FROM app.branch b JOIN app.verification v ON v.merchant_id = b.merchant_id WHERE b.id = ${branchId}
+  `;
+  return row !== undefined && !row.told && ["draft", "to_send", "needs_information"].includes(row.state);
+}
+
 /** The categories a merchant sells that are offered now, in French order, as the storefront names them. */
 export async function categoriesOf(tx: postgres.TransactionSql, merchantId: string): Promise<string[]> {
   const rows = await tx<{ id: string }[]>`
@@ -231,6 +248,7 @@ async function readMerchant(tx: postgres.TransactionSql, merchantId: string): Pr
       name: branch.name,
       zone: { id: branch.zone_id, name: branch.zone_name },
     })),
+    branch_checks: await ownChecks(tx, merchantId),
     verification: {
       id: verification.id,
       status: verification.status,
@@ -260,6 +278,8 @@ export interface BranchRow {
   address: string;
   landmark: string | null;
   hours: Hours[];
+  /** Its own check's state, or null when its shop's file judges it (FQ146). */
+  check_state: CheckState | null;
   version: number;
 }
 
@@ -267,7 +287,7 @@ export async function branchRow(tx: postgres.TransactionSql, branchId: string): 
   const [row] = await tx<BranchRow[]>`
     SELECT b.merchant_id, b.public_id, b.name, l.id AS locality_id, l.name AS locality_name,
            l.active AS locality_active, z.id AS zone_id, z.name AS zone_name, z.active AS zone_active,
-           b.address, b.landmark, b.hours, b.version
+           b.address, b.landmark, b.hours, app.branch_check_state(b.id) AS check_state, b.version
     FROM app.branch b JOIN app.zone z ON z.id = b.zone_id JOIN app.locality l ON l.id = b.locality_id
     WHERE b.id = ${branchId}
   `;
@@ -289,6 +309,7 @@ export function branchOf(branchId: string, row: BranchRow, photos: readonly Phot
     ...(row.landmark === null ? {} : { landmark: row.landmark }),
     hours: row.hours,
     photos: photos.map((photo) => ({ ...photo })),
+    ...(row.check_state === null ? {} : { check_state: row.check_state }),
     version: row.version,
   };
 }
@@ -470,14 +491,17 @@ export async function getMerchant(deps: Deps, request: FastifyRequest, reply: Fa
 }
 
 /**
- * Changes the merchant's details (updateMerchant; M20), under `If-Match`: its row locked, then the
- * clock and the owner's grant, then the header and the version. A list of categories replaces them.
+ * Changes the merchant's details (updateMerchant; M20), under `If-Match`: the policy, so that nobody waits
+ * behind what they can't see (T7); its row locked, then the clock and the owner's grant again, then the header
+ * and the version. A list of categories replaces them.
  */
 export async function updateMerchant(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { merchant_id: merchantId } = request.params as { merchant_id: string };
   const body = request.body as { business_name?: string; business_phone?: string; category_ids?: string[] };
   const expected = ifMatch(request.headers["if-match"]);
   return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
+    const first = await allowed(deps, tx, request, { action: "merchant.manage", merchantId }, false);
+    if ("refusal" in first) return first;
     const [locked] = await tx<{ version: number; business_name: string }[]>`
       SELECT version, business_name FROM app.merchant WHERE id = ${merchantId} FOR UPDATE
     `;
@@ -515,10 +539,10 @@ export async function updateMerchant(deps: Deps, request: FastifyRequest, reply:
 }
 
 /**
- * Adds a branch (createBranch; M20), for the merchant's owner, in an open zone: the geography's
- * lock shared, so the zone stays open until it commits (spec §2; T17), then the merchant's row
- * shared, so a verification being submitted judges every branch (./verification.ts). Its photos are
- * attached as `updateBranch` attaches them.
+ * Adds a branch (createBranch; M20), for the merchant's owner, in an open zone: the policy, holding nothing
+ * (T7), and again under the locks; the geography's lock shared, so the zone stays open until it commits
+ * (spec §2; T17), then the merchant's row shared, so a verification being submitted judges every branch
+ * (./verification.ts). Its photos are attached as `updateBranch` attaches them.
  */
 export async function createBranch(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { merchant_id: merchantId } = request.params as { merchant_id: string };
@@ -546,6 +570,8 @@ export async function createBranch(deps: Deps, request: FastifyRequest, reply: F
     reply,
     receipt,
     async (tx): Promise<Outcome> => {
+      const first = await allowed(deps, tx, request, { action: "merchant.manage", merchantId }, false);
+      if ("refusal" in first) return first;
       await lockGeography(tx, "shared");
       await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR SHARE`;
       await lockUploads(tx, merchantId, body.photo_upload_ids);
@@ -598,22 +624,35 @@ export async function getBranch(deps: Deps, request: FastifyRequest, reply: Fast
 
 /**
  * Changes a branch's details (updateBranch; M20), for the owner or a manager there, under
- * `If-Match`: its row locked, then the clock and the grants, then the header and the version. It
- * keeps its zone (the contract's first form). `photo_upload_ids` replaces its photos (./photos.ts).
- * A change that changes nothing (the app's retry once its first try went through) writes nothing
- * and answers the branch as it is, its version unchanged.
+ * `If-Match`: the policy, holding nothing (T7); its row and its own check locked, then the clock and the grants
+ * again, then the header and the version. `photo_upload_ids` replaces its photos (./photos.ts). It moves to another
+ * open zone only while it's still to be judged and has told no buyer anything (`mayMove`): the geography, the shop
+ * and its file are locked first, shared, so none moves under it. A change while Studio is looking at the address
+ * makes Studio's page out of date (`addressMoved`). A change that changes nothing (the app's retry once its first
+ * try went through) writes nothing and answers the branch as it is, its version unchanged.
  */
 export async function updateBranch(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
-  const body = request.body as BranchText & { photo_upload_ids?: string[] };
+  const body = request.body as BranchText & { zone_id?: string; photo_upload_ids?: string[] };
   const expected = ifMatch(request.headers["if-match"]);
   return runCommand(
     deps,
     reply,
     undefined,
     async (tx): Promise<Outcome> => {
+      const seen = await branchFacts(tx, branchId);
+      if (seen === null) return { refusal: "NOT_FOUND" };
+      const first = await allowed(deps, tx, request, { action: "branch.manage", branch: seen }, false);
+      if ("refusal" in first) return first;
+      if (body.zone_id !== undefined) {
+        await lockGeography(tx, "shared");
+        const shop = tx`(SELECT merchant_id FROM app.branch WHERE id = ${branchId})`;
+        await tx`SELECT 1 FROM app.merchant WHERE id = ${shop} FOR SHARE`;
+        await tx`SELECT 1 FROM app.verification WHERE merchant_id = ${shop} FOR SHARE`;
+      }
       const facts = await branchFacts(tx, branchId, true);
       if (facts === null) return { refusal: "NOT_FOUND" };
+      await lockCheck(tx, branchId);
       await lockUploads(tx, facts.merchantId, body.photo_upload_ids);
       const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts });
       if ("refusal" in who) return who;
@@ -621,10 +660,26 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
       if (fault !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: fault } };
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       const [row] = await tx<
-        { version: number; name: string; address: string; landmark: string | null; hours: Hours[] }[]
-      >`SELECT version, name, address, landmark, hours FROM app.branch WHERE id = ${branchId}`;
+        {
+          version: number;
+          name: string;
+          address: string;
+          landmark: string | null;
+          hours: Hours[];
+          zone_id: string;
+          locality_id: string;
+        }[]
+      >`SELECT version, name, address, landmark, hours, zone_id, locality_id FROM app.branch WHERE id = ${branchId}`;
       if (!row) return { refusal: "NOT_FOUND" };
       if (row.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: row.version } };
+      let localityId = row.locality_id;
+      const moves = body.zone_id !== undefined && body.zone_id !== row.zone_id;
+      if (moves) {
+        const locality = await openZone(tx, body.zone_id ?? "");
+        if (locality === null) return { refusal: "ZONE_NOT_ACTIVE", facts: { param: "zone_id" } };
+        if (!(await mayMove(tx, branchId))) return { refusal: "STATE_CONFLICT", facts: { param: "zone_id" } };
+        localityId = locality;
+      }
       let photosChanged = false;
       if (body.photo_upload_ids !== undefined) {
         const attached = await attachPhotos(tx, {
@@ -643,16 +698,18 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
         (body.address !== undefined && body.address !== row.address) ||
         (body.landmark !== undefined && body.landmark !== row.landmark) ||
         (hours !== null && canonicalJson(hours) !== canonicalJson(row.hours));
-      if (detailsChanged || photosChanged) {
+      if (moves || detailsChanged || photosChanged) {
         await tx`
           UPDATE app.branch
           SET name = COALESCE(${body.name ?? null}, name),
               address = COALESCE(${body.address ?? null}, address),
               landmark = COALESCE(${body.landmark ?? null}, landmark),
               hours = COALESCE(${hours === null ? null : tx.json(hours)}, hours),
+              zone_id = COALESCE(${body.zone_id ?? null}, zone_id), locality_id = ${localityId},
               version = version + 1, updated_at = ${pgInstant(who.now.epochMicroseconds)}
           WHERE id = ${branchId}
         `;
+        await addressMoved(tx, branchId, who.now);
       }
       return answerBranch(tx, branchId, 200, who.now);
     },

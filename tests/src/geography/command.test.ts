@@ -12,6 +12,7 @@ import { buyer } from "./places.ts";
 const kit = makeKit();
 const deps: Deps = {
   sql: kit.sql,
+  healthSql: kit.sql,
   clock: kit.clock,
   auth: kit.auth,
   sms: kit.sms,

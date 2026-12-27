@@ -8,21 +8,26 @@
 // for a role that only reads, the actions give way to that; once Studio has let the shop in, its owner's
 // verified name can still be written down, or corrected, checked the same way (FQ129). How the last send
 // ended shows above them, and takes the focus; what was typed stays in its own form until a send is
-// recorded, and is shown again when another decision came first.
+// recorded, and is shown again when another decision came first. An address added since the shop's file was
+// sent is decided the same way, by itself (../adresses/[branch]/page.tsx; FQ146): without a restriction,
+// and with its own words.
 import { useCallback, type ReactNode } from "react";
 
-import { t } from "../../../../src/strings.ts";
+import { isLetIn } from "../../../../src/branch-checks.ts";
+import { t, type StringKey } from "../../../../src/strings.ts";
 import {
   ACTIVITIES,
   blankDraft,
   cleanOwner,
-  DECISIONS,
+  DECISIONS_OF,
   holdsMoney,
-  ITEMS,
+  ITEMS_OF,
   OWNER_MAX,
   type Draft,
+  type Judged,
   type Missing,
   type Step,
+  type VerificationStatus,
 } from "../../../../src/verification.ts";
 import { ActionRow } from "../../action-row.tsx";
 import { DecisionEnding, type Words } from "../../decision-ending.tsx";
@@ -33,14 +38,17 @@ import { ReasonField } from "../../reason-field.tsx";
 import { useRecordForms } from "../../record-forms.ts";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { verificationStep } from "./actions.ts";
+import { branchCheckStep, verificationStep } from "./actions.ts";
 import { activityWords } from "./activities.ts";
 import { formFor, RECORD, review, type VerificationForm, type VerificationState } from "./verification-form.ts";
 import { Doing } from "../../../interrupted.tsx";
 
-/** The verification as the page read it. */
+/** The verification as the page read it, or an address's own check. */
 export interface VerificationFacts {
+  /** The verification's id, or the address's. */
   readonly id: string;
+  /** An address's own check, with its shop's: buyers meet an address approved once its shop is let in. */
+  readonly branch?: { readonly shop: VerificationStatus };
   readonly version: number;
   /** It waits for Studio's decision. */
   readonly waiting: boolean;
@@ -51,6 +59,8 @@ export interface VerificationFacts {
   /** What a decision covers: the branch, or the shop with its branches. */
   readonly scope: string;
   readonly several: boolean;
+  /** The addresses approved by their own check, which the shop's approval opens too, said in one line. */
+  readonly opensToo?: string | null;
   /** The Plans d'offre's own checks are done. */
   readonly plansChecked: boolean;
   /** The shop is restricted and its online sales' money waits. */
@@ -62,13 +72,10 @@ export interface VerificationFacts {
 type Ended = Exclude<VerificationState, VerificationForm>;
 type Forms = ReturnType<typeof useRecordForms<Step, Draft, VerificationForm, Ended>>;
 
-/** Each form's first field. */
-const FIRST: Readonly<Record<Step, Missing>> = {
-  request_information: "reason",
-  approve: "activities",
-  restrict: "activities",
-  reject: "reason",
-  owner_name: "owner",
+/** Each form's first field, where it isn't the text: an address's approval names no activity. */
+const FIRST: Readonly<Record<Judged, Partial<Record<Step, Missing>>>> = {
+  shop: { approve: "activities", restrict: "activities", owner_name: "owner" },
+  branch: {},
 };
 
 /** What takes the focus after a step: the check; the first field a send lacked, or the first of the
@@ -76,12 +83,38 @@ const FIRST: Readonly<Record<Step, Missing>> = {
 function focusOn(state: VerificationState): readonly string[] {
   if (state.view === "record") return [];
   if (!("draft" in state)) return ["result-title"];
-  const { view, stage, missing, problem } = state;
+  const { view, stage, missing, problem, of = "shop" } = state;
   if (stage === "review") return ["check-title"];
   if (problem !== undefined && missing === undefined) return ["result-title"];
-  const first = missing?.[0] ?? FIRST[view];
+  const first = missing?.[0] ?? FIRST[of][view] ?? "reason";
   return [`field-${view}-${first}`];
 }
+
+/** The words of a shop's file, and of an address's own check. */
+const WORDS_OF = {
+  shop: {
+    operation: "decideVerification",
+    goneTitle: "shops.page.notFoundTitle",
+    gone: "shops.page.notFound",
+    askedShop: "verification.decide.askedShop",
+    changedTitle: "verification.decide.changedTitle",
+    changed: "verification.decide.changed",
+    changedAsk: "verification.decide.changedAsk",
+    itemsHelp: "verification.decide.itemsHelp",
+  },
+  branch: {
+    operation: "decideBranchCheck",
+    goneTitle: "branchCheck.page.notFoundTitle",
+    gone: "branchCheck.page.notFound",
+    askedShop: "branchCheck.decide.askedShop",
+    changedTitle: "branchCheck.decide.changedTitle",
+    changed: "branchCheck.decide.changed",
+    changedAsk: "branchCheck.decide.changedAsk",
+    itemsHelp: "branchCheck.decide.itemsHelp",
+  },
+} as const;
+
+const judgedIn = ({ branch }: VerificationFacts): Judged => (branch === undefined ? "shop" : "branch");
 
 export function VerificationFlow({
   record,
@@ -102,15 +135,17 @@ export function VerificationFlow({
   readonly outcome: ReactNode;
 }) {
   const { id, version, waiting } = record;
+  const of = judgedIn(record);
+  const words = WORDS_OF[of];
   const forms = useRecordForms<Step, Draft, VerificationForm, Ended>({
-    step: verificationStep,
+    step: of === "branch" ? branchCheckStep : verificationStep,
     initial: RECORD,
     version,
     blank: blankDraft,
     review: useCallback(
       (from: VerificationState, view: Step, draft: Draft, step: "review" | "edit") =>
-        review(formFor(from, view, id, draft), step),
-      [id],
+        review(formFor(from, view, id, draft, of), step),
+      [id, of],
     ),
     focusOn,
   });
@@ -120,8 +155,8 @@ export function VerificationFlow({
     return (
       <>
         {goneHead}
-        <StatusPanel tone="neutral" title={t("shops.page.notFoundTitle")} role="alert" titleId="result-title">
-          <p>{t("shops.page.notFound")}</p>
+        <StatusPanel tone="neutral" title={t(words.goneTitle)} role="alert" titleId="result-title">
+          <p>{t(words.gone)}</p>
           {state.unanswered === undefined ? null : <p className="strong">{t("common.earlier")}</p>}
         </StatusPanel>
       </>
@@ -133,7 +168,7 @@ export function VerificationFlow({
       <>
         {goneHead}
         <Refused
-          operation="decideVerification"
+          operation={words.operation}
           scope="action"
           roles={state.roles}
           reference={state.reference}
@@ -169,7 +204,7 @@ export function VerificationFlow({
           <h2 id="actions-title">{t(open ? "review.actions" : "review.decision")}</h2>
           {state.view === "recorded" ? (
             <StatusPanel tone="confirmed" title={t(DONE[state.step])} level={3} role="status" titleId="result-title">
-              {state.step === "request_information" ? <p>{t("verification.decide.askedShop")}</p> : null}
+              {state.step === "request_information" ? <p>{t(words.askedShop)}</p> : null}
             </StatusPanel>
           ) : null}
           {form === null ? null : (
@@ -181,15 +216,15 @@ export function VerificationFlow({
               asking={form.view === "request_information"}
               {...(naming ? { words: NAMING } : {})}
               doubt={form.unanswered !== undefined}
-              changedTitle={t("verification.decide.changedTitle")}
+              changedTitle={t(words.changedTitle)}
               changed={
                 <p>
                   {t(
                     form.view === "request_information"
-                      ? "verification.decide.changedAsk"
+                      ? words.changedAsk
                       : naming
                         ? "verification.owner.changed"
-                        : "verification.decide.changed",
+                        : words.changed,
                   )}
                 </p>
               }
@@ -198,7 +233,7 @@ export function VerificationFlow({
           )}
           {state.view === "refused" ? (
             <Refused
-              operation="decideVerification"
+              operation={words.operation}
               scope="action"
               roles={state.roles}
               reference={state.reference}
@@ -209,7 +244,7 @@ export function VerificationFlow({
               <></>
             </Refused>
           ) : open ? (
-            <div>{DECISIONS.map((view) => offer(view, t(`verification.decide.open.${view}`)))}</div>
+            <div>{DECISIONS_OF[of].map((view) => offer(view, t(`verification.decide.open.${view}`)))}</div>
           ) : (
             <>
               {outcome}
@@ -253,6 +288,7 @@ function VerificationFields({
   readonly view: Step;
   readonly forms: Forms;
 }) {
+  const of = judgedIn(record);
   const draft = forms.draftOf(view);
   const left = forms.leftOf(view);
   const missing = (field: Missing) => left?.missing?.includes(field) === true;
@@ -262,7 +298,7 @@ function VerificationFields({
   const shell = (children: ReactNode) => (
     <form action={forms.act} onSubmit={forms.submit(view)} className="stack" noValidate>
       <PressKey />
-      <input type="hidden" name="verification" value={record.id} />
+      <input type="hidden" name="record" value={record.id} />
       <input type="hidden" name="version" value={record.version} />
       <input type="hidden" name="form" value={view} />
       {children}
@@ -291,7 +327,7 @@ function VerificationFields({
     );
   }
 
-  const words = WORDS[view];
+  const words = wordsFor(record, view);
   const reason = (
     <ReasonField
       form={view}
@@ -315,8 +351,8 @@ function VerificationFields({
           field="items"
           name="item"
           legend={t("verification.decide.items")}
-          help={t("verification.decide.itemsHelp")}
-          choices={ITEMS}
+          help={t(WORDS_OF[of].itemsHelp)}
+          choices={ITEMS_OF[of]}
           chosen={draft.items}
           word={(item) => t(`verification.item.${item}`)}
           error={missing("items") ? t("verification.decide.itemsMissing") : null}
@@ -362,7 +398,7 @@ function VerificationFields({
   }
   return shell(
     <>
-      {view === "reject" ? null : (
+      {view === "reject" || of === "branch" ? null : (
         <Choices
           view={view}
           field="activities"
@@ -382,7 +418,7 @@ function VerificationFields({
           }}
         />
       )}
-      {view === "approve" ? owner(true) : null}
+      {view === "approve" && of === "shop" ? owner(true) : null}
       {reason}
       <button type="submit" name="step" value="review" className="primary" disabled={forms.pending}>
         {t("review.open")}
@@ -457,9 +493,29 @@ const WORDS = {
   },
 } as const;
 
+/** Whoever reads an address's words is told of the address; what they're for is otherwise the same. */
+const BRANCH_HELP: Partial<Record<Step, StringKey>> = {
+  request_information: "branchCheck.decide.messageHelp",
+  approve: "review.noteHelpShop",
+  reject: "branchCheck.decide.reasonHelp",
+};
+
+function wordsFor(record: VerificationFacts, view: Step): { label: StringKey; help: StringKey; missing: StringKey } {
+  const help = record.branch === undefined ? undefined : BRANCH_HELP[view];
+  return { ...WORDS[view], ...(help === undefined ? {} : { help }) };
+}
+
 /** What a restriction does to the shop's money. */
 const waits = ({ moneyWaits }: { readonly moneyWaits: boolean }): readonly string[] =>
   moneyWaits ? [t("verification.decide.moneyWaits")] : [];
+
+/** What an address's approval or refusal does at once: buyers meet it once its shop is let in, and never
+ * if its shop was refused. */
+function branchEffect(shop: VerificationStatus, view: Step): readonly string[] {
+  if (view === "reject") return [t("branchCheck.decide.rejected")];
+  const opens = isLetIn(shop) ? "opens" : shop === "rejected" ? "opensNothing" : "opensLater";
+  return [t(`branchCheck.decide.${opens}`), t("branchCheck.decide.final")];
+}
 
 /** What a form does, to which branches, at once, and who reads the words (studio §7.2, §14.1). */
 function checkFacts(
@@ -483,6 +539,20 @@ function checkFacts(
             lines={[t(former === null ? "verification.owner.effect" : "verification.owner.corrects"), ...waits(record)]}
           />
         ),
+      },
+      words,
+    ];
+  }
+  if (record.branch !== undefined) {
+    return [
+      {
+        label: t("review.decision"),
+        value: t(view === "reject" ? "branchCheck.decide.does.reject" : "branchCheck.decide.does.approve"),
+      },
+      { label: t("verification.decide.scope"), value: record.scope },
+      {
+        label: t("verification.decide.effect"),
+        value: <Lines lines={branchEffect(record.branch.shop, view)} />,
       },
       words,
     ];
@@ -515,6 +585,7 @@ function checkFacts(
                   ? "verification.decide.publishedMany"
                   : "verification.decide.published",
             ),
+            ...(view === "reject" || record.opensToo == null ? [] : [record.opensToo]),
             ...waits({ moneyWaits: holdsMoney(view === "restrict", draft.activities) }),
             // Studio decides a file that waits for it, and no other: a restricted shop's never does again.
             ...(view === "restrict" ? [t("verification.decide.noLift")] : []),

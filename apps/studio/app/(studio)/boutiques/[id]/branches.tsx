@@ -4,10 +4,12 @@
 // besides the owner: their role, their number's last two digits and what the role lets them do. A shop
 // may register products and invite its team before Studio lets it in: until then the last two are said
 // where there is something to say. Under
-// them, the ways to more: its public page once there is one, its products (./produits/), and the reviews
-// reported about it for a role that reads them. Never a price, a quantity, an offer or a name.
+// them, the ways to more: its public page once there is one, its products (./produits/), its own check when
+// it was added since the shop's file was sent (../adresses/), and the reviews reported about it for a role
+// that reads them. Never a price, a quantity, an offer or a name.
 import Link from "next/link";
 
+import { checkHref } from "../../../../src/branch-checks.ts";
 import { reviewQueueHref } from "../../../../src/review-reports.ts";
 import { allows, type StudioRole } from "../../../../src/roles.ts";
 import {
@@ -51,12 +53,14 @@ export function ShopBranches({
   const hasTeam = ({ team }: ShopBranch) => letIn || team.length > 0;
   const busy = branches.some((entry) => sells(entry) || hasTeam(entry));
   const readsReports = roles === null || allows(roles, "listStudioReviewReports");
+  const decides = roles === null || allows(roles, "decideBranchCheck");
   return (
     <section className="stack" aria-labelledby="address-title">
       <h2 id="address-title">{t(busy ? "shops.page.activityTitle" : "shops.page.addressTitle")}</h2>
       {branches.length === 0 ? <p>{t("shops.page.noBranch")}</p> : null}
       {branches.map((entry) => {
         const { branch, published, team } = entry;
+        const { check_state: check } = branch;
         const name = branchName(branch);
         const page = publicPage(site, entry);
         // Which branch a link is about, for whoever hears the link alone.
@@ -86,6 +90,19 @@ export function ShopBranches({
               </span>
             </Link>
           ) : null,
+          check === undefined || check === "to_send" ? null : (
+            <Link
+              key="check"
+              className="link-button"
+              href={checkHref(branch.id, { state: check, cursor: null })}
+              prefetch={false}
+            >
+              <span>
+                {t(check === "submitted" && decides ? "branchCheck.shop.examine" : "branchCheck.shop.open")}
+                {of}
+              </span>
+            </Link>
+          ),
           published && readsReports ? (
             <Link
               key="reports"
@@ -114,11 +131,15 @@ export function ShopBranches({
                 { label: t("verification.dossier.hours"), value: <Hours hours={branch.hours} /> },
                 {
                   label: t("shops.page.publicPage"),
-                  // Of a shop Studio let in, only a branch added since isn't on line (FQ88).
-                  value: t(
-                    `shops.page.publicState.${published ? (entry.standing ?? "verified") : letIn ? "added" : "none"}`,
-                  ),
+                  value: t(`shops.page.publicState.${published ? (entry.standing ?? "verified") : "none"}`),
                 },
+                // Added since the shop's file was sent, it's checked by itself, and isn't on line before (FQ146).
+                check === undefined || (check === "approved" && published)
+                  ? null
+                  : {
+                      label: t("branchCheck.shop.check"),
+                      value: t(check === "to_send" ? "branchCheck.shop.toSend" : `verification.status.${check}`),
+                    },
                 sells(entry)
                   ? {
                       label: t("shops.page.products"),

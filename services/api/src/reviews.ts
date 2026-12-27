@@ -378,9 +378,11 @@ export async function respondToReview(deps: Deps, request: FastifyRequest, reply
 const hiddenSince =
   (deps: Deps) =>
   async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
-    const [row] = await deps.sql<{ hidden: boolean }[]>`
-      SELECT hidden_at IS NOT NULL AS hidden FROM app.review WHERE id = ${String(answer.id)}
-    `;
+    const [row] = await deps.sql.begin(
+      (tx) => tx<{ hidden: boolean }[]>`
+        SELECT hidden_at IS NOT NULL AS hidden FROM app.review WHERE id = ${String(answer.id)}
+      `,
+    );
     if (row?.hidden !== true) return { ...answer };
     return { ...Object.fromEntries(Object.entries(answer).filter(([name]) => name !== "text")), hidden: true };
   };

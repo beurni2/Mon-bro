@@ -11,7 +11,7 @@ import { Counter, idOf, made, type Person } from "../counter/counter.ts";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, HOUR_MS } from "../pro/daily-prices.ts";
-import { addBranch } from "../pro/shops.ts";
+import { addLater, checkApproved, verify } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
 import { Inquiries } from "./inquiries.ts";
 
@@ -488,17 +488,24 @@ describe("what the buyer reads (getPriceInquiry, listMyPriceInquiries; A07)", ()
     expect((await inquiries.mine(ben)).body).not.toContain(String(one["id"]));
   });
 
-  it("keeps an answer whose branch has no page yet, without a page to open (FQ88)", async () => {
+  it("asks an address added since only once Studio has approved it (FQ146), and keeps its answer while its page is public (FQ88)", async () => {
     const pack = await daily.pack();
     const at = await daily.shop([]);
-    kit.clock.advance(1_000);
-    const annexe = { ...at, branchId: await addBranch(kit, at, at.zoneId, "Maison Awa, annexe") };
+    const annexe = { ...at, branchId: await addLater(kit, at, at.zoneId, "Maison Awa, annexe") };
     await daily.register(annexe, [pack]);
+    // Not asked until Studio has approved it (FQ146): nobody else could answer.
+    expect(codeOf(await inquiries.ask(debby, pack, [at.zoneId]))).toEqual([409, "NO_ELIGIBLE_BRANCH"]);
+    await checkApproved(kit, annexe.branchId);
     const mine = await inquiries.asked(debby, pack, at.zoneId);
     await inquiries.answered(annexe, mine["id"], 7_000);
-    const [answer] = listOf(await inquiries.read(debby, mine["id"]), "answers");
-    expect((answer?.["shop"] as Json)["name"]).toBe("Maison Awa, annexe");
-    expect(answer?.["shop"]).not.toHaveProperty("public_id");
+    const answers = async () => listOf(await inquiries.read(debby, mine["id"]), "answers");
+    expect((await answers())[0]?.["shop"]).toMatchObject({
+      name: "Maison Awa, annexe",
+      public_id: expect.any(String) as string,
+    });
+    // Studio takes the shop's file up again: its pages close, and what it answered with them.
+    await verify(kit, at.merchantId, "submitted");
+    expect(await answers()).toEqual([]);
   });
 });
 

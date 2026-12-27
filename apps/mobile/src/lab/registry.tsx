@@ -53,7 +53,13 @@ import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditReviewProp
 import { changeOf } from "../requests/edit.ts";
 import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
-import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
+import {
+  CompareOffers,
+  itemPhotoWords,
+  TheirOfferPage,
+  type CompareProps,
+  type TheirOfferProps,
+} from "../screens/Compare.tsx";
 import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
 import type { CodeProps } from "../screens/Pickup.tsx";
 import { codeSpoken, kindOf, refreshedOf, reservationViewOf } from "../requests/pickupWords.ts";
@@ -247,12 +253,14 @@ import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.ts
 import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtAnchor, OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
+import { WholePhoto } from "../ui/PrivatePhoto.tsx";
 import { AfterPress } from "./AfterPress.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import {
   fixtures,
   labCatalog,
   labCompare,
+  labPhoto,
   labDayReserve,
   labReserve,
   labPickup,
@@ -305,7 +313,7 @@ import { conversable, leadCardOf, leadPageOf, leadReportWords, reportable, short
 import { AskedPrice, PublishPrice, type AskedNotice } from "../screens/AskedPrices.tsx";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation } from "../api/reservations.ts";
-import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
+import { buyerPhotoWords, Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import {
   CURRENCY,
   OfferCompose,
@@ -704,6 +712,7 @@ const offerCompose = (
       onCamera={noop}
       onRemovePhoto={noop}
       onPreview={noop}
+      onReread={noop}
       offline={false}
       guide={guide}
       // As ComposeForm gives them (src/pro/OffersFlow.tsx): nothing of them on a revision.
@@ -1201,6 +1210,22 @@ const resendFields = (busy: boolean): ResendProps => ({
   offline: false,
   onSend: noop,
 });
+
+/** Studio asks about the business and its branch, nothing to photograph: M01's fields and the hours. */
+const askingBusiness = labMerchant("needs_information", {
+  reason: "Vérifiez le nom, le numéro, les catégories et les horaires de la boutique.",
+  requested_items: ["business_name", "business_phone", "categories", "branch_hours"],
+});
+const businessFields: ResendProps = {
+  name: { value: fixtures.pro.business, onChange: noop },
+  phone: { value: "", onChange: noop, suffix: "27" },
+  categories: { categories: fixtures.categories, chosen: [electronique.id, electromenager.id], onCategory: noop },
+  hours: { lines: hoursLines(workweek), onEdit: noop },
+  documents: [],
+  busy: false,
+  offline: false,
+  onSend: noop,
+};
 
 /** M03 for someone at Wend Électronique · Pissy and Maison Awa · Gounghin (handoff 1's F30 to F32). */
 const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" role={vente} onSwitch={noop} />;
@@ -3051,6 +3076,21 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     compare({ budget: labCompare.editedBudget }, { offers: labCompare.waiting, request: labCompare.edited }),
   "B09-offre": () => theirOfferPage(hisenseOffer ?? null),
   "B09-offre-bas": () => atEnd(theirOfferPage(hisenseOffer ?? null)),
+  // Built from components: the shop's own photos, and one opened. The Lab has no photo to show (T71).
+  "B09-offre-photos": () => atEnd(theirOfferPage(labCompare.pictured)),
+  "B09-offre-photo-ouverte": () => (
+    <>
+      {atEnd(theirOfferPage(labCompare.pictured))}
+      <WholePhoto
+        open
+        photo={labPhoto}
+        words={itemPhotoWords(1, 2)}
+        onRetry={noop}
+        onClose={noop}
+        testID="offer-photo-whole"
+      />
+    </>
+  ),
   "B09-alternative": () => theirOfferPage(labCompare.alternative, { request: labCompare.alternativeRequest }),
   "B09-offre-retiree": () => theirOfferPage(labCompare.withdrawn, { request: labCompare.edited }),
   "B09-offre-modifiee": () => theirOfferPage(labCompare.revised, { now: Date.parse(labCompare.revisedNow) }),
@@ -3376,6 +3416,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M05-liste-hors-ligne": () => leadsList(labLeads.states.slice(0, 1), true),
   "M05-detail": () => answerPage(),
   "M05-detail-bas": () => atEnd(answerPage()),
+  // Built from components: the buyer's photo, opened. The Lab has none to show (T71).
+  "M05-photo-ouverte": () => (
+    <>
+      {answerPage()}
+      <WholePhoto
+        open
+        photo={labPhoto}
+        words={buyerPhotoWords(1, 1)}
+        onRetry={noop}
+        onClose={noop}
+        testID="lead-photo-whole"
+      />
+    </>
+  ),
   "M05-a-reconfirmer": () => leadPage(labLeads.reconfirm, labLeads.offerToReconfirm),
   "M05-a-reconfirmer-bas": () => atEnd(leadPage(labLeads.reconfirm, labLeads.offerToReconfirm)),
   "M05-expiree": () => leadPage(labLeads.expired, null),
@@ -4150,6 +4204,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M02-informations-demandees": () => verification(asking, resendFields(false)),
   "M02-informations-demandees-bas": () => atEnd(verification(asking, resendFields(false))),
   "M02-informations-demandees-envoi": () => atEnd(verification(asking, resendFields(true))),
+  "M02-informations-entreprise": () => verification(askingBusiness, businessFields),
+  "M02-informations-entreprise-bas": () => atEnd(verification(askingBusiness, businessFields)),
   "M02-approuvee": () =>
     verification(
       labMerchant("approved", {

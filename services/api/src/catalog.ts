@@ -99,7 +99,7 @@ export function variantOf(row: VariantRow): Record<string, unknown> {
 
 /** The variants named by `ids`, by id, whatever their status. */
 export async function variantsById(
-  tx: postgres.TransactionSql | postgres.Sql,
+  tx: postgres.TransactionSql,
   ids: readonly string[],
 ): Promise<Map<string, VariantRow>> {
   if (ids.length === 0) return new Map();
@@ -118,7 +118,8 @@ export async function variantsById(
 /** Any variant, merged or archived too, as the catalog has it now (getVariant). */
 export async function getVariant(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { variant_id: variantId } = request.params as { variant_id: string };
-  const variant = (await variantsById(deps.sql, [variantId])).get(variantId);
+  const variants = await deps.sql.begin((tx) => variantsById(tx, [variantId]));
+  const variant = variants.get(variantId);
   if (variant === undefined) return problem(reply, "NOT_FOUND");
   return send(reply, 200, "everyone", "Variant", variantOf(variant));
 }

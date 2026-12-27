@@ -70,6 +70,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/signalements/messages": "assistance/reports/messages",
   "/assistance/signalements/messages/x": "assistance/reports/messages",
   "/boutiques": "shops/shops",
+  "/boutiques/adresses": "shops/branches",
+  "/boutiques/adresses/x": "shops/branches",
   "/boutiques/x": "shops/shops",
   "/boutiques/x/produits/x": "shops/shops",
   "/catalogue": "catalog/proposals",
@@ -262,6 +264,9 @@ describe("where a page stands", () => {
     expect(way("/catalogue/recherche")).toBe("search of Catalogue");
     expect(way("/assistance/signalements/avis")).toBe("reports of Assistance");
     expect(way("/reglages/ia")).toBe("ai of Réglages");
+    expect(way("/boutiques")).toBe("shops of Boutiques");
+    // Under the shops' address, and a page of its own.
+    expect(way("/boutiques/adresses", ["support"])).toBe("branches of Boutiques");
   });
 
   it("leads back from a page below a list, to its list", () => {
@@ -270,6 +275,7 @@ describe("where a page stands", () => {
     expect(way("/catalogue/fusion")).toBe("← Produits /catalogue/produits");
     expect(way("/catalogue/vocabulaire/voc_1/modifier")).toBe("← Mot /catalogue/vocabulaire/voc_1");
     expect(way("/boutiques/mer_1")).toBe("← Boutiques /boutiques");
+    expect(way("/boutiques/adresses/br_1")).toBe("← Nouvelles adresses /boutiques/adresses");
     expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
     expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");
     expect(way("/assistance/marche/prix-du-jour/chk_1")).toBe("← Contrôle des prix /assistance/marche/prix-du-jour");
@@ -301,6 +307,9 @@ describe("where a page stands", () => {
     );
     expect(back("/assistance/marche/prix-du-jour/chk_1", "etat=faits&curseur=page-2&boutique=b_1")).toBe(
       "/assistance/marche/prix-du-jour?curseur=page-2&etat=faits",
+    );
+    expect(back("/boutiques/adresses/br_1", "statut=approved&curseur=page-2&zone=zone_1")).toBe(
+      "/boutiques/adresses?curseur=page-2&statut=approved",
     );
     expect(back("/assistance/signalements/avis/rpt_1", "etat=tous&boutique=b_1")).toBe(
       "/assistance/signalements/avis?boutique=b_1&etat=tous",
@@ -341,7 +350,6 @@ describe("where a page stands", () => {
 
   it("says nothing on an area's only page, a page the roles can't read, or outside the areas", () => {
     expect(way("/a-traiter")).toBeNull();
-    expect(way("/boutiques")).toBeNull();
     expect(way("/catalogue/produits", ["support"])).toBeNull();
     expect(way("/reglages/equipe", ["finance"])).toBeNull();
     expect(way("/connexion")).toBeNull();

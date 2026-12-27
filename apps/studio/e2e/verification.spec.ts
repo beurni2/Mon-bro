@@ -67,6 +67,7 @@ async function signIn(context: BrowserContext, choices: Readonly<Record<string, 
 
 /** The shop's own page as it stands beside each reading of its verification. */
 const SHOP: Readonly<Record<string, string>> = {
+  "web-awa-added": "web-shop-awa-added",
   "web-awa-needs-information": "web-shop-awa-asked",
   "web-awa-after-asked": "web-shop-awa-asked",
   "web-awa-moved": "web-shop-awa-again",
@@ -243,7 +244,7 @@ test("a file waiting for its shop, or already decided, says so in the actions' p
   );
   await expect(decision(page).locator(".facts > div")).toHaveText([
     /^Demande envoyée\s*2\s+décembre à 09:05$/u,
-    /^Éléments demandés\s*Photo de la façade\s*Adresse de retrait$/u,
+    /^Éléments demandés\s*Photo de la façade\s*Adresse de retrait\s*Zone$/u,
     /^Message lu par la boutique\s*Veuillez confirmer l’adresse de retrait\.$/u,
   ]);
   await expect(actions(page)).toHaveCount(0);
@@ -456,13 +457,21 @@ test("information is asked from its form: the items, and one message the shop re
   await row(page, ASK).click();
   await expect(form(page)).toContainText("La boutique complète son dossier, puis le renvoie.");
   const items = form(page).getByRole("group", { name: "Éléments à compléter" }).getByRole("checkbox");
-  // Only what the shop can send again from the app, and the others said (T53).
-  await expect(items).toHaveCount(4);
-  for (const name of ["Adresse de retrait", "Photo de la façade", "Pièce d’identité", "Justificatif de la boutique"]) {
-    await expect(box(page, name)).toBeVisible();
-  }
+  // Only what the shop can send again from the app: the zone, which it can't, is said (T53).
+  const names = [
+    "Nom commercial",
+    "Téléphone de la boutique",
+    "Catégories",
+    "Adresse de retrait",
+    "Horaires",
+    "Photo de la façade",
+    "Pièce d’identité",
+    "Justificatif de la boutique",
+  ];
+  await expect(items).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) await expect(items.nth(index)).toHaveAccessibleName(name);
   await expect(form(page).getByRole("group", { name: "Éléments à compléter" })).toHaveAccessibleDescription(
-    /^Le nom commercial, le téléphone, les catégories, la zone et les horaires ne peuvent pas encore être redemandés\./u,
+    /^La zone ne peut pas encore être redemandée\./u,
   );
   // What's missing is said at its field, and nothing is sent.
   await form(page).getByRole("button", { name: "Envoyer la demande" }).click();
@@ -562,6 +571,40 @@ test("an approval names its activities, says what it publishes and keeps its not
   await shoot(page, "S03-decision-enregistree");
 });
 
+test("an address added since the file was sent is told apart in what's checked, and in what a decision covers and opens (FQ146)", async ({
+  page,
+  context,
+}) => {
+  await openFile(page, context, "web-awa-added");
+  // Two addresses added since are on the page: what was sent with the file says whose it is.
+  await expect(page.locator(".checks > li").filter({ hasText: "Photo de la façade" })).toHaveText([
+    /^Photo de la façade\s*Boutique Awa\s· Pissy/u,
+  ]);
+  const branches = page.locator(".branch");
+  await expect(branches).toHaveCount(3);
+  for (const [name, state] of [
+    ["Awa Dassasgho", "À examiner"],
+    ["Awa Marché", "Vérifiée"],
+  ] as const) {
+    await expect(branches.filter({ hasText: name })).toContainText(
+      new RegExp(`Page publique\\s*Pas en ligne\\s*Vérification de l’adresse\\s*${state}`, "u"),
+    );
+  }
+  await expect(branches.filter({ hasText: "Boutique Awa" })).not.toContainText("Vérification de l’adresse");
+  await row(page, APPROVE).click();
+  await box(page, "Répondre aux recherches").check();
+  await note(page).fill(NOTE);
+  await toCheck(page);
+  await expect(checked(page)).toContainText([
+    /^Concerne\s*Boutique Awa\s· Pissy$/u,
+    /La page publique de la boutique devient visible\.\s*Une autre adresse, déjà approuvée, le devient aussi\s: Awa Marché\s· Pissy\.$/u,
+  ]);
+  await shoot(page, "S03-approuver-adresse-ajoutee", ["1280", "390"]);
+  // A refusal opens nothing, whichever address.
+  await refuse(page, "Adresse introuvable.");
+  await expect(form(page)).not.toContainText("Awa Marché");
+});
+
 test("a restriction names what it keeps and what it takes away, and leaves out at least one activity (F54)", async ({
   page,
   context,
@@ -630,7 +673,7 @@ test("a refusal says it closes the file, and its reason is what the shop reads (
   await expect(checked(page)).toHaveText([
     /^Décision\s*Refuser la boutique$/u,
     /^Concerne\s*Maison Awa, 2 boutiques/u,
-    /^Dès la confirmation\s*La boutique ne pourra pas renvoyer ce dossier\. Pour une adresse, une photo ou une pièce à corriger, demandez-la plutôt\.$/u,
+    /^Dès la confirmation\s*La boutique ne pourra pas renvoyer ce dossier\. Si un élément est à corriger, demandez-le plutôt\.$/u,
     /^Motif lu par la boutique\s*L’adresse de retrait/u,
   ]);
   await answers(context, "web-awa-after-rejected", { decideVerification: "example=web-awa-decided-rejected" });

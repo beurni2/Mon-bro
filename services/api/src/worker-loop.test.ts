@@ -44,12 +44,15 @@ describe("a failure's kind (T13, T57)", () => {
     expect(failureKind(Object.assign(new Error("write CONNECTION_CLOSED host"), { code: "CONNECTION_CLOSED" }))).toBe(
       "database_unavailable",
     );
-    for (const code of ["08006", "40001", "40P01", "53300", "57P01", "57P03"]) {
+    for (const code of ["08006", "40001", "40P01", "53300", "55P03", "57P01", "57P03"]) {
       expect(failureKind(Object.assign(new Error("x"), { name: "PostgresError", code })), code).toBe(
         "database_unavailable",
       );
     }
     expect(failureKind(Object.assign(new Error("x"), { name: "PostgresError", code: "23514" }))).toBe("database");
+    expect(failureKind(Object.assign(new Error("x"), { name: "PostgresError", code: "57014" }))).toBe(
+      "database_too_slow",
+    );
     expect(failureKind(new StorageFault("sign_upload", "exists", 409))).toBe("storage_sign_upload_exists");
     expect(failureKind(new EmbeddingFailure("provider_unavailable"))).toBe("embedding_provider_unavailable");
     expect(failureKind(new TypeError("https://storage.invalid/x?token=y"))).toBe("unexpected");
@@ -61,17 +64,26 @@ describe("a failure's kind (T13, T57)", () => {
       "pending_missing",
       "database",
       "database_unavailable",
+      "database_too_slow",
       "unexpected",
     ]) {
       expect(kind).toMatch(/^[a-z_]{1,40}$/u);
     }
   });
 
-  it("calls only Storage or the database out of reach a passing failure, which never makes a job dead", () => {
+  it("calls only Storage or the database out of reach, or busy, a passing failure, which never makes a job dead", () => {
     for (const kind of ["storage_read_unavailable", "storage_remove_unavailable", "database_unavailable"]) {
       expect(isTransient(kind), kind).toBe(true);
     }
-    for (const kind of ["storage_put_refused", "storage_read_exists", "pending_missing", "database", "unexpected"]) {
+    for (const kind of [
+      "storage_put_refused",
+      "storage_read_exists",
+      "pending_missing",
+      "database",
+      // A statement that never ends would keep the job coming back for ever.
+      "database_too_slow",
+      "unexpected",
+    ]) {
       expect(isTransient(kind), kind).toBe(false);
     }
   });

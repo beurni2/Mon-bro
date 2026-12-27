@@ -9,7 +9,7 @@ import { Counter, idOf, keyed, type Person, type Who } from "../counter/counter.
 import { call, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, DAY_MS } from "../pro/daily-prices.ts";
-import { verify } from "../pro/shops.ts";
+import { addLater, checkApproved, verify } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
 
 const kit = makeKit();
@@ -250,22 +250,23 @@ describe("keeping a shop (B26; T16)", () => {
     for (const feature of FEATURES) await counter.switched(feature, "branch", at.branchId, true);
     await verify(kit, at.merchantId, "approved", ["confirm_daily_prices"]);
     expect(await standing()).toEqual(["verified"]);
-    // A branch made after Studio's decision isn't published until the next one (FQ88).
-    const hidden = await kit.sql`
-      UPDATE app.verification SET decided_at = (SELECT created_at - interval '1 second' FROM app.branch WHERE id = ${at.branchId})
-      WHERE merchant_id = (SELECT merchant_id FROM app.branch WHERE id = ${at.branchId}) RETURNING 1`;
-    expect(hidden).toHaveLength(1);
+    // One whose shop's file Studio takes up again isn't published until it has decided (FQ88).
+    await verify(kit, at.merchantId, "submitted");
     expect(await standing()).toEqual([]);
     expect(await itemsOf(debby, `?public_id=${publicId}`)).toEqual([]);
     // Nor does the answer already given name it.
     for (const sent of [randomUUID(), key]) {
       expect(codeOf(await save(debby, shopOf(publicId), sent))).toEqual([404, "NOT_FOUND", "public_id"]);
     }
-    await kit.sql`
-      UPDATE app.verification SET decided_at = (SELECT created_at FROM app.branch WHERE id = ${at.branchId})
-      WHERE merchant_id = (SELECT merchant_id FROM app.branch WHERE id = ${at.branchId})`;
+    await verify(kit, at.merchantId, "approved", ["confirm_daily_prices"]);
     expect(await standing()).toEqual(["verified"]);
     expect(kept(await save(debby, shopOf(publicId), key))).toEqual(favourite);
+    // An address added since is kept only once Studio has approved it (FQ146).
+    const later = await addLater(kit, at, at.zoneId, "Annexe");
+    const itsPage = shopOf(await publicIdOf(later));
+    expect(codeOf(await save(debby, itsPage))).toEqual([404, "NOT_FOUND", "public_id"]);
+    await checkApproved(kit, later);
+    expect(kept(await save(debby, itsPage))).toMatchObject({ standing: "verified" });
   });
 
   it("is refused for one that isn't there, and never by a branch's own id (T7, T16)", async () => {

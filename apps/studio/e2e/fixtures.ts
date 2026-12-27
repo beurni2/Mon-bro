@@ -13,6 +13,7 @@
 import { messageOf } from "@monbro/contracts";
 
 import { AI_FIXTURES, PLANTED_AI } from "./ai-fixtures.ts";
+import { BRANCH_CHECK_FIXTURES } from "./branch-check-fixtures.ts";
 import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { CASE_MONEY_FIXTURES } from "./case-money-fixtures.ts";
 import { CHECK_FIXTURES } from "./check-fixtures.ts";
@@ -353,6 +354,23 @@ const awaShop = (
   server_time: read,
 });
 const [awaPissyDetails, awaGounghinDetails] = awaDossier.branches;
+/** An address added once Studio had let the shop in: it has its own check, and no page yet (FQ146). */
+const awaAddedDetails = {
+  ...awaPissyDetails,
+  id: "br_awa_dassasgho",
+  name: "Awa Dassasgho",
+  zone: { id: "zone_dassasgho", name: "Dassasgho" },
+  address: "Adresse fictive, Dassasgho",
+  check_state: "submitted",
+};
+const awaCheckedDetails = {
+  ...awaAddedDetails,
+  id: "br_awa_pissy_marche",
+  name: "Awa Marché",
+  zone: { id: "zone_pissy", name: "Pissy" },
+  address: "Adresse fictive, marché de Pissy",
+  check_state: "approved",
+};
 const nothingYet = { published: false, products: { active: 0, paused: 0 }, team: [] };
 const awaWaiting = [
   { branch: awaPissyDetails, ...nothingYet },
@@ -1275,22 +1293,13 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ]),
   },
   // The same shop the next day: one branch guests can open, with a team and products; one closed to
-  // buyers, with neither; one added since, which guests can't open (FQ88).
+  // buyers, with neither; one added since, which guests can't open before Studio has checked it (FQ146).
   "web-shop-awa-approved": {
     ...oneShop,
     body: awaShop(
       { status: "approved", permitted_activities: ["answer_requests", "confirm_daily_prices"] },
       [
-        {
-          ...nothingYet,
-          branch: {
-            ...awaPissyDetails,
-            id: "br_awa_dassasgho",
-            name: "Awa Dassasgho",
-            zone: { id: "zone_dassasgho", name: "Dassasgho" },
-            address: "Adresse fictive, Dassasgho",
-          },
-        },
+        { ...nothingYet, branch: awaAddedDetails },
         {
           branch: awaPissyDetails,
           published: true,
@@ -1326,6 +1335,15 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ],
       ["2026-12-03T10:00:00Z", "2026-12-03T10:20:00Z"],
     ),
+  },
+  // The shop still waiting, with one address of its file and two added since, one of them approved already.
+  "web-shop-awa-added": {
+    ...oneShop,
+    body: awaShop({}, [
+      { ...nothingYet, branch: awaAddedDetails },
+      { ...nothingYet, branch: awaCheckedDetails },
+      { branch: awaPissyDetails, ...nothingYet },
+    ]),
   },
   // What Maison Awa sells at Gounghin: one of each state, one archived in the catalog, another page.
   "web-branch-products": {
@@ -1365,18 +1383,30 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       documents: awaDossier.documents.filter((one) => one.branch === undefined),
     },
   },
+  // The same dossier with two addresses added since it was sent, one of them approved already.
+  "web-awa-added": {
+    ...dossier,
+    body: {
+      ...awaDossier,
+      branches: [awaAddedDetails, awaCheckedDetails, ...awaDossier.branches.slice(0, 1)],
+      documents: awaDossier.documents.filter((one) => one.branch === undefined),
+    },
+  },
   // The same dossier waiting for the shop, then decided: no decision to take.
   "web-awa-needs-information": {
     ...dossier,
     body: awaDecided(
       "needs_information",
-      { requested_items: ["branch_photo", "branch_address"] },
+      // The zone, asked before Studio stopped offering it: still said.
+      { requested_items: ["branch_photo", "branch_address", "branch_zone"] },
       "Veuillez confirmer l’adresse de retrait.",
     ),
   },
   "web-awa-approved": {
     ...dossier,
     body: awaDecided("approved", {
+      // The API gives every address: the one added since has its own check, and this decision isn't its own.
+      branches: [awaAddedDetails, ...awaDossier.branches],
       permitted_activities: ["answer_requests", "confirm_daily_prices"],
       campaign_eligibility: { status: "pending", missing: ["paid_feature"] },
       // Its name when Studio approved it: the shop changed it since.
@@ -2544,6 +2574,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...REVIEW_FIXTURES,
   ...INTENT_FIXTURES,
   ...MESSAGE_FIXTURES,
+  // S03's addresses checked by themselves (e2e/branch-check-fixtures.ts).
+  ...BRANCH_CHECK_FIXTURES,
   // S05's checks of the day's prices (e2e/check-fixtures.ts).
   ...CHECK_FIXTURES,
   ...PAYMENT_FIXTURES,

@@ -27,13 +27,18 @@ export {
 } from "./authz/eligibility.ts";
 export { BUCKETS, PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL, PUBLIC_BUCKET, type BucketSpec } from "./storage/buckets.ts";
 export {
-  API_POOL,
+  API_LINK,
   connect,
   databaseTarget,
+  HEALTH_LINK,
   POOLER_APP_USER,
+  SCRIPT_LINK,
   SESSION_POOLER_HOST,
   SESSION_POOLER_PORT,
+  WORKER_LINK,
+  type DatabaseLink,
   type DatabaseTarget,
+  type Pool,
 } from "./db/connection.ts";
 export { poolerTls, SUPABASE_ROOT_CA_PATH, supabaseRootCa, type PinnedTls } from "./db/tls.ts";
 export {
