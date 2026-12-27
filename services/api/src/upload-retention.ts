@@ -68,12 +68,14 @@ async function discard(deps: WorkerDeps, batch: number): Promise<{ ids: string[]
 
 /** Discarded uploads whose objects a run before failed to remove, oldest first. */
 async function leftOver(deps: WorkerDeps, exclude: readonly string[], batch: number) {
-  const rows = await deps.sql<{ id: string }[]>`
-    SELECT id FROM app.upload
-    WHERE status = 'discarded' AND removed_at IS NULL AND NOT (id = ANY(${[...exclude]}))
-    ORDER BY discarded_at, id
-    LIMIT ${batch}
-  `;
+  const rows = await deps.sql.begin(
+    (tx) => tx<{ id: string }[]>`
+      SELECT id FROM app.upload
+      WHERE status = 'discarded' AND removed_at IS NULL AND NOT (id = ANY(${[...exclude]}))
+      ORDER BY discarded_at, id
+      LIMIT ${batch}
+    `,
+  );
   return { ids: rows.map((row) => row.id), full: rows.length === batch };
 }
 

@@ -632,8 +632,12 @@ async function hear(deps: Deps, mode: AiMode, recording: RecordingRow, key: stri
   if (audioMs === null) return { kind: "failed", failure: "type", audioMs: null };
   if (audioMs > MOST_RECORDING_MS)
     return { kind: "failed", failure: "too_long", audioMs: Math.min(audioMs, MOST_KEPT_MS) };
-  const [still] = await deps.sql`
-    SELECT 1 FROM app.voice_recording WHERE id = ${recording.id} AND state = 'transcribing' AND transcribe_key = ${key}`;
+  const [still] = await deps.sql.begin(
+    (tx) => tx`
+      SELECT 1 FROM app.voice_recording
+      WHERE id = ${recording.id} AND state = 'transcribing' AND transcribe_key = ${key}
+    `,
+  );
   if (still === undefined) return { kind: "overtaken" };
   const came = await transcribed(deps.speech, mode, { audio: read.bytes, audioMs });
   usages.push(came.usage);

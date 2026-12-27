@@ -13,7 +13,7 @@ import { fakeSpeech } from "./ai/speech.ts";
 import { buildApp } from "./app.ts";
 import { readAuthConfig } from "./auth/config.ts";
 import { devTestNumbers } from "./auth/sms.ts";
-import { connect } from "./db/connection.ts";
+import { API_LINK, connect, HEALTH_LINK } from "./db/connection.ts";
 import { devPartner } from "./money/dev-partner.ts";
 import { simulatedPartnerPresent } from "./money/simulated-partner.ts";
 import { readStorageConfig } from "./storage/config.ts";
@@ -27,7 +27,8 @@ if (environment !== "dev" && environment !== "prod") throw new Error("server: MO
 if (environment === "prod") throw new Error("server: prod has no SMS provider until FQ11 is answered (ADR-008)");
 const auth = readAuthConfig(environment, process.env);
 const storage = supabaseStorage(readStorageConfig(process.env));
-const sql = connect(url);
+const sql = connect(url, API_LINK);
+const healthSql = connect(url, HEALTH_LINK);
 const clock = await prepareClock(environment, sql);
 await simulatedPartnerPresent(environment, sql);
 const partner = devPartner(environment, process.env, sql, clock)?.partner;
@@ -37,6 +38,7 @@ const embedding = fakeEmbedding();
 const speech = fakeSpeech();
 const app = buildApp({
   sql,
+  healthSql,
   clock,
   auth,
   sms: devTestNumbers(auth),
@@ -52,6 +54,6 @@ await app.listen({ host: "0.0.0.0", port });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
-    void app.close().then(() => sql.end({ timeout: 5 }));
+    void app.close().then(() => Promise.all([sql.end({ timeout: 5 }), healthSql.end({ timeout: 5 })]));
   });
 }

@@ -30,6 +30,7 @@ import { bare, NO_STORE, problem } from "./answers.ts";
 import { afterReply, runAfterReplies } from "./after-reply.ts";
 import { authenticate, type Authenticated } from "./auth/sessions.ts";
 import { decide, type Request } from "./authz/decide.ts";
+import { databaseFailure } from "./db/failures.ts";
 import type { Deps } from "./deps.ts";
 import { countDenial, leadNamed } from "./eligibility-denials.ts";
 import { errorKind } from "./health.ts";
@@ -225,6 +226,10 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
       }
       if (refusedContent(error)) return problem(reply, "INVALID_REQUEST");
       request.log.error({ event: "unexpected_failure", kind: errorKind(error) }, "failed");
+      // The database out of reach or busy, or a statement stopped at its limit (./db/connection.ts): the same
+      // request may do better in a moment, and a command's key makes it safe to send again (T54).
+      const database = databaseFailure(error);
+      if (database === "unavailable" || database === "too_slow") return bare(reply, 503);
     } catch (failure) {
       request.log.error({ event: "unexpected_failure", kind: errorKind(failure) }, "failed");
     }

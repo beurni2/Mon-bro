@@ -1,0 +1,41 @@
+# Stage 4: no question to the database waits for ever
+
+`claude/project-thread-gjcafn`, on 27 December 2026, before Stage 6's first slice. No migration, no route, no change to the contract. Its sources: spec §33; T1, T13, T24, T54, T55, T59; `docs/TECH-DESIGN.md` sections 6 and 8; `docs/plans/stage-0-ops.md` section 1.
+
+## 1. What it gives
+
+Everything the API and the worker do goes through a few connections to Postgres. Until now nothing said how long a question, a wait for a lock or an open transaction may keep one. Each process now says so.
+
+| | Connections | One statement | One wait for a lock | An open transaction, silent | A wait for a connection |
+|---|---|---|---|---|---|
+| The API's requests | 6 | 8 s | 3 s | 10 s | 4 s |
+| Its health check | 1, its own | 2 s | 1 s | 2 s | 2 s |
+| The worker | 4 | 60 s | 10 s | 60 s | none |
+| A script (`ops`, a migration) | 6 | none | none | 60 s | none |
+
+- **The API answers before its callers give up:** Studio and the public pages wait 10 seconds, the app 20. A wait for a lock is milliseconds in ordinary use.
+- **Eleven of the pooler's fifteen connections,** one fewer than before with the health check's own: a script's one or two still fit beside them.
+- **The worker needs four:** it works one job at a time, and the simulated partner's sender one message at a time.
+- **A script has no limit on a statement:** a seed or a migration may take minutes. A run that's cut off mid-transaction no longer keeps its locks for more than a minute.
+
+## 2. How
+
+- **Each transaction says its limits first** (`services/api/src/db/connection.ts`): `connect` gives the driver's `begin` one more step, `SET LOCAL` of `statement_timeout`, `lock_timeout` and `idle_in_transaction_session_timeout`, for that transaction alone. They can't be sent with the connection: Supabase's pooler drops every setting a client gives as it connects, the search path apart, and says nothing (`docs/LIMITATIONS.md`). Set by the code, they're the same on `ci`, `dev` and `prod`, whatever a database was given by hand. It costs one round trip in Paris, a millisecond or two.
+- **Nothing is asked outside a transaction.** Twenty-one reads asked the pool directly, among them the localities, the zones and the categories, where no limit would have reached them. `Deps.sql` is now a pool that only opens transactions (`Pool`), so the compiler refuses the next one.
+- **The driver keeps its own limit behind the server's**, two seconds longer (`query_timeout`), for a network that goes silent, which would otherwise hold a connection for minutes. A request that waits too long for a connection is let go without being sent (`queue_timeout`).
+- **The health check has a connection of its own** (`Deps.healthSql`). Fly stops sending anyone to a Machine whose check fails, and there's one Machine, so busy requests must never make it fail. A database out of reach still does.
+- **What a stopped question answers:** 503 with no body, which the contract allows any operation ("something it needs is out of reach"), instead of 500. The app, Studio and the public pages read both alike. A command the server stopped has kept nothing, its receipt included; whatever became of one the network cut, the same key is safe to send again (T54).
+- **What the worker makes of it** (`services/api/src/db/failures.ts`): a lock not had in time passes on its own, so it never makes a job dead; a statement stopped at its limit is the job's own failure, as any refusal of the database, under its own name (`database_too_slow`).
+- **A migration gives way** (`services/api/src/db/migrate.ts`). To change a table, it waits for whoever is reading it, and everyone who comes after waits behind it. It now waits two seconds, lets them through, and tries again: six tries over about forty seconds, then it stops, with nothing kept, and says so.
+
+## 3. Tests first
+
+- `tests/src/db/limits.test.ts`, on Postgres, with short limits: a transaction carries its limits and leaves none behind; a statement, a wait for a lock and a silent transaction are each stopped, and the connection or the lock is free again; a question outside a transaction is stopped by the driver; a transaction that finds no connection in time never runs. Then the API itself: with a table locked and more requests for it than connections, the health check answers at once, each request ends within its limit with 503 and no body, another table's reads go on, and all's well once the lock is gone; a command stopped by a lock is done by the same key sent again.
+- `tests/src/db/migrations.test.ts`: a migration that finds its table in use gives way, lets a later reader through, and is applied once the first has gone; it stops after its last try with nothing kept.
+- `services/api/src/db/failures.test.ts`, `connection.test.ts`, `worker-loop.test.ts` and `app.test.ts`: what each failure is called and answers.
+- Once, not kept: the database tests with the API's limits on every pool, and a check that no transaction asks for a second connection while it holds one.
+
+## 4. Not in it
+
+- An alert when a question is stopped: the log has it; what tells someone comes with the alerts' own slice.
+- A second Machine for the API. The pooler's pool is raised first: fifteen connections hold one.

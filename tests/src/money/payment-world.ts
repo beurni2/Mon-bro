@@ -187,6 +187,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
   const app = buildApp(
     {
       sql,
+      healthSql: sql,
       clock,
       auth,
       sms,

@@ -2,7 +2,8 @@
 // Paris as monbro_app, read here, handed to postgres.js as options it can't override from the URL or
 // the environment.
 import { afterEach, describe, expect, it } from "vitest";
-import { connect, databaseTarget } from "./connection.ts";
+import { API_LINK, connect, databaseTarget, HEALTH_LINK, SCRIPT_LINK, WORKER_LINK } from "./connection.ts";
+import { GIVES_WAY } from "./migrate.ts";
 import { supabaseRootCa } from "./tls.ts";
 
 const GOOD = "postgresql://monbro_app:s%40cret@localhost:5432/postgres";
@@ -111,7 +112,7 @@ describe("connect", () => {
     process.env["PGHOST"] = "db.example.com";
     process.env["PGDEBUG"] = "true";
     process.env["PGSSLMODE"] = "require";
-    const sql = connect(GOOD);
+    const sql = connect(GOOD, API_LINK);
     try {
       expect(sql.options.host).toEqual(["127.0.0.1"]);
       expect(sql.options.port).toEqual([5432]);
@@ -124,9 +125,33 @@ describe("connect", () => {
     }
   });
 
+  it("fits the pooler's fifteen connections, a script's two included, and answers before the callers give up", () => {
+    const [api, health, worker] = [API_LINK, HEALTH_LINK, WORKER_LINK].map((link) => link.connections);
+    expect((api ?? 0) + (health ?? 0) + (worker ?? 0) + 2).toBeLessThanOrEqual(15);
+    // Studio and the public pages wait 10 seconds, Fly's check 3; a wait for a lock ends before its statement would.
+    expect(API_LINK.statement).toBeLessThan(10_000);
+    expect(HEALTH_LINK.statement).toBeLessThan(3_000);
+    for (const { lock, statement } of [API_LINK, HEALTH_LINK, WORKER_LINK]) expect(lock).toBeLessThan(statement ?? 0);
+    // A file that changes a table gives way before the requests behind it give up (./migrate.ts).
+    expect(GIVES_WAY.after).toBeLessThan(API_LINK.lock ?? 0);
+    expect(SCRIPT_LINK.statement).toBeUndefined();
+  });
+
+  it("gives the driver a limit of its own behind the server's, and none to a script, whose statements take what they take", async () => {
+    for (const [link, query, queue] of [
+      [API_LINK, 10, 4],
+      [WORKER_LINK, 62, 0],
+      [SCRIPT_LINK, 0, 0],
+    ] as const) {
+      const sql = connect(GOOD, link);
+      expect(sql.options).toMatchObject({ max: link.connections, query_timeout: query, queue_timeout: queue });
+      await sql.end({ timeout: 1 });
+    }
+  });
+
   it("gives the pooler TLS pinned to Supabase's root alone, which PGSSLMODE can't loosen", async () => {
     process.env["PGSSLMODE"] = "disable";
-    const sql = connect(POOLER);
+    const sql = connect(POOLER, API_LINK);
     try {
       expect(sql.options.host).toEqual(["aws-1-eu-west-3.pooler.supabase.com"]);
       expect(sql.options.ssl).toEqual({ ca: [supabaseRootCa()], rejectUnauthorized: true });

@@ -1,0 +1,44 @@
+// What a failure of the database says about trying again: the API's answer (../app.ts) and a job's next try
+// (../worker-loop.ts) read it here. The code alone is read, never the message, which can quote a row's
+// values (T13).
+
+/** The driver's and the network's codes for a database out of reach, or a connection to it not had in time. */
+const CONNECTION_CODES = new Set([
+  "CONNECTION_CLOSED",
+  "CONNECTION_ENDED",
+  "CONNECTION_DESTROYED",
+  "CONNECT_TIMEOUT",
+  "QUEUE_TIMEOUT",
+  "QUERY_TIMEOUT",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EPIPE",
+]);
+
+/**
+ * Postgres's SQLSTATEs that pass on their own: a connection lost (class 08), a serialization failure or a
+ * deadlock (40001, 40P01), resources short (class 53), a lock not had within its limit (55P03,
+ * ./connection.ts), the server shutting down or starting (57P01 to 57P03).
+ */
+const PASSING_SQLSTATE = /^(08...|40001|40P01|53...|55P03|57P0[123])$/u;
+
+/** The SQLSTATE of a statement the server stopped at its limit (`statement_timeout`, ./connection.ts). */
+const STOPPED = "57014";
+
+/**
+ * `unavailable`: out of reach, or busy with others, which passes on its own. `too_slow`: a statement stopped
+ * at its limit, which may be the statement's own fault. `refused`: any other refusal of the database's.
+ */
+export type DatabaseFailure = "unavailable" | "too_slow" | "refused";
+
+/** Which of the database's failures `error` is, or undefined when it isn't one. */
+export function databaseFailure(error: unknown): DatabaseFailure | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === "string" && CONNECTION_CODES.has(code)) return "unavailable";
+  if (error.name !== "PostgresError") return undefined;
+  if (typeof code !== "string") return "refused";
+  if (PASSING_SQLSTATE.test(code)) return "unavailable";
+  return code === STOPPED ? "too_slow" : "refused";
+}

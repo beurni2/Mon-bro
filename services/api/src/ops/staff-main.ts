@@ -4,7 +4,7 @@
 // its last two digits only. `ops` runs it from slice 8b; a mistake in the arguments prints the usage
 // and changes nothing, and any other failure prints only its kind (one transaction: nothing changed).
 
-import { connect } from "../db/connection.ts";
+import { connect, SCRIPT_LINK } from "../db/connection.ts";
 import { errorKind } from "../health.ts";
 import { prepareClock } from "../time/clock.ts";
 import { runStaffCommand, STAFF_COMMANDS, StaffCommandError, type StaffCommand } from "./staff.ts";
@@ -25,7 +25,7 @@ if (!url) throw new Error("ops:staff: DATABASE_URL is missing");
 const environment = process.env["MONBRO_ENV"];
 if (environment !== "dev" && environment !== "prod") throw new Error("ops:staff: MONBRO_ENV must be dev or prod");
 
-const sql = connect(url);
+const sql = connect(url, SCRIPT_LINK);
 try {
   const clock = await prepareClock(environment, sql);
   for (const line of await runStaffCommand({ sql, clock }, command, phone, role)) console.log(line);

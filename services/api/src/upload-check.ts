@@ -104,9 +104,11 @@ async function abandon(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome>
 }
 
 export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome> {
-  const [upload] = await deps.sql<UploadFacts[]>`
-    SELECT status, purpose, content_type, byte_size FROM app.upload WHERE id = ${job.subjectId}
-  `;
+  const [upload] = await deps.sql.begin(
+    (tx) => tx<UploadFacts[]>`
+      SELECT status, purpose, content_type, byte_size FROM app.upload WHERE id = ${job.subjectId}
+    `,
+  );
   if (!upload) {
     return deps.sql.begin(async (tx) =>
       (await finishJob(tx, job, await deps.clock.sample(tx))) ? "gone" : "superseded",

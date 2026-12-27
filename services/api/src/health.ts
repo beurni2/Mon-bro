@@ -1,7 +1,9 @@
 // GET /v1/health (the contract's getHealth): 200 with the database's clock when the API and its
 // database answer, 503 with no body when the database doesn't. Public, and it carries nothing but
 // the server's clock (T1). The time comes from the time module, so on `dev` it shows the dev
-// clock's time (T5).
+// clock's time (T5). It asks on a connection of its own (./db/connection.ts `HEALTH_LINK`): Fly sends
+// nobody to a Machine whose check fails (infra/api/fly.toml), so requests that keep every other
+// connection busy must not make it fail.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { bare, JSON_TYPE, NO_STORE } from "./answers.ts";
@@ -12,7 +14,7 @@ import { toInstant } from "./time/clock.ts";
 export async function health(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   let serverTime: string;
   try {
-    serverTime = toInstant(await deps.sql.begin((tx) => deps.clock.sample(tx)));
+    serverTime = toInstant(await deps.healthSql.begin((tx) => deps.clock.sample(tx)));
   } catch (error) {
     // Its kind only: a driver's message can quote a connection string's parts or a row's values (T13).
     request.log.warn({ event: "health_database_unavailable", kind: errorKind(error) }, "database unavailable");

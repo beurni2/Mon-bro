@@ -20,6 +20,7 @@ import { recordingOf, SPOKEN, spokenScoreOf, type Spoken, type SpokenScore } fro
 import { ACTIVE_PROMPTS, EVALUATED_MODELS, type ActiveModel, type EvaluatedModels } from "./ai/models.ts";
 import { transcribed, type SpeechAdapter } from "./ai/speech.ts";
 import { embedText, keepVector } from "./catalog-index.ts";
+import type { Pool } from "./db/connection.ts";
 import type { Deps } from "./deps.ts";
 import { available, toJson } from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
@@ -303,7 +304,7 @@ class Undone<T> extends Error {
 }
 
 /** What `body` answers in a transaction then rolled back, whatever it wrote. */
-async function undoing<T>(sql: postgres.Sql, body: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
+async function undoing<T>(sql: Pool, body: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
   const ended: unknown = await sql
     .begin(async (tx) => {
       throw new Undone(await body(tx));
