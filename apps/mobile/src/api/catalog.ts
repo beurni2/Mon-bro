@@ -62,6 +62,10 @@ export const ownLine = (line: StockLineBody): OwnLine => ({
   updated_at: line.updated_at,
 });
 
+/** Why it moved: the contract's list, and what a Plan d'offre will add to it (Stage 6): `pool`, set aside when it's
+ * published; `allot`, one for each buyer once it succeeds; `unpool`, what's left given back when it ends. */
+export type MovementReason = MovementBody["reason"] | "pool" | "allot" | "unpool";
+
 /** A movement, field by field as the app reads it: who recorded it by name alone, never the grant. A
  * reservation's hold and release (the api lane's slice 5) name no one: never the buyer (FQ48). Its
  * handover (the api lane's slice 6) is the branch's own, by the person who confirmed it. */
@@ -69,14 +73,16 @@ export type OwnMovement = {
   id: string;
   variant: { id: string; label: string };
   condition: LineCondition;
-  reason: MovementBody["reason"];
+  reason: MovementReason;
   on_hand_delta: number;
   /** What a reservation holds (+), releases or hands over (−); 0 for the branch's other movements. */
   reserved_delta: number;
+  /** What a Plan d'offre sets aside (+), gives its buyers or gives back (−); 0 for every other movement. */
+  pooled_delta: number;
   counts_after: OwnLine["counts"];
   version_after: number;
   note?: string;
-  recorded_by: { source: "branch" | "studio" | "reservation"; display_name?: string };
+  recorded_by: { source: "branch" | "studio" | "reservation" | "campaign"; display_name?: string };
   recorded_at: string;
 };
 
@@ -87,6 +93,7 @@ export const ownMovement = (movement: MovementBody): OwnMovement => ({
   reason: movement.reason,
   on_hand_delta: movement.on_hand_delta,
   reserved_delta: movement.reserved_delta,
+  pooled_delta: movement.pooled_delta,
   counts_after: ownCounts(movement.counts_after),
   version_after: movement.version_after,
   ...(movement.note === undefined ? {} : { note: movement.note }),

@@ -115,6 +115,7 @@ import {
   equivalenceKey,
   fakeEmbedding,
   type FakeStorage,
+  fillPool,
   fold,
   giveBack,
   handOver,
@@ -123,6 +124,7 @@ import {
   keepPreview,
   keepStatement,
   lockCorrection,
+  lockLine,
   lockOrder,
   makePayout,
   type Movement,
@@ -159,6 +161,7 @@ import {
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
 import { removeAccounts, removeCategories, removePaidOrders, removeSwitches } from "../accounts.ts";
 import { sendOut, verifiedAccount } from "../money/payout-rows.ts";
+import { nextVersion, plantCampaign, plantedWithUnits, plantEnd } from "../pro/campaign-rows.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
@@ -309,6 +312,9 @@ export interface OwnZones {
   readonly open: string;
   readonly archived: string;
 }
+
+/** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
+export type PlantedPlan = "first" | "competitor" | "over" | "leaving" | "again";
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
 export type PaymentOf =
@@ -641,6 +647,16 @@ export interface PlantedWorld extends World {
    * merchant's first branch and at the competitor's branch, each id its branch's staff's alone.
    */
   readonly registrations: Readonly<Record<"first" | "competitor", string>>;
+  /**
+   * The shops' Plans d'offre (M14, M18; T7, T9, T20; db/migrations/0080): one published at the merchant's first branch
+   * and one at the competitor's, each by its keeper, a place for each of eight pieces. The first's id and amounts are
+   * for its owner, its manager and its finance alone; the competitor's, for no role here. The first branch has another,
+   * `over`, that its keeper cancelled. The shop that's paid, which lacks nothing, has the same product and pieces enough
+   * for each cell that publishes, its registration of it; and two plans its owner cancels: `leaving`, and `again` twice.
+   */
+  readonly campaigns: Readonly<Record<PlantedPlan, string>> & {
+    readonly open: { readonly branch: string; readonly registration: string };
+  };
   /** A registration's version now. */
   registrationVersion(id: string): Promise<number>;
   /**
@@ -2549,6 +2565,7 @@ export async function plantWorld(
     owner: staffUsers["staff.owner"],
     readers: ["staff.owner", "staff.finance"],
     status: "approved",
+    activities: ["offer_plans"],
     branchTo: [
       PAYOUTS,
       HELD_SALES,
@@ -2714,6 +2731,8 @@ export async function plantWorld(
     owner?: string;
     readers: readonly Role[];
     status: "draft" | "submitted" | "approved";
+    /** What Studio permits it, nothing unless said. */
+    activities?: readonly string[];
     branchTo?: readonly Reading[];
   }): Promise<Dossier> {
     const { label } = options;
@@ -2775,8 +2794,8 @@ export async function plantWorld(
       await tx`
         INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
                                       submitted_at, created_at, updated_at)
-        VALUES (${ids.verification}, ${ids.merchant}, ${options.status}, '{}', '[]'::jsonb, NULL,
-                ${submitted ? 2 : 1}, ${submitted ? AT : null}, ${DAY_BEFORE}, ${AT})`;
+        VALUES (${ids.verification}, ${ids.merchant}, ${options.status}, ${[...(options.activities ?? [])]}::text[],
+                '[]'::jsonb, NULL, ${submitted ? 2 : 1}, ${submitted ? AT : null}, ${DAY_BEFORE}, ${AT})`;
       if (!submitted) return;
       await tx`
         INSERT INTO app.verification_event (id, verification_id, status, by_party, actor_id, note, reason,
@@ -2891,6 +2910,7 @@ export async function plantWorld(
   const images = await plantImages();
   const { keepers, receipts } = await plantStock();
   const registrations = await plantRegistrations();
+  const campaigns = await plantCampaigns();
   const suggestions = await plantSuggestions();
   const requests = await plantRequests();
   const guidanceSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", true));
@@ -4964,6 +4984,109 @@ export async function plantWorld(
       }
     });
     return ids;
+  }
+
+  /**
+   * The shops' plans (`PlantedWorld["campaigns"]`), as publishBranchCampaign writes one, with their units, on the
+   * database's clock; and « Plans d'offre » switched on in the world's locality, by an operator who isn't one of its.
+   */
+  async function plantCampaigns(): Promise<PlantedWorld["campaigns"]> {
+    const by = random("usr");
+    const { target: pack } = await plantPair();
+    const [granted] = await sql<{ id: string }[]>`
+      SELECT id FROM app.staff_grant WHERE merchant_id = ${paid.merchant} AND user_id = ${staffUsers["staff.owner"]}`;
+    if (granted === undefined) throw new Error("privacy: the shop that's paid has no owner");
+    const owner = { user: staffUsers["staff.owner"], grant: granted.id, branch: paid.branch };
+    const ids = { first: random("pl"), competitor: random("pl") };
+    const registration = random("bpr");
+    await sql.begin(async (tx) => {
+      await nextVersion(tx, pack, { by, at: AT, imageId: images.approved });
+      await switchedOn(tx, "offer_plans", locality, by);
+      for (const [which, keeper, readers] of [
+        ["first", keepers.first, ["staff.owner", "staff.manager", "staff.finance"]],
+        ["competitor", keepers.competitor, []],
+      ] as const) {
+        const label = `the ${which === "first" ? "first branch" : "competitor"}'s plan`;
+        await record(tx, keeper, pack, "received", 10, null, AT);
+        const now = await clock.sample(tx);
+        const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
+        const prices = [priceSentinel(`${label}'s first price`, readers), priceSentinel(`${label}'s next`, readers)];
+        prices.sort((a, b) => b.amount - a.amount);
+        const deposit = drawnBeside(
+          () => priceSentinel(`${label}'s deposit`, readers),
+          (amount) => amount,
+        );
+        const [high, low] = prices as [Sentinel & { amount: number }, Sentinel & { amount: number }];
+        const upfront = Math.min(deposit.amount, low.amount);
+        const hash = randomBytes(32).toString("hex");
+        sentinels.push(high, low, deposit, shopSentinel(`${label}'s id`, [ids[which]], readers), {
+          ...shopSentinel(`${label}'s terms' hash`, [hash], []),
+        });
+        const line = await lockLine(tx, { branchId: keeper.branch, variantId: pack, condition: "new" });
+        await plantCampaign(tx, {
+          ...{ id: ids[which], branchId: keeper.branch, variantId: pack, imageId: images.approved },
+          ...{ personId: keeper.user, places: 8, at },
+          change: {
+            simulated: true,
+            tiers: tx.json([
+              { threshold: 1, price: high.amount },
+              { threshold: 5, price: low.amount },
+            ]),
+            upfront_xof: upfront,
+            terms_hash: hash,
+          },
+        });
+        const filled = await fillPool(
+          tx,
+          line,
+          { campaignId: ids[which], personId: keeper.user, units: 8 },
+          { key: randomUUID(), requestId: `req_${letters(11)}`, now },
+        );
+        if ("refusal" in filled) throw new Error("privacy: a plan has fewer units than its places");
+      }
+      await tx`
+        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                        registered_at, updated_at, version)
+        VALUES (${registration}, ${paid.branch}, ${pack}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1)`;
+      await record(tx, owner, pack, "received", 1_000, null, AT);
+    });
+    const now = await sql.begin((tx) => clock.sample(tx));
+    const plain = (keeper: { user: string; branch: string }) =>
+      plantedWithUnits(
+        sql,
+        {
+          ...{ branchId: keeper.branch, variantId: pack, imageId: images.approved, personId: keeper.user, places: 2 },
+          change: { simulated: true },
+        },
+        now,
+      );
+    // The two pieces the first branch has left.
+    const over = await plain(keepers.first);
+    const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
+    await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
+    const [leaving, again] = [await plain(owner), await plain(owner)];
+    return { ...ids, over, leaving, again, open: { branch: paid.branch, registration } };
+  }
+
+  /** Studio opened `key` in the locality `at`, the day before, by the operator `by`: its preview, its history, the switch. */
+  async function switchedOn(tx: TransactionSql, key: string, at: string, by: string): Promise<void> {
+    const [previewId, switchId] = [random("fsp"), random("fsw")];
+    await tx`
+      INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                              impact_branches, impact_buyers, impact_open_requests, created_at,
+                                              expires_at)
+      VALUES (${previewId}, ${by}, ${key}, 'locality', ${at}, true, 0, 0, 0, 0, ${DAY_BEFORE},
+              ${DAY_BEFORE}::timestamptz + interval '10 minutes')`;
+    await tx`
+      INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
+                                             reason, operator_id, impact_branches, impact_buyers,
+                                             impact_open_requests, version, effective_at)
+      SELECT ${random("fsc")}, ${previewId}, ${switchId}, ${key}, 'locality', id, name, true, 'Pilote', ${by}, 0, 0, 0,
+             1, ${DAY_BEFORE}
+      FROM app.locality WHERE id = ${at}`;
+    await tx`
+      INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at, changed_at)
+      VALUES (${switchId}, ${key}, 'locality', ${at}, ${at}, true, 1, ${DAY_BEFORE}, ${DAY_BEFORE})`;
   }
 
   /**
@@ -7967,6 +8090,7 @@ export async function plantWorld(
       return row?.version ?? 0;
     },
     registrations,
+    campaigns,
     async registrationVersion(id) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch_product WHERE id = ${id}`;
       return row?.version ?? 0;

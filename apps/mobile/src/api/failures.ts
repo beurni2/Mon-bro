@@ -44,6 +44,9 @@ export const RULE_CODES = [
   "PRICE_STALE",
   // The account already holds as many reservations as it may at such prices, across every shop (FQ117).
   "RESERVATION_LIMIT",
+  // Joining a Plan d'offre (B17): no place free now, or a quote that no longer holds.
+  "CAMPAIGN_FULL",
+  "QUOTE_STALE",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

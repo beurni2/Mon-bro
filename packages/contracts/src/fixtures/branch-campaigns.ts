@@ -157,6 +157,7 @@ const limits = {
   places_max: 1_000,
   tiers_min: 2,
   tiers_max: 4,
+  opens_within_days: 14,
   runs_days_min: 1,
   runs_days_max: 14,
   pickup_within_days: 7,
@@ -410,6 +411,7 @@ const from = (more: object = {}) => ({
   campaign_id: FAN_PLAN,
   final_xof: 10_000,
   paid_online_xof: 3_000,
+  simulated: true,
   late: false,
   ...more,
 });

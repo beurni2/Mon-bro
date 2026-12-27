@@ -1,13 +1,15 @@
-// The stock ledger and merges hold the shapes db/migrations/0011_stock.sql gives them, whatever the API
-// sends (spec §9, §19, §26; T22, T59): a line is never negative and adds up; it starts empty and moves
+// The stock ledger and merges hold the shapes db/migrations/0011_stock.sql and 0079_campaign_pool.sql give them,
+// whatever the API sends (spec §9, §19, §26; T22, T59): a line is never negative and adds up; it starts empty and moves
 // only through the movement written for its next version, by that movement's deltas; a movement is
 // applied by the commit, and a line made in a transaction has moved by then; each reason has its
-// shape; the ledger and the merges are kept; a variant is merged only with its merge's record, into an
+// shape; a plan's units are set aside once, and it gives back its own alone; the ledger and the merges are kept; a variant is merged only with its merge's record, into an
 // active variant. Each test writes its own rows, with random ids, in a transaction that is rolled back.
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
+import { approvedImage, plantCampaign, plantEnd } from "../pro/campaign-rows.ts";
 import { randomId } from "../random.ts";
+import { variant as published } from "./pack-rows.ts";
 
 const sql = appSql(2);
 afterAll(() => sql.end({ timeout: 5 }));
@@ -58,8 +60,13 @@ interface Move {
   after?: [number, number, number, number];
   version?: number;
   note?: string | null;
-  source?: "branch" | "studio";
+  source?: "branch" | "studio" | "campaign";
   merge?: string | null;
+  campaign?: string | null;
+  condition?: "new" | "used";
+  recorder?: string;
+  uncovered?: [number, number];
+  key?: string | null;
   at?: string;
 }
 
@@ -71,12 +78,14 @@ async function moveRow(tx: TransactionSql, brn: string, vrt: string, move: Move 
   const source = move.source ?? "branch";
   await tx`
     INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
-                                reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
-                                version_after, note, source, recorder_id, grant_id, merge_id, idempotency_key,
-                                request_id, recorded_at)
-    VALUES (${smv}, ${brn}, ${vrt}, 'new', ${move.reason ?? "received"}, ${dh}, ${df}, ${dr}, ${dp}, ${ah}, ${af}, ${ar},
-            ${ap}, ${move.version ?? 1}, ${move.note ?? null}, ${source}, 'usr_x',
-            ${source === "branch" ? "grt_x" : null}, ${move.merge ?? null}, ${KEY}, ${REQUEST}, ${move.at ?? AT})`;
+                                reserved_delta, pooled_delta, uncovered_delta, on_hand_after, free_after,
+                                reserved_after, pooled_after, uncovered_after, version_after, note, source,
+                                recorder_id, grant_id, merge_id, campaign_id, idempotency_key, request_id, recorded_at)
+    VALUES (${smv}, ${brn}, ${vrt}, ${move.condition ?? "new"}, ${move.reason ?? "received"}, ${dh}, ${df}, ${dr}, ${dp},
+            ${move.uncovered?.[0] ?? 0}, ${ah}, ${af}, ${ar}, ${ap}, ${move.uncovered?.[1] ?? 0}, ${move.version ?? 1},
+            ${move.note ?? null}, ${source}, ${move.recorder ?? "usr_x"}, ${source === "branch" ? "grt_x" : null},
+            ${move.merge ?? null}, ${move.campaign ?? null}, ${move.key === undefined ? KEY : move.key}, ${REQUEST},
+            ${move.at ?? AT})`;
   return smv;
 }
 
@@ -92,12 +101,12 @@ function apply(
   const [h, f, r, p] = counts;
   return tx`UPDATE app.branch_stock SET on_hand = ${h}, free = ${f}, reserved = ${r}, pooled = ${p},
                                         version = ${version}, updated_at = ${at}
-            WHERE branch_id = ${brn} AND variant_id = ${vrt}`;
+            WHERE branch_id = ${brn} AND variant_id = ${vrt} AND condition = 'new'`;
 }
 
-const newLine = (tx: TransactionSql, brn: string, vrt: string) =>
+const newLine = (tx: TransactionSql, brn: string, vrt: string, condition = "new") =>
   tx`INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, version)
-     VALUES (${brn}, ${vrt}, 'new', 0, 0, 0, 0, 0)`;
+     VALUES (${brn}, ${vrt}, ${condition}, 0, 0, 0, 0, 0)`;
 
 describe("a branch's stock line", () => {
   it("starts empty at version 0, and moves only through the movement written for its next version", async () => {
@@ -249,6 +258,110 @@ describe("a movement", () => {
       expect(truncated).toBe(`${REFUSED} app.stock_move: truncate refused: the stock ledger is append-only`);
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.branch_stock CASCADE`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.variant_merge CASCADE`)).toBe(REFUSED);
+    });
+  });
+});
+
+describe("a plan's units (0079)", () => {
+  const POOL = { reason: "pool", source: "campaign", delta: [0, -3, 0, 3], after: [5, 2, 0, 3], version: 2 } as const;
+  const BACK = { reason: "unpool", source: "campaign", delta: [0, 3, 0, -3], after: [5, 5, 0, 0], version: 3 } as const;
+
+  /** A line of 5 units, 3 of them set aside for a plan its shop has cancelled since: they may go back (0081). */
+  async function pooled(tx: TransactionSql): Promise<{ brn: string; vrt: string; campaign: string }> {
+    const [brn, vrt, campaign, admin] = [await branch(tx), await published(tx), id("cam"), id("usr")];
+    await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${admin}, 1, ${AT}, ${AT})`;
+    const plan = { id: campaign, branchId: brn, variantId: vrt, imageId: await approvedImage(tx, admin, AT) };
+    await plantCampaign(tx, { ...plan, personId: "usr_x", places: 3, at: AT });
+    await plantEnd(tx, { campaignId: campaign, at: AT, by: "usr_x" });
+    await newLine(tx, brn, vrt);
+    await moveRow(tx, brn, vrt);
+    await apply(tx, brn, vrt, [5, 5, 0, 0], 1);
+    await moveRow(tx, brn, vrt, { ...mutable(POOL), campaign });
+    await apply(tx, brn, vrt, [5, 2, 0, 3], 2);
+    return { brn, vrt, campaign };
+  }
+  const mutable = (move: typeof POOL | typeof BACK): Move => ({
+    ...move,
+    delta: [...move.delta],
+    after: [...move.after],
+  });
+
+  it("move from free stock to pooled and back, nothing on hand, recorded for their plan alone", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [brn, vrt, campaign] = [await branch(tx), await variant(tx), id("cam")];
+      await newLine(tx, brn, vrt);
+      await moveRow(tx, brn, vrt);
+      await apply(tx, brn, vrt, [5, 5, 0, 0], 1);
+      const pool = (move: Move) => sqlState(tx, (sp) => moveRow(sp, brn, vrt, { ...mutable(POOL), campaign, ...move }));
+      // From on hand, in the wrong direction, more than is free, by none.
+      expect(await pool({ delta: [3, 0, 0, 3], after: [8, 5, 0, 3] })).toBe(CHECK);
+      expect(await pool({ delta: [0, 3, 0, -3], after: [5, 8, 0, -3] })).toBe(CHECK);
+      expect(await pool({ delta: [0, -6, 0, 6], after: [5, -1, 0, 6] })).toBe(CHECK);
+      expect(await pool({ delta: [0, 0, 0, 0], after: [5, 5, 0, 0] })).toBe(CHECK);
+      // Units the branch doesn't have promised with the rest, or lost on the way.
+      expect(await pool({ delta: [0, -5, 0, 6], after: [5, 0, 0, 6], uncovered: [1, 1] })).toBe(CHECK);
+      expect(await pool({ delta: [-2, -5, 0, 5], after: [3, 0, 0, 5], uncovered: [2, 2] })).toBe(CHECK);
+      // From what's reserved, or into it.
+      expect(await pool({ delta: [0, -3, 3, 0], after: [5, 2, 3, 0] })).toBe(CHECK);
+      expect(await pool({ delta: [0, -5, 2, 3], after: [5, 0, 2, 3] })).toBe(CHECK);
+      // Of no plan, by a branch's own hand, without the command's key.
+      expect(await pool({ campaign: null })).toBe(CHECK);
+      expect(await pool({ source: "branch" })).toBe(CHECK);
+      expect(await pool({ key: null })).toBe(CHECK);
+      // Another reason moving pooled units, or naming a plan.
+      expect(await pool({ reason: "shelf_sale", source: "branch", campaign: null })).toBe(CHECK);
+      expect(await pool({ reason: "count", source: "branch", campaign: null })).toBe(CHECK);
+      expect(await pool({ reason: "received", source: "branch", delta: [1, 1, 0, 0], after: [6, 6, 0, 0] })).toBe(
+        CHECK,
+      );
+      expect(await pool({})).toBe("none");
+    });
+  });
+
+  it("are set aside once, of an active product", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { brn, vrt, campaign } = await pooled(tx);
+      const again: Move = { ...mutable(POOL), delta: [0, -1, 0, 1], after: [5, 1, 0, 4], version: 3 };
+      expect(await sqlState(tx, (sp) => moveRow(sp, brn, vrt, { ...again, campaign }))).toBe(UNIQUE);
+      // Nor does setting units aside give any back.
+      const backwards: Move = { ...again, delta: [0, 1, 0, -1], after: [5, 3, 0, 2], campaign: id("cam") };
+      expect(await sqlState(tx, (sp) => moveRow(sp, brn, vrt, backwards))).toBe(CHECK);
+      await tx`UPDATE app.variant SET status = 'archived', version = 2 WHERE id = ${vrt}`;
+      expect(await sqlState(tx, (sp) => moveRow(sp, brn, vrt, { ...again, campaign: id("cam") }))).toBe(REFUSED);
+      // Those already set aside go back whatever became of the product.
+      expect(await sqlState(tx, (sp) => moveRow(sp, brn, vrt, { ...mutable(BACK), campaign, key: null }))).toBe("none");
+    });
+  });
+
+  it("go back from their own plan, on their own line, all it holds at once", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { brn, vrt, campaign } = await pooled(tx);
+      const back = (move: Move, to = brn, of = vrt) =>
+        sqlState(tx, (sp) => moveRow(sp, to, of, { ...mutable(BACK), campaign, key: null, ...move }));
+      expect(await back({ campaign: id("cam") })).toBe(REFUSED);
+      expect(await back({ recorder: "usr_y" })).toBe(REFUSED);
+      // On another branch's line of the product, another product's here, or its line of used ones.
+      const [elsewhere, other] = [await branch(tx), await variant(tx)];
+      await newLine(tx, elsewhere, vrt);
+      await newLine(tx, brn, other);
+      await newLine(tx, brn, vrt, "used");
+      expect(await back({}, elsewhere)).toBe(REFUSED);
+      expect(await back({}, brn, other)).toBe(REFUSED);
+      expect(await back({ condition: "used" })).toBe(REFUSED);
+      // To reserved units instead of free ones: `allot` will do that, for a buyer.
+      expect(await back({ delta: [0, 0, 3, -3], after: [5, 2, 3, 0] })).toBe(CHECK);
+      // More than it holds, a part of it, or one more set aside.
+      expect(await back({ delta: [0, 4, 0, -4], after: [5, 6, 0, -1] })).toBe(REFUSED);
+      expect(await back({ delta: [0, 2, 0, -2], after: [5, 4, 0, 1] })).toBe(REFUSED);
+      expect(await back({ delta: [0, -1, 0, 1], after: [5, 1, 0, 4] })).toBe(REFUSED);
+      expect(await back({ delta: [-3, 0, 0, -3], after: [2, 2, 0, 0] })).toBe(CHECK);
+      // Uncovering a unit, or freeing units while one is uncovered.
+      expect(await back({ delta: [0, 4, 0, -3], after: [5, 6, 0, 0], uncovered: [1, 1] })).toBe(CHECK);
+      expect(await back({ delta: [0, 2, 0, -3], after: [1, 2, 0, 0], uncovered: [-1, 1] })).toBe(CHECK);
+      // All three, once.
+      await moveRow(tx, brn, vrt, { ...mutable(BACK), campaign, key: null });
+      await apply(tx, brn, vrt, [5, 5, 0, 0], 3);
+      expect(await back({ version: 4 })).toBe(REFUSED);
     });
   });
 });

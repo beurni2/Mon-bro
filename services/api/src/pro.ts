@@ -24,6 +24,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { STAFF_ROLES, type Person, type StaffRole } from "./authz/actor.ts";
+import { campaignEligibility } from "./authz/campaigns.ts";
 import { capabilitiesOf } from "./authz/capabilities.ts";
 import { decide, rolesAt, type BranchFacts, type Request } from "./authz/decide.ts";
 import { addressMoved, lockCheck, ownChecks, type CheckState } from "./branch-check-facts.ts";
@@ -173,15 +174,16 @@ export async function openZone(tx: postgres.TransactionSql, zoneId: string): Pro
 
 /**
  * Whether the address may still move to another zone: nobody is judging it, nor has (its shop's file, or its own check,
- * is a draft or needs information), and it has offered, answered and reserved nothing. What it told a buyer names its
- * zone, which a move never changes (T59, T18).
+ * is a draft or needs information), and it has offered, answered, reserved and planned nothing. What it told a buyer
+ * names its zone, which a move never changes (T59, T18), and a published plan is collected where it was published.
  */
 async function mayMove(tx: postgres.TransactionSql, branchId: string): Promise<boolean> {
   const [row] = await tx<{ state: string; told: boolean }[]>`
     SELECT COALESCE(app.branch_check_state(b.id), v.status) AS state,
            EXISTS (SELECT 1 FROM app.offer WHERE branch_id = b.id)
              OR EXISTS (SELECT 1 FROM app.price_answer WHERE branch_id = b.id)
-             OR EXISTS (SELECT 1 FROM app.reservation WHERE branch_id = b.id) AS told
+             OR EXISTS (SELECT 1 FROM app.reservation WHERE branch_id = b.id)
+             OR EXISTS (SELECT 1 FROM app.campaign WHERE branch_id = b.id) AS told
     FROM app.branch b JOIN app.verification v ON v.merchant_id = b.merchant_id WHERE b.id = ${branchId}
   `;
   return row !== undefined && !row.told && ["draft", "to_send", "needs_information"].includes(row.state);
@@ -198,14 +200,12 @@ export async function categoriesOf(tx: postgres.TransactionSql, merchantId: stri
   return rows.map((row) => row.id);
 }
 
-/** Campaign eligibility has no record before paid campaigns (T44): nothing is met yet. */
-export const NOT_STARTED = {
-  status: "not_started",
-  missing: ["settlement_identity", "operational_readiness", "paid_feature"],
-};
-
 /** The merchant as its owner sees it (the contract's Merchant), or null when there's none. */
-async function readMerchant(tx: postgres.TransactionSql, merchantId: string): Promise<Record<string, unknown> | null> {
+async function readMerchant(
+  deps: Pick<Deps, "partner">,
+  tx: postgres.TransactionSql,
+  merchantId: string,
+): Promise<Record<string, unknown> | null> {
   const [merchant] = await tx<{ business_name: string; suffix: string; version: number; created_us: string }[]>`
     SELECT business_name, pg_catalog.right(business_phone_e164, 2) AS suffix, version,
            (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us
@@ -259,7 +259,7 @@ async function readMerchant(tx: postgres.TransactionSql, merchantId: string): Pr
       ...(decided === null ? {} : { decided_at: contractInstant(decided) }),
       version: verification.version,
     },
-    campaign_eligibility: NOT_STARTED,
+    campaign_eligibility: await campaignEligibility(tx, merchantId, deps.partner),
     version: merchant.version,
     created_at: contractInstant(fromMicros(merchant.created_us) ?? 0n),
   };
@@ -327,12 +327,13 @@ async function answerBranch(
 }
 
 async function answerMerchant(
+  deps: Pick<Deps, "partner">,
   tx: postgres.TransactionSql,
   merchantId: string,
   status: 200 | 201,
   now: ServerNow,
 ): Promise<Outcome> {
-  const merchant = await readMerchant(tx, merchantId);
+  const merchant = await readMerchant(deps, tx, merchantId);
   if (merchant === null) return { refusal: "NOT_FOUND" };
   return { ok: { status, audience: "owner", schema: "Merchant", value: merchant, now } };
 }
@@ -469,7 +470,7 @@ export async function createMerchant(deps: Deps, request: FastifyRequest, reply:
                                     created_at, updated_at)
       VALUES (${newId("ver")}, ${merchantId}, 'draft', '{}', '[]'::jsonb, 1, ${at}, ${at})
     `;
-    return answerMerchant(tx, merchantId, 201, who.now);
+    return answerMerchant(deps, tx, merchantId, 201, who.now);
   });
 }
 
@@ -494,7 +495,7 @@ export async function getMerchant(deps: Deps, request: FastifyRequest, reply: Fa
   const answer = await deps.sql.begin(async (tx) => {
     const who = await allowed(deps, tx, request, { action: "merchant.read", merchantId });
     if ("refusal" in who) return who;
-    const merchant = await readMerchant(tx, merchantId);
+    const merchant = await readMerchant(deps, tx, merchantId);
     return merchant === null ? MISSING : { merchant };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
@@ -545,7 +546,7 @@ export async function updateMerchant(deps: Deps, request: FastifyRequest, reply:
       const categories = body.category_ids.map((id) => ({ merchant_id: merchantId, category_id: id }));
       await tx`INSERT INTO app.merchant_category ${tx(categories, "merchant_id", "category_id")}`;
     }
-    return answerMerchant(tx, merchantId, 200, who.now);
+    return answerMerchant(deps, tx, merchantId, 200, who.now);
   });
 }
 

@@ -89,7 +89,7 @@ describe("registering a merchant (createMerchant; M01; spec §18)", () => {
         version: 1,
       },
       campaign_eligibility: {
-        status: "not_started",
+        status: "pending",
         missing: ["settlement_identity", "operational_readiness", "paid_feature"],
       },
       version: 1,
