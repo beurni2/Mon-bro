@@ -7,7 +7,9 @@
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
+import { approvedImage, plantCampaign, plantEnd } from "../pro/campaign-rows.ts";
 import { randomId } from "../random.ts";
+import { variant as published } from "./pack-rows.ts";
 
 const sql = appSql(2);
 afterAll(() => sql.end({ timeout: 5 }));
@@ -264,9 +266,13 @@ describe("a plan's units (0079)", () => {
   const POOL = { reason: "pool", source: "campaign", delta: [0, -3, 0, 3], after: [5, 2, 0, 3], version: 2 } as const;
   const BACK = { reason: "unpool", source: "campaign", delta: [0, 3, 0, -3], after: [5, 5, 0, 0], version: 3 } as const;
 
-  /** A line of 5 units, 3 of them set aside for a plan. */
+  /** A line of 5 units, 3 of them set aside for a plan its shop has cancelled since: they may go back (0081). */
   async function pooled(tx: TransactionSql): Promise<{ brn: string; vrt: string; campaign: string }> {
-    const [brn, vrt, campaign] = [await branch(tx), await variant(tx), id("cam")];
+    const [brn, vrt, campaign, admin] = [await branch(tx), await published(tx), id("cam"), id("usr")];
+    await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${admin}, 1, ${AT}, ${AT})`;
+    const plan = { id: campaign, branchId: brn, variantId: vrt, imageId: await approvedImage(tx, admin, AT) };
+    await plantCampaign(tx, { ...plan, personId: "usr_x", places: 3, at: AT });
+    await plantEnd(tx, { campaignId: campaign, at: AT, by: "usr_x" });
     await newLine(tx, brn, vrt);
     await moveRow(tx, brn, vrt);
     await apply(tx, brn, vrt, [5, 5, 0, 0], 1);

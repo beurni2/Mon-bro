@@ -411,6 +411,7 @@ const from = (more: object = {}) => ({
   campaign_id: FAN_PLAN,
   final_xof: 10_000,
   paid_online_xof: 3_000,
+  simulated: true,
   late: false,
   ...more,
 });

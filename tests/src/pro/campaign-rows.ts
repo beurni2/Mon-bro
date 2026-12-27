@@ -1,6 +1,9 @@
-// The rows a Plan d'offre's product needs, for its tests: an approved photo of the catalogue's, as Studio and the worker
-// leave one (db/migrations/0017), and an entry's next published version.
-import type { ISql, TransactionSql } from "postgres";
+// The rows of a Plan d'offre, for the tests that plant one: an approved photo of the catalogue's, as Studio and the
+// worker leave one (db/migrations/0017), a published plan, as publishBranchCampaign writes it (db/migrations/0080), and a
+// plan's end (db/migrations/0081).
+import { randomUUID } from "node:crypto";
+import { fillPool, lockLine, type ServerNow } from "@monbro/api/testing";
+import type { ISql, Sql, TransactionSql } from "postgres";
 import { randomId } from "../random.ts";
 
 /** An approved photo and its squares, uploaded and approved by the operator `admin`: its id. */
@@ -49,4 +52,116 @@ export async function nextVersion(
   await tx`
     UPDATE app.catalog_version SET state = 'published', published_at = ${at}, published_by = ${by}
     WHERE entry_id = ${entryId} AND state = 'draft'`;
+}
+
+/** What a planted plan sells and who published it, `at` which instant; what else a test changes in its row. */
+export interface PlantedCampaign {
+  readonly id: string;
+  readonly branchId: string;
+  readonly variantId: string;
+  readonly imageId: string;
+  readonly personId: string;
+  readonly places: number;
+  readonly at: string;
+  readonly change?: Readonly<Record<string, unknown>>;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * A published plan's row, new pieces of a product its branch sells: two prices and a deposit, open for five days from
+ * `at`, collected from two days after it closes. The branch registers the product if it hadn't. The plan's units are
+ * the caller's, moved in the same transaction (the deferred `campaign_has_its_units`).
+ */
+export async function plantCampaign(tx: TransactionSql, plan: PlantedCampaign): Promise<void> {
+  const { id, branchId, variantId, places, at } = plan;
+  const day = (ahead: number) => new Date(Date.parse(at) + ahead * DAY).toISOString();
+  await tx`
+    INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                    registered_at, updated_at, version)
+    SELECT ${randomId("bpr")}, ${branchId}, ${variantId}, 'new', 'active', 'available', ${at}, ${at}, ${at}, 1
+    WHERE NOT EXISTS (SELECT 1 FROM app.branch_product
+                      WHERE branch_id = ${branchId} AND variant_id = ${variantId} AND condition = 'new')`;
+  const [sold] = await tx<{ merchant_id: string; registration_id: string; number: number; address: string }[]>`
+    SELECT b.merchant_id, r.id AS registration_id, v.number, b.address
+    FROM app.branch b
+    JOIN app.branch_product r ON r.branch_id = b.id AND r.variant_id = ${variantId} AND r.condition = 'new'
+    JOIN app.catalog_version v ON v.entry_id = r.variant_id AND v.state = 'published'
+    WHERE b.id = ${branchId}`;
+  if (sold === undefined) throw new Error("campaign-rows: the branch sells no published product");
+  const row = {
+    id,
+    merchant_id: sold.merchant_id,
+    branch_id: branchId,
+    registration_id: sold.registration_id,
+    variant_id: variantId,
+    catalog_version: sold.number,
+    condition: "new",
+    image_id: plan.imageId,
+    simulated: false,
+    places,
+    minimum: 1,
+    warranty_months: 12,
+    tiers: tx.json([
+      { threshold: 1, price: 15_000 },
+      { threshold: 2, price: 12_000 },
+    ]),
+    upfront: "deposit",
+    upfront_xof: 3_000,
+    opens_at: at,
+    closes_at: day(5),
+    cancel_before: day(4),
+    pickup_from: day(7),
+    pickup_until: day(14),
+    pickup_address: sold.address,
+    pickup_landmark: null,
+    pickup_hours: tx.json([]),
+    terms_hash: "d".repeat(64),
+    published_by: plan.personId,
+    published_at: at,
+    ...plan.change,
+  };
+  await tx`INSERT INTO app.campaign ${tx(row)}`;
+}
+
+/** A plan's row with its units set aside, committed together, as a publication leaves them: its id. */
+export async function plantedWithUnits(
+  sql: Sql,
+  plan: Omit<PlantedCampaign, "id" | "at">,
+  now: ServerNow,
+): Promise<string> {
+  const campaignId = randomId("pl");
+  const { branchId, variantId, personId, places: units } = plan;
+  await sql.begin(async (tx) => {
+    const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
+    await plantCampaign(tx, { ...plan, id: campaignId, at });
+    const line = await lockLine(tx, { branchId, variantId, condition: "new" });
+    const made = { key: randomUUID(), requestId: `req_${"p".repeat(22)}`, now };
+    const filled = await fillPool(tx, line, { campaignId, personId, units }, made);
+    if ("refusal" in filled) throw new Error("campaign-rows: the branch has fewer free units than the plan's places");
+  });
+  return campaignId;
+}
+
+/** How a planted plan ended, `at` which instant: cancelled by `by` of its shop, or closed with nobody. */
+export async function plantEnd(
+  tx: ISql,
+  end: {
+    readonly campaignId: string;
+    readonly at: string;
+    readonly by?: string;
+    readonly change?: PlantedCampaign["change"];
+  },
+): Promise<void> {
+  const row = {
+    id: randomId("cen"),
+    campaign_id: end.campaignId,
+    outcome: end.by === undefined ? "unsuccessful" : "cancelled",
+    confirmed: 0,
+    rules: 1,
+    cancelled_by: end.by ?? null,
+    ended_at: end.at,
+    ...end.change,
+  };
+  await tx`INSERT INTO app.campaign_end ${tx(row)}`;
 }

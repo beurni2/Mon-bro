@@ -5,6 +5,9 @@
 // its own check, said apart (`mayPublish`).
 //
 // It says nothing of paying: with `paid_joins` off, a plan can be published and takes nobody meanwhile (T44).
+//
+// And why a plan already published takes nobody new (`campaignStops`; the contract's CampaignStop), for its shop alone:
+// a buyer reads that it takes nobody, never why (A14).
 
 import type postgres from "postgres";
 import type { CheckState } from "../branch-check-facts.ts";
@@ -89,3 +92,41 @@ export async function mayPublish(tx: Tx, merchantId: string, partner: Partner, b
   const allowed = eligibility.status === "eligible" && (checkState === null || checkState === "approved");
   return { allowed, eligibility, checkState };
 }
+
+/** The contract's order. */
+export const STOPS = ["units_missing", "shop_restricted", "not_open"] as const;
+export type Stop = (typeof STOPS)[number];
+
+/** The switches a plan needs to take someone new: plans themselves, and paid places (T44). */
+const NEEDED = ["offer_plans", "paid_joins"];
+
+/**
+ * Every reason the plans of `branch` (a column) take nobody new now, in the contract's order, as a list of text;
+ * `missing` says whether its line is short of units it promised (spec §9). A switch at the shop or at its address is
+ * the shop's affair; one of the city or the zone, everyone's.
+ */
+export const campaignStops = (
+  tx: Tx,
+  asked: {
+    readonly branch: postgres.PendingQuery<postgres.Row[]>;
+    readonly missing: postgres.PendingQuery<postgres.Row[]>;
+  },
+) => tx`
+  (SELECT pg_catalog.array_remove(ARRAY[
+     CASE WHEN ${asked.missing} THEN 'units_missing' END,
+     CASE WHEN v.status <> 'approved' OR NOT 'offer_plans' = ANY (v.permitted_activities)
+            OR NOT app.branch_published(b.id)
+            OR EXISTS (SELECT 1 FROM app.feature_switch s
+                       WHERE s.key = ANY (${NEEDED}) AND NOT s.enabled
+                         AND (s.merchant_id = b.merchant_id OR s.branch_id = b.id)) THEN 'shop_restricted' END,
+     CASE WHEN NOT z.active OR NOT l.active
+            OR (SELECT count(*) FROM app.feature_switch s
+                WHERE s.key = ANY (${NEEDED}) AND s.enabled AND s.locality_id = b.locality_id) < ${NEEDED.length}
+            OR EXISTS (SELECT 1 FROM app.feature_switch s
+                       WHERE s.key = ANY (${NEEDED}) AND NOT s.enabled AND s.zone_id = b.zone_id) THEN 'not_open' END
+   ], NULL)
+   FROM app.branch b
+   JOIN app.verification v ON v.merchant_id = b.merchant_id
+   JOIN app.zone z ON z.id = b.zone_id
+   JOIN app.locality l ON l.id = b.locality_id
+   WHERE b.id = ${asked.branch})`;

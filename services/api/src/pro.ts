@@ -174,15 +174,16 @@ export async function openZone(tx: postgres.TransactionSql, zoneId: string): Pro
 
 /**
  * Whether the address may still move to another zone: nobody is judging it, nor has (its shop's file, or its own check,
- * is a draft or needs information), and it has offered, answered and reserved nothing. What it told a buyer names its
- * zone, which a move never changes (T59, T18).
+ * is a draft or needs information), and it has offered, answered, reserved and planned nothing. What it told a buyer
+ * names its zone, which a move never changes (T59, T18), and a published plan is collected where it was published.
  */
 async function mayMove(tx: postgres.TransactionSql, branchId: string): Promise<boolean> {
   const [row] = await tx<{ state: string; told: boolean }[]>`
     SELECT COALESCE(app.branch_check_state(b.id), v.status) AS state,
            EXISTS (SELECT 1 FROM app.offer WHERE branch_id = b.id)
              OR EXISTS (SELECT 1 FROM app.price_answer WHERE branch_id = b.id)
-             OR EXISTS (SELECT 1 FROM app.reservation WHERE branch_id = b.id) AS told
+             OR EXISTS (SELECT 1 FROM app.reservation WHERE branch_id = b.id)
+             OR EXISTS (SELECT 1 FROM app.campaign WHERE branch_id = b.id) AS told
     FROM app.branch b JOIN app.verification v ON v.merchant_id = b.merchant_id WHERE b.id = ${branchId}
   `;
   return row !== undefined && !row.told && ["draft", "to_send", "needs_information"].includes(row.state);
