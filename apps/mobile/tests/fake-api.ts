@@ -256,6 +256,8 @@ export const world: {
   packs: FakePack[];
   /** Stage 6, slice 2 (B15, B16): the Plans d'offre there are, in any zone and state. */
   plans: FakePlan[];
+  /** Slice 7 (M13): what the shop may publish, and what it published. */
+  planDesk: FakePlanDesk;
   /** Slice 3 (B17): the quotes made, by their id, and how many networks the partner takes payments from. */
   placeQuotes: Map<string, { plan: string; expiresAt: string }>;
   networks: number;
@@ -398,6 +400,7 @@ export const world: {
   priceTime: SERVER_TIME,
   packs: [],
   plans: [],
+  planDesk: openDesk(),
   placeQuotes: new Map(),
   networks: 2,
   inquiries: [],
@@ -6158,6 +6161,246 @@ function offerGuideAnswer(method: string, path: string, ifMatch: string | undefi
   return json(201, session);
 }
 
+// Stage 6, slice 7 (M13): a shop's own plans, as the contract's second part describes them
+// (`getBranchCampaignReadiness`, `previewBranchCampaign`, `publishBranchCampaign`; spec §10, §18; T23, T31, T54): the
+// checks FQ131 to FQ133 and FQ141 default to, and one publication for each key.
+export type FakePlanDesk = {
+  status: "eligible" | "pending" | "suspended";
+  missing: string[];
+  /** The address's own check (FQ146). */
+  check?: "submitted" | "approved";
+  /** Entries Mon Bro has no approved photo of (FQ67). */
+  noPhoto: string[];
+  /** The partner's money is made up (T44). */
+  simulated: boolean;
+  fees: number;
+  /** Raised by a test to change what a plan would say between the check and « Publier ». */
+  revision: number;
+  published: Record<string, unknown>[];
+};
+/** A shop that may publish, with nothing published yet. */
+function openDesk(): FakePlanDesk {
+  return {
+    status: "eligible",
+    missing: [],
+    noPhoto: [],
+    simulated: true,
+    fees: 0,
+    revision: 1,
+    published: [],
+  };
+}
+export const PLAN_LIMITS = {
+  places_min: 2,
+  places_max: 1_000,
+  tiers_min: 2,
+  tiers_max: 4,
+  runs_days_min: 1,
+  runs_days_max: 14,
+  pickup_within_days: 7,
+  pickup_days_min: 3,
+  pickup_days_max: 14,
+  pickup_days_usual: 7,
+};
+type SentPlan = {
+  places?: number;
+  minimum?: number;
+  warranty_months?: number;
+  tiers?: { from?: number; unit_xof?: number }[];
+  upfront?: "deposit" | "full";
+  deposit_xof?: number;
+  closes_at?: string;
+  pickup_from?: string;
+  pickup_until?: string;
+};
+const startsAt = (day: string) => `${day}T00:00:00.000Z`;
+const inDays = (at: string, days: number) => new Date(Date.parse(at) + days * DAY_MS).toISOString();
+
+/** Every reason these terms can't be published, in the order of the page's fields. */
+function planProblems(terms: SentPlan, free: number, hours: readonly { day: string }[] | null) {
+  const found: Record<string, unknown>[] = [];
+  const say = (field: string, problem: string, more: object = {}) => found.push({ field, problem, ...more });
+  const { places = 0, minimum = 0, tiers = [], closes_at, pickup_from, pickup_until } = terms;
+  const most = places || PLAN_LIMITS.places_max;
+  if (!places) say("places", "missing");
+  else if (places < PLAN_LIMITS.places_min) say("places", "too_low", { least: PLAN_LIMITS.places_min });
+  else if (places > PLAN_LIMITS.places_max) say("places", "too_high", { most: PLAN_LIMITS.places_max });
+  else if (places > free) say("places", "not_enough_stock", { most: free });
+  if (!minimum) say("minimum", "missing");
+  else if (minimum > most) say("minimum", "too_high", { most });
+  if (terms.warranty_months === undefined) say("warranty_months", "missing");
+  tiers.forEach(({ from, unit_xof }, index) => {
+    const row = index + 1;
+    const [before] = tiers.slice(0, index).slice(-1);
+    if (!from || !unit_xof) say("tiers", "missing", { row });
+    else if (from > most) say("tiers", "too_high", { row, most });
+    else if (before?.from && from <= before.from) say("tiers", "not_rising", { row });
+    if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
+  });
+  const lowest = tiers.at(-1)?.unit_xof ?? 0;
+  const deposit = {
+    least_xof: Math.ceil((lowest * 0.2) / 500) * 500,
+    most_xof: Math.floor((lowest * 0.3) / 500) * 500,
+    step_xof: 500,
+  };
+  const depositable = deposit.least_xof > 0 && deposit.least_xof <= deposit.most_xof;
+  if (!terms.upfront) say("upfront", "missing");
+  else if (terms.upfront === "deposit" && lowest > 0) {
+    const asked = terms.deposit_xof;
+    if (!depositable) say("upfront", "full_only");
+    else if (asked === undefined) say("deposit_xof", "missing");
+    else if (asked < deposit.least_xof) say("deposit_xof", "too_low", { least: deposit.least_xof });
+    else if (asked > deposit.most_xof) say("deposit_xof", "too_high", { most: deposit.most_xof });
+    else if (asked % 500 !== 0) say("deposit_xof", "wrong_step");
+  }
+  const now = world.priceTime;
+  const earliest = inDays(now, PLAN_LIMITS.runs_days_min);
+  const latest = inDays(now, PLAN_LIMITS.runs_days_max);
+  if (!closes_at) say("closes_at", "missing");
+  else if (Date.parse(closes_at) < Date.parse(earliest)) say("closes_at", "too_early", { earliest });
+  else if (Date.parse(closes_at) > Date.parse(latest)) say("closes_at", "too_late", { latest });
+  if (!pickup_from) say("pickup_from", "missing");
+  if (!pickup_until) say("pickup_until", "missing");
+  else if (pickup_from) {
+    const from = startsAt(pickup_from);
+    const weekday = WEEKDAYS[new Date(startsAt(pickup_until)).getUTCDay()];
+    const first = inDays(from, PLAN_LIMITS.pickup_days_min - 1);
+    const last = inDays(from, PLAN_LIMITS.pickup_days_max - 1);
+    if (startsAt(pickup_until) < first) say("pickup_until", "too_early", { earliest: first });
+    else if (startsAt(pickup_until) > last) say("pickup_until", "too_late", { latest: last });
+    else if (hours !== null && !hours.some((one) => one.day === weekday)) say("pickup_until", "shop_closed");
+  }
+  return { found, deposit: depositable ? deposit : null };
+}
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+function planPreview(branchId: string, registrationId: string, terms: SentPlan) {
+  const desk = world.planDesk;
+  const row = (world.products.get(branchId) ?? []).find((one) => one.id === registrationId);
+  if (!row) return null;
+  const line = (world.stock.get(branchId) ?? []).find(
+    (one) => one.variant.id === row.variant.id && one.condition === row.condition,
+  );
+  const free = line?.counts.free ?? 0;
+  const { found, deposit } = planProblems(terms, free, world.branches.get(branchId)?.hours ?? null);
+  const problems = [
+    ...(row.state !== "active"
+      ? [{ field: "product", problem: "not_sold" }]
+      : desk.noPhoto.includes(String(row.variant.id))
+        ? [{ field: "product", problem: "no_photo" }]
+        : []),
+    ...found,
+  ];
+  const tiers = terms.tiers ?? [];
+  const priced = !problems.some((one) => ["tiers", "upfront", "deposit_xof"].includes(String(one.field)));
+  const online = (unit: number) => (terms.upfront === "deposit" ? (terms.deposit_xof ?? 0) : unit);
+  const steps = tiers.map(({ from = 0, unit_xof = 0 }) => ({ from, unit_xof }));
+  const good = problems.length === 0;
+  return {
+    product: {
+      variant: row.variant,
+      catalog_version: 1,
+      condition: row.condition,
+    },
+    simulated: desk.simulated,
+    currency: "XOF",
+    free_units: free,
+    problems,
+    ...(deposit ? { deposit } : {}),
+    yields: priced
+      ? steps.map((one) => ({
+          ...one,
+          online_xof: online(one.unit_xof),
+          counter_xof: one.unit_xof - online(one.unit_xof),
+        }))
+      : [],
+    ...(good
+      ? {
+          will_say: {
+            places: terms.places,
+            minimum: terms.minimum,
+            warranty_months: terms.warranty_months,
+            tiers: steps.map((one, index) => ({
+              ...one,
+              to: (steps[index + 1]?.from ?? (terms.places ?? 0) + 1) - 1,
+              current: index === 0,
+            })),
+            upfront: {
+              kind: terms.upfront,
+              amount_xof: online(steps[0]?.unit_xof ?? 0),
+              fees_xof: desk.fees,
+              total_xof: online(steps[0]?.unit_xof ?? 0) + desk.fees,
+            },
+            closes_at: terms.closes_at,
+            cancel_before: terms.closes_at,
+            pickup: {
+              place: { ...row.branch, ...planted },
+              from: `${terms.pickup_from ?? ""}T08:00:00Z`,
+              until: `${terms.pickup_until ?? ""}T18:00:00Z`,
+            },
+          },
+          terms_hash: hashOf(JSON.stringify([terms, desk.revision, row.variant.id])),
+        }
+      : {}),
+    server_time: world.priceTime,
+  };
+}
+/** 64 hexadecimal digits that change with the text. */
+const hashOf = (text: string) => {
+  let sum = 7;
+  for (const char of text) sum = (sum * 31 + char.charCodeAt(0)) % 4_294_967_291;
+  return sum.toString(16).padStart(8, "0").repeat(8);
+};
+
+function shopPlansAnswer(method: string, path: string, body: unknown): Response | null {
+  const [, branchId = "", rest = ""] =
+    /^\/v1\/branches\/([^/]+)\/(campaign-readiness|campaigns|campaign-previews)$/u.exec(path) ?? [];
+  if (!rest) return null;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("publish_offers")) return refusal(403, "FORBIDDEN");
+  const desk = world.planDesk;
+  const may = desk.status === "eligible" && (desk.check === undefined || desk.check === "approved");
+  if (method === "GET" && rest === "campaign-readiness")
+    return json(200, {
+      can_publish: may,
+      eligibility: { status: desk.status, missing: desk.missing },
+      ...(desk.check === undefined ? {} : { check_state: desk.check }),
+      limits: PLAN_LIMITS,
+      server_time: world.priceTime,
+    });
+  const sent = body as { registration_id: string; terms: SentPlan; terms_hash?: string };
+  if (method !== "POST") return null;
+  const said = planPreview(branchId, sent.registration_id, sent.terms);
+  if (rest === "campaign-previews")
+    return said ? json(200, said) : refusal(422, "INVALID_REQUEST", { param: "registration_id" });
+  if (!may) return refusal(409, "STATE_CONFLICT");
+  if (!said) return refusal(422, "INVALID_REQUEST", { param: "registration_id" });
+  if (said.problems.some((one) => one.problem === "not_enough_stock")) return refusal(409, "STOCK_CONFLICT");
+  if (said.terms_hash !== sent.terms_hash) return refusal(409, "PREVIEW_STALE");
+  const id = `pl_shop_${String(desk.published.length + 1)}`;
+  const plan = {
+    id,
+    state: "open",
+    simulated: desk.simulated,
+    currency: "XOF",
+    product: said.product,
+    confirmed: 0,
+    being_paid: 0,
+    free: sent.terms.places,
+    ...said.will_say,
+    maximum_xof: sent.terms.tiers?.[0]?.unit_xof,
+    provisional_xof: sent.terms.tiers?.[0]?.unit_xof,
+    opens_at: world.priceTime,
+    stops: [],
+    registration_id: sent.registration_id,
+    result_expected_at: sent.terms.closes_at,
+    server_time: world.priceTime,
+  };
+  desk.published.push(plan);
+  return json(201, plan);
+}
+
 export function answer(
   method: string,
   path: string,
@@ -6187,6 +6430,7 @@ export function answer(
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
     plansAnswer(method, path, query, body) ??
+    shopPlansAnswer(method, path, body) ??
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??
     savedAnswer(method, path, query, body) ??
@@ -6286,6 +6530,7 @@ export async function installFakeApi(): Promise<void> {
   world.hiddenPrices = new Map();
   world.packs = [];
   world.plans = [];
+  world.planDesk = openDesk();
   world.placeQuotes = new Map();
   world.networks = 2;
   world.inquiries = [];

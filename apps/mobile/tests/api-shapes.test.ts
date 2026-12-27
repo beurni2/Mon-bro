@@ -3,6 +3,7 @@
 // missing what the screens rely on is refused, never trusted.
 import openapi from "@monbro/contracts/openapi.json";
 
+import { checkPlan, readinessQuery } from "../src/api/branchPlans.ts";
 import { PAYMENT_CASES } from "../../../packages/contracts/src/fixtures/payments.ts";
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
@@ -30,12 +31,15 @@ import {
   isLead,
   isLeadPage,
   isBuyerUpload,
+  isBranchCampaign,
   isCampaign,
   isCampaignJoined,
   isMyParticipationPage,
   isParticipationCancelled,
   isCampaignPage,
+  isCampaignPreview,
   isCampaignQuote,
+  isCampaignReadiness,
   isCategorySchema,
   isBranchProductBatch,
   isBranchProductPage,
@@ -2407,6 +2411,84 @@ test("every example of the plans a buyer takes part in, and of leaving one, pass
   expect((await leavePlan(answered(gone), id, "key")).state).toBe("ended");
   await expect(leavePlan(answered(gone), "par_autre", "key")).rejects.toBeInstanceOf(Error);
   expect(isParticipationCancelled({ ...left[0], participation: undefined })).toBe(false);
+});
+
+test("every example of a shop's plan passes its guard, and one that doesn't hold together is refused (M13)", async () => {
+  type Body = Record<string, unknown>;
+  const ready = examples("getBranchCampaignReadiness") as Body[];
+  const checks = examples("previewBranchCampaign") as Body[];
+  const published = examples("publishBranchCampaign") as Body[];
+  expect([ready.length > 4, checks.length > 8, published.length > 0]).toEqual([true, true, true]);
+  for (const value of ready) expect(isCampaignReadiness(value)).toBe(true);
+  for (const value of checks) expect(isCampaignPreview(value)).toBe(true);
+  for (const value of [...published, ...(examples("getBranchCampaign") as Body[])])
+    expect(isBranchCampaign(value)).toBe(true);
+
+  const [may] = ready.filter((one) => one.can_publish === true) as [Body];
+  const limits = may.limits as Body;
+  for (const bad of [
+    // « Yes » while something is missing, or while the address waits for its own check (FQ146).
+    { eligibility: { status: "pending", missing: ["settlement_identity"] } },
+    { check_state: "submitted" },
+    { can_publish: false },
+    { limits: { ...limits, tiers_max: 1 } },
+    { limits: { ...limits, pickup_days_usual: 30 } },
+    { limits: undefined },
+    { server_time: undefined },
+  ])
+    expect([bad, isCampaignReadiness({ ...may, ...bad })]).toEqual([bad, false]);
+
+  const [good] = checks.filter((one) => (one.problems as unknown[]).length === 0) as [Body];
+  const says = good.will_say as Body;
+  const [first, ...others] = says.tiers as [Body, ...Body[]];
+  const [line] = good.yields as [Body];
+  const say = (more: Body) => ({ will_say: { ...says, ...more } });
+  for (const bad of [
+    // Nothing wrong, and nothing to publish; or something wrong, and a hash to publish it by.
+    { will_say: undefined },
+    { terms_hash: undefined },
+    { terms_hash: "9C1E" },
+    { problems: [{ field: "places", problem: "missing" }] },
+    { simulated: undefined },
+    { free_units: -1 },
+    { yields: [] },
+    { yields: [{ ...line, counter_xof: 1 }] },
+    // A ladder that doesn't start at one buyer, that rises, or that leaves places without a price (T31).
+    say({ tiers: [{ ...first, from: 2 }, ...others] }),
+    say({ tiers: [{ ...first, unit_xof: 1 }, ...others] }),
+    say({ places: 31 }),
+    say({ tiers: [first] }),
+    say({ minimum: 31 }),
+    // A deposit above the lowest price, or fees that aren't counted (T38).
+    say({ upfront: { ...(says.upfront as Body), amount_xof: 10_001, total_xof: 10_001 } }),
+    say({ upfront: { ...(says.upfront as Body), fees_xof: 100 } }),
+    // Collected before the end; left after it.
+    say({ pickup: { ...(says.pickup as Body), from: says.closes_at } }),
+    say({ cancel_before: "2027-01-01T00:00:00Z" }),
+  ] as Body[])
+    expect([bad, isCampaignPreview({ ...good, ...bad })]).toEqual([bad, false]);
+  // A reason of a later version still reads: the page says it in general words.
+  const later = checks.find((one) => (one.problems as unknown[]).length > 0) as Body;
+  expect(isCampaignPreview({ ...later, problems: [{ field: "opens_at", problem: "on_a_holiday" }] })).toBe(true);
+  expect(isBranchCampaign({ ...published[0], places: undefined })).toBe(false);
+  expect(isBranchCampaign({ ...published[0], state: "draft" })).toBe(false);
+
+  const answering =
+    (body: unknown, status = 200) =>
+    () =>
+      Promise.resolve({ kind: "ok" as const, status, body, serverTime: null });
+  const { data } = await checkPlan(answering(good), "brn_1", "bpr_1", { places: 30 });
+  expect(data).toMatchObject({
+    free: 38,
+    problems: [],
+    deposit: { least: 2_000, most: 3_000, step: 500 },
+    edition: { places: 30, highest: 15_000, lowest: 10_000, online: 3_000, counter: 7_000 },
+  });
+  // What the shop lacks is said by its own word; an address that waits, by another.
+  const waits = await Promise.all(
+    ready.map(async (one) => (await readinessQuery(answering(one), "brn_1")()).data.waits),
+  );
+  expect(new Set(waits)).toEqual(new Set([null, "checks", "suspended", "address"]));
 });
 
 test("every example of a quote and of joining passes its guard, and one whose sums don't hold is refused (B17)", async () => {

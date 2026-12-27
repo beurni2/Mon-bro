@@ -2437,6 +2437,72 @@
     "reference": "design/reference/screens/M12-introuvable.png"
   },
   {
+    "id": "M13-quel-produit"
+  },
+  {
+    "id": "M13-pas-encore"
+  },
+  {
+    "id": "M13-photo-attendue"
+  },
+  {
+    "id": "M13-plus-en-vente"
+  },
+  {
+    "id": "M13-adresse-en-verification"
+  },
+  {
+    "id": "M13-suspendu"
+  },
+  {
+    "id": "M13-chargement"
+  },
+  {
+    "id": "M13-echec"
+  },
+  {
+    "id": "M13-trois-brouillons"
+  },
+  {
+    "id": "M13-produit-et-stock",
+    "reference": "design/reference/screens/M13-produit-et-stock.png"
+  },
+  {
+    "id": "M13-pieces-insuffisantes"
+  },
+  {
+    "id": "M13-paliers-et-paiement",
+    "reference": "design/reference/screens/M13-paliers-et-paiement.png"
+  },
+  {
+    "id": "M13-paliers-invalides"
+  },
+  {
+    "id": "M13-conditions-et-apercu",
+    "reference": "design/reference/screens/M13-conditions-et-apercu.png"
+  },
+  {
+    "id": "M13-conditions-et-apercu-bas"
+  },
+  {
+    "id": "M13-conditions-et-apercu-total"
+  },
+  {
+    "id": "M13-conditions-et-apercu-a-corriger"
+  },
+  {
+    "id": "M13-conditions-et-apercu-change"
+  },
+  {
+    "id": "M13-conditions-et-apercu-hors-connexion"
+  },
+  {
+    "id": "M13-envoi-incertain"
+  },
+  {
+    "id": "M13-publie"
+  },
+  {
     "id": "M16-aucune-vente",
     "reference": "design/reference/screens/M16-aucune-vente.png"
   },

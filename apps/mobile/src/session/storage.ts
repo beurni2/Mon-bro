@@ -31,11 +31,13 @@ export const PRO_DRAFT = "mb.pro.draft.v1";
 export const PRO_PROPOSALS = "mb.pro.proposals.v1";
 /** The offers' drafts, by branch and lead (src/pro/offerDrafts.ts). */
 export const PRO_OFFERS = "mb.pro.offers.v1";
+/** The Plans d'offre being written, by branch and product (src/pro/planDrafts.ts). */
+export const PRO_PLANS = "mb.pro.plans.v1";
 /** Mes produits' selection, by branch, in AsyncStorage (src/pro/selection.ts). */
 export const PRO_SELECTION = "mb.pro.selection.v1";
 /** Trouve-moi ça's draft, in AsyncStorage (src/requests/draft.ts). */
 export const FIND_DRAFT = "mb.find.draft.v1";
-const ACCOUNT_KEYS = [SESSION, PENDING, PRO_BRANCH, PRO_DRAFT, PRO_PROPOSALS, PRO_OFFERS];
+const ACCOUNT_KEYS = [SESSION, PENDING, PRO_BRANCH, PRO_DRAFT, PRO_PROPOSALS, PRO_OFFERS, PRO_PLANS];
 /** Deletes the account's notes: secure storage's, and the selection's and Trouve-moi ça's draft in
  * AsyncStorage. */
 // The selection note failing to go never stops a sign-out: it's read only in the session that wrote it.
