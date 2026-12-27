@@ -182,6 +182,8 @@ describe("one address (getStudioBranchCheck)", () => {
           uploaded_at: "2026-12-02T08:41:00.000Z",
         },
       ],
+      // The instant the page writes its dates against (T1): the server's, not the sending's.
+      server_time: new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString(),
     });
     expect((await read(support.access, at.later)).json<Json>()["documents"]).toEqual(body["documents"]);
     // Its document's contents are read as the file's are: by admin, the reason audited first.
@@ -336,6 +338,7 @@ describe("an answer (decideBranchCheck; spec §19)", () => {
     const first = await decideAs(admin.access, at.later, { decision: "approve" }, 1, key);
     const replayed = await decideAs(admin.access, at.later, { decision: "approve" }, 1, key);
     expect([replayed.statusCode, replayed.json<Json>()["version"]]).toEqual([201, 2]);
+    expect(replayed.json<Json>()["server_time"]).toBe(first.json<Json>()["server_time"]);
     const urls = [first, replayed].map(
       (answer) => ((answer.json<Json>()["branch"] as Json)["photos"] as { url: string }[])[0]?.url,
     );

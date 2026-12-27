@@ -184,6 +184,7 @@ const pissyToCheck = {
   requested_items: [],
   history: [{ status: "submitted", at: SERVER_TIME, by: "merchant" }],
   version: 1,
+  server_time: SERVER_TIME,
 };
 const askedAgain = {
   branch: branches.boutiqueAwaPissy,

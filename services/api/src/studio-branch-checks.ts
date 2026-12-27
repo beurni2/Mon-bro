@@ -33,6 +33,7 @@ import { photoList, photosOf, signPhotos } from "./photos.ts";
 import { branchOf, branchRow } from "./pro.ts";
 import { send } from "./respond.ts";
 import { studioActor } from "./studio-verification.ts";
+import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { inItemOrder } from "./verification.ts";
 
@@ -119,6 +120,7 @@ export async function listStudioBranchChecks(
 async function examined(
   tx: postgres.TransactionSql,
   branchId: string,
+  now: ServerNow,
 ): Promise<({ readonly branch: Record<string, unknown> } & Record<string, unknown>) | null> {
   const [check] = await tx<
     {
@@ -192,6 +194,7 @@ async function examined(
       ...(step.reason === null ? {} : { reason: step.reason }),
     })),
     version: check.version,
+    server_time: contractInstant(now.epochMicroseconds),
   };
 }
 
@@ -206,9 +209,10 @@ export async function getStudioBranchCheck(
 ): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const actor = studioActor(request, "getStudioBranchCheck", await deps.clock.sample(tx));
+    const now = await deps.clock.sample(tx);
+    const actor = studioActor(request, "getStudioBranchCheck", now);
     if ("refusal" in actor) return actor;
-    const address = await examined(tx, branchId);
+    const address = await examined(tx, branchId, now);
     return address === null ? { refusal: "NOT_FOUND" as const } : { address };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
@@ -321,7 +325,7 @@ export async function decideBranchCheck(
         await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId: request.id, now });
         await photosMoved(tx, { branchId }, now);
       }
-      const address = await examined(tx, branchId);
+      const address = await examined(tx, branchId, now);
       if (address === null) throw new Error("studio-branch-checks: the check went missing under its lock");
       return { ok: { status: 201, audience: "studio", schema: "StudioBranchCheck", value: address, now } };
     },

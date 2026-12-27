@@ -1511,7 +1511,17 @@ const AUDIENCES: Readonly<
     StudioBranchCheckPage: ["items", "next_cursor", "server_time"],
     StudioBranchCheckSummary: ["branch", "merchant", "state", "submitted_at"],
     "StudioBranchCheckSummary.merchant": ["id", "business_name"],
-    StudioBranchCheck: ["branch", "merchant", "state", "documents", "note", "requested_items", "history", "version"],
+    StudioBranchCheck: [
+      "branch",
+      "merchant",
+      "state",
+      "documents",
+      "note",
+      "requested_items",
+      "history",
+      "version",
+      "server_time",
+    ],
     "StudioBranchCheck.merchant": [
       "id",
       "business_name",

@@ -598,6 +598,7 @@ export const StudioBranchCheck = named(
     }),
     history: Type.Array(VerificationEvent, { description: "Oldest first." }),
     version: version("Raised too when the shop changes the address while Studio is looking."),
+    server_time: serverTime(),
   }),
 );
 

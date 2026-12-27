@@ -45957,7 +45957,8 @@
                           "by": "merchant"
                         }
                       ],
-                      "version": 1
+                      "version": 1,
+                      "server_time": "2026-12-02T08:40:00Z"
                     }
                   },
                   "sent_again": {
@@ -46065,6 +46066,7 @@
                         }
                       ],
                       "version": 3,
+                      "server_time": "2026-12-02T08:40:00Z",
                       "note": "Voici le bail de la boutique."
                     }
                   }
@@ -46306,7 +46308,8 @@
                           "by": "studio"
                         }
                       ],
-                      "version": 2
+                      "version": 2,
+                      "server_time": "2026-12-02T08:40:00Z"
                     }
                   },
                   "needs_information": {
@@ -46391,7 +46394,8 @@
                           "reason": "L’enseigne ne se lit pas sur la photo."
                         }
                       ],
-                      "version": 2
+                      "version": 2,
+                      "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
                 }
@@ -99875,7 +99879,8 @@
           "documents",
           "requested_items",
           "history",
-          "version"
+          "version",
+          "server_time"
         ],
         "properties": {
           "branch": {
@@ -99945,6 +99950,12 @@
             "type": "integer",
             "minimum": 1,
             "description": "Raised too when the shop changes the address while Studio is looking."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },

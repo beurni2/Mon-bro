@@ -1943,6 +1943,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "requested_items[]",
       "history:VerificationEvent[]",
       "version",
+      "server_time",
     ],
     "StudioBranchCheck.merchant": [
       "id",
