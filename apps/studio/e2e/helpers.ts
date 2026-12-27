@@ -171,6 +171,7 @@ export async function notTaken(page: Page, earlier: string): Promise<void> {
 export async function accessible(page: Page): Promise<void> {
   // Next sets the title after a navigation: wait for it, and fail if it never comes.
   await expect(page).toHaveTitle(/Founder Studio/u);
+  await inPlace(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -184,9 +185,6 @@ const WIDTHS = [
   { suffix: "1280", width: 1280, height: 800, text: 1 },
 ] as const;
 
-/** Screenshots a state at 390 and 320 points, at 200 % text, and at 1280 (CLAUDE.md, "Snapshot
- * every state"), or at the sizes given, into screens/ for the evidence branch, checking nothing
- * overflows sideways. */
 /** An element's box on the page, failing when it isn't shown (a layout test measures what it sees). */
 export async function box(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   const found = await locator.boundingBox();
@@ -194,7 +192,18 @@ export async function box(locator: Locator): Promise<{ x: number; y: number; wid
   return found;
 }
 
+/** The page's parts at their places. A part the server sends after the page's first arrives hidden, and React puts it in
+ * place up to 0.3 s later: a test can read its words while the page still shows its loading frame. A part that isn't
+ * whole yet holds a `P:` template where the rest will go, and isn't waited for: a page that loads is seen loading. */
+export async function inPlace(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.querySelector('[hidden][id^="S:"]:not(:has(template[id^="P:"]))') === null);
+}
+
+/** Screenshots a state at 390 and 320 points, at 200 % text, and at 1280 (CLAUDE.md, "Snapshot
+ * every state"), or at the sizes given, into screens/ for the evidence branch, checking nothing
+ * overflows sideways. */
 export async function shoot(page: Page, state: string, only?: readonly string[]): Promise<void> {
+  await inPlace(page);
   // The pointer off every control, so that no link is shot underlined by the hover of the last click.
   await page.mouse.move((page.viewportSize()?.width ?? 1280) - 1, 0);
   for (const { suffix, width, height, text } of WIDTHS.filter((w) => only === undefined || only.includes(w.suffix))) {
@@ -219,6 +228,8 @@ export async function shoot(page: Page, state: string, only?: readonly string[])
     });
     await page.screenshot({ path: `screens/${state}-${suffix}.png`, fullPage: true });
   }
+  // A picture named for a loading page shows one: the answer didn't come while it was taken.
+  if (state.endsWith("-chargement")) await expect(page.locator(".loading"), state).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "";
   });
