@@ -27,8 +27,12 @@ export interface HeldInstruction {
   readonly toSend: boolean;
   readonly sentAt: bigint | null;
   readonly askedAt: bigint | null;
-  /** When the partner's record last said that it has nothing of it, while that's the partner's last word. */
+  /** When the partner was last heard about it. */
+  readonly heardAt: bigint | null;
+  /** The same, while its last word is that its record has nothing of it. */
   readonly notHadAt: bigint | null;
+  /** Since when each answer of its record holds nothing that moved the money, or that may (F13). */
+  readonly nothingSince: bigint | null;
   /** Since when its record has to be asked: something was heard that only it can settle. */
   readonly askSince: bigint | null;
   /** The partner's own reference: the movement's that paid it once there is one, else the last it named. */
@@ -45,7 +49,9 @@ export interface InstructionRow<State extends string, Trouble extends Instructio
   to_send: boolean;
   sent_at: string | null;
   asked_at: string | null;
+  heard_at: string | null;
   not_had_at: string | null;
+  nothing_since: string | null;
   ask_since: string | null;
   provider_reference: string | null;
   version: number;
@@ -54,7 +60,9 @@ export const INSTRUCTION_COLUMNS = `id, reference, state, trouble, to_send, prov
   {
     sent_at: "sent_at",
     asked_at: "asked_at",
+    heard_at: "partner_heard_at",
     not_had_at: "CASE partner_status WHEN 'not_received' THEN partner_heard_at END",
+    nothing_since: "nothing_since",
     ask_since: "ask_since",
   },
 )
@@ -70,7 +78,9 @@ export const heldOfRow = <State extends string, Trouble extends InstructionTroub
   toSend: row.to_send,
   sentAt: fromMicros(row.sent_at),
   askedAt: fromMicros(row.asked_at),
+  heardAt: fromMicros(row.heard_at),
   notHadAt: fromMicros(row.not_had_at),
+  nothingSince: fromMicros(row.nothing_since),
   askSince: fromMicros(row.ask_since),
   providerReference: row.provider_reference,
   version: row.version,

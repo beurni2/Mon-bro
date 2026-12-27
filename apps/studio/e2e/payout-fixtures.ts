@@ -120,8 +120,8 @@ const toldOf = {
   next_sending: "none",
   kept_by: [],
 };
-/** Closed two days after it last left, still never had, with the statements of those days: its sales are free for another
- * payout. */
+/** Closed: its record has had nothing of it for two days, nor have the statements of those days. Its sales are free for
+ * another payout. */
 const neverHad = {
   ...without(twiceNotReceived, "trouble", "next_sending"),
   state: "refused",

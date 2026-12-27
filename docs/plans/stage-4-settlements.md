@@ -68,7 +68,7 @@ One branch's, to its merchant's one account (FQ124). Its lines are whole sales: 
 - **The sending** locks the switches, shared, then each shop's verification, then the sales, the accounts and the payouts (ADR-077; the switches since slice 8c), reads the clock (T1), and works the same digest out again. The same: every payout leaves. Anything else, a sale held, one that became payable, another sum, another account, a payout sent meanwhile, or ten minutes over: `PREVIEW_STALE`, and nothing leaves.
 - **From then on nothing holds those sales** (F14): a dispute opened a moment before the sending has the sum, one opened a moment after doesn't.
 - **The worker sends the instruction,** under the payout's reference, with no transaction open (T24, T41), and names the account by the reference it was checked under. Before the first call, the journal says that each share is ready to be paid (`share_payable`).
-- **A call without an answer is asked about, never sent as another.** One the partner never had is sent once more, the same, an hour later, if nothing holds it by then; and closed as refused two days after it last left, once the partner's statements don't have it either (`docs/plans/stage-4-never-had.md`). « Vérifier le statut » asks at most once every 15 seconds, with a reason, and sends nothing (F16).
+- **A call without an answer is asked about, never sent as another.** One the partner never had is sent once more, the same, an hour later, if nothing holds it by then; and closed as refused once the partner's record has had nothing of it for two days without a break, and its statements neither (`docs/plans/stage-4-never-had.md`). « Vérifier le statut » asks at most once every 15 seconds, with a reason, and sends nothing (F16).
 
 ## 5. How it ends
 

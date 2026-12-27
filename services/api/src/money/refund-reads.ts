@@ -137,7 +137,7 @@ interface RefundRow {
   readonly awaits: boolean;
   readonly trouble: StoredRefundTrouble | "late" | null;
   readonly stored_state: StoredRefundState;
-  /** Whether it's `refused` because the partner has no trace of it. */
+  /** Whether it's `refused` because the partner has no trace of it, or it had told us of it and has none since. */
   readonly no_trace: boolean;
   /** Whether its record at the partner is still to be asked. */
   readonly asking: boolean;

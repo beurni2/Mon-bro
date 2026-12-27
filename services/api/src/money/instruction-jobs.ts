@@ -79,7 +79,9 @@ export async function askInstruction<Case extends InstructionCase>(
         { kind: "asked", byOperator: asker.operatorId, note: asker.reason },
         now,
       );
-    await kind.change(tx, its, now, { asked_at: at, ...(send ? kind.sending(its, at) : {}) });
+    // What its record had nothing of until now may be there from now on (T41).
+    const leaving = send ? { ...kind.sending(its, at), nothing_since: null } : {};
+    await kind.change(tx, its, now, { asked_at: at, ...leaving });
     return { held, send, version: its.version + 1 };
   });
   if (typeof question === "string") return question;

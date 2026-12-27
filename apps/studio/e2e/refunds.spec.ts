@@ -327,13 +327,14 @@ test("S10 / Remboursement: one the partner never had: what keeps it here, and wh
 }) => {
   const main = page.locator("main");
   const never = "Pas de confirmation après 24 heuresLe partenaire dit n’avoir jamais reçu la demande.";
-  const closes =
-    "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce remboursement pourra être relancé ici";
+  const noTrace = "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours";
+  const closes = `${noTrace}, et si rien d’autre ne le retient, ce remboursement pourra être relancé ici.`;
+  const closesOnceSettled = `${noTrace}, ce remboursement pourra être relancé ici, une fois ce point réglé.`;
   const late = section(page, "Pas de confirmation après 24 heures");
   await signedIn(context, { getStudioRefund: "example=web-refund-kept-not-received" });
   await page.goto(HUILE);
   await expect(late).toHaveText(
-    `${never}Mon Bro ne lui renvoie rien pour le moment\u00a0: une autre réponse du partenaire reste à vérifier.Ouvrir le paiement${closes}, une fois ce point réglé.`,
+    `${never}Mon Bro ne lui renvoie rien pour le moment\u00a0: une autre réponse du partenaire reste à vérifier.Ouvrir le paiement${closesOnceSettled}`,
   );
   await expect(late.getByRole("link", { name: "Ouvrir le paiement" })).toHaveAttribute(
     "href",
@@ -353,7 +354,7 @@ test("S10 / Remboursement: one the partner never had: what keeps it here, and wh
   await mock(context, { getStudioRefund: "example=web-refund-twice-not-received" });
   await page.goto(HUILE);
   await expect(late).toHaveText(
-    `${never}La même demande est déjà partie deux fois\u00a0: Mon Bro ne la renvoie plus.${closes}.`,
+    `${never}La même demande est déjà partie deux fois\u00a0: Mon Bro ne la renvoie plus.${closes}`,
   );
   await expect(button(page, "Vérifier le statut")).toBeVisible();
   await expect(page.getByText("Relancer le remboursement")).toHaveCount(0);
@@ -362,15 +363,25 @@ test("S10 / Remboursement: one the partner never had: what keeps it here, and wh
   await shoot(page, "S10-remboursement-jamais-recu-deux-fois", ["390", "1280"]);
 
   // The partner had told us of it: it left once, and may have reached the buyer.
+  const lost = section(page, "Aucune trace chez le partenaire");
+  const told = `Aucune trace chez le partenaireLe partenaire avait parlé de ce remboursement\u00a0: l’acheteur a peut-être reçu son argent.`;
   await mock(context, { getStudioRefund: "example=web-refund-told-of" });
   await page.goto(HUILE);
-  await expect(section(page, "Aucune trace chez le partenaire")).toHaveText(
-    `Aucune trace chez le partenaireLe partenaire avait parlé de ce remboursement\u00a0: l’acheteur a peut-être reçu son argent.${closes}.`,
-  );
+  await expect(lost).toHaveText(`${told}${closes}`);
   await expect(badge(page)).toHaveText("À vérifier");
   await expect(page.getByText("Relancer le remboursement")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S10-remboursement-trace-perdue", ["390", "1280"]);
+  // A line of the partner's statement may be it: it isn't closed before that's settled, and the page says so.
+  await mock(context, { getStudioRefund: "example=web-refund-told-of-differs" });
+  await page.goto(HUILE);
+  await expect(lost).toHaveText(`${told}Une différence avec le partenaire reste aussi à régler.${closesOnceSettled}`);
+  // The partner took the payment back since: nobody has anything to look into with it.
+  await mock(context, { getStudioRefund: "example=web-refund-told-of-taken-back" });
+  await page.goto(HUILE);
+  await expect(lost).toHaveText(
+    "Aucune trace chez le partenaireMon Bro ne lui renvoie rien\u00a0: il a déjà repris ce paiement.",
+  );
 
   await mock(context, { getStudioRefund: "example=web-refund-never-had" });
   await page.goto(HUILE);

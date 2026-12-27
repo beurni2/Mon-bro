@@ -8,7 +8,7 @@
 // - One it never had goes again by itself once, the very same, an hour after it left, if nothing holds it. It's closed as
 //   one that failed once its record has said for two days, without a break, that it has nothing of it, and the statements
 //   of those days have come without it: what comes next is a person's to decide. One that it told us of, and has no trace
-//   of since, never goes again, and is closed the same way.
+//   of since, never goes again, and is closed the same way. Those days are written on its row (`nothingSince`).
 // - Nothing is posted by guess: another sum, or a second one, waits for a person, and for the partner's statement.
 
 import type postgres from "postgres";
@@ -30,6 +30,7 @@ import {
   saysAgain,
   STILL_SAID_MS,
   unheard,
+  UNHEARD_MS,
   type Answer,
   type LastSaid,
   type Word,
@@ -205,7 +206,7 @@ async function applyWord<Case extends InstructionCase>(
       held = await kind.again(tx, held);
     }
     if (word.latest) {
-      await conclude(tx, kind, held, word);
+      await conclude(tx, kind, held, word, nothingSince(first.its, word));
       await kind.concluded?.(tx, await kind.again(tx, held));
       return;
     }
@@ -224,9 +225,27 @@ export async function askItsRecord<Case extends InstructionCase>(
   now: ServerNow,
   afterMs = 0,
 ): Promise<void> {
-  await kind.change(tx, its, now, { ask_since: pgInstant(now.epochMicroseconds), to_send: false });
+  await kind.change(tx, its, now, {
+    ask_since: pgInstant(now.epochMicroseconds),
+    to_send: false,
+    ...saysSomething(its),
+  });
   await jobAt(tx, `${kind.table}.follow`, its.id, newId("job"), later(now, afterMs), now);
 }
+
+/**
+ * Since when its record has had nothing of one, as it says again in `answer` (T41, F13): each answer since then held no
+ * movement, or only ones that had failed. Null when this one holds anything else, or can't be read. They begin with this
+ * answer when it's the first since something else was heard, or since it left, and when it comes after a long silence:
+ * what the partner did meanwhile, nobody saw. The instruction is as it was before that answer.
+ */
+function nothingSince({ nothingSince: since, heardAt }: HeldInstruction, answer: Answer): bigint | null {
+  const { movements, askedAt } = answer;
+  if (movements === null || movements.some(({ status }) => status !== "failed")) return null;
+  return since === null || askedAt > later(heardAt ?? since, UNHEARD_MS) ? askedAt : since;
+}
+/** A word that isn't that one ends those days. */
+const saysSomething = (its: HeldInstruction): Columns => (its.nothingSince === null ? {} : { nothing_since: null });
 
 /** The money left, on the partner's word (T34): posted once, whole, at its own moment. */
 async function confirm<Case extends InstructionCase>(
@@ -272,12 +291,16 @@ function settles<Case extends InstructionCase>(
   return (kind.isOpen(its) && its.trouble !== "refused") || before === "failed";
 }
 
-/** How one stands by what the partner's record says of it as a whole, once the money it moved is recorded. */
+/**
+ * How one stands by what the partner's record says of it as a whole, once the money it moved is recorded. `since`, since
+ * when it has had nothing of it (`nothingSince`).
+ */
 async function conclude<Case extends InstructionCase>(
   tx: Tx,
   kind: InstructionKind<Case>,
   held: Case,
   answer: Answer,
+  since: bigint | null,
 ): Promise<void> {
   const { its, now } = held;
   const { movements, declined } = answer;
@@ -288,7 +311,11 @@ async function conclude<Case extends InstructionCase>(
   }
   // What it lacks, or says against what we hold, proves nothing before its record had the time to catch up.
   const caughtUp = asked(answer, RECORD_LAG_MS, its.sentAt, its.askSince);
-  const columns: Columns = its.askSince !== null && caughtUp ? { ask_since: null } : {};
+  const columns: Columns = {
+    ...(its.askSince !== null && caughtUp ? { ask_since: null } : {}),
+    ...(since === its.nothingSince ? {} : { nothing_since: since === null ? null : pgInstant(since) }),
+  };
+  const never = () => neverHad(tx, kind.table, held, since, answer.askedAt);
   if (caughtUp && (its.state === "confirmed" || movements.length > 0))
     await noLonger(tx, kind.table, held, answer.answerId, movements);
   if (!kind.isOpen(its)) {
@@ -301,8 +328,7 @@ async function conclude<Case extends InstructionCase>(
     // One that didn't move the money, of which it said since that it did, or that it told us of and has no trace of, may
     // have moved it.
     const told = its.state === "confirmed" ? null : await toldOtherwise(tx, kind.table, its, movements, declined);
-    const agreed =
-      asHeld && (told === null || (told === "named" && (await neverHad(tx, kind.table, held, answer.askedAt))));
+    const agreed = asHeld && (told === null || (told === "named" && (await never())));
     // What it lacks may still come. Money that moved besides the one that paid, or may, it says already.
     const besides = movements.some(
       ({ status, providerReference }) =>
@@ -316,7 +342,7 @@ async function conclude<Case extends InstructionCase>(
     return follows(tx, kind, held, { ...columns, ...(trouble === its.trouble ? {} : { trouble }), ...on });
   }
 
-  const stands = await standing(tx, kind, held, answer, movements, caughtUp);
+  const stands = await standing(tx, kind, held, answer, movements, caughtUp, never);
   if (stands === "refused") {
     if (its.trouble === "refused") return write(tx, kind, held, columns);
     const failed = movements.findLast(({ status }) => status === "failed");
@@ -392,17 +418,19 @@ async function standing<Case extends InstructionCase>(
   answer: Answer,
   movements: readonly Movement[],
   caughtUp: boolean,
+  never: () => Promise<boolean>,
 ): Promise<Columns | "refused"> {
   const { table } = kind;
   const { its } = held;
   const some = (status: Movement["status"]) => movements.some((movement) => movement.status === status);
-  // Money that moved, or is to, and isn't what we asked: what was asked and moved is confirmed already.
+  // Money that moved, or is to, and isn't what we asked: what was asked and moved is confirmed already. Of one that's
+  // still under way its record says more with time.
   if (
     some("confirmed") ||
     some("reversed") ||
     movements.some((movement) => movement.status !== "failed" && !asAsked(table, held, movement))
   )
-    return doubtful(its, "mismatch");
+    return { ...doubtful(its, "mismatch"), ...(some("pending") || some("unknown") ? askedOn(held) : {}) };
   if (some("unknown")) return doubtful(its, "unknown_status");
   if (some("pending")) return its.state === "submitted" ? {} : { state: "submitted", trouble: null };
   const told = await toldOtherwise(tx, table, its, movements, answer.declined);
@@ -411,7 +439,7 @@ async function standing<Case extends InstructionCase>(
   // One it turned down as it was asked, of which it holds nothing either, or its record may still be behind.
   if ((told === null && its.trouble === "refused") || !caughtUp) return {};
   const again = told === null ? await goesAgain(tx, kind, held) : "held";
-  if (again === "held" && (await neverHad(tx, table, held, answer.askedAt))) return "refused";
+  if (again === "held" && (await never())) return "refused";
   if (told === "named") return { ...doubtful(its, "mismatch"), ...askedOn(held) };
   return {
     state: "submitted",
@@ -525,12 +553,15 @@ async function says<Case extends InstructionCase>(
     await addInstructionStep(tx, kind.table, its.id, { kind: "heard", messageId: word.messageId, ...step }, now);
   else if (word.byPerson || !saysAgain(await lastSaid(tx, kind.table, its, movement), status, movement))
     await addInstructionStep(tx, kind.table, its.id, { kind: "answered", answerId: word.answerId, ...step }, now);
+  const nothing = word.from === "record" && (status === "not_received" || status === "failed");
+  const ends = nothing ? {} : saysSomething(its);
   // In progress, said by a message after how it ended, is an older word that arrives late (F04).
-  if (word.from === "message" && status === "pending" && (!kind.isOpen(its) || its.trouble === "refused")) return {};
+  if (word.from === "message" && status === "pending" && (!kind.isOpen(its) || its.trouble === "refused")) return ends;
   return {
     partner_status: status,
     partner_heard_at: pgInstant(now.epochMicroseconds),
     partner_effective_at: movement?.effectiveAt == null ? null : pgInstant(movement.effectiveAt),
+    ...ends,
     // What it names, it has: nothing is sent again.
     ...(movement === null || its.state === "confirmed"
       ? {}

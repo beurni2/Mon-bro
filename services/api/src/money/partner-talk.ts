@@ -77,6 +77,12 @@ export const STILL_SAID_MS = 600_000;
  * never to have reached it, once the statements of those days have come without it too (F13).
  */
 export const NEVER_HAD_MS = 48 * 3_600_000;
+/**
+ * How long its record may go unheard before those days begin again. It's asked every six hours at the most (`gapMs`): one
+ * question without an answer breaks nothing, two in a row do. A partner back from an outage may still carry out what it
+ * had, and its record be behind.
+ */
+export const UNHEARD_MS = 15 * 3_600_000;
 
 /**
  * Makes `call` with no transaction open, and keeps what it answered (T24, T56); null when no answer came in

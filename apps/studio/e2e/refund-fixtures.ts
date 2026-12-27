@@ -179,7 +179,7 @@ const toldOf = {
   ],
   next_sending: "none",
 };
-/** Closed two days after it last left, still never had, with the statements of those days: another can be made. */
+/** Closed: its record has had nothing of it for two days, nor have the statements of those days. Another can be made. */
 const neverHad = {
   ...without(twiceNotReceived, "next_sending"),
   trouble: "refused",
@@ -265,7 +265,7 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-refund-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_refund_missing") },
   // The partner never had the instruction: the server sends the same one once more, an hour after it left, then closes
-  // it two days after it last did (T41).
+  // it once its record has had nothing of it for two days (T41).
   "web-refund-check-not-received": {
     ...reconcile,
     status: 200,
@@ -295,6 +295,9 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-refund-sent-again": { ...read, body: sentAgain },
   "web-refund-twice-not-received": { ...read, body: twiceNotReceived },
   "web-refund-told-of": { ...read, body: toldOf },
+  // A line of the partner's statement may be it; and the partner has taken the whole payment back since.
+  "web-refund-told-of-differs": { ...read, body: { ...toldOf, ...lacking } },
+  "web-refund-told-of-taken-back": { ...read, body: { ...toldOf, taken_back_xof: late["received_xof"] } },
   "web-refund-never-had": { ...read, body: neverHad },
   // The partner's statement has another sum for it (S12).
   "web-refund-differs": {

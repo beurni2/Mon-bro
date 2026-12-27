@@ -73,7 +73,10 @@ export interface PayoutRow {
   readonly state: PayoutState;
   readonly trouble: StoredPayoutTrouble | null;
   readonly refusal: "account" | "other" | null;
-  /** Whether it's over because the partner has no trace of it. */
+  /**
+   * Whether it's over because the partner has no trace of it, or it had told us of it and has none since: never of one
+   * that it says anything else of now.
+   */
   readonly no_trace: boolean;
   readonly asks: boolean;
   readonly branch_id: string;
@@ -104,10 +107,11 @@ export interface PayoutRow {
  * so what an operator previews is what they're shown. One with nothing to pay isn't there.
  */
 export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boolean): Promise<PayoutRow[]> {
+  const state = payoutStateAt(tx, pgInstant(now.epochMicroseconds));
   return tx<PayoutRow[]>`
-    SELECT p.id, p.reference, p.simulated, ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} AS state,
-           p.trouble, p.refusal,
-           (p.state = 'refused' AND ${endedWithoutTrace(tx, "payout", tx`p`)}) OR ${lostTrace(tx, "payout", tx`p`)} AS no_trace,
+    SELECT p.id, p.reference, p.simulated, ${state} AS state, p.trouble, p.refusal,
+           (${state} = 'refused' AND ${endedWithoutTrace(tx, "payout", tx`p`)})
+             OR ${lostTrace(tx, "payout", tx`p`)} AS no_trace,
            p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
            pays.amount_xof, pays.sales, pays.lines, a.id AS account_id, a.network, a.number_suffix, a.holder,
            ${us(tx, tx`a.settled_at`)} AS verified_us, ${us(tx, tx`p.created_at`)} AS prepared_us,

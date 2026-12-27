@@ -167,7 +167,7 @@ export default async function RefundPage({
 function troubleOf(refund: Refund): ReactNode {
   const { trouble, replacedBy, history } = refund;
   const becomes = whatBecomes(refund);
-  const next = becomes === null ? null : <WhatNext becomes={becomes} paymentId={refund.paymentId} />;
+  const next = becomes === null ? null : <WhatNext becomes={becomes} refund={refund} />;
   // The way to that difference stands under the head of the page.
   const held = !waitsForDifference(refund) ? null : (
     <>
@@ -189,7 +189,8 @@ function troubleOf(refund: Refund): ReactNode {
           <p>{t(ended === "confirmed" ? "refunds.page.hadConfirmed" : "refunds.page.hadRefused")}</p>
         )}
         {late === "unsent" ? <p>{t("refunds.page.stillWaits")}</p> : null}
-        {(late === "unsent" && held !== null) || becomes === "toldOf" ? null : (
+        {/* One it has no trace of is another than was asked in nothing: what becomes of it says the rest. */}
+        {(late === "unsent" && held !== null) || (refund.noTrace && becomes !== null) ? null : (
           <p>{t(late === null ? `refunds.meaning.${trouble}` : `refunds.page.${late}`)}</p>
         )}
         {next}
@@ -239,19 +240,22 @@ function troubleOf(refund: Refund): ReactNode {
 }
 
 /** What becomes of one the partner has nothing of (T39, T41): the very same one leaves once more by itself; or something
- * keeps it here, and where that shows; or it leaves no more. Then how it ends, unless nobody has anything more to do. */
-function WhatNext({ becomes, paymentId }: { readonly becomes: Becomes; readonly paymentId: string }) {
+ * keeps it here, and where that shows; or it leaves no more, and a difference may still be open. Then how it ends, unless
+ * nobody has anything more to do. */
+function WhatNext({ becomes, refund }: { readonly becomes: Becomes; readonly refund: Refund }) {
   const kept = becomes === "keptByDifference" || becomes === "keptByAnswer";
+  const differs = !kept && refund.difference !== null && !refund.difference.resolved;
   return (
     <>
       <p>{t(`refunds.check.${becomes}`)}</p>
+      {differs ? <p>{t("refunds.check.difference")}</p> : null}
       {becomes === "keptByAnswer" ? (
-        <Link className="link-button" href={paymentHref(paymentId)} prefetch={false}>
+        <Link className="link-button" href={paymentHref(refund.paymentId)} prefetch={false}>
           {t("refunds.page.openPayment")}
         </Link>
       ) : null}
       {becomes === "again" || becomes === "takenBack" ? null : (
-        <p>{t(kept ? "refunds.check.closesOnceSettled" : "refunds.check.closes")}</p>
+        <p>{t(kept || differs ? "refunds.check.closesOnceSettled" : "refunds.check.closes")}</p>
       )}
     </>
   );

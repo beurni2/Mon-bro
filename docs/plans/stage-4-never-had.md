@@ -1,6 +1,6 @@
 # Stage 4: a refund or a payout the partner never had
 
-`claude/partner-instructions-179833942718842`, on 27 December 2026. No migration and no route; three fields more in what Studio reads. Its sources: spec §15 to §17, §27; T9, T24, T34, T41, T42; F13, F14, F16; FQ21, FQ126, FQ128, FQ148; `docs/plans/stage-4-refunds.md` section 4 and `docs/plans/stage-4-settlements.md` sections 4 and 5, whose lines on this it replaces.
+`claude/partner-instructions-179833942718842`, on 27 December 2026. One migration, `0079_never_had.sql`: a column more on a refund and on a payout. No route; three fields more in what Studio reads. Its sources: spec §15 to §17, §27; T9, T24, T34, T41, T42; F13, F14, F16; FQ21, FQ126, FQ128, FQ148; `docs/plans/stage-4-refunds.md` section 4 and `docs/plans/stage-4-settlements.md` sections 4 and 5, whose lines on this it replaces.
 
 ## 1. The rule
 
@@ -17,7 +17,14 @@ Mon Bro sends a refund or a payout to the partner once, under a reference drawn 
 | **It left twice** | It never leaves a third time by itself. The partner is still asked |
 | **Its record has had nothing of it for two days without a break, and its statements don't have it either** | It's closed, as one that failed |
 
-**The two days** begin when it last left, or later: with the record's first word that it has nothing of it, after any other word; or with the last message that told of it. A record that had it under way for days, or that nobody could read, and then has nothing, begins them again: until then its money could still leave.
+**The two days** begin with the record's first answer that has nothing of it: no movement, or only ones that had failed. They begin again, with the next such answer:
+
+- when it leaves once more;
+- when a message speaks of it, or only says that something changed;
+- when the record names a movement that moved the money, or that may, or gives an answer that nobody can read;
+- when the record is heard again after more than fifteen hours without a word of it. It's asked every six hours by then: one question lost breaks nothing, two in a row do.
+
+Until then its money could still leave, and nobody saw what the partner did meanwhile. A person's questions change nothing of them.
 
 **The statements** it takes are those of each day from the one it first left to the one after those two days began, here and compared, with no open difference about it, nor about a movement of its kind that nothing here is about: that may be this very one, without our reference. A movement of a day before it first left can't be, nor one that the partner said was for another shop. While a statement is missing or such a difference is open, it's asked about on.
 
@@ -32,6 +39,8 @@ Why each:
 - **On a word just heard.** What held a payout may end hours after the partner's answer. An answer older than ten minutes, or followed by a question that had none, is asked for again before anything leaves.
 - **Asked again before it leaves.** When a person sends a payout, everything that could hold its sales has just been asked (T42). Hours later that may no longer be true, and since the partner has nothing, nothing has left: what holds a sale now counts again.
 - **Two days, and the statements.** Its record says what became of our call; its statements say, day by day, all that it moved (spec §16). Neither having it is the most that a partner can say of a call it never had. What it had under way until yesterday may be in tomorrow's statement, so the days count from there.
+- **Not through a silence.** A partner back from an outage may still carry out what it had, and its record be behind. One word before the silence and one after it aren't two days without a trace.
+- **Written down, not worked out.** The history doesn't keep an answer that says the same again, so it can't say when the days began. The row does, and the database refuses that they begin before it last left.
 - **Closed, not left waiting.** Its sales would be held for good, with the decisions that wait for it, and nobody could press anything. A refund that waits for its shop's money holds nothing back, and nobody could make another before that money is there. Once the partner has taken its payment back, it waits for nothing: it's closed like any other, then cancelled, since nothing is owed any more.
 
 **If it was made after all,** once closed: a message, the partner's record or a statement says so, and it's treated as one paid after a refusal. Its sales are held by `partner_difference` at once, and nothing pays them a second time (`docs/plans/stage-4-settlements.md` section 5).
@@ -40,15 +49,15 @@ Why each:
 
 ## 2. How
 
-- `services/api/src/money/partner-talk.ts`: `GOES_AGAIN_MS` (an hour), `MOST_SENT` (2), `STILL_SAID_MS` (ten minutes), `NEVER_HAD_MS` (48 hours).
-- `instruction-word.ts`, `standing`: what the partner's record says of an open one. `goesAgain` asks that it left less than twice, that no statement may have it, then the kind's own `mayGoAgain`: it `goes`, it's `held`, or it `waits` for its shop's money. One that's held is closed once `neverHad` says so. `noLonger` keeps that the record has no trace of a movement it had named, also when it names another. `toldOtherwise` tells one it told us of from one it said had moved: the first is asked about on (`askedOn`), and how a closed one stands follows the same test. `refusedWith` finds the code of the message that said it was refused.
-- `differences.ts`: `mayBeOf`, which differences may be about one; `leftTwice` and `mayLeaveAgain`; `neverHad`, the two days and the statements, in one question to the database; `notHad`, what Studio's reads ask, of one the partner still says it never had since it last left (`stillNotHad`), or that it had told us of and has no trace of (`lostTrace`).
+- `services/api/src/money/partner-talk.ts`: `GOES_AGAIN_MS` (an hour), `MOST_SENT` (2), `STILL_SAID_MS` (ten minutes), `NEVER_HAD_MS` (48 hours), `UNHEARD_MS` (fifteen hours).
+- `instruction-word.ts`, `standing`: what the partner's record says of an open one. `goesAgain` asks that it left less than twice, that no statement may have it, then the kind's own `mayGoAgain`: it `goes`, it's `held`, or it `waits` for its shop's money. One that's held is closed once `neverHad` says so. `nothingSince` says when the two days began, kept in the row's `nothing_since` (0079): each sending, each message and each other answer empties it. `noLonger` keeps that the record has no trace of a movement it had named, also when it names another. `toldOtherwise` tells one it told us of from one it said had moved: the first is asked about on (`askedOn`), and how a closed one stands follows the same test. `refusedWith` finds the code of the message that said it was refused.
+- `differences.ts`: `mayBeOf`, which differences may be about one; `leftTwice` and `mayLeaveAgain`; `neverHad`, the two days, then the statements they take; `notHad`, what Studio's reads ask, of one the partner still says it never had since it last left (`stillNotHad`), or that it had told us of and has no trace of (`lostTrace`).
 - `shares.ts`, `whatKeeps`: what holds a payout's sales, its shop or its account, each reason once with the record it's followed in, asked as if it had never left (`salesMoney`'s `neverLeft`). `nothingKeeps` lets it leave, once each of its sales may be paid today, and Studio's read gives the same reasons.
 - `refund-word.ts`, `mayLeave`: what holds a refund, the first time and the second alike.
 - `refund-reads.ts`, `refundAwaits`: one that waits for its shop's money again reads as due, and as waiting for it, not as sent, as soon as the partner says that it never had it; not one that a statement may have, nor one that left twice. `repayments.ts`, `goOn`: once that money is back, the partner is asked about it at once. `corrections.ts`: what two people settle about that very money doesn't wait for the refund, which waits for it.
 - `payout-jobs.ts` and `refund-jobs.ts`, `leaves`: all of it is asked again under the locks as it leaves (`leavesAgain`), since something may have come between the answer and the sending.
 - **Locks:** a payout's question to the partner takes the switches, shared, and its shop's verification before its sales, as its sending by an operator does (ADR-077): a restriction or a suspension comes wholly before the second sending, or wholly after.
-- **The contract:** `next_sending` on `StudioRefund` and `StudioPayout`, while the partner's last word is that it has nothing of it: `again`, `kept` or `none`. `kept_by` on `StudioPayout`: what keeps it, as `StudioHold`s, the same as a sale's that waits; with `none`, the difference that keeps it from being closed. `no_trace` on both and on their summaries: it's over because the partner has no trace of it, not because it refused it, whatever the partner says since; or it had told us of it, and is still asked. All three are in the whitelists of finance's reads and of nobody else (T9).
+- **The contract:** `next_sending` on `StudioRefund` and `StudioPayout`, while the partner's last word is that it has nothing of it: `again`, `kept` or `none`. `kept_by` on `StudioPayout`: what keeps it, as `StudioHold`s, the same as a sale's that waits; with `none`, the difference that keeps it from being closed. `no_trace` on both and on their summaries: it's over because the partner has no trace of it, not because it refused it, and the partner says nothing else of it now; or it had told us of it, and is still asked. All three are in the whitelists of finance's reads and of nobody else (T9).
 - **Studio** (S10, S11) says what comes next, once, on the page itself, also before a day has passed, when nothing is wrong yet: that the same one leaves a last time; that it's kept for now, with each reason and the way to where it's settled; or that it doesn't leave any more, and why; then how it ends. The answer to « Vérifier le statut » says only what the partner answered. One closed so reads « Aucune trace chez le partenaire », in the lists and on its page, never « Refusé par le partenaire »; so does one that the partner had told us of, whose page says that its money may have moved. Where a sentence spoke of either end, it no longer names a refusal: « Le partenaire avait d’abord dit que ce versement n’était pas parti. », « Versement peut-être payé malgré tout », « Ses achats non bloqués peuvent partir dans un autre versement ». The two empty lists that named the refused name those without a trace too.
 
 ## 3. Tests first
@@ -56,7 +65,9 @@ Why each:
 On Postgres, with the clock moved by the test:
 
 - `tests/src/money/never-had.test.ts`: a refund and a payout go again once, an hour after they left, and are closed two days later, with the books empty at the end; not a moment before; where the partner moves the money each time and its record is behind, it goes twice and no more; one nobody could ask about for three days goes again first; what the partner said a while ago is asked again before anything leaves; each thing that may hold a payout or a refund keeps it here, and it goes once that has ended; what never lets it leave again; with several sales, the next payout has all but the one held; what `next_sending`, `kept_by` and `no_trace` say, whatever the partner says since.
+- `never-had-days.test.ts`: when the two days begin: after a movement under way for days, its instruction turned down with no movement named, or another movement in its place that failed; after one under way for another sum, asked about on; not through a silence, after its second sending, a message or a first word that it has nothing; one question lost, and two in a row; a person's questions; and a decision that waits for that payout gives nothing back meanwhile.
 - `never-had-statements.test.ts`: not closed while the statement of a day is missing, nor while a movement without our reference may be it, until two people explain it; closed when that movement is another shop's, or of a day before; the statement that has it, with the same sum, another, or in two parts; one the partner told us of, by a movement or by a message that names none, open or closed already, and what Studio is told of it; the two days begun again, by a record that had it under way, that nobody could read or that names another; a payout that left days after its operator sent it.
+- `tests/src/db/refunds.test.ts` and `payouts.test.ts`: the database refuses two days that begin before the last sending, or on another word.
 - `payout-races.test.ts`: whatever may hold a sale, against a payout about to go again, in both orders.
 - `shop-debts.test.ts` and `corrections-after.test.ts`: a refund the partner never had, whose shop's money didn't stay: it waits for it again, past its two days, and leaves once more when two people settled that it's back; not one that left twice, nor one that a statement may have, nor one whose payment the partner took back.
 - `refund-random.test.ts`, `payout-random.test.ts`: every play with a statement each day, and never more than two sendings of one instruction.
@@ -65,11 +76,12 @@ On Postgres, with the clock moved by the test:
 
 ## 4. What a real partner has to promise
 
-The simulated one keeps all three. A contract has to say them in writing (FQ21):
+The simulated one keeps the first three. A contract has to say all four in writing (FQ21):
 
 - one reference of ours is one movement, however late the same request comes again;
 - within the hour, its record says what it holds under a reference;
-- what it carried out is in that day's statement or the next one's, under our reference or named by one of its messages.
+- what it carried out is in that day's statement or the next one's, under our reference or named by one of its messages;
+- a movement still under way names our reference, in its record or in its message. One that names none is a difference once it's done, and keeps nothing from being closed before.
 
 ## 5. Not in it
 

@@ -1,9 +1,9 @@
 // A refund or a payout that the partner says it never had (spec §15 to §17; S10, S11; T24, T34, T41, T42; F14, F16; FQ126,
 // FQ128; docs/plans/stage-4-never-had.md): the very same one goes again by itself once, an hour after it left, if nothing
-// holds it by then. Two days after it last left, still never had, it's closed as one that failed, once the statements of
-// those days have come without it (./never-had-statements.test.ts). A payout's sales are then free, a decision that waited
-// for it is applied, and a refund is finance's to have made again. After each test, our books add up; and unless it speaks
-// for the partner, they're the simulated partner's too (./payment-world.ts).
+// holds it by then. After two days of its record without it (./never-had-days.test.ts), it's closed as one that failed,
+// once the statements of those days have come without it (./never-had-statements.test.ts). A payout's sales are then free, a
+// decision that waited for it is applied, and a refund is finance's to have made again. After each test, our books add up;
+// and unless it speaks for the partner, they're the simulated partner's too (./payment-world.ts).
 import { randomUUID } from "node:crypto";
 import { ensureStatements, PartnerUnreachable, type Movement } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -409,6 +409,8 @@ describe("a payout that never left is held as any sale is, before it goes again 
       await world.pass(4 * DAY);
       its.record();
       await world.pass(7 * HOUR);
+      expect([its.sends(), await its.look()]).toMatchObject([1, { state: "submitted", sends: false }]);
+      await world.pass(2 * DAY);
       expect([its.sends(), await its.look()]).toMatchObject([1, CLOSED.payout]);
     }),
   );
@@ -547,7 +549,7 @@ describe("made after all, once it was closed (T41, F16)", () => {
     ],
   ])("as %s says: its sale is held, so no other pays it", (_, says) =>
     scripted(async (world) => {
-      const { admin, shop, sale, look, sends, movement } = await payoutLost(world);
+      const { admin, shop, sale, id, look, sends, movement } = await payoutLost(world);
       await world.pass(3 * DAY);
       expect([sends(), await look()]).toMatchObject([2, CLOSED.payout]);
       const [, next] = await payoutsOf(world, shop);
@@ -561,6 +563,9 @@ describe("made after all, once it was closed (T41, F16)", () => {
         { state: "dropped" },
       ]);
       expect(await differencesOf(world)).toMatchObject([{ movement: "payout", kind: "partner_only", settled: false }]);
+      // Whoever scans the list reads what's wrong now, not how it was closed (F13).
+      const read = await answered(world, admin, "getStudioPayout", `/v1/studio/payouts/${id}`);
+      expect(read).toMatchObject({ state: "to_verify", trouble: "mismatch", no_trace: false });
     })(),
   );
 });

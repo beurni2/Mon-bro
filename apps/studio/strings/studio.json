@@ -4043,7 +4043,8 @@
       "takenBack": "Mon Bro ne lui renvoie rien : il a déjà repris ce paiement.",
       "toldOf": "Le partenaire avait parlé de ce remboursement : l’acheteur a peut-être reçu son argent.",
       "none": "La même demande est déjà partie deux fois : Mon Bro ne la renvoie plus.",
-      "closes": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce remboursement pourra être relancé ici.",
+      "difference": "Une différence avec le partenaire reste aussi à régler.",
+      "closes": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, et si rien d’autre ne le retient, ce remboursement pourra être relancé ici.",
       "closesOnceSettled": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce remboursement pourra être relancé ici, une fois ce point réglé."
     },
     "relaunch": {

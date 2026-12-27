@@ -1,6 +1,7 @@
-// A refund and its history hold the shape db/migrations/0061_refunds.sql gives them, whatever the API sends (spec §15, §17;
-// T34, T38, T39, T41, T43, T55; F12; docs/plans/stage-4-refunds.md sections 2 and 3). Each test writes its own rows, with random
-// ids, in a transaction that is rolled back. What was owed before the slice is ./upgrade.test.ts's.
+// A refund and its history hold the shape db/migrations/0061_refunds.sql and 0079_never_had.sql give them, whatever the API
+// sends (spec §15, §17; T34, T38, T39, T41, T43, T55; F12, F13; docs/plans/stage-4-refunds.md sections 2 and 3). Each test
+// writes its own rows, with random ids, in a transaction that is rolled back. What was owed before the slice is
+// ./upgrade.test.ts's.
 import { endOrder, fakeClock, post, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -69,6 +70,8 @@ async function world(tx: TransactionSql) {
   return { order, debit, refund: row.id, change, confirm };
 }
 const SENT = { state: "submitted", to_send: false, first_sent_at: LATER, sent_at: LATER };
+/** The partner's record has nothing of it, since then. */
+const NOT_HAD = { partner_status: "not_received", partner_heard_at: LAST, nothing_since: LATER };
 const FAILED = { state: "exception", trouble: "refused" };
 /** Another refund, as it's made: due. */
 const made = (debit: string, over: Row = {}): Row => ({
@@ -134,7 +137,14 @@ describe("a refund", () => {
       };
       await first(SENT, "none");
       await first({ ...SENT, to_send: true }, "none");
+      await first({ ...SENT, ...NOT_HAD }, "none");
+      await first({ ...SENT, ...NOT_HAD, partner_status: "failed" }, "none");
       for (const bad of [
+        NOT_HAD,
+        { ...SENT, nothing_since: LATER },
+        { ...SENT, ...NOT_HAD, nothing_since: OPENED },
+        { ...SENT, ...NOT_HAD, sent_at: LAST },
+        { ...SENT, ...NOT_HAD, partner_status: "pending" },
         { trouble: "refused" },
         { sent_at: LATER },
         { first_sent_at: LATER },

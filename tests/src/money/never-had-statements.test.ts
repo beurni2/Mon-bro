@@ -520,9 +520,17 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
       its.record(its.movement(PENDING));
       await world.tell(its.movement(PENDING));
       await world.pass(3 * DAY);
+      // Under way again, a refund is late; a payout was over.
+      const under = await readBy(world, kind, its.id);
+      expect(under).toMatchObject({ trouble: kind === "refund" ? "late" : "mismatch", no_trace: false });
+      expect(under).not.toHaveProperty("next_sending");
       its.record();
       await world.pass(NEXT_QUESTION);
       expect(await its.look()).toMatchObject({ trouble: "mismatch", asks: true });
+      expect(await readBy(world, kind, its.id)).toMatchObject({
+        ...{ state: "to_verify", trouble: "mismatch" },
+        ...{ no_trace: true, next_sending: "none" },
+      });
       await world.pass(41 * HOUR);
       expect(await its.look()).toMatchObject({ trouble: "mismatch", asks: true });
       await world.pass(13 * HOUR);

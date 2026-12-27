@@ -51,7 +51,7 @@ const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 
 export const PartnerStatus = named(
   "PartnerStatus",
-  "Where the partner says a payment, a refund or a payout stands, in our words for its own codes: pending; confirmed; failed, for good, with no money moved; reversed, it took a payment back; not_received, it never had the instruction: the server sends a refund's or a payout's once more, the very same one (T41), and one it still never had two days after it last left ends as failed; never a payment's again, whose buyer may have left (it ends as `failed`, and a debit that came after all is given back; T35); unknown, a code nobody mapped, so a person looks (spec §15).",
+  "Where the partner says a payment, a refund or a payout stands, in our words for its own codes: pending; confirmed; failed, for good, with no money moved; reversed, it took a payment back; not_received, it never had the instruction: the server sends a refund's or a payout's once more, the very same one (T41), and one ends as failed once it has said so for two days without a break since it last left, and its statements of those days don't have it either; never a payment's again, whose buyer may have left (it ends as `failed`, and a debit that came after all is given back; T35); unknown, a code nobody mapped, so a person looks (spec §15).",
   Type.Enum(["pending", "confirmed", "failed", "reversed", "not_received", "unknown"]),
 );
 
@@ -164,12 +164,12 @@ export const StudioPaidOrder = named(
 
 export const NextSending = named(
   "NextSending",
-  "Whether a refund or a payout sent leaves again, while the partner's last word is that it has nothing of it (T41). again: an hour after it left, the server asks once more, and if it's still so sends the very same one, by itself. kept: not while something here keeps it, a payout's `kept_by`, or the refund's payment, its `difference` or its shop's money (`awaiting_recovery`); then as `again`. none: it doesn't, since it left twice, or its shop is paid on another account now, or the partner had told us of it before (`mismatch`). Once the partner has said so for two days without a break, and its statements too, it's closed (`refused`), but for a refund that waits for its shop's money.",
+  "Whether a refund or a payout sent leaves again, while the partner's last word is that it has nothing of it (T41). again: an hour after it left, the server asks once more, and if it's still so sends the very same one, by itself. kept: not while something here keeps it, a payout's `kept_by`, or the refund's payment, its `difference` or its shop's money (`awaiting_recovery`); then as `again`. none: it doesn't, since it left twice, or its shop is paid on another account now, or the partner had told us of it before (`mismatch`). Once the partner has said so for two days without a break, and its statements too, it's closed (`refused`), but for a refund that waits for its shop's money. A payout closed already that the partner has told us of since, and has nothing of again, is `none` too.",
   Type.Enum(["again", "kept", "none"]),
 );
 /** On a refund and on a payout. */
 export const NO_TRACE =
-  "Whether the partner has no trace of it (T41; F13). With `refused`: it refused nothing; it has said for two days without a break that it has nothing of it, with its statements of those days here and nothing of it in them; it stays so whatever the partner says later, and is false for one that a message of the partner's said it refused, even with no trace of it since. With `mismatch`: the partner had told us of it before, never that it was done, and says now that it has nothing of it. False for any other, `next_sending` or not.";
+  "Whether the partner has no trace of it (T41; F13). With `refused`: when it was closed, the partner had refused nothing; it had said for two days without a break that it had nothing of it, with its statements of those days here and nothing of it in them. False for one that a message of the partner's said it refused, even with no trace of it since. With `mismatch`: the partner had told us of it before, never that it was done, and says now that it has nothing of it. False for any other, `next_sending` or not, and once the partner says anything else of one closed so.";
 
 // Refunds (S10).
 

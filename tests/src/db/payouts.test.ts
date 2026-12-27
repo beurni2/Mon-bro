@@ -1,7 +1,8 @@
 // A payout, its sales, its history and its preview hold the shape db/migrations/0066_payouts.sql gives them, whatever the
 // API sends (spec §16; T34, T38, T40 to T44, T54, T55; F14; FQ124; ADR-077; docs/plans/stage-4-settlements.md section 3).
 // Each test writes its own rows, with random ids, in a transaction that is rolled back. What an order and a refund made
-// before the slice gained is ./upgrade.test.ts's. And a shop's question about one, as 0067_payout_cases.sql has it.
+// before the slice gained is ./upgrade.test.ts's. And a shop's question about one, as 0067_payout_cases.sql has it, and
+// since when the partner has nothing of one, as 0079_never_had.sql does (F13).
 import { fakeClock, handOver, lockOrder, openOrder, post, recordDebit, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -168,9 +169,18 @@ describe("a payout", () => {
         expect([then, await undone(tx, all(change(then), sums()))]).toEqual([then, code]);
       };
       await first(sent, "none");
-      await first({ ...sent, to_send: false, sent_at: LATER }, "none");
+      const left = { ...sent, to_send: false, sent_at: LATER };
+      /** The partner's record has nothing of it, since then. */
+      const notHad = { ...left, partner_status: "not_received", partner_heard_at: LAST, nothing_since: LATER };
+      await first(left, "none");
       await first({ ...sent, asked_at: LATER }, "none");
+      await first(notHad, "none");
+      await first({ ...notHad, partner_status: "failed" }, "none");
       for (const bad of [
+        { ...notHad, sent_at: null },
+        { ...notHad, sent_at: LAST },
+        { ...notHad, partner_status: "pending" },
+        { ...left, nothing_since: LATER },
         ...["approved_by", "approved_at", "amount_xof"].map((name) => ({ ...sent, [name]: null })),
         { ...sent, amount_xof: 0 },
         { ...sent, approved_at: "2027-01-04T07:00:00Z" },
