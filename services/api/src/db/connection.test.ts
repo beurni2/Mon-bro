@@ -132,9 +132,10 @@ describe("connect", () => {
     for (const wait of [API_LINK.statement, API_LINK.queue]) expect(wait).toBeLessThan(10_000);
     expect(HEALTH_LINK.statement).toBeLessThan(3_000);
     for (const { lock, statement } of [API_LINK, HEALTH_LINK, WORKER_LINK]) expect(lock).toBeLessThan(statement ?? 0);
-    // A file that changes a table gives way before the requests behind it give up, and before Postgres looks for a
-    // deadlock, a second after a wait began (./migrate.ts).
-    expect(GIVES_WAY.after).toBeLessThan(Math.min(API_LINK.lock ?? 0, 1_000));
+    // A file that changes a table gives way before the requests behind it give up, and after Postgres has ended a
+    // cleaning of its own that's in the way, a second after the wait began (./migrate.ts).
+    expect(GIVES_WAY.after).toBeLessThan(API_LINK.lock ?? 0);
+    expect(GIVES_WAY.after).toBeGreaterThan(1_000);
     expect(SCRIPT_LINK.statement).toBeUndefined();
   });
 

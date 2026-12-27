@@ -1,6 +1,6 @@
 // What a failure of the database says about trying again (./failures.ts), by its code alone.
 import { describe, expect, it } from "vitest";
-import { databaseFailure, undone } from "./failures.ts";
+import { databaseFailure } from "./failures.ts";
 
 const driver = (code: string) => Object.assign(new Error(`write ${code} host:5432`), { code });
 const postgres = (code?: string, severity = "ERROR") =>
@@ -41,29 +41,6 @@ describe("a failure of the database", () => {
   it("isn't one when something else failed", () => {
     for (const error of [new Error("x"), driver("ERR_INVALID_ARG_TYPE"), "a string", undefined, { code: "55P03" }]) {
       expect(databaseFailure(error)).toBeUndefined();
-    }
-  });
-});
-
-describe("what a failure undid for sure", () => {
-  it("is what the server stopped, or never had", () => {
-    for (const error of [
-      ...["40001", "40P01", "55P03", "57014", "57P01"].map((code) => postgres(code)),
-      postgres("25P03", "FATAL"),
-      ...["QUEUE_TIMEOUT", "CONNECT_TIMEOUT", "ECONNREFUSED"].map(driver),
-    ]) {
-      expect(undone(error), (error as { code?: string }).code).toBe(true);
-    }
-  });
-
-  it("isn't what a connection lost on the way may have done, nor what fails again the same way", () => {
-    for (const error of [
-      ...["CONNECTION_CLOSED", "ECONNRESET", "QUERY_TIMEOUT"].map(driver),
-      ...["08006", "08007", "23505"].map((code) => postgres(code)),
-      new Error("x"),
-      undefined,
-    ]) {
-      expect(undone(error), (error as { code?: string } | undefined)?.code).toBe(false);
     }
   });
 });

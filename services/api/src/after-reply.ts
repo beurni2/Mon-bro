@@ -6,11 +6,10 @@
 // database's connections, however many requests came at once. A count is tried once, a charge a few times: a
 // failure is logged by its kind alone (T13) and loses that work, never the answer; so does a piece left when
 // MOST_QUEUED wait. The server's close waits for what is queued (`settled`, which the tests wait on too), for
-// CLOSE_WAIT_MS at most.
+// CLOSE_WAIT_MS at most, and logs each piece it leaves.
 
-import { setTimeout as pause } from "node:timers/promises";
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
-import { undone } from "./db/failures.ts";
+import { databaseFailure } from "./db/failures.ts";
 import { errorKind } from "./health.ts";
 
 declare module "fastify" {
@@ -34,39 +33,26 @@ export function afterReply(request: FastifyRequest, work: Work): void {
   LEFT.get(request)?.(work);
 }
 
-/** How long each try after the reply waits first: what stopped the first try may last a few seconds more. */
-const TRIES_AFTER_MS = [0, 1_000, 5_000] as const;
+/** How many times more a charge is tried after the reply: each waits as long as the first for what stopped it. */
+const MORE_TRIES = 3;
 
 /**
  * Does now what must be written although its request failed: a model call's charge (ADR-061). When the database stops
- * it, nothing of it kept (`undone`), it's done after the answer instead, tried after each wait of `tries`. Any other
- * failure is thrown.
+ * it or can't be reached, it's left for after the answer, behind what already waits, and tried `tries` times more: so
+ * `work` must be safe to do twice. Any other failure is thrown.
  */
-export async function nowOrAfter(
-  request: FastifyRequest,
-  work: Work,
-  tries: readonly number[] = TRIES_AFTER_MS,
-): Promise<void> {
+export async function nowOrAfter(request: FastifyRequest, work: Work, tries = MORE_TRIES): Promise<void> {
   try {
     await work();
   } catch (error) {
-    if (!undone(error)) throw error;
-    afterReply(request, async () => {
-      for (const [index, wait] of tries.entries()) {
-        await pause(wait);
-        try {
-          await work();
-          return;
-        } catch (again) {
-          if (index === tries.length - 1 || !undone(again)) throw again;
-        }
-      }
-    });
+    const failure = databaseFailure(error);
+    if (tries === 0 || (failure !== "unavailable" && failure !== "too_slow")) throw error;
+    afterReply(request, () => nowOrAfter(request, work, tries - 1));
   }
 }
 
 /** Runs, for every request `app` answers, the work left for after its answer. */
-export function runAfterReplies(app: FastifyInstance): void {
+export function runAfterReplies(app: FastifyInstance, closeWaitMs = CLOSE_WAIT_MS): void {
   const queue: { readonly work: Work; readonly log: FastifyBaseLogger }[] = [];
   let running: Promise<void> | undefined;
   const run = async () => {
@@ -79,9 +65,12 @@ export function runAfterReplies(app: FastifyInstance): void {
     }
     running = undefined;
   };
+  const dropped = (log: FastifyBaseLogger) => {
+    log.warn({ event: "unexpected_failure", kind: "AfterReplyDropped" }, "failed");
+  };
   const add = (work: Work, log: FastifyBaseLogger) => {
     if (queue.length >= MOST_QUEUED) {
-      log.warn({ event: "unexpected_failure", kind: "AfterReplyDropped" }, "failed");
+      dropped(log);
       return;
     }
     queue.push({ work, log });
@@ -108,9 +97,9 @@ export function runAfterReplies(app: FastifyInstance): void {
   });
   app.addHook("onClose", async () => {
     let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, CLOSE_WAIT_MS)));
+    const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, closeWaitMs)));
     await Promise.race([settled(), late]);
     clearTimeout(timer);
-    queue.length = 0;
+    for (const { log } of queue.splice(0)) dropped(log);
   });
 }

@@ -42,21 +42,6 @@ const STOPPED = "57014";
  */
 export type DatabaseFailure = "unavailable" | "too_slow" | "refused";
 
-/** The driver's codes for what never reached the database. */
-const NEVER_ASKED = new Set<unknown>(["QUEUE_TIMEOUT", "CONNECT_TIMEOUT", "ECONNREFUSED"]);
-
-/**
- * Whether the transaction `error` ended kept nothing for sure, for a reason that passes, so that doing it again can't
- * do it twice: the server stopped it, or never had it. A connection lost on the way (class 08 too) says nothing of its
- * commit.
- */
-export function undone(error: unknown): boolean {
-  const failure = databaseFailure(error);
-  if (failure !== "unavailable" && failure !== "too_slow") return false;
-  const { name, code } = error as Error & { code?: unknown };
-  return NEVER_ASKED.has(code) || (name === "PostgresError" && !String(code).startsWith("08"));
-}
-
 /** Which of the database's failures `error` is, or undefined when it isn't one. */
 export function databaseFailure(error: unknown): DatabaseFailure | undefined {
   if (!(error instanceof Error)) return undefined;

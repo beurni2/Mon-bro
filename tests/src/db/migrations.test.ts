@@ -6,9 +6,9 @@ import { copyFile, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate, pendingMigrations, readMigrations } from "@monbro/api";
-import type { TransactionSql } from "postgres";
+import postgres, { type TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
-import { appSql, MIGRATIONS } from "../database.ts";
+import { adminUrl, appSql, MIGRATIONS } from "../database.ts";
 
 const sql = appSql(2);
 /** The others who use the database while the runner works. */
@@ -212,16 +212,20 @@ describe("the migrations", () => {
       text: "ALTER TABLE app.locality ALTER COLUMN name SET NOT NULL;",
     });
     const reading = (tx: TransactionSql) => tx`SELECT 1 FROM app.locality LIMIT 1`;
-    /** Once a session waits for a lock on that table. */
-    async function waited(table = "app.locality"): Promise<void> {
+    /** An advisory lock nothing else takes, for a file to wait at. */
+    const KEY = 4_170_228;
+    const passing = (tx: TransactionSql) => tx`SELECT pg_catalog.pg_advisory_xact_lock(${KEY})`;
+    /** Once a session waits for a lock on app.locality, or for that key. */
+    async function waited(at: "locality" | "key" = "locality"): Promise<void> {
       for (let look = 0; look < 250; look += 1) {
         const [row] = await others<{ n: number }[]>`
           SELECT count(*)::int AS n FROM pg_catalog.pg_locks
-          WHERE relation = ${table}::regclass AND NOT granted`;
+          WHERE NOT granted AND CASE WHEN ${at === "key"} THEN locktype = 'advisory' AND objid = ${KEY}
+                                     ELSE relation = 'app.locality'::regclass END`;
         if ((row?.n ?? 0) > 0) return;
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      throw new Error(`migrations: nothing waited for ${table}`);
+      throw new Error(`migrations: nothing waited at the ${at}`);
     }
 
     it("gives way, lets those behind it through, and is applied once the first has gone", async () => {
@@ -257,25 +261,37 @@ describe("the migrations", () => {
     it("gives way in a deadlock with others too, when it's the one Postgres stops", async () => {
       const before = await applied();
       const name = `${String(before + 1).padStart(4, "0")}_two.sql`;
-      const { text } = next(before);
-      const dir = await withExtra({ [name]: `${text} ALTER TABLE app.zone ALTER COLUMN name SET NOT NULL;` });
+      // It changes one table, waits until the test lets it, then changes another.
+      const dir = await withExtra({
+        [name]: `${next(before).text} SELECT pg_catalog.pg_advisory_xact_lock(${String(KEY)});
+          ALTER TABLE app.zone ALTER COLUMN name SET NOT NULL;`,
+      });
       const lines: string[] = [];
       let applying: Promise<unknown> = Promise.resolve();
+      const admin = postgres(adminUrl(), { max: 1, onnotice: () => undefined });
       try {
-        await others.begin(async (first) => {
+        await admin.begin(async (first) => {
+          // Postgres stops whoever looks for the deadlock first, a second into its wait: never this one, which an
+          // admin alone can tell so.
+          await first`SET LOCAL deadlock_timeout = '60s'`;
           await first`SELECT 1 FROM app.zone LIMIT 1`;
-          // Longer than the second after which Postgres looks for a deadlock.
-          applying = migrate(sql, dir, (line) => void lines.push(line), { after: 5_000, pauses: [100] }).then((done) =>
-            done.map((file) => file.name),
-          );
-          await waited("app.zone");
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          // Each now waits for a table the other has, and the file has waited longer.
-          await reading(first);
+          let behind: Promise<unknown> = Promise.resolve();
+          await others.begin(async (holder) => {
+            await passing(holder);
+            applying = migrate(sql, dir, (line) => void lines.push(line), { after: 30_000, pauses: [100] }).then(
+              (done) => done.map((file) => file.name),
+            );
+            await waited("key");
+            behind = reading(first).execute();
+            await waited();
+          });
+          // Let through, the file waits for a table the first reads, which waits for the one it changed.
+          await behind;
         });
         expect(await applying).toEqual(["two"]);
       } finally {
         await applying.catch(() => undefined);
+        await admin.end({ timeout: 5 });
         await sql`DELETE FROM app.schema_migrations WHERE version = ${before + 1}`;
       }
       expect(lines).toEqual([

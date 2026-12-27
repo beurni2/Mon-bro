@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { afterReply, MOST_QUEUED, nowOrAfter, runAfterReplies } from "./after-reply.ts";
 
 /** An app whose one route leaves `work` for after its answer, once `ready`. */
-function app(work: () => Promise<void>, ready: Promise<void> = Promise.resolve()) {
+function app(work: () => Promise<void>, ready: Promise<void> = Promise.resolve(), closeWaitMs?: number) {
   const lines: string[] = [];
   const instance = Fastify({ logger: { stream: { write: (line: string) => lines.push(line) } } });
-  runAfterReplies(instance);
+  runAfterReplies(instance, closeWaitMs);
   instance.get("/", async (request, reply) => {
     await ready;
     afterReply(request, work);
@@ -101,22 +101,22 @@ describe("afterReply", () => {
     await instance.close();
     expect(ended).toBe(true);
   });
+
+  it("is waited for no longer than the server may, and what it leaves is said in the log", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { instance, lines } = app(() => held, undefined, 20);
+    for (let sent = 0; sent < 3; sent += 1) await instance.inject("/");
+    await instance.close();
+    // The first was running; the two behind it never did.
+    expect(lines.filter((line) => line.includes("AfterReplyDropped"))).toHaveLength(2);
+    release();
+  });
 });
 
 describe("nowOrAfter", () => {
-  /** What the database says of a transaction it stopped, by its code. */
+  /** A failure of the database's, by its code. */
   const stopped = (code: string) => Object.assign(new Error("stopped"), { name: "PostgresError", code });
-  /** An app whose one route does `work` now or after its answer, its tries 0 and 5 ms after it. */
-  const trying = (work: () => Promise<void>) => {
-    const lines: string[] = [];
-    const instance = Fastify({ logger: { stream: { write: (line: string) => lines.push(line) } } });
-    runAfterReplies(instance);
-    instance.get("/", async (request: FastifyRequest, reply) => {
-      await nowOrAfter(request, work, [0, 5]);
-      return reply.send({ answered: true });
-    });
-    return { instance, failures: () => lines.filter((line) => line.includes("unexpected_failure")) };
-  };
   /** Work that fails with each of `failures` in turn, then is done; and how often it was tried and done. */
   const failing = (...failures: readonly Error[]) => {
     const tally = { tried: 0, done: 0 };
@@ -129,40 +129,55 @@ describe("nowOrAfter", () => {
     };
     return { tally, work };
   };
+  /** An app whose one route does `work` now or after its answer, then leaves `behind`. */
+  const trying = (work: () => Promise<void>, behind?: () => Promise<void>) => {
+    const lines: string[] = [];
+    const instance = Fastify({ logger: { stream: { write: (line: string) => lines.push(line) } } });
+    runAfterReplies(instance);
+    instance.get("/", async (request: FastifyRequest, reply) => {
+      await nowOrAfter(request, work);
+      if (behind !== undefined) afterReply(request, behind);
+      return reply.send({ answered: true });
+    });
+    return { instance, failures: () => lines.filter((line) => line.includes("unexpected_failure")) };
+  };
 
   it("does the work before the answer, once, when nothing stops it", async () => {
     const { tally, work } = failing();
     const { instance } = trying(work);
     expect((await instance.inject("/")).statusCode).toBe(200);
-    await instance.settled();
     expect(tally).toEqual({ tried: 1, done: 1 });
+    await instance.settled();
+    expect(tally.tried).toBe(1);
   });
 
-  it("does what the database stopped after the answer, once, trying again while it's stopped", async () => {
-    const { tally, work } = failing(stopped("55P03"), stopped("57014"));
-    const { instance, failures } = trying(work);
+  it("does what the database stopped after the answer, once, letting what waits behind it through between two tries", async () => {
+    const cut = Object.assign(new Error("cut"), { code: "CONNECTION_CLOSED" });
+    const { tally, work } = failing(stopped("55P03"), stopped("57014"), cut);
+    const triedBefore: number[] = [];
+    const { instance, failures } = trying(work, () => {
+      triedBefore.push(tally.tried);
+      return Promise.resolve();
+    });
     expect((await instance.inject("/")).statusCode).toBe(200);
     expect(tally.done).toBe(0);
     await instance.settled();
-    expect(tally).toEqual({ tried: 3, done: 1 });
+    expect(tally).toEqual({ tried: 4, done: 1 });
+    expect(triedBefore).toEqual([2]);
     expect(failures()).toEqual([]);
   });
 
   it("gives up after its last try, and says so in the log", async () => {
-    const { tally, work } = failing(...Array.from({ length: 5 }, () => stopped("55P03")));
+    const { tally, work } = failing(...Array.from({ length: 9 }, () => stopped("55P03")));
     const { instance, failures } = trying(work);
     expect((await instance.inject("/")).statusCode).toBe(200);
     await instance.settled();
-    expect(tally).toEqual({ tried: 3, done: 0 });
+    expect(tally).toEqual({ tried: 4, done: 0 });
     expect(failures()).toHaveLength(1);
   });
 
-  it("throws what trying again can't mend, or might do twice, and never tries it again", async () => {
-    for (const failure of [
-      new Error("a fault"),
-      stopped("23505"),
-      Object.assign(new Error("cut"), { code: "CONNECTION_CLOSED" }),
-    ]) {
+  it("throws what trying again can't mend, and never tries it again", async () => {
+    for (const failure of [new Error("a fault"), stopped("23505")]) {
       const { tally, work } = failing(failure);
       const { instance } = trying(work);
       expect((await instance.inject("/")).statusCode).toBe(500);

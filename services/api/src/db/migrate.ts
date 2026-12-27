@@ -303,17 +303,17 @@ function fileName(file: MigrationFile): string {
 /** When a file gives way to whoever uses what it changes, in milliseconds. */
 export interface GivesWay {
   /**
-   * How long it waits for one lock: less than the second after which Postgres looks for a deadlock, which it would
-   * lose; and less than the API's requests wait behind it (./connection.ts `API_LINK`), though they wait behind each
-   * lock it already has while it waits for the next.
+   * How long it waits for one lock: longer than the second after which Postgres ends a cleaning of its own that's in
+   * the way (an autovacuum), and less than the API's requests wait behind it (./connection.ts `API_LINK`), though they
+   * wait behind each lock it already has while it waits for the next.
    */
   readonly after: number;
   /** The pause before each new try; past the last, the runner stops. */
   readonly pauses: readonly number[];
 }
 
-/** Six tries, over about half a minute: the API's own statements end in eight seconds (./connection.ts `API_LINK`). */
-export const GIVES_WAY: GivesWay = { after: 900, pauses: [1_000, 2_000, 4_000, 8_000, 15_000] };
+/** Six tries, over about forty seconds: the API's own statements end in eight (./connection.ts `API_LINK`). */
+export const GIVES_WAY: GivesWay = { after: 1_500, pauses: [1_000, 2_000, 4_000, 8_000, 15_000] };
 
 /** A file that gave way: nothing of it is kept, and it may be tried again. */
 class GaveWay extends Error {}
