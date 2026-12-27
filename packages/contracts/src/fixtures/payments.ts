@@ -54,6 +54,20 @@ const base = {
   has_place: true,
 };
 
+/** The Plan d'offre of the fan at Boutique A, which ./campaigns.ts describes. */
+export const FAN_PLAN = "pl_ventilateur_boutique_a";
+/** Its deposit of 3 000, as joining the plan starts it. */
+export const fanDeposit = {
+  ...base,
+  id: "pay_debby_ventilateur_acompte",
+  reference: "T8VC-3HNA",
+  kind: "deposit",
+  state: "pending",
+  has_place: false,
+  for: products.ventilateur,
+  amount_xof: 3_000,
+  started_at: "2026-12-03T10:01:00Z",
+};
 /** The rice's deposit: 3 000, no answer from the partner. */
 export const riz = {
   ...base,
@@ -228,6 +242,18 @@ export const PAYMENT_EXAMPLES: Record<string, Examples> = {
     pending: {
       summary: "Just started: the partner hasn't answered yet",
       value: { ...rizPage, state: "pending", problems: ["other"], server_time: day5("09:52") },
+    },
+    to_pay: {
+      summary: "For a Plan d'offre, just joined: the partner's page is ready to open (T34)",
+      value: {
+        ...without(fanDeposit, "network"),
+        refunds: [],
+        problems: ["other"],
+        campaign_id: FAN_PLAN,
+        pay_url: "https://paiement.example.invalid/simulation/9f3kQ7wZr2Lx8TnV",
+        can_check: true,
+        server_time: "2026-12-03T10:01:05Z",
+      },
     },
     confirmed: { summary: "A deposit confirmed, the rest to pay at pickup", value: poloPage },
     before_the_price: {

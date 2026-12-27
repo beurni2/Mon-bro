@@ -108,7 +108,9 @@ describe("who reads what (T9, T13)", () => {
       "refunds",
       "problems",
       "case_id",
+      "campaign_id",
       "purchase_id",
+      "pay_url",
       "can_check",
       "server_time",
     ].sort();
@@ -134,6 +136,16 @@ describe("who reads what (T9, T13)", () => {
         expect(field, `${op.id} ${field}`).not.toMatch(
           /^Studio|provider|partner|account|journal|history|assignee|follower|share|phone/u,
         );
+  });
+
+  it("gives the partner's page to the payment's buyer alone, in the payment's own read (T13, T34)", () => {
+    expect(OPERATIONS.filter((op) => fieldsOf(op).includes("Payment.pay_url")).map((op) => op.id)).toEqual([
+      "getPaymentAttempt",
+      "checkPaymentAttempt",
+    ]);
+    expect(
+      OPERATIONS.flatMap(fieldsOf).filter((field) => /pay_url$/u.test(field) && !field.startsWith("Payment.")),
+    ).toEqual([]);
   });
 
   it("gives the partner's references to Studio's finance alone, and no raw message, number or name to anyone (T13, T56)", () => {

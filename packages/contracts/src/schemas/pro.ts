@@ -143,6 +143,16 @@ export const branchStanding = () =>
       "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16).",
   });
 
+export const PickupPlace = named(
+  "PickupPlace",
+  "Where and when to collect, from the branch's own details: shown before reserving and kept with the reservation (spec §14).",
+  Type.Object({
+    address: Type.String(),
+    landmark: opt(Type.String()),
+    hours: Type.Array(OpeningHours),
+  }),
+);
+
 export const PublicStorefront = named(
   "PublicStorefront",
   "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark) refuses phone numbers where it's written (T13).",

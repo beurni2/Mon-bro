@@ -1,0 +1,324 @@
+// Plans d'offre as buyers and guests read them, and a buyer's place in one (spec §10 to §13, §30; ux §11; B15 to B21,
+// B31, W01; T9, T10, T16, T18, T28, T31 to T39, T44, T72). Declared in Stage 6's contract, part 1
+// (`docs/plans/stage-6-api.md` sections 8 and 9). A campaign is a Plan d'offre: « Plan d’offre » on every screen.
+// Every amount and every count is the server's (T38): no page adds, subtracts or compares one. Nobody but its buyer
+// reads a place, and nobody but the plan's shop and Studio reads how many are being paid (T10).
+import Type from "typebox";
+
+import { amountXof, count, displayText, id, input, instant, serverTime, timedPage } from "../common.ts";
+import { named, opt } from "../registry.ts";
+import { CatalogVariantSummary, ItemCondition } from "./catalog.ts";
+import { PickupPlace } from "./pro.ts";
+import { currency, PaymentKind, PaymentState, RefundState, simulated } from "./payments.ts";
+import { DailyPriceShop } from "./prices.ts";
+
+export const CampaignState = named(
+  "CampaignState",
+  "Where a published plan stands, by the server's clock (T1): scheduled, before its opening; open, until its close; verifying, the last payments are being checked (« Vérification des derniers paiements »), about ten minutes at most (FQ142); successful, with its one final price; unsuccessful, too few buyers paid; cancelled, by the shop or by Mon Bro. The last three are for good (T36). « Full for now » and suspended aren't states: `full_for_now` and `suspended` say them (T37).",
+  Type.Enum(["scheduled", "open", "verifying", "successful", "unsuccessful", "cancelled"]),
+);
+
+export const CampaignTier = named(
+  "CampaignTier",
+  "One price of the plan: what everyone pays when that many buyers paid at the close (spec §10.1).",
+  Type.Object({
+    from: Type.Integer({
+      minimum: 1,
+      description: "From how many buyers: 1 for the first.",
+    }),
+    to: Type.Integer({
+      minimum: 1,
+      description: "To how many: the plan's places for the last.",
+    }),
+    unit_xof: amountXof("Its price.", 1),
+    current: Type.Boolean({
+      description:
+        "Whether it's the price for the payments confirmed now: the first one while there are none. Once the plan has succeeded, the final price's.",
+    }),
+  }),
+);
+
+export const CampaignNext = named(
+  "CampaignNext",
+  "« Encore 3 pour atteindre 12 000 F CFA » (ux §11). Only before the close, and never at the lowest price.",
+  Type.Object({
+    missing: Type.Integer({
+      minimum: 1,
+      description: "How many more confirmed payments it takes.",
+    }),
+    unit_xof: amountXof("The price they bring.", 1),
+  }),
+);
+
+export const CampaignUpfront = named(
+  "CampaignUpfront",
+  "What each buyer pays online, the same way for everyone (T32): « Je participe · 3 000 F CFA ».",
+  Type.Object({
+    kind: PaymentKind,
+    amount_xof: amountXof("For the product: the deposit, or the highest price.", 1),
+    fees_xof: amountXof("The buyer's fees, paid with it: 0 when there are none."),
+    total_xof: amountXof("Both: what the partner asks for.", 1),
+  }),
+);
+
+export const CampaignProduct = named(
+  "CampaignProduct",
+  "What the plan sells, as it was published: a later change of the catalogue changes nothing here (T72; CAT-08).",
+  Type.Object({
+    variant: CatalogVariantSummary,
+    catalog_version: Type.Integer({ minimum: 1 }),
+    condition: ItemCondition,
+  }),
+);
+
+const cardFields = {
+  id: id("The plan's id: random, and the one its public page is opened by. It says nothing of the others (T7, T16)."),
+  state: CampaignState,
+  simulated: simulated(),
+  currency: currency(),
+  product: CampaignProduct,
+  shop: DailyPriceShop,
+  full_for_now: Type.Boolean({
+    description:
+      "Every place is paid or being paid (« Toutes les places sont prises pour le moment »): one may come back before the close (T37). A place can be asked for while the plan is `open`, and neither this nor `suspended`. false unless it's `open`.",
+  }),
+  suspended: Type.Boolean({
+    description:
+      "It takes nobody new for now, for any cause but its places: the shop, Mon Bro or a payment that can't be taken here. Which one is never said, nor that there are several (T10, A14; FQ143). Whoever has a place keeps it. false once it's closed or cancelled.",
+  }),
+  confirmed: count(
+    "« paiements confirmés »: the places whose payment the partner confirmed, and those alone (T30, T34). Once the plan is decided or cancelled, how many there were then, for good.",
+  ),
+  places: Type.Integer({ minimum: 2, description: "How many can take part." }),
+  minimum: Type.Integer({
+    minimum: 1,
+    description: "Fewer buyers at the close, and everyone's money goes back.",
+  }),
+  provisional_xof: opt(
+    amountXof(
+      "« Prix collectif provisoire »: the price for the payments confirmed now; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37).",
+      1,
+    ),
+  ),
+  maximum_xof: amountXof("« Maximum »: the most anyone pays for the product. Always shown beside the price (T28).", 1),
+  final_xof: opt(amountXof("« Prix final »: with `successful` alone. It never changes (T36).", 1)),
+  upfront: CampaignUpfront,
+  opens_at: instant("When it opens, or opened."),
+  closes_at: instant("The end of the plan: from that instant nobody joins and nobody leaves."),
+};
+
+export const CampaignSummary = named(
+  "CampaignSummary",
+  "A plan on a line of « Bons plans », on Accueil and on its shop's page (B04, B15, B31, W03). Its price never goes without its maximum and what is paid now (T28). It never holds a buyer (T9).",
+  Type.Object(cardFields),
+);
+
+export const CampaignPage = timedPage(
+  "CampaignPage",
+  "The plans open or about to open in the zones asked, the soonest to close first, then id (FQ134): the same order for everyone. One that closes between two pages may be missed. A plan that has ended isn't listed.",
+  CampaignSummary,
+);
+
+export const CampaignBalance = named(
+  "CampaignBalance",
+  "What would be left to pay at pickup (spec §13): 0 when the whole price is paid online. Absent once the plan is decided or cancelled: a buyer's own place then says what they owe.",
+  Type.Object({
+    now_xof: amountXof("At the provisional price."),
+    most_xof: amountXof("At the maximum: the most the shop may ask for."),
+  }),
+);
+
+export const CampaignPickup = named(
+  "CampaignPickup",
+  "Where and when to collect, fixed when the plan was published (FQ133): a later change of the shop's hours moves nothing.",
+  Type.Object({
+    place: PickupPlace,
+    from: instant("The first moment to collect."),
+    until: instant("The last one: when the shop closes on the last day."),
+  }),
+);
+
+export const Campaign = named(
+  "Campaign",
+  "A plan's page, the same for everyone (B16, B20, B21, W01): what's sold, by which shop, every price, what is paid when, until when. Never a buyer, a place being paid, or the shop's stock (T9, T10).",
+  Type.Object({
+    ...cardFields,
+    warranty_months: Type.Integer({ minimum: 0, description: "0 for none." }),
+    lowest_xof: amountXof("The lowest price it can reach. Never shown as one it will (T28).", 1),
+    tiers: Type.Array(CampaignTier, {
+      minItems: 2,
+      maxItems: 10,
+      description: "From the highest price to the lowest: four at most for now (FQ131), a limit of the server's.",
+    }),
+    next: opt(CampaignNext),
+    balance: opt(CampaignBalance),
+    cancel_before: instant(
+      "Until when a buyer may leave: the close, or earlier if the shop said so when it published.",
+    ),
+    pickup: CampaignPickup,
+    result_expected_at: instant(
+      "When the price should be known: « vers », never « au plus tard » (FQ137). It can come sooner.",
+    ),
+    decided_at: opt(instant("When it was decided: with `successful` and `unsuccessful` (« Prix fixé le … »).")),
+    server_time: serverTime(),
+  }),
+);
+
+export const ParticipationState = named(
+  "ParticipationState",
+  "Where a buyer's place stands: paying, held while the partner asks for the payment; checking, the partner hasn't said yet and the five minutes are over or the plan has closed, or it took another sum than asked and Mon Bro looks at it (« Ton paiement est en cours de vérification. Ne paie pas une deuxième fois. »; T35); confirmed, the partner has the payment (« Tu participes ! »; T34); counted, the plan succeeded with it; ended, there's no place any more, and `ended_because` says why.",
+  Type.Enum(["paying", "checking", "confirmed", "counted", "ended"]),
+);
+
+export const ParticipationEnd = named(
+  "ParticipationEnd",
+  "Why a place ended: payment_failed, nothing was taken; not_confirmed, the partner hadn't answered when the plan was decided; no_place, the payment came once the place was gone (F05); amount_mismatch, the partner took another sum than asked (F13); buyer_cancelled; payment_taken_back, the partner gave the money back itself, so Mon Bro owes nothing (F10); minimum_not_met; plan_cancelled, by the shop or by Mon Bro; not_supplied, the shop couldn't supply (F12); dispute, decided for the buyer. It's what was known when the place ended, and it never changes: `payment_state` and the amounts say what became of the money since. While `payment_state` is `pending` or `to_verify`, money may still be taken, or was and is being looked at: all of it would come back, and the buyer mustn't pay again (T35).",
+  Type.Enum([
+    "payment_failed",
+    "not_confirmed",
+    "no_place",
+    "amount_mismatch",
+    "buyer_cancelled",
+    "payment_taken_back",
+    "minimum_not_met",
+    "plan_cancelled",
+    "not_supplied",
+    "dispute",
+  ]),
+);
+
+export const Participation = named(
+  "Participation",
+  "A buyer's place in a plan, for that buyer alone (B20, B21). At most one that hasn't ended (T32). `refund_state` is the least settled of its refunds, as in `PaymentPage`.",
+  Type.Object({
+    id: id(),
+    campaign_id: id(),
+    state: ParticipationState,
+    ended_because: opt(ParticipationEnd),
+    held_until: opt(instant("With `paying`: the end of its five minutes (FQ25).")),
+    payment_id: id(
+      "Its payment (`getPaymentAttempt`), which gives the partner's page to open and says where it stands. A place already confirmed or counted keeps its state and its amounts while its payment is looked at again (`to_verify`).",
+    ),
+    payment_state: PaymentState,
+    paid_xof: amountXof(
+      "« Acompte déjà payé » or « Déjà payé »: what its payment brought for the product, once the partner confirmed at least the sum asked; anything above it is owed back. 0 until then, when another sum was taken and all of it goes back, and once the partner took it back.",
+    ),
+    fees_xof: amountXof(
+      "The buyer's fees paid with it, never part of the price: 0 when there are none, and whenever `paid_xof` is 0.",
+    ),
+    can_cancel: Type.Boolean({
+      description: "« Annuler ma participation »: the place hasn't ended, and it's still before `cancel_before`.",
+    }),
+    back_if_cancelled_xof: opt(
+      amountXof(
+        "With `can_cancel`, once the payment is confirmed: what would come back, said before the question. Absent before that: whatever the partner takes would come back.",
+        1,
+      ),
+    ),
+    pickup_balance_xof: opt(
+      amountXof(
+        "With `counted`, until it's collected: what's left to pay at the shop, the final price less the deposit, or 0 (T39).",
+      ),
+    ),
+    refund_owed_xof: amountXof(
+      "What's still to come back, from the moment it's owed. Its payment (`getPaymentAttempt`) says the same a moment later.",
+    ),
+    refunded_xof: amountXof("What the partner confirmed it gave back."),
+    refund_state: opt(RefundState),
+    purchase_id: opt(
+      id("With `counted`: the purchase to collect (« Voir mon retrait »), a moment after the plan's decision."),
+    ),
+  }),
+);
+
+export const MyCampaign = named(
+  "MyCampaign",
+  "A plan as a signed-in buyer opens it: the plan, and their own place if they have or had one, the last.",
+  Type.Object({
+    campaign: Campaign,
+    participation: opt(Participation),
+    outside_my_zones: Type.Boolean({
+      description: "The shop is outside the zones they shop in: joining asks them to accept that pickup (T18).",
+    }),
+  }),
+);
+
+export const MyParticipation = named(
+  "MyParticipation",
+  "A plan that runs and their place in it.",
+  Type.Object({ campaign: CampaignSummary, participation: Participation }),
+);
+export const MyParticipationPage = timedPage(
+  "MyParticipationPage",
+  "The plans a buyer takes part in that aren't decided yet, the soonest to close first, then id, whatever their zones are now. Once decided, a plan is reached from its payment, and its purchase from the purchases.",
+  MyParticipation,
+);
+
+export const PaymentNetwork = named(
+  "PaymentNetwork",
+  "A mobile money network the partner takes payments from here (spec §11).",
+  Type.Object({ id: id(), name: displayText(40, "As shown.") }),
+);
+
+export const CampaignQuote = named(
+  "CampaignQuote",
+  "What joining would commit to, for this buyer, now (B17; spec §11; T33): kept on the server until `expires_at`. Nothing is held.",
+  Type.Object({
+    id: id(),
+    campaign_id: id(),
+    shop: DailyPriceShop,
+    terms_hash: Type.String({
+      pattern: "^[0-9a-f]{64}$",
+      description: "Of the plan's published terms: sent back when joining, so what was read is what's accepted.",
+    }),
+    simulated: simulated(),
+    currency: currency(),
+    kind: PaymentKind,
+    due_now_xof: amountXof("What is paid now for the product: the deposit, or the highest price.", 1),
+    fees_now_xof: amountXof("The buyer's fees, paid with it: 0 when there are none."),
+    total_now_xof: amountXof("What the partner will ask for: « Payer … ».", 1),
+    provisional_xof: amountXof("The price now.", 1),
+    maximum_xof: amountXof("The highest price: what the buyer accepts.", 1),
+    balance: CampaignBalance,
+    networks: Type.Array(PaymentNetwork, { minItems: 1, maxItems: 10 }),
+    pickup: CampaignPickup,
+    outside_my_zones: Type.Boolean({
+      description:
+        "Joining then needs `accepts_pickup_outside_my_zones`, for this plan alone, once its address was shown (T18).",
+    }),
+    cancel_before: instant("Until when they may leave the plan."),
+    expires_at: instant("Ten minutes after it was made, or the plan's close if that's sooner."),
+    server_time: serverTime(),
+  }),
+);
+
+export const CampaignJoin = named(
+  "CampaignJoin",
+  "« Payer » (T33). What's accepted is sent as it was read: another maximum than the quote's, a network it doesn't list, or an acceptance that's missing answers INVALID_REQUEST with its `param`, and holds nothing.",
+  input({
+    quote_id: id(),
+    terms_hash: Type.String({ pattern: "^[0-9a-f]{64}$" }),
+    network_id: id("One of the quote's `networks`."),
+    accepts_maximum_xof: amountXof("The highest price, as the box named it (A11).", 1),
+    accepts_terms: Type.Literal(true, {
+      description: "The box: never ticked for the buyer.",
+    }),
+    accepts_pickup_outside_my_zones: opt(
+      Type.Literal(true, {
+        description: "Needed when the quote says `outside_my_zones` (T18).",
+      }),
+    ),
+  }),
+);
+
+export const CampaignJoined = named(
+  "CampaignJoined",
+  "A place is held and its payment has started, or the ones this buyer already had (F01). Nothing is confirmed by this answer (T34).",
+  Type.Object({ participation: Participation, server_time: serverTime() }),
+);
+
+export const ParticipationCancelled = named(
+  "ParticipationCancelled",
+  "The place as it is once cancelled. Its money is owed back from now; the partner's word alone says it's given back (T34).",
+  Type.Object({ participation: Participation, server_time: serverTime() }),
+);

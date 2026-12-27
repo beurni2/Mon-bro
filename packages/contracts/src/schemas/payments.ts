@@ -176,7 +176,17 @@ export const Payment = named(
         "« Suivre mon dossier »: the buyer's case about this payment, while it isn't resolved, or while the refund it decided waits for the shop's money (`awaiting_recovery`). Of two, the one about the shop.",
       ),
     ),
-    purchase_id: opt(id("The purchase it belongs to. Absent until Stage 6 makes one.")),
+    campaign_id: opt(id("The Plan d'offre it was made for (`getMyCampaign`).")),
+    purchase_id: opt(id("The purchase it belongs to, once its plan has succeeded with it.")),
+    pay_url: opt(
+      Type.String({
+        format: "uri",
+        pattern: "^https://",
+        maxLength: 2_048,
+        description:
+          "Where the buyer pays: the page the partner gave for this payment, to open as it is. Absent until the partner gives it, a moment after joining, and once nothing more is to be done there. Opening it, or coming back from it, confirms nothing (T34).",
+      }),
+    ),
     can_check: Type.Boolean({
       description:
         "« Vérifier le statut » may ask the partner again (`checkPaymentAttempt`): the state is `pending` or `to_verify`, and the partner may still say how it ends. False when only Mon Bro can settle it, as with another amount than asked.",
