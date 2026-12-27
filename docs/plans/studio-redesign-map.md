@@ -252,7 +252,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S05 / Plans d'achat | `S05-plans-d-achat` | not built | Assistance → Signalements, « Plans » | FS-10 | Stage 7 | spec only | none |
 | S06 / Édition | `S06-edition` | none before | `/assistance/marche/plans-offre`, `/assistance/marche/plans-offre/<id>` | FS-11 | Stage 6 | built | `plans.spec.ts` |
 | S06 / Liste de clôture | `S06-liste-de-cloture` | none before | `/assistance/marche/plans-offre`, `/assistance/marche/plans-offre/<id>` | FS-11 | Stage 6 | built | `plans.spec.ts` |
-| S06 / Suspension | `S06-suspension` | not built | Assistance → Activité du marché | FS-11 | Stage 6 | spec only | none |
+| S06 / Suspension | `S06-suspension` | none before | `/assistance/marche/plans-offre/<id>/arreter`, `…/reprendre`, `…/annuler` | FS-11 | Stage 6 | built | `plan-acts.spec.ts` |
 | S07 / Dossier | `S07-dossier` | none before | `/assistance/dossiers/<id>` | FS-08, FS-12 | Stage 4 | built | `cases-money.spec.ts` |
 | S07 / Règlement bloqué | `S07-reglement-bloque` | none before | `/assistance/dossiers/<id>` | FS-08, FS-12 | Stage 4 | built | `cases-money.spec.ts` |
 | S07 / Recours | `S07-recours` | none before | `/assistance/dossiers/<id>` | FS-08, FS-12 | Stage 4 | built | `cases-money.spec.ts` |
@@ -302,7 +302,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 238 rows: S01 17, S02 106, S03 13, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 19, W03 7. Of Studio's 231, 218 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, the shops' slice: 2, slice 5a: 28, slice 5b: 18, slice 6: 29, slice 7: 29, Stage 4's payments: 2, refunds: 3, cases about money: 3, Stage 6's Plans d'offre: 2), 11 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 238 rows: S01 17, S02 106, S03 13, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 19, W03 7. Of Studio's 231, 219 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, the shops' slice: 2, slice 5a: 28, slice 5b: 18, slice 6: 29, slice 7: 29, Stage 4's payments: 2, refunds: 3, cases about money: 3, Stage 6's Plans d'offre: 3), 10 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

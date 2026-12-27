@@ -420,6 +420,22 @@ export const PAGES: readonly Shown[] = [
     heading: "Ventilateur sur pied 16 pouces",
     forms: 0,
   },
+  {
+    path: "/assistance/marche/plans-offre/pl_ventilateur_boutique_a/arreter",
+    heading: "Arrêter les nouvelles participations",
+    forms: 1,
+  },
+  {
+    path: "/assistance/marche/plans-offre/pl_ventilateur_boutique_a/reprendre",
+    heading: "Reprendre les participations",
+    forms: 1,
+    choices: { getStudioCampaign: "example=stopped" },
+  },
+  {
+    path: "/assistance/marche/plans-offre/pl_ventilateur_boutique_a/annuler",
+    heading: "Annuler le plan",
+    forms: 1,
+  },
   // S05: the queue's filters are a search in the address (a state, a zone's id, nothing private).
   {
     path: "/assistance/signalements/demandes",

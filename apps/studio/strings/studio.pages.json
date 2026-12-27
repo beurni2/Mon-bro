@@ -2081,12 +2081,6 @@
       }
     },
     "stopsTitle": "Ce plan ne prend pas de nouveaux acheteurs",
-    "stop": {
-      "units_missing": "La boutique n’a plus assez de pièces en stock pour tout ce qu’elle a promis.",
-      "stopped": "C’est une décision de Mon Bro, expliquée plus bas.",
-      "shop_restricted": "La boutique est restreinte ou suspendue, ou ne peut plus proposer de plans.",
-      "not_open": "Les plans ou les paiements sont fermés pour toutes les boutiques."
-    },
     "stopsKept": "Les acheteurs qui ont payé gardent leur place, et le plan se termine à la date prévue.",
     "placeEnd": {
       "payment_failed": "Paiement refusé",
@@ -2100,16 +2094,8 @@
       "not_supplied": "Non fourni par la boutique",
       "dispute": "Dossier réglé en faveur de l’acheteur"
     },
-    "act": {
-      "stop": "Nouvelles participations arrêtées",
-      "resume": "Nouvelles participations reprises",
-      "cancel": "Plan annulé"
-    },
     "page": {
-      "pageTitle": "Plan d’offre",
       "loading": "Chargement du plan…",
-      "notFoundTitle": "Plan introuvable",
-      "notFound": "Ce plan n’existe pas ou n’est plus accessible.",
       "unavailableTitle": "Plan indisponible",
       "lateTitle": "Le résultat est en retard",
       "lateSince": "Il devait être connu le {when}, même si des paiements restent sans réponse.",
@@ -2157,8 +2143,6 @@
       "counted": "Acheteurs comptés",
       "notCounted": "Places non comptées",
       "ofReason": "{reason} : {n}",
-      "back": "Argent qui revient aux acheteurs",
-      "backToo": "Un paiement arrivé plus tard ou d’un autre montant est rendu aussi, en plus de cette somme.",
       "fixed": "Ce prix ne change plus.",
       "cancelledTitle": "Annulation",
       "cancelledAt": "Annulé",
@@ -2182,6 +2166,34 @@
       "givenBack": "Pièces revenues au stock",
       "missing": "Pièces qui manquent à la boutique",
       "decisionsTitle": "Décisions de Mon Bro"
+    },
+    "acts": {
+      "what": "Ce qui se passe",
+      "cancelled": "Ce plan est déjà annulé.",
+      "decided": "Le résultat de ce plan est fixé : plus rien n’y change.",
+      "closed": "Ce plan est fini : plus personne ne peut le rejoindre.",
+      "stop": {
+        "nobody": "Plus personne ne peut rejoindre ce plan.",
+        "nobodyAtOpening": "Personne ne pourra rejoindre ce plan à son ouverture.",
+        "paying": "Un acheteur en train de payer peut finir.",
+        "again": "Vous pourrez revenir sur cette décision jusqu’à la fin du plan, le {when}.",
+        "already": "Mon Bro a déjà arrêté les nouvelles participations."
+      },
+      "resume": {
+        "open": "De nouveaux acheteurs peuvent rejoindre ce plan tant qu’il reste des places, jusqu’à sa fin, le {when}.",
+        "scheduled": "De nouveaux acheteurs pourront rejoindre ce plan dès son ouverture, le {when}.",
+        "full": "Toutes les places sont prises pour le moment.",
+        "already": "Mon Bro n’a pas arrêté les participations de ce plan."
+      },
+      "cancel": {
+        "buyers": "Acheteurs qui ont payé",
+        "final": "C’est définitif : un plan annulé ne peut pas reprendre.",
+        "back": "Chaque acheteur récupère ce qu’il a payé pour le produit.",
+        "fees": "Les frais d’une place confirmée ne reviennent pas.",
+        "nobody": "Aucun paiement n’est confirmé pour le moment.",
+        "paying": "Un paiement encore sans réponse, s’il est accepté, reviendra en entier.",
+        "pieces": "Les pièces gardées pour ce plan reviennent dans le stock de la boutique."
+      }
     }
   }
 }

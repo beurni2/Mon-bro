@@ -17,6 +17,7 @@ export function ReasonField({
   value,
   required,
   readOnly = false,
+  max = REASON_MAX,
   invalid,
   onChange,
   onBlur,
@@ -33,6 +34,8 @@ export function ReasonField({
   readonly required: boolean;
   /** Sent and still without an answer: read, no longer typed (part 7's F56). */
   readonly readOnly?: boolean;
+  /** The characters it takes, when the contract asks fewer than for a reason. */
+  readonly max?: number;
   readonly invalid: boolean;
   readonly onChange: (value: string) => void;
   readonly onBlur?: () => void;
@@ -47,7 +50,7 @@ export function ReasonField({
         id={`field-${id}`}
         name={name}
         rows={3}
-        maxLength={REASON_MAX}
+        maxLength={max}
         required={required}
         readOnly={readOnly}
         className={invalid ? "reason-field invalid" : "reason-field"}

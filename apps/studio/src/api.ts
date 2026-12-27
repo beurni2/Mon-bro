@@ -303,6 +303,7 @@ export type OperationId =
   | "recordStudioPriceCheck"
   | "listStudioCampaigns"
   | "getStudioCampaign"
+  | "decideStudioCampaign"
   | "listStudioPaymentsToCheck"
   | "searchStudioPayments"
   | "getStudioPayment"
