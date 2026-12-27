@@ -591,6 +591,8 @@ export interface OutboxEvent {
     | "difference.opened"
     | "difference.settled"
     | "campaign.published"
+    | "campaign.decided"
+    | "campaign.cancelled"
     | "review.hidden"
     | "thread.message_hidden"
     | "intent.removed"

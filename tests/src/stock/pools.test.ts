@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { plantVariant } from "../catalog/variants.ts";
 import { call, label, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { approvedImage, plantCampaign } from "../pro/campaign-rows.ts";
+import { approvedImage, plantCampaign, plantEnd } from "../pro/campaign-rows.ts";
 import { shop, type Shop } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
 
@@ -81,8 +81,13 @@ async function plan(variantId: string, units: number) {
   });
   return { campaignId, filled };
 }
+/** The plan's units go back, once it has ended: cancelled by its shop, unless it was already. */
 const ends = (variantId: string, campaignId: string) =>
-  onLine(variantId, (tx, line) => drainPool(tx, line, campaignId, kit.clock.peek()));
+  onLine(variantId, async (tx, line) => {
+    const [ended] = await tx`SELECT 1 FROM app.campaign_end WHERE campaign_id = ${campaignId}`;
+    if (ended === undefined) await plantEnd(tx, { campaignId, at: now(), by: boutique.owner.id });
+    return drainPool(tx, line, campaignId, kit.clock.peek());
+  });
 
 /**
  * Runs `first` then `second`, each of which locks the line of `variantId`, in that order: the line is held until both
@@ -208,7 +213,8 @@ describe("giving a plan's units back", () => {
     const [fan, lamp] = [await article(10), await article(5)];
     const [mine] = [await plan(fan, 4), await plan(fan, 5), await plan(lamp, 5)];
     await expect(ends(lamp, mine.campaignId)).rejects.toThrow("all the units of its own pool");
-    await expect(ends(fan, randomId("pl"))).rejects.toThrow("no units set aside");
+    const nobodys = onLine(fan, (tx, line) => drainPool(tx, line, randomId("pl"), kit.clock.peek()));
+    await expect(nobodys).rejects.toThrow("no units set aside");
     await ends(fan, mine.campaignId);
     expect(await counts(fan)).toEqual({ on_hand: 10, free: 5, reserved: 0, pooled: 5 });
     expect(await counts(lamp)).toEqual({ on_hand: 5, free: 0, reserved: 0, pooled: 5 });

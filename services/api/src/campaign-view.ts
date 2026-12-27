@@ -1,9 +1,10 @@
 // A published Plan d'offre as it reads at an instant (spec §10 to §12; T1, T3, T9, T10, T28, T36 to T38, T72;
 // docs/plans/stage-6-api.md sections 2, 3 and 8). Its terms never change (db/migrations/0080); where it stands comes from
-// the clock at each read, and every amount and count is worked out here, by the domain's arithmetic, so no page does.
+// its end, once it has one (./campaign-end.ts), and until then from the clock at each read. Every amount and count is
+// worked out here, by the domain's arithmetic, so no page does.
 //
-// Three numbers (T37): confirmed, being paid and free, which add up to its places. Nobody can take a place yet
-// (`api/st6-join`), so the first two are 0.
+// Three numbers (T37): confirmed, being paid and free, which add up to its places while it takes buyers; once it has
+// closed or been cancelled, none is free. Nobody can take a place yet (`api/st6-join`), so the first two are 0.
 
 import { nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
@@ -21,8 +22,12 @@ import { contractInstant, pgInstant } from "./time/instants.ts";
 type Tx = postgres.TransactionSql;
 type Rest = postgres.PendingQuery<postgres.Row[]>;
 
-/** Where a plan stands until it's decided or cancelled, from the clock alone (T1). */
-export type RunningState = "scheduled" | "open" | "verifying";
+/** Where a plan stands: from the clock alone until it's decided or cancelled (T1), then for good (T36). */
+export type CampaignState = "scheduled" | "open" | "verifying" | "unsuccessful" | "cancelled";
+
+const RUNNING: readonly CampaignState[] = ["scheduled", "open", "verifying"];
+/** Whether it takes buyers now, or will: neither closed nor cancelled. */
+const takesBuyers = (state: CampaignState): boolean => state === "scheduled" || state === "open";
 
 export interface CampaignRow {
   readonly id: string;
@@ -45,15 +50,17 @@ export interface CampaignRow {
   readonly pickup_address: string;
   readonly pickup_landmark: string | null;
   readonly pickup_hours: readonly Period[];
-  readonly state: RunningState;
+  readonly state: CampaignState;
+  /** When it ended; null while it runs. */
+  readonly ended_us: string | null;
   readonly stops: readonly Stop[];
   readonly product: VersionJson;
 }
 
 /**
- * The plans `rest` selects (a fragment after `WHERE`, on the plan `c`, with its order and limit), each as it stands at
- * `now`: open from its opening, closed from its close (T3: a half-open window). Its line is short of units when more
- * are uncovered than its lapsed reservations will give back.
+ * The plans `rest` selects (a fragment after `WHERE`, on the plan `c` and its end `e`, with its order and limit), each
+ * as it stands at `now`: ended if it has, else open from its opening, closed from its close (T3: a half-open window).
+ * Its line is short of units when more are uncovered than its lapsed reservations will give back.
  */
 export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
   const at = pgInstant(now.epochMicroseconds);
@@ -67,10 +74,13 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
            ${us(tx, tx`c.opens_at`)} AS opens_us, ${us(tx, tx`c.closes_at`)} AS closes_us,
            ${us(tx, tx`c.cancel_before`)} AS cancel_before_us, ${us(tx, tx`c.pickup_from`)} AS pickup_from_us,
            ${us(tx, tx`c.pickup_until`)} AS pickup_until_us, c.pickup_address, c.pickup_landmark, c.pickup_hours,
-           CASE WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
+           CASE WHEN e.outcome IS NOT NULL THEN e.outcome
+                WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
                 WHEN ${at}::timestamptz < c.closes_at THEN 'open' ELSE 'verifying' END AS state,
-           ${campaignStops(tx, { branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product
+           ${campaignStops(tx, { branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product,
+           ${us(tx, tx`e.ended_at`)} AS ended_us
     FROM app.campaign c
+    LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
     JOIN LATERAL (${versionNumbered(tx, tx`c.variant_id`, tx`c.catalog_version`)}) snapshot ON true
     WHERE ${rest}
   `;
@@ -78,8 +88,8 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
 
 const instant = (us: string): string => contractInstant(BigInt(us));
 
-/** The contract's CampaignTier for each price, from the highest to the lowest: `current` is the one in force. */
-export const tiersOf = (tiers: readonly Tier[], places: number, inForce: number): Record<string, unknown>[] =>
+/** The contract's CampaignTier for each price, from the highest to the lowest: `current` is the one in force, if any. */
+export const tiersOf = (tiers: readonly Tier[], places: number, inForce: number | null): Record<string, unknown>[] =>
   tiers.map((tier, at) => ({
     from: tier.threshold,
     to: (tiers[at + 1]?.threshold ?? places + 1) - 1,
@@ -127,15 +137,15 @@ export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Rec
     },
     confirmed,
     being_paid,
-    // Nobody takes a place once it has closed.
-    free: row.state === "verifying" ? 0 : row.places - confirmed - being_paid,
+    // Nobody takes a place once it has closed or been cancelled.
+    free: takesBuyers(row.state) ? row.places - confirmed - being_paid : 0,
     places: row.places,
     minimum: row.minimum,
-    provisional_xof: provisionalPrice(scheduleOf(row), confirmed),
+    ...(RUNNING.includes(row.state) ? { provisional_xof: provisionalPrice(scheduleOf(row), confirmed) } : {}),
     maximum_xof: maximumOf(row),
     opens_at: instant(row.opens_us),
-    // Once it has closed nobody joins anyway: a stop says nothing more.
-    stops: row.state === "verifying" ? [] : row.stops,
+    // Once it has closed or been cancelled nobody joins anyway: a stop says nothing more.
+    stops: takesBuyers(row.state) ? row.stops : [],
     closes_at: instant(row.closes_us),
   };
 }
@@ -148,12 +158,15 @@ export function branchCampaignOf(
 ): Record<string, unknown> {
   const { confirmed } = NOBODY;
   const schedule = scheduleOf(row);
-  const next = row.state === "verifying" ? null : nextTier(schedule, confirmed);
+  const next = takesBuyers(row.state) ? nextTier(schedule, confirmed) : null;
+  const running = RUNNING.includes(row.state);
+  const back_xof = confirmed * row.upfront_xof;
   return {
     ...branchCardOf(row, deps),
     registration_id: row.registration_id,
     warranty_months: row.warranty_months,
-    tiers: tiersOf(row.tiers, row.places, provisionalPrice(schedule, confirmed)),
+    // No price is in force once it ended without one (T36).
+    tiers: tiersOf(row.tiers, row.places, running ? provisionalPrice(schedule, confirmed) : null),
     upfront: upfrontOf(row.upfront, row.upfront_xof),
     cancel_before: instant(row.cancel_before_us),
     pickup: {
@@ -163,7 +176,12 @@ export function branchCampaignOf(
     },
     ...(next === null ? {} : { next: { missing: next.more, unit_xof: next.tier.price } }),
     result_expected_at: contractInstant(BigInt(row.closes_us) + VERIFICATION_US),
-    if_cancelled: { buyers: confirmed, back_xof: confirmed * row.upfront_xof },
+    ...(running ? { if_cancelled: { buyers: confirmed, back_xof } } : { back_xof }),
+    ...(row.state === "unsuccessful" && row.ended_us !== null ? { decided_at: instant(row.ended_us) } : {}),
+    // Mon Bro cancels none yet (`api/st6-studio`).
+    ...(row.state === "cancelled" && row.ended_us !== null
+      ? { cancelled: { at: instant(row.ended_us), by: "shop" } }
+      : {}),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }

@@ -1,5 +1,6 @@
 // The rows of a Plan d'offre, for the tests that plant one: an approved photo of the catalogue's, as Studio and the
-// worker leave one (db/migrations/0017), and a published plan, as publishBranchCampaign writes it (db/migrations/0080).
+// worker leave one (db/migrations/0017), a published plan, as publishBranchCampaign writes it (db/migrations/0080), and a
+// plan's end (db/migrations/0081).
 import { randomUUID } from "node:crypto";
 import { fillPool, lockLine, type ServerNow } from "@monbro/api/testing";
 import type { ISql, Sql, TransactionSql } from "postgres";
@@ -140,4 +141,27 @@ export async function plantedWithUnits(
     if ("refusal" in filled) throw new Error("campaign-rows: the branch has fewer free units than the plan's places");
   });
   return campaignId;
+}
+
+/** How a planted plan ended, `at` which instant: cancelled by `by` of its shop, or closed with nobody. */
+export async function plantEnd(
+  tx: ISql,
+  end: {
+    readonly campaignId: string;
+    readonly at: string;
+    readonly by?: string;
+    readonly change?: PlantedCampaign["change"];
+  },
+): Promise<void> {
+  const row = {
+    id: randomId("cen"),
+    campaign_id: end.campaignId,
+    outcome: end.by === undefined ? "unsuccessful" : "cancelled",
+    confirmed: 0,
+    rules: 1,
+    cancelled_by: end.by ?? null,
+    ended_at: end.at,
+    ...end.change,
+  };
+  await tx`INSERT INTO app.campaign_end ${tx(row)}`;
 }

@@ -1,14 +1,15 @@
 // A Plan d'offre holds the shape db/migrations/0080_campaign.sql gives it, whatever the API sends (spec §10, §12, §13;
 // T22, T31, T32, T44, T59, T65, T71, T72): a price for each number of buyers, lower as more come; one way to pay; dates
 // in their order, nothing collected before the last payments are checked; what its branch sells, with an approved
-// photo; one unit set aside for each place, by the commit that publishes it; and nothing changes it afterwards. Each
-// test writes its own rows, with random ids, in a transaction that is rolled back.
+// photo; one unit set aside for each place, by the commit that publishes it; and nothing changes it afterwards. It ends
+// once, as 0081_campaign_end.sql has it: decided from its close on, or cancelled, and only then are its units given back.
+// Each test writes its own rows, with random ids, in a transaction that is rolled back.
 import { randomUUID } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
-import { approvedImage, plantCampaign } from "../pro/campaign-rows.ts";
+import { approvedImage, plantCampaign, plantEnd } from "../pro/campaign-rows.ts";
 import { randomId as id } from "../random.ts";
 import { AT, branch, variant } from "./pack-rows.ts";
 
@@ -335,6 +336,56 @@ describe("a published plan (T72)", () => {
       expect(await madeUp()).toBe(REFUSED);
       await newBooks(tx);
       expect(await madeUp()).toBe(TAKEN);
+    });
+  });
+});
+
+describe("a plan's end (0081; T22, T36)", () => {
+  it("is decided from its close on, by too few buyers, or cancelled by someone of its shop", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [at, campaignId] = [await stand(tx), id("pl")];
+      await published(tx, at, { minimum: 2 }, campaignId);
+      const ends = (end: Partial<Parameters<typeof plantEnd>[1]>) =>
+        sqlState(tx, (sp) => plantEnd(sp, { campaignId, at: day(5), ...end }));
+      const by = "usr_awa";
+      expect(await ends({ at: day(5, -1) })).toBe(REFUSED);
+      expect(await ends({ at: day(0, -1), by })).toBe(REFUSED);
+      expect(await ends({ campaignId: id("pl") })).toBe(REFUSED);
+      // Enough of them; and none is counted yet, since nobody could take a place.
+      expect(await ends({ change: { confirmed: 2 } })).toBe(REFUSED);
+      expect(await ends({ change: { confirmed: 1 } })).toBe(CHECK);
+      expect(await ends({ change: { outcome: "successful" } })).toBe(CHECK);
+      expect(await ends({ change: { cancelled_by: by } })).toBe(CHECK);
+      expect(await ends({ by, change: { cancelled_by: null } })).toBe(CHECK);
+      expect(await ends({ change: { rules: 0 } })).toBe(CHECK);
+      expect(await ends({})).toBe(TAKEN);
+      const other = id("pl");
+      await published(tx, at, {}, other);
+      expect(await ends({ campaignId: other, at: day(0), by })).toBe(TAKEN);
+    });
+  });
+
+  it("is written once, and never changed nor removed", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [at, campaignId] = [await stand(tx), id("pl")];
+      await published(tx, at, {}, campaignId);
+      await plantEnd(tx, { campaignId, at: day(5) });
+      expect(await sqlState(tx, (sp) => plantEnd(sp, { campaignId, at: day(6), by: "usr_awa" }))).toBe("23505");
+      expect(await sqlState(tx, (sp) => sp`UPDATE app.campaign_end SET ended_at = ${day(6)}`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`DELETE FROM app.campaign_end`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.campaign_end`)).toBe(REFUSED);
+    });
+  });
+
+  it("comes before its units go back", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [at, campaign] = [await stand(tx), id("pl")];
+      await published(tx, at, {}, campaign);
+      await setAside(tx, at, campaign);
+      const back = { reason: "unpool", delta: [0, 4, -4], after: [6, 6, 0], version: 3, campaign } as const;
+      expect(await sqlState(tx, (sp) => moved(sp, at, back))).toBe(REFUSED);
+      await plantEnd(tx, { campaignId: campaign, at: AT, by: "usr_awa" });
+      expect(await sqlState(tx, (sp) => moved(sp, at, back))).toBe(TAKEN);
     });
   });
 });

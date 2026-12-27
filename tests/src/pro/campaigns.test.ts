@@ -14,7 +14,7 @@ import { makeKit, type Json } from "../identity/kit.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { plantedWithUnits } from "./campaign-rows.ts";
 import { DAY_MS, HOUR_MS } from "./daily-prices.ts";
-import { answered, FAN, Planning, SIMULATED, type Ready } from "./planning.ts";
+import { answered, FAN, Planning, said, SIMULATED } from "./planning.ts";
 import { addLater, checkApproved, patchBranch, verify } from "./shops.ts";
 
 const kit = makeKit({ partner: SIMULATED });
@@ -39,30 +39,12 @@ afterAll(async () => {
   await kit.close();
 });
 
-/** What M13 sends once its shop has read the preview: the same draft, and the hash of what it read. */
-const read = async (at: Ready, change: Json = {}): Promise<Json> => {
-  const { terms_hash: hash, problems } = await planning.previewed(at, change);
-  if (hash === undefined) throw new Error(`campaigns: the draft has problems, ${JSON.stringify(problems)}`);
-  return { registration_id: at.sells, terms: { ...FAN, ...change }, terms_hash: hash };
-};
-const publish = (at: Seller, payload: Json, key: string | null = randomUUID(), who = at.owner) =>
-  call(kit, "POST", `/v1/branches/${at.branchId}/campaigns`, who.access, { payload, headers: keyed(key) });
-const published = async (at: Ready, change: Json = {}): Promise<Json> =>
-  made(await publish(at, await read(at, change)));
-const page = (at: Seller, id: string, who: { access: string } = at.owner) =>
-  call(kit, "GET", `/v1/branches/${at.branchId}/campaigns/${id}`, who.access);
-const line = (at: Seller, query = "", who: { access: string } = at.owner) =>
-  call(kit, "GET", `/v1/branches/${at.branchId}/campaigns${query}`, who.access);
-const said = (answer: LightMyRequestResponse) => {
-  const { code, param, available } = answer.json<Json>();
-  return [answer.statusCode, code, ...[param, available].filter((fact) => fact !== undefined)];
-};
-/** What the shop's line holds of the product: on hand, free, set aside. */
-const units = async (at: Seller, on = planning.fan) => {
-  const [row] = await kit.sql<{ on_hand: number; free: number; pooled: number }[]>`
-    SELECT on_hand, free, pooled FROM app.branch_stock WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(on)}`;
-  return row === undefined ? undefined : [row.on_hand, row.free, row.pooled];
-};
+const read = planning.read.bind(planning);
+const publish = planning.publish.bind(planning);
+const published = planning.published.bind(planning);
+const page = planning.page.bind(planning);
+const line = planning.list.bind(planning);
+const units = planning.units.bind(planning);
 const plansOf = async (at: Seller): Promise<number> =>
   (await kit.sql`SELECT 1 FROM app.campaign WHERE branch_id = ${at.branchId}`).length;
 /** The owner takes back what `personId` may do at the shop (M20). */

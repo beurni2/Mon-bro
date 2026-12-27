@@ -372,7 +372,10 @@ async function removeImages(tx: TransactionSql, images: PendingQuery<Row[]>): Pr
   await tx`ALTER TABLE app.catalog_image ENABLE TRIGGER catalog_image_not_deleted`;
 }
 
-/** Removes the plans `campaigns` selects and the movements of their units (0079, 0080): their lines are the caller's to remove. */
+/**
+ * Removes the plans `campaigns` selects, their ends, their jobs and the movements of their units (0079 to 0081): their
+ * lines are the caller's to remove.
+ */
 async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]>): Promise<void> {
   const ids = (await tx<{ id: string }[]>`${campaigns}`).map((row) => row.id);
   if (ids.length === 0) return;
@@ -383,8 +386,10 @@ async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]
        WHERE (branch_id, variant_id) IN (SELECT branch_id, variant_id FROM app.campaign WHERE id = ANY(${ids}))`,
   );
   await removeLooks(tx, moves);
-  await unkept(tx, ["stock_move", "campaign"], async () => {
+  await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
+  await unkept(tx, ["stock_move", "campaign_end", "campaign"], async () => {
     await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
+    await tx`DELETE FROM app.campaign_end WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign WHERE id = ANY(${ids})`;
     // The deferred key between the two is judged now: a trigger can't be set back while it waits.
     await tx`SET CONSTRAINTS ALL IMMEDIATE`;

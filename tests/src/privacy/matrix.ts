@@ -61,6 +61,7 @@ import {
   type Reading,
   type Requests,
   type OfferSessions,
+  type PlantedPlan,
   type ShopGuidance,
   type ShopVoice,
   type ReservationOf,
@@ -463,10 +464,27 @@ const followerCells = (allowed: Cell): Record<ActiveRole, Cell> =>
     "cashier.branch": FORBIDDEN_PRO,
   });
 /** One of the world's plans, asked for at a branch. */
-const planAt = (at: BranchAt, which: "first" | "competitor" | "unknown") => (world: World) => ({
+const planAt = (at: BranchAt, which: PlantedPlan | "unknown") => (world: World) => ({
   ...branchCasesAt(at)(world),
   campaign_id: which === "unknown" ? unknownId("pl") : planted(world).campaigns[which],
 });
+
+/** « Annuler le plan » (cancelBranchCampaign): under a fresh key; the key its caller has just used; or none. */
+const planCancelled =
+  (kind: "fresh" | "replay" | "keyless") =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "staff.owner") {
+      const { open, again } = planted(world).campaigns;
+      const first = await inject({
+        ...{ method: "POST", url: `/v1/branches/${open.branch}/campaigns/${again}/cancellation` },
+        ...{ headers: { ...headers, authorization: `Bearer ${credentials?.access ?? ""}` } },
+        as: { role, audience: "branch" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: ${role}'s first cancellation answered ${first.body}`);
+    }
+    return { headers };
+  };
 
 /**
  * A plan's draft for the shop that's paid, with nothing wrong: ten pieces, open five days, collected from the first
@@ -16240,14 +16258,14 @@ export const MATRIX: readonly Row[] = [
         name: "after the competitor's plan",
         database: "answers",
         params: branchCasesAt("first"),
-        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).campaigns.competitor } }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: `r.${planted(world).campaigns.competitor}` } }),
         cells: followerCells(ofBranch(422, "INVALID_REQUEST")),
       },
       {
         name: "after a plan that isn't there",
         database: "answers",
         params: branchCasesAt("first"),
-        request: () => Promise.resolve({ query: { cursor: unknownId("pl") } }),
+        request: () => Promise.resolve({ query: { cursor: `r.${unknownId("pl")}` } }),
         cells: followerCells(ofBranch(422, "INVALID_REQUEST")),
       },
       {
@@ -16309,6 +16327,78 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
       { name: "at an unknown branch", database: "answers", params: planAt("unknown", "first"), cells: shopCells({}) },
+      {
+        name: "one of the first branch's its shop cancelled",
+        database: "answers",
+        params: planAt("first", "over"),
+        cells: followerCells(ofBranch(200)),
+      },
+    ],
+  },
+  {
+    // « Annuler le plan » (M14; spec §12; T7, T9, T20, T36): its branch's owner and managers, while it runs. The answer
+    // says what goes back, and never to whom.
+    operationId: "cancelBranchCampaign",
+    states: [
+      {
+        name: "a plan that runs, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "leaving"),
+        request: planCancelled("fresh"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: planAt("paid", "again"),
+        request: planCancelled("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "one of the first branch's, cancelled already",
+        database: "answers",
+        params: planAt("first", "over"),
+        request: planCancelled("fresh"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planCancelled("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor's, asked for at the first branch",
+        database: "answers",
+        params: planAt("first", "competitor"),
+        request: planCancelled("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: planAt("first", "unknown"),
+        request: planCancelled("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's, at its own branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.competitorBranch,
+          campaign_id: planted(world).campaigns.competitor,
+        }),
+        request: planCancelled("fresh"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: planAt("unknown", "first"),
+        request: planCancelled("fresh"),
+        cells: shopCells({}),
+      },
     ],
   },
   {

@@ -127,7 +127,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 3 | `api/st6-pool` | 0079: the plan's pool in the stock's ledger, a unit found missing in it included | A09 | Nothing to see |
 | 4a | `api/st6-checks` | The rules of a plan's terms and dates; a draft's check; whether the shop may publish | T31's refusals | M13, but for its last button |
 | 4b | `api/st6-publish` | The plan's tables; publishing, the snapshot, the shop's own reads; the plan's three movements and their source in the contract, once the app reads them; a product archived while a plan holds units of it. Its switch stays off on `dev` until 4c | CAT-08 | |
-| 4c | `api/st6-end` | The end of a plan nobody has joined: its cancellation, its close, its units back; M18's running plans | F07's failure, with nobody | M13, M14, M18's line |
+| 4c | `api/st6-end` | 0081 (`docs/plans/stage-6-end.md`): the end of a plan nobody has joined: its cancellation, its close, its units back; M18's running plans | F07's failure, with nobody | M13, M14, M18's line |
 | 5 | `api/st6-plans-read` | The list, the plan, its conditions, the public plan, a shop's open plans; suspension | A14's reads | B15, B16, B31, W01 |
 | 6a | `api/st6-join` | The quote, the acceptances, the place and its payment. « Paid joins » stays off on `dev` until 7d | F01, F02, A11 | B17's quote |
 | 6b | `api/st6-partner-page` | The page's address, and the simulated partner's page | | |

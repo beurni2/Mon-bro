@@ -39,6 +39,12 @@ export const FAN: Json = {
 /** A shop that lacks nothing, and its registration of the product. */
 export type Ready = Seller & { readonly sells: string };
 
+/** A refusal's status and code, then the fields it names. */
+export const said = (answer: LightMyRequestResponse) => {
+  const { code, param, available } = answer.json<Json>();
+  return [answer.statusCode, code, ...[param, available].filter((fact) => fact !== undefined)];
+};
+
 export const answered = (answer: LightMyRequestResponse): Json => {
   if (answer.statusCode !== 200) throw new Error(`planning: answered ${answer.body}`);
   return answer.json<Json>();
@@ -129,5 +135,36 @@ export class Planning {
   /** The plan `FAN` with `change`, checked for its shop. */
   async previewed(at: Ready, change: Json = {}): Promise<Json> {
     return answered(await this.preview(at.branchId, at.owner, at.sells, { ...FAN, ...change }));
+  }
+
+  /** What M13 sends once its shop has read the preview: the same draft, and the hash of what it read. */
+  async read(at: Ready, change: Json = {}): Promise<Json> {
+    const { terms_hash: hash, problems } = await this.previewed(at, change);
+    if (hash === undefined) throw new Error(`planning: the draft has problems, ${JSON.stringify(problems)}`);
+    return { registration_id: at.sells, terms: { ...FAN, ...change }, terms_hash: hash };
+  }
+
+  publish(at: Seller, payload: Json, key: string | null = randomUUID(), who: Who = at.owner) {
+    const headers = keyed(key);
+    return call(this.counter.kit, "POST", `/v1/branches/${at.branchId}/campaigns`, who?.access, { payload, headers });
+  }
+
+  async published(at: Ready, change: Json = {}): Promise<Json> {
+    return made(await this.publish(at, await this.read(at, change)));
+  }
+
+  /** One of the shop's plans, then all of them, as `who` reads them (M14, M18). */
+  page(at: Seller, id: string, who: Who = at.owner) {
+    return call(this.counter.kit, "GET", `/v1/branches/${at.branchId}/campaigns/${id}`, who?.access);
+  }
+  list(at: Seller, query = "", who: Who = at.owner) {
+    return call(this.counter.kit, "GET", `/v1/branches/${at.branchId}/campaigns${query}`, who?.access);
+  }
+
+  /** What the shop's line holds of the product: on hand, free, set aside. */
+  async units(at: Seller, on = this.fan): Promise<readonly number[] | undefined> {
+    const [row] = await this.counter.kit.sql<{ on_hand: number; free: number; pooled: number }[]>`
+      SELECT on_hand, free, pooled FROM app.branch_stock WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(on)}`;
+    return row === undefined ? undefined : [row.on_hand, row.free, row.pooled];
   }
 }

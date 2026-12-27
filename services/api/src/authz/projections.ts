@@ -1332,8 +1332,13 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "next:CampaignNext",
       "result_expected_at",
       "if_cancelled:CampaignIfCancelled",
+      "decided_at",
+      "back_xof",
+      "cancelled:BranchCampaign.cancelled",
       "server_time",
     ],
+    // Who cancelled it: its shop, never which of its people.
+    "BranchCampaign.cancelled": ["at", "by"],
     CampaignNext: ["missing", "unit_xof"],
     CampaignIfCancelled: ["buyers", "back_xof"],
     PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],

@@ -161,7 +161,7 @@ import {
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
 import { removeAccounts, removeCategories, removePaidOrders, removeSwitches } from "../accounts.ts";
 import { sendOut, verifiedAccount } from "../money/payout-rows.ts";
-import { nextVersion, plantCampaign } from "../pro/campaign-rows.ts";
+import { nextVersion, plantCampaign, plantedWithUnits, plantEnd } from "../pro/campaign-rows.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
@@ -312,6 +312,9 @@ export interface OwnZones {
   readonly open: string;
   readonly archived: string;
 }
+
+/** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
+export type PlantedPlan = "first" | "competitor" | "over" | "leaving" | "again";
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
 export type PaymentOf =
@@ -647,10 +650,11 @@ export interface PlantedWorld extends World {
   /**
    * The shops' Plans d'offre (M14, M18; T7, T9, T20; db/migrations/0080): one published at the merchant's first branch
    * and one at the competitor's, each by its keeper, a place for each of eight pieces. The first's id and amounts are
-   * for its owner, its manager and its finance alone; the competitor's, for no role here. The shop that's paid, which
-   * lacks nothing, has the same product and pieces enough for each cell that publishes: its registration of it.
+   * for its owner, its manager and its finance alone; the competitor's, for no role here. The first branch has another,
+   * `over`, that its keeper cancelled. The shop that's paid, which lacks nothing, has the same product and pieces enough
+   * for each cell that publishes, its registration of it; and two plans its owner cancels: `leaving`, and `again` twice.
    */
-  readonly campaigns: Readonly<Record<"first" | "competitor", string>> & {
+  readonly campaigns: Readonly<Record<PlantedPlan, string>> & {
     readonly open: { readonly branch: string; readonly registration: string };
   };
   /** A registration's version now. */
@@ -5046,7 +5050,22 @@ export async function plantWorld(
         VALUES (${registration}, ${paid.branch}, ${pack}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1)`;
       await record(tx, owner, pack, "received", 1_000, null, AT);
     });
-    return { ...ids, open: { branch: paid.branch, registration } };
+    const now = await sql.begin((tx) => clock.sample(tx));
+    const plain = (keeper: { user: string; branch: string }) =>
+      plantedWithUnits(
+        sql,
+        {
+          ...{ branchId: keeper.branch, variantId: pack, imageId: images.approved, personId: keeper.user, places: 2 },
+          change: { simulated: true },
+        },
+        now,
+      );
+    // The two pieces the first branch has left.
+    const over = await plain(keepers.first);
+    const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
+    await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
+    const [leaving, again] = [await plain(owner), await plain(owner)];
+    return { ...ids, over, leaving, again, open: { branch: paid.branch, registration } };
   }
 
   /** Studio opened `key` in the locality `at`, the day before, by the operator `by`: its preview, its history, the switch. */

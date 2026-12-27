@@ -818,6 +818,17 @@ describe("the leak scanner", () => {
     ]);
   });
 
+  it("says which field of a log line holds a planted value, never the value", () => {
+    const line = { level: 30, time: Date.now(), pid: process.pid, hostname: hostname(), msg: "answered", ms: 12 };
+    const code: Sentinel = { label: "a code", forms: ["875309"], visibleTo: [] };
+    const written = JSON.stringify({ ...line, reqId: "req_a-875309bCdEfGhIjKlMnO", route: "/v1/health" });
+    expect(scanLogs([written], [code])).toEqual([
+      { check: "log", where: "log line 1 (reqId)", detail: "carries a code" },
+    ]);
+    const both = JSON.stringify({ ...line, reqId: "req_a-875309bCdEfGhIjKlMnO", route: "/v1/875309" });
+    expect(scanLogs([both], [code]).map((finding) => finding.where)).toEqual(["log line 1 (reqId, route)"]);
+  });
+
   it("finds a sentinel exactly where reading each of its forms in the text would, in the sentinels' order", () => {
     // A seeded generator over a small alphabet, the texts made partly of the sentinels' own forms, so
     // forms overlap, repeat, sit at the text's start and end, run past it, or are shorter than the
