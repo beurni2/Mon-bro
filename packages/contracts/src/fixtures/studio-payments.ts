@@ -54,6 +54,7 @@ const refundOf = <T extends typeof late>(payment: Paid, refund: T) => ({
   payment_id: payment.id,
   payment_reference: payment.reference,
   simulated: true,
+  no_trace: false,
   product_title: payment.for.variant.title,
   branch: payment.for.branch,
 });
@@ -84,6 +85,7 @@ const refusedRow = {
   awaiting_recovery: false,
   late: false,
   trouble: "refused",
+  no_trace: false,
   product_title: "Kit solaire",
   branch: products.ventilateur.branch,
   partner: word("failed", day5("07:15")),

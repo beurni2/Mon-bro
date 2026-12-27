@@ -1,7 +1,8 @@
 // A payout, its sales, its history and its preview hold the shape db/migrations/0066_payouts.sql gives them, whatever the
 // API sends (spec §16; T34, T38, T40 to T44, T54, T55; F14; FQ124; ADR-077; docs/plans/stage-4-settlements.md section 3).
 // Each test writes its own rows, with random ids, in a transaction that is rolled back. What an order and a refund made
-// before the slice gained is ./upgrade.test.ts's. And a shop's question about one, as 0067_payout_cases.sql has it.
+// before the slice gained is ./upgrade.test.ts's. And a shop's question about one, as 0067_payout_cases.sql has it, and
+// since when the partner has nothing of one, as 0082_never_had.sql does (F13).
 import { fakeClock, handOver, lockOrder, openOrder, post, recordDebit, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -223,6 +224,37 @@ describe("a payout", () => {
       const gone = (sp: TransactionSql) => sp`DELETE FROM app.payout WHERE id = ${payout}`;
       expect(await sqlState(tx, gone)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.payout CASCADE`)).toBe(REFUSED);
+    }),
+  );
+  it(
+    "says since when the partner's record has nothing of it only while that's so, whichever server writes it (F13, T59)",
+    trial(async (tx) => {
+      const { change, sent, sums, payout } = await world(tx);
+      /** Whether it does once each of these is written. */
+      const says = async (first: Row, ...writes: readonly Row[]) => {
+        let kept: boolean | undefined;
+        const said = await undone(tx, async (sp) => {
+          await all(change(first), sums(), ...writes.map((then) => change(then)))(sp);
+          [{ kept }] = await sp<[{ kept: boolean }]>`
+            SELECT nothing_since IS NOT NULL AS kept FROM app.payout WHERE id = ${payout}`;
+        });
+        return said === "none" ? kept : said;
+      };
+      const left = { ...sent, to_send: false, sent_at: LATER };
+      const notHad = { ...left, partner_status: "not_received", partner_heard_at: LAST, nothing_since: LATER };
+      expect(await says(notHad)).toBe(true);
+      expect(await says({ ...notHad, partner_status: "failed" })).toBe(true);
+      const doubt = { state: "exception", trouble: "mismatch", trouble_since: LAST };
+      for (const still of [{ asked_at: LAST }, { partner_status: "failed" }, doubt])
+        expect([still, await says(notHad, { updated_at: LAST, ...still })]).toEqual([still, true]);
+      // What a server that doesn't know of it writes: it leaves again, or the partner says something else.
+      for (const ends of [{ sent_at: LAST }, { partner_status: "pending" }, { partner_status: "unknown" }])
+        expect([ends, await says(notHad, { updated_at: LAST, ...ends })]).toEqual([ends, false]);
+      for (const never of [
+        { ...left, nothing_since: LATER },
+        { ...notHad, nothing_since: OPENED },
+      ])
+        expect([never, await says(never)]).toEqual([never, false]);
     }),
   );
   it(

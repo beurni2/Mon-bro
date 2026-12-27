@@ -130,11 +130,19 @@ test("held by a case: the amount and the shop stay, no deadline and no code unti
   expect(resolved.code).toBeNull();
 });
 
+test("an ordinary one that ended never leads to a payment: nothing was paid online (Stage 6)", () => {
+  for (const state of ["expired", "cancelled", "resolved"] as const)
+    expect(reservationViewOf(full({ state }), READY_AT).toPayment).toBe(false);
+});
+
 test("the shop suspended since: said while it can still be collected, never once held or ended (F43, FQ46)", () => {
-  expect(reservationViewOf(labReserve.suspended, READY_AT)).toMatchObject({ suspended: true, code: "offer" });
-  expect(reservationViewOf(full(), READY_AT).suspended).toBe(false);
+  expect(reservationViewOf(labReserve.suspended, READY_AT)).toMatchObject({
+    suspended: tb("reserve.suspendedBody"),
+    code: "offer",
+  });
+  expect(reservationViewOf(full(), READY_AT).suspended).toBeNull();
   for (const more of [{ onHold: true }, { state: "cancelled" as const }])
-    expect(reservationViewOf({ ...labReserve.suspended, ...more }, READY_AT).suspended).toBe(false);
+    expect(reservationViewOf({ ...labReserve.suspended, ...more }, READY_AT).suspended).toBeNull();
 });
 
 test("the code is heard digit by digit", () => {

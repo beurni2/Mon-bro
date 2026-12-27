@@ -110,10 +110,10 @@ async function allBack(tx: Tx, debtId: string, now: ServerNow): Promise<void> {
   await tx`UPDATE app.shop_debt SET returned_at = ${pgInstant(now.epochMicroseconds)} WHERE id = ${debtId}`;
   await goOn(tx, debtId, now);
 }
-/** What waited for a debt looks at it again: it goes on when nothing is left to come back. */
+/** What waited for a debt looks at it again: it goes on when nothing is left to come back. One already sent is asked about. */
 export async function goOn(tx: Tx, debtId: string, now: ServerNow): Promise<void> {
   const [refund] = await tx<{ id: string }[]>`
-    SELECT id FROM app.refund WHERE waits_for = ${debtId} AND state = 'due'
+    SELECT id FROM app.refund WHERE waits_for = ${debtId} AND state IN ('due', 'submitted')
   `;
   if (refund !== undefined) await jobDue(tx, "refund.follow", refund.id, newId("job"), now);
   const [its] = await tx<{ id: string }[]>`SELECT id FROM app.support_case WHERE debt_id = ${debtId}`;

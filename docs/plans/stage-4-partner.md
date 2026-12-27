@@ -22,7 +22,7 @@ Spec §15's operations: start and look up a collection, ask for and look up a re
 - **No answer isn't a refusal** (T35). `PartnerUnreachable` says nothing of what the partner did, whether the call was lost or its answer was. The caller asks again about the same instruction.
 - **An answer that can't be read is `PartnerUnreadable`,** never « it never had it ». It says no more than no answer, and has the partner's text, so a person finds out why (T56). The text is never in the error's message, which a log may print (T57).
 - **An answer may hold no movement, or two.** None: the partner holds nothing under our reference. Two for one collection: it debited the buyer twice, which the second one's own reference shows.
-- **An instruction may be turned down with no movement made of it:** `declined` is the partner's code for it, and it's final. Without that word the worker would read « it never had it » and send it for ever.
+- **An instruction may be turned down with no movement made of it:** `declined` is the partner's code for it, and it's final. Without that word the worker would read « it never had it », send it once more, and wait two days to close it (`docs/plans/stage-4-never-had.md`).
 - **A movement has two moments:** when the money moved, and when the partner took it back. The first stays once there's a second, so a confirmation we missed can still be placed before or after a campaign's close (F10).
 - **Our reference is the operation's key** (T41). The same instruction again finds what the first made; another under the same reference is `PartnerReferenceReused`, never a second movement.
 - **A code nobody mapped is `unknown`,** with the partner's own code kept for the person who looks (spec §15).

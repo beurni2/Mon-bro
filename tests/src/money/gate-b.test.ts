@@ -133,7 +133,7 @@ it(
     await diary.step("The final price is 10 000: 5 000 is owed to the buyer.", {
       ...{ partner_clearing: 15_000, conditional_merchant_payable: 10_000, buyer_refund_payable: 5_000 },
     });
-    await world.pass(HOUR);
+    await world.pass(2 * HOUR);
     const [partial] = await world.refunds(first.debit ?? "");
     expect(partial).toMatchObject({ state: "confirmed", amount: 5_000 });
     /** What the partner was asked of a refund, in turn: sent, or looked up. */

@@ -34,6 +34,7 @@ import { TextField } from "../ui/TextField.tsx";
 import { color, font, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProductLines } from "./Find.tsx";
+import { Simulated } from "./Payments.tsx";
 import { CodeCard, MaskedCode, type CodeProps } from "./Pickup.tsx";
 import { DateLine } from "./Publish.tsx";
 
@@ -431,12 +432,18 @@ type PageProps = {
   onShop?: (() => void) | undefined;
   /** « Signaler un problème » (B30), while it can be collected. */
   onReport?: (() => void) | undefined;
+  /** « Obtenir de l’aide », in its place for one a plan made: about its payment, where its money is. */
+  onHelp?: (() => void) | undefined;
+  /** Its payment is the simulated partner's (T44). */
+  simulated?: boolean;
   /** « Suivre mon dossier », with the case's reference and date, once one holds or resolved it. */
   follow?: { line: Said; onPress: () => void } | null | undefined;
   /** « Reprendre ma recherche »: the request it released. */
   onResume: () => void;
   /** « Voir mon reçu » (B24). */
   onReceipt: () => void;
+  /** « Voir mon paiement » (B28), once one a plan made is over. */
+  onPayment?: (() => void) | undefined;
   /** « Réessayer » while the page shows what was last read. */
   onRetry: () => void;
   offline: boolean;
@@ -474,9 +481,12 @@ export function ReservationPage({
   onConversation,
   onShop,
   onReport,
+  onHelp,
+  simulated = false,
   follow,
   onResume,
   onReceipt,
+  onPayment,
   onRetry,
   offline,
 }: PageProps) {
@@ -487,6 +497,8 @@ export function ReservationPage({
       <Button label={tb("support.follow")} onPress={follow.onPress} testID="reservation-follow" />
     ) : view.toReceipt ? (
       <Button label={tb("pickup.receipt")} onPress={onReceipt} testID="reservation-receipt" />
+    ) : view.toPayment && onPayment ? (
+      <Button label={tb("plan.participation.payment")} onPress={onPayment} testID="reservation-payment" />
     ) : undefined;
   return (
     <Screen
@@ -530,6 +542,7 @@ export function ReservationPage({
       ) : null}
       {view ? (
         <>
+          {simulated ? <Simulated /> : null}
           {view.badge ? (
             <View style={styles.badges}>
               <Badge label={view.badge} testID="reservation-state" />
@@ -537,15 +550,29 @@ export function ReservationPage({
           ) : null}
           {view.suspended ? (
             <StatusCard icon="info" title={tb("reserve.suspendedTitle")} testID="reservation-suspended">
-              <Txt>{tb("reserve.suspendedBody")}</Txt>
+              <Txt>{view.suspended}</Txt>
             </StatusCard>
           ) : null}
           {view.status ? <Happened status={view.status} caseLine={follow?.line ?? null} /> : null}
           <ProductHead product={view.product} testID="reservation-head" />
           {view.pay ? <PayCard pay={view.pay} /> : null}
+          {view.parts.length > 0 ? (
+            <Rows
+              bare
+              plain
+              rows={view.parts.map(({ label, amount, testID }) => ({
+                label,
+                value: amount.text,
+                spoken: amount.spoken,
+                testID,
+              }))}
+            />
+          ) : null}
           {view.pickup ? <PickupCard pickup={view.pickup} onShop={onShop} /> : null}
           {view.deadline ? <Deadline deadline={view.deadline} /> : null}
-          {view.check ? <CodeCard check={view.check} code={code} quiet={asked} openerRef={reissueRef} /> : null}
+          {view.check ? (
+            <CodeCard check={view.check} howTo={view.howTo} code={code} quiet={asked} openerRef={reissueRef} />
+          ) : null}
           {view.code === "masked" ? <MaskedCode online={stale?.reason === "failed"} /> : null}
           {view.resume ? (
             <Card testID="reservation-resume">
@@ -572,6 +599,13 @@ export function ReservationPage({
           ) : null}
           {onReport && !asked ? (
             <Link label={tb("support.report")} chevron onPress={onReport} testID="reservation-report" />
+          ) : null}
+          {onHelp && !asked ? (
+            <Link label={tb("payments.help")} chevron onPress={onHelp} testID="reservation-help" />
+          ) : null}
+          {/* Its case has the bar at the foot. */}
+          {view.toPayment && onPayment && follow ? (
+            <Link label={tb("plan.participation.payment")} chevron onPress={onPayment} testID="reservation-payment" />
           ) : null}
           {cancel.notice ? (
             <StatusCard icon="warning" title={cancel.notice} edge="warn" testID="reservation-cancel-notice" />

@@ -2523,6 +2523,7 @@
     "list": {
       "team": "L’équipe Mon Bro"
     },
+    "noTrace": "Aucune trace chez le partenaire",
     "trouble": {
       "late": "Pas de confirmation après 24 heures",
       "refused": "Refusé par le partenaire",
@@ -2535,6 +2536,7 @@
         "confirmed": "Remboursement confirmé"
       },
       "failed": "Remboursement refusé par le partenaire",
+      "noTrace": "Toujours aucune trace chez le partenaire après deux jours",
       "reversed": "Remboursement repris par le partenaire",
       "cancelled": "Fermé, rien n’a été rendu",
       "relaunched": "Remplacé par un autre remboursement"
@@ -2553,15 +2555,14 @@
     "check": {
       "about": "Mon Bro lui demande où en est ce remboursement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce remboursement est déjà connu, ou il n’a pas encore été envoyé au partenaire.",
-      "failed": "Le service ne répond pas. On ne sait pas encore où en est ce remboursement.",
-      "sentAgain": "Mon Bro lui renvoie la même demande."
+      "failed": "Le service ne répond pas. On ne sait pas encore où en est ce remboursement."
     },
     "relaunch": {
       "title": "Relancer le remboursement",
       "about": "Un nouveau remboursement part vers le même acheteur, pour le même montant.",
       "what": "Ce qui va se passer",
       "effect": "Un nouveau remboursement part vers le même acheteur.",
-      "closes": "Le remboursement refusé est fermé : il n’a rien rendu.",
+      "closes": "L’ancien remboursement est fermé : il n’a rien rendu.",
       "confirm": "Relancer le remboursement",
       "doneTitle": "Nouveau remboursement créé",
       "done": "Sa référence : {reference}.",
@@ -2606,8 +2607,9 @@
       "sent": "Envoyé au partenaire",
       "paid": "Réglé",
       "to_verify": "À vérifier",
-      "refused": "Refusé par le partenaire"
+      "refused": "Non effectué"
     },
+    "noTrace": "Aucune trace chez le partenaire",
     "trouble": {
       "no_answer": "Résultat toujours attendu",
       "unknown_status": "Réponse du partenaire incomprise",
@@ -2625,6 +2627,7 @@
       "created": "Versement préparé",
       "confirmed": "Versement confirmé",
       "failed": "Versement refusé par le partenaire",
+      "noTrace": "Fermé : aucune trace chez le partenaire",
       "reversed": "Versement repris par le partenaire"
     },
     "page": {
@@ -2634,8 +2637,7 @@
     "check": {
       "about": "Mon Bro lui demande où en est ce versement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce versement est déjà connu, ou il n’a pas encore été envoyé.",
-      "failed": "Le service ne répond pas. On ne sait pas encore où en est ce versement.",
-      "sentAgain": "Mon Bro lui renvoie le même versement."
+      "failed": "Le service ne répond pas. On ne sait pas encore où en est ce versement."
     },
     "send": {
       "totalOne": "{amount} pour 1 boutique",
@@ -2658,6 +2660,13 @@
       "earlier": "Un envoi précédent est resté sans réponse : des versements sont peut-être déjà partis."
     },
     "held": {
+      "accountFrom": "Le compte de la boutique est vérifié. Il pourra servir à partir du {when}.",
+      "difference": "Nos comptes et ceux du partenaire diffèrent.",
+      "ofItsSales": {
+        "dispute": "Un dossier est ouvert sur un achat de ce versement.",
+        "refund_open": "Le remboursement d’un achat de ce versement n’est pas terminé.",
+        "payment_reversed": "Le partenaire a repris le paiement d’un achat de ce versement."
+      },
       "openRefund": "Ouvrir le remboursement {reference}"
     }
   },

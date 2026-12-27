@@ -39,7 +39,7 @@ export const PaymentState = named(
 
 export const RefundState = named(
   "RefundState",
-  "due: owed, and not at the partner: not sent yet, or never received and sent again; in_progress: the partner has it (« Remboursement en cours »); confirmed: the partner's evidence says the buyer has it, the only state that reads « remboursé » (T34); to_verify: late, refused by the partner, or answered in a way someone must read (« Remboursement à vérifier »; FQ126); cancelled: closed with nothing given back, because the partner took the payment back first, or because another refund took its place (T41).",
+  "due: owed, and not at the partner: not sent yet, or never received and sent again; in_progress: the partner was asked (« Remboursement en cours »); confirmed: the partner's evidence says the buyer has it, the only state that reads « remboursé » (T34); to_verify: late, refused by the partner, or answered in a way someone must read (« Remboursement à vérifier »; FQ126); cancelled: closed with nothing given back, because the partner took the payment back first, or because another refund took its place (T41).",
   Type.Enum(["due", "in_progress", "confirmed", "to_verify", "cancelled"]),
 );
 

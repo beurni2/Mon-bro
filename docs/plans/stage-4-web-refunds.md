@@ -22,12 +22,14 @@ Slice 3 of `docs/plans/stage-4-web.md` (S10; UX10; F12, F16). Mon Bro owes a buy
 |---|---|---|
 | `late` | Pas de confirmation après 24 heures | The buyer may already have it |
 | `late`, and never sent (no `sent_at`) | Pas encore envoyé après 24 heures | The buyer is still waiting; it's sent automatically, not from here |
-| `late`, and the partner's last word is `not_received` | Pas de confirmation après 24 heures | The partner never had it; Mon Bro sends the same one again |
+| `late`, and the partner's last word is `not_received` | Pas de confirmation après 24 heures | The partner never had it; Mon Bro sends the same one once more, keeps it for now, or doesn't send it any more, and when it can be made again here. Before a day has passed, the page says the same under « Aucune trace chez le partenaire » |
+| `mismatch`, with `no_trace` | Aucune trace chez le partenaire | The partner had told us of it, so the buyer may have the money; and when it can be made again here. With a difference still open, that it's to be settled first; once the partner has taken the payment back, only that nothing leaves |
 | `refused` | Refusé par le partenaire | The buyer received nothing from this refund |
+| `refused`, with `no_trace` | Aucune trace chez le partenaire | The buyer received nothing from this refund (`docs/plans/stage-4-never-had.md`) |
 | `unknown_status` | Réponse du partenaire incomprise | The buyer may have received it |
 | `mismatch` | Réponse qui ne correspond pas à la demande | Another sum, currency or reference than asked |
 
-A refund that waits for the shop's money (`awaiting_recovery`, FQ128) isn't late and has nothing to press: the page says what it waits for. One closed says why: another took its place, with a link to it, or the partner had already taken the payment back, so nothing is owed any more.
+A refund that waits for the shop's money (`awaiting_recovery`, FQ128) isn't late and has nothing to press: the page says what it waits for. One that waits for it again, since the partner never had it, reads the same, and can still be asked about (`docs/plans/stage-4-never-had.md`). One closed says why: another took its place, with a link to it, or the partner had already taken the payment back, so nothing is owed any more.
 
 ## 3. The three steps
 

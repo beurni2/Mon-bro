@@ -2313,7 +2313,32 @@ export type FakeReservation = Record<string, unknown> & {
   on_hold: boolean;
   /** When it was cancelled, handed over or resolved: said in the buyer's list alone. */
   ended_at?: string;
+  /** What a Plan d'offre adds to one it made (Stage 6, slice 9), as `planned` plants it. */
+  campaign?: FakePlanSale | undefined;
 };
+export type FakePlanSale = {
+  campaign_id: string;
+  final_xof: number;
+  paid_online_xof: number;
+  simulated: boolean;
+  ended_because?: "not_supplied" | "dispute" | "payment_taken_back";
+};
+
+/** One a plan made: sold at its final price, a part of it paid online, the rest to collect. */
+export const planned = (final: number, online: number, more: Partial<FakePlanSale> = {}) => ({
+  total_xof: final,
+  amount_due_xof: final - online,
+  campaign: { campaign_id: "cmp_1", final_xof: final, paid_online_xof: online, simulated: true, ...more },
+});
+const campaignOf = (one: FakeReservation) =>
+  one.campaign
+    ? {
+        campaign: {
+          ...one.campaign,
+          late: one.state === "reserved" && Date.parse(one.deadline) <= Date.parse(world.intentTime),
+        },
+      }
+    : {};
 
 /** Where Wend Électronique · Pissy hands over, as a reservation and its review name it. */
 export const WEND_PICKUP = {
@@ -2342,9 +2367,13 @@ const servedReservation = (one: FakeReservation) => ({
   ...one,
   // Its own page's answer doesn't say it; the list does.
   ended_at: undefined,
-  ...(one.state === "reserved" && !one.on_hold && Date.parse(one.deadline) <= Date.parse(world.intentTime)
+  ...(one.state === "reserved" &&
+  !one.on_hold &&
+  !one.campaign &&
+  Date.parse(one.deadline) <= Date.parse(world.intentTime)
     ? { state: "expired" }
     : {}),
+  ...campaignOf(one),
   server_time: world.intentTime,
 });
 
@@ -2547,6 +2576,7 @@ const summaryOfReservation = (one: FakeReservation) => ({
   ...(servedReservation(one).state === "reserved"
     ? {}
     : { ended_at: servedReservation(one).state === "expired" ? one.deadline : one.ended_at }),
+  ...campaignOf(one),
   purchase_id: RESERVATION_SENTINELS.purchase,
 });
 
@@ -2834,6 +2864,7 @@ function pickupAnswer(method: string, path: string, body: unknown): Response | n
       on_hold: found.on_hold,
       reservation_id: found.id,
       deadline: found.deadline,
+      ...campaignOf(found),
       ...(collected
         ? {
             receipt: {
@@ -2842,8 +2873,8 @@ function pickupAnswer(method: string, path: string, body: unknown): Response | n
               branch: found.branch,
               ...receiptTerms(found),
               total_xof: found.total_xof,
-              paid_at_counter_xof: found.total_xof,
-              paid_online_xof: 0,
+              paid_at_counter_xof: (found.total_xof as number) - (found.campaign?.paid_online_xof ?? 0),
+              paid_online_xof: found.campaign?.paid_online_xof ?? 0,
               outstanding_xof: 0,
               ...(world.counterReceipts[found.purchase_id as string]
                 ? { counter_receipt_reference: world.counterReceipts[found.purchase_id as string] }
@@ -3836,6 +3867,10 @@ export type FakePlan = {
     payment: string;
     quote?: string;
     refund?: { state: string; amount: number };
+    /** False for a moment after the decision: the purchase isn't there yet. */
+    made?: boolean;
+    /** Handed over: nothing more to pay. */
+    collected?: boolean;
   };
 };
 /** What no buyer may read of a plan, planted in each: who's in, where they collect, what the shop keeps (T9). */
@@ -3879,10 +3914,14 @@ function planStateOf(plan: FakePlan) {
   return now < Date.parse(plan.opensAt) ? "scheduled" : "open";
 }
 
+function planPriceOf({ steps, confirmed }: FakePlan) {
+  const reached = Math.max(1, confirmed);
+  return steps.filter(([from]) => from <= reached).at(-1)?.[1] ?? 0;
+}
+
 function planCardBody(plan: FakePlan) {
   const state = planStateOf(plan);
-  const reached = Math.max(1, plan.confirmed);
-  const [, unit = 0] = plan.steps.filter(([from]) => from <= reached).at(-1) ?? [];
+  const unit = planPriceOf(plan);
   return {
     id: plan.id,
     state,
@@ -3995,6 +4034,14 @@ const placeStands = (plan: FakePlan) =>
   plan.place !== undefined &&
   (plan.place.state !== "ended" || ["pending", "to_verify"].includes(paymentOf(plan)?.state ?? ""));
 
+/** What a plan that succeeded leaves its buyer: the price less what was paid, and the purchase it made. */
+const pickupOfPlan = (plan: FakePlan, paid: number) => {
+  return {
+    ...(plan.place?.collected ? {} : { pickup_balance_xof: Math.max(0, planPriceOf(plan) - paid) }),
+    ...(plan.place?.made === false ? {} : { purchase_id: `pur_${plan.id}`, reservation_id: `res_${plan.id}` }),
+  };
+};
+
 const mayLeave = (plan: FakePlan) =>
   plan.place !== undefined &&
   !["ended", "counted"].includes(plan.place.state) &&
@@ -4037,6 +4084,7 @@ function participationBody(plan: FakePlan) {
     refund_owed_xof: refund && !back ? refund.amount : 0,
     refunded_xof: refund && back ? refund.amount : 0,
     ...(refund ? { refund_state: refund.state } : {}),
+    ...(state === "counted" ? pickupOfPlan(plan, paid.amount) : {}),
     ...PAYMENT_SENTINELS,
     ...plantedInPlan,
   };

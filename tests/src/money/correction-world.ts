@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { send } from "../support/money-cases.ts";
 import { answered, readAs, someone, type Json } from "./asks.ts";
 import { MINUTE, paid, type PaymentWorld } from "./payment-world.ts";
-import { amend, differencesOf, nextDay, onlyDifference, today } from "./statement-world.ts";
+import { amend, differencesOf, nextDay, onlyDifference, today, withMore } from "./statement-world.ts";
 
 const DIFFERENCES = "/v1/studio/differences";
 export const WHY = "Le partenaire l’a écrit le 6 janvier.";
@@ -123,6 +123,20 @@ export const lineFor = ({
 export async function stated(world: PaymentWorld, ...movements: Movement[]): Promise<void> {
   amend(world, today(world), (lines) => [...lines, ...movements.map(lineFor)]);
   await nextDay(world);
+}
+/** Each day's statement has what left on it too, among all that a test's own partner holds, as `holds` says it by then. */
+export function statesDaily(world: PaymentWorld, holds: () => readonly Movement[]): void {
+  const on = ({ effectiveAt }: StatementLine) => new Date(Number(effectiveAt / 1000n)).toISOString().slice(0, 10);
+  world.script.statement = (its, day) => {
+    if (its === null) return null;
+    const left = holds().flatMap((movement) => (movement.status === "confirmed" ? [lineFor(movement)] : []));
+    const before = left.filter((line) => on(line) < day).reduce((sum, { amount }) => sum - amount, 0);
+    return withMore(
+      its,
+      before,
+      left.filter((line) => on(line) === day),
+    );
+  };
 }
 /** A refund of 15 000 that the partner says it made for `amount`, in its message and its record. */
 export async function refundOf(world: PaymentWorld, amount: number) {

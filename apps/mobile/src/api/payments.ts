@@ -13,6 +13,7 @@ import {
   isPaymentCheck,
   isPaymentPage,
   PAYMENT_PROBLEMS,
+  SHOP_PROBLEMS,
   PAYMENT_STATES,
   REFUND_REASONS,
   REFUND_STATES,
@@ -88,6 +89,11 @@ export type TheirPayment = MyPayment & {
   payUrl: string | null;
   serverTime: string;
 };
+
+/** Whether a case about this problem stops a handover (T25): one with the shop, about what's still to hand over, which
+ * alone has a sum left to pay there, 0 included. */
+export const holdsHandover = ({ balance }: Pick<TheirPayment, "balance">, problem: PaymentProblem | null) =>
+  balance !== null && SHOP_PROBLEMS.some((one) => one === problem);
 
 /** No partner's evidence yet: nothing to pay again meanwhile (T33). */
 export const isBeingChecked = ({ state }: { state: PaymentState }) => state === "pending" || state === "to_verify";
@@ -229,6 +235,10 @@ export async function checkPayment(
   );
   return { reply: data.reply, payment: { data: theirs(data.payment, paymentId), at } };
 }
+
+/** Whether a purchase a plan made was paid with the simulated partner's money (T44). An answer that doesn't say is taken
+ * as one that was: every payment is, until a partner is contracted. */
+export const isSimulated = ({ simulated }: { simulated?: boolean | undefined }) => simulated !== false;
 
 /** What the phone's storage keeps of a payment being checked: enough to find it again, and to say that no real
  * money is in it (T44). No amount, no shop, no product (T14). */

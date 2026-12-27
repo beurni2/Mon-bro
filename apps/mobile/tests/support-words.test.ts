@@ -210,6 +210,30 @@ test("the case behind a reservation: the one that holds it, else one standing, e
   expect(standingCase([elsewhere, old, recent], "res_1")).toBeNull();
   expect(caseAbout([elsewhere, old, recent], "res_1")?.id).toBe("cas_4");
   expect(caseAbout([elsewhere], "res_1")).toBeNull();
+  // One a plan made is helped through its payment: the case that holds it, else the one that gave the money back, before
+  // any other about the same payment (FQ130).
+  const about = (id: string, more: Partial<CaseSummary>, givenBack = false) =>
+    one(id, {
+      subject: null,
+      payment: {
+        id: "pay_1",
+        reference: "P7QM-4TXD",
+        problem: "not_supplied",
+        title: "Polo",
+        branch: { name: "Maison Awa", zone: "Gounghin" },
+        simulated: true,
+        givenBack,
+        waits: false,
+      },
+      ...more,
+    });
+  const refund = about("cas_5", { openedAt: "2026-12-04T11:10:00.000Z" });
+  const shop = about("cas_6", { onHold: true });
+  const decided = about("cas_7", { state: "resolved" }, true);
+  expect(caseAbout([refund, shop, decided], "pay_1")?.id).toBe("cas_6");
+  expect(caseAbout([refund, decided], "pay_1")?.id).toBe("cas_7");
+  expect(caseAbout([elsewhere, refund], "pay_1")?.id).toBe("cas_5");
+  expect(caseAbout([refund, shop], "res_1")).toBeNull();
   expect(plain(caseLineOf(holding, Date.parse("2026-12-03T12:00:00.000Z")).text)).toBe(
     "Dossier C2XL-9PDF · ouvert le 3 décembre à 11:10",
   );

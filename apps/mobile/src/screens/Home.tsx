@@ -21,6 +21,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { allSimulated } from "../payments/paymentWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -32,7 +33,7 @@ import type { ReservationCardView } from "../requests/reservationWords.ts";
 import { HomePrices, type HomePricesProps } from "./HomePrices.tsx";
 import { HomePlans, type HomePlansProps } from "./MyPlans.tsx";
 import { ReservationCard } from "./MyReservations.tsx";
-import { PaymentCard, type PaymentCardProps } from "./Payments.tsx";
+import { PaymentCard, Simulated, type PaymentCardProps } from "./Payments.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 export type HomeProps = {
@@ -52,6 +53,10 @@ export type HomeProps = {
 };
 
 export function Home({ name, zones, onZones, stale, onFind, payment, pickups, plans, prices }: HomeProps) {
+  // « Simulation » is said once, by the first that has it: the payment, the pickups, then the plans (T44).
+  const paying = payment?.card.simulated ?? false;
+  const collecting = pickups?.cards.some((card) => card.simulated) ?? false;
+  const simulated = allSimulated(pickups?.cards ?? []);
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -82,8 +87,9 @@ export function Home({ name, zones, onZones, stale, onFind, payment, pickups, pl
           <Txt variant="section" accessibilityRole="header">
             {pickups.cards.length === 1 ? tb("home.pickupTitle") : tb("home.pickupsTitle")}
           </Txt>
+          {simulated && !paying ? <Simulated /> : null}
           {pickups.cards.map((card) => (
-            <ReservationCard key={card.id} card={card} onOpen={pickups.onOpen} stateSaid />
+            <ReservationCard key={card.id} card={card} onOpen={pickups.onOpen} stateSaid simulationSaid={simulated} />
           ))}
         </View>
       ) : null}
@@ -96,7 +102,7 @@ export function Home({ name, zones, onZones, stale, onFind, payment, pickups, pl
           <Button kind="secondary" label={tb("home.find")} onPress={onFind} testID="home-find" />
         </View>
       </Card>
-      {plans ? <HomePlans {...plans} simulated={plans.simulated && !payment?.card.simulated} /> : null}
+      {plans ? <HomePlans {...plans} simulated={plans.simulated && !paying && !collecting} /> : null}
       <HomePrices {...prices} />
     </Screen>
   );
