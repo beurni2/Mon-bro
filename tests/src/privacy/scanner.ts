@@ -460,11 +460,12 @@ const AUDIENCES: Readonly<
     CatalogCounts: ["items", "server_time"],
     CatalogCount: ["entry_id", "registrations"],
     // Espace Pro's context: the caller's own merchants, the branches they work at, their roles and
-    // capabilities there (T20), and the invitations sent to their number, with what each would let
-    // them do; an acceptance's grant, to the person who accepted it.
+    // capabilities there (T20) and where the address's own check stands, one word (FQ146); and the
+    // invitations sent to their number, with what each would let them do; an acceptance's grant, to
+    // the person who accepted it.
     ProContext: ["merchants", "branches", "invitations"],
     MerchantRef: ["id", "business_name"],
-    BranchAccess: ["branch", "roles", "capabilities"],
+    BranchAccess: ["branch", "check_state", "roles", "capabilities"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
     StaffInvitation: ["grant_id", "merchant", "branch", "role", "capabilities", "invited_at", "expires_at"],
     StaffGrant: STAFF_GRANT_FIELDS,
