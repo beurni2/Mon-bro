@@ -24,6 +24,7 @@ const hourAfter = (instant: string) => new Date(Date.parse(instant) + 3_600_000)
 export const photo = (id: string, now: string) => ({
   id,
   url: signed(`cases/${id}`),
+  small_url: signed(`small/cases/${id}`),
   url_expires_at: hourAfter(now),
 });
 

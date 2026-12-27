@@ -140,7 +140,7 @@ export {
   PUBLIC_CACHE_CONTROL,
 } from "./storage/buckets.ts";
 export { ensureBranchPhotoCopies, REMOVE_BATCH } from "./branch-photo-jobs.ts";
-export { FITTED_SIDE } from "./media/fitted.ts";
+export { FITTED_SIDE, SMALL_SIDE } from "./media/fitted.ts";
 export {
   imageFacts,
   plainM4a,

@@ -340,6 +340,7 @@ describe("the leak scanner", () => {
     // Each mark alone, as a body would carry it: a path, a token, the bucket, however written.
     for (const [value, mark] of [
       ["checked/upl_AbCdEfGhIjKlMnOpQrStUv", "a private object's path"],
+      ["small%2Fupl_AbCdEfGhIjKlMnOpQrStUv", "a private object's path"],
       ["Pending%2Fupl_AbCdEfGhIjKlMnOpQrStUv", "a private object's path"],
       ["https://example.test/x?token=abc", "a signed URL's token"],
       ["monbro_private", "the private bucket's name"],
@@ -561,6 +562,45 @@ describe("the leak scanner", () => {
         ),
       ),
     ).toHaveLength(4);
+  });
+
+  it("lets a private photo's small copy through only at its own place, of its own photo (T14, T52)", () => {
+    const op = documentOperations().find((each) => each.id === "getLead");
+    if (!op) throw new Error("no getLead in the document");
+    const signed = (copy: string, id: string) =>
+      `https://storage.invalid/storage/v1/object/sign/monbro-private/${copy}/${id}?token=abc`;
+    const photo = {
+      id: "upl_photo",
+      url: signed("checked", "upl_photo"),
+      small_url: signed("small", "upl_photo"),
+      url_expires_at: "2026-12-02T09:39:30.000Z",
+    };
+    const storage = (fields: Record<string, unknown>, audience: "lead" | "branch" = "lead") =>
+      details(
+        scanAnswer(
+          {
+            where: "a request, to a shop",
+            role: "staff.owner",
+            status: 200,
+            headers: { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8" },
+            body: JSON.stringify({ photos: [{ ...photo, ...fields }] }),
+          },
+          op,
+          audience,
+          [],
+        ),
+        "storage",
+      );
+    expect(storage({})).toEqual([]);
+    expect(storage({ url: photo.small_url })).toContain("$.photos[0].url isn't a signed read URL");
+    expect(storage({ small_url: signed("small", "upl_other") })).toContain(
+      "$.photos[0].small_url is a signed small URL of another object than its own",
+    );
+    expect(storage({ small_url: signed("pending", "upl_photo") })).toContain(
+      "$.photos[0].small_url isn't a signed small URL",
+    );
+    expect(storage({ note: photo.small_url }).length).toBeGreaterThan(0);
+    expect(storage({}, "branch").length).toBeGreaterThan(0);
   });
 
   it("lets a proof's file through at its place, a PDF as a document, and never to support (S07; T14; FQ37)", () => {
