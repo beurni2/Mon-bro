@@ -40,3 +40,37 @@ Seven operations:
 **What the tests hold** (`packages/contracts/src/campaigns.test.ts`): each example adds up as the domain's own arithmetic does (`packages/domain/src/money/campaign.ts`): the price in force, the next one, the deposit, the balances, what comes back; a public answer has no field of a buyer; a place's state, its reason and its amounts agree. The app lane's own rules pass on them too.
 
 **Reviews.** A fresh subagent read the first draft on 26 December 2026 and the corrected text the same evening; each point is fixed or answered in the pull request.
+
+## 2. Part 2, `api/st6-contract-shop`
+
+Seven operations, all at one branch, for its people:
+
+| Operation | Method and path | Who | Built by |
+|---|---|---|---|
+| `getBranchCampaignReadiness` | `GET /v1/branches/{branch_id}/campaign-readiness` | `publish_offers` | `api/st6-checks` |
+| `previewBranchCampaign` | `POST /v1/branches/{branch_id}/campaign-previews` | `publish_offers` | `api/st6-checks` |
+| `publishBranchCampaign` | `POST /v1/branches/{branch_id}/campaigns` | `publish_offers` | `api/st6-publish` |
+| `listBranchCampaigns` | `GET /v1/branches/{branch_id}/campaigns` | `publish_offers`, `view_settlements` | `api/st6-publish` |
+| `getBranchCampaign` | `GET /v1/branches/{branch_id}/campaigns/{campaign_id}` | the same | `api/st6-publish` |
+| `cancelBranchCampaign` | `POST …/campaigns/{campaign_id}/cancellation` | `publish_offers` | `api/st6-end` |
+| `reportPurchaseNotSupplied` | `POST …/purchases/{purchase_id}/not-supplied` | `publish_offers` | `api/st6-not-supplied` |
+
+- **A draft stays on the shop's phone.** The check (`previewBranchCampaign`) says every problem at once, each on its own field with what would be right (T31), what a piece brings at each price, and what buyers will read. It takes the draft as it's typed: a row half filled, or 0, is a problem on its field, never a refusal. It keeps nothing. The publication names what was read by its hash (`terms_hash`): if the product, the address or the hours changed since, `PREVIEW_STALE`, and the page checks again.
+- **The limits are the server's** (`CampaignLimits`; FQ131 to FQ133, FQ141): changing one changes no app.
+- **Whether the shop may publish** is one word, `can_publish`. What it lacks is `CampaignEligibility`, which the merchant's answer already has; and for an address with a check of its own, where that stands (`check_state`; FQ146). It's never no without one of the two saying why: a branch suspended alone reads `suspended` too.
+- **The three numbers** (T10, T37), paid, being paid and free, are the shop's and Studio's alone. No answer here has a buyer, a phone, a network or a payment (T9, T13). When a purchase ended because its payment was taken back, or by a case, only whoever may read a sale's case is told why (`manage_branches`).
+- **The result's amounts are those of the sales that stand** (M15): when one ends without a sale, its part leaves both, so the shop never reads as its own money that went back. The price and the buyers stay the decision's (T36).
+- **Why a plan takes nobody new** is said to its shop (`stops`) and never to a buyer (A14).
+- **A plan's purchase is an ordinary reservation, of a fourth source** (ADR-078): `ReservationSourceType` gains `campaign`, and the field `campaign` of a reservation or a purchase says the final price, what was paid online and whether its last day has passed. It never lapses, and its buyer can't cancel it any more (T43; FQ135).
+- **« Je ne peux pas fournir »** (FQ140) gives a reason that Mon Bro alone reads. A customer's open case doesn't stop it. The unit is released as any reservation's; a piece broken or lost is also recorded as such, or it would be sold again.
+- **Cancelling a plan asks its shop for no reason:** handoff 8 has none. Mon Bro gives one when it cancels (part 3).
+- **M18's running plans** are `listBranchCampaigns` with `view=running`: the money page has no second list.
+
+**What changes for clients already there,** all served from `api/st6-purchase` on:
+
+- the reservation's source is a closed list that gains a word, `campaign`. Both apps read it before that slice is on `dev`;
+- optional fields: `campaign` on a reservation and a purchase, `payment_id` for their buyer;
+- `listBranchPurchases` takes `campaign_id`. It lists nothing with it until then, since no purchase comes from a plan;
+- a manager who can publish plans without handing pickups over reads the purchases plans made, and no other.
+
+**What the tests hold** (`packages/contracts/src/branch-campaigns.test.ts`): the fields each reader has; the prices, the dates and the sums of every example, by the same checks as the buyers' part (`campaign-examples.testing.ts`); a draft as it's typed; when a purchase says why it ended.

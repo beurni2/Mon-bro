@@ -6,6 +6,7 @@
 import { messageOf, type ErrorCodeName } from "../errors.ts";
 import { AI_EXAMPLES } from "./ai.ts";
 import { boutiqueAPublicId, CAMPAIGN_EXAMPLES, storefrontCampaigns } from "./campaigns.ts";
+import { BRANCH_CAMPAIGN_EXAMPLES } from "./branch-campaigns.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
@@ -1435,6 +1436,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...STUDIO_PRICE_EXAMPLES,
   ...PAYMENT_EXAMPLES,
   ...CAMPAIGN_EXAMPLES,
+  ...BRANCH_CAMPAIGN_EXAMPLES,
   ...STUDIO_PAYMENT_EXAMPLES,
   ...SHOP_MONEY_EXAMPLES,
   ...STUDIO_CASE_EXAMPLES,

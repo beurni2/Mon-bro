@@ -1,6 +1,7 @@
 // Every operation of the contract, in the order the document lists them: Stage 0's, Stage 1's, Stage 2's, Stage 2A's, Stage 3's, Stage 4's, then Stage 6's.
 import type { Operation } from "../operation.ts";
 import { AI_OPERATIONS } from "./ai.ts";
+import { BRANCH_CAMPAIGN_OPERATIONS } from "./branch-campaigns.ts";
 import { CAMPAIGN_OPERATIONS } from "./campaigns.ts";
 import { CATALOG_OPERATIONS, CATALOG_V2_OPERATIONS } from "./catalog.ts";
 import { COUNTER_OPERATIONS } from "./counter.ts";
@@ -42,4 +43,5 @@ export const OPERATIONS: readonly Operation[] = [
   ...SHOP_MONEY_OPERATIONS,
   ...STUDIO_SETTLEMENT_OPERATIONS,
   ...CAMPAIGN_OPERATIONS,
+  ...BRANCH_CAMPAIGN_OPERATIONS,
 ];
