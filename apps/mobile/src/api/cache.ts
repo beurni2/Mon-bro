@@ -183,6 +183,10 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // getBranchCampaignReadiness, previewBranchCampaign).
   ["plan-readiness", "publish_offers"],
   ["plan-check", "publish_offers"],
+  // Slice 8: the branch's plans, and one of them (Offres, M14, M15; the contract's listBranchCampaigns,
+  // getBranchCampaign).
+  ["plans", ["publish_offers", "view_settlements"]],
+  ["plan", ["publish_offers", "view_settlements"]],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

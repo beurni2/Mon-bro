@@ -76,7 +76,8 @@ export function useServerNow(serverTime: string | undefined, receivedAt: number,
       () => {
         setRead({ answer, passed: passedNow(), wall: Date.now() });
       },
-      Math.max(0, Math.min(TICK_MS, next - (start + passedNow()))),
+      // Counted from the last reading: a page hidden longer than that reads the time as soon as it's back.
+      Math.max(0, Math.min(TICK_MS - (passedNow() - passed), next - (start + passedNow()))),
     );
     return () => {
       clearTimeout(timer);

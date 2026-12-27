@@ -6176,6 +6176,7 @@ export type FakePlanDesk = {
   fees: number;
   /** Raised by a test to change what a plan would say between the check and « Publier ». */
   revision: number;
+  /** The plans there are, each as its page has it (`BranchCampaign`). */
   published: Record<string, unknown>[];
 };
 /** A shop that may publish, with nothing published yet. */
@@ -6334,7 +6335,12 @@ function planPreview(branchId: string, registrationId: string, terms: SentPlan) 
             closes_at: terms.closes_at,
             cancel_before: terms.closes_at,
             pickup: {
-              place: { ...row.branch, ...planted },
+              place: {
+                ...row.branch,
+                address: world.branches.get(branchId)?.address,
+                hours: world.branches.get(branchId)?.hours,
+                ...planted,
+              },
               from: `${terms.pickup_from ?? ""}T08:00:00Z`,
               until: `${terms.pickup_until ?? ""}T18:00:00Z`,
             },
@@ -6352,7 +6358,49 @@ const hashOf = (text: string) => {
   return sum.toString(16).padStart(8, "0").repeat(8);
 };
 
+/** What a line of Offres has of a plan (`BranchCampaignSummary`). */
+const PLAN_CARD =
+  "id state simulated currency product confirmed being_paid free places minimum provisional_xof maximum_xof final_xof opens_at stops closes_at".split(
+    " ",
+  );
+const planCard = (plan: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(plan).filter(([key]) => PLAN_CARD.includes(key)));
+
+/** The branch's plans, one of them, and its cancellation (M14, M15): read by whoever may publish or see the money. */
+function ownPlansAnswer(method: string, path: string): Response | null {
+  const [, branchId = "", planId = "", act = ""] =
+    /^\/v1\/branches\/([^/]+)\/campaigns(?:\/([^/]+)(\/cancellation)?)?$/u.exec(path) ?? [];
+  if (!branchId || (method === "POST" && !act)) return null;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  const may = access.capabilities.includes("publish_offers");
+  if (!may && (act || !access.capabilities.includes("view_settlements"))) return refusal(403, "FORBIDDEN");
+  const { published } = world.planDesk;
+  // As the server says it now: each read has its own time.
+  const now = { server_time: world.priceTime };
+  const own = published.filter(({ pickup }) => (pickup as { place: { id: string } }).place.id === branchId);
+  if (!planId) return json(200, { items: own.map(planCard), ...now });
+  const plan = own.find(({ id }) => id === planId);
+  if (!plan) return refusal(404, "NOT_FOUND");
+  if (!act) return json(200, { ...plan, ...now });
+  const back = plan.if_cancelled as { back_xof: number } | undefined;
+  if (!back) return refusal(409, "STATE_CONFLICT");
+  Object.assign(plan, {
+    state: "cancelled",
+    being_paid: 0,
+    free: 0,
+    stops: [],
+    tiers: (plan.tiers as Record<string, unknown>[]).map((tier) => ({ ...tier, current: false })),
+    back_xof: back.back_xof,
+    cancelled: { at: world.priceTime, by: "shop" },
+  });
+  for (const gone of ["if_cancelled", "provisional_xof", "next"]) Reflect.deleteProperty(plan, gone);
+  return json(201, { ...plan, ...now });
+}
+
 function shopPlansAnswer(method: string, path: string, body: unknown): Response | null {
+  const own = ownPlansAnswer(method, path);
+  if (own) return own;
   const [, branchId = "", rest = ""] =
     /^\/v1\/branches\/([^/]+)\/(campaign-readiness|campaigns|campaign-previews)$/u.exec(path) ?? [];
   if (!rest) return null;
@@ -6394,7 +6442,9 @@ function shopPlansAnswer(method: string, path: string, body: unknown): Response 
     opens_at: world.priceTime,
     stops: [],
     registration_id: sent.registration_id,
-    result_expected_at: sent.terms.closes_at,
+    result_expected_at: new Date(Date.parse(String(sent.terms.closes_at)) + 600_000).toISOString(),
+    if_cancelled: { buyers: 0, back_xof: 0 },
+    next: { missing: sent.terms.tiers?.[1]?.from, unit_xof: sent.terms.tiers?.[1]?.unit_xof },
     server_time: world.priceTime,
   };
   desk.published.push(plan);

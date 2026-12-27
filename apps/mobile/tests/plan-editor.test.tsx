@@ -214,7 +214,14 @@ test("from Mes produits, the product is known, and its tab keeps the way through
   await prices();
   await days();
   await press("plan-send");
-  await press("plan-done");
+  // Published, its page is in Offres, with Offres beneath it; Boutique is back on Mes produits.
+  await press("plan-see");
+  expect(screen).toHavePathname("/pro/offres/plan");
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(screen).toHavePathname("/pro/offres");
+  await fireEvent.press(screen.getByTestId("tab-boutique"));
+  await settle();
   expect(screen).toHavePathname("/pro/boutique/produits");
 });
 
