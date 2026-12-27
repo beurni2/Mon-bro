@@ -19,13 +19,14 @@ import { Pages } from "../src/nav/Pages.tsx";
 import { reopenAt } from "../src/nav/reopen.ts";
 import { draftKindsFor } from "../src/pro/drafts.ts";
 import { keepOffer, keptOffer } from "../src/pro/offerDrafts.ts";
+import { changePlan } from "../src/pro/planDrafts.ts";
 import { pickDocument, pickPhoto } from "../src/pro/picked.ts";
 import { dropProposal, keepProposal, keptProposal } from "../src/pro/proposalDrafts.ts";
 import type { ProposalFields } from "../src/screens/Proposals.tsx";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
 import { sessionOver, sessionStarted } from "../src/session/over.ts";
 import { SessionProvider, useSession } from "../src/session/SessionProvider.tsx";
-import { FIND_DRAFT, PRO_OFFERS, PRO_PROPOSALS } from "../src/session/storage.ts";
+import { FIND_DRAFT, PRO_OFFERS, PRO_PLANS, PRO_PROPOSALS } from "../src/session/storage.ts";
 import {
   addLead,
   addMerchant,
@@ -616,7 +617,13 @@ test.each(ENDS)(
     await settle();
     expect(keptOffer("brn_mer_1_1", lead.id, null)).toMatchObject({ unitPrice: "135000" });
     await act(() => keepProposal(TAG, "brn_mer_1_1", fields));
-    expect(draftKindsFor("brn_mer_1_1")).toEqual(["answer", "proposal"]);
+    // A Plan d'offre being written, its prices with it (M13).
+    await act(() => {
+      changePlan(TAG, "brn_mer_1_1", "bpr_1", { places: "30" });
+    });
+    await settle(1000);
+    expect(SecureStore.__items.get(PRO_PLANS)).toContain('"places":"30"');
+    expect(draftKindsFor("brn_mer_1_1")).toEqual(["answer", "proposal", "plan"]);
     const kept = keptOffer("brn_mer_1_1", lead.id, null);
     // The last key: its keep is due while the phone's notes are being deleted, slowly.
     await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "136000");
@@ -640,6 +647,7 @@ test.each(ENDS)(
     expect(draftKindsFor("brn_mer_1_1")).toBeNull();
     // A keep that comes even now, the form's last, keeps nothing.
     if (kept !== null && kept !== "stale") await keepOffer(TAG, "brn_mer_1_1", lead.id, kept, null);
+    changePlan(TAG, "brn_mer_1_1", "bpr_1", { places: "31" });
     expect(keptOffer("brn_mer_1_1", lead.id, null)).toBeNull();
     await settle(5000);
     // Open again, for a guest, with nothing of the offer left.
@@ -647,6 +655,7 @@ test.each(ENDS)(
     expect(SecureStore.__items.has("mb.session")).toBe(false);
     expect(SecureStore.__items.has(PRO_OFFERS)).toBe(false);
     expect(SecureStore.__items.has(PRO_PROPOSALS)).toBe(false);
+    expect(SecureStore.__items.has(PRO_PLANS)).toBe(false);
   },
 );
 

@@ -1,8 +1,11 @@
 // The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
 // Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
 // person's number).
+import type { PlanCheck, PlanEdition, PlanLimits, PlanProblem } from "../src/api/branchPlans.ts";
 import type { PlaceQuote } from "../src/api/joining.ts";
 import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
+import type { OwnCard } from "../src/api/products.ts";
+import type { PlanFields } from "../src/pro/planForm.ts";
 
 /** The release check's mark for this file (scripts/release-check.mts): a production build, which
  * leaves the fixtures out (metro.config.js), must hold no copy of it. Never shown. */
@@ -3434,7 +3437,7 @@ const labFanListed = {
   amountDue: labFanSold.amountDue,
   deadline: labFanSold.deadline,
   onHold: false,
-  plan: { late: false },
+  plan: { late: false, simulated: true },
 };
 export const labPlanPickup = {
   readAt: labFanSold.serverTime,
@@ -3464,4 +3467,97 @@ export const labPlanPickup = {
       deadline: "2026-12-14T18:00:00.000Z",
     },
   ],
+};
+
+/** M13 · A shop writes the fan's plan on Tuesday 1 December (Stage 6, slice 7), as handoff 8's F12 to F14 draw it. */
+const editorLimits: PlanLimits = {
+  tiersMin: 2,
+  tiersMax: 4,
+  runsDaysMin: 1,
+  runsDaysMax: 14,
+  pickupWithinDays: 7,
+  pickupDaysMin: 3,
+  pickupDaysMax: 14,
+  pickupDaysUsual: 7,
+};
+const editorFields: PlanFields = {
+  warranty: "6",
+  places: "30",
+  minimum: "10",
+  rows: [
+    { from: "", price: "15 000" },
+    { from: "10", price: "13 500" },
+    { from: "20", price: "12 000" },
+    { from: "30", price: "10 000" },
+  ],
+  upfront: "deposit",
+  deposit: "3 000",
+  endDay: "2026-12-04",
+  endTime: "18 h",
+  pickupFrom: "",
+  pickupUntil: "",
+};
+const editorProblem = (field: string, problem: string, more: Partial<PlanProblem> = {}): PlanProblem => ({
+  field,
+  problem,
+  row: null,
+  least: null,
+  most: null,
+  earliest: null,
+  latest: null,
+  ...more,
+});
+const editorEdition: PlanEdition = {
+  hash: "0".repeat(64),
+  places: 30,
+  minimum: 10,
+  warrantyMonths: 6,
+  highest: 15_000,
+  lowest: 10_000,
+  upfront: { kind: "deposit", amount: 3_000, fees: 0 },
+  closesAt: "2026-12-04T18:00:00Z",
+  cancelBefore: "2026-12-04T18:00:00Z",
+  pickup: { from: "2026-12-05T08:00:00Z", until: "2026-12-11T18:00:00Z" },
+  online: 3_000,
+  counter: 7_000,
+};
+export const labEditor = {
+  now: "2026-12-01T09:03:00Z",
+  card: { id: "var_ventilateur", title: labFan.entry.title, attributes: [] } satisfies OwnCard,
+  free: "38",
+  limits: editorLimits,
+  fields: editorFields,
+  /** A second price that isn't lower, a third for no more buyers, and a deposit outside its sums. */
+  wrong: {
+    ...editorFields,
+    rows: [
+      { from: "", price: "15 000" },
+      { from: "10", price: "15 500" },
+      { from: "10", price: "12 000" },
+    ],
+    deposit: "5 000",
+  } satisfies PlanFields,
+  problems: [
+    editorProblem("tiers", "not_falling", { row: 2 }),
+    editorProblem("tiers", "not_rising", { row: 3 }),
+    editorProblem("deposit_xof", "too_high", { most: 3_500 }),
+  ],
+  short: [editorProblem("places", "not_enough_stock", { most: 22 })],
+  deposit: { least: 2_000, most: 3_000, step: 500 } satisfies PlanCheck["deposit"],
+  wrongDeposit: { least: 2_500, most: 3_500, step: 500 } satisfies PlanCheck["deposit"],
+  edition: editorEdition,
+  /** The full price paid now: nothing is left for the counter. */
+  inFull: {
+    ...editorEdition,
+    upfront: { kind: "full", amount: 15_000, fees: 0 },
+    online: 10_000,
+    counter: 0,
+  } satisfies PlanEdition,
+  published: {
+    id: "pl_ventilateur",
+    title: labFan.entry.title,
+    places: 30,
+    closesAt: editorEdition.closesAt,
+    serverTime: "2026-12-01T09:05:00Z",
+  },
 };

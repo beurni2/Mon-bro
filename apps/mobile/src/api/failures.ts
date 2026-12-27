@@ -47,6 +47,8 @@ export const RULE_CODES = [
   // Joining a Plan d'offre (B17): no place free now, or a quote that no longer holds.
   "CAMPAIGN_FULL",
   "QUOTE_STALE",
+  // Publishing one (M13): what the shop read of it no longer holds, the product, the address or the hours having changed.
+  "PREVIEW_STALE",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

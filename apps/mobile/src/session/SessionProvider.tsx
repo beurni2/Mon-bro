@@ -21,6 +21,7 @@ import { onSessionEnded, queryClient } from "../api/client.ts";
 import { closePartnerPage } from "../payments/partnerPage.ts";
 import { forgetDrafts } from "../pro/drafts.ts";
 import { forgetOffers } from "../pro/offerDrafts.ts";
+import { forgetPlans } from "../pro/planDrafts.ts";
 import { purgePicked } from "../pro/picked.ts";
 import { purgeRecordings } from "../requests/recorder.ts";
 import { API_URL, revoke } from "./api.ts";
@@ -91,6 +92,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
     sessionOver();
     closePartnerPage();
     forgetOffers();
+    forgetPlans();
     forgetDrafts();
     setClosing(true);
     setEnded((count) => count + 1);

@@ -904,6 +904,8 @@ export type OffersListProps = {
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
   onOpen: (id: string) => void;
+  /** « Créer un Plan d'offre » (M13), for whoever may publish. */
+  onPlan?: (() => void) | null;
   offline: boolean;
 };
 
@@ -915,6 +917,9 @@ export function OffersList(props: OffersListProps) {
         {tp("offers.list.title")}
       </Txt>
       <Txt variant="sub">{tp("offers.list.line")}</Txt>
+      {props.onPlan ? (
+        <Link label={tp("plans.create")} onPress={props.onPlan} chevron testID="offers-new-plan" />
+      ) : null}
       {props.stale ? <ProStalePanel stale={props.stale} id="offers" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="offers" /> : null}
       {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}

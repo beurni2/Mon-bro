@@ -8,9 +8,10 @@ import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { useFocusOnAttempt } from "./a11y.ts";
+import { useStacked } from "./Card.tsx";
 import { Icon } from "./Icon.tsx";
 import { color, font, radius, touch } from "./theme.ts";
-import { Txt } from "./Txt.tsx";
+import { Room, Txt } from "./Txt.tsx";
 
 type Props = {
   label: string;
@@ -86,14 +87,31 @@ export function CheckRow({
   );
 }
 
-export function RadioRow({ label, checked, onPress, line, spoken, disabled, testID }: Props) {
+/** `amount`: a sum at the row's end, in the strong style (handoff 8's F13); under the label at large text. */
+export function RadioRow({
+  label,
+  checked,
+  onPress,
+  line,
+  amount,
+  spoken,
+  disabled,
+  testID,
+}: Props & { amount?: { text: string; spoken: string } | null }) {
+  const stacked = useStacked();
+  const sum = amount ? (
+    <Txt variant="strong">
+      {amount.text}
+      <Room />
+    </Txt>
+  ) : null;
   return (
     <Pressable
       onPress={onPress}
       {...(disabled ? { disabled: true } : {})}
       accessibilityRole="radio"
       accessibilityState={disabled ? { checked, disabled: true } : { checked }}
-      accessibilityLabel={[label, line, spoken].filter(Boolean).join(", ")}
+      accessibilityLabel={[label, amount?.spoken, line, spoken].filter(Boolean).join(", ")}
       testID={testID}
       style={styles.row}
     >
@@ -103,7 +121,9 @@ export function RadioRow({ label, checked, onPress, line, spoken, disabled, test
       <View style={styles.label}>
         <Txt>{label}</Txt>
         {line ? <Txt variant="sub">{line}</Txt> : null}
+        {stacked ? sum : null}
       </View>
+      {stacked ? null : sum}
     </Pressable>
   );
 }

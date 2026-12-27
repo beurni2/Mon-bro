@@ -6,6 +6,7 @@ import type { Static } from "typebox";
 import type {
   Branch,
   BranchBlockedSalePage,
+  BranchCampaign,
   BranchCase,
   BranchCasePage,
   BranchFinances,
@@ -29,7 +30,11 @@ import type {
   Campaign,
   CampaignPage,
   CampaignJoined,
+  CampaignPreview,
+  CampaignPublication,
   CampaignQuote,
+  CampaignReadiness,
+  CampaignTerms,
   CatalogBrandPage,
   CatalogCounts,
   CatalogCountsRequest,
@@ -266,6 +271,12 @@ export type CampaignBody = Static<typeof Campaign>;
 export type MyCampaignBody = Static<typeof MyCampaign>;
 export type CampaignQuoteBody = Static<typeof CampaignQuote>;
 export type CampaignJoinedBody = Static<typeof CampaignJoined>;
+/** A shop's own plans (Stage 6, slice 7): what it may publish, a draft checked, and one published. */
+export type CampaignReadinessBody = Static<typeof CampaignReadiness>;
+export type CampaignPreviewBody = Static<typeof CampaignPreview>;
+export type CampaignTermsBody = Static<typeof CampaignTerms>;
+export type CampaignPublicationBody = Static<typeof CampaignPublication>;
+export type BranchCampaignBody = Static<typeof BranchCampaign>;
 export type ParticipationBody = Static<typeof Participation>;
 export type MyParticipationPageBody = Static<typeof MyParticipationPage>;
 export type ParticipationCancelledBody = Static<typeof ParticipationCancelled>;
@@ -2537,6 +2548,10 @@ export const isVoiceTranscript = (value: unknown): value is VoiceTranscriptBody 
 /** A Plan d'offre before it's decided or cancelled: only then does it have a price « provisoire » (T37). */
 const UNDECIDED = ["scheduled", "open", "verifying"];
 
+/** What a plan sells, as it was published (T72). */
+const isCampaignProduct = (value: unknown) =>
+  isObject(value) && isVariantSummary(value.variant) && oneOf("new", "used")(value.condition);
+
 /** A Plan d'offre as a line has it (B15; T28, T36 to T38, T44): one price at most, provisional or final, always
  * with its maximum and what is paid now, whose fees are apart. */
 const isCampaignCard = (value: unknown): value is Record<string, unknown> => {
@@ -2547,9 +2562,7 @@ const isCampaignCard = (value: unknown): value is Record<string, unknown> => {
     oneOf(...UNDECIDED, "successful", "unsuccessful", "cancelled")(value.state) &&
     typeof value.simulated === "boolean" &&
     value.currency === "XOF" &&
-    isObject(product) &&
-    isVariantSummary(product.variant) &&
-    oneOf("new", "used")(product.condition) &&
+    isCampaignProduct(product) &&
     isObject(shop) &&
     isText(shop.public_id) &&
     isText(shop.name) &&
@@ -2795,3 +2808,116 @@ export const isCampaignQuote = (value: unknown): value is CampaignQuoteBody => {
     isInstant(value.server_time)
   );
 };
+
+const isBounds = (value: unknown, least: string, most: string) =>
+  isObject(value) && isWhole(value[least], 1) && isWhole(value[most], value[least] as number);
+
+/** `GET /v1/branches/{branch_id}/campaign-readiness` (M13; spec §18): whether the shop may publish, and what a plan may
+ * be. It may only when nothing is missing and the address's own check, if it has one, is done (FQ146). */
+export const isCampaignReadiness = (value: unknown): value is CampaignReadinessBody => {
+  if (!isObject(value) || !isEligibility(value.eligibility)) return false;
+  const { can_publish, eligibility, check_state, limits } = value as CampaignReadinessBody;
+  return (
+    isOptional(check_state, isCheckState) &&
+    can_publish === (eligibility.status === "eligible" && (check_state === undefined || check_state === "approved")) &&
+    isBounds(limits, "places_min", "places_max") &&
+    isBounds(limits, "tiers_min", "tiers_max") &&
+    isBounds(limits, "runs_days_min", "runs_days_max") &&
+    isBounds(limits, "pickup_days_min", "pickup_days_max") &&
+    isWhole(limits.pickup_within_days, 1) &&
+    isWhole(limits.pickup_days_usual, limits.pickup_days_min) &&
+    limits.pickup_days_usual <= limits.pickup_days_max &&
+    isInstant(value.server_time)
+  );
+};
+
+/** One reason a draft can't be published. A field or a reason of a later version passes: the page says it in general
+ * words, and publishes nothing. */
+const isTermsProblem = (value: unknown) =>
+  isObject(value) &&
+  isText(value.field) &&
+  isText(value.problem) &&
+  isOptional(value.row, (one) => isWhole(one, 1)) &&
+  isOptional(value.least, (one) => isWhole(one, 0)) &&
+  isOptional(value.most, (one) => isWhole(one, 0)) &&
+  isOptional(value.earliest, isInstant) &&
+  isOptional(value.latest, isInstant);
+
+/** What a piece brings at one price: both parts make the price, and nothing else (T38). */
+const isYield = (value: unknown) =>
+  isObject(value) &&
+  isWhole(value.from, 1) &&
+  isWhole(value.unit_xof, 1) &&
+  isWhole(value.online_xof, 1) &&
+  isWhole(value.counter_xof, 0) &&
+  value.unit_xof === (value.online_xof as number) + (value.counter_xof as number);
+
+/** The terms as they'd be published: a ladder from one buyer to the last place, each price lower than the one before,
+ * none under the deposit (T31); one payment for everyone (T32); the collection after the end. */
+function isWillSay(value: unknown): boolean {
+  if (!isObject(value) || !isListOf(value.tiers, isCampaignTier) || !isObject(value.upfront)) return false;
+  const { places, minimum, tiers, upfront, closes_at, cancel_before, pickup } = value as NonNullable<
+    CampaignPreviewBody["will_say"]
+  >;
+  const most = tiers[0]?.unit_xof;
+  return (
+    isWhole(places, 2) &&
+    isWhole(minimum, 1) &&
+    minimum <= places &&
+    isWhole(value.warranty_months, 0) &&
+    tiers.length > 1 &&
+    tiers.every((one, index) => {
+      const before = tiers[index - 1];
+      return before === undefined ? one.from === 1 : one.from === before.to + 1 && one.unit_xof < before.unit_xof;
+    }) &&
+    tiers.at(-1)?.to === places &&
+    oneOf("deposit", "full")(upfront.kind) &&
+    isWhole(upfront.amount_xof, 1) &&
+    isWhole(upfront.fees_xof, 0) &&
+    upfront.total_xof === upfront.amount_xof + upfront.fees_xof &&
+    (upfront.kind === "full"
+      ? upfront.amount_xof === most
+      : tiers.every((one) => one.unit_xof >= upfront.amount_xof)) &&
+    isInstant(closes_at) &&
+    isInstant(cancel_before) &&
+    !follows(closes_at, cancel_before) &&
+    isObject(pickup) &&
+    isInstant(pickup.from) &&
+    isInstant(pickup.until) &&
+    follows(closes_at, pickup.from) &&
+    follows(pickup.from, pickup.until)
+  );
+}
+
+/** `POST /v1/branches/{branch_id}/campaign-previews` (M13; T31): what's wrong with a draft; and, with nothing wrong
+ * alone, what buyers will read and the hash that names it. */
+export const isCampaignPreview = (value: unknown): value is CampaignPreviewBody =>
+  isObject(value) &&
+  isCampaignProduct(value.product) &&
+  typeof value.simulated === "boolean" &&
+  value.currency === "XOF" &&
+  isWhole(value.free_units, 0) &&
+  isListOf(value.problems, isTermsProblem) &&
+  isOptional(
+    value.deposit,
+    (one) => isBounds(one, "least_xof", "most_xof") && isObject(one) && isWhole(one.step_xof, 1),
+  ) &&
+  isListOf(value.yields, isYield) &&
+  ((value.problems as unknown[]).length === 0
+    ? isWillSay(value.will_say) &&
+      typeof value.terms_hash === "string" &&
+      /^[0-9a-f]{64}$/.test(value.terms_hash) &&
+      (value.yields as unknown[]).length > 0
+    : value.will_say === undefined && value.terms_hash === undefined) &&
+  isInstant(value.server_time);
+
+/** `POST /v1/branches/{branch_id}/campaigns`: the plan published. What M14 and M15 read of it is checked with their
+ * own read (slice 8). */
+export const isBranchCampaign = (value: unknown): value is BranchCampaignBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  oneOf(...UNDECIDED, "successful", "unsuccessful", "cancelled")(value.state) &&
+  isCampaignProduct(value.product) &&
+  isWhole(value.places, 2) &&
+  isInstant(value.closes_at) &&
+  isInstant(value.server_time);

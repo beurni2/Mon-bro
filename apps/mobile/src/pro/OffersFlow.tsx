@@ -82,6 +82,7 @@ import {
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
 import { failureOf, placeOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { RESERVATIONS } from "./ReservationsFlow.tsx";
+import { NEW_PLAN_PAGE } from "./PlanEditorFlow.tsx";
 import { hasCapability } from "./words.ts";
 
 export const OFFERS = "/pro/offres";
@@ -1051,6 +1052,11 @@ export function OffersHome() {
   const gate = useGate(context, "offers-waiting");
   if (gate || !active) return gate;
   if (!allowed) return <Denied context={context} what="offers" />;
+  const onPlan = hasCapability(active.capabilities, "publish_offers")
+    ? () => {
+        router.push(NEW_PLAN_PAGE);
+      }
+    : null;
   const read = offers.data;
   if (read && read.data.items.length === 0 && !offers.isError)
     return (
@@ -1063,6 +1069,7 @@ export function OffersHome() {
         onRequests={() => {
           router.navigate(LEADS);
         }}
+        onPlan={onPlan}
       />
     );
   const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();
@@ -1075,6 +1082,7 @@ export function OffersHome() {
       onOpen={(offerId) => {
         router.push({ pathname: OFFER, params: { id: offerId } });
       }}
+      onPlan={onPlan}
       offline={!online}
     />
   );
