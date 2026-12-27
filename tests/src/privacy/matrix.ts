@@ -5815,7 +5815,7 @@ export const MATRIX: readonly Row[] = [
     // One difference (S12; T7, T9, T14): its proofs' files, for these two alone, each reading in the trail.
     operationId: "getStudioDifference",
     states: [
-      ...(["held", "fee", "wrong", "unasked", "refund", "payout"] as const).map((which) => ({
+      ...(["held", "fee", "wrong", "unasked", "refund", "payout", "began", "left"] as const).map((which) => ({
         name: `the difference: ${which}`,
         database: "answers" as const,
         params: differenceAt(which),
@@ -5833,7 +5833,7 @@ export const MATRIX: readonly Row[] = [
     // « Vérifier auprès du partenaire » (S12; T34, T41): this server has no partner here, so nothing answers.
     operationId: "reconcileStudioDifference",
     states: [
-      ...(["held", "fee", "wrong", "refund", "payout"] as const).map((which) => ({
+      ...(["held", "fee", "wrong", "refund", "payout", "left"] as const).map((which) => ({
         name: `the difference: ${which}`,
         database: "answers" as const,
         params: differenceAt(which),
@@ -6010,6 +6010,7 @@ export const MATRIX: readonly Row[] = [
           ["one that its difference doesn't have", "held", "loss"],
           ["about one that's settled", "refund", "loss"],
           ["while another waits", "fee", "partner_fee"],
+          ["a loss of money that our books don't miss", "began", "loss"],
         ] as const
       ).map(([name, which, kind]) => ({
         name,
@@ -6018,17 +6019,22 @@ export const MATRIX: readonly Row[] = [
         request: correcting(which, kind),
         cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
       })),
-      {
-        name: "our side of the sale it holds, which finance proposes before the admin tries",
-        database: "answers",
-        params: differenceAt("held"),
-        request: correcting("held", "keep_ours"),
+      ...(
+        [
+          ["our side of the sale it holds", "held"],
+          ["our side of what the account began with", "began"],
+        ] as const
+      ).map(([name, which]) => ({
+        name: `${name}, which finance proposes before the admin tries`,
+        database: "answers" as const,
+        params: differenceAt(which),
+        request: correcting(which, "keep_ours"),
         cells: studioCells({
           finance: studio(201),
           admin: studio(409, "STATE_CONFLICT"),
           support: FORBIDDEN_STUDIO,
         }),
-      },
+      })),
       {
         name: "about an unknown difference",
         database: "answers",
@@ -6133,6 +6139,17 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: correctionAt("waiting"),
         request: decidingCorrection("waiting", "approve"),
+        cells: studioCells({
+          finance: { ...FORBIDDEN_STUDIO, beforeLookup: false },
+          admin: studio(201),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "our side of what no line tells of, which finance proposed and only the admin approves",
+        database: "answers",
+        params: correctionAt("ours"),
+        request: decidingCorrection("ours", "approve"),
         cells: studioCells({
           finance: { ...FORBIDDEN_STUDIO, beforeLookup: false },
           admin: studio(201),

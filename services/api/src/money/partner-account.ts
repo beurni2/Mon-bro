@@ -41,14 +41,3 @@ export async function changesOf(tx: Tx, partner: Partner): Promise<Change[]> {
   `;
   return rows.map(({ day, statement_id: statementId, xof }) => ({ day, statementId, xof }));
 }
-
-/** Those of `changes`, in their order, that still stand: each ends the earliest left of the same sum the other way. */
-export function standing(changes: readonly Change[]): readonly Change[] {
-  const left: Change[] = [];
-  for (const change of changes) {
-    const undone = left.findIndex(({ xof }) => xof === -change.xof);
-    if (undone === -1) left.push(change);
-    else left.splice(undone, 1);
-  }
-  return left;
-}

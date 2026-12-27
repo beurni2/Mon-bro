@@ -191,6 +191,8 @@ function pickStep(value: unknown): DifferenceStep {
 export interface Difference extends DifferenceRow, Correcting {
   /** The statement that shows it; null until that day's comes. */
   readonly statementId: string | null;
+  /** Of money that no line says: whether its day is the account's first, which should have begun with nothing. */
+  readonly firstDay: boolean;
   /** What the partner has more than we do, or less. */
   readonly gapXof: number;
   readonly blocks: readonly Block[];
@@ -216,6 +218,7 @@ export const pickDifference = (value: unknown): Difference | null =>
     return {
       ...pickRow(difference),
       statementId: may(difference["statement_id"], idOf),
+      firstDay: may(difference["first_day"], flag) === true,
       gapXof: must(difference["gap_xof"], signed),
       blocks: each(difference["blocks"], pickBlock, BLOCKS_MAX),
       payment: may(difference["payment"], pickLinked),
@@ -256,15 +259,17 @@ const choicesSoon = (difference: Difference): boolean =>
  * - `later`: nothing may be done yet about money sent, nor about money the partner has less of than we do: the statement of
  *   its day hasn't been compared, or something else of it is in doubt.
  * - `others`: what the partner says it sent more of may be a fee or a loss only once its statements have it all and nothing
- *   else is in doubt. Until then, only our side may stand. */
-export function choicesToCome(difference: Difference): "soon" | "later" | "others" | null {
+ *   else is in doubt. Until then, only our side may stand.
+ * - `counted`: so does money that left with no line, once our accounts are known not to count it already. */
+export function choicesToCome(difference: Difference): "soon" | "later" | "others" | "counted" | null {
   if (choicesSoon(difference)) return "soon";
   const { state, movement, ours: own, partner, options, waitsFor } = difference;
   if (state !== "open" || waitsFor !== null) return null;
   const more = totalOf(partner) - totalOf(own);
   if (options.length > 0) {
-    const sent = movement === "refund" || movement === "payout";
-    return sent && own !== null && more > 0 && options.every(({ kind }) => kind === "keep_ours") ? "others" : null;
+    if (options.some(({ kind }) => kind !== "keep_ours")) return null;
+    if (movement === "off_statement") return partner?.direction === "out" ? "counted" : null;
+    return (movement === "refund" || movement === "payout") && own !== null && more > 0 ? "others" : null;
   }
   const out = (own ?? partner)?.direction === "out" && movement !== "taken_back";
   return out || (own?.onlyAsked === false && more < 0) ? "later" : null;
@@ -366,14 +371,16 @@ export const kindWords = (difference: Pick<Difference, "kind" | "ours" | "partne
 
 /** How the two sides differ, in one sentence: what moved, and each one's sum. */
 export function meaningWords(
-  difference: Pick<Difference, "kind" | "movement" | "ours" | "partner" | "statementId" | "day">,
+  difference: Pick<Difference, "kind" | "movement" | "ours" | "partner" | "statementId" | "day" | "firstDay">,
 ): string {
   const { kind, ours: own, partner } = difference;
   const movement = movementWords(difference);
   if (difference.movement === "off_statement") {
-    // No line has it: that day's own sum at its start does.
-    const key = partner?.direction === "in" ? "offStatementIn" : "offStatementOut";
-    return t(`differences.meaning.${key}`, { movement, amount: sideWords(partner), day: dayWords(difference.day) });
+    // No line has it: that day's own sum at its start does, against what the day before had ended with, if there's one.
+    const way = partner?.direction === "in" ? "In" : "Out";
+    return t(`differences.meaning.${difference.firstDay ? "firstDay" : "offStatement"}${way}`, {
+      ...{ movement, amount: sideWords(partner), day: dayWords(difference.day) },
+    });
   }
   if (kind === "ours_only") {
     // Its statement leaves it out; the partner may still have it.

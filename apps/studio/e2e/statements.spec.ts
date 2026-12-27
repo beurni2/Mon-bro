@@ -293,7 +293,7 @@ test("S12 / Relevé: a day that began with less than the one before had ended wi
   await mock(context, { getStudioDifference: "example=off_statement" });
   await page.goto(`${LIST}/dif_sans_ligne`);
   await expect(standing(page)).toHaveText(
-    /^Chez le partenaire seulement\s*Argent sorti, absent des relevés\s: 1\s+200\s+F\s+CFA\. Le compte chez le partenaire a commencé le 9\s+décembre\s2026 avec cette somme en moins\.\s*Le partenaire ne peut pas être interrogé d’ici sur ce mouvement\. Si vous avez sa réponse écrite, joignez-la dans «\sPreuves\s»\.$/u,
+    /^Chez le partenaire seulement\s*Argent sorti, absent des relevés\s: 1\s+200\s+F\s+CFA\. Le 9\s+décembre\s2026, le compte chez le partenaire a commencé avec cette somme de moins que la veille au soir\.\s*Le partenaire ne peut pas être interrogé d’ici sur ce mouvement\. Si vous avez sa réponse écrite, joignez-la dans «\sPreuves\s»\.$/u,
   );
   await expect(button(page, "Vérifier le statut")).toHaveCount(0);
   await expect(link(page, "Corriger nos comptes")).toBeVisible();
@@ -311,15 +311,29 @@ test("S12 / Relevé: a day that began with less than the one before had ended wi
   await mock(context, { getStudioDifference: "example=off_statement_in" });
   await page.reload();
   await expect(standing(page)).toContainText(
-    /^Chez le partenaire seulement\s*Argent entré, absent des relevés\s: 1\s+200\s+F\s+CFA\. Le compte chez le partenaire a commencé le 9\s+décembre\s2026 avec cette somme en plus\./u,
+    /^Chez le partenaire seulement\s*Argent entré, absent des relevés\s: 1\s+200\s+F\s+CFA\. Le 9\s+décembre\s2026, le compte chez le partenaire a commencé avec cette somme de plus que la veille au soir\./u,
   );
-  await mock(context, { getStudioDifference: "example=off_statement_back" });
+  await expect(standing(page)).not.toContainText("ni en frais ni en perte");
+
+  // Our accounts may count it already: only our side may stand for now, and the page says why.
+  await mock(context, { getStudioDifference: "example=off_statement_counted" });
   await page.reload();
-  await expect(standing(page)).toContainText("Le partenaire et nos comptes disent maintenant la même chose.");
-  await expect(fact(section(page, "Ce que disaient les deux côtés"), "Mouvement")).toHaveText(
-    "Argent sorti, absent des relevés",
+  await expect(standing(page)).toContainText(
+    "Cet argent est peut-être déjà compté dans nos comptes ou dans une autre différence. Pour l’instant, il ne peut être noté ni en frais ni en perte.",
   );
-  await expect(link(page, "Corriger nos comptes")).toHaveCount(0);
+  await expect(link(page, "Corriger nos comptes")).toBeVisible();
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S12-difference-peut-etre-comptee");
+
+  // The account's first day should have begun with nothing.
+  await mock(context, { getStudioDifference: "example=off_statement_first" });
+  await page.goto(`${LIST}/dif_sans_ligne_premier_jour`);
+  await expect(standing(page)).toContainText(
+    /^Chez le partenaire seulement\s*Argent entré, absent des relevés\s: 100\s+000\s+F\s+CFA\. Le compte chez le partenaire avait déjà cette somme au début du 2\s+décembre\s2026, avant le premier paiement\./u,
+  );
+  await accessible(page);
+  await shoot(page, "S12-difference-premier-jour");
 });
 
 test("S12 / Différences: those to settle, both sides, the day and who follows each; then the settled ones", async ({

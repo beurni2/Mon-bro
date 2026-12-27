@@ -73687,7 +73687,7 @@
                     }
                   },
                   "off_statement": {
-                    "summary": "1 200 left the partner with no line: a person explains it, or it comes back",
+                    "summary": "1 200 left the partner with no line: two people settle it",
                     "value": {
                       "id": "dif_sans_ligne",
                       "reference": "T6KH-3WPM",
@@ -73762,15 +73762,15 @@
                       ]
                     }
                   },
-                  "off_statement_back": {
-                    "summary": "The same, put back two nights later with no line either",
+                  "off_statement_counted": {
+                    "summary": "The same, that our accounts may count already: only our side may stand for now",
                     "value": {
                       "id": "dif_sans_ligne",
                       "reference": "T6KH-3WPM",
                       "simulated": true,
                       "kind": "partner_only",
                       "movement": "off_statement",
-                      "state": "settled",
+                      "state": "open",
                       "statement_id": "stm_1209",
                       "day": "2026-12-09",
                       "partner": {
@@ -73782,26 +73782,34 @@
                       "gap_xof": -1200,
                       "blocks": [],
                       "opened_at": "2026-12-10T05:52:00Z",
-                      "updated_at": "2026-12-12T05:50:00Z",
+                      "updated_at": "2026-12-10T05:52:00Z",
                       "currency": "XOF",
                       "proofs": [],
                       "corrections": [],
-                      "options": [],
+                      "options": [
+                        {
+                          "kind": "keep_ours",
+                          "effect": {
+                            "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        }
+                      ],
                       "can_check": false,
-                      "version": 2,
-                      "server_time": "2026-12-12T08:00:00Z",
+                      "version": 1,
+                      "server_time": "2026-12-10T08:00:00Z",
                       "history": [
                         {
                           "kind": "found",
                           "at": "2026-12-10T05:52:00Z"
-                        },
-                        {
-                          "kind": "settled",
-                          "at": "2026-12-12T05:50:00Z"
                         }
-                      ],
-                      "settled_by": "partner",
-                      "settled_at": "2026-12-12T05:50:00Z"
+                      ]
                     }
                   },
                   "off_statement_in": {
@@ -73852,6 +73860,57 @@
                           "at": "2026-12-10T05:52:00Z"
                         }
                       ]
+                    }
+                  },
+                  "off_statement_first": {
+                    "summary": "100 000 were there before the first payment",
+                    "value": {
+                      "id": "dif_sans_ligne_premier_jour",
+                      "reference": "B9KV-6RTD",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "off_statement",
+                      "state": "open",
+                      "statement_id": "stm_1202",
+                      "day": "2026-12-02",
+                      "partner": {
+                        "direction": "in",
+                        "amount_xof": 100000,
+                        "times": 1,
+                        "at": "2026-12-02T00:00:00Z"
+                      },
+                      "gap_xof": 100000,
+                      "blocks": [],
+                      "opened_at": "2026-12-03T05:50:00Z",
+                      "updated_at": "2026-12-03T05:50:00Z",
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [
+                        {
+                          "kind": "keep_ours",
+                          "effect": {
+                            "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        }
+                      ],
+                      "can_check": false,
+                      "version": 1,
+                      "server_time": "2026-12-03T08:00:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-03T05:50:00Z"
+                        }
+                      ],
+                      "first_day": true
                     }
                   }
                 }
@@ -107273,7 +107332,7 @@
         }
       },
       "CorrectionWait": {
-        "description": "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way; or, on a money_recovery case alone, `payment`, the payment it's about, while the partner is asked about it again or a difference about it is open (S12), before anything else is. Never the one that's to be corrected, nor one it answered already and that waits for a person too; but who bears a payment taken back waits for any refund of it still owed, one that waits for a person included, and for a payout of that sale about which a difference is open (S12). One proposed before the partner had to say more of that payment or payout waits too: nobody approves it meanwhile, and it can be refused. Nothing has to come before the correction of a payout.",
+        "description": "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way; about money that left with no line (`off_statement`), any refund or payout sent by that day that it hasn't answered yet, since the money may be its; or, on a money_recovery case alone, `payment`, the payment it's about, while the partner is asked about it again or a difference about it is open (S12), before anything else is. Never the one that's to be corrected, nor one it answered already and that waits for a person too; but who bears a payment taken back waits for any refund of it still owed, one that waits for a person included, and for a payout of that sale about which a difference is open (S12). One proposed before the partner had to say more of that payment or payout waits too: nobody approves it meanwhile, and it can be refused. Nothing has to come before the correction of a payout.",
         "type": "object",
         "required": [
           "kind",
@@ -121200,6 +121259,11 @@
             "const": "XOF",
             "description": "The amounts' currency (T38)."
           },
+          "first_day": {
+            "type": "boolean",
+            "const": true,
+            "description": "Of an `off_statement` whose day is the account's first: it should have begun with nothing, as no payment came before. Absent of any other."
+          },
           "payment": {
             "type": "object",
             "required": [
@@ -121267,7 +121331,7 @@
               "correction",
               "given_back"
             ],
-            "description": "With `settled`: partner, its answer or a later statement was applied, and nothing differs any more under this reference and in this direction, or the same sum went back the other way with no line either; correction, an approved one, so the partner may still say what it said; given_back, its money is owed back to whoever paid it, and the refund follows its own way."
+            "description": "With `settled`: partner, its answer or a later statement was applied, and nothing differs any more under this reference and in this direction; correction, an approved one, so the partner may still say what it said; given_back, its money is owed back to whoever paid it, and the refund follows its own way."
           },
           "settled_at": {
             "type": "string",
@@ -121294,7 +121358,7 @@
             "items": {
               "$ref": "#/components/schemas/CorrectionOption"
             },
-            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line."
+            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart: until then they may count it already, and keep_ours alone is there."
           },
           "options_wait_for": {
             "$ref": "#/components/schemas/CorrectionWait"
@@ -125617,7 +125681,7 @@
               "differs",
               "settled"
             ],
-            "description": "checking: its lines are being compared with ours; agrees: nothing on either side lacks its equal, and it began with what the day before had ended with; differs: a difference it showed isn't settled; settled: each is."
+            "description": "checking: its lines are being compared with ours; agrees: it showed no difference, so nothing on either side lacks its equal, and it began with what the day before had ended with, once that day's statement is here too; differs: a difference it showed isn't settled; settled: each is."
           },
           "lines": {
             "type": "integer",
@@ -125660,7 +125724,7 @@
             "type": "integer",
             "minimum": -1000000000000,
             "maximum": 1000000000000,
-            "description": "What it began with more than the day before had ended with, or the first day with more than nothing; less, below 0. No line says it: a difference about `off_statement` does, unless as much had already gone back. Absent when it began as it should, and while the statement of the day before isn't here. In whole F CFA; it can be below 0."
+            "description": "What it began with more than the day before had ended with, or the first day with more than nothing; less, below 0. No line says it: a difference about `off_statement` does. Absent when it began as it should, and while the statement of the day before isn't here. In whole F CFA; it can be below 0."
           },
           "gap_xof": {
             "type": "integer",
@@ -125765,7 +125829,7 @@
               "differs",
               "settled"
             ],
-            "description": "checking: its lines are being compared with ours; agrees: nothing on either side lacks its equal, and it began with what the day before had ended with; differs: a difference it showed isn't settled; settled: each is."
+            "description": "checking: its lines are being compared with ours; agrees: it showed no difference, so nothing on either side lacks its equal, and it began with what the day before had ended with, once that day's statement is here too; differs: a difference it showed isn't settled; settled: each is."
           },
           "lines": {
             "type": "integer",

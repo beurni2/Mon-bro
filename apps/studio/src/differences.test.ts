@@ -133,14 +133,26 @@ describe("the contract's words", () => {
     );
     // Money that came in is in our accounts, as it came.
     expect(meaning("not_asked")).toMatch(/ : 4 000 F CFA\. Mon Bro n’avait rien noté pour cet argent\.$/u);
-    // No line has it: only what a day began with says it.
+    // No line has it: only what a day began with says it, against what the day before had ended with.
+    const [left, came] = [
+      "Argent sorti, absent des relevés : 1 200 F CFA.",
+      "Argent entré, absent des relevés : 1 200 F CFA.",
+    ];
     expect(meaning("off_statement")).toBe(
-      "Argent sorti, absent des relevés : 1 200 F CFA. " +
-        "Le compte chez le partenaire a commencé le 9 décembre 2026 avec cette somme en moins.",
+      `${left} Le 9 décembre 2026, le compte chez le partenaire a commencé avec cette somme de moins que la veille au soir.`,
     );
     expect(meaning("off_statement_in")).toBe(
-      "Argent entré, absent des relevés : 1 200 F CFA. " +
-        "Le compte chez le partenaire a commencé le 9 décembre 2026 avec cette somme en plus.",
+      `${came} Le 9 décembre 2026, le compte chez le partenaire a commencé avec cette somme de plus que la veille au soir.`,
+    );
+    // The first day should have begun with nothing: no evening came before.
+    const short = difference("off_statement", { first_day: true });
+    if (short === null) throw new Error("off_statement");
+    expect(meaning("off_statement_first")).toBe(
+      "Argent entré, absent des relevés : 100 000 F CFA. " +
+        "Le compte chez le partenaire avait déjà cette somme au début du 2 décembre 2026, avant le premier paiement.",
+    );
+    expect(meaningWords(short).replaceAll(/\s/gu, " ")).toBe(
+      `${left} Il manquait déjà cette somme au compte chez le partenaire au début du 9 décembre 2026, avant le premier paiement.`,
     );
   });
 
@@ -393,6 +405,23 @@ describe("what may be done later, when nothing may be now", () => {
     expect(toCome("twice", { ...keeps, movement: "payment" })).toBeNull();
     // Refused, then made: never a loss, as our accounts don't have it.
     expect(toCome("paid_after_refusal", { movement: "payout" })).toBeNull();
+  });
+
+  it("isn't written off for now when our accounts may count it already: money that left with no line, and no other", () => {
+    const toCome = (name: string, more: object = {}) => {
+      const value = difference(name, more);
+      if (value === null) throw new Error(name);
+      return choicesToCome(value);
+    };
+    expect(toCome("off_statement_counted")).toBe("counted");
+    expect(toCome("off_statement")).toBeNull();
+    // Money that came in is never a fee nor a loss.
+    expect(toCome("off_statement_in")).toBeNull();
+    expect(toCome("off_statement_first")).toBeNull();
+    // Something else comes first, or two people settled it.
+    const { options_wait_for: refund } = example("getStudioDifference", "waits");
+    expect(toCome("off_statement_counted", { options: [], options_wait_for: refund })).toBeNull();
+    expect(toCome("off_statement_counted", { options: [], state: "settled" })).toBeNull();
   });
 });
 

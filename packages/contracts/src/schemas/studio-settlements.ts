@@ -310,7 +310,7 @@ const statementFields = {
   received_at: instant("When it was fetched from the partner."),
   state: Type.Enum(["checking", "agrees", "differs", "settled"], {
     description:
-      "checking: its lines are being compared with ours; agrees: nothing on either side lacks its equal, and it began with what the day before had ended with; differs: a difference it showed isn't settled; settled: each is.",
+      "checking: its lines are being compared with ours; agrees: it showed no difference, so nothing on either side lacks its equal, and it began with what the day before had ended with, once that day's statement is here too; differs: a difference it showed isn't settled; settled: each is.",
   }),
   lines: count("The partner's lines."),
   same: count("Those that agree with ours."),
@@ -351,7 +351,7 @@ export const StudioStatement = named(
     opening_gap_xof: signedXof("The partner's opening sum less ours: what earlier days left, and `off_statement_xof`."),
     off_statement_xof: opt(
       signedXof(
-        "What it began with more than the day before had ended with, or the first day with more than nothing; less, below 0. No line says it: a difference about `off_statement` does, unless as much had already gone back. Absent when it began as it should, and while the statement of the day before isn't here.",
+        "What it began with more than the day before had ended with, or the first day with more than nothing; less, below 0. No line says it: a difference about `off_statement` does. Absent when it began as it should, and while the statement of the day before isn't here.",
       ),
     ),
     gap_xof: signedXof(
@@ -484,13 +484,19 @@ export const StudioDifference = named(
   Type.Object({
     ...differenceFields,
     currency: currency(),
+    first_day: opt(
+      Type.Literal(true, {
+        description:
+          "Of an `off_statement` whose day is the account's first: it should have begun with nothing, as no payment came before. Absent of any other.",
+      }),
+    ),
     payment: record("The payment it's about, its refund's too (S09). Absent when none is known."),
     refund: record("The refund it's about, or the one that gives its money back (S10)."),
     payout: record("The payout it's about (S11)."),
     settled_by: opt(
       Type.Enum(["partner", "correction", "given_back"], {
         description:
-          "With `settled`: partner, its answer or a later statement was applied, and nothing differs any more under this reference and in this direction, or the same sum went back the other way with no line either; correction, an approved one, so the partner may still say what it said; given_back, its money is owed back to whoever paid it, and the refund follows its own way.",
+          "With `settled`: partner, its answer or a later statement was applied, and nothing differs any more under this reference and in this direction; correction, an approved one, so the partner may still say what it said; given_back, its money is owed back to whoever paid it, and the refund follows its own way.",
       }),
     ),
     settled_at: opt(instant("With `settled`: when.")),
@@ -498,7 +504,7 @@ export const StudioDifference = named(
     corrections: Type.Array(StudioCorrection, { description: "Every one proposed, the last first." }),
     options: Type.Array(CorrectionOption, {
       description:
-        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line.",
+        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart: until then they may count it already, and keep_ours alone is there.",
     }),
     options_wait_for: opt(CorrectionWait),
     give_back_xof: opt(

@@ -276,7 +276,7 @@ const DIFFERENCES = {
   StudioDifference: [
     ...DIFFERENCE,
     ...["currency", "payment", "refund", "payout", "settled_by", "settled_at", "proofs", "corrections", "options"],
-    "options_wait_for",
+    ...["first_day", "options_wait_for"],
     // What of its debit may go back to whoever paid it: a sum, of nobody's order.
     ...["give_back_xof", "history", "can_check", "version", "server_time"],
   ],

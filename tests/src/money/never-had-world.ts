@@ -1,7 +1,7 @@
 // Instructions the partner never had, for their tests (docs/plans/stage-4-never-had.md section 3), over a payment's world
 // (./payment-world.ts): a refund or a payout that left, of which the partner's record has nothing, while its statement of
 // each day comes. Whatever else it says of one, only the test says it.
-import { ensureStatements, type Movement } from "@monbro/api/testing";
+import { ensureStatements, PartnerUnreachable, type Movement } from "@monbro/api/testing";
 import { expect } from "vitest";
 import {
   answerShop,
@@ -53,18 +53,19 @@ export const CLOSED = {
   payout: { state: "refused", refusal: "other", trouble: null, sends: false, asks: false, pays: [] },
 } as const satisfies Record<Kind, object>;
 
-/** A payment of 15 000 with 5 000 of it to give back, whose instruction left. */
-export async function refundLost(world: PaymentWorld) {
+/** A payment of 15 000 with 5 000 of it to give back, whose instruction left; or, of one not `heard` of, met silence. */
+export async function refundLost(world: PaymentWorld, heard = true) {
   const sale = await paid(world);
   await sale.price(10_000);
-  world.recordRefund();
+  if (heard) world.recordRefund();
+  else world.holdRefunds();
   await world.work();
   await ensureStatements(world);
   const merchant = await world.merchantOf(sale.order);
   const all = () => world.refunds(sale.payment.debit ?? "");
   const [refund, ...others] = await all();
   if (refund === undefined || others.length > 0) throw new Error("not one refund");
-  expect(refund).toMatchObject({ state: "submitted", sends: false, said: "not_received" });
+  expect(refund).toMatchObject({ state: "submitted", sends: false, said: heard ? "not_received" : null });
   const its: Lost = {
     id: refund.id,
     look: async () => (await all()).find(({ id }) => id === refund.id),
@@ -78,8 +79,8 @@ export async function refundLost(world: PaymentWorld) {
   return { ...its, sale, refund, all };
 }
 
-/** A shop's sales, of `sums`, handed over and past their time, in a payout that an operator sent. */
-export async function payoutLost(world: PaymentWorld, sums: readonly number[] = [15_000]) {
+/** A shop's sales, of `sums`, handed over and past their time, in a payout that an operator sent; the same of `heard`. */
+export async function payoutLost(world: PaymentWorld, sums: readonly number[] = [15_000], heard = true) {
   const admin = await operator(world, "admin");
   const shop = await paidShop(world);
   const sales = [];
@@ -88,12 +89,13 @@ export async function payoutLost(world: PaymentWorld, sums: readonly number[] = 
   if (sale === undefined) throw new Error("no sale");
   await world.pass(HELD_FOR);
   await prepare(world);
-  recordPayout(world);
+  if (heard) recordPayout(world);
+  else world.script.payout = new PartnerUnreachable("a test that says nothing of its payouts yet");
   await sendNow(world, admin, [(await onlyPayout(world, shop)).id]);
   await world.work();
   await ensureStatements(world);
   const payout = await onlyPayout(world, shop);
-  expect(payout).toMatchObject({ state: "submitted", sends: false, said: "not_received" });
+  expect(payout).toMatchObject({ state: "submitted", sends: false, said: heard ? "not_received" : null });
   const its: Lost = {
     id: payout.id,
     look: async () => (await payoutsOf(world, shop)).find(({ id }) => id === payout.id),
@@ -108,8 +110,8 @@ export async function payoutLost(world: PaymentWorld, sums: readonly number[] = 
 }
 export type PayoutLost = Awaited<ReturnType<typeof payoutLost>>;
 
-export const lost = (world: PaymentWorld, kind: Kind): Promise<Lost> =>
-  kind === "refund" ? refundLost(world) : payoutLost(world);
+export const lost = (world: PaymentWorld, kind: Kind, heard = true): Promise<Lost> =>
+  kind === "refund" ? refundLost(world, heard) : payoutLost(world, undefined, heard);
 
 /** « Vérifier le statut », pressed now: what the partner answered, and what the page then reads. */
 export async function pressed(world: PaymentWorld, kind: Kind, id: string): Promise<Json> {

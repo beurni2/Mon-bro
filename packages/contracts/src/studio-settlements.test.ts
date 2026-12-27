@@ -393,7 +393,7 @@ describe("the statements' and differences' examples", () => {
     expect(day.opening_gap_xof).toBe(num(before.gap_xof) + num(its.gap_xof));
     expect([its.statement_id, its.day]).toEqual([day.id, day.day]);
     const all = differences.filter(({ value }) => value.movement === "off_statement");
-    expect(all).toHaveLength(3);
+    expect(all).toHaveLength(4);
     for (const { where, value } of all) {
       expect([value.kind, value.blocks], where).toEqual(["partner_only", []]);
       // The partner named nothing, and nothing of ours is asked about.
@@ -401,6 +401,11 @@ describe("the statements' and differences' examples", () => {
       for (const about of ["payment", "refund", "payout"]) expect(about in value, `${where} ${about}`).toBe(false);
       expect(value.can_check, where).toBe(false);
     }
+    // The account's first day alone should have begun with nothing: no statement is of an earlier one.
+    const first = page("getStudioDifference", "off_statement_first");
+    expect(differences.filter(({ value }) => "first_day" in value).map(({ value }) => value)).toEqual([first]);
+    const days = values("listStudioStatements").flatMap(({ value }) => list(value.items).map((one) => at(one.day)));
+    expect(at(first.day)).toBeLessThan(Math.min(...days));
   });
 
   it("hold every sale of a payout refused and then found paid, so it isn't paid twice", () => {
@@ -458,7 +463,8 @@ describe("the statements' and differences' examples", () => {
           if (less || kind === "partner_only") return ["keep_ours"];
           return kind === "twice" ? ["keep_ours", "loss"] : ["keep_ours", "loss", "partner_fee"];
         case "off_statement":
-          return out ? ["keep_ours", "loss", "partner_fee"] : ["keep_ours"];
+          // Or our side alone, while our accounts may count it already.
+          return out && list(value.options).length > 1 ? ["keep_ours", "loss", "partner_fee"] : ["keep_ours"];
         default:
           return out ? ["keep_ours", "loss", "partner_fee"] : [];
       }

@@ -136,6 +136,13 @@ export function statementWords({ state, open }: Pick<StatementRow, "state" | "op
   return open === 1 ? t("statements.state.differsOne") : t("statements.state.differsMany", { n: String(open) });
 }
 
+/** Where what a day began with comes from: the days before, them too, or null for that very day alone, whose differences say
+ * it. */
+export function openingGapWords({ openingGapXof, offStatementXof }: Statement): string | null {
+  if (offStatementXof === null) return t("statements.page.fromBefore");
+  return offStatementXof === openingGapXof ? null : t("statements.page.fromBeforeToo");
+}
+
 /** A sum that may be below 0, its sign in front: "−500 F CFA". */
 export const signedWords = (xof: number): string =>
   xof < 0 ? `\u2212${formatAmount(Math.abs(xof))}` : formatAmount(xof);

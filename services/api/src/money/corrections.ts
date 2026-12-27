@@ -30,10 +30,13 @@ import type { HeldDifference, HeldSubject } from "./difference-subjects.ts";
 import {
   addDifferenceStep,
   changeDifference,
+  firstLeft,
   hasStated,
   inDoubt,
+  lacksIt,
   outdateProposed,
   settleDifference,
+  stillNotHad,
 } from "./differences.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { post, postOutside } from "./journal.ts";
@@ -74,6 +77,12 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
              'failed', EXISTS (SELECT 1 FROM app.${tx(`${table}_event`)} e
                                WHERE e.${tx(`${table}_id`)} = i.id AND e.kind = 'failed')) AS its
     FROM app.${tx(table)} i WHERE i.id = f.${tx(`${table}_id`)}`;
+  /** One that left before the day that began without some money, whose answer hasn't come: that money may be its. */
+  const onItsWay = (table: InstructionTable) => tx`
+    SELECT ${table}::text AS kind, i.id, i.reference, i.created_at FROM app.${tx(table)} i
+    WHERE f.movement = 'off_statement' AND f.direction = 'out'
+      AND i.provider = f.provider AND i.environment = f.environment AND i.state IN ('submitted', 'exception')
+      AND ${firstLeft(tx, table, tx`i`)} < f.day AND NOT ${answered(tx`i`)} AND NOT ${stillNotHad(tx, tx`i`)}`;
   const [facts] = await tx<Facts[]>`
     SELECT f.provider, f.environment, f.simulated,
            EXISTS (SELECT 1 FROM app.difference_proof x WHERE x.difference_id = f.id) AS has_proof,
@@ -94,7 +103,10 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
              (SELECT json_build_object('kind', 'payout', 'id', x.id, 'reference', x.reference)
               FROM app.payout_line l JOIN app.payout x ON x.id = l.payout_id
               WHERE l.order_id = p.order_id AND l.pays AND x.state IN ('submitted', 'exception')
-                AND NOT ${answered(tx`x`)})) AS waits_for,
+                AND NOT ${answered(tx`x`)}),
+             (SELECT json_build_object('kind', w.kind, 'id', w.id, 'reference', w.reference)
+              FROM (${onItsWay("refund")} UNION ALL ${onItsWay("payout")}) w
+              ORDER BY w.created_at, w.id COLLATE "C" LIMIT 1)) AS waits_for,
            EXISTS (SELECT 1 FROM app.refund r WHERE r.debit_id = p.debit_id AND r.id IS DISTINCT FROM f.refund_id
                      AND r.state IN ('due', 'submitted', 'exception')) AS owes_more,
            EXISTS (SELECT 1 FROM app.partner_statement s WHERE s.provider = f.provider AND s.environment = f.environment
@@ -112,7 +124,7 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
 /**
  * Which corrections a difference has, each with the sum it's about (docs/plans/stage-4-contract.md section 3). What left is
  * written off only if `mayWriteOff`: its statements have it all, our own movement beside it too, and no word of the
- * partner's says otherwise.
+ * partner's says otherwise; or, with no line, only once our books are known to miss it.
  */
 function kindsOf(
   row: DifferenceRead,
@@ -154,7 +166,10 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
         certain &&
         (reference === row.provider_reference || (row.kind === "twice" && amountXof === row.partner_xof)),
     );
-  const mayWriteOff = doubts.length === 0 && (await hasStated(tx, facts, row, its));
+  const mayWriteOff =
+    doubts.length === 0 &&
+    (await hasStated(tx, facts, row, its)) &&
+    (row.movement !== "off_statement" || (await lacksIt(tx, facts, { id: row.id, xof: row.partner_xof ?? 0 })));
   // Another of its movements may still be the money we asked for.
   const kinds = kindsOf(row, facts, mayWriteOff).filter(([kind]) => !confirms || clears(kind));
   const ends = confirms || its?.confirmed === true || its?.failed === true;

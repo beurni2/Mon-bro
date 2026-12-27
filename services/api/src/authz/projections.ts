@@ -2896,6 +2896,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "opened_at",
       "updated_at",
       "currency",
+      "first_day",
       "payment:StudioDifference.payment",
       "refund:StudioDifference.refund",
       "payout:StudioDifference.payout",

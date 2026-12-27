@@ -22,7 +22,7 @@ import { dayOf, fromMicros, later, pgInstant } from "../time/instants.ts";
 import { outdate } from "./correction-records.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { heldOfEach } from "./journal.ts";
-import { changesOf, standing } from "./partner-account.ts";
+import { changesOf, firstDay } from "./partner-account.ts";
 import { MOST_SENT, NEVER_HAD_MS, type Word } from "./partner-talk.ts";
 import type { Movement, StatementLine } from "./partner.ts";
 import type { Columns, Partner, Payment } from "./payments.ts";
@@ -133,12 +133,13 @@ export const ofNothing = (tx: Tx) =>
   tx`(f.payment_id IS NULL AND f.refund_id IS NULL AND f.payout_id IS NULL AND f.debt_id IS NULL)`;
 
 /**
- * Whether a difference `f` says that the partner may hold less of its payment's money than we count: less came in, or more
- * went out. Only what we recorded is counted: a sum only asked for isn't there.
+ * What a difference `f` says that the partner holds more than we count, or less, below 0: more came in, or less went out.
+ * Only what we recorded is counted: a sum only asked for isn't there.
  */
-export const partnerHoldsLess = (tx: Tx) => tx`
-  (f.settled_at IS NULL AND CASE f.direction WHEN 'in' THEN 1 ELSE -1 END
-     * (coalesce(f.partner_xof * f.partner_times, 0) - CASE WHEN f.ours_recorded THEN f.ours_xof ELSE 0 END) < 0)`;
+const heldMore = (tx: Tx) => tx`(CASE f.direction WHEN 'in' THEN 1 ELSE -1 END
+  * (coalesce(f.partner_xof * f.partner_times, 0) - CASE WHEN f.ours_recorded THEN f.ours_xof ELSE 0 END))`;
+/** Whether one that isn't settled says that the partner may hold less of its payment's money than we count. */
+export const partnerHoldsLess = (tx: Tx) => tx`(f.settled_at IS NULL AND ${heldMore(tx)} < 0)`;
 /**
  * Whether one says so of the payment `p` whose debit `d` goes back, read under its order's lock: nothing more leaves it
  * meanwhile (T39, T41). Of a debit that didn't pay its order `o`, one about the payment it repeats, or another repeat,
@@ -157,21 +158,20 @@ export async function mayLack(tx: Tx, debitId: string): Promise<boolean> {
 }
 
 /** The day the instruction `row` first left, on the partner's clock at the earliest: an hour apart from ours. */
-const firstLeft = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
+export const firstLeft = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
   SELECT ((min(e.at) - interval '1 hour') AT TIME ZONE 'UTC')::date FROM app.${tx(`${table}_event`)} e
   WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent')`;
 /**
  * Whether the open difference `f` may be about the instruction `row` (a table's alias), that the partner's record doesn't
  * have (F13; spec §16): it says so, or its movement is of the same kind and nothing here is about it. Not one of a day
  * before `row` first left, nor one that the partner said is for another shop than `merchant`, an expression (null: none
- * was named). Money that left with no line may be its too, alone or among others': at least its sum, that a day began
- * without once it had left.
+ * was named). So may what a later day began with more or less, with no line, whatever its sum: it's all that moved since
+ * the day before, `row`'s money and others' together.
  */
 export const mayBeOf = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`(
   f.settled_at IS NULL AND f.provider = ${row}.provider AND f.environment = ${row}.environment
   AND (f.${tx(`${table}_id`)} = ${row}.id OR (
-    f.movement = 'off_statement' AND f.direction = 'out' AND f.partner_xof >= ${row}.amount_xof
-    AND f.day > ${firstLeft(tx, table, row)}
+    f.movement = 'off_statement' AND f.day > ${firstLeft(tx, table, row)}
   ) OR (
     f.movement = ${table} AND ${ofNothing(tx)} AND f.day >= ${firstLeft(tx, table, row)}
     AND NOT EXISTS (
@@ -237,21 +237,22 @@ export async function notHad(
  * Whether one that the partner's record has had nothing of `since` then, as it says again to what was asked at `askedAt`,
  * never reached it (T41, F13). It has said so for two days without a break, since it last left and since anything else was
  * heard of it: what it told us of until then may have moved the money. And its statements say so too: each was compared,
- * from the day it was first sent to the day after those two days began, and none may have it.
+ * from the day it first left, on the partner's clock at the earliest, to the day after those two days began, and none may
+ * have it.
  */
 export async function neverHad(
   tx: Tx,
   table: InstructionTable,
-  { its, merchant }: { readonly its: { readonly id: string }; readonly merchant: string | null },
+  held: { readonly partner: Partner; readonly its: { readonly id: string }; readonly merchant: string | null },
   since: bigint | null,
   askedAt: bigint,
 ): Promise<boolean> {
   if (since === null || askedAt < later(since, NEVER_HAD_MS)) return false;
+  const { partner, its, merchant } = held;
   const [row] = await tx<{ never: boolean }[]>`
     SELECT NOT EXISTS (
       SELECT 1 FROM generate_series(
-        (SELECT (min(e.at) AT TIME ZONE 'UTC')::date FROM app.${tx(`${table}_event`)} e
-         WHERE e.${tx(`${table}_id`)} = i.id AND e.kind = 'sent'),
+        greatest(${firstLeft(tx, table, tx`i`)}, ${firstDay(tx, partner)}),
         (${pgInstant(since)}::timestamptz AT TIME ZONE 'UTC')::date + 1, interval '1 day') d (day)
       WHERE NOT EXISTS (
         SELECT 1 FROM app.partner_statement s WHERE s.provider = i.provider AND s.environment = i.environment
@@ -873,8 +874,9 @@ async function gapOfStray(tx: Tx, partner: Partner, kind: StatementLine["kind"],
 /** When a day begins, there and in Ouagadougou. */
 const startOf = (day: string): bigint => BigInt(Date.parse(`${day}T00:00:00Z`)) * 1000n;
 /**
- * What the account changed by with no line and still stands (./partner-account.ts), but for what two people wrote off,
- * which left our books too; with every day of which that can be said.
+ * What the account changed by with no line, night by night (./partner-account.ts), but for what two people wrote off, which
+ * left our books too; with every day of which that can be said. The same sum the other way ends none by itself: in a
+ * campaign everyone pays the same price, so it may be somebody else's money.
  */
 async function gapsOfAccount(tx: Tx, partner: Partner): Promise<Looked & { readonly days: readonly string[] }> {
   const changes = await changesOf(tx, partner);
@@ -883,20 +885,22 @@ async function gapsOfAccount(tx: Tx, partner: Partner): Promise<Looked & { reado
     const gone = off.find(({ reference }) => reference === its.day);
     return gone === undefined ? its : { ...its, xof: its.xof + gone.amountXof };
   });
-  const gaps = standing(left.filter(({ xof }) => xof !== 0)).map(({ day, statementId, xof }): Gap => {
-    const direction = xof > 0 ? "in" : "out";
-    return {
-      about: { movement: "off_statement", direction },
-      kind: "partner_only",
-      ours: null,
-      told: {
-        ...{ reference: day, direction, amountXof: Math.abs(xof), times: 1, parts: [] },
-        ...{ at: startOf(day), statementId, elsewhere: false },
-      },
-      statementId,
-      stated: direction === "out",
-    };
-  });
+  const gaps = left
+    .filter(({ xof }) => xof !== 0)
+    .map(({ day, statementId, xof }): Gap => {
+      const direction = xof > 0 ? "in" : "out";
+      return {
+        about: { movement: "off_statement", direction },
+        kind: "partner_only",
+        ours: null,
+        told: {
+          ...{ reference: day, direction, amountXof: Math.abs(xof), times: 1, parts: [] },
+          ...{ at: startOf(day), statementId, elsewhere: false },
+        },
+        statementId,
+        stated: direction === "out",
+      };
+    });
   return { gaps, names: [], days: changes.map(({ day }) => day) };
 }
 
@@ -1279,6 +1283,38 @@ export async function hasStated(
         : await gapOfStray(tx, partner, KIND_OF[movement], reference);
   const key = keyOf(movement, reference);
   return gaps.some((gap) => gap.stated && keyOf(gap.about.movement, referenceOf(gap)) === key);
+}
+
+/**
+ * Whether the partner holds less than our books by all of what one says left with no line (T38, T40), so that writing it off
+ * never brings them below what it holds: else they have it as gone already, by a refund it put on no statement for example.
+ * As the last day it gave ended, with what we posted of it since, and past what the other open differences explain. Not
+ * while one of those says that it holds more than we count, since that may be this very money; nor before each statement is
+ * compared.
+ */
+export async function lacksIt(
+  tx: Tx,
+  { provider, environment }: Partner,
+  { id, xof }: { readonly id: string; readonly xof: number },
+): Promise<boolean> {
+  const [row] = await tx<{ lacks: boolean }[]>`
+    SELECT NOT others.more AND d.closing_xof - s.closing_xof + since.xof + others.less >= ${xof} AS lacks
+    FROM app.partner_statement s
+    JOIN app.account_day d ON d.provider = s.provider AND d.environment = s.environment AND d.day = s.day
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(m.change_xof), 0) AS xof FROM app.account_move m
+      WHERE m.provider = s.provider AND m.environment = s.environment AND (m.side = 'corrected' OR m.day <= s.day)
+        AND NOT EXISTS (SELECT 1 FROM app.account_day_entry e WHERE e.entry_id = m.entry_id)) since
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(held.more) FILTER (WHERE held.more < 0), 0) AS less, coalesce(bool_or(held.more > 0), false) AS more
+      FROM app.difference f CROSS JOIN LATERAL (SELECT ${heldMore(tx)} AS more) held
+      WHERE f.provider = s.provider AND f.environment = s.environment AND f.settled_at IS NULL AND f.id <> ${id}) others
+    WHERE s.provider = ${provider} AND s.environment = ${environment}
+      AND NOT EXISTS (SELECT 1 FROM app.partner_statement w
+                      WHERE w.provider = s.provider AND w.environment = s.environment AND w.compared_at IS NULL)
+    ORDER BY s.day DESC LIMIT 1
+  `;
+  return row?.lacks === true;
 }
 
 /** A movement nothing here is about. */

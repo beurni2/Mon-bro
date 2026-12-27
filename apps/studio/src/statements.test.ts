@@ -10,6 +10,7 @@ import { STRINGS as strings } from "./page-strings.ts";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import {
   gapWords,
+  openingGapWords,
   pickStatement,
   pickStatementPage,
   signedWords,
@@ -129,6 +130,18 @@ describe("the words", () => {
     expect(signedWords(-500)).toBe(`\u2212500${NBSP}F${NBSP}CFA`);
     expect(signedWords(0)).toBe(`0${NBSP}F${NBSP}CFA`);
     expect(gapWords(-500)).toBe(`500${NBSP}F${NBSP}CFA`);
+  });
+
+  it("say when what a day began with comes from the days before, and when only a part of it does", () => {
+    const words = (more: object) => {
+      const value = statement({ opening_gap_xof: -1_200, ...more });
+      if (value === null) throw new Error("differs");
+      return openingGapWords(value);
+    };
+    expect(words({})).toBe("Elle vient des jours d’avant.");
+    // That very day's alone: its differences say it.
+    expect(words({ off_statement_xof: -1_200 })).toBeNull();
+    expect(words({ off_statement_xof: -700 })).toBe("Elle compte aussi ce qu’ont laissé les jours d’avant.");
   });
 
   it("give a day the address its list finds again", () => {

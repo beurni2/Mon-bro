@@ -160,7 +160,7 @@ import {
   writeToSide,
 } from "@monbro/api/testing";
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
-import { removeAccounts, removeCategories, removePaidOrders, removeSwitches } from "../accounts.ts";
+import { removeAccounts, removeCategories, removeDifferences, removePaidOrders, removeSwitches } from "../accounts.ts";
 import { sendOut, verifiedAccount } from "../money/payout-rows.ts";
 import { nextVersion, plantCampaign, plantedWithUnits, plantEnd } from "../pro/campaign-rows.ts";
 import { letters } from "../random.ts";
@@ -373,9 +373,9 @@ export type RefundOf = "given" | "refused" | "others" | "waiting";
 export type PayoutOf =
   "kept" | "finance" | "admin" | "emptied" | "sent" | "doubtful" | "refused" | "paid" | ShopsPayoutOf;
 /** Which planted difference with the partner (`PlantedWorld["differences"]`). */
-export type DifferenceOf = "held" | "fee" | "wrong" | "unasked" | "refund" | "payout";
+export type DifferenceOf = "held" | "fee" | "wrong" | "unasked" | "refund" | "payout" | "began" | "left";
 /** Which planted correction of one, or of a case (`PlantedWorld["corrections"]`). */
-export type CorrectionOf = "refused" | "waiting" | "onCase";
+export type CorrectionOf = "refused" | "waiting" | "ours" | "onCase";
 /** Those of the owner's shop that's paid (M18). */
 export type ShopsPayoutOf = "received" | "returned" | "leaving" | "prepared" | "recorded";
 /** A payment, by its id and each reference Studio may search it by. */
@@ -907,16 +907,18 @@ export interface PlantedWorld extends World {
   /**
    * Differences with the partner (`plantDifferences`; S12; 0070): `held`, a sale of the owner's shop that's paid, handed
    * over, which its day's statement doesn't have, so its share is held; `fee`, which that statement has and nothing here
-   * explains; two found in the partner's own words, of the payments `wrong` and `unasked`; and a `refund` and a `payout`
-   * that moved twice, the refund's settled since. Finance and the admin asked about `held`, follow it and attached a proof.
+   * explains; two found in the partner's own words, of the payments `wrong` and `unasked`; a `refund` and a `payout`
+   * that moved twice, the refund's settled since; and two that no line tells of (0085): what the partner held as the
+   * account `began`, the day before, and what came or `left` between that day's end and the next's start. Finance and the
+   * admin asked about `held`, follow it and attached a proof.
    */
   readonly differences: Readonly<Record<DifferenceOf, string>>;
-  /** That day's statement, of an account of this world's own. */
+  /** That day's statement, of an account of this world's own: its second. */
   readonly statement: string;
   /**
-   * Two corrections of the `fee`, which finance proposed (0072): one the admin refused, and one that waits. And one that
-   * waits on the case `borne`, `onCase` (0073); the case `bearing` has one that the admin refused, and `settled` two that
-   * they approved.
+   * Two corrections of the `fee`, which finance proposed (0072): one the admin refused, and one that waits; and one that
+   * waits of what `left`, `ours`. And one that waits on the case `borne`, `onCase` (0073); the case `bearing` has one
+   * that the admin refused, and `settled` two that they approved.
    */
   readonly corrections: Readonly<Record<CorrectionOf, string>>;
   /** A difference's version now. */
@@ -6965,8 +6967,9 @@ export async function plantWorld(
     };
     /**
      * The partner's statement of the day of a sale it doesn't have, with a fee of its own (`PlantedWorld["differences"]`;
-     * S12; 0070), kept and compared by the server's own code: of an account of this world's own, since a day has one
-     * statement for every world here.
+     * S12; 0070), and that of the day before, the account's first, which ends with another sum than the next begins with:
+     * kept and compared by the server's own code, of an account of this world's own, since a day has one statement for
+     * every world here.
      */
     const plantDifferences = async () => {
       const partner = { ...adapter, environment: `matrix_${String(share.part)}_${letters(8).toLowerCase()}` };
@@ -6990,23 +6993,29 @@ export async function plantWorld(
       const fee = priceSentinel("a fee of the partner's", []);
       // The day ends with what's between the two. A few digits alone would be in some request's random id by chance, so it
       // has seven at least; eight is more than some parts' share of the amounts leaves room for.
-      const startsAt = () => {
+      const apartFrom = (label: string, other: number) => () => {
         for (let tries = 0; tries < 1_000; tries += 1) {
-          const drawn = priceSentinel("what the partner held at the start of that day", []);
-          if (Math.abs(drawn.amount - fee.amount) >= 1_000_000) return drawn;
+          const drawn = priceSentinel(label, []);
+          if (Math.abs(drawn.amount - other) >= 1_000_000) return drawn;
         }
-        throw new Error("privacy: no sum far enough from the partner's fee");
+        throw new Error(`privacy: no sum far enough for ${label}`);
       };
+      const startsAt = apartFrom("what the partner held at the start of that day", fee.amount);
       const opening = drawnBeside(
         () => drawnBeside(startsAt, (amount) => Math.abs(amount - fee.amount)),
         (amount) => Math.abs(amount - fee.amount - held.asked),
       );
       const closing = opening.amount - fee.amount;
+      // And the day before began and ended with another: what's between that and this start, no line tells.
+      const before = drawnBeside(apartFrom("what the partner held the day before", opening.amount), (amount) =>
+        Math.abs(amount - opening.amount),
+      );
       const feesOwn = `SIM-${letters(16)}`;
       sentinels.push(
         ...[
           { ...fee, alsoTo: [DIFFERENCES, CORRECTIONS, ONE_STATEMENT] },
           { ...opening, alsoTo: ONE_STATEMENT },
+          { ...before, alsoTo: DIFFERENCES },
         ],
         { ...shopSentinel("the partner's reference of its fee", [feesOwn], []), alsoTo: DIFFERENCES },
       );
@@ -7018,29 +7027,44 @@ export async function plantWorld(
           ...shopSentinel(`what the partner held that day, ${label}`, [String(Math.abs(sum))], []),
           alsoTo: ONE_STATEMENT,
         });
+      const between = String(Math.abs(before.amount - opening.amount));
+      sentinels.push({
+        ...shopSentinel("what no line tells of, between the two days", [between], []),
+        alsoTo: [DIFFERENCES, CORRECTIONS, ONE_STATEMENT],
+      });
       const deps = { sql, clock, storage, embedding: fakeEmbedding() };
       const at = Number(epochMicroseconds / 1000n);
       const line: StatementLine = {
         ...{ kind: "fee", direction: "out", currency: "XOF", merchant: null, reference: null },
         ...{ providerReference: feesOwn, amount: fee.amount, effectiveAt: epochMicroseconds },
       };
-      const day = new Date(at).toISOString().slice(0, 10);
-      const its = { day, opening: opening.amount, closing, lines: [line], raw };
-      await sql.begin((tx) => keepStatement(tx, clock, partner, its));
-      const [job] = await sql<{ id: string; subject_id: string }[]>`
-        UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
-        FROM app.partner_statement s
-        WHERE s.id = j.subject_id AND j.kind = 'statement.compare' AND s.environment = ${partner.environment}
-        RETURNING j.id, j.subject_id`;
-      if (job === undefined) throw new Error("privacy: no job for the partner's statement");
-      const { id, subject_id: subjectId } = job;
-      await compareStatement(deps, {
-        ...{ id, kind: "statement.compare", subjectId, claim: 1, attempt: 1, crashes: 0 },
-      });
-      sentinels.push({
-        ...shopSentinel("the statement's id", [subjectId], []),
-        alsoTo: [STATEMENTS, DIFFERENCES, MEASURES],
-      });
+      const kept = async (
+        label: string,
+        daysBefore: number,
+        [opening, closing]: readonly [number, number],
+        lines: readonly StatementLine[],
+      ) => {
+        const day = new Date(at - daysBefore * 24 * 3_600_000).toISOString().slice(0, 10);
+        await sql.begin((tx) => keepStatement(tx, clock, partner, { day, opening, closing, lines, raw }));
+        const [job] = await sql<{ id: string; subject_id: string }[]>`
+          UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
+          FROM app.partner_statement s
+          WHERE s.id = j.subject_id AND j.kind = 'statement.compare' AND s.environment = ${partner.environment}
+            AND s.day = ${day}
+          RETURNING j.id, j.subject_id`;
+        if (job === undefined) throw new Error("privacy: no job for the partner's statement");
+        const { id, subject_id: subjectId } = job;
+        await compareStatement(deps, {
+          ...{ id, kind: "statement.compare", subjectId, claim: 1, attempt: 1, crashes: 0 },
+        });
+        sentinels.push({
+          ...shopSentinel(`${label}'s id`, [subjectId], []),
+          alsoTo: [STATEMENTS, DIFFERENCES, MEASURES],
+        });
+        return subjectId;
+      };
+      await kept("the day before's statement", 1, [before.amount, before.amount], []);
+      const subjectId = await kept("the statement", 0, [opening.amount, closing], [line]);
 
       /** That a refund or a payout moved twice, as a statement would show it; the refund's is settled since. */
       const twice = async (table: "refund" | "payout", its: string) => {
@@ -7106,6 +7130,21 @@ export async function plantWorld(
           sql`f.id = ${await twice("payout", payouts.paid.id)}`,
           ONE_PAYOUT,
         ),
+        ...(await Promise.all(
+          (
+            [
+              ["began", "the account's first day's difference", before.amount],
+              ["left", "the difference between the two days", Math.abs(before.amount - opening.amount)],
+            ] as const
+          ).map(([of, label, xof]) =>
+            difference(
+              of,
+              label,
+              sql`f.environment = ${partner.environment} AND f.movement = 'off_statement' AND f.partner_xof = ${xof}`,
+              CORRECTIONS,
+            ),
+          ),
+        )),
       ]) as Record<DifferenceOf, string>;
       // What each says of its payment: its ids and references, and the sum on each side.
       const shown = [held, wrong, unasked].flatMap(({ id: payment, reference, theirs: own }) => [
@@ -7140,13 +7179,26 @@ export async function plantWorld(
           await changeDifference(tx, { id: found.held, version: row.version }, now, { assignee_id: operator });
         });
       }
+      // And finance has the partner's answer about each that no line tells of: our side may stand.
+      for (const which of ["began", "left"] as const) {
+        const operatorId = studioUsers["studio.finance"];
+        const { name: note, ...words } = nameSentinel(`what finance wrote with the proof of what ${which}`, []);
+        sentinels.push({ ...words, alsoTo: ONE_DIFFERENCE });
+        const proof = await plantProof("studio.finance", "application/pdf", true, ONE_DIFFERENCE);
+        await sql.begin(async (tx) => {
+          const now = await clock.sample(tx);
+          const its = { kind: "proof_added", byOperator: operatorId, note, proofs: 1 } as const;
+          const eventSeq = await addDifferenceStep(tx, found[which], its, now);
+          await attachDifferenceProofs(tx, found[which], [proof], { eventSeq, operatorId }, now);
+        });
+      }
       // One of more than was asked may pay for its order after all: that correction names it.
       const [order] = await sql<[{ id: string; reference: string }]>`
         SELECT o.id, o.reference FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${wrong.id}`;
       for (const value of Object.values(order)) alsoRead(value, ONE_DIFFERENCE);
 
       // Proposed by the server's own code, by finance; the admin refused the first.
-      const corrected = async (of: CorrectionOf, kind: "loss" | "partner_fee") => {
+      const corrected = async (of: CorrectionOf, about: DifferenceOf, kind: "loss" | "partner_fee" | "keep_ours") => {
         const written = (what: string) => {
           const words = nameSentinel(`what's said of the ${of} correction: ${what}`, []);
           sentinels.push({ ...words, alsoTo: [ONE_DIFFERENCE, CORRECTIONS] });
@@ -7155,8 +7207,8 @@ export async function plantWorld(
         const [its, asked] = await sql.begin(async (tx) => {
           const now = await clock.sample(tx);
           const by = { operatorId: studioUsers["studio.finance"], reason: written("why") };
-          const made = await proposeCorrection(tx, await differenceRow(tx, found.fee, now), kind, by, now);
-          if (made === null) throw new Error("privacy: the fee's difference has no such correction");
+          const made = await proposeCorrection(tx, await differenceRow(tx, found[about], now), kind, by, now);
+          if (made === null) throw new Error(`privacy: the difference ${about} has no such correction`);
           const [row] = await tx<[{ id: string; reference: string }]>`
             SELECT id, reference FROM app.correction WHERE id = ${made}`;
           return [row, now] as const;
@@ -7176,8 +7228,9 @@ export async function plantWorld(
         return its.id;
       };
       const corrections = {
-        refused: await corrected("refused", "partner_fee"),
-        waiting: await corrected("waiting", "loss"),
+        refused: await corrected("refused", "fee", "partner_fee"),
+        waiting: await corrected("waiting", "fee", "loss"),
+        ours: await corrected("ours", "left", "keep_ours"),
       };
       return { held, found, corrections, statement: subjectId };
     };
@@ -8423,6 +8476,9 @@ export async function plantWorld(
     images,
     async remove() {
       await sql.begin((tx) => removePaidOrders(tx, tx`SELECT NULL::text WHERE false`, [payments.unasked.id]));
+      // Those about nothing here: no order takes them with it, and their proofs keep their operators' files.
+      const ofNothing = [differences.fee, differences.began, differences.left];
+      await sql.begin((tx) => removeDifferences(tx, tx`SELECT id FROM app.difference WHERE id = ANY(${ofNothing})`));
       await removeAccounts(sql, phones, installations);
       if (guidanceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", false));
       if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));

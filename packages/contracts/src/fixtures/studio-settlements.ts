@@ -791,26 +791,30 @@ const noLine = difference(
     server_time: dec(10, "08:00"),
   },
 );
-/** The same, put back two nights later the way it left: the two sides agree again. */
-const noLineBack = {
-  ...noLine,
-  state: "settled",
-  settled_by: "partner",
-  settled_at: dec(12, "05:50"),
-  options: [] as object[],
-  history: [...noLine.history, step("settled", dec(12, "05:50"))],
-  updated_at: dec(12, "05:50"),
-  version: 2,
-  server_time: dec(12, "08:00"),
-};
+/** The same, while our accounts may count it already, or another difference be about it: it isn't written off twice. */
+const noLineCounted = { ...noLine, options: [option("keep_ours", {}, true)] };
 /** More at the partner than there should be: nobody paid it, so there's nobody to give it back to. */
 const noLineIn = {
-  ...noLine,
+  ...noLineCounted,
   id: "dif_sans_ligne_entree",
   reference: "Q4ZR-7NFC",
   partner: { ...noLine.partner, direction: "in" },
   gap_xof: 1_200,
-  options: [option("keep_ours", {}, true)],
+};
+/** There before the first payment: the account's first day, the 2nd, should have begun with nothing. */
+const noLineFirst = {
+  ...noLineIn,
+  id: "dif_sans_ligne_premier_jour",
+  reference: "B9KV-6RTD",
+  statement_id: "stm_1202",
+  day: "2026-12-02",
+  first_day: true,
+  partner: { ...noLineIn.partner, amount_xof: 100_000, at: dec(2, "00:00") },
+  gap_xof: 100_000,
+  opened_at: dec(3, "05:50"),
+  updated_at: dec(3, "05:50"),
+  history: [step("found", dec(3, "05:50"))],
+  server_time: dec(3, "08:00"),
 };
 
 // S07: who bears a payment the partner took back (spec §17; FQ127).
@@ -1151,12 +1155,13 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       summary: "A payout one statement left out and the next one has: the two sides agree again",
       value: settledPage,
     },
-    off_statement: {
-      summary: "1 200 left the partner with no line: a person explains it, or it comes back",
-      value: noLine,
+    off_statement: { summary: "1 200 left the partner with no line: two people settle it", value: noLine },
+    off_statement_counted: {
+      summary: "The same, that our accounts may count already: only our side may stand for now",
+      value: noLineCounted,
     },
-    off_statement_back: { summary: "The same, put back two nights later with no line either", value: noLineBack },
     off_statement_in: { summary: "1 200 came in with no line: only our side may stand", value: noLineIn },
+    off_statement_first: { summary: "100 000 were there before the first payment", value: noLineFirst },
   },
   reconcileStudioDifference: {
     same: {
