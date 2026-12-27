@@ -53,7 +53,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // "12": it keeps the way to its pickup (slice 6), so plans kept before, without it, are dropped and read again.
 // "13": the branch's purchases and reservations say which a plan made (slice 9), which no deadline ends, so those kept
 // before, which can't say it, are dropped and read again.
-export const BUSTER = "13";
+// "14": a stock line's movements say where the older ones start, so those kept before, which would read as all there
+// are, are dropped and read again.
+export const BUSTER = "14";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */

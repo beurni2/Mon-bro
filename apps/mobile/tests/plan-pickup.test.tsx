@@ -27,6 +27,7 @@ import {
   reply,
   reservation,
   sent,
+  serverClockRuns,
   session,
   theirOffer,
   world,
@@ -38,7 +39,10 @@ import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
-beforeEach(installFakeApi);
+beforeEach(async () => {
+  await installFakeApi();
+  serverClockRuns();
+});
 afterEach(() => {
   onlineManager.setOnline(true);
   removeFakeApi();
@@ -177,13 +181,14 @@ describe("its last day passed (FQ135)", () => {
   });
 
   test("it passes while the page is open: the code on screen stays, and it's said once (T1)", async () => {
-    sold({ deadline: new Date(Date.parse(world.intentTime) + 30_000).toISOString() });
+    // Before the page is read again: its own countdown says it.
+    sold({ deadline: new Date(Date.parse(world.intentTime) + 15_000).toISOString() });
     const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
     await open(PAGE);
     await press("pickup-check");
     await press("pickup-show");
     expect(screen.queryByTestId("reservation-status")).toBeNull();
-    for (let step = 0; step < 40; step += 1) await settle(1_000);
+    for (let step = 0; step < 20; step += 1) await settle(1_000);
     expect(shown()).toContain("Le délai de retrait est passé");
     expect(screen.getByTestId("pickup-digits")).toBeTruthy();
     expect(screen.queryByTestId("reservation-expired")).toBeNull();
@@ -474,6 +479,23 @@ describe("ended without a handover", () => {
     await press("pickup-show");
     expect(shown()).toContain("La boutique ne peut pas fournir le produit.");
     expect(said("reservation-when")).toBe("Remboursement à venir · 3000 francs CFA");
+  });
+
+  test("ended while it's on screen, nobody touching it: why and what comes back, by themselves, said once (T41)", async () => {
+    const one = sold();
+    const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await open(PAGE);
+    say.mockClear();
+    Object.assign(one, { state: "resolved" }, planned(10_000, 3_000, { ended_because: "not_supplied" }), {
+      amount_due_xof: 0,
+    });
+    const [paid] = world.payments;
+    if (!paid) throw new Error("a payment");
+    paid.refunds = [{ id: "ref_1", amount: 3_000, reason: "not_supplied", state: "due" }];
+    await settle(31_000);
+    expect(shown()).toContain("La boutique ne peut pas fournir le produit.");
+    expect(said("reservation-when")).toBe("Remboursement à venir · 3000 francs CFA");
+    expect(say.mock.calls.filter(([text]) => text.includes("ne peut pas fournir"))).toHaveLength(1);
   });
 
   test("a refund read earlier, its payment not read since: nothing said of where it stands now (T41)", async () => {

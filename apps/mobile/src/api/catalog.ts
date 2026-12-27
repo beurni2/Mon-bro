@@ -155,22 +155,26 @@ export const lineQuery =
     return { data: line ? ownLine(line) : null, at: answer.at };
   };
 
-/** `GET /v1/branches/{id}/stock-movements` for one line (a variant in one condition), newest first
- * (the last 50). */
+/** One page of a line's movements, and where the older ones start; absent, there are none. */
+export type MovementPage = { items: OwnMovement[]; next_cursor?: string };
+
+/** `GET /v1/branches/{id}/stock-movements` for one line (a variant in one condition), newest first, 50 at a time:
+ * the last ones, or those older than a page already read (`cursor`). */
 export const movementsQuery =
-  (send: Send, branchId: string, variantId: string, condition: LineCondition) =>
-  async (): Promise<Fetched<{ items: OwnMovement[] }>> => {
+  (send: Send, branchId: string, variantId: string, condition: LineCondition, cursor?: string) =>
+  async (): Promise<Fetched<MovementPage>> => {
     const answer: Fetched<MovementPageBody> = await fetched(
       send,
       {
         method: "GET",
         path: "/v1/branches/{branch_id}/stock-movements",
         params: { branch_id: branchId },
-        query: { variant_id: variantId, condition, limit: 50 },
+        query: { variant_id: variantId, condition, limit: 50, ...(cursor === undefined ? {} : { cursor }) },
       },
       isStockMovementPage,
     );
-    return { data: { items: answer.data.items.map(ownMovement) }, at: answer.at };
+    const { items, next_cursor: next } = answer.data;
+    return { data: { items: items.map(ownMovement), ...(next == null ? {} : { next_cursor: next }) }, at: answer.at };
   };
 
 /** A movement a branch records (M11): a count sets on hand to the number counted; a discrepancy

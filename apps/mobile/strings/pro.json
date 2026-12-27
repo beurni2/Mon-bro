@@ -482,6 +482,8 @@
     "short": "À régler : il manque {units} pour vos réservations.",
     "movements": "Historique",
     "noMovements": "Rien d’enregistré pour le moment.",
+    "older": "Voir les mouvements plus anciens",
+    "olderUnread": "Les mouvements plus anciens n’ont pas pu être lus.",
     "reason": {
       "received": "Réception",
       "shelf_sale": "Vente en boutique",
