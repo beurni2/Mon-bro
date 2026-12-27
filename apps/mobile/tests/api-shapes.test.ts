@@ -32,6 +32,8 @@ import {
   isLeadPage,
   isBuyerUpload,
   isBranchCampaign,
+  isBranchPlan,
+  isBranchPlanPage,
   isCampaign,
   isCampaignJoined,
   isMyParticipationPage,
@@ -2489,6 +2491,69 @@ test("every example of a shop's plan passes its guard, and one that doesn't hold
     ready.map(async (one) => (await readinessQuery(answering(one), "brn_1")()).data.waits),
   );
   expect(new Set(waits)).toEqual(new Set([null, "checks", "suspended", "address"]));
+});
+
+type Body = Record<string, unknown>;
+test("a shop's own plans: every example passes, and a figure that doesn't hold is refused (M14, M15; T28, T36, T37)", () => {
+  const pages = examples("listBranchCampaigns") as Body[];
+  const plans = examples("getBranchCampaign") as Body[];
+  expect(pages.length).toBeGreaterThan(0);
+  expect(plans.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isBranchPlanPage(value)).toBe(true);
+  for (const value of [...plans, ...(examples("cancelBranchCampaign") as Body[])])
+    expect(isBranchPlan(value)).toBe(true);
+  const by = (state: string) => {
+    const found = plans.find((one) => one.state === state && one.stopped === undefined);
+    if (!found) throw new Error(`no example ${state}`);
+    return found;
+  };
+  const open = by("open");
+  const sold = by("successful");
+  const missed = by("unsuccessful");
+  const gone = by("cancelled");
+  // Its three figures are its places; a price is provisional or final, never both, and never without its maximum.
+  for (const wrong of [
+    { free: 4 },
+    { confirmed: 23 },
+    { final_xof: 10_000 },
+    { provisional_xof: undefined },
+    { provisional_xof: 13_500 },
+    { maximum_xof: undefined },
+    { if_cancelled: undefined },
+    { if_cancelled: { buyers: 23, back_xof: 69_000 } },
+    { back_xof: 72_000 },
+    { state: "draft" },
+    { server_time: "hier" },
+    { stops: undefined },
+    { currency: "EUR" },
+  ])
+    expect([wrong, isBranchPlan({ ...open, ...wrong })]).toEqual([wrong, false]);
+  // A reason this version doesn't know still stops it.
+  expect(isBranchPlan({ ...open, stops: ["another_word"] })).toBe(true);
+  const result = sold.result as Body;
+  for (const wrong of [
+    { result: undefined },
+    { result: { ...result, final_xof: 12_000 } },
+    { result: { ...result, buyers: 29 } },
+    { result: { ...result, handed_over: 1 } },
+    { result: { ...result, left_to_collect_xof: 210_001 } },
+    { result: { ...result, late: 31 } },
+    { final_xof: undefined },
+    { free: 1 },
+    { if_cancelled: { buyers: 30, back_xof: 90_000 } },
+    { decided_at: undefined },
+  ])
+    expect([wrong, isBranchPlan({ ...sold, ...wrong })]).toEqual([wrong, false]);
+  for (const wrong of [{ back_xof: undefined }, { final_xof: 6_000 }, { confirmed: 20 }])
+    expect([wrong, isBranchPlan({ ...missed, ...wrong })]).toEqual([wrong, false]);
+  expect(isBranchPlan({ ...gone, cancelled: undefined })).toBe(false);
+  // Why Mon Bro stopped it comes with when, or not at all.
+  const at = open.server_time;
+  expect(isBranchPlan({ ...open, stopped: { at, reason: "Nous vérifions la garantie." } })).toBe(true);
+  for (const stopped of [{}, { at }, { at, reason: 3 }, "arrêté"])
+    expect(isBranchPlan({ ...open, stopped })).toBe(false);
+  expect(isBranchPlan({ ...gone, provisional_xof: 12_000 })).toBe(false);
+  expect(isBranchPlanPage({ ...pages[0], server_time: undefined })).toBe(false);
 });
 
 test("every example of a quote and of joining passes its guard, and one whose sums don't hold is refused (B17)", async () => {

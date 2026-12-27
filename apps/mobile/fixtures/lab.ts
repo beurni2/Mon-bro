@@ -1,7 +1,7 @@
 // The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
 // Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
 // person's number).
-import type { PlanCheck, PlanEdition, PlanLimits, PlanProblem } from "../src/api/branchPlans.ts";
+import type { PlanCheck, PlanEdition, PlanLimits, PlanProblem, ShopPlan } from "../src/api/branchPlans.ts";
 import type { PlaceQuote } from "../src/api/joining.ts";
 import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
 import type { OwnCard } from "../src/api/products.ts";
@@ -3437,7 +3437,7 @@ const labFanListed = {
   amountDue: labFanSold.amountDue,
   deadline: labFanSold.deadline,
   onHold: false,
-  plan: { late: false, simulated: true },
+  plan: { late: false },
 };
 export const labPlanPickup = {
   readAt: labFanSold.serverTime,
@@ -3561,3 +3561,135 @@ export const labEditor = {
     serverTime: "2026-12-01T09:05:00Z",
   },
 };
+
+/** Boutique A's own Plans d'offre (M14, M15): the fan's, in handoff 8's own figures, on the days that follow; then one that
+ * missed its buyers and one that opens the next day, for Offres. */
+const fanPlan: ShopPlan = {
+  id: "pl_ventilateur",
+  state: "open",
+  simulated: true,
+  card: labEditor.card,
+  condition: "new",
+  confirmed: 24,
+  beingPaid: 3,
+  free: 3,
+  places: 30,
+  minimum: 10,
+  price: 12_000,
+  maximum: 15_000,
+  finalPrice: null,
+  opensAt: "2026-12-01T09:05:00Z",
+  closesAt: "2026-12-04T18:00:00Z",
+  stops: [],
+  registration: "bpr_ventilateur",
+  warrantyMonths: 6,
+  tiers: [
+    { from: 1, price: 15_000 },
+    { from: 10, price: 13_500 },
+    { from: 20, price: 12_000 },
+    { from: 30, price: 10_000 },
+  ],
+  upfront: { kind: "deposit", amount: 3_000, fees: 0 },
+  pickup: { from: "2026-12-05T08:00:00Z", until: "2026-12-11T18:00:00Z" },
+  next: { missing: 6, price: 10_000 },
+  resultAt: "2026-12-04T18:10:00Z",
+  ifCancelled: { buyers: 24, back: 72_000 },
+  back: null,
+  result: null,
+  stoppedWhy: null,
+  cancelled: null,
+  serverTime: "2026-12-04T11:00:00Z",
+};
+const fanOver = { beingPaid: 0, free: 0, price: null, next: null, ifCancelled: null } satisfies Partial<ShopPlan>;
+const fanSold: ShopPlan = {
+  ...fanPlan,
+  ...fanOver,
+  state: "successful",
+  confirmed: 30,
+  finalPrice: 10_000,
+  result: { online: 90_000, left: 210_000, toHandOver: 30, handedOver: 0, late: 0, onHold: 0, ended: 0 },
+  serverTime: "2026-12-04T18:12:00Z",
+};
+export const labShopPlans = {
+  running: fanPlan,
+  full: {
+    ...fanPlan,
+    confirmed: 28,
+    beingPaid: 2,
+    free: 0,
+    next: { missing: 2, price: 10_000 },
+    ifCancelled: { buyers: 28, back: 84_000 },
+  },
+  /** Someone left a plan that was full. */
+  reopened: {
+    ...fanPlan,
+    confirmed: 29,
+    beingPaid: 0,
+    free: 1,
+    next: { missing: 1, price: 10_000 },
+    ifCancelled: { buyers: 29, back: 87_000 },
+  },
+  /** Under the buyers it needs. */
+  early: {
+    ...fanPlan,
+    confirmed: 4,
+    beingPaid: 0,
+    free: 26,
+    price: 15_000,
+    next: { missing: 6, price: 13_500 },
+    ifCancelled: { buyers: 4, back: 12_000 },
+    serverTime: "2026-12-02T11:00:00Z",
+  },
+  soon: {
+    ...fanPlan,
+    state: "scheduled",
+    confirmed: 0,
+    beingPaid: 0,
+    free: 30,
+    price: 15_000,
+    opensAt: "2026-12-02T08:00:00Z",
+    next: { missing: 10, price: 13_500 },
+    ifCancelled: { buyers: 0, back: 0 },
+    serverTime: "2026-12-01T09:05:00Z",
+  },
+  short: { ...fanPlan, stops: ["units_missing"] },
+  halted: {
+    ...fanPlan,
+    stops: ["stopped"],
+    stoppedWhy: "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs.",
+  },
+  verifying: {
+    ...fanPlan,
+    state: "verifying",
+    confirmed: 28,
+    beingPaid: 2,
+    free: 0,
+    next: null,
+    ifCancelled: { buyers: 28, back: 84_000 },
+    serverTime: "2026-12-04T18:02:00Z",
+  },
+  sold: fanSold,
+  /** The day after the last one: two pieces nobody came for, one held by a customer's case, one not supplied. */
+  exceptions: {
+    ...fanSold,
+    result: { online: 87_000, left: 21_000, toHandOver: 3, handedOver: 26, late: 2, onHold: 1, ended: 1 },
+    serverTime: "2026-12-12T09:00:00Z",
+  },
+  missed: {
+    ...fanPlan,
+    ...fanOver,
+    state: "unsuccessful",
+    confirmed: 7,
+    back: 21_000,
+    serverTime: "2026-12-04T18:12:00Z",
+  },
+  cancelled: {
+    ...fanPlan,
+    ...fanOver,
+    state: "cancelled",
+    confirmed: 17,
+    back: 51_000,
+    cancelled: { at: "2026-12-03T15:00:00Z", byShop: true, why: null },
+    serverTime: "2026-12-03T15:05:00Z",
+  },
+} satisfies Record<string, ShopPlan>;

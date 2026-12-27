@@ -48,10 +48,11 @@ import {
   type When,
 } from "./Leads.tsx";
 import { ProposalCard } from "./OfferGuide.tsx";
-import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 import { CardHead, PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 import type { ReportItemView } from "./Report.tsx";
+import { ShopPlans, type ShopPlansProps } from "./ShopPlan.tsx";
 
 /** The composer's form, as typed: kept as a draft, never the photos nor the stock's confirmation. */
 export type OfferFields = {
@@ -900,9 +901,16 @@ export type OfferListCard = {
 
 export type OffersListProps = {
   header: ReactNode;
-  items: readonly OfferListCard[] | null;
+  /** The branch's Plans d'offre, over its private offers (Stage 6, slice 8); null when it has none to show. */
+  plans?: ShopPlansProps | null;
+  /** They're being read: said once, over what's read already. */
+  pending?: boolean;
+  /** Its private offers: null until they're read; left out for a role that has none to read. */
+  items?: readonly OfferListCard[] | null;
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
+  /** When what's shown was read, while it's read again or when a part of the page can't be. */
+  refreshing?: string | null;
   onOpen: (id: string) => void;
   /** « Créer un Plan d'offre » (M13), for whoever may publish. */
   onPlan?: (() => void) | null;
@@ -916,13 +924,23 @@ export function OffersList(props: OffersListProps) {
       <Txt variant="title" accessibilityRole="header">
         {tp("offers.list.title")}
       </Txt>
-      <Txt variant="sub">{tp("offers.list.line")}</Txt>
+      {/* The order of the private offers, where they're alone. */}
+      {props.plans || props.items === undefined || props.items?.length === 0 ? null : (
+        <Txt variant="sub">{tp("offers.list.line")}</Txt>
+      )}
       {props.onPlan ? (
         <Link label={tp("plans.create")} onPress={props.onPlan} chevron testID="offers-new-plan" />
       ) : null}
       {props.stale ? <ProStalePanel stale={props.stale} id="offers" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="offers" /> : null}
-      {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      <Refreshing since={props.refreshing} id="offers" />
+      {props.pending || (props.items === null && !props.stopped) ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {props.plans ? <ShopPlans {...props.plans} /> : null}
+      {props.plans && props.items && props.items.length > 0 ? (
+        <Txt variant="section" accessibilityRole="header">
+          {tp("plans.own.private")}
+        </Txt>
+      ) : null}
       {props.items?.map((offer) => (
         <Card key={offer.id} testID={`offers-item-${offer.id}`}>
           <View style={styles.badges}>

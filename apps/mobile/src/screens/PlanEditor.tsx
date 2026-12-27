@@ -682,11 +682,14 @@ export function PlanPublished({
   header,
   view,
   title,
+  onSee,
   onDone,
 }: {
   header: ReactNode;
   view: PublishedView | null;
   title: string;
+  /** Its page (M14); null when only « publié » is known of it. */
+  onSee: (() => void) | null;
   onDone: () => void;
 }) {
   useAnnounce("published", tp("plans.published.title"));
@@ -697,7 +700,11 @@ export function PlanPublished({
       header={header}
       dock={
         <Dock>
-          <Button label={tp("plans.published.done")} onPress={onDone} testID="plan-done" />
+          {onSee ? (
+            <Button label={tp("plans.published.see")} onPress={onSee} testID="plan-see" />
+          ) : (
+            <Button label={tp("plans.published.done")} onPress={onDone} testID="plan-done" />
+          )}
         </Dock>
       }
     >
