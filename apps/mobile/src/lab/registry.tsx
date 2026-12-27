@@ -1220,6 +1220,7 @@ const businessFields: ResendProps = {
 };
 
 /** A shop added since the business's file was sent (FQ146): Boutique Awa at Pissy, for its owner. */
+const addedHeader = <ProHeader business="Boutique Awa" branch="Pissy" role={ownerRole} onSwitch={noop} />;
 const addedShop = (
   check: Partial<OpenCheck> & Pick<OpenCheck, "state">,
   answers?: ResendProps,
@@ -1227,7 +1228,7 @@ const addedShop = (
 ) =>
   shop(
     <AddressCheck
-      header={<ProHeader business="Boutique Awa" branch="Pissy" role={rolesLine(["owner"])} onSwitch={noop} />}
+      header={addedHeader}
       check={{
         branch: {
           id: "br_boutique_awa_pissy",
@@ -1262,7 +1263,7 @@ const addedZone = {
   onZone: noop,
 };
 const toSendFields: ResendProps = {
-  address: { value: fixtures.address, onChange: noop },
+  address: { value: "Adresse de démonstration · Pissy", onChange: noop },
   zone: addedZone,
   hours: { lines: hoursLines(workweek), onEdit: noop },
   photo: { ...photoCard("none"), state: "saved", replace: true },
@@ -3430,7 +3431,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M04-tableau-de-bord-complet": () => dashboard(labDashboard.some),
   "M04-rien-a-traiter": () => dashboard(labDashboard.nothing),
   "M04-boutique-a-verifier": () =>
-    dashboard(labDashboard.nothing, { check: { label: tp("addressCheck.todo.to_send"), onOpen: noop } }),
+    dashboard(labDashboard.nothing, {
+      header: addedHeader,
+      check: { label: tp("addressCheck.todo.to_send"), onOpen: noop },
+    }),
   // Built from components: kept offline, the first read stopped or under way, and Finance's.
   "M04-hors-ligne": () => dashboard(labDashboard.some, { stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
   "M04-indisponible": () => dashboard(null, { failed: { kind: "unavailable", retry: noop } }),
@@ -4252,7 +4256,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M02-repondre-ailleurs": () =>
     shop(
       <Verification
-        header={ownerHeader}
+        header={addedHeader}
         merchant={asking as ComponentProps<typeof Verification>["merchant"]}
         now={labServerTime}
         onFile={noop}
@@ -4358,7 +4362,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-role-boutique-non-verifiee": () =>
     shop(
       <ActiveRole
-        header={awaHeader}
+        header={addedHeader}
         role={rolesLine(["owner"])}
         owner
         capabilities={capabilityWords(managerCapabilities)}
