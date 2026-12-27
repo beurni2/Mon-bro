@@ -25,7 +25,7 @@ import {
   vectorText,
   type EmbeddingAdapter,
 } from "./ai/embedding.ts";
-import { interpretWithin, ModelFailure, type LanguageAnswer } from "./ai/language.ts";
+import { interpretWithin, ModelFailure, type LanguageAnswer, type LanguageCall } from "./ai/language.ts";
 import { ACTIVE_PROMPTS, type ActiveModel, type AiMode } from "./ai/models.ts";
 import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./ai/prompts.ts";
 import { queryKey, queryText } from "./ai/query.ts";
@@ -64,8 +64,8 @@ export const SESSION_LIFE_US = 24n * 3_600_000_000n;
 export const MESSAGES = 30;
 /**
  * How long the account's model call is leased (FQ98: one at a time): the words' embedding, timed out at
- * 5 s (QUERY_EMBEDDING_TIMEOUT_MS), then a call and its repair, each timed out at 8 s by its adapter, with
- * the transactions around them and room to spare. A lease past it is the next message's to take over.
+ * 5 s (QUERY_EMBEDDING_TIMEOUT_MS), then at most three calls, two of them silent, each timed out at
+ * MODEL_TIMEOUT_MS (`readWords`), with the transactions around them and room to spare. A lease past it is the next message's to take over.
  */
 const LEASE_US = 45n * 1_000_000n;
 /** How long a validated answer, or the words' vector, is kept (`app.ai_cache`): a session's life (FQ98). */
@@ -931,9 +931,9 @@ async function prepared<T, C, I, H>(
 /**
  * The call, with no transaction open (T24, T55): the cache's answer, else the model, validated; an
  * answer refused, whole or in part, sent back once with its problems (ai §12.2), then what stands of the fuller
- * of the two, the later when they're even, which isn't kept for the next message, or the manual form; a failure
- * or a timeout no other try (ai §15.3), so what stands of the first answer, or no answer at all. Each call's
- * usage, counted. The evaluation (./ai/eval/run.ts) reads its cases' words through it too, so it measures what a message gets.
+ * of the two, the later when they're even, which isn't kept for the next message, or the manual form; the message's
+ * first call without an answer in time made once more; a second one, or a failure, no other try (ai §15.3), so what
+ * stands of the first answer, or no answer at all. Each call's usage, counted. The evaluation (./ai/eval/run.ts) reads its cases' words through it too, so it measures what a message gets.
  */
 export async function readWords<T, C, I, H>(
   deps: Pick<Deps, "language">,
@@ -960,19 +960,30 @@ export async function readWords<T, C, I, H>(
   let problems: readonly string[] | undefined;
   let stands: I | undefined;
   let quoted: Quoted | undefined;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  let silences = 0;
+  // The call's answer and its time; the message's first silence makes the same call once more.
+  const asked = async (
+    call: LanguageCall,
+  ): Promise<{ readonly answer: LanguageAnswer; readonly latency: number } | { readonly failed: string }> => {
     const started = performance.now();
-    let answer: LanguageAnswer;
+    const took = (): number => Math.round(performance.now() - started);
     try {
-      answer = await interpretWithin(deps.language, callOf(prompt, leased.context, problems));
+      const answer = await interpretWithin(deps.language, call);
+      return { answer, latency: took() };
     } catch (error) {
-      const latency = Math.round(performance.now() - started);
       const failure = error instanceof ModelFailure ? error : new ModelFailure("error");
-      usages.push(used(null, latency, failure.outcome));
-      const { code: failed } = failure;
+      usages.push(used(null, took(), failure.outcome));
+      if (failure.outcome === "timeout") silences += 1;
+      return failure.outcome === "timeout" && silences === 1 ? asked(call) : { failed: failure.code };
+    }
+  };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const got = await asked(callOf(prompt, leased.context, problems));
+    if ("failed" in got) {
+      const { failed } = got;
       return stands === undefined ? { unavailable: true, failed } : { said: stands, fresh: false, failed };
     }
-    const latency = Math.round(performance.now() - started);
+    const { answer, latency } = got;
     const checked = mode.validate(answer.text, leased.context, quoted);
     if ("ok" in checked && checked.problems === undefined) {
       usages.push(used(answer, latency, "ok"));

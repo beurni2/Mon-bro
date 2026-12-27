@@ -690,15 +690,15 @@ describe("sendOfferGuidanceMessage (M06; ai §4.2, §12.1; T8, T67, T68)", () =>
     expect(manual).toMatchObject({ version: 3, messages_left: 29 });
   });
 
-  it("answers AI_UNAVAILABLE at once when the model fails, the session as it was, nothing kept under the key (ai §15.3)", async () => {
+  it("answers AI_UNAVAILABLE when the model fails, or stays silent twice, the session as it was, nothing kept under the key (ai §15.3)", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);
     const clerk = await clerkOf(at);
     const awa = await shopper([zone.id]);
     const session = await started(clerk, at, await published(awa));
     const key = randomUUID();
-    for (const fail of ["timeout", "error"] as const) {
-      kit.language.script({ fail });
+    for (const steps of [[{ fail: "timeout" }, { fail: "timeout" }], [{ fail: "error" }]] as const) {
+      kit.language.script(...steps);
       const refused = await say(clerk, at.branchId, idOf(session), { text: "145 000 F" }, 1, key);
       expect([refused.statusCode, codeOf(refused)]).toEqual([409, "AI_UNAVAILABLE"]);
       expect((await read(clerk, at.branchId, idOf(session))).json<Json>()).toMatchObject({
