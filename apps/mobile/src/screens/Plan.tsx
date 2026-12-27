@@ -392,12 +392,14 @@ const styles = StyleSheet.create({
   },
   tiers: { gap: 14 },
   tier: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-  buyers: { flex: 4 },
-  // The amounts line up on their left, the marks on the page's right edge. At 320 points it keeps room for « 15 000 F
-  // CFA » and « Maximum » on one line (160); beside a longer amount, the mark goes under it, never past the edge.
+  // At 320 points, both widths are the row's: « 1 à 9 acheteurs », then « 15 000 F CFA » and « Maximum » (160), each on
+  // one line. A wider screen gives half of what it adds to each.
+  buyers: { flexGrow: 1, flexShrink: 1, flexBasis: 118 },
+  // The amounts line up on their left, the marks on the page's right edge; beside a longer amount, the mark goes under
+  // it, never past the edge.
   rest: {
-    flex: 5,
-    minWidth: 162,
+    flexGrow: 1,
+    flexBasis: 162,
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
