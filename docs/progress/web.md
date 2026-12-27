@@ -134,7 +134,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #457, merged on 2026-12-27 (`9f8f7423d`): a link to Studio opens the page it names.
     - PR #458, merged on 2026-12-27 (`e10ac470a`): Studio asks a shop for everything its file holds, and one address for its zone and hours.
     - PR #461, merged on 2026-12-27 (`903e014fd`): a Plan d'offre's public page (W01), and a shop's running plans on its own page (W03).
-- **In progress:** `web/st6-share-image`: the picture a messenger shows with a plan's link; its PR to open.
+- **In progress:** `web/st6-share-image`: the picture a messenger shows with a plan's link; PR #463, waiting for its approval.
 - **Next:** Studio's campaign view (S06) on the api lane's contract, part 2; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
