@@ -108,15 +108,21 @@ function CaseOf({ caseId, sent }: { caseId: string; sent: string | null }) {
     held !== null ||
     (kind === "contest" ? text.trim() !== "" : settled && (text.trim() !== "" || evidence.uploadId !== null));
 
+  // What it's about, for the page it was opened from: a reservation, or the payment of one a plan made.
   const subjectId = subject?.type === "reservation" ? subject.id : null;
+  const paymentId = one?.payment?.id ?? null;
   const { onHold } = one ?? { onHold: false };
   useEffect(() => {
-    if (subjectId === null) return;
-    const kept = client.getQueryData<Fetched<TheirReservation | null>>(keys.reservation(subjectId))?.data;
+    if (subjectId === null && paymentId === null) return;
+    const kept = client
+      .getQueriesData<Fetched<TheirReservation | null>>({ queryKey: keys.reservations() })
+      .map(([, read]) => read?.data)
+      .find((it) => it && (it.id === subjectId || (it.plan !== undefined && it.plan.paymentId === paymentId)));
     if (!kept || (kept.onHold === onHold && !(cancelled && kept.state === "reserved"))) return;
-    void client.invalidateQueries({ queryKey: keys.reservation(subjectId) });
+    void client.invalidateQueries({ queryKey: keys.reservation(kept.id) });
     void client.invalidateQueries({ queryKey: keys.myReservations() });
-  }, [client, subjectId, onHold, cancelled]);
+    if (paymentId !== null) void client.invalidateQueries({ queryKey: keys.payment(paymentId) });
+  }, [client, subjectId, paymentId, onHold, cancelled]);
 
   async function sendIt() {
     if (flying.current || !online || kind === null || !ready) return;

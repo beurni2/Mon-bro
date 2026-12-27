@@ -65,7 +65,7 @@ import {
 } from "../screens/Compare.tsx";
 import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
 import type { CodeProps } from "../screens/Pickup.tsx";
-import { codeSpoken, kindOf, refreshedOf, reservationViewOf } from "../requests/pickupWords.ts";
+import { codeSpoken, kindOf, refreshedOf, reservationViewOf, type Refund } from "../requests/pickupWords.ts";
 import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from "../screens/Receipt.tsx";
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
 import type { PriceAlert } from "../api/alerts.ts";
@@ -81,6 +81,7 @@ import type { Favourite, Saving } from "../api/saved.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
 import type { PaymentLine, PaymentProblem, TheirPayment } from "../api/payments.ts";
+import { holdsHandover } from "../api/payments.ts";
 import type { AccountView } from "../api/payoutAccount.ts";
 import type { ShopCase, ShopCaseSummary } from "../api/shopCases.ts";
 import type { BlockedMoney, ShopMoney } from "../api/shopMoney.ts";
@@ -271,6 +272,7 @@ import {
   labDayReserve,
   labReserve,
   labPickup,
+  labPlanPickup,
   labReceipt,
   labShop,
   labSupport,
@@ -322,7 +324,7 @@ import {
 import { conversable, leadCardOf, leadPageOf, leadReportWords, reportable, shortCardOf } from "../pro/leadWords.ts";
 import { AskedPrice, PublishPrice, type AskedNotice } from "../screens/AskedPrices.tsx";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
-import type { ShopReservation } from "../api/reservations.ts";
+import type { ShopReservation, TheirReservation } from "../api/reservations.ts";
 import { buyerPhotoWords, Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import {
   CURRENCY,
@@ -1827,7 +1829,7 @@ const dayReview = (
 };
 /** B22 / Ma réservation (slice 7a), as F39, F41 and F43 draw it; to collect, the cancellation asked
  * and a reservation not there built from components. */
-type Reserved = typeof labReserve.reservation;
+type Reserved = TheirReservation;
 /** B22 / Mes réservations (slice 7b), as handoff 3's part 1 F38 draws it; the history and the list
  * kept offline built from components. Inside Moi's tab, as F38 draws it. */
 type OwnLab = (typeof labMyReservations.history)[number];
@@ -2129,6 +2131,8 @@ const reservationPage = (
     handedOverAt?: string;
     reissue?: Partial<CodeProps["reissue"]>;
     cancelling?: boolean;
+    /** What comes back of a plan's. */
+    refund?: Refund;
   } = {},
 ) => (
   <ReservationPage
@@ -2139,6 +2143,8 @@ const reservationPage = (
             masked: options.offline ?? false,
             handedOverAt: options.handedOverAt ?? null,
             request: labReserve.request,
+            old: options.offline ?? false,
+            refund: options.refund ?? null,
           })
         : null
     }
@@ -2165,7 +2171,8 @@ const reservationPage = (
       },
     }}
     cancel={{
-      offered: reservation !== null && ["ready", "held"].includes(kindOf(reservation, Date.parse(at))),
+      offered:
+        reservation !== null && !reservation.plan && ["ready", "held"].includes(kindOf(reservation, Date.parse(at))),
       asking: options.cancelling ?? false,
       busy: false,
       notice: null,
@@ -2173,9 +2180,12 @@ const reservationPage = (
       onConfirm: noop,
       onKeep: noop,
     }}
-    onConversation={noop}
+    onConversation={reservation?.plan ? undefined : noop}
     onShop={reservation?.storefrontId ? noop : undefined}
-    onReport={reservation && kindOf(reservation, Date.parse(at)) === "ready" ? noop : undefined}
+    onReport={reservation && !reservation.plan && kindOf(reservation, Date.parse(at)) === "ready" ? noop : undefined}
+    onHelp={reservation?.plan && kindOf(reservation, Date.parse(at)) === "ready" ? noop : undefined}
+    simulated={reservation?.plan?.simulated ?? false}
+    onPayment={reservation?.plan ? noop : undefined}
     follow={reservation?.onHold ? { line: caseLineOf(labSupport.review, Date.parse(at)), onPress: noop } : null}
     onResume={noop}
     onReceipt={noop}
@@ -2479,6 +2489,7 @@ const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = la
     join={{ onPress: noop, offline: false }}
     onPayment={noop}
     leave={one && leaving(one)}
+    onPickup={noop}
     {...more}
   />
 );
@@ -2570,6 +2581,7 @@ const caseForm = (more: Partial<CaseFormProps> = {}) => (
   <CaseForm
     onBack={noop}
     type="reservation"
+    holds={more.type === undefined}
     about={reservationAbout(labPickup.reservation)}
     problem={null}
     stopped={null}
@@ -2607,6 +2619,7 @@ const casePhoto = (photo: EvidenceProps["photo"]) => {
 const paymentCaseForm = (chosen: PaymentProblem | null, more: Partial<CaseFormProps> = {}) =>
   caseForm({
     type: "payment",
+    holds: holdsHandover(labPayments.partial, chosen),
     about: paymentAbout(labPayments.partial),
     problem: { choices: problemChoices(labPayments.partial.problems), chosen, onChoose: noop },
     text: "",
@@ -3351,6 +3364,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     reservationPage(labPickup.collected, labPickup.collectedAt, { handedOverAt: labPickup.handedOverAt }),
   "B23-conteste": () => reservationPage(labPickup.held, labPickup.heldAt),
   "B23-hors-connexion": () => reservationPage(labPickup.reservation, labPickup.offlineAt, { offline: true }),
+  "B23-retrait-d-un-plan": () => reservationPage(labPlanPickup.deposit, labPlanPickup.readAt),
+  "B23-retrait-d-un-plan-bas": () => atEnd(reservationPage(labPlanPickup.deposit, labPlanPickup.readAt)),
+  "B23-rien-a-payer": () => reservationPage(labPlanPickup.paidUp, labPlanPickup.readAt, { shown: true }),
+  "B23-rien-a-payer-bas": () => atEnd(reservationPage(labPlanPickup.paidUp, labPlanPickup.readAt, { shown: true })),
+  "B23-plan-delai-passe": () => reservationPage(labPlanPickup.late, labPlanPickup.lateAt),
+  "B23-plan-non-fourni": () =>
+    reservationPage(labPlanPickup.ended, labPlanPickup.endedAt, { refund: labPlanPickup.refund }),
   "B23-nouveau-code": () =>
     atEnd(reservationPage(labPickup.reservation, labPickup.readyAt, { shown: true, reissue: { asking: true } })),
   "B23-nouveau-code-non-confirme": () =>
@@ -3467,6 +3487,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B30-contacter-recherche": () =>
     caseForm({ type: "intent", about: intentAbout(labSupport.request), text: labSupport.question }),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
+  "B22-mes-reservations-plans": () => myReservations(labPlanPickup.listed, labPlanPickup.lateAt),
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>
     myReservations(labMyReservations.due, labMyReservations.now, {
@@ -3551,6 +3572,31 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B16-reussi": () => plan(labPlans.successful, {}, labPlans.decided),
   "B16-minimum-non-atteint": () => plan(labPlans.unsuccessful, {}, labPlans.decided),
   "B16-annule": () => plan(labPlans.cancelled),
+  "B21-prix-final-acompte": () => plan(labPlans.won, {}, labPlans.decided),
+  "B21-prix-final-remboursement-en-cours": () => plan(labPlans.wonPaidUp, {}, labPlans.wonPaidUp.serverTime),
+  "B21-prix-final-remboursement-confirme": () =>
+    plan(
+      {
+        ...labPlans.wonPaidUp,
+        place: { ...labPlans.wonPaidUp.place, refund: { state: "confirmed", amount: 2_000 } },
+      },
+      {},
+      labPlans.wonPaidUp.serverTime,
+    ),
+  "B21-retrait-bientot": () =>
+    plan(
+      { ...labPlans.won, place: labPlans.won.place && { ...labPlans.won.place, pickupId: null } },
+      {},
+      labPlans.decided,
+    ),
+  "B21-produit-retire": () =>
+    plan(
+      { ...labPlans.won, place: labPlans.won.place && { ...labPlans.won.place, balance: null } },
+      {},
+      labPlans.decided,
+    ),
+  "B21-minimum-non-atteint": () => plan(labPlans.lost, {}, labPlans.decided),
+  "B21-annule-par-la-boutique": () => plan(labPlans.stopped),
   "B16-plus-disponible": () => plan(null, { gone: { onOthers: noop } }),
   "B16-lecture-impossible": () => plan(null, { stopped: { kind: "failed", onRetry: noop } }),
   "B16-hors-connexion": () => plan(labPlans.fan, { stale: plansStale, join: { onPress: noop, offline: true } }),

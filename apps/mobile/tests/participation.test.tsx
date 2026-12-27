@@ -193,6 +193,16 @@ describe("leaving a plan (F06)", () => {
     expect(leaves(fan)).toHaveLength(0);
   });
 
+  test("with fees, it's said that they don't come back (ux §13)", async () => {
+    const fan = joined({ fees: 100 });
+    Object.assign(world.payments[0] as object, { fees: 100 });
+    await open(page(fan));
+    await press("plan-leave");
+    expect(plain(screen.getByText(/^Tu perds ta place/u).props.children)).toBe(
+      "Tu perds ta place. Tes 3 000 F CFA reviennent sur ton moyen de paiement. Les frais ne reviennent pas.",
+    );
+  });
+
   test("before the partner has said, no sum is promised", async () => {
     const fan = joined({}, "pending");
     await open(page(fan));

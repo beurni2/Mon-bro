@@ -4,7 +4,7 @@
 // the copy is older than the cache's half minute, and after a reservation is made or cancelled
 // (src/requests/ReserveFlow.tsx). Each reads its state by the server's time, moved on by the phone's
 // clock between reads (`useServerNow`, T1): a reservation reserved past its deadline leaves À retirer
-// for the history at that instant, unless a case holds it.
+// for the history at that instant, unless a case holds it or a plan made it.
 // - B22 / Mes réservations (`MyReservationsScreen`, src/screens/MyReservations.tsx draws it), from
 //   Moi: À retirer apart from the history (ux §15); each card opens B22 / Ma réservation.
 // - B04 / Retrait du jour (`useHomePickups`): Accueil puts the pickups due today first (ux §05). It
