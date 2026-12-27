@@ -94,7 +94,7 @@ const summaryOf = (body: BranchCaseSummaryBody): ShopCaseSummary => ({
     ? {
         reference: body.debt.reference,
         amount: body.debt.owed_xof,
-        left: body.debt.left_xof ?? body.debt.owed_xof,
+        left: body.debt.left_xof,
         returnedAt: body.debt.returned_at ?? null,
       }
     : null,

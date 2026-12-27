@@ -981,3 +981,41 @@ test("a shop just added opens on its check", async () => {
     expect(screen.queryByText(tp("verification.title.approved"))).toBeNull();
   });
 });
+
+describe("Changer de boutique", () => {
+  const lines = async () => {
+    await act(() => {
+      navigation.push("/pro/boutique/changer");
+    });
+    return screen
+      .getAllByTestId(/^switch-branch-/)
+      .map((row) => (row.props as { accessibilityLabel: string }).accessibilityLabel);
+  };
+
+  test("a refused shop and the same one added again are told apart, never why", async () => {
+    business({ ...asking(), state: "rejected" });
+    const first = place();
+    const again = "brn_again";
+    world.branches.set(again, {
+      ...first,
+      ref: { ...first.ref, id: again },
+      check: { ...asking(), state: "submitted" },
+    });
+    const access = world.pro.branches.find((one) => one.branch.id === ADDED);
+    if (!access) throw new Error("no access");
+    world.pro.branches.push({ ...access, branch: { ...access.branch, id: again } });
+    await open();
+    const role = tp("roles.owner");
+    const said = await lines();
+    expect(said.filter((one) => one.includes(tp("branches.roleRefused", { role })))).toHaveLength(1);
+    expect(said.filter((one) => one.includes(tp("branches.roleWaiting", { role })))).toHaveLength(1);
+    expect(screen.queryByText(REASON)).toBeNull();
+  });
+
+  test("an approved shop, and one judged with the business's file, say nothing more than the role", async () => {
+    business({ ...asking(), state: "approved" });
+    await open();
+    for (const one of await lines()) expect(one).toContain(tp("branches.role", { role: tp("roles.owner") }));
+    expect(screen.queryByText(tp("branches.roleWaiting", { role: tp("roles.owner") }))).toBeNull();
+  });
+});

@@ -254,6 +254,8 @@ export const world: {
   priceTime: string;
   /** Slice 4a (B10, B11): the packs Le Prix du Jour knows of, with every price shops said for them. */
   packs: FakePack[];
+  /** Stage 6, slice 2 (B15, B16): the Plans d'offre there are, in any zone and state. */
+  plans: FakePlan[];
   /** Slice 5 (B12): the prices asked for, another buyer's among them. */
   inquiries: FakeInquiry[];
   /** Slice 8 (B25): the price alerts, another buyer's among them, and how many one may keep (FQ113). */
@@ -392,6 +394,7 @@ export const world: {
   hiddenPrices: new Map(),
   priceTime: SERVER_TIME,
   packs: [],
+  plans: [],
   inquiries: [],
   alerts: [],
   alertLimit: 10,
@@ -1266,7 +1269,14 @@ function shopAnswer(method: string, path: string): Response | null {
 }
 
 function proAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
-  if (method === "GET" && path === "/v1/me/pro") return json(200, world.pro);
+  if (method === "GET" && path === "/v1/me/pro")
+    return json(200, {
+      ...world.pro,
+      branches: world.pro.branches.map((access) => {
+        const check = world.branches.get(access.branch.id)?.check;
+        return check ? { ...access, check_state: check.state } : access;
+      }),
+    });
   if (method === "POST" && path === "/v1/merchants") {
     const sent = body as {
       business_name: string;
@@ -3788,6 +3798,164 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
   });
 }
 
+// Stage 6, slice 2 (B15, B16): Plans d'offre, as the contract describes them (`listCampaigns`, `getCampaign`,
+// `getMyCampaign`): those of the zones asked, open or about to, the soonest to close first; the price of the
+// step the count has reached (T30); each state by the server's time (T1), no price once it's decided (T37).
+export type FakePlan = {
+  id: string;
+  entry: Entry;
+  shop: string;
+  zone: Place;
+  /** What was decided or done; without it, its times say. */
+  ended?: "successful" | "unsuccessful" | "cancelled";
+  full: boolean;
+  suspended: boolean;
+  confirmed: number;
+  minimum: number;
+  /** From how many buyers, the price of each. The last one's count is the plan's places. */
+  steps: [from: number, price: number][];
+  upfront: { kind: "deposit" | "full"; amount: number };
+  opensAt: string;
+  closesAt: string;
+  /** Until when a buyer may leave; the end without it. */
+  cancelBefore?: string;
+};
+/** What no buyer may read of a plan, planted in each: who's in, where they collect, what the shop keeps (T9). */
+export const PLAN_SENTINELS = { member: "Mariam Sentinelle", floor: 8_765 };
+const plantedInPlan = {
+  ...planted,
+  members: [{ display_name: PLAN_SENTINELS.member, zone_id: "zone_sentinelle" }],
+  floor_xof: PLAN_SENTINELS.floor,
+};
+
+/** The fan handoff 8 draws, 17 of 30, at Boutique A in Gounghin; the server reads 9 December at 8 h. */
+export function offered(more: Partial<FakePlan> = {}): FakePlan {
+  const plan: FakePlan = {
+    id: `pl_${String(world.plans.length + 1)}`,
+    entry: { ...TCL, id: "var_ventilateur", title: "Ventilateur sur pied 16 pouces", attributes: [] },
+    shop: "Boutique A",
+    zone: gounghin,
+    full: false,
+    suspended: false,
+    confirmed: 17,
+    minimum: 10,
+    steps: [
+      [1, 15_000],
+      [10, 13_500],
+      [20, 12_000],
+      [30, 10_000],
+    ],
+    upfront: { kind: "deposit", amount: 3_000 },
+    opensAt: "2026-12-08T08:00:00.000Z",
+    closesAt: "2026-12-11T18:00:00.000Z",
+    ...more,
+  };
+  world.plans.push(plan);
+  return plan;
+}
+
+function planStateOf(plan: FakePlan) {
+  const now = Date.parse(world.priceTime);
+  if (plan.ended) return plan.ended;
+  if (now >= Date.parse(plan.closesAt)) return "verifying";
+  return now < Date.parse(plan.opensAt) ? "scheduled" : "open";
+}
+
+function planCardBody(plan: FakePlan) {
+  const state = planStateOf(plan);
+  const reached = Math.max(1, plan.confirmed);
+  const [, unit = 0] = plan.steps.filter(([from]) => from <= reached).at(-1) ?? [];
+  return {
+    id: plan.id,
+    state,
+    simulated: true,
+    currency: "XOF",
+    product: { variant: cardOfEntry(plan.entry), catalog_version: 1, condition: "new", ...plantedInPlan },
+    shop: { public_id: slug(plan.shop), name: plan.shop, zone: { ...plan.zone, ...planted }, ...plantedInPlan },
+    full_for_now: plan.full && state === "open",
+    suspended: plan.suspended && (state === "open" || state === "scheduled"),
+    confirmed: plan.confirmed,
+    places: plan.steps.at(-1)?.[0] ?? 0,
+    minimum: plan.minimum,
+    ...(plan.ended ? {} : { provisional_xof: unit }),
+    ...(plan.ended === "successful" ? { final_xof: unit } : {}),
+    maximum_xof: plan.steps[0]?.[1] ?? 0,
+    upfront: {
+      kind: plan.upfront.kind,
+      amount_xof: plan.upfront.amount,
+      fees_xof: 0,
+      total_xof: plan.upfront.amount,
+      ...plantedInPlan,
+    },
+    opens_at: plan.opensAt,
+    closes_at: plan.closesAt,
+    ...plantedInPlan,
+  };
+}
+
+function planBody(plan: FakePlan) {
+  const { steps, confirmed, upfront } = plan;
+  const card = planCardBody(plan);
+  const unit = card.provisional_xof;
+  const next = steps.find(([from]) => from > Math.max(1, confirmed));
+  const live = card.state === "open" || card.state === "scheduled";
+  return {
+    ...card,
+    warranty_months: 6,
+    lowest_xof: steps.at(-1)?.[1] ?? 0,
+    tiers: steps.map(([from, price], index) => ({
+      from,
+      to: (steps[index + 1]?.[0] ?? from + 1) - 1,
+      unit_xof: price,
+      current: price === (unit ?? card.final_xof),
+      ...plantedInPlan,
+    })),
+    ...(live && next ? { next: { missing: next[0] - confirmed, unit_xof: next[1], ...plantedInPlan } } : {}),
+    ...(unit === undefined
+      ? {}
+      : {
+          balance: {
+            now_xof: upfront.kind === "full" ? 0 : unit - upfront.amount,
+            most_xof: card.maximum_xof - upfront.amount,
+          },
+        }),
+    cancel_before: plan.cancelBefore ?? plan.closesAt,
+    pickup: {
+      place: { address: "Rue du marché", landmark: "En face de la pharmacie", hours: [] },
+      from: "2026-12-12T08:00:00.000Z",
+      until: "2026-12-18T18:00:00.000Z",
+      ...plantedInPlan,
+    },
+    result_expected_at: new Date(Date.parse(plan.closesAt) + 600_000).toISOString(),
+    ...(plan.ended && plan.ended !== "cancelled" ? { decided_at: world.priceTime } : {}),
+    server_time: world.priceTime,
+  };
+}
+
+function plansAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+  const route = /^\/v1(\/me)?\/campaigns(?:\/([^/]+))?$/.exec(path);
+  if (method !== "GET" || !route) return null;
+  const [, mine, id] = route;
+  if (id === undefined) {
+    if (mine) return null;
+    const zones = query.getAll("zone_id");
+    if (zones.length === 0) return refusal(422, "INVALID_REQUEST", { param: "zone_id" });
+    const items = world.plans
+      .filter((one) => zones.includes(one.zone.id) && ["open", "scheduled"].includes(planStateOf(one)))
+      .sort((a, b) => a.closesAt.localeCompare(b.closesAt))
+      .map(planCardBody);
+    return json(200, { ...paged(items, query), server_time: world.priceTime });
+  }
+  // The contract's own shape for an id: anything else is refused, naming it.
+  if (!/^[A-Za-z0-9_-]{1,80}$/u.test(decodeURIComponent(id)))
+    return refusal(422, "INVALID_REQUEST", { param: "campaign_id" });
+  const plan = world.plans.find((one) => one.id === decodeURIComponent(id));
+  if (!plan) return refusal(404, "NOT_FOUND");
+  if (!mine) return json(200, planBody(plan));
+  const outside = !world.profile.zones.some((zone) => zone.id === plan.zone.id);
+  return json(200, { campaign: planBody(plan), outside_my_zones: outside, ...plantedInPlan });
+}
+
 // Stage 3, slice 5 (B12, B08 / Prix demandés): a buyer's price requests, as the contract describes them
 // (`countPriceInquiryShops`, `createPriceInquiry`, `listMyPriceInquiries`, `getPriceInquiry`): one open
 // request a pack, private answers for the buyer who asked alone (T11, A07), each judged at the server's time.
@@ -4276,7 +4444,7 @@ export type FakeMoney = {
   >;
   wide?: string[];
   /** What the shop owes, each with its reference (FQ128). */
-  debts?: { reference: string; sale_reference: string; owed_xof: number }[];
+  debts?: { reference: string; sale_reference: string; owed_xof: number; left_xof: number }[];
   payouts?: { id: string; reference: string; amount: number; at: string; state?: string }[];
   sales?: {
     id: string;
@@ -5790,6 +5958,7 @@ export function answer(
     pricesAnswer(method, path, query, body) ??
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
+    plansAnswer(method, path, query) ??
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??
     savedAnswer(method, path, query, body) ??
@@ -5888,6 +6057,7 @@ export async function installFakeApi(): Promise<void> {
   world.prices = new Map();
   world.hiddenPrices = new Map();
   world.packs = [];
+  world.plans = [];
   world.inquiries = [];
   world.alerts = [];
   world.alertLimit = 10;

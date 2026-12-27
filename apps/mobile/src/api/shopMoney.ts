@@ -77,7 +77,7 @@ const sumsOf = (body: BranchFinancesBody, lines: readonly { simulated: boolean }
   debts: body.debts.map((one) => ({
     reference: one.reference,
     sale: one.sale_reference,
-    left: one.left_xof ?? one.owed_xof,
+    left: one.left_xof,
   })),
 });
 

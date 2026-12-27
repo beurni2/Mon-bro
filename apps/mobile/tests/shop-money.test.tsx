@@ -299,7 +299,7 @@ test("nothing for the shop yet, its payout account not given either: one sentenc
 test("what the shop has to give back comes first, with the reference to give; and it's there with no other sum (FQ128)", async () => {
   const owed = {
     sums: { to_return_xof: 10_000 },
-    debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000 }],
+    debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, left_xof: 10_000 }],
   };
   awa(FINANCE, undefined, owed);
   await open();

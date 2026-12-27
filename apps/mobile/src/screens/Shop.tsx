@@ -287,16 +287,11 @@ export function ShopPage(props: ShopPageProps) {
             </View>
           ) : null}
           <Prices list={view.prices} prices={props.prices} />
-          <Txt variant="section">{tb("shop.opportunities")}</Txt>
           {view.standing === "closed" ? (
             <StatusCard icon="shop" title={tb("shop.noReservations")} testID="shop-no-reservations">
               <Txt>{tb("shop.noReservationsBody")}</Txt>
             </StatusCard>
-          ) : (
-            <StatusCard icon="tag" title={tb("shop.noPlans")} testID="shop-no-plans">
-              <Txt>{tb("shop.noPlansBody")}</Txt>
-            </StatusCard>
-          )}
+          ) : null}
           {props.changed && view.standing !== "closed" ? (
             <Txt variant="sub" testID="shop-confirm-pickup">
               {tb("shop.confirmPickup")}

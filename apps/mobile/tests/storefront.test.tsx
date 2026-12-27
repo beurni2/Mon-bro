@@ -386,7 +386,6 @@ describe("the public preview (F42)", () => {
     expect(screen.getByText(`Lundi–samedi · 8${NBSP}h–18${NBSP}h`)).toBeTruthy();
     expect(screen.getByText("Dimanche · fermé")).toBeTruthy();
     expect(await screen.findByText("Électronique")).toBeTruthy();
-    expect(screen.getByText(tp("storefront.noPlans"))).toBeTruthy();
   });
 
   test("a field the server adds and a planted value never reach the screen (T9)", async () => {

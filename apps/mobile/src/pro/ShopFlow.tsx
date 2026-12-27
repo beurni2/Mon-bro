@@ -32,7 +32,7 @@ import { FailureError } from "../api/query.ts";
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
-import { ActiveRole, SwitchBranch, type BusinessBranches } from "../screens/Branches.tsx";
+import { ActiveRole, SwitchBranch, type BusinessBranches, type Unchecked } from "../screens/Branches.tsx";
 import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
 import { File, type FileRow } from "../screens/Register.tsx";
 import { Verification, type Ways } from "../screens/Verification.tsx";
@@ -389,19 +389,22 @@ export function ShopHome() {
   );
 }
 
+/** Where a branch's own check stands, in the words its people read: nothing once it's approved, or when it was
+ * judged with the business's file. */
+const uncheckedOf = (state: BranchAccess["check_state"]): Unchecked | undefined =>
+  state === undefined || state === "approved" ? undefined : state === "rejected" ? "refused" : "waiting";
+
 function RoleView({ context, active }: { context: ProContextState; active: BranchAccess }) {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
   const waiting = useInvitations(context);
   const { list: onCases } = useWaysToCases(active);
-  /** Where the branch's own check stands: everyone who works there is told while it isn't verified. */
-  const checked = useBranch(active.branch.id, true).data?.data.check_state;
+  /** Everyone who works there is told while the branch isn't verified. */
+  const branch = useBranch(active.branch.id, true).data;
   return (
     <ActiveRole
-      unchecked={
-        checked === undefined || checked === "approved" ? undefined : checked === "rejected" ? "refused" : "waiting"
-      }
+      unchecked={uncheckedOf(branch?.data.check_state)}
       onCheck={
         active.roles.includes("owner")
           ? () => {
@@ -481,6 +484,7 @@ export function groupsOf(context: ProContextState): BusinessBranches[] {
       zone: access.branch.zone.name,
       roles: rolesLine(access.roles),
       active: access.branch.id === context.active?.branch.id,
+      unchecked: uncheckedOf(access.check_state),
     });
     groups.set(access.branch.merchant_id, group);
   }

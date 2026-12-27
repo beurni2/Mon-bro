@@ -27,7 +27,17 @@ import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Dock, InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 
-export type BranchChoice = { id: string; zone: string; roles: string; active: boolean };
+/** Where a branch's own check stands, for whoever works there: never what was asked, or why (T9). */
+export type Unchecked = "waiting" | "refused";
+export type BranchChoice = {
+  id: string;
+  zone: string;
+  roles: string;
+  active: boolean;
+  /** Not verified yet, or refused: two shops of one zone are told apart. */
+  unchecked?: Unchecked | undefined;
+};
+const ROLE_LINE = { waiting: "branches.roleWaiting", refused: "branches.roleRefused" } as const;
 export type BusinessBranches = { business: string; branches: readonly BranchChoice[] };
 
 export type KeepQuestion = {
@@ -130,7 +140,9 @@ export function SwitchBranch({ header, businesses, picked, onPick, target, onOpe
                     ) : null}
                     <RadioRow
                       label={branch.zone}
-                      line={tp("branches.role", { role: branch.roles })}
+                      line={tp(branch.unchecked ? ROLE_LINE[branch.unchecked] : "branches.role", {
+                        role: branch.roles,
+                      })}
                       spoken={branch.active ? tp("branches.active") : undefined}
                       checked={picked === branch.id}
                       onPress={() => {
@@ -162,7 +174,7 @@ export type RoleProps = {
   settlements: boolean;
   onContinue: () => void;
   /** The branch was added after the business's file was sent, and Studio hasn't approved it, or refused it. */
-  unchecked?: "waiting" | "refused" | undefined;
+  unchecked?: Unchecked | undefined;
   /** The way to its check, for the owner. */
   onCheck?: (() => void) | undefined;
   /** M07 · Mes produits (slice 3a), before the stock. */

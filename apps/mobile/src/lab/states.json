@@ -1443,12 +1443,87 @@
     "reference": "design/reference/screens/B22-mes-reservations-hors-ligne.png"
   },
   {
+    "id": "B15-plans-d-offre",
+    "reference": "design/reference/screens/B15-plans-d-offre.png"
+  },
+  {
     "id": "B15-aucun-plan-dans-tes-zones",
     "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png"
   },
   {
     "id": "B15-aucun-plan-d-achat",
     "reference": "design/reference/screens/B15-aucun-plan-d-achat.png"
+  },
+  {
+    "id": "B15-complet"
+  },
+  {
+    "id": "B15-sans-zone"
+  },
+  {
+    "id": "B15-chargement"
+  },
+  {
+    "id": "B15-lecture-impossible"
+  },
+  {
+    "id": "B15-hors-connexion"
+  },
+  {
+    "id": "B16-paliers-acompte",
+    "reference": "design/reference/screens/B16-paliers-acompte.png"
+  },
+  {
+    "id": "B16-paiement-integral",
+    "reference": "design/reference/screens/B16-paiement-integral.png"
+  },
+  {
+    "id": "B16-sous-le-minimum"
+  },
+  {
+    "id": "B16-complet"
+  },
+  {
+    "id": "B16-suspendu"
+  },
+  {
+    "id": "B16-a-venir"
+  },
+  {
+    "id": "B16-hors-zone"
+  },
+  {
+    "id": "B16-frais"
+  },
+  {
+    "id": "B16-termine"
+  },
+  {
+    "id": "B16-cloture"
+  },
+  {
+    "id": "B16-reussi"
+  },
+  {
+    "id": "B16-minimum-non-atteint"
+  },
+  {
+    "id": "B16-annule"
+  },
+  {
+    "id": "B16-plus-disponible"
+  },
+  {
+    "id": "B16-lecture-impossible"
+  },
+  {
+    "id": "B16-hors-connexion"
+  },
+  {
+    "id": "B16-conditions"
+  },
+  {
+    "id": "B16-conditions-paiement-integral"
   },
   {
     "id": "B29-moi",
@@ -1615,6 +1690,9 @@
   },
   {
     "id": "M03-role-boutique-non-verifiee"
+  },
+  {
+    "id": "M03-changer-boutique-refusee"
   },
   {
     "id": "M03-role-boutique-refusee"

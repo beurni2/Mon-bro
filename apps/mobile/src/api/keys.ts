@@ -161,6 +161,9 @@ export const keys = {
   /** What finds those being checked again without a connection (src/api/payments.ts `Unsettled`): kept on the
    * phone (ux §26; T52). */
   unsettledPayments: () => ["unsettled-payments"] as const,
+  /** Stage 6, slice 2 (B15, B16): the Plans d'offre of some zones (`zonesKey`), and one: what anyone reads. */
+  plans: (zones: string) => ["plans", zones] as const,
+  plan: (planId: string) => ["plan", planId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -179,6 +182,11 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   ["daily-packs", "*"],
   ["daily-home", "*"],
   ["daily-prices", "*", "*"],
+  // Stage 6, slice 2 (B15, B16): the Plans d'offre of some zones and those opened, read offline with the time of
+  // their last refresh (T52), their fields whitelisted (src/api/plans.ts): never a buyer's place. One past its end
+  // takes nobody whatever the copy says (T1).
+  ["plans", "*"],
+  ["plan", "*"],
 ];
 
 /** The prices asked of a branch (M09) are under it, `["branch", id, "asked"]`, and one pack's
