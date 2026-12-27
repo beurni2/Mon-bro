@@ -58508,7 +58508,7 @@
       "post": {
         "operationId": "decideBranchCheck",
         "summary": "Answer on an address",
-        "description": "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT; `If-Match` names the version you read, which a change of the address raises. Studio roles: admin.",
+        "description": "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT, and so does asking for more once the shop's own file is refused, since it can send nothing more; `If-Match` names the version you read, which a change of the address raises. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -100186,7 +100186,8 @@
         "required": [
           "reference",
           "sale_reference",
-          "owed_xof"
+          "owed_xof",
+          "left_xof"
         ],
         "properties": {
           "reference": {
@@ -100209,7 +100210,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field. In whole F CFA."
+            "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. In whole F CFA."
           },
           "returned_at": {
             "type": "string",
@@ -119109,7 +119110,8 @@
             "type": "object",
             "required": [
               "reference",
-              "owed_xof"
+              "owed_xof",
+              "left_xof"
             ],
             "properties": {
               "reference": {
@@ -119127,7 +119129,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 1000000000,
-                "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field. In whole F CFA."
+                "description": "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. In whole F CFA."
               },
               "returned_at": {
                 "type": "string",
