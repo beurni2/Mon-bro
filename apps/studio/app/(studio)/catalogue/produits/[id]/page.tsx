@@ -27,7 +27,7 @@ import { comparable } from "../../../../../src/daily-pack.ts";
 import { catalogHref, entryHref, entryIdOf, entryPlaceOf, latest, titleOf } from "../../../../../src/entries.ts";
 import { currentImageOf, pickPhoto } from "../../../../../src/photos.ts";
 import { allows, type StudioOperation } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";

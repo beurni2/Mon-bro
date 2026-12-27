@@ -25,7 +25,7 @@ import { siteUrl } from "../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
 import { placeInShops, shopHref } from "../../../../src/shops.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { decidable, holdsMoney } from "../../../../src/verification.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";

@@ -24,7 +24,7 @@ import {
   stillTheShops,
   type PriceCheck,
 } from "./price-checks.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 const example = (operation: string, name: string): Record<string, unknown> => {
   const found = contractExamples(operation)[name];

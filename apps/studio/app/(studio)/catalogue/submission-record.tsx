@@ -9,7 +9,7 @@ import Link from "next/link";
 
 import type { ProposalBody, SuggestionBody } from "../../../src/api.ts";
 import { capitalised, packText } from "../../../src/catalog.ts";
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 import {
   attributeFacts,
   conditionWord,

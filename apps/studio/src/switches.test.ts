@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FeatureSwitchChangeBody, FeatureSwitchListBody } from "./api.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 import {
   AI_FEATURES,
   aiPick,

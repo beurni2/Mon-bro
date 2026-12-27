@@ -11,7 +11,7 @@ import { call, type ShopTypePreviewBody } from "../../../../../src/api.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { categoryChoices } from "../../../../../src/schemas.ts";
 import { pickedPreview, type PickedPreview } from "../../../../../src/shop-types.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { Facts, Lines } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { SaidOnce } from "../../../said-once.tsx";

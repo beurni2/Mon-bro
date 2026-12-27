@@ -26,7 +26,7 @@ import {
   type Side,
   type Statement,
 } from "../../../../../src/statements.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { dayWords } from "../../../../../src/usage.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Facts } from "../../../facts.tsx";

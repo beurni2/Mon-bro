@@ -6,7 +6,7 @@
 import type { BranchProductPageBody, LocalityListBody, ShopBody, ShopPageBody } from "./api.ts";
 import { idOf } from "./catalog.ts";
 import { wordsOf } from "./entries.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 import { cursorOf, joined } from "./submissions.ts";
 import { foldPhrase } from "./term-form.ts";
 import { statusOf, type VerificationStatus } from "./verification.ts";

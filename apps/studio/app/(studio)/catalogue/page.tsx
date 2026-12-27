@@ -13,7 +13,7 @@ import { redirect } from "next/navigation";
 
 import { call, type SubmissionPageBody } from "../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../src/cookies.ts";
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 import {
   EVERY_STATE,
   groupWords,

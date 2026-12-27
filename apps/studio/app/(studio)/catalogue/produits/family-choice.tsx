@@ -9,7 +9,7 @@ import Link from "next/link";
 
 import type { CatalogEntryBody } from "../../../../src/api.ts";
 import { attributesLine, stateWords, titleOf, type Attribute } from "../../../../src/entries.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 
 /** The words a family search takes, as listStudioCatalog's `q` does (1 to 100 characters), or null. */
 export function familyQueryOf(value: unknown): string | null {

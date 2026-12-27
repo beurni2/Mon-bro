@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 
 import { describe, expect, it } from "vitest";
 
-import strings from "../strings/studio.json";
+import { STRINGS as strings } from "./page-strings.ts";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import {
   gapWords,

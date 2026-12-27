@@ -2,7 +2,7 @@
 // (../../../correct/difference-page.tsx).
 import type { Metadata } from "next";
 
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { CorrectDifference } from "../../../correct/difference-page.tsx";
 
 export const metadata: Metadata = { title: t("corrections.back.pageTitle") };

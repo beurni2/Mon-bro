@@ -24,7 +24,7 @@ import { secondsLeft } from "../../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { idOf } from "../../../../../../src/reading.ts";
 import { allows } from "../../../../../../src/roles.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { Facts } from "../../../../facts.tsx";
 import { Simulation } from "../../../../finances/simulation.tsx";

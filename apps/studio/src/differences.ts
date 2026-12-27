@@ -31,7 +31,7 @@ import {
   versionIn,
   whole,
 } from "./reading.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 // ---- The contract's closed lists ----
 
