@@ -96,8 +96,31 @@ export const ReservationSource = tagged(
 
 export const ReservationSourceType = named(
   "ReservationSourceType",
-  "What it was reserved at: a private offer, a price of the day or a private answer. A reservation without it was made at an offer.",
-  Type.Enum(["offer", "daily_price", "price_answer"]),
+  "What it was reserved at: a private offer, a price of the day or a private answer; or campaign, the reservation a Plan d'offre made for a buyer who had paid, once it succeeded (ADR-078). A reservation without it was made at an offer.",
+  Type.Enum(["offer", "daily_price", "price_answer", "campaign"]),
+);
+
+export const CampaignPurchaseEnd = named(
+  "CampaignPurchaseEnd",
+  "Why a purchase from a plan ended without a handover: not_supplied, the shop couldn't supply it (F12; FQ140); dispute, a case was decided for the buyer; payment_taken_back, the partner gave the payment back itself (F10). Its buyer always reads why. In the shop, whoever may read a sale's case does too (`manage_branches`; M19); its other people read not_supplied, and of the two others only that it ended: what became of someone's payment isn't theirs to know (T9, T13).",
+  Type.Enum(["not_supplied", "dispute", "payment_taken_back"]),
+);
+
+export const CampaignPurchase = named(
+  "CampaignPurchase",
+  "What a Plan d'offre adds to the purchase it made (spec §13; B23, M16, M17; ADR-078). Its buyer paid online before, so nothing is ever taken from them by a deadline (T43).",
+  Type.Object({
+    campaign_id: id("The plan."),
+    final_xof: amountXof("« Prix final »: the price it's sold at.", 1),
+    paid_online_xof: amountXof(
+      "« Déjà payé en ligne »: the part of the final price paid online. What was paid above it goes back, and isn't here. The rest is what the counter collects. If the shop can't supply it, this is what goes back.",
+    ),
+    late: Type.Boolean({
+      description:
+        "The last day of collection has passed: it's still there to hand over, and Mon Bro follows it with a case (FQ135). false once it's handed over or ended.",
+    }),
+    ended_because: opt(CampaignPurchaseEnd),
+  }),
 );
 
 export const ReservationCreate = named(
@@ -126,7 +149,7 @@ export const ReservationCreate = named(
 
 export const ReservationState = named(
   "ReservationState",
-  "reserved: held until its deadline; collected: handed over (spec §14); cancelled by the buyer; expired at its deadline, by the server's clock at every read (T1), whatever the sweep has done, unless a case holds it (`on_hold`); resolved by a support case (spec §17). Each but reserved has released its units once (A05), or handed them over. A shop never ends a buyer's reservation (FQ45): one past its deadline is already expired and its units free, so there's nothing for the branch to release.",
+  "reserved: held until its deadline; collected: handed over (spec §14); cancelled by the buyer; expired at its deadline, by the server's clock at every read (T1), whatever the sweep has done, unless a case holds it (`on_hold`); resolved by a support case (spec §17), or, from a plan, ended as `campaign.ended_because` says. One a plan made is never cancelled by its buyer nor expired, and it's ended from the moment its payment is no longer its shop's, whatever job is still to run. Each but reserved releases its units once (A05), a moment later in that one case, or has handed them over. A shop never ends a buyer's reservation (FQ45): one past its deadline is already expired and its units free, so there's nothing for the branch to release.",
   Type.Enum(["reserved", "collected", "cancelled", "expired", "resolved"]),
 );
 
@@ -154,18 +177,21 @@ const reservedTerms = {
   product: OfferProduct,
   quantity: quantity(),
   total_xof: amountXof("The accepted total, kept as reserved (T72)."),
-  amount_due_xof: amountXof('"À payer au retrait": what the counter collects. Nothing is paid upfront (spec §14).'),
+  amount_due_xof: amountXof(
+    '"À payer au retrait": what the counter collects. Nothing is paid upfront (spec §14), but for a plan\'s: 0 when all of it was paid online, and once it ended.',
+  ),
   deadline: instant(
-    "When the hold ends (FQ47's default: 24 hours after reserving, moved to the end of the branch's next opening period if that falls while it's closed; never shorter), snapshotted. While a case holds it, it waits: the case's resolution releases the reservation once or sets a new deadline (slice 8).",
+    "For a plan's, the end of its last day of collection, after which it still waits (`campaign.late`). Otherwise, when the hold ends (FQ47's default: 24 hours after reserving, moved to the end of the branch's next opening period if that falls while it's closed; never shorter), snapshotted. While a case holds it, it waits: the case's resolution releases the reservation once or sets a new deadline (slice 8).",
   ),
   on_hold: Type.Boolean({
     description:
-      "A support case holds it (spec §14, §17): it can't be handed over, and doesn't lapse, until the case resolves; the buyer can still cancel it. Nothing is cancelled silently.",
+      "A support case holds it (spec §14, §17): it can't be handed over, and doesn't lapse, until the case resolves; the buyer can still cancel it, unless a plan made it. Nothing is cancelled silently.",
   }),
   stock_exception: Type.Boolean({
     description:
       "While it reads reserved: its branch's line has fewer units than it promised (spec §9), a count or a discrepancy having found fewer than its reservations hold, until units received, a release or a count cover them. Every reservation of the line reads it while that lasts. The reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself.",
   }),
+  campaign: opt(CampaignPurchase),
   purchase_id: id("The purchase it makes, which the handover completes."),
   created_at: instant("When it was reserved."),
 };
@@ -179,12 +205,15 @@ export const Reservation = named(
     intent_id: opt(id("With an offer alone: the request it reserves for.")),
     offer_id: opt(id("With an offer alone.")),
     offer_version: opt(Type.Integer({ minimum: 1, description: "With an offer alone: the version reserved." })),
+    payment_id: opt(
+      id("With a plan alone: its payment (`getPaymentAttempt`), where what comes back and the way to help are."),
+    ),
     unit_price_xof: amountXof("One unit's price."),
     fees: Type.Array(OfferFee),
     pickup: PickupPlace,
     branch_standing: Type.Enum(["active", "suspended"], {
       description:
-        "suspended: the branch was suspended after the reservation, which can still be collected until its deadline (FQ46); nothing new starts there.",
+        "suspended: the branch was suspended after the reservation, which can still be collected until its deadline (FQ46), or after it for a plan's; nothing new starts there.",
     }),
     storefront_id: opt(id("The branch's public storefront (B31), once published.")),
     thread_id: opt(id("The thread with the branch about the offer, still linked (spec §14).")),
@@ -204,12 +233,13 @@ export const ReservationSummary = named(
     product: OfferProduct,
     quantity: quantity(),
     amount_due_xof: amountXof("What the counter collects."),
-    deadline: instant("When the hold ends."),
+    deadline: instant("When the hold ends; for a plan's, the end of its last day of collection."),
     on_hold: Type.Boolean(),
     stock_exception: Type.Boolean(),
+    campaign: opt(CampaignPurchase),
     ended_at: opt(
       instant(
-        "When it ended, absent while it's reserved: the handover, the buyer's cancellation or the case's resolution; for one that expired, its deadline, whenever its units were released (T1).",
+        "When it ended, absent while it's reserved: the handover, the buyer's cancellation or the case's resolution, or whatever ended a plan's (`campaign.ended_because`); for one that expired, its deadline, whenever its units were released (T1).",
       ),
     ),
   }),
@@ -230,7 +260,9 @@ export const PickupCode = named(
       pattern: PICKUP_DIGITS,
       description: "Six digits. Never logged, cached, notified or sent anywhere else (T13).",
     }),
-    expires_at: instant("When it stops working: the reservation's deadline."),
+    expires_at: instant(
+      "When it stops working: the reservation's deadline. A plan's still works after it, until the handover (FQ135).",
+    ),
     server_time: serverTime(),
   }),
 );
@@ -360,13 +392,13 @@ export const PublicReviewPage = named(
 
 export const PurchaseState = named(
   "PurchaseState",
-  "ready: to hand over, once the buyer has checked the goods; collected: handed over, with its receipt; cancelled: its reservation ended without a handover, its deadline passing included, as of each read (T1). A case's hold is `on_hold`, beside the state, as a refund's state will be (spec §27; M16: sale and refund stay apart).",
+  "ready: to hand over, once the buyer has checked the goods; collected: handed over, with its receipt; cancelled: its reservation ended without a handover, as of each read (T1): its deadline passing included, but for a plan's, which waits (FQ135); and for a plan's, from the moment its payment is no longer its shop's, whatever job is still to run. A case's hold is `on_hold`, beside the state, as a refund's state will be (spec §27; M16: sale and refund stay apart).",
   Type.Enum(["ready", "collected", "cancelled"]),
 );
 
 export const Receipt = named(
   "Receipt",
-  "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees when an offer's version stated them, what was paid at the counter and through the partner, what remains, and when it was handed over.",
+  "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees when an offer's version or a plan stated them, what was paid at the counter and through the partner, what remains, and when it was handed over.",
   Type.Object({
     product: OfferProduct,
     quantity: quantity(),
@@ -375,15 +407,17 @@ export const Receipt = named(
       Type.Integer({
         minimum: 0,
         description:
-          "The warranty of the offer's version reserved, in months: 0 for none (T72). Absent for a price or a private answer, where the shop stated none either way.",
+          "The warranty of the offer's version or of the plan, in months: 0 for none (T72). Absent for a price or a private answer, where the shop stated none either way.",
       }),
     ),
     fees: Type.Array(OfferFee, {
       description: "The fees of the offer's version reserved, in the total (spec §5): none when empty (T72).",
     }),
-    total_xof: amountXof("The accepted total."),
+    total_xof: amountXof("The accepted total; a plan's final price."),
     paid_at_counter_xof: amountXof("Collected at the counter."),
-    paid_online_xof: amountXof("Collected through the payment partner: 0 for an ordinary reservation."),
+    paid_online_xof: amountXof(
+      "The part of the total collected through the payment partner: 0 but for a plan's. What a buyer paid above the final price isn't here: it goes back.",
+    ),
     outstanding_xof: amountXof(
       "What the buyer still owes after the handover: 0 in Stage 2, where the counter collects the whole balance; B24's line (ux B22, B24).",
     ),
@@ -402,7 +436,10 @@ const purchaseFields = {
   amount_due_xof: amountXof("What the counter collects now: 0 once handed over."),
   on_hold: Type.Boolean({ description: "A support case holds it: not handed over until the case resolves." }),
   reservation_id: id(),
-  deadline: instant("Its reservation's deadline: after it, nothing is handed over unless a case held it."),
+  deadline: instant(
+    "Its reservation's deadline: after it, nothing is handed over unless a case held it, or a plan made it (`campaign.late`).",
+  ),
+  campaign: opt(CampaignPurchase),
   receipt: opt(Receipt),
   server_time: serverTime(),
 };
@@ -412,6 +449,7 @@ export const Purchase = named(
   "A purchase, for its buyer (B23, B24): its state, its receipt once handed over, and its review once given.",
   Type.Object({
     ...purchaseFields,
+    payment_id: opt(id("With a plan alone: its payment (`getPaymentAttempt`).")),
     review: opt(MyReview),
     reviewable: Type.Boolean({ description: "Handed over and not yet reviewed: one review per purchase (spec §20)." }),
   }),
@@ -426,10 +464,11 @@ export const PurchaseSummary = named(
     state: PurchaseState,
     branch: BranchRef,
     title: Type.String({ description: "The product's title, as reserved." }),
-    total_xof: amountXof("The accepted total."),
+    total_xof: amountXof("The accepted total; a plan's final price."),
     handed_over_at: opt(instant("When it was handed over.")),
     on_hold: Type.Boolean(),
     reviewable: Type.Boolean(),
+    campaign: opt(CampaignPurchase),
   }),
 );
 
@@ -466,6 +505,7 @@ export const BranchPurchaseSummary = named(
     amount_due_xof: amountXof("What the counter collects now."),
     on_hold: Type.Boolean(),
     deadline: instant("Its reservation's deadline."),
+    campaign: opt(CampaignPurchase),
     handed_over_at: opt(instant("When it was handed over.")),
   }),
 );
@@ -499,7 +539,9 @@ export const BranchDashboard = named(
   "Espace Pro's Accueil for the active branch (M04): its counts, each only for a task the caller's capabilities there allow (T20); a count the caller can't act on is absent, never zero.",
   Type.Object({
     branch: BranchRef,
-    pickups_due: opt(count("With `confirm_pickups`: reservations to hand over before their deadline.")),
+    pickups_due: opt(
+      count("With `confirm_pickups`: reservations to hand over before their deadline, and a plan's after it too."),
+    ),
     on_hold: opt(count("With `confirm_pickups`: purchases a case holds.")),
     stock_exceptions: opt(
       count("With `adjust_stock`: lines with fewer units than they promised, until covered (spec §9)."),

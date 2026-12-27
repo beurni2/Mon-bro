@@ -16,9 +16,7 @@
 //   F19's search field opened the same page, and nothing could be typed in it.
 // - Le Prix du Jour (Stage 3, slice 4b; handoff 6's F01): two packs with their prices in Mes zones, and
 //   « Comparer » (src/screens/HomePrices.tsx).
-// - Les bons plans, until they're built (Stages 6 and 7), are a name alone under « Bientôt », as F01 draws
-//   it: nothing there answers a touch, since it would open an empty page. Les Plans d'offre and Les Plans
-//   d'achat then come before Le Prix du Jour (T53), with what they'll show.
+// - Les bons plans have their tab and nothing here until Accueil reads them (Stage 6, slices 5 and 11).
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -96,12 +94,6 @@ export function Home({ name, zones, onZones, stale, onFind, payment, pickups, pr
         </View>
       </Card>
       <HomePrices {...prices} />
-      <View style={styles.soon} testID="home-soon">
-        <Txt variant="section" accessibilityRole="header">
-          {tb("home.soon")}
-        </Txt>
-        <Txt variant="strong">{tb("welcome.plansTitle")}</Txt>
-      </View>
     </Screen>
   );
 }
@@ -115,6 +107,4 @@ const styles = StyleSheet.create({
   start: { alignSelf: "flex-start", marginTop: 4 },
   pressed: { opacity: 0.7 },
   pickups: { gap: 12 },
-  // Not a card: nothing here answers a touch yet.
-  soon: { gap: 8 },
 });

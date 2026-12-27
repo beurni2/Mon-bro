@@ -741,6 +741,9 @@ describe("Studio's queue and steps (S04; spec §19, §32; FQ71; T13, T54)", () =
       updated_at: deletion["updated_at"],
     });
     expect(JSON.stringify(shown)).not.toContain(awa.phone);
+    // None of them is about a payment of a Plan d'offre, whichever plan is asked about.
+    const ofPlan = await queue(support, "?campaign_id=cmp_guessed");
+    expect([ofPlan.statusCode, items(ofPlan), ofPlan.json<Json>()["next_cursor"]]).toEqual([200, [], undefined]);
     const filtered = items(await queue(support, "?kind=deletion_request&state=open&limit=100"));
     expect(filtered.every((item) => item["kind"] === "deletion_request" && item["state"] === "open")).toBe(true);
     expect(filtered.map(idOf)).toContain(idOf(deletion));

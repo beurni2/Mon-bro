@@ -84,7 +84,7 @@ export const BranchCheckState = named(
 
 export const CampaignEligibility = named(
   "CampaignEligibility",
-  "Whether the merchant can run paid campaigns, apart from its verification (spec §18): partner-approved settlement identity, operational readiness and the paid feature. Other activities don't wait for it.",
+  "Whether the merchant can publish Plans d'offre, apart from its verification (spec §18). Other activities don't wait for it. pending: it lacks something; eligible: nothing; suspended: the shop is restricted or suspended, whatever it has; not_started: a server from before plans existed. What it lacks: settlement_identity, a payout account the partner has checked (FQ129); operational_readiness, Mon Bro allowing it this activity; paid_feature, plans open now, which no shop can change. When only paying is closed, a plan can be published and takes nobody meanwhile.",
   Type.Object({
     status: Type.Enum(["not_started", "pending", "eligible", "suspended"]),
     missing: Type.Array(Type.Enum(["settlement_identity", "operational_readiness", "paid_feature"]), {

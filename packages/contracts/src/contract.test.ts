@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(304);
+    expect(OPERATIONS.length).toBe(314);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -429,8 +429,9 @@ describe("the errors", () => {
       stopDailyPack: ["PREVIEW_STALE"],
     };
     // These have both: a case about a shop's money and a correction are decided once, payouts are sent
-    // once, and each exactly as shown (FQ124, FQ127, FQ128).
-    const both = ["decideStudioCase", "sendStudioPayouts", "decideStudioCorrection"];
+    // once, and each exactly as shown (FQ124, FQ127, FQ128). A plan is published exactly as its shop read it, by a
+    // shop that lacks nothing.
+    const both = ["decideStudioCase", "sendStudioPayouts", "decideStudioCorrection", "publishBranchCampaign"];
     for (const id of both) expect(codes(id), id).toEqual(expect.arrayContaining(["PREVIEW_STALE", "STATE_CONFLICT"]));
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));
@@ -1573,6 +1574,8 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...of("Pack", ["count", "container", "size"]),
       ...of("PackSize", ["value", "unit"]),
     ];
+    // What a Plan d'offre adds to the purchase it made: its price and what was paid of it, never whose, nor the payment.
+    const fromPlan = of("CampaignPurchase", ["campaign_id", "final_xof", "paid_online_xof", "late", "ended_because"]);
     const reservation = [
       // `source` says which of the shop's own prices it was made at, never the request, the offer or the answer.
       ...of("BranchReservation", [
@@ -1588,9 +1591,11 @@ describe("the projection rules (T9, T13, T14)", () => {
         "deadline",
         "on_hold",
         "stock_exception",
+        "campaign",
         "purchase_id",
         "created_at",
       ]),
+      ...fromPlan,
       ...branch,
       ...product,
     ];
@@ -1628,8 +1633,10 @@ describe("the projection rules (T9, T13, T14)", () => {
           "amount_due_xof",
           "on_hold",
           "deadline",
+          "campaign",
           "handed_over_at",
         ]),
+        ...fromPlan,
         ...product,
       ],
       BranchPurchase: [
@@ -1644,10 +1651,12 @@ describe("the projection rules (T9, T13, T14)", () => {
           "on_hold",
           "reservation_id",
           "deadline",
+          "campaign",
           "receipt",
           "server_time",
           "handed_over_by",
         ]),
+        ...fromPlan,
         ...of("Receipt", [
           "product",
           "quantity",
@@ -1729,6 +1738,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       listBranchPurchases: "BranchPurchasePage",
       getBranchPurchase: "BranchPurchase",
       redeemPurchase: "BranchPurchase",
+      reportPurchaseNotSupplied: "BranchPurchase",
       getBranchDashboard: "BranchDashboard",
       listBranchReviews: "BranchReviewPage",
       respondToReview: "BranchReview",
@@ -1943,6 +1953,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "reference",
         "state",
         "for",
+        "campaign_id",
         "maximum_price_xof",
         "final_price_xof",
         "collected_at",

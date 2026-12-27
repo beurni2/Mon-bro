@@ -565,7 +565,7 @@ const oldest = (what: string) =>
 
 export const StudioMoneyHealth = named(
   "StudioMoneyHealth",
-  "Spec §33's measures of the money, for the page where someone acts on each: payments and the partner's messages (S09), refunds (S10), payouts (S11), statements (S12). The delay at a close joins in Stage 6, the notifications that wait in Stage 5.",
+  "Spec §33's measures of the money, for the page where someone acts on each: payments and the partner's messages (S09), refunds (S10), payouts (S11), statements (S12). The delay at a plan's close is on the plans' own pages (`StudioCampaignSummary.late`); the notifications that wait join in Stage 5.",
   Type.Object({
     simulated: simulated(),
     unresolved_payments: count("The payments whose outcome isn't settled: `pending` or `to_verify`."),

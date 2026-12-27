@@ -1422,6 +1422,11 @@ describe("the purchases as the buyer and the counter read them (B23, B24, M16, M
     expect(found.map((item) => [item["id"], item["product"]])).toEqual([
       [late.purchaseId, products.get(late.purchaseId)],
     ]);
+    // None of these comes from a Plan d'offre, whichever plan is asked about.
+    for (const beside of ["", "&view=ready", "&limit=1", `&reference=${reference}`]) {
+      const none = await board(desk, at.branchId, `?campaign_id=pl_guessed${beside}`);
+      expect([none.statusCode, items(none), none.json<Json>()["next_cursor"]], beside).toEqual([200, [], undefined]);
+    }
     const paged = await board(desk, at.branchId, "?limit=2");
     expect(
       items(await board(desk, at.branchId, `?limit=2&cursor=${String(paged.json<Json>()["next_cursor"])}`)).map(

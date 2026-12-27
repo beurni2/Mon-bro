@@ -49,7 +49,7 @@ The rule wins until the founder decides; each is for the slice that builds the s
 
 **For the buyer**
 - **D1. B15's two tabs** are drawn as two outlined buttons; the build keeps the app's one segment, filled on the chosen side. « Plus on est nombreux, moins on paie. », under the title today, isn't drawn: it stays on the empty page alone.
-- **D2. Lines that open a page** (B04, B15) have no chevron. The build adds the one the app's lists have (handoff 7's D3).
+- **D2. Lines that open a page** (B04, B15) have no chevron. The build adds the one the app's lists have (handoff 7's D3), by the name on B15. B15's photo box is the app's own, 92 points wide where F02 draws 54: its words are 12 points at least, and a photo's kind (« représentative ») must fit under it.
 - **D3. Empty room under a one-line name** (B15, B16, B20, M13 / Produit et stock): the frame keeps a second line's place. The build closes it.
 - **D4. Words that break badly.** « sac de 25 / kg », « 7 000 F / CFA »: the build keeps the no-break spaces the app already has (T48).
 - **D5. The collection's hour** is missing on B16 / Paiement intégral (« Retrait du 7 décembre au 12 décembre ») and there on the others. The build always says it.

@@ -824,13 +824,11 @@ describe("Accueil says each way to shop once (ADR-067)", () => {
       "home-zones",
     ]);
 
-    // Les bons plans until they're built: a name alone, no card, and it says so.
+    // Nothing is announced: Les bons plans have their tab.
     const all = texts(root).map((words) => words.trim());
-    for (const once of [tb("home.find"), tb("welcome.plansTitle"), tb("daily.title"), tb("daily.noneHere")])
+    for (const once of [tb("home.find"), tb("daily.title"), tb("daily.noneHere")])
       expect(all.filter((words) => words === once)).toHaveLength(1);
-    const soon = screen.getByTestId("home-soon");
-    expect(texts(soon)).toEqual([tb("home.soon"), tb("welcome.plansTitle")]);
-    expect(StyleSheet.flatten(soon.props.style as StyleProp<ViewStyle>)?.borderWidth).toBeUndefined();
+    expect(all).not.toContain("Bientôt");
   });
 });
 
@@ -3682,8 +3680,8 @@ describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
   test("F56: the name, what Mon Bro checked on the forest edge, the details, then the reviews with their five ratings", async () => {
     await show("B31-fiche");
     const order = drawn().filter((id) => id.startsWith("shop-"));
-    const at = ["shop-name", "shop-change", "shop-standing", "shop-details", "shop-categories", "shop-no-plans"].map(
-      (id) => order.indexOf(id),
+    const at = ["shop-name", "shop-change", "shop-standing", "shop-details", "shop-categories"].map((id) =>
+      order.indexOf(id),
     );
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -3714,7 +3712,6 @@ describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
     await show("B31-inactive-ou-restreinte");
     expect(style("shop-standing").borderLeftColor).not.toBe(color.forest);
     screen.getByTestId("shop-no-reservations");
-    expect(screen.queryByTestId("shop-no-plans")).toBeNull();
     screen.getByTestId("shop-details");
     screen.getByText("Avis issus d’achats terminés");
     for (const control of controls(screen.root))
