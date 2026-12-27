@@ -43,7 +43,9 @@ export type JobKind =
   | "payout.follow"
   | "case_decision.apply"
   | "statements.fetch"
-  | "statement.compare";
+  | "statement.compare"
+  | "campaign.close"
+  | "campaign.units";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {

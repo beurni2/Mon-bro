@@ -1079,9 +1079,11 @@ class Steps:
         return 0
 
     @staticmethod
-    def parts_problems(outputs):
+    def parts_problems(outputs, wanted=None):
         """What keeps the jobs' `part` outputs from being every part of PARTS, each once, that together
-        ran every test once."""
+        ran every test once. The `web` workflow, which runs only the touched apps' parts, names them in
+        `wanted` (tools/ci/web_evidence.py)."""
+        wanted = PARTS if wanted is None else wanted
         problems, found = [], {}
         for text in outputs:
             if not text:
@@ -1089,7 +1091,7 @@ class Steps:
             try:
                 part = json.loads(text)
                 where = (part["step"], part["package"])
-                if where[1] not in PARTS.get(where[0], {}):
+                if where[1] not in wanted.get(where[0], {}):
                     raise ValueError("no such part")
                 if not all(KEY.fullmatch(key) for key in part["ran"]):
                     raise ValueError("a test's key")
@@ -1097,7 +1099,7 @@ class Steps:
                     (part["part"], part["of"], part["tests"], part["digest"], part["ran"]))
             except (ValueError, KeyError, TypeError) as error:
                 problems.append(f"can't read a job's part ({error!r})")
-        for step, packages in PARTS.items():
+        for step, packages in wanted.items():
             for package, of in packages.items():
                 parts = found.get((step, package), [])
                 name = f"{package}'s {step}"
