@@ -3437,7 +3437,7 @@ const labFanListed = {
   amountDue: labFanSold.amountDue,
   deadline: labFanSold.deadline,
   onHold: false,
-  plan: { late: false },
+  plan: { late: false, simulated: true },
 };
 export const labPlanPickup = {
   readAt: labFanSold.serverTime,
