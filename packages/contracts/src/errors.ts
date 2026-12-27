@@ -89,6 +89,14 @@ export const ERRORS = {
     409,
     "Le Prix du Jour doesn't follow this pack, or no longer does (cat §9.3): there's no price to ask for, to watch or to keep. Nothing was written.",
   ],
+  QUOTE_STALE: [
+    409,
+    "The quote can't be used to join any more: its ten minutes passed, or it isn't for these terms (T33). Ask for another and show it again, its box unticked; nothing was held or charged.",
+  ],
+  CAMPAIGN_FULL: [
+    409,
+    "Every place of the plan is paid or being paid now (T37): nothing was held or charged. One may come back before the close.",
+  ],
   PICKUP_CODE_REFUSED: [
     422,
     "The pickup code isn't accepted: wrong, or replaced by a reissue (T25). The same answer for each, saying nothing about any buyer or purchase; nothing was handed over, and only the attempt was kept, for the limits (RATE_LIMITED).",

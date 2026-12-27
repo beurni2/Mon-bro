@@ -5,6 +5,7 @@
 // packages/contracts/src/fixtures/examples.ts (beurni2/tadayo at 9e4fda0, ADR-018).
 import { messageOf, type ErrorCodeName } from "../errors.ts";
 import { AI_EXAMPLES } from "./ai.ts";
+import { boutiqueAPublicId, CAMPAIGN_EXAMPLES, storefrontCampaigns } from "./campaigns.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
@@ -261,6 +262,13 @@ const boutiqueAwaStorefront = storefrontOf(boutiqueAwaPissy, {
   business_name: merchants.maisonAwa.business_name,
   category_ids: maisonAwa.category_ids,
   standing: "closed",
+});
+const boutiqueAStorefront = storefrontOf(branchDetail(branches.boutiqueAGounghin, "Rue du marché"), {
+  public_id: boutiqueAPublicId,
+  business_name: merchants.boutiqueA.business_name,
+  category_ids: ["cat_electromenager"],
+  standing: "verified",
+  landmark: "En face de la pharmacie",
 });
 const linkTo = (storefront: typeof maisonAwaStorefront) => ({
   public_id: storefront.public_id,
@@ -679,6 +687,17 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         price_count: 2,
         counted_until: storefrontPricesUntil,
         server_time: "2026-12-02T09:10:00Z",
+      },
+    },
+    with_a_plan: {
+      summary: "Boutique A · Gounghin with its Plan d'offre for the fan (Stage 6)",
+      value: {
+        storefront: boutiqueAStorefront,
+        other_branches: [],
+        prices: [],
+        price_count: 0,
+        campaigns: storefrontCampaigns,
+        server_time: "2026-12-03T10:00:00Z",
       },
     },
   },
@@ -1415,6 +1434,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...SAVED_EXAMPLES,
   ...STUDIO_PRICE_EXAMPLES,
   ...PAYMENT_EXAMPLES,
+  ...CAMPAIGN_EXAMPLES,
   ...STUDIO_PAYMENT_EXAMPLES,
   ...SHOP_MONEY_EXAMPLES,
   ...STUDIO_CASE_EXAMPLES,
