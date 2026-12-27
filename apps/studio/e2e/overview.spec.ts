@@ -412,19 +412,24 @@ test("a refused refresh ends the session", async ({ page, context }) => {
   await plant(context, "__Host-mb_installation", "6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f");
   await plant(context, "__Host-mb_session", studioSession(30));
   await mock(context, { refreshSession: "code=401, example=UNAUTHENTICATED" });
-  await page.goto("/a-traiter");
+  await page.goto("/catalogue/produits?etat=draft");
   expect(new URL(page.url()).pathname).toBe("/connexion");
   await expect(page.getByText("La session a expiré. Reconnectez-vous.")).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeUndefined();
+  // Signed in again, the page asked for opens.
+  expect(await opened(context, "__Host-mb_asked")).toBe("/catalogue/produits?etat=draft");
 });
 
-test("signing out revokes and forgets the session", async ({ page, context }) => {
+test("signing out revokes and forgets the session, and the page asked for before it", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
+  await plant(context, "__Host-mb_asked", "/catalogue/produits");
   await page.goto("/a-traiter");
   await resetSeen();
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByText("Session terminée.")).toBeVisible();
-  expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeUndefined();
+  const names = (await context.cookies()).map((c) => c.name);
+  expect(names).not.toContain("__Host-mb_session");
+  expect(names).not.toContain("__Host-mb_asked");
   const signOut = (await seenByApi()).filter((r) => r.path === "/v1/auth/sign-out");
   expect(signOut.map((r) => r.bearer)).toEqual(["mock-access-token-studio"]);
   await page.goto("/a-traiter");

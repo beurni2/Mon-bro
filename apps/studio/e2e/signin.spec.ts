@@ -3,7 +3,18 @@
 // spec §32; ADR-008; T13, T21). Built from handoff 2's F21 to F25, F51 and F52, and handoff 1's F46.
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 
-import { accessible, mock, opened, plant, resetSeen, seenByApi, SERVER_TIME, shoot } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  mock,
+  opened,
+  plant,
+  resetSeen,
+  seenByApi,
+  SERVER_TIME,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const STAFF = { verifySignInCode: "example=second_factor" };
 const ENROL = { verifySignInCode: "example=second_factor_enrollment" };
@@ -650,4 +661,86 @@ test("changing the number forgets the steps so far, from the SMS code, the secon
   await page.getByRole("button", { name: "Modifier le numéro" }).click();
   await expect(page.getByLabel("Indicatif et numéro de téléphone")).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_second_factor")).toBeUndefined();
+});
+
+const ASKED = "/catalogue/produits/nouveau?categorie=cat_televiseurs";
+const HEADING = "Ajouter un produit";
+
+/** Another site's page with a link to one of Studio's, and a press on it: the browser holds Studio's cookies back. */
+async function followFromElsewhere(page: Page, path: string) {
+  await page.route("https://messages.example/", (route) =>
+    route.fulfill({ contentType: "text/html", body: `<a href="${BASE}${path}">Voir</a>` }),
+  );
+  await page.goto("https://messages.example/");
+  await page.getByRole("link", { name: "Voir" }).click();
+}
+
+const cookieNames = async (context: BrowserContext) => (await context.cookies()).map((c) => c.name);
+
+test("a link from another site opens the page it names for someone signed in, never the sign-in", async ({
+  page,
+  context,
+}) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await followFromElsewhere(page, ASKED);
+  await expect(page).toHaveURL(`${BASE}${ASKED}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADING);
+  expect(await cookieNames(context)).not.toContain("__Host-mb_reopened");
+  // Again at once: the mark the first left doesn't stand in the way.
+  await followFromElsewhere(page, "/connexion");
+  await expect(page).toHaveURL(`${BASE}/a-traiter`);
+});
+
+test("signed out, the page a link names opens once the sign-in is done, and only that once", async ({
+  page,
+  context,
+}) => {
+  await mock(context, STAFF);
+  await followFromElsewhere(page, ASKED);
+  await expect(page).toHaveURL(`${BASE}/connexion`);
+  await page.getByLabel("Indicatif et numéro de téléphone").fill(NUMBER);
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
+  await page.getByLabel("Code à six chiffres").fill("123456");
+  await page.getByRole("button", { name: "Vérifier le code" }).click();
+  await page.getByLabel(TOTP_LABEL).fill("123456");
+  await page.getByRole("button", { name: "Vérifier et ouvrir Studio" }).click();
+  await expect(page).toHaveURL(`${BASE}${ASKED}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADING);
+  expect(await cookieNames(context)).not.toContain("__Host-mb_asked");
+});
+
+test("a link from another site signs no one out", async ({ page, context }) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await resetSeen();
+  await followFromElsewhere(page, "/deconnexion?motif=session");
+  await expect(page).toHaveURL(`${BASE}/a-traiter`);
+  expect((await seenByApi()).filter((r) => r.path === "/v1/auth/sign-out")).toEqual([]);
+  expect(await cookieNames(context)).toContain("__Host-mb_session");
+});
+
+test("someone signed in who opens the sign-in goes on to the page they asked for", async ({ page, context }) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await plant(context, "__Host-mb_asked", ASKED);
+  await page.goto("/connexion");
+  await expect(page).toHaveURL(`${BASE}${ASKED}`);
+  expect(await cookieNames(context)).not.toContain("__Host-mb_asked");
+  await page.goto("/connexion");
+  await expect(page).toHaveURL(`${BASE}/a-traiter`);
+});
+
+test("a page from another site's link is opened again once, then gives the sign-in", async ({ request }) => {
+  const headers = { "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" };
+  const first = await request.get(ASKED, { headers, maxRedirects: 0 });
+  expect(first.status()).toBe(200);
+  expect(await first.text()).toContain('<meta http-equiv="refresh" content="0">');
+  expect(first.headers()["cache-control"]).toBe("private, no-store");
+  expect(first.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  const mark = first.headers()["set-cookie"] ?? "";
+  expect(mark).toMatch(/^__Host-mb_reopened=1;.*Max-Age=10;.*Secure; HttpOnly; SameSite=lax$/u);
+  const second = await request.get(ASKED, {
+    headers: { ...headers, cookie: "__Host-mb_reopened=1" },
+    maxRedirects: 0,
+  });
+  expect(second.status()).toBe(303);
+  expect(second.headers()["location"]).toBe("/connexion");
 });

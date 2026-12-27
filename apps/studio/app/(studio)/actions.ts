@@ -3,9 +3,12 @@
 // cookies, whatever the API answered.
 import { redirect } from "next/navigation";
 
+import { takeAsked } from "../../src/cookies.ts";
 import { endSession } from "../../src/sign-out.ts";
 
 export async function signOut(): Promise<null> {
   await endSession();
+  // Whoever signs in next starts at « À traiter ».
+  await takeAsked();
   redirect("/connexion?motif=fin");
 }
