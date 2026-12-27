@@ -93,7 +93,9 @@ const valuesOf = (schema: unknown): readonly string[] => (schema as { readonly e
 
 describe("the contract's values", () => {
   it("are all read, and each has its words", () => {
-    expect([...CASE_KINDS].sort()).toEqual([...valuesOf(StudioCaseKind)].sort());
+    // A Plan d'offre's two are known before the contract has them (FQ135, FQ140).
+    const kinds = new Set([...valuesOf(StudioCaseKind), "purchase_not_collected", "purchase_not_supplied"]);
+    expect([...CASE_KINDS].sort()).toEqual([...kinds].sort());
     expect([...EVENT_KINDS].sort()).toEqual([...valuesOf(StudioSupportEventKind)].sort());
     expect([...PROBLEMS].sort()).toEqual([...valuesOf(PaymentProblem)].sort());
     expect([...ENDS].sort()).toEqual([...valuesOf(StudioCaseMoney.properties.decision)].sort());

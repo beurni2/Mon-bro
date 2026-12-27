@@ -39,6 +39,7 @@ export const REFUND_REASONS = [
   "price_difference",
   "minimum_not_met",
   "seller_cancelled",
+  "plan_cancelled",
   "buyer_cancelled",
   "not_supplied",
   "no_place",
@@ -309,6 +310,8 @@ export interface Sale {
   readonly finalXof: number | null;
   readonly collectedAt: string | null;
   readonly share: Share;
+  /** The Plan d'offre it was made in, for the way to its page alone (S06); null for a purchase of another origin. */
+  readonly planId: string | null;
 }
 export function pickSale(value: unknown): Sale {
   const order = record(value);
@@ -322,6 +325,7 @@ export function pickSale(value: unknown): Sale {
     finalXof: may(order["final_price_xof"], amount),
     collectedAt: may(order["collected_at"], instant),
     share: pickShare(order["share"]),
+    planId: may(order["campaign_id"], idOf),
   };
 }
 

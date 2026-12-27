@@ -13,6 +13,7 @@ import {
   plant,
   resetSeen,
   seenByApi,
+  sentHtml,
   shoot,
   standsIn,
   studioSession,
@@ -62,7 +63,7 @@ async function check(page: Page, found: string, note?: string): Promise<void> {
 
 /** The ids the pages don't need never reach their HTML or their payload (T9). */
 async function nothingUnshown(page: Page): Promise<void> {
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["br_alimentation", "br_maison", "zone_pissy", "zone_gounghin", "var_riz", "var_huile", "usr_"]) {
     expect(html).not.toContain(id);
   }

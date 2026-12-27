@@ -30,6 +30,7 @@ import {
   holdsTheShare,
   leftToSettle,
   newsDue,
+  openedByServer,
   outcomeWords,
   pickCase,
   purchaseWords,
@@ -148,9 +149,7 @@ export default async function CasePage({
       allowed={allowedFor(c, roles)}
       reader={reader}
       // The server's own case too, when its shop reads it: the sale's buyer never does (T9).
-      unread={
-        c.kind === "money_recovery" ? "cases.actions.serverCase" : reader === "team" ? "cases.actions.studioCase" : null
-      }
+      unread={openedByServer(c) ? "cases.actions.serverCase" : reader === "team" ? "cases.actions.studioCase" : null}
       withShop={c.shop !== null}
       warnShop={c.kind !== "shop_payout" && c.kind !== "shop_restriction"}
       askingHolds={freesTheShare(c)}
