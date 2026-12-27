@@ -15,6 +15,7 @@ import { waitsForPartner } from "./instructions.ts";
 import { heldOfEach, postEach } from "./journal.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
+import { sharedOut, type Payable } from "./payout-parts.ts";
 import { lockPayout, PAYOUT, type PayoutCase } from "./payout-word.ts";
 import {
   addPayoutStep,
@@ -22,7 +23,6 @@ import {
   changePayout,
   lockPayouts,
   makePayout,
-  MOST_SALES,
   paidAfterAll,
   putAside,
   type PayoutOf,
@@ -85,15 +85,30 @@ export async function preparePayouts(deps: WorkerDeps, job: ClaimedJob): Promise
 }
 
 /**
- * One branch's: the sales put aside that can't be paid any more go back, and those that can, that no payout has, join
- * one that waits to be sent, the first collected first, or a new one. So a branch nobody pays for a week has one, not
- * seven. Its orders, then its payouts, are locked (ADR-077), so a sending waits, or is waited for.
+ * The most the partner pays at once on the account `of`'s shop has now: null when it names no ceiling there, or when it
+ * isn't the partner this server speaks to.
  */
-async function prepare(deps: Pick<Deps, "clock">, tx: Tx, of: PayoutOf): Promise<void> {
+async function ceilingOf(tx: Tx, partner: PartnerAdapter | undefined, of: PayoutOf): Promise<number | null> {
+  if (partner?.provider !== of.provider || partner.environment !== of.environment) return null;
+  const [account] = await tx<{ network_id: string }[]>`
+    SELECT network_id FROM app.payout_account
+    WHERE merchant_id = ${of.merchant_id} AND (provider, environment) = (${of.provider}, ${of.environment})
+      AND replaced_at IS NULL
+  `;
+  return partner.payoutNetworks.find(({ id }) => id === account?.network_id)?.mostXof ?? null;
+}
+
+/**
+ * One branch's: the sales put aside that can't be paid any more go back, and those that can are shared out between the
+ * payouts that wait to be sent and new ones (./payout-parts.ts). So a branch nobody pays for a week has one, not seven,
+ * unless the partner wouldn't pay it at once. Its orders, then its payouts, are locked (ADR-077), so a sending waits, or is
+ * waited for.
+ */
+async function prepare(deps: Pick<WorkerDeps, "clock" | "partner">, tx: Tx, of: PayoutOf): Promise<void> {
   const waiting = await tx<{ id: string }[]>`
     SELECT id FROM app.payout
     WHERE branch_id = ${of.branch_id} AND provider = ${of.provider} AND environment = ${of.environment}
-      AND state = 'preparing' ORDER BY created_at, id
+      AND state = 'preparing'
   `;
   const ids = waiting.map(({ id }) => id);
   const orders = await tx<{ id: string }[]>`
@@ -105,28 +120,28 @@ async function prepare(deps: Pick<Deps, "clock">, tx: Tx, of: PayoutOf): Promise
   `;
   const payouts = (await lockPayouts(tx, ids)).filter(({ state }) => state === "preparing");
   const now = await deps.clock.sample(tx);
-  const sales = await tx<{ order_id: string; payout_id: string | null; payable: boolean }[]>`
-    SELECT s.order_id, l.payout_id, s.state = 'payable' AS payable
+  const sales = await tx<(Payable & { readonly payable: boolean })[]>`
+    SELECT s.order_id, s.amount_xof::float8 AS amount_xof, l.payout_id, s.state = 'payable' AS payable
     FROM (${salesMoney(tx, tx`o.id = ANY (${orders.map(({ id }) => id)})`, now)}) s
     LEFT JOIN app.payout_line l ON l.order_id = s.order_id AND l.pays
     ORDER BY s.handed_over_at, s.order_id COLLATE "C"
   `;
-  const gone = sales.filter(({ payout_id: payout, payable }) => payout !== null && !payable);
-  await tx`
-    DELETE FROM app.payout_line
-    WHERE pays AND order_id = ANY (${gone.map(({ order_id: id }) => id)}) AND payout_id = ANY (${payouts.map(({ id }) => id)})
-  `;
-  let free = sales.filter(({ payout_id: payout, payable }) => payout === null && payable).map(({ order_id: id }) => id);
-  for (const id of ids) {
-    const payout = payouts.find((each) => each.id === id);
-    if (payout === undefined) continue;
-    const kept = sales.filter((sale) => sale.payout_id === id && sale.payable).length;
-    const joins = free.slice(0, MOST_SALES - kept);
-    free = free.slice(joins.length);
-    await putAside(tx, id, joins);
-    if (kept + joins.length === 0) await changePayout(tx, payout, now, { state: "dropped" });
+  const open = payouts.map(({ id }) => id);
+  const parts = sharedOut(
+    sales.filter(({ payout_id: payout, payable }) => payable && (payout === null || open.includes(payout))),
+    open,
+    await ceilingOf(tx, deps.partner, of),
+  );
+  // The others leave the payout they wait in: they can't be paid any more, or it has no room for them.
+  const stay = new Set(parts.flatMap((part) => part.stay));
+  const leave = sales.map(({ order_id: id }) => id).filter((id) => !stay.has(id));
+  await tx`DELETE FROM app.payout_line WHERE pays AND order_id = ANY (${leave}) AND payout_id = ANY (${open})`;
+  for (const part of parts) {
+    const payout = payouts.find(({ id }) => id === part.payout_id);
+    if (payout === undefined) await makePayout(tx, of, part.join, now);
+    else if (part.stay.length + part.join.length > 0) await putAside(tx, payout.id, part.join);
+    else await changePayout(tx, payout, now, { state: "dropped" });
   }
-  for (; free.length > 0; free = free.slice(MOST_SALES)) await makePayout(tx, of, free.slice(0, MOST_SALES), now);
 }
 
 /** Makes the one open preparation, due now, unless it's there: the worker asks at its start and every hour after. */

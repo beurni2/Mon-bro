@@ -167,6 +167,29 @@ export function partnerSuite(name: string, prepare: () => Promise<PartnerBench>)
       }
     });
 
+    it("says the most it pays at once on each network, and moves nothing above it, whatever the account (FQ21)", async () => {
+      const { right } = bench.accounts;
+      for (const { id, mostXof } of adapter.payoutNetworks)
+        expect([id, mostXof === null || (Number.isSafeInteger(mostXof) && mostXof > 0)]).toEqual([id, true]);
+      const most = adapter.payoutNetworks.find(({ id }) => id === right.network)?.mostXof ?? null;
+      // One that names none has nothing to keep to, until its contract does.
+      if (most === null) return;
+      const account = newReference();
+      await adapter.checkAccount({ ...right, reference: account, merchant });
+      await bench.settle();
+      const [whole, above] = [newReference(), newReference()];
+      await adapter.submitPayout({ reference: whole, amount: most, merchant, account });
+      const { declined } = await adapter.submitPayout({ reference: above, amount: most + 1, merchant, account });
+      await bench.settle();
+      expect((await adapter.lookupPayout(whole)).movements).toMatchObject([{ status: "confirmed", amount: most }]);
+      // Refused as a movement of its own, or turned down with none made, and never because of the account.
+      const [refused] = (await adapter.lookupPayout(above)).movements;
+      expect(["failed", undefined]).toContain(refused?.status);
+      const code = refused?.code ?? declined;
+      expect(code).not.toBeNull();
+      expect(adapter.refusesAccount(code ?? "")).toBe(false);
+    });
+
     it("says it never had an instruction it never had", async () => {
       for (const kind of ["collection", "refund", "payout"] as const)
         expect((await look[kind](newReference())).movements, kind).toEqual([]);

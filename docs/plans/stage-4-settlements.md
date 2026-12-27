@@ -18,6 +18,7 @@ The payouts are four pull requests, slices 8b to 8e, since one would be too much
 | Where each sale's money is, and everything that holds it | `services/api/src/money/shares.ts` |
 | What the partner's word does to an instruction of ours, a refund or a payout | `services/api/src/money/instruction-word.ts` |
 | A payout's row, the daily preparation, and the locks | `services/api/src/money/payouts.ts` |
+| How a branch's sales are shared out between payouts, since `stage-4-payout-ceilings.md` | `services/api/src/money/payout-parts.ts` |
 | What the partner's word does to a payout | `services/api/src/money/payout-word.ts` |
 | The worker's `payouts.prepare` and `payout.follow` | `services/api/src/money/payout-jobs.ts` |
 | What Studio reads of payouts and held sales | `services/api/src/money/payout-reads.ts` |
@@ -58,7 +59,7 @@ One branch's, to its merchant's one account (FQ124). Its lines are whole sales: 
 **The 24 hours** are those of a refund (FQ126): the default gains the payout.
 
 **Prepared once a day,** at 6 h in Ouagadougou, by the worker; one that was stopped does it when it's back.
-- For each branch: the sales put aside that aren't payable any more go back, and the payable ones that no payout has are put in the payout that waits to be sent, or in a new one. So a branch whose payouts nobody sends for a week has one, not seven. Two hundred sales at most in each, the first collected first.
+- For each branch: the sales put aside that aren't payable any more go back, and the payable ones that no payout has are put in the payout that waits to be sent, or in a new one. So a branch whose payouts nobody sends for a week has one, not seven. Two hundred sales at most in each, the first collected first; and none above what the partner pays at once where the shop's account is, so a branch may have several the same morning (`stage-4-payout-ceilings.md`).
 - A sale is in one payout at a time: the database refuses a second one while the first hasn't been refused.
 - Preparing moves no money and promises nothing: what counts is asked again at the preview, and at the sending.
 
@@ -75,7 +76,7 @@ One branch's, to its merchant's one account (FQ124). Its lines are whole sales: 
 As a refund's, by the same code (`docs/plans/stage-4-refunds.md` section 4): confirmed whoever says so; failed, by the partner's record alone; another sum, currency or shop, `mismatch`.
 
 - **Paid:** the journal posts each sale's share out of the partner's account, at the partner's moment, all of them or none.
-- **Refused:** its sales join the payout prepared next, if nothing holds them.
+- **Refused:** its sales join the payout prepared next, if nothing holds them. From the second refusal of the same money, Studio says so while its next payout is prepared (`refused_before`; `stage-4-payout-ceilings.md`).
 - **Refused because of the account:** the partner can't pay it, so it's good for nothing: it reads `refused`, every sale of the shop is held by `account_not_verified`, and the owner gives an account again, the same number or another. The contract said « until the partner checks it again »: we no longer have the number to ask with (T13), so it says this instead. Without it, the same sale would be refused every day.
 - **Paid after all, once refused:** the partner's message, or its record, says so. From then on that money goes to nobody a second time: each of its sales is held by `partner_difference` at once; one already in another payout that hasn't reached the partner keeps that payout from leaving; giving it back to the buyer isn't offered, and a refund already decided doesn't leave. A signed « paid » that the record then denies stays to be checked. What's done about it is slice 9's: until then a payout kept from leaving waits whole, with its other sales, and reads `to_verify` after 24 hours, so slice 9 also gives one that never left an end. Another debit of the same order has nothing to do with it: its refund leaves.
 - **Contradicted once it ended,** paid or refused, a payout reads `to_verify`, counts in « Finances » and can be asked about again: at once with the partner's record, or after 24 hours without it.

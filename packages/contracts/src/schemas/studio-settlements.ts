@@ -85,6 +85,11 @@ const payoutFields = {
   trouble: opt(PayoutTrouble),
   refusal: opt(PayoutRefusal),
   no_trace: Type.Boolean({ description: NO_TRACE }),
+  refused_before: opt(
+    count(
+      "While `preparing`: how many payouts that held one of its sales the partner has refused for a reason it alone knows (`other`), for the sale that met the most of them. One it has no trace of isn't one of them. Absent once it's sent.",
+    ),
+  ),
   prepared_at: instant("When it was prepared."),
   sent_at: opt(instant("When it was sent. Absent while `preparing`.")),
   paid_at: opt(instant("With `paid`: when the partner says the account received it.")),
@@ -153,6 +158,9 @@ export const StudioPayout = named(
   "One payout as finance reads it (S11): its sum, its account, its sales, what the partner said of it, and what may be done now.",
   Type.Object({
     ...payoutFields,
+    last_refused: record(
+      "With `refused_before` at 1 or more: the last payout the partner refused with that sale, the one to ask it about.",
+    ),
     currency: currency(),
     provider_reference: opt(partnerReference("The payout's reference at the partner.")),
     lines: Type.Array(StudioPayoutSale, {
