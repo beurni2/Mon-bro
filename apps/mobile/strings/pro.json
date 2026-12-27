@@ -327,6 +327,7 @@
     "photoTitle": "Photo de la façade",
     "photoNone": "Une photo lisible de la façade aide l’examen de la boutique.",
     "photoChosen": "Photo choisie, envoyée avec le dossier.",
+    "photoReady": "Photo choisie, prête à envoyer.",
     "photoChosenRequest": "Photo choisie, envoyée avec les éléments demandés.",
     "photoSaved": "Photo enregistrée.",
     "photoKept": "La photo précédente est conservée dans l’historique.",
@@ -341,6 +342,8 @@
     "documentAdd": "Ajouter un document",
     "documentAsked": "Nécessaire à l’examen du dossier. PDF, JPEG ou PNG, 10 Mo au plus.",
     "documentChosen": "Document choisi, envoyé avec le dossier.",
+    "documentReady": "Document choisi, prêt à envoyer.",
+    "documentKinds": "PDF, JPEG ou PNG, 10 Mo au plus.",
     "documentChosenRequest": "Document choisi, envoyé avec les éléments demandés.",
     "kind": {
       "identity_document": "Pièce d’identité",
@@ -355,6 +358,8 @@
       "slow": "Le fichier est encore en cours de vérification. Réessayez dans un instant.",
       "photoNeeded": "Ajoutez une photo de la façade pour soumettre le dossier.",
       "documentNeeded": "Ajoutez ce document pour soumettre le dossier.",
+      "photoMissing": "Ajoutez une photo de la façade.",
+      "documentMissing": "Ajoutez ce document.",
       "again": "Ce fichier n’a pas pu être envoyé : choisissez-le de nouveau."
     },
     "productTitle": "Photo du produit",
@@ -366,9 +371,42 @@
     "evidenceAdd": "Ajouter une preuve privée",
     "evidenceJoin": "Joindre une preuve privée"
   },
+  "addressCheck": {
+    "title": {
+      "to_send": "Faites vérifier cette boutique",
+      "submitted": "Votre boutique est en examen",
+      "needs_information": "Une précision est nécessaire",
+      "rejected": "Cette boutique a été refusée"
+    },
+    "status": {
+      "to_send": "À envoyer",
+      "submitted": "En examen",
+      "needs_information": "Informations demandées",
+      "rejected": "Refusée"
+    },
+    "body": {
+      "to_send": "L’équipe Mon Bro vérifie chaque boutique avant de la montrer aux acheteurs.",
+      "submitted": "La réponse de l’équipe Mon Bro s’affichera ici.",
+      "needs_information": "L’équipe Mon Bro a besoin d’une précision.",
+      "rejected": "Cette boutique n’a pas pu être vérifiée."
+    },
+    "send": "Envoyer pour vérification",
+    "meanwhile": "En attendant, elle ne reçoit pas de demandes. Vous pouvez préparer ses produits et son stock.",
+    "again": "Elle ne recevra pas de demandes. Vous pouvez ajouter la boutique à nouveau.",
+    "fileAsked": "Le dossier de votre entreprise attend aussi une réponse. Choisissez {branch} en haut de la page.",
+    "answerAt": "Pour répondre, choisissez {branch} en haut de la page.",
+    "role": {
+      "title": "Cette boutique n’est pas encore vérifiée",
+      "line": "Elle ne reçoit pas de demandes pour le moment.",
+      "refused": "Elle ne reçoit pas de demandes.",
+      "open": "Voir sa vérification"
+    },
+    "todo": {
+      "to_send": "Faire vérifier cette boutique",
+      "needs_information": "Répondre à l’équipe Mon Bro"
+    }
+  },
   "resend": {
-    "zone": "Zone de la boutique",
-    "zoneLine": "Si ce n’est pas la bonne, contactez l’assistance.",
     "phoneNow": "Indiquez-le en entier. Celui que nous avons se termine par {suffix}.",
     "address": "Adresse de retrait",
     "piece": "Pièce demandée",
@@ -383,11 +421,12 @@
       "category": "Une catégorie n’est plus proposée. Vérifiez votre choix.",
       "address": "Indiquez l’adresse de retrait.",
       "hours": "Indiquez les horaires.",
-      "incomplete": "Il manque encore des éléments. Ajoutez-les, puis renvoyez.",
+      "incomplete": "Il manque encore des éléments. Ajoutez-les, puis réessayez.",
       "incompleteAt": "Il manque la photo ou les horaires de la boutique {branch}. Choisissez cette boutique en haut de la page pour les ajouter.",
-      "zone": "La zone d’une boutique n’est plus ouverte. Contactez l’assistance.",
+      "zoneAt": "La zone de la boutique {branch} n’est plus ouverte. Choisissez cette boutique en haut de la page, puis une autre zone.",
+      "zoneKept": "La zone de cette boutique ne peut plus changer. Contactez l’assistance.",
       "askedAgain": "La demande a changé entre-temps. Vérifiez, puis renvoyez.",
-      "conflict": "La boutique a changé entre-temps. Vérifiez, puis renvoyez."
+      "conflict": "La boutique a changé entre-temps. Vérifiez, puis réessayez."
     }
   },
   "catalog": {

@@ -523,6 +523,14 @@ test("a cache saved before the branch's purchases kept their product's words is 
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 });
 
+test("a cache saved before a merchant kept its addresses' own checks is dropped and deleted (FQ146)", async () => {
+  // Saved before (BUSTER "8"), a merchant can't say that a shop isn't verified yet.
+  const beforeChecks = busterFor(TAG).replace(`${BUSTER}|`, "8|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeChecks });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
 test("a cache older than its life is dropped and deleted", async () => {
   await persistOptions.persister.persistClient({
     timestamp: Date.now() - MAX_AGE - 1,

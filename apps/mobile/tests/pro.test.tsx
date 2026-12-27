@@ -854,7 +854,7 @@ test("step 2 with a photo: the business, then the upload to the signed URL, then
   // is kept nowhere: the branch keeps its photo by id alone, in the cache and so on the phone.
   const address = photoOf("upl_1").url;
   expect(queryClient.getQueryData<{ data: { photos: unknown[] } }>(keys.branch("brn_mer_1_1"))?.data.photos).toEqual([
-    { id: "pho_upl_1" },
+    { id: "upl_1" },
   ]);
   expect(
     JSON.stringify(
@@ -867,7 +867,7 @@ test("step 2 with a photo: the business, then the upload to the signed URL, then
   // Once saved: the branch is on the phone, without the address or the ticket.
   const saved = savedCache();
   expect(saved).toContain('"brn_mer_1_1"');
-  expect(saved).toContain('"pho_upl_1"');
+  expect(saved).toContain('"upl_1"');
   expect(saved).not.toContain(address);
   expect(saved).not.toContain("ticket-sentinel");
 });

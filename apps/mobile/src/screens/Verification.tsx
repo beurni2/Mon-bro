@@ -40,7 +40,8 @@ import {
   type PhotoCardProps,
 } from "./Attachments.tsx";
 import { Dock, InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
-import { Categories, Offline, Problems, type CategoriesProps, type Stopped } from "./Register.tsx";
+import { CityPicker, type Place } from "./Places.tsx";
+import { Categories, Offline, Problems, zoneWords, type CategoriesProps, type Stopped } from "./Register.tsx";
 
 type Field = { value: string; onChange: (text: string) => void; error?: string | undefined };
 
@@ -54,12 +55,21 @@ export type ResendProps = {
   categories?: CategoriesProps | undefined;
   /** "Adresse de retrait". */
   address?: Field | undefined;
-  /** The branch's zone, as it is. */
-  zone?: { name: string } | undefined;
+  /** The branch's zone, and its city's open ones to choose from (null while they're read). */
+  zone?:
+    | {
+        zones: readonly Place[] | null;
+        zone: Place | null;
+        open: boolean;
+        onOpen: () => void;
+        onZone: (zone: Place) => void;
+        error?: string | undefined;
+      }
+    | undefined;
   /** The hours saved, a line for each run of days (null while they're read), and the way to the page
    * that changes them (F41). */
   hours?: { lines: readonly string[] | null; onEdit: () => void; error?: string | undefined } | undefined;
-  /** The photo card, when Studio asked for the façade's photo; `replace` when the branch had one. */
+  /** The photo card, when it's one of the items; `replace` when the branch had one. */
   photo?: (Omit<PhotoCardProps, "testID" | "disabled" | "requested" | "goesWith"> & { replace: boolean }) | undefined;
   documents: readonly Omit<DocumentCardProps, "testID" | "disabled" | "goesWith">[];
   busy: boolean;
@@ -100,14 +110,14 @@ const PLANS_ICON = {
   ineligible: "lock",
 } as const;
 
-export type VerificationProps = {
-  header: ReactNode;
-  merchant: MerchantBody & { verification: { status: Decided } };
-  /** The server's now, for the dates (FQ29: the year only when it isn't this one). */
-  now: string;
-  onFile: () => void;
-  onSupport: () => void;
-  onOpenPro: () => void;
+/** Where else the shop's owner goes from Boutique, each only with the right to it. */
+export type Ways = {
+  /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
+  onFiche?: (() => void) | undefined;
+  /** M21 · Équipe de la boutique, with `manage_staff` at the active branch (slice 7b). */
+  onTeam?: (() => void) | undefined;
+  /** M20's further branch, for the business's owner (slice 7a). */
+  onAddBranch?: (() => void) | undefined;
   /** M07 · Mes produits (slice 3a), before the stock. */
   onProducts?: (() => void) | undefined;
   /** M11 · Stock de la boutique, for the active branch (slice 6). */
@@ -116,12 +126,16 @@ export type VerificationProps = {
   onPrices?: (() => void) | undefined;
   /** M19 · Assistance, once the shop has a case this person may read (Stage 4, slice 6a). */
   onCases?: (() => void) | undefined;
-  /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
-  onFiche?: (() => void) | undefined;
-  /** M20's further branch, for the business's owner (slice 7a). */
-  onAddBranch?: (() => void) | undefined;
-  /** M21 · Équipe de la boutique, with `manage_staff` at the active branch (slice 7b). */
-  onTeam?: (() => void) | undefined;
+};
+
+export type VerificationProps = {
+  header: ReactNode;
+  merchant: MerchantBody & { verification: { status: Decided } };
+  /** The server's now, for the dates (FQ29: the year only when it isn't this one). */
+  now: string;
+  onFile: () => void;
+  onSupport: () => void;
+  onOpenPro: () => void;
   /** Invitations waiting for this person at another business (M21, F20). */
   invitations?: readonly InvitationCard[] | undefined;
   onInvitation?: ((id: string) => void) | undefined;
@@ -129,15 +143,18 @@ export type VerificationProps = {
   stale?: ProStale | null | undefined;
   /** F25's fields and dock, for the owner while Studio asks for information. */
   resend?: ResendProps | undefined;
-};
+  /** What Studio asks is about another shop ("Maison Awa · Gounghin"), and answered from it. */
+  answeredAt?: string | undefined;
+} & Ways;
 
 /** The first item refused, from the top of the page: the one brought up and said (ux §03). */
-function firstRefused({ name, phone, categories, address, hours, photo, documents }: ResendProps) {
+function firstRefused({ name, phone, categories, address, zone, hours, photo, documents }: ResendProps) {
   const errors = [
     ["name", name?.error],
     ["phone", phone?.error],
     ["categories", categories?.error],
     ["address", address?.error],
+    ["zone", zone?.error],
     ["hours", hours?.error],
     ["photo", photo?.error],
     ...documents.map((one) => [one.kind, one.error] as const),
@@ -197,10 +214,11 @@ function Hours({
 /** The fields for what isn't a file, in Studio's order of the items. */
 function Fields({ resend }: { resend: ResendProps }) {
   const { name, phone, categories, address, zone, hours, busy, attempt } = resend;
-  // The first item refused takes the focus and is said (ux §03); the categories and the hours, which
-  // take no focus, are brought into view and said.
+  // The first item refused takes the focus and is said (ux §03); the categories, the zone and the
+  // hours, which take no focus, are brought into view and said.
   const first = firstRefused(resend);
   useAnnounceRefusal(categories?.error, categories?.error ?? "", attempt ?? 0, first === "categories");
+  useAnnounceRefusal(zone?.error, zone?.error ?? "", attempt ?? 0, first === "zone");
   useAnnounceRefusal(hours?.error, hours?.error ?? "", attempt ?? 0, first === "hours");
   return (
     <>
@@ -254,11 +272,24 @@ function Fields({ resend }: { resend: ResendProps }) {
         />
       ) : null}
       {zone ? (
-        <Card testID="verification-zone">
-          <Txt variant="section">{tp("resend.zone")}</Txt>
-          <Txt>{zone.name}</Txt>
-          <Txt variant="sub">{tp("resend.zoneLine")}</Txt>
-        </Card>
+        <Item first={first === "zone"} attempt={attempt}>
+          {zone.zones?.length === 0 ? (
+            <Notice>{tp("register.noZone")}</Notice>
+          ) : (
+            <CityPicker
+              cities={zone.zones && zone.zones.map((one) => ({ ...one, active: true }))}
+              city={zone.zone && { ...zone.zone, active: true }}
+              open={zone.open}
+              onOpen={zone.onOpen}
+              onCity={zone.onZone}
+              error={zone.error}
+              busy={busy}
+              id="verification"
+              kind="zone"
+              words={zoneWords()}
+            />
+          )}
+        </Item>
       ) : null}
       {hours ? (
         <Item first={first === "hours"} attempt={attempt}>
@@ -293,7 +324,112 @@ function Pieces({ resend }: { resend: ResendProps }) {
   );
 }
 
-function when(
+/** Every item to answer, each with what it takes (F25). `first`: nobody asked for them yet, the owner
+ * checks what Studio will look at. */
+export function Answers({
+  resend,
+  first = false,
+  goesWith = "request",
+}: {
+  resend: ResendProps;
+  first?: boolean;
+  goesWith?: "request" | "check";
+}) {
+  const refused = firstRefused(resend);
+  const disabled = resend.busy || resend.offline;
+  return (
+    <>
+      <Fields resend={resend} />
+      {first ? null : <Pieces resend={resend} />}
+      {resend.photo ? (
+        <Item first={refused === "photo"} attempt={resend.attempt}>
+          <PhotoCard
+            {...resend.photo}
+            requested={!first}
+            goesWith={goesWith}
+            disabled={disabled}
+            attempt={resend.attempt}
+            first={refused === "photo"}
+            testID="verification-photo"
+          />
+        </Item>
+      ) : null}
+      {resend.documents.map((document) => (
+        <Item key={document.kind} first={refused === document.kind} attempt={resend.attempt}>
+          <DocumentCard
+            {...document}
+            goesWith={goesWith}
+            disabled={disabled}
+            attempt={resend.attempt}
+            first={refused === document.kind}
+            testID={`verification-document-${document.kind satisfies DocumentKind}`}
+          />
+        </Item>
+      ))}
+    </>
+  );
+}
+
+/** "Renvoyer les éléments demandés", or the first sending's words. */
+export function SendDock({ resend, label = tp("resend.send") }: { resend: ResendProps; label?: string }) {
+  return (
+    <Dock>
+      <Offline offline={resend.offline} />
+      <Button
+        label={label}
+        onPress={resend.onSend}
+        busy={resend.busy}
+        busyLabel={tp("resend.busy")}
+        disabled={(resend.offline || Boolean(resend.reading)) && !resend.busy}
+        testID="verification-resend"
+      />
+    </Dock>
+  );
+}
+
+/** The ways on from Boutique, each on its own line. */
+export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onStock, onPrices, onCases }: Ways) {
+  return (
+    <>
+      {onFiche ? (
+        <Link label={tp("storefront.link")} onPress={onFiche} chevron style={styles.wide} testID="verification-fiche" />
+      ) : null}
+      {onTeam ? (
+        <Link label={tp("staff.entry")} onPress={onTeam} chevron style={styles.wide} testID="verification-team" />
+      ) : null}
+      {onAddBranch ? (
+        <Link
+          label={tp("storefront.addBranch")}
+          onPress={onAddBranch}
+          chevron
+          style={styles.wide}
+          testID="verification-add-branch"
+        />
+      ) : null}
+      {onProducts ? (
+        <Link
+          label={tp("products.entry")}
+          onPress={onProducts}
+          chevron
+          style={styles.wide}
+          testID="verification-products"
+        />
+      ) : null}
+      {onStock ? (
+        <Link label={tp("stock.entry")} onPress={onStock} chevron style={styles.wide} testID="verification-stock" />
+      ) : null}
+      {onPrices ? (
+        <Link label={tp("prices.entry")} onPress={onPrices} chevron style={styles.wide} testID="verification-prices" />
+      ) : null}
+      {onCases ? (
+        <Link label={tp("cases.title")} onPress={onCases} chevron style={styles.wide} testID="verification-cases" />
+      ) : null}
+    </>
+  );
+}
+
+/** When it was sent, asked or answered, in branch time (T4). */
+export function when(
   at: string | undefined,
   now: string,
   key: "verification.sent" | "verification.asked" | "verification.decided",
@@ -313,17 +449,12 @@ export function Verification({
   onFile,
   onSupport,
   onOpenPro,
-  onProducts,
-  onStock,
-  onPrices,
-  onCases,
-  onFiche,
-  onAddBranch,
-  onTeam,
   invitations,
   onInvitation,
   stale,
   resend,
+  answeredAt,
+  ...ways
 }: VerificationProps) {
   const { verification, campaign_eligibility: eligibility } = merchant;
   const status = verification.status;
@@ -347,7 +478,6 @@ export function Verification({
   const activities = verification.permitted_activities.map(activityWord);
   const showsActivities = status === "approved" || status === "restricted";
   const asking = status === "needs_information" ? resend : undefined;
-  const refused = asking && firstRefused(asking);
   return (
     <Screen
       testID={`verification-${status}`}
@@ -357,17 +487,7 @@ export function Verification({
         status === "approved" ? (
           <Button label={tp("verification.openPro")} onPress={onOpenPro} testID="verification-open-pro" />
         ) : asking ? (
-          <Dock>
-            <Offline offline={asking.offline} />
-            <Button
-              label={tp("resend.send")}
-              onPress={asking.onSend}
-              busy={asking.busy}
-              busyLabel={tp("resend.busy")}
-              disabled={(asking.offline || Boolean(asking.reading)) && !asking.busy}
-              testID="verification-resend"
-            />
-          </Dock>
+          <SendDock resend={asking} />
         ) : undefined
       }
     >
@@ -386,37 +506,10 @@ export function Verification({
           </Txt>
         ) : null}
       </StatusCard>
-      {asking ? (
-        <>
-          <Fields resend={asking} />
-          <Pieces resend={asking} />
-          {asking.photo ? (
-            <Item first={refused === "photo"} attempt={asking.attempt}>
-              <PhotoCard
-                {...asking.photo}
-                requested
-                goesWith="request"
-                disabled={asking.busy || asking.offline}
-                attempt={asking.attempt}
-                first={refused === "photo"}
-                testID="verification-photo"
-              />
-            </Item>
-          ) : null}
-          {asking.documents.map((document) => (
-            <Item key={document.kind} first={refused === document.kind} attempt={asking.attempt}>
-              <DocumentCard
-                {...document}
-                goesWith="request"
-                disabled={asking.busy || asking.offline}
-                attempt={asking.attempt}
-                first={refused === document.kind}
-                testID={`verification-document-${document.kind satisfies DocumentKind}`}
-              />
-            </Item>
-          ))}
-        </>
+      {answeredAt ? (
+        <Notice testID="verification-answered-at">{tp("addressCheck.answerAt", { branch: answeredAt })}</Notice>
       ) : null}
+      {asking ? <Answers resend={asking} /> : null}
       {asking ? <Problems stopped={asking.stopped} refusal={asking.refusal} id="verification" /> : null}
       <StatusCard
         icon={PLANS_ICON[plans]}
@@ -487,39 +580,7 @@ export function Verification({
           />
         </>
       ) : null}
-      {onFiche ? (
-        <Link label={tp("storefront.link")} onPress={onFiche} chevron style={styles.wide} testID="verification-fiche" />
-      ) : null}
-      {onTeam ? (
-        <Link label={tp("staff.entry")} onPress={onTeam} chevron style={styles.wide} testID="verification-team" />
-      ) : null}
-      {onAddBranch ? (
-        <Link
-          label={tp("storefront.addBranch")}
-          onPress={onAddBranch}
-          chevron
-          style={styles.wide}
-          testID="verification-add-branch"
-        />
-      ) : null}
-      {onProducts ? (
-        <Link
-          label={tp("products.entry")}
-          onPress={onProducts}
-          chevron
-          style={styles.wide}
-          testID="verification-products"
-        />
-      ) : null}
-      {onStock ? (
-        <Link label={tp("stock.entry")} onPress={onStock} chevron style={styles.wide} testID="verification-stock" />
-      ) : null}
-      {onPrices ? (
-        <Link label={tp("prices.entry")} onPress={onPrices} chevron style={styles.wide} testID="verification-prices" />
-      ) : null}
-      {onCases ? (
-        <Link label={tp("cases.title")} onPress={onCases} chevron style={styles.wide} testID="verification-cases" />
-      ) : null}
+      <WaysOn {...ways} />
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>
   );

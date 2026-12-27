@@ -161,6 +161,10 @@ export type RoleProps = {
   /** Without `view_settlements`, F32's card says so. */
   settlements: boolean;
   onContinue: () => void;
+  /** The branch was added after the business's file was sent, and Studio hasn't approved it, or refused it. */
+  unchecked?: "waiting" | "refused" | undefined;
+  /** The way to its check, for the owner. */
+  onCheck?: (() => void) | undefined;
   /** M07 · Mes produits (slice 3a), before the stock. */
   onProducts?: (() => void) | undefined;
   /** M11 · Stock de la boutique, for the active branch (slice 6). */
@@ -190,6 +194,8 @@ export function ActiveRole({
   capabilities,
   settlements,
   onContinue,
+  unchecked,
+  onCheck,
   onProducts,
   onStock,
   onPrices,
@@ -214,6 +220,16 @@ export function ActiveRole({
         <Badge label={role} testID="role-badge" />
         <Txt variant="sub">{tp(owner ? "branches.everyBranch" : "branches.branchOnly")}</Txt>
       </Card>
+      {unchecked ? (
+        <StatusCard
+          icon={unchecked === "refused" ? "warning" : "clock"}
+          title={tp(unchecked === "refused" ? "addressCheck.title.rejected" : "addressCheck.role.title")}
+          testID="role-unchecked"
+        >
+          <Txt>{tp(unchecked === "refused" ? "addressCheck.role.refused" : "addressCheck.role.line")}</Txt>
+          {onCheck ? <Link label={tp("addressCheck.role.open")} onPress={onCheck} testID="role-check" /> : null}
+        </StatusCard>
+      ) : null}
       {capabilities.length > 0 ? (
         <Checks title={tp("branches.capabilities")} items={capabilities} testID="role-capabilities" />
       ) : (

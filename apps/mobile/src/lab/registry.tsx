@@ -39,6 +39,7 @@ import {
   ZonesStep,
   type ZonesStepProps,
 } from "../screens/Preferences.tsx";
+import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
 import { AccessDenied, ActiveRole, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
 import { ProEmpty, ProHeader, ProNoShop, type NoShop, type ProTab } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
@@ -1226,6 +1227,85 @@ const businessFields: ResendProps = {
   offline: false,
   onSend: noop,
 };
+
+/** A shop added since the business's file was sent (FQ146): Boutique Awa at Pissy, for its owner. */
+const addedHeader = <ProHeader business="Boutique Awa" branch="Pissy" role={ownerRole} onSwitch={noop} />;
+const addedShop = (
+  check: Partial<OpenCheck> & Pick<OpenCheck, "state">,
+  answers?: ResendProps,
+  more: Partial<ComponentProps<typeof AddressCheck>> = {},
+) =>
+  shop(
+    <AddressCheck
+      header={addedHeader}
+      check={{
+        branch: {
+          id: "br_boutique_awa_pissy",
+          merchant_id: "mer_maison_awa",
+          name: "Boutique Awa",
+          zone: { id: "zone_pissy", name: "Pissy" },
+        },
+        requested_items: [],
+        submitted_at: "2026-12-02T08:40:00.000Z",
+        ...check,
+      }}
+      now={labServerTime}
+      answers={answers}
+      onSupport={noop}
+      onFiche={noop}
+      onTeam={noop}
+      onAddBranch={noop}
+      onProducts={noop}
+      onStock={noop}
+      onPrices={noop}
+      {...more}
+    />,
+  );
+const addedZone = {
+  zones: [
+    { id: "zone_gounghin", name: "Gounghin" },
+    { id: "zone_pissy", name: "Pissy" },
+  ],
+  zone: { id: "zone_pissy", name: "Pissy" },
+  open: false,
+  onOpen: noop,
+  onZone: noop,
+};
+const toSendFields: ResendProps = {
+  address: { value: "Adresse de démonstration · Pissy", onChange: noop },
+  zone: addedZone,
+  hours: { lines: hoursLines(workweek), onEdit: noop },
+  photo: { ...photoCard("none"), state: "saved", replace: true },
+  documents: [],
+  busy: false,
+  offline: false,
+  onSend: noop,
+};
+const toSend = addedShop({ state: "to_send" }, toSendFields);
+/** Its zone has closed, the picker is open, and it has no photo: said on each, after a press. */
+const toSendRefused = addedShop(
+  { state: "to_send" },
+  {
+    ...toSendFields,
+    zone: { ...addedZone, zones: addedZone.zones.slice(0, 1), open: true, error: tp("register.errors.zoneClosed") },
+    photo: { ...photoCard("none"), replace: false, error: "needed" },
+  },
+);
+const addedAsked = addedShop(
+  {
+    state: "needs_information",
+    requested_items: ["branch_zone", "branch_document"],
+    reason: "Vérifiez la zone de la boutique et ajoutez un justificatif de l’adresse.",
+    decided_at: "2026-12-02T09:05:00.000Z",
+  },
+  {
+    zone: addedZone,
+    documents: [{ kind: "branch_document", chosen: false, onPick: noop, onRemove: noop }],
+    busy: false,
+    offline: false,
+    onSend: noop,
+  },
+);
 
 /** M03 for someone at Wend Électronique · Pissy and Maison Awa · Gounghin (handoff 1's F30 to F32). */
 const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" role={vente} onSwitch={noop} />;
@@ -3374,6 +3454,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // Every line (built from components): F19 draws three.
   "M04-tableau-de-bord-complet": () => dashboard(labDashboard.some),
   "M04-rien-a-traiter": () => dashboard(labDashboard.nothing),
+  "M04-boutique-a-verifier": () =>
+    dashboard(labDashboard.nothing, {
+      header: addedHeader,
+      check: { label: tp("addressCheck.todo.to_send"), onOpen: noop },
+    }),
   // Built from components: kept offline, the first read stopped or under way, and Finance's.
   "M04-hors-ligne": () => dashboard(labDashboard.some, { stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
   "M04-indisponible": () => dashboard(null, { failed: { kind: "unavailable", retry: noop } }),
@@ -4206,6 +4291,38 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M02-informations-demandees-envoi": () => atEnd(verification(asking, resendFields(true))),
   "M02-informations-entreprise": () => verification(askingBusiness, businessFields),
   "M02-informations-entreprise-bas": () => atEnd(verification(askingBusiness, businessFields)),
+  "M02-repondre-ailleurs": () =>
+    shop(
+      <Verification
+        header={addedHeader}
+        merchant={asking as ComponentProps<typeof Verification>["merchant"]}
+        now={labServerTime}
+        onFile={noop}
+        onSupport={noop}
+        onOpenPro={noop}
+        answeredAt={`${fixtures.pro.business} · Gounghin`}
+        onProducts={noop}
+        onStock={noop}
+        onPrices={noop}
+        onFiche={noop}
+        onTeam={noop}
+        onAddBranch={noop}
+      />,
+    ),
+  "M02-boutique-ajoutee": () => toSend,
+  "M02-boutique-ajoutee-bas": () => atEnd(toSend),
+  "M02-boutique-ajoutee-a-corriger": () => toSendRefused,
+  "M02-boutique-ajoutee-hors-ligne": () => atEnd(addedShop({ state: "to_send" }, { ...toSendFields, offline: true })),
+  "M02-boutique-ajoutee-examen": () =>
+    addedShop({ state: "submitted" }, undefined, { fileAt: `${fixtures.pro.business} · Gounghin` }),
+  "M02-boutique-ajoutee-informations": () => addedAsked,
+  "M02-boutique-ajoutee-informations-bas": () => atEnd(addedAsked),
+  "M02-boutique-ajoutee-refusee": () =>
+    addedShop({
+      state: "rejected",
+      reason: "Aucune boutique n’a été trouvée à cette adresse.",
+      decided_at: "2026-12-02T09:05:00.000Z",
+    }),
   "M02-approuvee": () =>
     verification(
       labMerchant("approved", {
@@ -4277,6 +4394,31 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         owner={false}
         capabilities={capabilityWords(managerCapabilities)}
         settlements={false}
+        onContinue={noop}
+      />,
+    ),
+  "M03-role-boutique-non-verifiee": () =>
+    shop(
+      <ActiveRole
+        header={addedHeader}
+        role={rolesLine(["owner"])}
+        owner
+        capabilities={capabilityWords(managerCapabilities)}
+        settlements
+        unchecked="waiting"
+        onCheck={noop}
+        onContinue={noop}
+      />,
+    ),
+  "M03-role-boutique-refusee": () =>
+    shop(
+      <ActiveRole
+        header={awaAs(rolesLine(["cashier"]))}
+        role={rolesLine(["cashier"])}
+        owner={false}
+        capabilities={capabilityWords(["confirm_pickups"])}
+        settlements={false}
+        unchecked="refused"
         onContinue={noop}
       />,
     ),

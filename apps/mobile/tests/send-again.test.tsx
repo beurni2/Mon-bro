@@ -135,7 +135,10 @@ const answers: Record<(typeof ITEMS)[number], () => Promise<unknown>> = {
     });
     await type("verification-address", "Rue 12.34, près du marché");
   },
-  branch_zone: () => screen.findByTestId("verification-zone"),
+  branch_zone: () =>
+    waitFor(() => {
+      expect(screen.getByTestId("verification-zone")).toHaveTextContent(/Gounghin/);
+    }),
   branch_hours: async () => within(await screen.findByTestId("verification-hours")).findByText(/8 h–18 h/),
   branch_photo: () => {
     nextPhoto();
@@ -276,15 +279,77 @@ test("the first item refused is the one that takes the focus and is said, on eve
   expect(await isSent()).toBeTruthy();
 });
 
-test("the zone is shown as it is, with who to ask when it's wrong; the file still goes", async () => {
+const zoneShown = () => within(screen.getByTestId("verification-zone"));
+const chooseZone = async (id: string) => {
+  await press("verification-zone");
+  await press(`verification-zone-${id}`);
+};
+
+test("the zone: found right as it is, the file goes with nothing written", async () => {
   await asked(["branch_zone"]);
-  const zone = within(await screen.findByTestId("verification-zone"));
-  expect(await zone.findByText("Gounghin")).toBeTruthy();
-  expect(zone.getByText(tp("resend.zoneLine"))).toBeTruthy();
-  expect(screen.getByTestId("verification-support")).toBeTruthy();
+  await answers.branch_zone();
   await sendAgain();
   expect(await isSent()).toBeTruthy();
   expect(writes()).toEqual([`POST ${APPLICATION}`]);
+});
+
+test("the zone chosen again goes on the branch, with the address, before the file", async () => {
+  await asked(["branch_zone", "branch_address"]);
+  await answers.branch_address();
+  await answers.branch_zone();
+  await chooseZone(pissy.id);
+  expect(zoneShown().getByText("Pissy")).toBeTruthy();
+  await sendAgain();
+  expect(await isSent()).toBeTruthy();
+  expect(writes()).toEqual([`PATCH ${BRANCH}`, `POST ${APPLICATION}`]);
+  expect(sent("PATCH", BRANCH)[0]?.body).toEqual({ address: "Rue 12.34, près du marché", zone_id: pissy.id });
+  expect(place().ref.zone).toEqual(pissy);
+});
+
+test("a zone that can't change any more: said on it, and the file goes with the zone as it was", async () => {
+  await asked(["branch_zone"]);
+  await answers.branch_zone();
+  place().told = true;
+  await chooseZone(pissy.id);
+  await sendAgain();
+  expect(await screen.findByText(tp("resend.errors.zoneKept"))).toBeTruthy();
+  expect(zoneShown().getByText("Gounghin")).toBeTruthy();
+  expect(sent("POST", APPLICATION)).toHaveLength(0);
+  await sendAgain();
+  expect(await isSent()).toBeTruthy();
+  expect(place().ref.zone).toEqual(gounghin);
+});
+
+test("the zone chosen closes meanwhile: said on it, and another is chosen", async () => {
+  await asked(["branch_zone"]);
+  await answers.branch_zone();
+  await chooseZone(pissy.id);
+  world.openZones = [gounghin];
+  await sendAgain();
+  expect(await screen.findByText(tp("register.errors.zoneClosed"))).toBeTruthy();
+  expect(sent("POST", APPLICATION)).toHaveLength(0);
+  await press("verification-zone");
+  await waitFor(() => {
+    expect(screen.queryByTestId(`verification-zone-${pissy.id}`)).toBeNull();
+  });
+  await press(`verification-zone-${gounghin.id}`);
+  await sendAgain();
+  expect(await isSent()).toBeTruthy();
+  expect(place().ref.zone).toEqual(gounghin);
+});
+
+test("the zone changed on another phone since: shown as it is now, and said before anything goes", async () => {
+  await asked(["branch_zone"]);
+  await answers.branch_zone();
+  const third = world.openZones.find((one) => one.id !== gounghin.id && one.id !== pissy.id);
+  if (!third) throw new Error("no third zone");
+  await chooseZone(pissy.id);
+  place().ref.zone = third;
+  place().version += 1;
+  await sendAgain();
+  expect(await screen.findByText(tp("resend.errors.conflict"))).toBeTruthy();
+  expect(zoneShown().getByText(third.name)).toBeTruthy();
+  expect(writes()).toEqual([]);
 });
 
 test("a phone number in the name is refused on the name (T13), and the file isn't sent", async () => {
@@ -660,13 +725,30 @@ test("the business's only category withdrawn since: the page offers the others, 
   expect(shop().category_ids).toEqual(["cat_alimentation"]);
 });
 
-test("the file lacks a zone that's open: said with who can help, not as something to add here", async () => {
+test("the branch's zone closed since: offered to choose again, though Studio didn't ask", async () => {
   world.missing = ["branch_zone"];
   await asked(["business_name"]);
+  world.openZones = world.openZones.filter((one) => one.id !== gounghin.id);
   await sendAgain();
-  expect(await screen.findByText(tp("resend.errors.zone"))).toBeTruthy();
-  expect(screen.queryByText(tp("resend.errors.incomplete"))).toBeNull();
-  expect(screen.getByTestId("verification-support")).toBeTruthy();
+  expect(await screen.findByText(tp("resend.errors.incomplete"))).toBeTruthy();
+  expect(await screen.findByText(tp("register.errors.zoneClosed"))).toBeTruthy();
+  await sendAgain();
+  expect(sent("POST", APPLICATION)).toHaveLength(1);
+  await chooseZone(pissy.id);
+  world.missing = [];
+  await sendAgain();
+  expect(await isSent()).toBeTruthy();
+  expect(place().ref.zone).toEqual(pissy);
+});
+
+test("another branch's zone closed: said with that branch, whose own page offers it", async () => {
+  world.missing = ["branch_zone"];
+  await asked(["business_name"], [gounghin, pissy]);
+  world.openZones = world.openZones.filter((one) => one.id !== pissy.id);
+  await sendAgain();
+  const branch = "Maison Awa · Pissy";
+  expect(await screen.findByText(tp("resend.errors.zoneAt", { branch }))).toBeTruthy();
+  expect(screen.queryByTestId("verification-zone")).toBeNull();
 });
 
 test("Studio asked again since, for something else: said, shown, and nothing goes before it's answered", async () => {
@@ -697,6 +779,82 @@ test("a branch's document stays the one it was picked at, when another branch st
   expect(sent("POST", APPLICATION).at(-1)?.body).toEqual({
     documents: [{ upload_id: "upl_1", kind: "branch_document", branch_id: "brn_mer_1_1" }],
   });
+});
+
+test("the picker opened at another branch, then closed without choosing: the document stays the first one's (T20)", async () => {
+  await asked(["branch_document"], [gounghin, pissy]);
+  await answers.branch_document();
+  await switchTo("brn_mer_1_2");
+  await press("verification-document-branch_document-replace");
+  await sendAgain();
+  expect(await isSent()).toBeTruthy();
+  expect(sent("POST", APPLICATION).at(-1)?.body).toEqual({
+    documents: [{ upload_id: "upl_1", kind: "branch_document", branch_id: "brn_mer_1_1" }],
+  });
+});
+
+test("what an address with its own check lacks isn't the file's: it's never named for it", async () => {
+  world.missing = ["branch_photo"];
+  await asked(["branch_address"], [gounghin, pissy]);
+  place("brn_mer_1_2").check = { state: "to_send", requested_items: [] };
+  place().photos = [{ id: "pho_0", url: "https://photos.example/0", url_expires_at: "2026-12-08T11:00:00.000Z" }];
+  await act(() => queryClient.refetchQueries({ queryKey: ["merchant", "mer_1"], exact: true }));
+  reply(`POST ${APPLICATION}`, refusal(422, "VERIFICATION_INCOMPLETE", { missing: ["branch_photo"] }));
+  await sendAgain();
+  expect(await screen.findByText(tp("resend.errors.incomplete"))).toBeTruthy();
+});
+
+test("Studio's next request is another send: the key kept from a lost answer isn't used for it (T54)", async () => {
+  await asked(["branch_address"]);
+  reply(`POST ${APPLICATION}`, (next) => {
+    next();
+    const { verification } = shop();
+    // It got there, its answer didn't, and Studio has asked again before the phone read anything.
+    Object.assign(verification, {
+      status: "needs_information",
+      requested_items: ["branch_address"],
+      version: verification.version + 1,
+    });
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await sendAgain();
+  expect(await screen.findByTestId("verification-stopped")).toBeTruthy();
+  await sendAgain();
+  expect(await screen.findByText(tp("resend.errors.askedAgain"))).toBeTruthy();
+  await sendAgain();
+  expect(await isSent()).toBeTruthy();
+  const [one, two] = sent("POST", APPLICATION);
+  expect(two?.key).toBeTruthy();
+  expect(two?.key).not.toBe(one?.key);
+});
+
+test("a read of the business begun before the file went doesn't bring the request back", async () => {
+  await asked(["branch_zone"]);
+  world.openZones = [gounghin, pissy];
+  await act(() => queryClient.refetchQueries({ queryKey: ["zones"] }));
+  await press("verification-zone");
+  await press(`verification-zone-${pissy.id}`);
+  let letGo: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  // The read asked for once the zone has moved answers after everything else.
+  reply(
+    `GET ${BUSINESS}`,
+    (next) => Promise.resolve(next()),
+    (next) => {
+      const before = next();
+      return gate.then(() => before);
+    },
+  );
+  await sendAgain();
+  expect(await isSent()).toBeTruthy();
+  await act(async () => {
+    letGo();
+    await gate;
+  });
+  await act(() => jest.advanceTimersByTimeAsync(1_000));
+  expect(screen.getByTestId("verification-submitted")).toBeTruthy();
 });
 
 test("another business chosen: nothing typed or picked for the first is on its page", async () => {
