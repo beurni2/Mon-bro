@@ -70,6 +70,13 @@ export function packText(pack: Pack): string {
   return inner === null ? container : t("catalog.pack.inContainer", { container, inner });
 }
 
+/** Words compared whatever their spaces and capitals. */
+const plain = (text: string): string => text.replace(/\s+/gu, " ").trim().toLocaleLowerCase("fr");
+
+/** The pack to say beside a title (T4): null when the title says it already, as « Riz parfumé · sac de 25 kg » does. */
+export const packBeside = (title: string, pack: string): string | null =>
+  title.split("·").some((part) => plain(part) === plain(pack)) ? null : pack;
+
 /** The first letter as a capital, for a value that starts a row ("Sac de 25 kg", F33). */
 export function capitalised(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

@@ -14,4 +14,11 @@ export {
   type TimesProblem,
   type Window,
 } from "./windows.ts";
-export { HOLD_LIFETIME, holdDeadline, type OpeningPeriod, type Weekday } from "./holds.ts";
+export {
+  CAMPAIGN_QUOTE_LIFETIME,
+  HOLD_LIFETIME,
+  PLACE_LIFETIME,
+  holdDeadline,
+  type OpeningPeriod,
+  type Weekday,
+} from "./holds.ts";

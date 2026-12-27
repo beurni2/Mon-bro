@@ -47,8 +47,10 @@ export async function simulatedPartnerPresent(environment: Environment, sql: Sql
 
 /** The account's one network, and its one currency. */
 const NETWORK = "Réseau A";
+/** What it takes payments from. */
+export const SIMULATED_NETWORK = { id: "reseau_a", name: NETWORK } as const;
 /** What it pays out to, and the most it pays there at once: it turns down more. */
-export const PAYOUT_NETWORK = { id: "reseau_a", name: NETWORK, mostXof: 4_000_000 } as const;
+export const PAYOUT_NETWORK = { ...SIMULATED_NETWORK, mostXof: 4_000_000 } as const;
 const CURRENCY = "XOF";
 
 /** Its own codes. The adapter maps them, and one of them is mapped by nobody. */

@@ -9,7 +9,8 @@
 // And why a plan already published takes nobody new (`campaignStops`; the contract's CampaignStop), for its shop alone:
 // a buyer reads that it takes nobody, never why (A14).
 //
-// And whether everyone may read a plan at all (`campaignPublic`; T7, T16): while its shop's page is public.
+// And whether everyone may read a plan at all (`campaignPublic`; T7, T16): while its shop's page is public. Whoever has or
+// had a place in it still may after (`campaignSeenBy`).
 
 import type postgres from "postgres";
 import type { CheckState } from "../branch-check-facts.ts";
@@ -101,6 +102,13 @@ export async function mayPublish(tx: Tx, merchantId: string, partner: Partner, b
  * (`app.branch_published`; T16). To everyone else a plan of any other shop isn't there (T7).
  */
 export const campaignPublic = (tx: Tx, branch: Column) => tx`app.branch_published(${branch})`;
+/**
+ * Whether the account `userId` may read the plan `campaign`, of `branch` (columns): as everyone, and whatever became of
+ * its shop's page if they have or had a place in it, which they keep (FQ143).
+ */
+export const campaignSeenBy = (tx: Tx, plan: { readonly id: Column; readonly branch: Column }, userId: string) => tx`(
+  ${campaignPublic(tx, plan.branch)}
+  OR EXISTS (SELECT 1 FROM app.participation mine WHERE mine.campaign_id = ${plan.id} AND mine.user_id = ${userId}))`;
 
 /** The contract's order. */
 export const STOPS = ["units_missing", "shop_restricted", "not_open"] as const;

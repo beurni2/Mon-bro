@@ -5,7 +5,8 @@
 // nobody new; everyone else reads only that it doesn't, and that it's full for now (T9, T10, A14).
 //
 // Three numbers (T37): confirmed, being paid and free, which add up to its places while it takes buyers; once it has
-// closed or been cancelled, none is free. Nobody can take a place yet (`api/st6-join`), so the first two are 0.
+// closed or been cancelled, none is free. A place counts as being paid while its five minutes run, whatever became of
+// its payment (T35); after the close, those that ran then are what's left to check (spec §12).
 
 import { nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
@@ -33,6 +34,7 @@ const takesBuyers = (state: CampaignState): boolean => state === "scheduled" || 
 
 export interface CampaignRow {
   readonly id: string;
+  readonly branch_id: string;
   readonly registration_id: string;
   readonly variant_id: string;
   readonly catalog_version: number;
@@ -58,6 +60,11 @@ export interface CampaignRow {
   /** Published or ended after the time it's read at (`campaignsAt`). */
   readonly ahead: boolean;
   readonly stops: readonly Stop[];
+  /** Its places that a partner's word gave, and those held while it's asked. */
+  readonly confirmed: number;
+  readonly being_paid: number;
+  /** Its terms as published, by their hash: what each buyer accepts names it (T33). */
+  readonly terms_hash: string;
   readonly product: VersionJson;
   /** Its branch as everyone names it (T9, T16). */
   readonly shop_public_id: string;
@@ -79,6 +86,8 @@ export const laterThan = (tx: Tx, id: string): Rest => tx`(${bySoonest(tx)}) >
  * The plans `rest` selects (a fragment after `WHERE`, on the plan `c`, its end `e`, its branch `shop` and that branch's
  * zone `place`, with its order and limit), each as it stands at `now`: ended if it has, else open from its opening,
  * closed from its close (T3: a half-open window). Its line is short of units when more are uncovered than its lapsed reservations will give back.
+ * Its places are counted in the same statement, and as they stood at `now` (T1, T37): one taken after it doesn't count
+ * yet, and one confirmed after it was still being paid. So they're never more than the plan has.
  */
 export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
   const at = pgInstant(now.epochMicroseconds);
@@ -87,7 +96,7 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
     SELECT s.uncovered > ${lapsedUnits(tx, line, at)} FROM app.branch_stock s
     WHERE s.branch_id = c.branch_id AND s.variant_id = c.variant_id AND s.condition = c.condition), false)`;
   return tx<CampaignRow[]>`
-    SELECT c.id, c.registration_id, c.variant_id, c.catalog_version, c.condition, c.simulated, c.places, c.minimum,
+    SELECT c.id, c.branch_id, c.registration_id, c.variant_id, c.catalog_version, c.condition, c.simulated, c.places, c.minimum,
            c.warranty_months, c.tiers, c.upfront, c.upfront_xof::int4 AS upfront_xof,
            ${us(tx, tx`c.opens_at`)} AS opens_us, ${us(tx, tx`c.closes_at`)} AS closes_us,
            ${us(tx, tx`c.cancel_before`)} AS cancel_before_us, ${us(tx, tx`c.pickup_from`)} AS pickup_from_us,
@@ -96,13 +105,19 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
                 WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
                 WHEN ${at}::timestamptz < c.closes_at THEN 'open' ELSE 'verifying' END AS state,
            ${campaignStops(tx, { branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product,
-           ${us(tx, tx`e.ended_at`)} AS ended_us,
+           ${us(tx, tx`e.ended_at`)} AS ended_us, taken.confirmed, taken.being_paid, c.terms_hash,
            (c.published_at > ${at} OR COALESCE(e.ended_at > ${at}, false)) AS ahead, shop.public_id AS shop_public_id, shop.name AS shop_name,
            place.id AS zone_id, place.name AS zone_name
     FROM app.campaign c
     LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
     JOIN app.branch shop ON shop.id = c.branch_id JOIN app.zone place ON place.id = shop.zone_id
     JOIN LATERAL (${versionNumbered(tx, tx`c.variant_id`, tx`c.catalog_version`)}) snapshot ON true
+    CROSS JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE r.confirmed_at <= ${at})::int4 AS confirmed,
+             count(*) FILTER (WHERE COALESCE(r.confirmed_at > ${at}, true)
+                                AND r.held_until > LEAST(${at}, c.closes_at))::int4 AS being_paid
+      FROM app.participation r WHERE r.campaign_id = c.id AND r.ended_at IS NULL AND r.taken_at <= ${at}
+    ) taken
     WHERE ${rest}
   `;
 }
@@ -144,7 +159,7 @@ export const upfrontOf = (kind: "deposit" | "full", amountXof: number): Record<s
 });
 
 /** The most anyone pays: the first price (T28). */
-function maximumOf(row: CampaignRow): number {
+export function maximumOf(row: CampaignRow): number {
   const first = row.tiers[0];
   if (first === undefined) throw new Error("campaign-view: a plan without a price");
   return first.price;
@@ -157,12 +172,35 @@ const scheduleOf = (row: CampaignRow): Schedule => ({
   allocated: row.places,
 });
 
-/** Who takes part: none yet. */
-const NOBODY = { confirmed: 0, being_paid: 0 };
+/** The price as things stand (T28, T37), of a plan that runs. */
+export const provisionalOf = (row: CampaignRow): number => provisionalPrice(scheduleOf(row), row.confirmed);
+
+/** Whether every place is paid or being paid: a display state, which can turn back (T37). */
+export const isFull = (row: CampaignRow): boolean => row.confirmed + row.being_paid >= row.places;
+
+/** What's left to pay at pickup, at the price as things stand and at most (the contract's CampaignBalance; spec §13). */
+export function balanceOf(row: CampaignRow): { readonly now_xof: number; readonly most_xof: number } {
+  // Paid in full, the highest price is paid online and nothing is left: what's above the final price goes back.
+  const left = (price: number) => Math.max(price - row.upfront_xof, 0);
+  return { now_xof: left(provisionalOf(row)), most_xof: left(maximumOf(row)) };
+}
+
+/** Its shop as everyone names it (the contract's DailyPriceShop; T9, T16). */
+export const shopOf = (row: CampaignRow) => ({
+  public_id: row.shop_public_id,
+  name: row.shop_name,
+  zone: { id: row.zone_id, name: row.zone_name },
+});
+
+/** Where and when to collect, as published (the contract's CampaignPickup; FQ133). */
+export const pickupTermsOf = (row: CampaignRow) => ({
+  place: pickupOf(row.pickup_address, row.pickup_landmark, row.pickup_hours),
+  from: instant(row.pickup_from_us),
+  until: instant(row.pickup_until_us),
+});
 
 /** What a plan's line says to its shop and to everyone alike. */
 function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
-  const { confirmed } = NOBODY;
   return {
     id: row.id,
     state: row.state,
@@ -173,10 +211,10 @@ function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, u
       catalog_version: row.catalog_version,
       condition: row.condition,
     },
-    confirmed,
+    confirmed: row.confirmed,
     places: row.places,
     minimum: row.minimum,
-    ...(RUNNING.includes(row.state) ? { provisional_xof: provisionalPrice(scheduleOf(row), confirmed) } : {}),
+    ...(RUNNING.includes(row.state) ? { provisional_xof: provisionalOf(row) } : {}),
     maximum_xof: maximumOf(row),
     opens_at: instant(row.opens_us),
     closes_at: instant(row.closes_us),
@@ -185,21 +223,15 @@ function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, u
 
 /** What a plan's page says to its shop and to everyone alike, beside its line. */
 function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknown> {
-  const { confirmed } = NOBODY;
-  const schedule = scheduleOf(row);
-  const next = takesBuyers(row.state) ? nextTier(schedule, confirmed) : null;
+  const next = takesBuyers(row.state) ? nextTier(scheduleOf(row), row.confirmed) : null;
   const running = RUNNING.includes(row.state);
   return {
     warranty_months: row.warranty_months,
     // No price is in force once it ended without one (T36).
-    tiers: tiersOf(row.tiers, row.places, running ? provisionalPrice(schedule, confirmed) : null),
+    tiers: tiersOf(row.tiers, row.places, running ? provisionalOf(row) : null),
     upfront: upfrontOf(row.upfront, row.upfront_xof),
     cancel_before: instant(row.cancel_before_us),
-    pickup: {
-      place: pickupOf(row.pickup_address, row.pickup_landmark, row.pickup_hours),
-      from: instant(row.pickup_from_us),
-      until: instant(row.pickup_until_us),
-    },
+    pickup: pickupTermsOf(row),
     ...(next === null ? {} : { next: { missing: next.more, unit_xof: next.tier.price } }),
     result_expected_at: contractInstant(BigInt(row.closes_us) + VERIFICATION_US),
     ...(row.state === "unsuccessful" && row.ended_us !== null ? { decided_at: instant(row.ended_us) } : {}),
@@ -209,7 +241,7 @@ function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknown> {
 
 /** A plan on its shop's line (the contract's BranchCampaignSummary; M14, M18): never a buyer (T9). */
 export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
-  const { confirmed, being_paid } = NOBODY;
+  const { confirmed, being_paid } = row;
   return {
     ...lineOf(row, deps),
     being_paid,
@@ -226,7 +258,7 @@ export function branchCampaignOf(
   deps: Pick<Deps, "storage">,
   now: ServerNow,
 ): Record<string, unknown> {
-  const { confirmed } = NOBODY;
+  const { confirmed } = row;
   const back_xof = confirmed * row.upfront_xof;
   return {
     ...branchCardOf(row, deps),
@@ -245,11 +277,10 @@ export function branchCampaignOf(
  * full for now or takes nobody new, never why nor how many are paying (T10, A14).
  */
 export function campaignCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
-  const { confirmed, being_paid } = NOBODY;
   return {
     ...lineOf(row, deps),
-    shop: { public_id: row.shop_public_id, name: row.shop_name, zone: { id: row.zone_id, name: row.zone_name } },
-    full_for_now: row.state === "open" && confirmed + being_paid >= row.places,
+    shop: shopOf(row),
+    full_for_now: row.state === "open" && isFull(row),
     suspended: takesBuyers(row.state) && row.stops.length > 0,
     upfront: upfrontOf(row.upfront, row.upfront_xof),
   };
@@ -257,22 +288,12 @@ export function campaignCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): R
 
 /** A plan's page, the same for everyone (the contract's Campaign; B16, W01). */
 export function campaignOf(row: CampaignRow, deps: Pick<Deps, "storage">, now: ServerNow): Record<string, unknown> {
-  const { confirmed } = NOBODY;
   const lowest = row.tiers.at(-1);
   if (lowest === undefined) throw new Error("campaign-view: a plan without a price");
-  // Paid in full, the highest price is paid online and nothing is left: what's above the final price goes back.
-  const left = (price: number) => Math.max(price - row.upfront_xof, 0);
   return {
     ...campaignCardOf(row, deps),
     ...termsOf(row, now),
     lowest_xof: lowest.price,
-    ...(RUNNING.includes(row.state)
-      ? {
-          balance: {
-            now_xof: left(provisionalPrice(scheduleOf(row), confirmed)),
-            most_xof: left(maximumOf(row)),
-          },
-        }
-      : {}),
+    ...(RUNNING.includes(row.state) ? { balance: balanceOf(row) } : {}),
   };
 }

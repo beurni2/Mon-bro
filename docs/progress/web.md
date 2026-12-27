@@ -136,8 +136,9 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #461, merged on 2026-12-27 (`903e014fd`): a Plan d'offre's public page (W01), and a shop's running plans on its own page (W03).
     - PR #468, merged on 2026-12-27 (`997a15d43`): the `web` workflow takes the pictures of Studio and the site in parts, in about 11 minutes.
     - PR #466, merged on 2026-12-27 (`0d62b86ad`): every page of Studio downloads about 17 KB less.
-- **In progress:** `web/st6-share-image`: the picture a messenger shows with a plan's link; PR #463, its card with the founder. `web/st6-studio-plans`: Studio's page for Plans d'offre, to read, its pull request about to open.
-- **Next:** Studio's campaign view (S06), on the api lane's contract on `main` since PR #464; the founder's signed-in checks of earlier pages on `dev` when they do them.
+    - PR #463, merged on 2026-12-27 (`08282546b`): the picture a messenger shows with a Plan d'offre's link.
+- **In progress:** `web/st6-studio-plans`: Studio's page for Plans d'offre, to read; PR #474, waiting for its approval.
+- **Next:** what an administrator does with a Plan d'offre (S06, slice 6), written and reviewed; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
     - **api**, with no hurry: `listStudioCatalog`'s `state=draft` leaves out a draft marked for review before ADR-073, though Studio now shows it as a draft; it should answer both (`docs/plans/studio-plain-words.md`, section 3).

@@ -11,8 +11,11 @@ import { verifiedAccount } from "../money/payout-rows.ts";
 import { approvedImage, nextVersion } from "./campaign-rows.ts";
 import { DailyPrices } from "./daily-prices.ts";
 
-/** Named by these reads, and never called: a plan asks the partner nothing until someone joins it. */
-export const SIMULATED = { provider: "simulated", environment: "simulation", simulated: true } as PartnerAdapter;
+/** Named by these reads and by who joins a plan, and never called: only the worker asks the partner. */
+export const SIMULATED = {
+  ...{ provider: "simulated", environment: "simulation", simulated: true },
+  collectionNetworks: [{ id: "reseau_a", name: "Réseau A" }],
+} as unknown as PartnerAdapter;
 
 /** Monday to Saturday, closed for lunch; closed on Sunday. The kit's day is Wednesday 2 December 2026, 08:40. */
 export const HOURS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].flatMap((day) => [

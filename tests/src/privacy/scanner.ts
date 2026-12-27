@@ -434,9 +434,49 @@ const AUDIENCES: Readonly<
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
   // only as its last two digits; no installation, no code, no hash.
   self: {
-    // A plan as everyone reads it, and whether its shop is outside their zones (B16; T18).
-    MyCampaign: ["campaign", "outside_my_zones"],
-    MyParticipationPage: ["items", "server_time"],
+    // A plan as everyone reads it, whether its shop is outside their zones (B16; T18), and their own place (B17, B20;
+    // T9): never another's, how many are paying, nor the partner's reference.
+    MyCampaign: ["campaign", "participation", "outside_my_zones"],
+    MyParticipationPage: ["items", "next_cursor", "server_time"],
+    MyParticipation: ["campaign", "participation"],
+    Participation: [
+      "id",
+      "campaign_id",
+      "state",
+      "held_until",
+      "payment_id",
+      "payment_state",
+      "paid_xof",
+      "fees_xof",
+      "can_cancel",
+      "back_if_cancelled_xof",
+      "refund_owed_xof",
+      "refunded_xof",
+    ],
+    // What joining would commit them to, and what came of « Payer » (T33, T34).
+    CampaignQuote: [
+      "id",
+      "campaign_id",
+      "shop",
+      "terms_hash",
+      "simulated",
+      "currency",
+      "kind",
+      "due_now_xof",
+      "fees_now_xof",
+      "total_now_xof",
+      "provisional_xof",
+      "maximum_xof",
+      "balance",
+      "networks",
+      "pickup",
+      "outside_my_zones",
+      "cancel_before",
+      "expires_at",
+      "server_time",
+    ],
+    PaymentNetwork: ["id", "name"],
+    CampaignJoined: ["participation", "resumed", "server_time"],
     ...SCANNED_PLAN_PAGE,
     // The prices a buyer asked for (B08, B12; T8, T11): their question, its zones, the private answers to them,
     // each shop by name, zone and public page, and the lowest public price since. Never a branch's own id.
@@ -775,9 +815,11 @@ const AUDIENCES: Readonly<
       "refund_owed_xof",
       "refund_state",
     ],
+    // A plan's payment names the plan (B28).
     Payment: [
       "id",
       "reference",
+      "campaign_id",
       "kind",
       "state",
       "simulated",
@@ -2846,6 +2888,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listCampaigns: [squares("everyone", "items", "[]", "product", "variant", "image")],
   getCampaign: [squares("everyone", "product", "variant", "image")],
   getMyCampaign: [squares("self", "campaign", "product", "variant", "image")],
+  listMyParticipations: [squares("self", "items", "[]", "campaign", "product", "variant", "image")],
   // Le Prix du Jour's packs' cards, for everyone.
   listDailyProducts: [squares("everyone", "items", "[]", "variant", "image")],
   compareDailyPrices: [squares("everyone", "variant", "image")],

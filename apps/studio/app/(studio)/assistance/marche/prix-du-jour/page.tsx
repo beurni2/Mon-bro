@@ -34,6 +34,7 @@ import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Empty } from "../../../empty.tsx";
 import { Filters } from "../../../filters.tsx";
 import { PageHead } from "../../../head.tsx";
+import { ListsOf } from "../../../lists-of.tsx";
 import { PagesOfList } from "../../../pages-of-list.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -81,6 +82,7 @@ export default async function PriceChecksPage({
     return (
       <>
         <PageHead title={title} />
+        <ListsOf of="market" />
         <StatusPanel tone="critical" title={t("priceChecks.list.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -113,6 +115,7 @@ export default async function PriceChecksPage({
         <p>{t(done ? "priceChecks.list.aboutDone" : "priceChecks.list.about")}</p>
         <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
       </PageHead>
+      <ListsOf of="market" />
       <div className="list-tools">
         <Filters
           list={CHECKS}

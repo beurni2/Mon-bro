@@ -84,10 +84,13 @@ export interface PayoutInstruction extends Instruction {
   readonly account: string;
 }
 
-/** A mobile money network it pays out to. */
-export interface PayoutNetwork {
+/** A mobile money network, as the partner names it. */
+export interface MoneyNetwork {
   readonly id: string;
   readonly name: string;
+}
+/** One it pays out to. */
+export interface PayoutNetwork extends MoneyNetwork {
   /** The most one payout may pay there, in whole francs, as its contract says; null while it names none (FQ21). */
   readonly mostXof: number | null;
 }
@@ -208,6 +211,8 @@ export interface PartnerAdapter {
   /** Whether its money is made up (T44): copied to every record, and every screen says so. */
   readonly simulated: boolean;
 
+  /** The networks it takes payments from here, in the order to show them. */
+  readonly collectionNetworks: readonly MoneyNetwork[];
   /** Asks the partner to debit a buyer. The buyer's number is given on the partner's own page, never here (T13). */
   startCollection(instruction: CollectionInstruction): Promise<Heard>;
   lookupCollection(reference: string): Promise<Heard>;

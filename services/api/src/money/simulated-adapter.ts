@@ -22,6 +22,7 @@ import {
   SIGNATURE_HEADER,
   signedAt,
   SIMULATED,
+  SIMULATED_NETWORK,
   type SimulatedPartner,
 } from "./simulated-partner.ts";
 
@@ -164,6 +165,7 @@ export function simulatedAdapter(
   return {
     ...SIMULATED,
 
+    collectionNetworks: [SIMULATED_NETWORK],
     startCollection: async (asked) => heard(await partner.instruct.collection(asked), "a collection"),
     lookupCollection: async (reference) =>
       heard(await partner.lookup("collection", reference), "a collection's lookup"),
