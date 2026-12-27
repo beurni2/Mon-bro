@@ -195,7 +195,7 @@ function EndingPanel({ last: { action, ending }, doubt }: { readonly last: Last;
           said={null}
           confirmed={ending.settled}
           nothingToAsk={t("differences.check.nothingToAskBody")}
-          whatNext={null}
+          whatNext={[]}
           goesOn
         >
           {ending.reply === "answered" ? (

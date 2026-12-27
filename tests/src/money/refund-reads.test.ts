@@ -142,7 +142,7 @@ describe("a refund, for its buyer (B28; T9, T34)", () => {
     }),
   );
   it(
-    "reads as due again, not on its way, when the partner never had it",
+    "reads as due again, not on its way, once it's to go again, since the partner never had it",
     scripted(async (world) => {
       const { payment, buyer, refund } = await owing(world);
       world.holdRefunds();
@@ -150,9 +150,12 @@ describe("a refund, for its buyer (B28; T9, T34)", () => {
       expect(await back(world, buyer, payment)).toMatchObject([{ state: "in_progress" }]);
       const finance = await someone(world, "finance");
       world.recordRefund();
+      const pressed = async () =>
+        readAs("reconcileStudioRefund", await post(world, finance, refund, "reconcile", { reason: "Toujours rien." }));
       world.clock.advance(2 * MINUTE);
-      const answer = await post(world, finance, refund, "reconcile", { reason: "Toujours rien." });
-      const { reply, refund: page } = readAs("reconcileStudioRefund", answer);
+      expect(await pressed()).toMatchObject({ reply: "answered", refund: { state: "in_progress", goes_again: true } });
+      world.clock.advance(HOUR);
+      const { reply, refund: page } = await pressed();
       expect([reply, page]).toEqual(["answered", expect.objectContaining({ state: "due", can_check: true })]);
       const [seen] = await back(world, buyer, payment);
       expect(seen).toMatchObject({ state: "due" });

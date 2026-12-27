@@ -65,24 +65,41 @@ const refusedThenPaid = {
   },
 };
 const paidThenDenied = heardSince(paid, { status: "failed", heard_at: "2026-12-07T09:30:00Z" });
-/** It left a second time by itself, and the partner still says it never had it: Mon Bro sends it no more. */
-const twiceNotReceived = {
+/** A day later, the partner says it never had it, and never said another word of it. Something keeps it here: one of its
+ * sales is blocked since. */
+const keptNotReceived = {
   ...without(toVerify, "case", "provider_reference"),
-  sent_at: "2026-12-08T09:03:00Z",
-  partner: { status: "not_received", heard_at: "2026-12-08T09:58:00Z" },
+  partner: { status: "not_received", heard_at: "2026-12-09T09:58:00Z" },
   history: [
     ...(toVerify["history"] as { readonly kind: string }[]).filter(({ kind }) => kind === "created" || kind === "sent"),
-    { kind: "answered", at: "2026-12-08T09:03:00Z", said: "not_received" },
-    { kind: "sent", at: "2026-12-08T09:03:00Z", amount_xof: toVerify["amount_xof"] },
+    { kind: "answered", at: "2026-12-08T09:00:00Z", said: "not_received" },
   ],
+  branch_money: { ...(toVerify["branch_money"] as object), ready_xof: 0, blocked_xof: 60_000 },
+  server_time: "2026-12-09T10:00:00Z",
 };
-/** Closed two days after it last left, still never had: its sales are free for another payout. */
+/** It left a second time by itself, an hour after the first, and was never asked about since: it may have arrived. */
+const sentAgain = {
+  ...keptNotReceived,
+  sent_at: "2026-12-08T10:00:30Z",
+  partner: { status: "not_received", heard_at: "2026-12-08T10:00:00Z" },
+  history: [
+    ...keptNotReceived.history,
+    { kind: "sent", at: "2026-12-08T10:00:30Z", amount_xof: toVerify["amount_xof"] },
+    { kind: "no_answer", at: "2026-12-08T10:00:30Z" },
+  ],
+  branch_money: toVerify["branch_money"],
+};
+/** The partner still says it never had it: Mon Bro sends it no more. */
+const twiceNotReceived = { ...sentAgain, partner: keptNotReceived.partner };
+/** Closed two days after it last left, still never had, with the statements of those days: its sales are free for another
+ * payout. */
 const neverHad = {
   ...without(twiceNotReceived, "trouble"),
   state: "refused",
   refusal: "other",
-  partner: { status: "not_received", heard_at: "2026-12-10T15:05:00Z" },
-  history: [...twiceNotReceived.history, { kind: "failed", at: "2026-12-10T15:05:00Z" }],
+  never_had: true,
+  partner: { status: "not_received", heard_at: "2026-12-10T10:05:00Z" },
+  history: [...twiceNotReceived.history, { kind: "failed", at: "2026-12-10T10:05:00Z" }],
   branch_money: refused["branch_money"],
   can_check: false,
   server_time: "2026-12-10T16:00:00Z",
@@ -265,6 +282,8 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       history: [...paidThenDenied.history, { kind: "no_answer", at: "2026-12-07T09:31:00Z" }],
     },
   },
+  "web-payout-kept-not-received": { ...read, body: keptNotReceived },
+  "web-payout-sent-again": { ...read, body: sentAgain },
   "web-payout-twice-not-received": { ...read, body: twiceNotReceived },
   "web-payout-never-had": { ...read, body: neverHad },
   "web-payout-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_payout_missing") },
@@ -273,7 +292,16 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
     status: 200,
     body: {
       reply: "answered",
-      payout: { ...sent, partner: { status: "not_received", heard_at: "2026-12-08T10:07:00Z" }, goes_again: true },
+      payout: {
+        ...sent,
+        partner: { status: "not_received", heard_at: "2026-12-08T10:07:00Z" },
+        goes_again: true,
+        history: [
+          ...(sent["history"] as object[]),
+          { kind: "answered", at: "2026-12-08T10:07:00Z", said: "not_received" },
+        ],
+        server_time: "2026-12-08T10:07:00Z",
+      },
     },
   },
   "web-payout-check-asked-recently": { ...reconcile, status: 200, body: { reply: "asked_recently", payout: toVerify } },

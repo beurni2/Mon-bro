@@ -4,6 +4,7 @@
 import type { Deps } from "../deps.ts";
 import type { ClaimedJob, WorkerDeps } from "../jobs.ts";
 import { askInstruction, followInstruction, waitsForPartner, type AskedKind, type Asker } from "./instruction-jobs.ts";
+import { leavesAgain } from "./instruction-word.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
 import { lockRefund, REFUND, type RefundCase } from "./refund-word.ts";
@@ -27,8 +28,8 @@ export interface MayMakeAgain extends Stands {
   readonly doubted: boolean;
 }
 /**
- * Whether finance may have another made for the same sum (T39, T41): the partner said this one failed for good, and the
- * payment still holds that sum, neither taken back nor in doubt, with nothing unsettled in any refund of it.
+ * Whether finance may have another made for the same sum (T39, T41): the partner said this one failed for good, or never
+ * had it, and the payment still holds that sum, neither taken back nor in doubt, with nothing unsettled in any refund of it.
  */
 export const canMakeAgain = ({ state, trouble, doubted }: MayMakeAgain): boolean =>
   state === "exception" && trouble === "refused" && !doubted;
@@ -55,6 +56,8 @@ const ASKED_REFUND: AskedKind<RefundCase> = {
   canAsk: (refund) => canAskAbout({ ...refund, asking: refund.askSince !== null }),
   leaves: async (tx, held) => {
     if (!mayLeave(held)) return "held";
+    // One the partner never had goes again on a word just heard of it (T41).
+    if (held.its.sentAt !== null && !(await leavesAgain(tx, REFUND, held))) return "asks";
     await addRefundStep(tx, held.its.id, { kind: "sent" }, held.now);
     return "leaves";
   },

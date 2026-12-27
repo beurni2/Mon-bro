@@ -94,7 +94,7 @@ export async function lockRefunds(tx: Tx, debitId: string): Promise<readonly Hel
 export const isOwed = ({ state }: HeldRefund): boolean =>
   state === "due" || state === "submitted" || state === "exception";
 /**
- * Whether the partner may still give it back: sent, and neither refused nor said never to have reached it, or
+ * Whether the partner may still give it back: sent, and neither refused nor about to go again as one it never had, or
  * something heard since is still to be asked about.
  */
 export const mayBePaid = (refund: HeldRefund): boolean =>

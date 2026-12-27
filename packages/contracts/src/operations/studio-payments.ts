@@ -114,7 +114,7 @@ export const STUDIO_PAYMENT_OPERATIONS: Operation[] = [
     path: "/v1/studio/refunds/{refund_id}/relaunches",
     summary: "Make a refund again",
     description:
-      "S10 / « Relancer le remboursement »: only while `can_resend`: this one failed for good, by the partner's word, with nothing given back, and the payment still holds that sum; else STATE_CONFLICT with nothing sent. It closes this refund as cancelled and makes another for the same sum, never two open at once (T41; F12). Answers the new one, and so does a retry with the same key.",
+      "S10 / « Relancer le remboursement »: only while `can_resend`: this one failed for good, or the partner never had it, with nothing given back, and the payment still holds that sum; else STATE_CONFLICT with nothing sent. It closes this refund as cancelled and makes another for the same sum, never two open at once (T41; F12). Answers the new one, and so does a retry with the same key.",
     studioRoles: FINANCE,
     idempotent: true,
     versioned: true,

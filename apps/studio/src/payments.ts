@@ -351,6 +351,19 @@ export const endedAs = (steps: readonly Pick<Step, "kind">[]): "confirmed" | "fa
   return last === "confirmed" || last === "failed" ? last : null;
 };
 
+/** Whether the partner says it never had a refund or a payout, since that last left (T41): an older word doesn't say whether
+ * the same one, sent again since, arrived. */
+export function saysNeverHad(partner: Word | null, history: readonly Pick<Step, "kind" | "at">[]): boolean {
+  if (partner?.status !== "not_received") return false;
+  const sentAt = history.findLast(({ kind }) => kind === "sent")?.at;
+  return sentAt === undefined || Date.parse(partner.at) >= Date.parse(sentAt);
+}
+/** What becomes of one it says it never had, still open (T41): the very same one leaves once more by itself; something
+ * keeps it here; or it left twice, and never a third time. */
+export type NextSending = "again" | "kept" | "none";
+export const nextSending = (goesAgain: boolean, history: readonly Pick<Step, "kind">[]): NextSending =>
+  goesAgain ? "again" : history.filter(({ kind }) => kind === "sent").length > 1 ? "none" : "kept";
+
 /** A case about a payment or a refund (S07): the one not resolved, else the last. */
 export interface CaseAbout {
   readonly id: string;

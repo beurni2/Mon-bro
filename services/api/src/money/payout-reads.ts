@@ -8,6 +8,7 @@ import type postgres from "postgres";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
+import { mayLeaveAgain } from "./differences.ts";
 import type { PartnerStatus } from "./payments.ts";
 import type { Holder } from "./payout-accounts.ts";
 import { payoutStateAt, type PayoutState, type StoredPayoutTrouble } from "./payouts.ts";
@@ -16,6 +17,7 @@ import {
   caseShown,
   differenceAbout,
   differenceShown,
+  endedNeverHad,
   historyOf,
   instantOf,
   us,
@@ -23,7 +25,7 @@ import {
   type CaseShown,
   type Sql,
 } from "./reads.ts";
-import { salesMoney, type Hold } from "./shares.ts";
+import { nothingHolds, salesMoney, type Hold } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -71,8 +73,10 @@ export interface PayoutRow {
   readonly state: PayoutState;
   readonly trouble: StoredPayoutTrouble | null;
   readonly refusal: "account" | "other" | null;
-  /** Whether the partner never had it, and the very same one leaves once more by itself. */
-  readonly goes_again: boolean;
+  /** Whether the partner never had it, and the very same one leaves once more by itself, unless something holds it. */
+  readonly may_go_again: boolean;
+  /** Whether it's over because the partner never had it. */
+  readonly never_had: boolean;
   readonly asks: boolean;
   readonly branch_id: string;
   readonly merchant_id: string;
@@ -104,7 +108,10 @@ export interface PayoutRow {
 export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boolean): Promise<PayoutRow[]> {
   return tx<PayoutRow[]>`
     SELECT p.id, p.reference, p.simulated, ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} AS state,
-           p.trouble, p.refusal, p.sent_at IS NOT NULL AND p.to_send AS goes_again,
+           p.trouble, p.refusal,
+           p.state = 'submitted' AND p.partner_status IS NOT DISTINCT FROM 'not_received'
+             AND ${mayLeaveAgain(tx, "payout", tx`p`, tx`p.merchant_id`)} AS may_go_again,
+           p.state = 'refused' AND ${endedNeverHad(tx, "payout", tx`p`)} AS never_had,
            p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
            pays.amount_xof, pays.sales, pays.lines, a.id AS account_id, a.network, a.number_suffix, a.holder,
            ${us(tx, tx`a.settled_at`)} AS verified_us, ${us(tx, tx`p.created_at`)} AS prepared_us,
@@ -199,6 +206,7 @@ export const payoutSummary = (row: PayoutRow) => ({
   account_verified_at: instantOf(row.verified_us),
   ...(row.state === "to_verify" ? { trouble: row.trouble ?? "no_answer" } : {}),
   ...(row.state === "refused" && row.refusal !== null ? { refusal: row.refusal } : {}),
+  never_had: row.state === "refused" && row.never_had,
   prepared_at: instantOf(row.prepared_us),
   ...(row.sent_us === null ? {} : { sent_at: instantOf(row.sent_us) }),
   ...(row.state === "paid" && row.paid_us !== null ? { paid_at: instantOf(row.paid_us) } : {}),
@@ -234,7 +242,7 @@ export async function studioPayout(
     ...differenceShown(its?.difference ?? null),
     history: await historyOf(tx, "payout", row.id),
     can_send: row.state === "preparing",
-    goes_again: row.goes_again,
+    goes_again: row.may_go_again && (await nothingHolds(tx, row.id, now)),
     can_check: row.asks,
     server_time: contractInstant(now.epochMicroseconds),
   };

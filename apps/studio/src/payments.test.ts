@@ -30,6 +30,7 @@ import {
   REFUND_STATES,
   refundWords,
   REPLIES,
+  saysNeverHad,
   SHARE_STATES,
   stepWords,
   toCheckQuery,
@@ -119,6 +120,18 @@ describe("how the partner had ended one", () => {
     expect(ended("created", "sent", "answered")).toBeNull();
     expect(ended("created", "sent", "heard", "confirmed", "heard", "asked", "answered")).toBe("confirmed");
     expect(ended("created", "sent", "heard", "failed", "heard")).toBe("failed");
+  });
+});
+
+describe("whether the partner says it never had one", () => {
+  const word = (status: "not_received" | "failed", at: string) => ({ status, at: `2026-12-05T${at}Z` });
+  const left = (...times: readonly string[]) => times.map((at) => ({ kind: "sent" as const, at: `2026-12-05T${at}Z` }));
+  it("counts since it last left: the same one, sent again since, may have arrived (T41)", () => {
+    expect(saysNeverHad(word("not_received", "10:00:00"), left("09:00:00"))).toBe(true);
+    expect(saysNeverHad(word("not_received", "10:00:00"), left("09:00:00", "10:00:01"))).toBe(false);
+    expect(saysNeverHad(word("not_received", "10:00:02"), left("09:00:00", "10:00:01"))).toBe(true);
+    expect(saysNeverHad(word("failed", "10:00:00"), left("09:00:00"))).toBe(false);
+    expect(saysNeverHad(null, left("09:00:00"))).toBe(false);
   });
 });
 

@@ -2,9 +2,9 @@
 // What's to be done about a refund (S10; spec §17, §30; ux §20; studio §9.3; UX10; F12, F16; T34, T41, T54),
 // beside what's known of it: what's wrong and what it means for the buyer; then one action at a time, as the API
 // allows it, « Vérifier le statut » while the partner may still say how this one ended, or « Relancer le
-// remboursement » once it said that this one gave nothing back, shown for a check before it's sent; then
-// « Suivi », who follows it and when they look again. How the last press ended stands over them and takes the
-// focus. Once the refund is gone, or the role, nothing of it stays on the page (T6, T7).
+// remboursement » once this one gave nothing back, refused by the partner or never had by it, shown for a check
+// before it's sent; then « Suivi », who follows it and when they look again. How the last press ended stands over
+// them and takes the focus. Once the refund is gone, or the role, nothing of it stays on the page (T6, T7).
 // The forms post to the server action before the page's scripts run too (T13). What was typed in one stays until
 // that one's press is done, whatever another form's did; and a send with no answer is named until it's settled.
 import { formatAmount } from "@monbro/domain/format";
@@ -359,7 +359,7 @@ function EndingPanel({
           said={ending.said}
           confirmed={ending.state === "confirmed"}
           nothingToAsk={t("refunds.check.nothingToAskBody")}
-          whatNext={explained ? null : nextWords(ending)}
+          whatNext={explained ? [] : nextWords(ending)}
         >
           {doubts}
         </AskedPanel>

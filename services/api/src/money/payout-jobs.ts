@@ -4,12 +4,13 @@
 // known (`payout.follow`), as every instruction is (./instruction-jobs.ts).
 
 import type postgres from "postgres";
+import { lockSwitches } from "../command.ts";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import { pgInstant } from "../time/instants.ts";
 import { askInstruction, followInstruction, waitsForPartner, type AskedKind, type Asker } from "./instruction-jobs.ts";
-import { goesAgain } from "./instruction-word.ts";
+import { leavesAgain } from "./instruction-word.ts";
 import { heldOfEach, postEach } from "./journal.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
@@ -143,7 +144,15 @@ export async function ensurePayouts(deps: Pick<WorkerDeps, "sql" | "clock">): Pr
 
 const ASKED_PAYOUT: AskedKind<PayoutCase> = {
   ...PAYOUT,
-  lock: lockPayout,
+  // What may hold its shop waits, or is waited for, as when an operator sends it (../studio-payouts.ts; ADR-077): it may
+  // leave again.
+  lock: async (tx, clock, partner, id) => {
+    await lockSwitches(tx, "shared");
+    await tx`
+      SELECT 1 FROM app.verification WHERE merchant_id = (SELECT p.merchant_id FROM app.payout p WHERE p.id = ${id}) FOR SHARE
+    `;
+    return lockPayout(tx, clock, partner, id);
+  },
   waits: waitsForPartner,
   canAsk,
   // An operator sent it already: nothing holds it any more (F14), unless the partner never had it, and it goes again. But
@@ -151,7 +160,7 @@ const ASKED_PAYOUT: AskedKind<PayoutCase> = {
   leaves: async (tx, held) => {
     const { its, lines, now } = held;
     if (its.sentAt !== null) {
-      if (!(await goesAgain(tx, PAYOUT, held))) return "asks";
+      if (!(await leavesAgain(tx, PAYOUT, held))) return "asks";
       await addPayoutStep(tx, its.id, { kind: "sent" }, now);
       return "leaves";
     }

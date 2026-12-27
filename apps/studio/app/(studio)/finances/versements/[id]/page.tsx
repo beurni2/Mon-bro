@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 
 import { call, type PayoutBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { endedAs, partnerWords, paymentHref } from "../../../../../src/payments.ts";
+import { endedAs, partnerWords, paymentHref, saysNeverHad } from "../../../../../src/payments.ts";
 import {
   accountLines,
   headWords,
@@ -178,22 +178,25 @@ function troubleOf(payout: Payout): ReactNode {
   const { trouble, refusal, difference, history, canCheck, partner } = payout;
   if (trouble !== null) {
     const ended = endedAs(history);
-    const neverHad = trouble === "no_answer" && ended === null && partner?.status === "not_received";
+    const neverHad = trouble === "no_answer" && ended === null && saysNeverHad(partner, history);
     return (
       <StatusPanel tone="critical" title={t(`payouts.trouble.${trouble}`)} titleId="trouble-title">
         {ended === null ? null : (
           <p>{t(ended === "confirmed" ? "payouts.page.hadConfirmed" : "payouts.page.hadRefused")}</p>
         )}
-        <p>
-          {neverHad
-            ? `${t("payouts.page.notReceived")} ${nextWords(payout)}`
-            : t(
+        {(neverHad
+          ? [t("payouts.page.notReceived"), ...nextWords(payout)]
+          : [
+              t(
                 // Refused, its sales may have left since in another payout.
                 trouble === "no_answer" && ended === "failed"
                   ? "payouts.page.maybeReceived"
                   : `payouts.meaning.${trouble}`,
-              )}
-        </p>
+              ),
+            ]
+        ).map((line) => (
+          <p key={line}>{line}</p>
+        ))}
       </StatusPanel>
     );
   }

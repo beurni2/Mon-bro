@@ -123,7 +123,7 @@ function EndingPanel({ ending, explained }: { readonly ending: Ending; readonly 
           said={ending.said}
           confirmed={ending.state === "paid"}
           nothingToAsk={t("payouts.check.nothingToAskBody")}
-          whatNext={explained ? null : nextWords(ending)}
+          whatNext={explained ? [] : nextWords(ending)}
         />
       );
     case "noAnswer":

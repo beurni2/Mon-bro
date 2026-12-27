@@ -86,10 +86,10 @@ describe("the contract's words", () => {
   it("say « réglé » of one the partner confirmed, and of no other (T34)", () => {
     const paid = PAYOUT_STATES.flatMap((state) =>
       [null, ...PAYOUT_TROUBLES].flatMap((trouble) =>
-        [null, ...PAYOUT_REFUSALS].map((refusal) => ({ state, trouble, refusal, partner: null })),
+        [null, ...PAYOUT_REFUSALS].map((refusal) => ({ state, trouble, refusal, neverHad: false })),
       ),
     ).filter((one) => /réglé|versé|reçu|payé/iu.test(headWords(one)));
-    expect(paid).toEqual([{ state: "paid", trouble: null, refusal: null, partner: null }]);
+    expect(paid).toEqual([{ state: "paid", trouble: null, refusal: null, neverHad: false }]);
     for (const kind of EVENT_KINDS.filter((one) => one !== "confirmed")) {
       expect(payoutStepWords({ kind, said: null } as Step), kind).not.toMatch(/réglé|versé(?!\p{L})|reçu/iu);
     }
@@ -97,11 +97,10 @@ describe("the contract's words", () => {
 });
 
 describe("one the partner never had (T41)", () => {
-  const heard = (status: "failed" | "not_received") => ({ status, at: "2026-12-08T10:00:00Z", effectiveAt: null });
   const closed = { state: "refused", trouble: null, refusal: "other" } as const;
   it("is never said to have been refused, in the list, on its page and in its history", () => {
     const [refused, never] = (["failed", "not_received"] as const).map((status) => ({
-      ...{ ...closed, partner: heard(status) },
+      ...{ ...closed, neverHad: status === "not_received" },
       history: [
         { kind: "sent", said: null },
         { kind: "answered", said: status },
@@ -122,15 +121,30 @@ describe("one the partner never had (T41)", () => {
     expect(said(never)).toEqual([
       "Jamais reçu par le partenaire",
       "Jamais reçu par le partenaire",
-      "Fermé, le partenaire ne l’a jamais reçu",
+      "Fermé : le partenaire ne l’a jamais reçu",
     ]);
-    // Where the reason isn't known, none is given; and an account to look at is, whatever was last said.
+    // Where the reason isn't known, none is given; and an account to look at is.
     expect(payoutWords("refused")).toBe("Non effectué");
-    expect(headWords({ ...never, refusal: "account" })).toBe(strings.payouts.refusal.account);
+    expect(headWords({ ...refused, refusal: "account" })).toBe(strings.payouts.refusal.account);
+    // How it ended is the API's to say, whatever the partner has said since.
+    expect(pickPayout({ ...example("getStudioPayout", "refused"), never_had: true })).toMatchObject({
+      neverHad: true,
+      partner: { status: "failed" },
+    });
   });
-  it("says what comes next: the same one, a last time, or nothing by itself", () => {
-    expect(nextWords({ goesAgain: true })).toBe("Mon Bro lui renvoie le même versement, une dernière fois.");
-    expect(nextWords({ goesAgain: false })).toMatch(/^Mon Bro ne le lui renvoie pas\..* dans un autre versement\.$/u);
+  it("says what comes next: the same one, a last time; nothing while something keeps it here; or nothing more", () => {
+    const { sentAgain, kept, none, closes } = strings.payouts.check;
+    const read = (goes_again: boolean, times: number) => {
+      const late = example("getStudioPayout", "to_verify");
+      const sent = Array.from({ length: times }, () => ({ kind: "sent", at: "2026-12-08T09:00:00Z" }));
+      const picked = pickPayout({ ...late, goes_again, history: sent });
+      const asked = pickAskedPayout({ reply: "answered", payout: { ...late, goes_again, history: sent } });
+      expect(asked?.next).toBe(picked?.next);
+      return picked && nextWords(picked);
+    };
+    expect(read(true, 1)).toEqual([sentAgain]);
+    expect(read(false, 1)).toEqual([kept, closes]);
+    expect(read(false, 2)).toEqual([none, closes]);
   });
 });
 
@@ -165,6 +179,7 @@ describe("a list of payouts", () => {
       account: { network: "Réseau A", suffix: "42", holder: "shop", verifiedAt: "2026-11-20T09:02:00Z" },
       trouble: "no_answer",
       refusal: null,
+      neverHad: false,
       preparedAt: "2026-12-08T06:00:00Z",
       sentAt: "2026-12-08T09:00:00Z",
       endedAt: null,
@@ -271,16 +286,7 @@ describe("one payout", () => {
 
   it("is refused whole when a field isn't one Studio reads", () => {
     const body = example("getStudioPayout", "to_verify");
-    for (const field of [
-      "fees_xof",
-      "lines",
-      "branch_money",
-      "history",
-      "can_send",
-      "goes_again",
-      "can_check",
-      "server_time",
-    ]) {
+    for (const field of ["fees_xof", "lines", "branch_money", "history", "can_send", "can_check", "server_time"]) {
       expect(pickPayout(without(body, field)), field).toBeNull();
     }
     expect(pickPayout({ ...body, history: [{ kind: "guessed", at: "2026-12-08T06:00:00Z" }] })).toBeNull();
@@ -289,12 +295,18 @@ describe("one payout", () => {
     }
   });
 
+  it("reads an API older than Studio, which doesn't say how one the partner never had stands", () => {
+    const older = (state: string) => without(without(example("getStudioPayout", state), "never_had"), "goes_again");
+    expect(pickPayout(older("refused"))).toMatchObject({ neverHad: false, next: "kept" });
+    expect(pickAskedPayout({ reply: "answered", payout: older("to_verify") })).toMatchObject({ next: "kept" });
+  });
+
   it("keeps the reply to a question and what the partner said, apart from where the payout stands (T34)", () => {
     expect(pickAskedPayout(example("reconcileStudioPayout", "paid"))).toEqual({
       reply: "answered",
       said: "confirmed",
       state: "paid",
-      goesAgain: false,
+      next: "kept",
     });
     const elsewhere = { ...example("getStudioPayout", "paid"), state: "to_verify", trouble: "mismatch" };
     expect(pickAskedPayout({ reply: "answered", payout: elsewhere })).toMatchObject({

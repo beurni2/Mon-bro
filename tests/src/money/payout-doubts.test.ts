@@ -2,7 +2,7 @@
 // docs/plans/stage-4-settlements.md section 5): its sales were free again by then. Until slice 9 settles it, that money goes
 // to nobody a second time, neither to the shop by the next payout nor to the buyer by a refund, and Studio finds the
 // payout among those to check. ./payouts.test.ts has the other ways a payout goes.
-import { PartnerUnreachable } from "@monbro/api/testing";
+import { ensureStatements, PartnerUnreachable } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import {
@@ -210,9 +210,10 @@ describe("refused, then said to be paid (T34, T41, T42)", () => {
       await world.work();
       expect(sendsOf(world, next)).toBe(1);
       await paidAfterAll();
-      // Its record holds neither.
+      // Its record holds neither, nor will its statements.
       recordPayout(world);
-      await world.pass(HOUR);
+      await ensureStatements(world);
+      await world.pass(2 * HOUR);
       expect(await payoutsOf(world, shop)).toMatchObject([
         { id: first.id, state: "refused", trouble: "mismatch" },
         { id: next.id, state: "submitted", sends: false },

@@ -21,7 +21,7 @@ import { dayOf, fromMicros, pgInstant } from "../time/instants.ts";
 import { outdate } from "./correction-records.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { heldOfEach } from "./journal.ts";
-import type { Word } from "./partner-talk.ts";
+import { MOST_SENT, type Word } from "./partner-talk.ts";
 import type { Movement, StatementLine } from "./partner.ts";
 import type { Columns, Partner, Payment } from "./payments.ts";
 import { us, type Sql } from "./reads.ts";
@@ -140,6 +140,52 @@ export async function mayLack(tx: Tx, debitId: string): Promise<boolean> {
     WHERE d.id = ${debitId}
   `;
   return row?.may === true;
+}
+
+/**
+ * Whether the partner's statements may have the instruction `row` (a table's alias) that its record doesn't, and nobody has
+ * explained it yet (F13; spec §16): a difference about it, or about a movement of its kind that nothing here is about and
+ * that the partner didn't say is for another shop than `merchant`, an expression (null: none was named).
+ */
+const mayBeStated = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`
+  EXISTS (
+    SELECT 1 FROM app.difference f
+    WHERE f.provider = ${row}.provider AND f.environment = ${row}.environment AND f.settled_at IS NULL
+      AND (f.${tx(`${table}_id`)} = ${row}.id OR (f.movement = ${table} AND ${ofNothing(tx)} AND NOT EXISTS (
+             SELECT 1 FROM app.partner_message m
+             WHERE m.provider = f.provider AND m.environment = f.environment AND m.said ->> 'kind' = ${table}
+               AND m.said ->> 'providerReference' = f.provider_reference AND m.said ->> 'merchant' <> ${merchant}))))`;
+/**
+ * Whether one that the partner's record never had may leave once more by itself (T41): not a third time, since where its
+ * record never shows what it does, each would move the money again; nor while its statements may have it.
+ */
+export const mayLeaveAgain = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) => tx`(
+  (SELECT count(*) FROM app.${tx(`${table}_event`)} e
+   WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'sent') < ${MOST_SENT}
+  AND NOT ${mayBeStated(tx, table, row, merchant)})`;
+/**
+ * Whether the partner's statements say, as its record does, that it never had one: each was compared, from the day it first
+ * left to the day after it last did, or after the partner last named a movement of it, and none may have it.
+ */
+export async function neverStated(
+  tx: Tx,
+  table: InstructionTable,
+  id: string,
+  merchant: string | null,
+): Promise<boolean> {
+  const [row] = await tx<{ never: boolean }[]>`
+    SELECT NOT EXISTS (
+      SELECT 1 FROM generate_series(days.first, days.last, interval '1 day') d (day) WHERE NOT EXISTS (
+        SELECT 1 FROM app.partner_statement s WHERE s.provider = i.provider AND s.environment = i.environment
+          AND s.day = d.day::date AND s.compared_at IS NOT NULL)
+    ) AND NOT ${mayBeStated(tx, table, tx`i`, tx`${merchant}::text`)} AS never
+    FROM app.${tx(table)} i CROSS JOIN LATERAL (
+      SELECT (min(e.at) FILTER (WHERE e.kind = 'sent') AT TIME ZONE 'UTC')::date AS first,
+             (max(e.at) FILTER (WHERE e.kind = 'sent' OR e.provider_reference IS NOT NULL) AT TIME ZONE 'UTC')::date + 1 AS last
+      FROM app.${tx(`${table}_event`)} e WHERE e.${tx(`${table}_id`)} = i.id) days
+    WHERE i.id = ${id}
+  `;
+  return row?.never === true;
 }
 
 // ---- What the partner has.

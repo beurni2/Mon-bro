@@ -49,10 +49,10 @@ describe("the contract's troubles and steps", () => {
   it("say « remboursé » of one the partner confirmed, and of no other (T34)", () => {
     const given = REFUND_STATES.flatMap((state) =>
       [true, false].flatMap((awaitingRecovery) =>
-        [null, ...REFUND_TROUBLES].map((trouble) => ({ state, awaitingRecovery, trouble, partner: null })),
+        [null, ...REFUND_TROUBLES].map((trouble) => ({ state, awaitingRecovery, trouble, neverHad: false })),
       ),
     ).filter((one) => /remboursé|confirmé/iu.test(headWords(one)));
-    expect(given).toEqual([{ state: "confirmed", awaitingRecovery: false, trouble: null, partner: null }]);
+    expect(given).toEqual([{ state: "confirmed", awaitingRecovery: false, trouble: null, neverHad: false }]);
     for (const kind of ["created", "sent", "asked", "no_answer", "followed", "failed", "relaunched"] as const) {
       expect(refundStepWords({ kind, said: null } as Step)).not.toMatch(/remboursé|confirmé|versé|reçu/iu);
     }
@@ -60,7 +60,6 @@ describe("the contract's troubles and steps", () => {
 });
 
 describe("one the partner never had (T41)", () => {
-  const heard = (status: "failed" | "not_received") => ({ status, at: "2026-12-05T10:00:00Z", effectiveAt: null });
   const closed = { state: "to_verify", trouble: "refused", awaitingRecovery: false } as const;
   it("is never said to have been refused, in the list and in its history", () => {
     const said = (status: "failed" | "not_received") => {
@@ -70,20 +69,32 @@ describe("one the partner never had (T41)", () => {
         { kind: "failed", said: null },
       ] as Step[];
       return [
-        headWords({ ...closed, partner: heard(status) }),
+        headWords({ ...closed, neverHad: status === "not_received" }),
         ...history.slice(-1).map((step) => refundStepWords(step, history)),
       ];
     };
     expect(said("failed")).toEqual(["Refusé par le partenaire", "Remboursement refusé par le partenaire"]);
-    expect(said("not_received")).toEqual(["Jamais reçu par le partenaire", "Fermé, le partenaire ne l’a jamais reçu"]);
+    expect(said("not_received")).toEqual(["Jamais reçu par le partenaire", "Fermé : le partenaire ne l’a jamais reçu"]);
     // Late, and never had: it isn't closed yet.
-    expect(headWords({ ...closed, trouble: "late", partner: heard("not_received") })).toBe(
-      "Pas de confirmation après 24 heures",
-    );
+    expect(headWords({ ...closed, trouble: "late", neverHad: false })).toBe("Pas de confirmation après 24 heures");
+    // How it ended is the API's to say, whatever the partner has said since.
+    const ended = refund("refused", { never_had: true });
+    expect(ended?.partner?.status).toBe("failed");
+    expect(ended && headWords(ended)).toBe("Jamais reçu par le partenaire");
   });
-  it("says what comes next: the same one, a last time, or nothing by itself", () => {
-    expect(nextWords({ goesAgain: true })).toBe("Mon Bro lui renvoie la même demande, une dernière fois.");
-    expect(nextWords({ goesAgain: false })).toMatch(/^Mon Bro ne la lui renvoie plus\..* pourra être relancé ici\.$/u);
+  it("says what comes next: the same one, a last time; nothing while its statements may have it; or nothing more", () => {
+    const { sentAgain, kept, none, closes } = strings.refunds.check;
+    const read = (goes_again: boolean, times: number) => {
+      const late = example("getStudioRefund", "late");
+      const sent = Array.from({ length: times }, () => ({ kind: "sent", at: "2026-12-03T18:01:00Z" }));
+      const picked = pickRefund({ ...late, goes_again, history: sent });
+      const asked = pickAskedRefund({ reply: "answered", refund: { ...late, goes_again, history: sent } });
+      expect(asked?.next).toBe(picked?.next);
+      return picked && nextWords(picked);
+    };
+    expect(read(true, 1)).toEqual([sentAgain]);
+    expect(read(false, 1)).toEqual([kept, closes]);
+    expect(read(false, 2)).toEqual([none, closes]);
   });
 });
 
@@ -103,15 +114,14 @@ describe("a difference with the partner about its payment (S12, F13)", () => {
     expect(waits(made, about(false))).toBe(true);
     expect(waits(made, { ...about(false), ...day })).toBe(true);
     // The partner never had it, so it's still to leave.
-    const never = (at: string) => ({ partner: { status: "not_received", heard_at: at } });
+    const never = (at: string) => ({ partner: { status: "not_received", heard_at: at }, goes_again: true });
     const late = { ...read("late"), ...about(false) };
     expect(waits(late, never("2026-12-05T09:59:00Z"))).toBe(true);
-    // Sent again since, before the difference was found, it may have left; until the partner says the same again,
-    // which adds no step.
+    // Sent again since, before the difference was found, it may have arrived; and never had again, it leaves no more.
     const again = { kind: "sent", at: "2026-12-05T10:00:00Z", amount_xof: 6_000 };
     const history = [...(read("late")["history"] as object[]), again];
     expect(waits(late, { ...never("2026-12-05T09:59:00Z"), history })).toBe(false);
-    expect(waits(late, { ...never("2026-12-05T10:00:30Z"), history })).toBe(true);
+    expect(waits(late, { ...never("2026-12-05T10:00:30Z"), history, goes_again: false })).toBe(false);
     expect(waits(read("refused"), { ...about(false), can_resend: false })).toBe(true);
   });
 
@@ -139,6 +149,7 @@ describe("a list of refunds", () => {
       state: "to_verify",
       awaitingRecovery: false,
       trouble: "late",
+      neverHad: false,
       product: expect.any(String) as string,
       place: { shop: expect.any(String) as string, zone: expect.any(String) as string },
       partner: { status: "pending", at: "2026-12-04T18:00:00Z" },
@@ -259,12 +270,19 @@ describe("one refund", () => {
     }
   });
 
+  it("reads an API older than Studio, which doesn't say how one the partner never had stands", () => {
+    const older = { never_had: undefined, goes_again: undefined };
+    expect(refund("refused", older)).toMatchObject({ neverHad: false, next: "kept" });
+    const asked = pickAskedRefund({ reply: "answered", refund: { ...example("getStudioRefund", "late"), ...older } });
+    expect(asked).toMatchObject({ next: "kept" });
+  });
+
   it("keeps the reply to a question and what the partner said, apart from where the refund stands (T34)", () => {
     expect(pickAskedRefund(example("reconcileStudioRefund", "confirmed"))).toEqual({
       reply: "answered",
       said: "confirmed",
       state: "confirmed",
-      goesAgain: false,
+      next: "kept",
     });
     expect(pickAskedRefund(example("reconcileStudioRefund", "unreachable"))).toMatchObject({ reply: "unreachable" });
     const elsewhere = { ...example("getStudioRefund", "confirmed"), state: "to_verify", trouble: "mismatch" };

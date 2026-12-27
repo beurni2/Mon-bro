@@ -26,7 +26,7 @@ import { named, opt } from "../registry.ts";
 import { currency, moneyReference, PartnerReply, simulated } from "./payments.ts";
 import { PayoutHolder, PayoutState, saleReference } from "./shop-money.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
-import { about, GOES_AGAIN, HoldReason, MoneyEvent, PartnerWord } from "./studio-payments.ts";
+import { about, GOES_AGAIN, HoldReason, MoneyEvent, NEVER_HAD, PartnerWord } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 import { StudioProof } from "./support.ts";
 
@@ -65,7 +65,7 @@ export const PayoutTrouble = named(
 
 export const PayoutRefusal = named(
   "PayoutRefusal",
-  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else, one it still never had two days after it last left included (`partner.status` tells). Either way its sales are free, and the next preparation takes those that are payable.",
+  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else, one it never had included (`never_had` tells). Either way its sales are free, and the next preparation takes those that are payable.",
   Type.Enum(["account", "other"]),
 );
 
@@ -84,6 +84,7 @@ const payoutFields = {
   account_verified_at: instant("When the partner confirmed the account is in that name."),
   trouble: opt(PayoutTrouble),
   refusal: opt(PayoutRefusal),
+  never_had: Type.Boolean({ description: NEVER_HAD }),
   prepared_at: instant("When it was prepared."),
   sent_at: opt(instant("When it was sent. Absent while `preparing`.")),
   paid_at: opt(instant("With `paid`: when the partner says the account received it.")),

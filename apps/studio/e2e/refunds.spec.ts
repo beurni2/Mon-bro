@@ -256,8 +256,9 @@ test("S10 / Vérifier le statut: each answer says what it is, and nothing more",
   await expect(page.getByText("On ne sait pas encore où en est ce remboursement.")).toBeVisible();
   await expect(reason(page)).toHaveValue(REASON);
 
-  // Never had by the partner: the same one is sent once more, said once, and never that the buyer may have it (T41).
-  const ONCE_MORE = "Mon Bro lui renvoie la même demande, une dernière fois.";
+  // Never had by the partner: the same one leaves once more, said once, and never that the buyer may have it (T41).
+  const ONCE_MORE =
+    "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie la même demande, une dernière fois.";
   await mock(context, {
     getStudioRefund: "example=web-refund-then-not-received",
     reconcileStudioRefund: "example=web-refund-check-not-received",
@@ -268,7 +269,7 @@ test("S10 / Vérifier le statut: each answer says what it is, and nothing more",
   await button(page, "Vérifier le statut").click();
   await expect(panel(page)).toHaveText(/^Le partenaire a répondu\s:\sdemande jamais reçue$/u);
   await expect(section(page, "Pas de confirmation après 24 heures")).toContainText(
-    `Le partenaire dit n’avoir jamais reçu la demande. ${ONCE_MORE}`,
+    `Le partenaire dit n’avoir jamais reçu la demande.${ONCE_MORE}`,
   );
   await expect(page.getByText(ONCE_MORE)).toHaveCount(1);
   await expect(page.locator("main")).not.toContainText("peut-être");
@@ -276,8 +277,8 @@ test("S10 / Vérifier le statut: each answer says what it is, and nothing more",
   await shoot(page, "S10-remboursement-demande-jamais-recue", ["390"]);
   // On its way, nothing above says so: the answer does.
   await mock(context, {
-    getStudioRefund: "example=web-refund-going-not-received",
-    reconcileStudioRefund: "example=web-refund-check-not-received",
+    getStudioRefund: "example=web-refund-going-then-not-received",
+    reconcileStudioRefund: "example=web-refund-check-going-not-received",
   });
   await page.goto(`${LIST}/ref_debby_ventilateur`);
   await reason(page).fill(REASON);
@@ -305,10 +306,24 @@ test("S10 / Remboursement: one the partner never had, sent twice, then closed: n
   context,
 }) => {
   const main = page.locator("main");
-  await signedIn(context, { getStudioRefund: "example=web-refund-twice-not-received" });
+  const never = "Pas de confirmation après 24 heuresLe partenaire dit n’avoir jamais reçu la demande.";
+  const closes =
+    "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce remboursement pourra être relancé ici.";
+  await signedIn(context, { getStudioRefund: "example=web-refund-kept-not-received" });
   await page.goto(HUILE);
-  await expect(section(page, "Pas de confirmation après 24 heures")).toContainText(
-    "Mon Bro ne la lui renvoie plus. S’il ne l’a toujours pas deux jours après le dernier envoi, ce remboursement pourra être relancé ici.",
+  await expect(section(page, "Pas de confirmation après 24 heures")).toHaveText(
+    `${never}Mon Bro ne lui renvoie rien pour le moment : ses relevés montrent peut-être ce remboursement, et cette différence reste à régler.${closes}`,
+  );
+  // Sent again and not asked since, it may have arrived: what the partner said before doesn't count.
+  await mock(context, { getStudioRefund: "example=web-refund-sent-again" });
+  await page.goto(HUILE);
+  await expect(section(page, "Pas de confirmation après 24 heures")).toHaveText(
+    "Pas de confirmation après 24 heuresL’acheteur a peut-être déjà reçu son argent.",
+  );
+  await mock(context, { getStudioRefund: "example=web-refund-twice-not-received" });
+  await page.goto(HUILE);
+  await expect(section(page, "Pas de confirmation après 24 heures")).toHaveText(
+    `${never}Mon Bro ne lui renvoie plus cette demande.${closes}`,
   );
   await expect(button(page, "Vérifier le statut")).toBeVisible();
   await expect(page.getByText("Relancer le remboursement")).toHaveCount(0);
@@ -321,7 +336,7 @@ test("S10 / Remboursement: one the partner never had, sent twice, then closed: n
   await expect(section(page, "Jamais reçu par le partenaire")).toContainText(
     "L’acheteur n’a rien reçu de ce remboursement.",
   );
-  await expect(page.getByText("Fermé, le partenaire ne l’a jamais reçu")).toBeVisible();
+  await expect(page.getByText("Fermé : le partenaire ne l’a jamais reçu")).toBeVisible();
   await expect(button(page, "Vérifier le statut")).toHaveCount(0);
   await expect(main).not.toContainText(/peut-être|refusé/iu);
   await reason(page).fill("Le partenaire ne l’a jamais reçu.");

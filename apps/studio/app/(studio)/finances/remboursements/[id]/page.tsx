@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { call, type RefundBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { lookChoices } from "../../../../../src/follow.ts";
-import { endedAs, partnerWords, paymentHref, refundWords } from "../../../../../src/payments.ts";
+import { endedAs, partnerWords, paymentHref, refundWords, saysNeverHad } from "../../../../../src/payments.ts";
 import { idOf } from "../../../../../src/reading.ts";
 import {
   headWords,
@@ -174,13 +174,7 @@ function troubleOf(refund: Refund): ReactNode {
   );
   if (trouble !== null) {
     const late =
-      trouble !== "late"
-        ? null
-        : !refund.wasSent
-          ? "unsent"
-          : partner?.status === "not_received"
-            ? "notReceived"
-            : null;
+      trouble !== "late" ? null : !refund.wasSent ? "unsent" : saysNeverHad(partner, history) ? "notReceived" : null;
     // « Remboursé » may stand above: it's said first how the partner had ended it (F13).
     const ended = trouble === "mismatch" ? endedAs(history) : null;
     return (
@@ -196,10 +190,9 @@ function troubleOf(refund: Refund): ReactNode {
         {late === null ? (
           <p>{t(`refunds.meaning.${trouble}`)}</p>
         ) : held === null ? (
-          <p>
-            {t(`refunds.page.${late}`)}
-            {late === "notReceived" ? ` ${nextWords(refund)}` : null}
-          </p>
+          [t(`refunds.page.${late}`), ...(late === "notReceived" ? nextWords(refund) : [])].map((line) => (
+            <p key={line}>{line}</p>
+          ))
         ) : null}
         {held}
         {late === "unsent" && held === null ? <p className="secondary">{t("common.help")}</p> : null}

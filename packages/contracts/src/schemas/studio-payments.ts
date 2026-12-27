@@ -162,13 +162,15 @@ export const StudioPaidOrder = named(
 
 /** On a refund and on a payout. */
 export const GOES_AGAIN =
-  "The partner says it never had it, and the server sends the very same one once more by itself (T41): a refund as soon as nothing holds it, a payout only if nothing holds its sales or its shop. Never a third time.";
+  "The partner says it never had it, and if it still doesn't an hour after it left, the server sends the very same one once more by itself (T41): a refund as soon as nothing holds it, a payout only while nothing holds its sales, its shop or its account. Never a third time, nor while the partner's statements may have it.";
+export const NEVER_HAD =
+  "With `refused`: it ended because the partner never had it, and not because it refused it, whatever the partner has said since: still without it two days after it last left, with the statements of those days here and nothing of it in them (T41; F13).";
 
 // Refunds (S10).
 
 export const RefundTrouble = named(
   "RefundTrouble",
-  "Why a refund is to be checked: refused, the partner says it failed for good, or still never had it two days after it last left (`partner.status` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
+  "Why a refund is to be checked: refused, the partner says it failed for good, or never had it (`never_had` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
   Type.Enum(["refused", "unknown_status", "mismatch", "late"]),
 );
 
@@ -186,6 +188,7 @@ const refundFields = {
   }),
   late: Type.Boolean({ description: "FQ126's 24 hours passed without the partner's confirmation." }),
   trouble: opt(RefundTrouble),
+  never_had: Type.Boolean({ description: NEVER_HAD }),
   product_title: opt(Type.String({ description: "Absent for a debit no order explains." })),
   branch: opt(BranchRef),
   partner: opt(PartnerWord),
@@ -241,7 +244,7 @@ export const StudioRefund = named(
     }),
     can_resend: Type.Boolean({
       description:
-        "Another may be made for the same sum: this one failed for good and gave nothing back, by the partner's word, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
+        "Another may be made for the same sum: this one failed for good, or the partner never had it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
     }),
     version: version(),
     server_time: serverTime(),

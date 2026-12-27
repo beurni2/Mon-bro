@@ -11,6 +11,7 @@ import { secondsLeft } from "./command.ts";
 import {
   closedNeverHad,
   HOLD_REASONS,
+  nextSending,
   PARTNER_STATUSES,
   pickCaseAbout,
   pickPlace,
@@ -20,6 +21,7 @@ import {
   stepWords,
   type CaseAbout,
   type HoldReason,
+  type NextSending,
   type PartnerStatus,
   type Place,
   type Reply,
@@ -90,6 +92,8 @@ export interface PayoutRow {
   readonly account: Account;
   readonly trouble: PayoutTrouble | null;
   readonly refusal: PayoutRefusal | null;
+  /** Refused, because the partner never had it (T41), whatever it has said since; an older API doesn't say. */
+  readonly neverHad: boolean;
   readonly preparedAt: string;
   readonly sentAt: string | null;
   /** When the partner says it was paid, or that it was refused. */
@@ -115,6 +119,7 @@ function pickRow(value: unknown): PayoutRow {
     },
     trouble: may(row["trouble"], oneOf(PAYOUT_TROUBLES)),
     refusal: may(row["refusal"], oneOf(PAYOUT_REFUSALS)),
+    neverHad: may(row["never_had"], flag) ?? false,
     preparedAt: must(row["prepared_at"], instant),
     sentAt: may(row["sent_at"], instant),
     endedAt: may(row["paid_at"], instant) ?? (state === "refused" ? (partner?.at ?? null) : null),
@@ -183,8 +188,8 @@ export interface Payout extends PayoutRow {
   readonly difference: CaseAbout | null;
   readonly history: readonly Step[];
   readonly canSend: boolean;
-  /** The partner never had it, and the very same one leaves once more by itself (T41). */
-  readonly goesAgain: boolean;
+  /** What becomes of it while the partner says it never had it. */
+  readonly next: NextSending;
   readonly canCheck: boolean;
   readonly serverTime: string;
 }
@@ -192,6 +197,7 @@ export interface Payout extends PayoutRow {
 export const pickPayout = (value: unknown): Payout | null =>
   whole(() => {
     const payout = record(value);
+    const history = each(payout["history"], pickStep);
     return {
       ...pickRow(payout),
       branchId: must(record(payout["branch"])["id"], idOf),
@@ -201,21 +207,21 @@ export const pickPayout = (value: unknown): Payout | null =>
       branchMoney: pickBranchMoney(payout["branch_money"]),
       case: may(payout["case"], pickCaseAbout),
       difference: may(payout["difference"], pickCaseAbout),
-      history: each(payout["history"], pickStep),
+      history,
       canSend: must(payout["can_send"], flag),
-      goesAgain: must(payout["goes_again"], flag),
+      next: nextSending(may(payout["goes_again"], flag) ?? false, history),
       canCheck: must(payout["can_check"], flag),
       serverTime: must(payout["server_time"], instant),
     };
   });
 
 /** What came of asking the partner (StudioPayoutCheck): its reply and what it last said, then where the payout stands
- * for Mon Bro, which the partner's word alone doesn't settle (T34), and whether it leaves once more. */
+ * for Mon Bro, which the partner's word alone doesn't settle (T34), and what becomes of one it never had. */
 export interface AskedPayout {
   readonly reply: Reply;
   readonly said: PartnerStatus | null;
   readonly state: PayoutState;
-  readonly goesAgain: boolean;
+  readonly next: NextSending;
 }
 export const pickAskedPayout = (value: unknown): AskedPayout | null =>
   whole(() => {
@@ -225,7 +231,7 @@ export const pickAskedPayout = (value: unknown): AskedPayout | null =>
       reply: must(check["reply"], oneOf(REPLIES)),
       said: may(payout["partner"], (word) => oneOf(PARTNER_STATUSES)(pickWord(word).status)),
       state: must(payout["state"], oneOf(PAYOUT_STATES)),
-      goesAgain: must(payout["goes_again"], flag),
+      next: nextSending(may(payout["goes_again"], flag) ?? false, each(payout["history"], pickStep)),
     };
   });
 
@@ -443,21 +449,19 @@ export function headWords({
   state,
   trouble,
   refusal,
-  partner,
-}: Pick<PayoutRow, "state" | "trouble" | "refusal" | "partner">): string {
+  neverHad,
+}: Pick<PayoutRow, "state" | "trouble" | "refusal" | "neverHad">): string {
   if (trouble !== null) return t(`payouts.trouble.${trouble}`);
   if (refusal === null) return payoutWords(state);
   // One it never had is closed like one it refused (T41), and isn't said to be.
-  return t(
-    refusal === "other" && partner?.status === "not_received" ? "payouts.neverHad" : `payouts.refusal.${refusal}`,
-  );
+  return t(neverHad ? "payouts.neverHad" : `payouts.refusal.${refusal}`);
 }
 /** Where one stands, on its own page: once closed, which of the two happened; an account to look at is said beside it. */
-export const standsAs = ({ state, partner }: Pick<PayoutRow, "state" | "partner">): string =>
-  state === "refused" ? headWords({ state, trouble: null, refusal: "other", partner }) : payoutWords(state);
-/** What comes next for one the partner says it never had: the same one once more, or nothing by itself (T41). */
-export const nextWords = ({ goesAgain }: Pick<Payout, "goesAgain">): string =>
-  t(goesAgain ? "payouts.check.sentAgain" : "payouts.check.notAgain");
+export const standsAs = ({ state, neverHad }: Pick<PayoutRow, "state" | "neverHad">): string =>
+  state === "refused" ? headWords({ state, trouble: null, refusal: "other", neverHad }) : payoutWords(state);
+/** What comes next for one the partner says it never had, sentence by sentence (T41). */
+export const nextWords = ({ next }: Pick<Payout, "next">): readonly string[] =>
+  next === "again" ? [t("payouts.check.sentAgain")] : [t(`payouts.check.${next}`), t("payouts.check.closes")];
 /** "Réseau A · +226 •• •• •• 42", and in whose name. */
 export const accountLines = ({ network, suffix, holder }: Account): readonly [string, string] => [
   `${network} · ${maskedPhone(suffix)}`,

@@ -135,7 +135,7 @@ export const BranchBlockedSalePage = timedPage(
 
 export const PayoutState = named(
   "PayoutState",
-  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read, even once it read `paid` or `refused`; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
+  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read, even once it read `paid` or `refused`; refused: it didn't go through, for good, by the partner's word, and its sales join a later payout.",
   Type.Enum(["preparing", "sent", "paid", "to_verify", "refused"]),
 );
 

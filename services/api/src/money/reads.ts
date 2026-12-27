@@ -5,6 +5,7 @@ import type postgres from "postgres";
 import { operatorOf } from "../operators.ts";
 import { contractInstant, fromMicros } from "../time/instants.ts";
 import { shopAppeals } from "../side-state.ts";
+import type { InstructionTable } from "./instructions.ts";
 import type { PartnerStatus } from "./payments.ts";
 
 type Tx = postgres.TransactionSql;
@@ -92,6 +93,17 @@ export const wordOf = (row: {
           ...(row.partner_effective_us === null ? {} : { effective_at: instantOf(row.partner_effective_us) }),
         },
       };
+
+/**
+ * Whether the refund or the payout of `row` (a table's alias), over with nothing paid, ended because the partner never had
+ * it, and not because it refused it (T41): what it last said before that tells, whatever it says since.
+ */
+export const endedNeverHad = (tx: Tx, table: InstructionTable, row: Sql) => tx`coalesce((
+  SELECT (SELECT x.said FROM app.${tx(`${table}_event`)} x
+          WHERE x.${tx(`${table}_id`)} = ${row}.id AND x.said IS NOT NULL AND x.seq < e.seq
+          ORDER BY x.seq DESC LIMIT 1) = 'not_received'
+  FROM app.${tx(`${table}_event`)} e
+  WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.kind = 'failed' ORDER BY e.seq DESC LIMIT 1), false)`;
 
 /** The steps of a payment, a refund or a payout, the oldest first (the contract's MoneyEvent): what the partner said, never its message (T56). */
 export async function historyOf(

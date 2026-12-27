@@ -75,9 +75,8 @@ export function AskedPanel({
   readonly confirmed: boolean;
   /** Why there was nothing to ask, in the record's words. */
   readonly nothingToAsk: string;
-  /** What comes next when it never had the instruction: the same one once more, or nothing by itself (T41). Null when
-   * the page says so already. */
-  readonly whatNext: string | null;
+  /** What comes next when it never had the instruction, sentence by sentence (T41); none when the page says so already. */
+  readonly whatNext: readonly string[];
   /** The server goes on asking by itself, and what's next waits for that: nobody is told to press again. */
   readonly goesOn?: boolean;
   readonly children?: ReactNode;
@@ -85,16 +84,16 @@ export function AskedPanel({
   const words = {
     answered: [
       said === null ? t("payments.check.answered") : t("payments.check.answeredSaid", { said: partnerWords(said) }),
-      said === "not_received" ? whatNext : null,
+      ...(said === "not_received" ? whatNext : []),
     ],
     unreachable: [
       t("payments.check.unreachable"),
       t(goesOn ? "payments.page.stillAsking" : "payments.check.unreachableBody"),
     ],
-    asked_recently: [t("payments.check.asked_recently"), goesOn ? null : t("payments.check.askedRecentlyBody")],
+    asked_recently: [t("payments.check.asked_recently"), ...(goesOn ? [] : [t("payments.check.askedRecentlyBody")])],
     nothing_to_ask: [t("payments.check.nothing_to_ask"), nothingToAsk],
-  } as const satisfies Record<Reply, readonly [string, string | null]>;
-  const [title, line] = words[reply];
+  } as const satisfies Record<Reply, readonly [string, ...string[]]>;
+  const [title, ...lines] = words[reply];
   return (
     <StatusPanel
       tone={reply === "answered" && confirmed ? "confirmed" : "neutral"}
@@ -102,7 +101,9 @@ export function AskedPanel({
       role="status"
       titleId="result-title"
     >
-      {line === null ? null : <p>{line}</p>}
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
       {children}
     </StatusPanel>
   );

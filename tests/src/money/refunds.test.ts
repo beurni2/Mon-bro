@@ -257,14 +257,14 @@ describe("sent once, under one reference, and asked about until its outcome is k
     }),
   );
   it(
-    "goes again, the same one, once the partner has had two minutes to know it and says it never did",
+    "goes again, the same one, once the partner has had an hour to know it and says it never did",
     scripted(async (world) => {
       const { refund, look, say } = await sent(world);
       world.recordRefund();
-      await world.pass(110 * SECOND);
+      await world.pass(59 * MINUTE);
       expect(sendsOf(world, refund)).toBe(1);
       expect(await look()).toMatchObject({ state: "submitted", sends: false, said: "not_received" });
-      await world.pass(MINUTE + 10 * SECOND);
+      await world.pass(6 * MINUTE);
       expect(sendsOf(world, refund)).toBe(2);
       expect(await look()).toMatchObject({ id: refund.id, reference: refund.reference, state: "submitted" });
       world.recordRefund(say());
@@ -514,7 +514,7 @@ describe("the partner's word (T34, T56; F03, F04)", () => {
       // Its payment in doubt, the instruction waits to go again.
       world.script.answer = new PartnerUnreachable("a silence");
       await world.hint(payment);
-      await world.pass(5 * MINUTE);
+      await world.pass(2 * HOUR);
       expect(await of(0)).toMatchObject({ state: "submitted", sends: true, said: "not_received" });
       await silent(0);
       await world.hint(await of(0), "refund");
@@ -802,7 +802,7 @@ describe("a person's « Vérifier » (T41; F16; UX10)", () => {
       const finance = await someone(world, "finance");
       const { refund, look, say } = await sent(world);
       world.recordRefund();
-      world.clock.advance(2 * MINUTE);
+      world.clock.advance(HOUR);
       const press = async () => readAs("reconcileStudioRefund", await verify(world, finance, refund))["reply"];
       expect(await press()).toBe("answered");
       expect(await look()).toMatchObject({ state: "submitted", sends: true });

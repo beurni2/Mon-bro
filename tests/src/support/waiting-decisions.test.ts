@@ -3,7 +3,13 @@
 // docs/plans/stage-4-paid-decisions.md section 8): recorded, and read by Studio alone; then applied as the partner's word
 // has it, whatever that is. ./paid-decisions.test.ts has those made once the shop was paid.
 import { randomUUID } from "node:crypto";
-import { MAX_ATTEMPTS, PartnerUnreachable, type OutcomeName, type StatementLine } from "@monbro/api/testing";
+import {
+  ensureStatements,
+  MAX_ATTEMPTS,
+  PartnerUnreachable,
+  type OutcomeName,
+  type StatementLine,
+} from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -72,7 +78,8 @@ const QUESTION = { text: "Avez-vous repris le ventilateur ?", question: true };
 
 /**
  * The partner, which had the payout all along and said nothing of it, does it now as `outcome` says. One it turned down
- * as it was asked is in no record of its: it's closed two days after it left (docs/plans/stage-4-never-had.md).
+ * as it was asked is in no record of its, nor in its statements: it's closed two days after it left, once those of its days
+ * have come (docs/plans/stage-4-never-had.md).
  */
 async function says(world: PaymentWorld, reference: string, outcome: OutcomeName) {
   await world.plays.play("payout", reference, outcome);
@@ -81,7 +88,9 @@ async function says(world: PaymentWorld, reference: string, outcome: OutcomeName
   // What it answers is lost with the rest.
   await world.theirs.instruct.payout(instruction).catch(() => undefined);
   world.script.payout = null;
-  await world.pass(outcome === "declined" || outcome === "account_closed" ? 3 * DAY : DAY);
+  if (outcome !== "declined" && outcome !== "account_closed") return world.pass(DAY);
+  await ensureStatements(world);
+  await world.pass(3 * DAY);
 }
 /** A sale whose payout left, the partner silent about it until `answers`; its buyer's report, asked about and answered. */
 async function onItsWay(world: PaymentWorld, xof = 15_000) {

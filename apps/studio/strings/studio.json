@@ -3949,7 +3949,7 @@
       "team": "L’équipe Mon Bro",
       "look": "À revoir : {when}",
       "emptyToCheckTitle": "Aucun remboursement à vérifier",
-      "emptyToCheck": "Un remboursement refusé, ou sans confirmation après 24 heures, apparaît ici.",
+      "emptyToCheck": "Un remboursement refusé, jamais reçu par le partenaire, ou sans confirmation après 24 heures, apparaît ici.",
       "emptyOpenTitle": "Aucun remboursement en cours",
       "emptyOpen": "Un remboursement à envoyer, ou déjà demandé au partenaire, apparaît ici.",
       "emptyOverTitle": "Aucun remboursement terminé",
@@ -3975,7 +3975,7 @@
         "confirmed": "Remboursement confirmé"
       },
       "failed": "Remboursement refusé par le partenaire",
-      "neverHad": "Fermé, le partenaire ne l’a jamais reçu",
+      "neverHad": "Fermé : le partenaire ne l’a jamais reçu",
       "reversed": "Remboursement repris par le partenaire",
       "cancelled": "Fermé, rien n’a été rendu",
       "relaunched": "Remplacé par un autre remboursement"
@@ -4036,8 +4036,10 @@
       "about": "Mon Bro lui demande où en est ce remboursement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce remboursement est déjà connu, ou il n’a pas encore été envoyé au partenaire.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce remboursement.",
-      "sentAgain": "Mon Bro lui renvoie la même demande, une dernière fois.",
-      "notAgain": "Mon Bro ne la lui renvoie plus. S’il ne l’a toujours pas deux jours après le dernier envoi, ce remboursement pourra être relancé ici."
+      "sentAgain": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie la même demande, une dernière fois.",
+      "kept": "Mon Bro ne lui renvoie rien pour le moment : ses relevés montrent peut-être ce remboursement, et cette différence reste à régler.",
+      "none": "Mon Bro ne lui renvoie plus cette demande.",
+      "closes": "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce remboursement pourra être relancé ici."
     },
     "relaunch": {
       "title": "Relancer le remboursement",
@@ -4118,7 +4120,7 @@
       "emptySentTitle": "Aucun versement en cours",
       "emptySent": "Un versement envoyé reste ici jusqu’à la réponse du partenaire.",
       "emptyOverTitle": "Aucun versement terminé",
-      "emptyOver": "Un versement réglé ou refusé apparaît ici.",
+      "emptyOver": "Un versement réglé, refusé ou jamais reçu par le partenaire apparaît ici.",
       "unavailableTitle": "Versements indisponibles"
     },
     "state": {
@@ -4153,7 +4155,7 @@
       "created": "Versement préparé",
       "confirmed": "Versement confirmé",
       "failed": "Versement refusé par le partenaire",
-      "neverHad": "Fermé, le partenaire ne l’a jamais reçu",
+      "neverHad": "Fermé : le partenaire ne l’a jamais reçu",
       "reversed": "Versement repris par le partenaire"
     },
     "page": {
@@ -4202,8 +4204,10 @@
       "about": "Mon Bro lui demande où en est ce versement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce versement est déjà connu, ou il n’a pas encore été envoyé.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce versement.",
-      "sentAgain": "Mon Bro lui renvoie le même versement, une dernière fois.",
-      "notAgain": "Mon Bro ne le lui renvoie pas. S’il ne l’a toujours pas deux jours après le dernier envoi, ces achats pourront partir dans un autre versement."
+      "sentAgain": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie le même versement, une dernière fois.",
+      "kept": "Mon Bro ne le lui renvoie pas pour le moment : un de ces achats est bloqué, le compte de la boutique a changé, ou une différence avec le partenaire reste à régler.",
+      "none": "Mon Bro ne le lui renvoie plus.",
+      "closes": "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement."
     },
     "send": {
       "title": "Envoyer les versements",

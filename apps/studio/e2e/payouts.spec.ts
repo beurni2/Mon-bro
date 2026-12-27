@@ -580,7 +580,7 @@ test("S11 / Vérifier le statut: each answer says what it is, and nothing more",
   await expect(panel(page)).toHaveText("Vérification non aboutie");
   await expect(page.getByText("On ne sait pas encore où en est ce versement.")).toBeVisible();
   await expect(reason(page)).toHaveValue(REASON);
-  // Never had by the partner: the server sends the same one once more (T41).
+  // Never had by the partner: the server sends the same one once more, an hour after it left (T41).
   await mock(context, {
     getStudioPayout: "example=sent",
     reconcileStudioPayout: "example=web-payout-check-not-received",
@@ -588,7 +588,9 @@ test("S11 / Vérifier le statut: each answer says what it is, and nothing more",
   await page.goto(UNSURE);
   await reason(page).fill(REASON);
   await button(page, "Vérifier le statut").click();
-  await expect(said).toContainText("Mon Bro lui renvoie le même versement, une dernière fois.");
+  await expect(said).toContainText(
+    "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie le même versement, une dernière fois.",
+  );
 
   // Gone, or the role: nothing of it stays (T6, T7).
   await mock(context, { getStudioPayout: "example=to_verify" });
@@ -672,11 +674,29 @@ test("S11 / Versement: one the partner never had, sent twice, then closed: never
   context,
 }) => {
   const main = page.locator("main");
-  await signedIn(context, { getStudioPayout: "example=web-payout-twice-not-received" });
+  const never = "Résultat toujours attenduLe partenaire dit n’avoir jamais reçu ce versement.";
+  const closes =
+    "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement.";
+  // Something keeps it here: which of the sales are blocked is a press away.
+  await signedIn(context, { getStudioPayout: "example=web-payout-kept-not-received" });
+  await page.goto(UNSURE);
+  await expect(section(page, "Résultat toujours attendu")).toHaveText(
+    `${never}Mon Bro ne le lui renvoie pas pour le moment : un de ces achats est bloqué, le compte de la boutique a changé, ou une différence avec le partenaire reste à régler.${closes}`,
+  );
+  await expect(link(page, "Voir les achats bloqués")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S11-versement-jamais-recu-retenu", ["390", "1280"]);
+  // Sent again and not asked since, it may have arrived: what the partner said before doesn't count.
+  await mock(context, { getStudioPayout: "example=web-payout-sent-again" });
+  await page.goto(UNSURE);
+  await expect(section(page, "Résultat toujours attendu")).toHaveText(
+    "Résultat toujours attenduLa boutique a peut-être déjà reçu l’argent. Mon Bro ne lui verse rien une deuxième fois.",
+  );
+  await mock(context, { getStudioPayout: "example=web-payout-twice-not-received" });
   await page.goto(UNSURE);
   await expect(badge(page)).toHaveText("À vérifier");
   await expect(section(page, "Résultat toujours attendu")).toHaveText(
-    /Le partenaire dit n’avoir jamais reçu ce versement\. Mon Bro ne le lui renvoie pas\. S’il ne l’a toujours pas deux jours après le dernier envoi, ces achats pourront partir dans un autre versement\.$/u,
+    `${never}Mon Bro ne le lui renvoie plus.${closes}`,
   );
   await expect(button(page, "Vérifier le statut")).toBeVisible();
   await expect(main).not.toContainText(/peut-être|refusé/iu);
@@ -689,7 +709,7 @@ test("S11 / Versement: one the partner never had, sent twice, then closed: never
   await expect(section(page, "Ces achats peuvent partir dans un autre versement")).toContainText(
     "Le partenaire dit n’avoir rien versé.",
   );
-  await expect(page.getByText("Fermé, le partenaire ne l’a jamais reçu")).toBeVisible();
+  await expect(page.getByText("Fermé : le partenaire ne l’a jamais reçu")).toBeVisible();
   await expect(page.locator(".record-actions").getByRole("button")).toHaveCount(0);
   await expect(main).not.toContainText(/peut-être|refusé/iu);
   await accessible(page);

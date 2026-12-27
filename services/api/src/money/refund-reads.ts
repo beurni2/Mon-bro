@@ -15,6 +15,7 @@ import {
   caseShown,
   differenceAbout,
   differenceShown,
+  endedNeverHad,
   historyOf,
   instantOf,
   refundAwaits,
@@ -24,7 +25,7 @@ import {
   type CaseShown,
   type Sql,
 } from "./reads.ts";
-import { lacksFor } from "./differences.ts";
+import { lacksFor, mayLeaveAgain } from "./differences.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
 
@@ -124,6 +125,8 @@ interface RefundRow {
   readonly stored_state: StoredRefundState;
   /** Whether the partner never had it, and the very same one leaves once more by itself. */
   readonly goes_again: boolean;
+  /** Whether it's `refused` because the partner never had it. */
+  readonly never_had: boolean;
   /** Whether its record at the partner is still to be asked. */
   readonly asking: boolean;
   /** Whether nothing may leave its payment now, as `mayLeave` of ./refund-jobs.ts says. */
@@ -168,7 +171,11 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
     SELECT r.id, r.reference, p.id AS payment_id, p.reference AS payment_reference, r.simulated,
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
            ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
-           r.state AS stored_state, r.sent_at IS NOT NULL AND r.to_send AS goes_again, r.ask_since IS NOT NULL AS asking,
+           r.state AS stored_state,
+           r.state = 'submitted' AND r.partner_status IS NOT DISTINCT FROM 'not_received'
+             AND ${mayLeaveAgain(tx, "refund", tx`r`, tx`b.merchant_id`)} AS goes_again,
+           r.trouble IS NOT DISTINCT FROM 'refused' AND ${endedNeverHad(tx, "refund", tx`r`)} AS never_had,
+           r.ask_since IS NOT NULL AS asking,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL OR ${deniedUnasked(tx)}
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
                           AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL))
@@ -232,6 +239,7 @@ export const refundSummary = (row: RefundRow) => ({
   awaiting_recovery: row.awaits,
   late: row.late,
   ...(row.trouble === null ? {} : { trouble: row.trouble }),
+  never_had: row.never_had,
   ...(row.product_title === null || row.branch_id === null
     ? {}
     : { product_title: row.product_title, branch: branchOf({ ...row, branch_id: row.branch_id }) }),

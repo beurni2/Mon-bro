@@ -50,7 +50,7 @@ One of the last two, or a confirmed one, may carry `mismatch`: the partner's rec
 
 - **One instruction, under one reference of ours,** drawn before the partner is called: the operation's key (T41). The worker marks it sent, then calls, with no transaction open (T24).
 - **A call without an answer is asked about,** at the pace of a payment's: never sent as another.
-- **The partner says it never had it,** two minutes after the call: the same instruction goes again once, under the same reference. Two days after it last left, still never had, it's closed as one that failed (`docs/plans/stage-4-never-had.md`). If it had once named a movement for it, nothing goes: `mismatch`, and someone looks. If something is heard of it before it goes again, its record is asked first.
+- **The partner says it never had it,** an hour after the call: the same instruction goes again once, under the same reference. Two days after it last left, still never had, and in none of the partner's statements, it's closed as one that failed (`docs/plans/stage-4-never-had.md`). If it had once named a movement for it, nothing goes: `mismatch`, and someone looks. If something is heard of it before it goes again, its record is asked first.
 - **It waits, unsent, while its payment is in doubt,** since money that may never have been taken isn't given back.
 - **It waits too while more may have left that payment than we count** (T39): any refund of it carries `mismatch`, or has something heard and not settled by its record. That covers the refund it replaces, those before it, and one given back twice. And since payouts (`docs/plans/stage-4-settlements.md` section 5), while the shop may have been paid with that money by a payout the partner had refused.
 

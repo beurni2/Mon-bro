@@ -224,6 +224,23 @@ export async function saleMoney(tx: Tx, orderId: string, now: ServerNow): Promis
 export const reasonsOf = (holds: readonly Hold[]): readonly HoldReason[] =>
   REASONS.filter((reason) => holds.some((hold) => hold.reason === reason));
 
+/**
+ * Whether nothing holds the money of a payout sent that never left. Nothing did when an operator sent it (F14); but whatever
+ * holds one of its sales since, or its shop, keeps it here (T42), and it goes to no account but the one its shop is paid
+ * on now.
+ */
+export async function nothingHolds(tx: Tx, payoutId: string, now: ServerNow): Promise<boolean> {
+  const itsSales = tx`o.id IN (SELECT l.order_id FROM app.payout_line l WHERE l.payout_id = ${payoutId})`;
+  const [held] = await tx`
+    SELECT 1 FROM (${salesMoney(tx, itsSales, now, { neverLeft: payoutId })}) s WHERE s.state <> 'payable'
+    UNION ALL
+    SELECT 1 FROM app.payout p JOIN app.payout_account a ON a.id = p.account_id
+    WHERE p.id = ${payoutId} AND a.replaced_at IS NOT NULL
+    LIMIT 1
+  `;
+  return held === undefined;
+}
+
 /** The contract's ShopShare. */
 export interface Share {
   readonly amount_xof: number;
