@@ -169,7 +169,7 @@ interface MovementRow extends Movement {
 /**
  * A movement as the branch's staff read it (the contract's StockMovement): never Studio's operator, nor a
  * reservation's buyer (FQ48): a merge says `studio`, a reserve or release `reservation`, alone. A plan's say
- * `campaign`, once the contract has the word (docs/plans/stage-6-api.md, slice 4b): nothing writes one before.
+ * `campaign`, alone too.
  */
 function movementOf(row: MovementRow): Record<string, unknown> {
   return {
@@ -374,6 +374,18 @@ async function mayAdjust(
   return allowed(deps, tx, request, { action: "branch.capability", branch, capability: "adjust_stock" });
 }
 
+/** Whether a plan holds units of the line, looked at before `lockLine`, which would make an empty line for nothing. */
+async function inAPlan(
+  tx: postgres.TransactionSql,
+  line: { readonly branchId: string; readonly variantId: string; readonly condition: Condition },
+): Promise<boolean> {
+  const [held] = await tx`
+    SELECT 1 FROM app.branch_stock
+    WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
+      AND pooled > 0`;
+  return held !== undefined;
+}
+
 /**
  * The movement's deltas from the line, or the refusal it meets (after the policy, so nothing is said to
  * others). `versionMoved`: for a count, a movement of units on hand landed since the version it started
@@ -459,23 +471,26 @@ export async function recordStockMovement(
     // Stage 1's movements were, must be one the variant's latest published catalog version allows (new
     // alone for a variant never published), as a registration's must. A branch may hold a
     // variant new and used, each its own line (ADR-052). A merged or archived variant has no line to
-    // move: STATE_CONFLICT.
+    // move: STATE_CONFLICT. But an archived one of which a plan holds units, which people paid for: what's missing of
+    // them is still said, by a count or a loss (spec §9; FQ78).
     const variant = (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
     const condition = body.condition ?? "new";
     const allowedHere = stockConditionAllowed(
       (await namedEntries(tx, [body.variant_id])).get(body.variant_id),
       condition,
     );
-    const locked =
-      variant?.status === "active" && allowedHere
-        ? await lockLine(tx, { branchId, variantId: body.variant_id, condition })
-        : null;
+    const wanted = { branchId, variantId: body.variant_id, condition };
+    const said = body.reason === "count" || body.reason === "discrepancy";
+    const open =
+      variant?.status === "active" || (variant?.status === "archived" && said && (await inAPlan(tx, wanted)));
+    const locked = open && allowedHere ? await lockLine(tx, wanted) : null;
     const who = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in who) return who;
     if (variant === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
     if (variant.status === "active" && !allowedHere)
       return { refusal: "INVALID_REQUEST", facts: { param: "condition" } };
-    if (locked === null) return { refusal: "STATE_CONFLICT" };
+    // A plan that gave its units back while this waited for them leaves an archived product's line as it is.
+    if (locked === null || (variant.status !== "active" && locked.pooled === 0)) return { refusal: "STATE_CONFLICT" };
     // What the line's lapsed reservations hold goes back to free stock first, once (A05).
     const line = await releaseLapsed(tx, locked, who.now);
     const expected = body.expected_version;

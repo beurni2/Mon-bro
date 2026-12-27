@@ -1575,7 +1575,14 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...of("PackSize", ["value", "unit"]),
     ];
     // What a Plan d'offre adds to the purchase it made: its price and what was paid of it, never whose, nor the payment.
-    const fromPlan = of("CampaignPurchase", ["campaign_id", "final_xof", "paid_online_xof", "late", "ended_because"]);
+    const fromPlan = of("CampaignPurchase", [
+      "campaign_id",
+      "final_xof",
+      "paid_online_xof",
+      "simulated",
+      "late",
+      "ended_because",
+    ]);
     const reservation = [
       // `source` says which of the shop's own prices it was made at, never the request, the offer or the answer.
       ...of("BranchReservation", [

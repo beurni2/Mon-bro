@@ -1210,6 +1210,19 @@ const AUDIENCES: Readonly<
     CampaignTier: ["from", "to", "unit_xof", "current"],
     CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
     CampaignPickup: ["place", "from", "until"],
+    // One it published, followed (M14, M18; T9, T10): its numbers and its terms. Never a buyer, a payment or a code.
+    BranchCampaignPage: ["items", "next_cursor", "server_time"],
+    BranchCampaignSummary: [
+      ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
+      ...["provisional_xof", "maximum_xof", "opens_at", "stops", "closes_at"],
+    ],
+    BranchCampaign: [
+      ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
+      ...["provisional_xof", "opens_at", "closes_at", "registration_id", "maximum_xof", "warranty_months", "tiers"],
+      ...["upfront", "cancel_before", "pickup", "next", "result_expected_at", "stops", "if_cancelled", "server_time"],
+    ],
+    CampaignNext: ["missing", "unit_xof"],
+    CampaignIfCancelled: ["buyers", "back_xof"],
     PickupPlace: ["address", "landmark", "hours"],
     PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
     PayoutNetwork: ["id", "name"],
@@ -2799,6 +2812,17 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   // Mes produits' cards (M07): each registration's variant's squares.
   listBranchProducts: [squares("branch", "items", "[]", "variant", "image")],
+  // What a shop's search for its products finds (M07; ai §19): each entry's squares and its variants'.
+  createProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  getProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  sendProductSelectionGuidanceMessage: cardSquares("branch", "candidates", "[]", "entry"),
+  answerProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  discardProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
+  // A Plan d'offre's product, for its shop: as it's checked, published and followed (M13, M14).
+  previewBranchCampaign: [squares("branch", "product", "variant", "image")],
+  publishBranchCampaign: [squares("branch", "product", "variant", "image")],
+  getBranchCampaign: [squares("branch", "product", "variant", "image")],
+  listBranchCampaigns: [squares("branch", "items", "[]", "product", "variant", "image")],
   registerBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
   updateBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
   // A shop's prices' cards (M08), on each line and beside each one refused that has a price.
