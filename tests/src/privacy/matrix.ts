@@ -493,7 +493,7 @@ const planCancelled =
 function rightDraft(world: World) {
   const { registration } = planted(world).campaigns.open;
   const closes = new Date(Date.now() + 5 * 86_400_000);
-  const until = ((8 - closes.getUTCDay()) % 7 || 7) as number;
+  const until = (8 - closes.getUTCDay()) % 7 || 7;
   const day = (ahead: number) => new Date(closes.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
   const tiers = [
     { from: 1, unit_xof: 90_000 },

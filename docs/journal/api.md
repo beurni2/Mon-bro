@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-27 13:08 UTC, api/st6-publish
+**Updated:** 2026-12-27 13:26 UTC, api/st6-publish
 
 - **PRs:**
     - `api/st6-publish` (from `main` at `80ec8de`), its PR next: Stage 6's slices 4b and 4c. Slice 4c, a plan nobody has joined, ended (migration 0081; `docs/plans/stage-6-end.md`): `cancelBranchCampaign`, « Annuler le plan »; the jobs `campaign.close` at its close and `campaign.units`, which gives its pieces back (`services/api/src/campaign-end.ts`). A plan has one end, which nothing changes. Slice 4b, a Plan d'offre published (migration 0080; `docs/plans/stage-6-publish.md`): `publishBranchCampaign` keeps the plan as its shop read it, by the hash its check gave, with its pieces, in one command (`services/api/src/branch-campaigns.ts`); `getBranchCampaign` and `listBranchCampaigns` say where it stands by the server's clock, its three numbers and why it takes nobody new (`campaign-view.ts`, `authz/campaigns.ts`). The stock's history gains the plan's words, which the app reads since its PR #465, and a plan's reservation may say `simulated`.

@@ -144,9 +144,9 @@ export class Planning {
     return { registration_id: at.sells, terms: { ...FAN, ...change }, terms_hash: hash };
   }
 
-  publish(at: Seller, payload: Json, key: string | null = randomUUID(), who: Who = at.owner) {
+  publish(at: Seller, payload: Json, key: string | null = randomUUID(), who: NonNullable<Who> = at.owner) {
     const headers = keyed(key);
-    return call(this.counter.kit, "POST", `/v1/branches/${at.branchId}/campaigns`, who?.access, { payload, headers });
+    return call(this.counter.kit, "POST", `/v1/branches/${at.branchId}/campaigns`, who.access, { payload, headers });
   }
 
   async published(at: Ready, change: Json = {}): Promise<Json> {
@@ -154,11 +154,11 @@ export class Planning {
   }
 
   /** One of the shop's plans, then all of them, as `who` reads them (M14, M18). */
-  page(at: Seller, id: string, who: Who = at.owner) {
-    return call(this.counter.kit, "GET", `/v1/branches/${at.branchId}/campaigns/${id}`, who?.access);
+  page(at: Seller, id: string, who: NonNullable<Who> = at.owner) {
+    return call(this.counter.kit, "GET", `/v1/branches/${at.branchId}/campaigns/${id}`, who.access);
   }
-  list(at: Seller, query = "", who: Who = at.owner) {
-    return call(this.counter.kit, "GET", `/v1/branches/${at.branchId}/campaigns${query}`, who?.access);
+  list(at: Seller, query = "", who: NonNullable<Who> = at.owner) {
+    return call(this.counter.kit, "GET", `/v1/branches/${at.branchId}/campaigns${query}`, who.access);
   }
 
   /** What the shop's line holds of the product: on hand, free, set aside. */

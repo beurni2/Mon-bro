@@ -29,8 +29,8 @@ afterAll(async () => {
 });
 
 const instant = (text: unknown) => Date.parse(String(text));
-const cancel = (at: Seller, id: string, key: string | null = randomUUID(), who: Who = at.owner) =>
-  call(kit, "POST", `/v1/branches/${at.branchId}/campaigns/${id}/cancellation`, who?.access, { headers: keyed(key) });
+const cancel = (at: Seller, id: string, key: string | null = randomUUID(), who: NonNullable<Who> = at.owner) =>
+  call(kit, "POST", `/v1/branches/${at.branchId}/campaigns/${id}/cancellation`, who.access, { headers: keyed(key) });
 const cancelled = async (at: Seller, id: string): Promise<Json> => made(await cancel(at, id));
 
 type Kind = "campaign.close" | "campaign.units";
