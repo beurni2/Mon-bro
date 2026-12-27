@@ -609,6 +609,16 @@ export const PLANNED: Readonly<Record<string, string>> = {
   createCampaignQuote: "api/st6-join",
   joinCampaign: "api/st6-join",
   cancelParticipation: "api/st6-leave",
+  getBranchCampaignReadiness: "api/st6-checks",
+  previewBranchCampaign: "api/st6-checks",
+  publishBranchCampaign: "api/st6-publish",
+  listBranchCampaigns: "api/st6-publish",
+  getBranchCampaign: "api/st6-publish",
+  cancelBranchCampaign: "api/st6-end",
+  reportPurchaseNotSupplied: "api/st6-not-supplied",
+  listStudioCampaigns: "api/st6-studio",
+  getStudioCampaign: "api/st6-studio",
+  decideStudioCampaign: "api/st6-studio",
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */

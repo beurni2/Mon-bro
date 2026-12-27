@@ -18,9 +18,11 @@ export const StockCounts = named(
     free: count(
       "Units no one has: what a reservation or a new Plan d’offre can take. Zero while any unit is uncovered.",
     ),
-    reserved: count("Units held for ordinary reservations, until handover or release."),
+    reserved: count(
+      "Units held for reservations, until handover or release; those of a plan that succeeded, once its buyers' purchases are made (ADR-078).",
+    ),
     pooled: count(
-      "Units in Plan d’offre pools, open or closed, until handover or release: paid, held and available places together (spec §9). Zero until Stage 4.",
+      "« Dont 30 pour un Plan d’offre »: units set aside when a plan was published: paid, held and available places together (spec §9). Once it's decided or cancelled, each goes to its buyer's reservation or back to free, and is counted here until then, a moment.",
     ),
     uncovered: opt(
       count(
@@ -120,7 +122,7 @@ export const StockMovementCreate = tagged(
 
 export const StockMovementReason = named(
   "StockMovementReason",
-  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, when it's cancelled or lapses, once each, back to free, or, while units of the line are uncovered, covering them first: those units were never there to come back (spec §9, §14; A05); handover, when the counter hands a reservation's units to its buyer, once, from on hand and reserved together (spec §14; T25). Pools add their own reasons later.",
+  "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, when it's cancelled or lapses, once each, back to free, or, while units of the line are uncovered, covering them first: those units were never there to come back (spec §9, §14; A05); handover, when the counter hands a reservation's units to its buyer, once, from on hand and reserved together (spec §14; T25). Three more will move a Plan d'offre's units (T22, T23; `docs/plans/stage-6-api.md`): they join this list with `publishBranchCampaign`, once the app reads them, recorded by a source of their own, `campaign`, which names no one: pool, from free to pooled, as many as its places, when it's published; allot, from pooled to reserved, one for each buyer, when it succeeds; unpool, what's left in the pool back to free, or covering uncovered units first, when it closes or is cancelled.",
   Type.Enum([
     "received",
     "shelf_sale",
