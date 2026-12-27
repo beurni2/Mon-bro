@@ -1,7 +1,14 @@
 // A case's history (spec §17, §32; T9): each step with who took it and when, who reads its words, and an internal note
 // set apart. A text the page shows already isn't repeated. The case's page shows it whole; the decision's (./decider),
 // what was written there.
-import { eventWords, type CaseEvent, type EventKind, type Reader, type SupportCase } from "../../../../../src/cases.ts";
+import {
+  eventWords,
+  openedByServer,
+  type CaseEvent,
+  type EventKind,
+  type Reader,
+  type SupportCase,
+} from "../../../../../src/cases.ts";
 import { t } from "../../../../../src/page-strings.ts";
 import { Icon } from "../../../../icons.tsx";
 
@@ -14,16 +21,16 @@ const BUYER_STEPS: ReadonlySet<EventKind> = new Set(["opened", "evidence_added",
 const SHOP_STEPS: ReadonlySet<EventKind> = new Set(["shop_answered", "shop_appealed"]);
 
 /** Who took a step: the operator the API names; with none, the buyer or the shop for their own steps on a
- * case each reads; the partner, whose word says that money came back; the server, which opens by itself a
- * case about money to get back; and someone at Mon Bro for every other, never the buyer for a step only
+ * case each reads; the partner, whose word says that money came back; the server, for a case it opens and may
+ * end by itself (`openedByServer`); and someone at Mon Bro for every other, never the buyer for a step only
  * Studio takes or on a case Studio opened, which its buyer never reads. */
 function eventWho(event: CaseEvent, c: Pick<SupportCase, "openedBy" | "kind">): string {
   if (event.by !== null) {
     return event.by.name === null ? t("cases.case.byTeam") : t("cases.case.by", { name: event.by.name });
   }
   if (event.kind === "money_returned") return t("cases.case.byPartner");
-  if (event.kind === "resolved" && c.kind === "money_recovery") return t("cases.case.endedAlone");
-  if (event.kind === "opened" && c.kind === "money_recovery") return t("cases.case.bySystem");
+  if (event.kind === "resolved" && openedByServer(c)) return t("cases.case.endedAlone");
+  if (event.kind === "opened" && openedByServer(c)) return t("cases.case.bySystem");
   if (SHOP_STEPS.has(event.kind) || (event.kind === "opened" && c.openedBy === "shop")) return t("cases.case.byShop");
   return c.openedBy === "buyer" && BUYER_STEPS.has(event.kind) ? t("cases.case.byBuyer") : t("cases.case.byTeam");
 }

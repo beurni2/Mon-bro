@@ -203,6 +203,10 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
               family || affected.units === undefined
                 ? null
                 : { label: t("catalog.entries.archive.units"), value: affected.units, figure: true },
+              // None is the usual answer: said only when there are some.
+              (affected.campaigns ?? 0) === 0
+                ? null
+                : { label: t("catalog.entries.archive.plans"), value: affected.campaigns, figure: true },
               ...(affected.daily_pack === undefined ? [] : dailyUseFacts(affected.daily_pack)),
             ]}
           />
@@ -217,7 +221,9 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
             <li>{t("catalog.entries.archive.stopsOpenRequests")}</li>
           ) : null}
           {(affected?.open_offers ?? 0) > 0 ? <li>{t("catalog.entries.archive.stopsOffers")}</li> : null}
-          {!family && (affected?.units ?? 0) > 0 ? <li>{t("catalog.entries.archive.stopsUnits")}</li> : null}
+          {!family && (affected?.units ?? 0) > 0 ? (
+            <li>{t(`catalog.entries.archive.${(affected?.campaigns ?? 0) > 0 ? "stopsUnitsPlans" : "stopsUnits"}`)}</li>
+          ) : null}
           {family ? <li>{t("catalog.entries.archive.stopsFamily")}</li> : null}
           {affected?.daily_pack === undefined ? null : <li>{t("catalog.entries.daily.leaves")}</li>}
           {dailyEnds(affected?.daily_pack).map((line) => (
@@ -229,6 +235,7 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
         <h2 id="stays">{t("catalog.entries.archive.staysTitle")}</h2>
         <p>{t("catalog.entries.archive.stays")}</p>
         {!family && (affected?.reservations ?? 0) > 0 ? <p>{t("catalog.entries.archive.staysReservations")}</p> : null}
+        {(affected?.campaigns ?? 0) > 0 ? <p>{t("catalog.entries.archive.staysPlans")}</p> : null}
       </section>
     </div>
   );

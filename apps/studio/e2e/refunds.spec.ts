@@ -17,6 +17,7 @@ import {
   resetSeen,
   scripted,
   seenByApi,
+  sentHtml,
   shoot,
   standsIn,
   studioSession,
@@ -52,7 +53,7 @@ const follow = (page: Page) => page.getByRole("region", { name: "Suivi", exact: 
 
 /** What the pages don't need never reaches their HTML or their payload (T9, T13). */
 async function nothingUnshown(page: Page): Promise<void> {
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["br_", "zone_", "ord_", "usr_", "var_"]) expect(html, id).not.toContain(`"${id}`);
   expect(html).not.toMatch(/\+226|Debby|still_refundable/u);
 }

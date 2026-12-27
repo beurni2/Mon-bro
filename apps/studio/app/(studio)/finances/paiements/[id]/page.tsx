@@ -22,6 +22,7 @@ import {
   type Payment,
   type Sale,
 } from "../../../../../src/payments.ts";
+import { planHref } from "../../../../../src/plans.ts";
 import { refundHref } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/page-strings.ts";
@@ -308,6 +309,17 @@ function SaleSection({
         facts={[
           { label: t("payments.page.product"), value: sale.product },
           { label: t("payments.page.shop"), value: `${sale.place.shop} · ${sale.place.zone}` },
+          // Whoever reads a payment may read its plan.
+          sale.planId === null
+            ? null
+            : {
+                label: t("plans.page.pageTitle"),
+                value: (
+                  <Link className="link-button" href={planHref(sale.planId)} prefetch={false}>
+                    {t("plans.acts.toPlan")}
+                  </Link>
+                ),
+              },
           { label: t("payments.page.state"), value: t(`payments.order.${sale.state}`) },
           { label: t("payments.page.maximum"), value: formatAmount(sale.maximumXof), figure: true },
           sale.finalXof === null

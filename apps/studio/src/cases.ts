@@ -27,7 +27,7 @@ import { pickPlace, type Place } from "./payments.ts";
 import { each, whole } from "./reading.ts";
 import { financeAlone, type StudioRole } from "./roles.ts";
 import { t } from "./strings.ts";
-import { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
+import { ASKED_KINDS, CASE_KINDS, ofPlan, type CaseKind, type CaseState } from "./support.ts";
 
 export { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
 
@@ -570,13 +570,18 @@ const MONEY_KINDS: readonly CaseKind[] = ["payment_problem", "money_recovery", "
 /** Whether proofs may be attached: to a case about money alone. */
 export const takesProofs = (c: Pick<SupportCase, "kind">): boolean => MONEY_KINDS.includes(c.kind);
 
-/** Whether a case is about a payment or a shop, never about a buyer's account: a shop's question about its
- * restriction is one, though it moves no money. */
-export const aboutMoney = (c: Pick<SupportCase, "kind">): boolean => takesProofs(c) || c.kind === "shop_restriction";
+/** Whether a case is about a payment, a purchase in a Plan d'offre or a shop, never about a buyer's account: a shop's
+ * question about its restriction is one, though it moves no money. */
+export const aboutMoney = (c: Pick<SupportCase, "kind">): boolean =>
+  takesProofs(c) || ofPlan(c.kind) || c.kind === "shop_restriction";
 
-/** The kinds these roles read (FQ71): finance alone, those about money; support and administration, every one. */
+/** Whether the server opened it by itself: money to get back, or a Plan d'offre's purchase (FQ135, FQ140). */
+export const openedByServer = (c: Pick<SupportCase, "kind">): boolean => c.kind === "money_recovery" || ofPlan(c.kind);
+
+/** The kinds these roles may ask the queue for (FQ71): finance alone, those about money; support and administration,
+ * every one it can be asked for. */
 export const kindsFor = (roles: readonly StudioRole[] | null): readonly CaseKind[] =>
-  roles !== null && financeAlone(roles) ? MONEY_KINDS : CASE_KINDS;
+  roles !== null && financeAlone(roles) ? MONEY_KINDS : ASKED_KINDS;
 
 /** The outcomes a case may resolve with (StudioCaseResolve): with hold_lifted or
  * reservation_cancelled while it holds a purchase, with closed when it holds nothing. */
@@ -891,7 +896,7 @@ export function shows(c: SupportCase, sent: ActionBody, since: string): boolean 
 export const caseActionOf = (value: unknown): CaseAction | null => oneOf(CASE_ACTIONS, value);
 export const outcomeOf = (value: unknown): Outcome | null => oneOf(OUTCOMES, value);
 export const caseStateOf = (value: unknown): CaseState | null => oneOf(CASE_STATES, value);
-export const caseKindOf = (value: unknown): CaseKind | null => oneOf(CASE_KINDS, value);
+export const caseKindOf = (value: unknown): CaseKind | null => oneOf(ASKED_KINDS, value);
 
 export const outcomeWords = (outcome: Outcome): string => t(`cases.outcome.${outcome}`);
 export const reservationWords = (state: ReservationState): string => t(`cases.reservation.${state}`);
