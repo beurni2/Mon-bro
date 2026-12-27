@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import { errorsOf, type JsonObject } from "./document.ts";
-import { enumOf, fieldsOf, objects, schemas } from "./examples.testing.ts";
+import { enumOf, fieldsOf, objects, schemas, values } from "./examples.testing.ts";
 import type { Operation } from "./operation.ts";
 import { CAMPAIGN_OPERATIONS } from "./operations/campaigns.ts";
 import { OPERATIONS } from "./operations/index.ts";
@@ -176,6 +176,8 @@ describe("every plan the mock shows", () => {
       expect("provisional_xof" in value, where).toBe(["scheduled", "open", "verifying"].includes(state));
       expect("final_xof" in value, where).toBe(state === "successful");
       if (state !== "open") expect(full, where).toBe(false);
+      // Every place paid for is every place taken: the plan can't say it still has one.
+      if (state === "open" && confirmed === all) expect(full, where).toBe(true);
       if (!["scheduled", "open"].includes(state)) expect(suspended, where).toBe(false);
       expect(confirmed as number, where).toBeLessThanOrEqual(all as number);
       expect(minimum as number, where).toBeLessThanOrEqual(all as number);
@@ -299,10 +301,20 @@ describe("every place the mock shows (T32 to T35, T39)", () => {
   });
 
   it("says when joining gave back the place this buyer already had, from another phone (F01, T35)", () => {
-    const joined = objects(["joinCampaign"], "participation", "resumed").map(({ value }) => value);
-    expect(joined.map((value) => value.resumed).sort()).toEqual([false, true]);
-    const payments = joined.map((value) => (value.participation as JsonObject).payment_id);
-    expect(new Set(payments).size).toBe(1);
+    const joined = new Map(values("joinCampaign").map(({ where, value }) => [where, value]));
+    const made = joined.get("joinCampaign/paying");
+    const again = joined.get("joinCampaign/already_paying");
+    expect([made?.resumed, again?.resumed, joined.size]).toEqual([false, true, 2]);
+    expect(again?.participation).toEqual(made?.participation);
+  });
+
+  it("keeps the fees out of what comes back, and shows it on a place that has some (T38; spec §13)", () => {
+    const some = places().filter(({ value }) => xof(value, "fees_xof") > 0);
+    expect(some.map(({ where }) => where)).toEqual([expect.stringContaining("getMyCampaign/with_fees")]);
+    for (const { value } of some) {
+      expect(value.back_if_cancelled_xof).toBe(3_000);
+      expect([value.paid_xof, value.fees_xof]).toEqual([3_000, 100]);
+    }
   });
 
   it("agrees with its plan: the balance is the final price less what was paid, and never below 0 (T39)", () => {

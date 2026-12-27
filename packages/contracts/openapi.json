@@ -17675,7 +17675,7 @@
       "post": {
         "operationId": "joinCampaign",
         "summary": "Join a Plan d'offre and start its payment",
-        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT.",
+        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -17877,7 +17877,7 @@
       "post": {
         "operationId": "createCampaignQuote",
         "summary": "Quote a place in a Plan d'offre",
-        "description": "What joining commits to now (B17; T33). It holds nothing. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no place free now, CAMPAIGN_FULL.",
+        "description": "What joining commits to now (B17; T33). It holds nothing. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no place free now, CAMPAIGN_FULL. The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -31450,6 +31450,286 @@
                       "outside_my_zones": false
                     }
                   },
+                  "looked_at_again": {
+                    "summary": "Her place is confirmed, and the partner's answers about its payment disagree since: she still takes part",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a",
+                        "state": "open",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 18,
+                        "places": 30,
+                        "minimum": 10,
+                        "provisional_xof": 13500,
+                        "maximum_xof": 15000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "lowest_xof": 10000,
+                        "tiers": [
+                          {
+                            "from": 1,
+                            "to": 9,
+                            "unit_xof": 15000,
+                            "current": false
+                          },
+                          {
+                            "from": 10,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": true
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": false
+                          }
+                        ],
+                        "next": {
+                          "missing": 2,
+                          "unit_xof": 12000
+                        },
+                        "balance": {
+                          "now_xof": 10500,
+                          "most_xof": 12000
+                        },
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ]
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "server_time": "2026-12-03T14:00:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur",
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "state": "confirmed",
+                        "payment_id": "pay_debby_ventilateur_acompte",
+                        "payment_state": "to_verify",
+                        "paid_xof": 3000,
+                        "fees_xof": 0,
+                        "can_cancel": true,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "back_if_cancelled_xof": 3000
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
+                  "with_fees": {
+                    "summary": "Were the partner to charge the buyer: leaving gives back the 3 000, not the 100 of fees",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a",
+                        "state": "open",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 18,
+                        "places": 30,
+                        "minimum": 10,
+                        "provisional_xof": 13500,
+                        "maximum_xof": 15000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 100,
+                          "total_xof": 3100
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "lowest_xof": 10000,
+                        "tiers": [
+                          {
+                            "from": 1,
+                            "to": 9,
+                            "unit_xof": 15000,
+                            "current": false
+                          },
+                          {
+                            "from": 10,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": true
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": false
+                          }
+                        ],
+                        "next": {
+                          "missing": 2,
+                          "unit_xof": 12000
+                        },
+                        "balance": {
+                          "now_xof": 10500,
+                          "most_xof": 12000
+                        },
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ]
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "server_time": "2026-12-03T14:00:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur",
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "state": "confirmed",
+                        "payment_id": "pay_debby_ventilateur_acompte",
+                        "payment_state": "confirmed",
+                        "paid_xof": 3000,
+                        "fees_xof": 100,
+                        "can_cancel": true,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "back_if_cancelled_xof": 3000
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
                   "past_leaving": {
                     "summary": "The solar kit is still open, but nobody leaves since 18:00 the day before",
                     "value": {
@@ -42482,6 +42762,54 @@
                       "server_time": "2026-12-03T10:03:00Z"
                     }
                   },
+                  "plan_other_sum": {
+                    "summary": "The partner took 2 900 instead of 3 000: Mon Bro looks at it, and nobody is sent to pay again (F13, T35)",
+                    "value": {
+                      "simulated": true,
+                      "currency": "XOF",
+                      "fees_xof": 0,
+                      "refunded_xof": 0,
+                      "refund_owed_xof": 0,
+                      "has_place": false,
+                      "id": "pay_debby_ventilateur_acompte",
+                      "reference": "T8VC-3HNA",
+                      "kind": "deposit",
+                      "state": "to_verify",
+                      "for": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        }
+                      },
+                      "amount_xof": 3000,
+                      "started_at": "2026-12-03T10:01:00Z",
+                      "received_xof": 2900,
+                      "refunds": [],
+                      "problems": [
+                        "not_confirmed",
+                        "other"
+                      ],
+                      "campaign_id": "pl_ventilateur_boutique_a",
+                      "can_check": false,
+                      "server_time": "2026-12-03T10:04:00Z"
+                    }
+                  },
                   "confirmed": {
                     "summary": "A deposit confirmed, the rest to pay at pickup",
                     "value": {
@@ -43162,7 +43490,7 @@
                         "not_confirmed",
                         "other"
                       ],
-                      "can_check": true,
+                      "can_check": false,
                       "server_time": "2026-12-05T10:02:00Z",
                       "received_xof": 2500
                     }
@@ -92659,7 +92987,7 @@
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and everyone's money goes back."
+            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
           },
           "provisional_xof": {
             "type": "integer",
@@ -92860,7 +93188,7 @@
           },
           "resumed": {
             "type": "boolean",
-            "description": "true when this buyer had the place before this command, from another phone or under another key: they may have paid already, so the partner's page isn't opened by itself and the app says not to pay twice (T35). false for one just made, and for the same command sent again, which is answered as it was."
+            "description": "true when this buyer had the place before this command, from another phone or under another key: they may have paid already, so the partner's page isn't opened by itself and the app says not to pay twice (T35). false for one just made, and for the same command sent again, which is answered as it was (T54): so an app that didn't get its first answer, and sent the command again, reads this as true, since the buyer may have paid from another phone meanwhile."
           },
           "server_time": {
             "type": "string",
@@ -93031,7 +93359,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The buyer's fees, paid with it: 0 when there are none. In whole F CFA."
+            "description": "The buyer's fees, paid with it: 0 when there are none. What comes back of them: as in the plan's `upfront`. In whole F CFA."
           },
           "total_now_xof": {
             "type": "integer",
@@ -93166,7 +93494,7 @@
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and everyone's money goes back."
+            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
           },
           "provisional_xof": {
             "type": "integer",
@@ -93231,7 +93559,7 @@
           },
           "current": {
             "type": "boolean",
-            "description": "Whether it's the price for the payments confirmed now: the first one while there are none. Once the plan has succeeded, the final price's."
+            "description": "Whether it's the price for the payments confirmed now: the first one while there are none. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled."
           }
         }
       },
@@ -93258,7 +93586,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The buyer's fees, paid with it: 0 when there are none. In whole F CFA."
+            "description": "The buyer's fees, paid with it: 0 when there are none, as in the pilot. Once the payment has given a place they don't come back, whatever becomes of the plan or of the place: only the product's money does. A payment that gives no place comes back whole, fees included (spec §13). In whole F CFA."
           },
           "total_xof": {
             "type": "integer",
@@ -101447,7 +101775,7 @@
           "payment_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "Its payment (`getPaymentAttempt`), which gives the partner's page to open and says where it stands. A place already confirmed or counted keeps its state and its amounts while its payment is looked at again (`to_verify`)."
+            "description": "Its payment (`getPaymentAttempt`), which gives the partner's page to open and says where it stands. A place already confirmed or counted keeps its state, its words and its amounts while its payment is looked at again (`to_verify`): the payment's own page says that."
           },
           "payment_state": {
             "$ref": "#/components/schemas/PaymentState"
@@ -101472,7 +101800,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "With `can_cancel`, once the payment is confirmed: what would come back, said before the question. It's `paid_xof`, the product's money, whole. The buyer's fees, when there are any (`fees_xof`), aren't in it and don't come back, which the page says beside it (spec §13). Absent before that: whatever the partner takes would come back. In whole F CFA."
+            "description": "With `can_cancel`, for a `confirmed` place: what would come back, said before the question. It's `paid_xof`, the product's money, whole. The buyer's fees, when there are any (`fees_xof`), aren't in it and don't come back, which the page says beside it (spec §13). Absent before that: whatever the partner takes would come back, all of it. In whole F CFA."
           },
           "pickup_balance_xof": {
             "type": "integer",
@@ -101498,7 +101826,7 @@
           "reservation_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "With `counted`, a moment after the plan's decision: the reservation it became, with its code and its deadline (« Voir mon retrait », B21; `getReservation`)."
+            "description": "With `counted`, a moment after the plan's decision: the reservation it became, with its deadline (« Voir mon retrait », B21; `getReservation`). Its code is read apart (`getPickupCode`; T13)."
           },
           "purchase_id": {
             "type": "string",
@@ -101508,7 +101836,7 @@
         }
       },
       "ParticipationCancelled": {
-        "description": "The place as it is once cancelled. Its money is owed back from now; the partner's word alone says it's given back (T34).",
+        "description": "The place as it is once cancelled. What it paid for the product is owed back from now; the partner's word alone says it's given back (T34).",
         "type": "object",
         "required": [
           "participation",
@@ -101543,7 +101871,7 @@
         ]
       },
       "ParticipationState": {
-        "description": "Where a buyer's place stands: paying, held while the partner asks for the payment; checking, the partner hasn't said yet and the five minutes are over or the plan has closed, or it took another sum than asked and Mon Bro looks at it (« Ton paiement est en cours de vérification. Ne paie pas une deuxième fois. »; T35); confirmed, the partner has the payment (« Tu participes ! »; T34); counted, the plan succeeded with it; ended, there's no place any more, and `ended_because` says why.",
+        "description": "Where a buyer's place stands, and the headline of its page whatever its payment's own state: paying, held while the partner asks for the payment; checking, the partner hasn't said yet and the five minutes are over or the plan has closed, or it took another sum than asked and Mon Bro looks at it (« Ton paiement est en cours de vérification. Ne paie pas une deuxième fois. »; T35); confirmed, the partner has the payment (« Tu participes ! »; T34); counted, the plan succeeded with it; ended, there's no place any more, and `ended_because` says why.",
         "type": "string",
         "enum": [
           "paying",
@@ -101748,7 +102076,7 @@
             "format": "uri",
             "pattern": "^https://",
             "maxLength": 2048,
-            "description": "Where the buyer pays: the page the partner gave for this payment, to open as it is. Absent until the partner gives it, a moment after joining, and once nothing more is to be done there: the payment is settled, or what it was for has ended, as when the buyer left the plan before the partner answered. Then it's gone at once, while `can_check` still says whether the partner may be asked. Opening it, or coming back from it, confirms nothing (T34)."
+            "description": "Where the buyer pays: the page the partner gave for this payment, to open as it is. Only while the payment is `pending` and its place is `paying` (`getMyCampaign`). So it's absent for a moment after joining, until the partner gives it, and for good from the end of the five minutes, the plan's close, the buyer's leaving or the partner's answer, another sum than asked included: nobody is sent to pay for a place that may be gone, nor twice (T35). `can_check` doesn't depend on it. Opening it, or coming back from it, confirms nothing (T34)."
           },
           "can_check": {
             "type": "boolean",
@@ -103720,7 +104048,7 @@
               "$ref": "#/components/schemas/CampaignSummary"
             },
             "maxItems": 100,
-            "description": "Its Plans d'offre open or about to open, as « Bons plans » lists them (`listCampaigns`): the soonest to close first, then id. One that takes nobody new is there too, `suspended`, whatever the shop's standing: a plan that runs is never said not to (FQ143). Empty with none."
+            "description": "Its Plans d'offre open or about to open, as « Bons plans » lists them (`listCampaigns`): the soonest to close first, then id. One that takes nobody new is there too, `suspended`, whatever the shop's standing: a plan that runs is never said not to (FQ143). Empty with none; absent from an answer that doesn't say."
           },
           "server_time": {
             "type": "string",
@@ -104103,7 +104431,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "What goes back. The buyer's fees are in it only if the partner's contract gives them back (spec §15): the simulation has none. In whole F CFA."
+            "description": "What goes back. The buyer's fees are in it when the payment gave no place, and otherwise only if the partner's contract gives them back (spec §15): the simulation has none. In whole F CFA."
           },
           "reason": {
             "$ref": "#/components/schemas/RefundReason"
@@ -112602,7 +112930,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "What goes back. The buyer's fees are in it only if the partner's contract gives them back (spec §15): the simulation has none. In whole F CFA."
+            "description": "What goes back. The buyer's fees are in it when the payment gave no place, and otherwise only if the partner's contract gives them back (spec §15): the simulation has none. In whole F CFA."
           },
           "reason": {
             "$ref": "#/components/schemas/RefundReason"
@@ -112950,7 +113278,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "What goes back. The buyer's fees are in it only if the partner's contract gives them back (spec §15): the simulation has none. In whole F CFA."
+            "description": "What goes back. The buyer's fees are in it when the payment gave no place, and otherwise only if the partner's contract gives them back (spec §15): the simulation has none. In whole F CFA."
           },
           "reason": {
             "$ref": "#/components/schemas/RefundReason"

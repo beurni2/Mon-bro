@@ -566,7 +566,7 @@ export const PublicStorefrontView = named(
       Type.Array(CampaignSummary, {
         maxItems: 100,
         description:
-          "Its Plans d'offre open or about to open, as « Bons plans » lists them (`listCampaigns`): the soonest to close first, then id. One that takes nobody new is there too, `suspended`, whatever the shop's standing: a plan that runs is never said not to (FQ143). Empty with none.",
+          "Its Plans d'offre open or about to open, as « Bons plans » lists them (`listCampaigns`): the soonest to close first, then id. One that takes nobody new is there too, `suspended`, whatever the shop's standing: a plan that runs is never said not to (FQ143). Empty with none; absent from an answer that doesn't say.",
       }),
     ),
     server_time: serverTime(),

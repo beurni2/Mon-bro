@@ -267,6 +267,20 @@ export const PAYMENT_EXAMPLES: Record<string, Examples> = {
         server_time: "2026-12-03T10:03:00Z",
       },
     },
+    plan_other_sum: {
+      summary:
+        "The partner took 2 900 instead of 3 000: Mon Bro looks at it, and nobody is sent to pay again (F13, T35)",
+      value: {
+        ...without(fanDeposit, "network"),
+        state: "to_verify",
+        received_xof: 2_900,
+        refunds: [],
+        problems: ["not_confirmed", "other"],
+        campaign_id: FAN_PLAN,
+        can_check: false,
+        server_time: "2026-12-03T10:04:00Z",
+      },
+    },
     confirmed: { summary: "A deposit confirmed, the rest to pay at pickup", value: poloPage },
     before_the_price: {
       summary: "Confirmed, before the final price is known",
@@ -354,7 +368,7 @@ export const PAYMENT_EXAMPLES: Record<string, Examples> = {
     },
     wrong_amount: {
       summary: "The partner took another sum than asked: being checked",
-      value: { ...rizPage, received_xof: 2_500, server_time: day5("10:02") },
+      value: { ...rizPage, received_xof: 2_500, can_check: false, server_time: day5("10:02") },
     },
     reversed: {
       summary: "The partner took a confirmed payment back",

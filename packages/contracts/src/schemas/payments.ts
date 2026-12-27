@@ -78,7 +78,7 @@ export const PaymentProduct = named(
 
 /** The buyer's and Studio's refunds say these the same way. */
 export const REFUND_AMOUNT =
-  "What goes back. The buyer's fees are in it only if the partner's contract gives them back (spec §15): the simulation has none.";
+  "What goes back. The buyer's fees are in it when the payment gave no place, and otherwise only if the partner's contract gives them back (spec §15): the simulation has none.";
 export const OWED_SINCE =
   "Since when it's owed: FQ126's 24 hours run from it, or, for one that waited for the shop's money, from the day all of it was back. One made again after a refusal keeps the first one's.";
 
@@ -184,7 +184,7 @@ export const Payment = named(
         pattern: "^https://",
         maxLength: 2_048,
         description:
-          "Where the buyer pays: the page the partner gave for this payment, to open as it is. Absent until the partner gives it, a moment after joining, and once nothing more is to be done there: the payment is settled, or what it was for has ended, as when the buyer left the plan before the partner answered. Then it's gone at once, while `can_check` still says whether the partner may be asked. Opening it, or coming back from it, confirms nothing (T34).",
+          "Where the buyer pays: the page the partner gave for this payment, to open as it is. Only while the payment is `pending` and its place is `paying` (`getMyCampaign`). So it's absent for a moment after joining, until the partner gives it, and for good from the end of the five minutes, the plan's close, the buyer's leaving or the partner's answer, another sum than asked included: nobody is sent to pay for a place that may be gone, nor twice (T35). `can_check` doesn't depend on it. Opening it, or coming back from it, confirms nothing (T34).",
       }),
     ),
     can_check: Type.Boolean({

@@ -63,7 +63,7 @@ export const CAMPAIGN_OPERATIONS: readonly Operation[] = [
     path: "/v1/campaigns/{campaign_id}/quotes",
     summary: "Quote a place in a Plan d'offre",
     description:
-      "What joining commits to now (B17; T33). It holds nothing. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no place free now, CAMPAIGN_FULL.",
+      "What joining commits to now (B17; T33). It holds nothing. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no place free now, CAMPAIGN_FULL. The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
     idempotent: true,
     ok: { status: 201, json: c.CampaignQuote },
     errors: ["STATE_CONFLICT", "CAMPAIGN_FULL"],
@@ -74,7 +74,7 @@ export const CAMPAIGN_OPERATIONS: readonly Operation[] = [
     path: "/v1/campaigns/{campaign_id}/participations",
     summary: "Join a Plan d'offre and start its payment",
     description:
-      "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT.",
+      "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
     idempotent: true,
     body: c.CampaignJoin,
     ok: { status: 202, json: c.CampaignJoined },

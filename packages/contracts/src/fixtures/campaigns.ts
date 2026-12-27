@@ -440,6 +440,21 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         refund_state: "due",
       }),
     },
+    looked_at_again: {
+      summary:
+        "Her place is confirmed, and the partner's answers about its payment disagree since: she still takes part",
+      value: mine(plan(fan, { confirmed: 18, readAt: at(3, "14:00") }).page, {
+        ...confirmed,
+        payment_state: "to_verify",
+      }),
+    },
+    with_fees: {
+      summary: "Were the partner to charge the buyer: leaving gives back the 3 000, not the 100 of fees",
+      value: mine(plan({ ...fan, fees: 100 }, { confirmed: 18, readAt: at(3, "14:00") }).page, {
+        ...confirmed,
+        fees_xof: 100,
+      }),
+    },
     past_leaving: {
       summary: "The solar kit is still open, but nobody leaves since 18:00 the day before",
       value: mine(plan(solar, { confirmed: 21, readAt: at(8, "10:00") }).page, {

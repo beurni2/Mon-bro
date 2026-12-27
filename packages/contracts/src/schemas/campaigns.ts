@@ -2,7 +2,8 @@
 // B31, W01; T9, T10, T16, T18, T28, T31 to T39, T44, T72). Declared in Stage 6's contract, part 1
 // (`docs/plans/stage-6-api.md` sections 8 and 9). A campaign is a Plan d'offre: « Plan d’offre » on every screen.
 // Every amount and every count is the server's (T38): no page adds, subtracts or compares one. Nobody but its buyer
-// reads a place, and nobody but the plan's shop and Studio reads how many are being paid (T10).
+// reads a place, and no field says how many are being paid but to the plan's shop and Studio (T10): a buyer or a guest
+// reads that it's full for now, so that the places left are being paid.
 import Type from "typebox";
 
 import { amountXof, count, displayText, id, input, instant, serverTime, timedPage } from "../common.ts";
@@ -33,7 +34,7 @@ export const CampaignTier = named(
     unit_xof: amountXof("Its price.", 1),
     current: Type.Boolean({
       description:
-        "Whether it's the price for the payments confirmed now: the first one while there are none. Once the plan has succeeded, the final price's.",
+        "Whether it's the price for the payments confirmed now: the first one while there are none. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled.",
     }),
   }),
 );
@@ -56,7 +57,9 @@ export const CampaignUpfront = named(
   Type.Object({
     kind: PaymentKind,
     amount_xof: amountXof("For the product: the deposit, or the highest price.", 1),
-    fees_xof: amountXof("The buyer's fees, paid with it: 0 when there are none."),
+    fees_xof: amountXof(
+      "The buyer's fees, paid with it: 0 when there are none, as in the pilot. Once the payment has given a place they don't come back, whatever becomes of the plan or of the place: only the product's money does. A payment that gives no place comes back whole, fees included (spec §13).",
+    ),
     total_xof: amountXof("Both: what the partner asks for.", 1),
   }),
 );
@@ -92,7 +95,7 @@ const cardFields = {
   places: Type.Integer({ minimum: 2, description: "How many can take part." }),
   minimum: Type.Integer({
     minimum: 1,
-    description: "Fewer buyers at the close, and everyone's money goes back.",
+    description: "Fewer buyers at the close, and what everyone paid for the product goes back.",
   }),
   provisional_xof: opt(
     amountXof(
@@ -166,7 +169,7 @@ export const Campaign = named(
 
 export const ParticipationState = named(
   "ParticipationState",
-  "Where a buyer's place stands: paying, held while the partner asks for the payment; checking, the partner hasn't said yet and the five minutes are over or the plan has closed, or it took another sum than asked and Mon Bro looks at it (« Ton paiement est en cours de vérification. Ne paie pas une deuxième fois. »; T35); confirmed, the partner has the payment (« Tu participes ! »; T34); counted, the plan succeeded with it; ended, there's no place any more, and `ended_because` says why.",
+  "Where a buyer's place stands, and the headline of its page whatever its payment's own state: paying, held while the partner asks for the payment; checking, the partner hasn't said yet and the five minutes are over or the plan has closed, or it took another sum than asked and Mon Bro looks at it (« Ton paiement est en cours de vérification. Ne paie pas une deuxième fois. »; T35); confirmed, the partner has the payment (« Tu participes ! »; T34); counted, the plan succeeded with it; ended, there's no place any more, and `ended_because` says why.",
   Type.Enum(["paying", "checking", "confirmed", "counted", "ended"]),
 );
 
@@ -197,7 +200,7 @@ export const Participation = named(
     ended_because: opt(ParticipationEnd),
     held_until: opt(instant("With `paying`: the end of its five minutes (FQ25).")),
     payment_id: id(
-      "Its payment (`getPaymentAttempt`), which gives the partner's page to open and says where it stands. A place already confirmed or counted keeps its state and its amounts while its payment is looked at again (`to_verify`).",
+      "Its payment (`getPaymentAttempt`), which gives the partner's page to open and says where it stands. A place already confirmed or counted keeps its state, its words and its amounts while its payment is looked at again (`to_verify`): the payment's own page says that.",
     ),
     payment_state: PaymentState,
     paid_xof: amountXof(
@@ -211,7 +214,7 @@ export const Participation = named(
     }),
     back_if_cancelled_xof: opt(
       amountXof(
-        "With `can_cancel`, once the payment is confirmed: what would come back, said before the question. It's `paid_xof`, the product's money, whole. The buyer's fees, when there are any (`fees_xof`), aren't in it and don't come back, which the page says beside it (spec §13). Absent before that: whatever the partner takes would come back.",
+        "With `can_cancel`, for a `confirmed` place: what would come back, said before the question. It's `paid_xof`, the product's money, whole. The buyer's fees, when there are any (`fees_xof`), aren't in it and don't come back, which the page says beside it (spec §13). Absent before that: whatever the partner takes would come back, all of it.",
         1,
       ),
     ),
@@ -227,7 +230,7 @@ export const Participation = named(
     refund_state: opt(RefundState),
     reservation_id: opt(
       id(
-        "With `counted`, a moment after the plan's decision: the reservation it became, with its code and its deadline (« Voir mon retrait », B21; `getReservation`).",
+        "With `counted`, a moment after the plan's decision: the reservation it became, with its deadline (« Voir mon retrait », B21; `getReservation`). Its code is read apart (`getPickupCode`; T13).",
       ),
     ),
     purchase_id: opt(
@@ -282,7 +285,9 @@ export const CampaignQuote = named(
     currency: currency(),
     kind: PaymentKind,
     due_now_xof: amountXof("What is paid now for the product: the deposit, or the highest price.", 1),
-    fees_now_xof: amountXof("The buyer's fees, paid with it: 0 when there are none."),
+    fees_now_xof: amountXof(
+      "The buyer's fees, paid with it: 0 when there are none. What comes back of them: as in the plan's `upfront`.",
+    ),
     total_now_xof: amountXof("What the partner will ask for: « Payer … ».", 1),
     provisional_xof: amountXof("The price now.", 1),
     maximum_xof: amountXof("The highest price: what the buyer accepts.", 1),
@@ -325,7 +330,7 @@ export const CampaignJoined = named(
     participation: Participation,
     resumed: Type.Boolean({
       description:
-        "true when this buyer had the place before this command, from another phone or under another key: they may have paid already, so the partner's page isn't opened by itself and the app says not to pay twice (T35). false for one just made, and for the same command sent again, which is answered as it was.",
+        "true when this buyer had the place before this command, from another phone or under another key: they may have paid already, so the partner's page isn't opened by itself and the app says not to pay twice (T35). false for one just made, and for the same command sent again, which is answered as it was (T54): so an app that didn't get its first answer, and sent the command again, reads this as true, since the buyer may have paid from another phone meanwhile.",
     }),
     server_time: serverTime(),
   }),
@@ -333,6 +338,6 @@ export const CampaignJoined = named(
 
 export const ParticipationCancelled = named(
   "ParticipationCancelled",
-  "The place as it is once cancelled. Its money is owed back from now; the partner's word alone says it's given back (T34).",
+  "The place as it is once cancelled. What it paid for the product is owed back from now; the partner's word alone says it's given back (T34).",
   Type.Object({ participation: Participation, server_time: serverTime() }),
 );
