@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import { cookies } from "next/headers";
 
+import { ownPage } from "./asked.ts";
 import type { CodeChallengeBody, SessionBody } from "./api.ts";
 import { seal, unseal } from "./seal.ts";
 import {
@@ -98,6 +99,14 @@ export async function keepSession(session: SessionBody): Promise<void> {
     ...COOKIE_OPTIONS,
     maxAge: maxAgeUntil(state.refresh_expires_at, state),
   });
+}
+
+/** The page asked for before the sign-in, once: it's forgotten as it's read. Null when none was, or it has
+ * waited too long (src/asked.ts). */
+export async function takeAsked(): Promise<string | null> {
+  const asked = await opened(COOKIE.asked);
+  drop(await cookies(), COOKIE.asked);
+  return asked === undefined ? null : ownPage(asked);
 }
 
 /** Forgets every sign-in step and the session (the installation id stays). */

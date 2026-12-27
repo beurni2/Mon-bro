@@ -1,9 +1,10 @@
 // The cookies Studio's server keeps for a staff member's sign-in. Every one is HttpOnly, Secure,
-// SameSite=Strict and host-only (`__Host-`), so the page's JavaScript never reads a token (the
-// contract's Session schema), and each lasts no longer than what it holds. The sign-in steps and
-// the session are sealed with Studio's key (src/seal.ts, src/cookies.ts); the readers below take
-// what was sealed, once opened. Times are kept as the API gave them, with the moment Studio's
-// server received them, so a wait is measured from the API's clock (T1), never from the browser's.
+// SameSite=Strict (but `reopened`, which says nothing of anyone) and host-only (`__Host-`), so the
+// page's JavaScript never reads a token (the contract's Session schema), and each lasts no longer than
+// what it holds. The sign-in steps, the page asked for and the session are sealed with Studio's key
+// (src/seal.ts, src/cookies.ts); the readers below take what was sealed, once opened. Times are kept
+// as the API gave them, with the moment Studio's server received them, so a wait is measured from the
+// API's clock (T1), never from the browser's.
 import type { SessionBody } from "./api.ts";
 
 export const COOKIE = {
@@ -15,6 +16,10 @@ export const COOKIE = {
   secondFactor: "__Host-mb_second_factor",
   /** The Studio session. */
   session: "__Host-mb_session",
+  /** The page asked for before the sign-in, opened once it's done (src/asked.ts). */
+  asked: "__Host-mb_asked",
+  /** That a page a link from another site asked for has just been opened again from Studio itself (proxy.ts). */
+  reopened: "__Host-mb_reopened",
   /** Tests only, in mock mode: the mock fixture to ask for, per operation (src/config.ts). */
   mock: "mb_mock",
 } as const;
