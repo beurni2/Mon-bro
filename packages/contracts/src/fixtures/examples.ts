@@ -169,6 +169,32 @@ const comptoirIssaPatteDoie = branchDetail(branches.comptoirIssaPatteDoie, "Adre
   version: 1,
 });
 
+/** An address of Maison Awa's added after its file was approved, sent for its own check (FQ146). */
+const pissyToCheck = {
+  branch: { ...boutiqueAwaPissy, check_state: "submitted" },
+  merchant: {
+    id: merchants.maisonAwa.id,
+    business_name: merchants.maisonAwa.business_name,
+    business_phone_suffix: "03",
+    verification_id: "ver_maison_awa",
+    verification_status: "approved",
+  },
+  state: "submitted",
+  documents: [],
+  requested_items: [],
+  history: [{ status: "submitted", at: SERVER_TIME, by: "merchant" }],
+  version: 1,
+};
+const askedAgain = {
+  branch: branches.boutiqueAwaPissy,
+  state: "needs_information",
+  requested_items: ["branch_photo"],
+  reason: "L’enseigne ne se lit pas sur la photo.",
+  submitted_at: "2026-12-01T09:10:00Z",
+  decided_at: SERVER_TIME,
+  version: 2,
+};
+
 const pendingVerification = {
   id: "ver_comptoir_issa",
   status: "submitted",
@@ -527,6 +553,22 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         },
       },
     },
+    second_address: {
+      summary: "Maison Awa, approved; Studio asked for another photo of an address added since",
+      value: { ...maisonAwa, branch_checks: [askedAgain] },
+    },
+  },
+  submitBranchCheck: {
+    submitted: {
+      summary: "A second address, sent for its own check",
+      value: {
+        branch: branches.boutiqueAwaPissy,
+        state: "submitted",
+        requested_items: [],
+        submitted_at: SERVER_TIME,
+        version: 1,
+      },
+    },
   },
   updateMerchant: { maison_awa: { summary: "Maison Awa after the change", value: { ...maisonAwa, version: 5 } } },
   submitVerification: {
@@ -543,7 +585,13 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     },
   },
   createBranch: { boutique_awa: { summary: "Boutique Awa · Pissy", value: { ...boutiqueAwaPissy, version: 1 } } },
-  getBranch: { maison_awa: { summary: "Maison Awa · Gounghin", value: maisonAwaGounghin } },
+  getBranch: {
+    maison_awa: { summary: "Maison Awa · Gounghin", value: maisonAwaGounghin },
+    to_check: {
+      summary: "Boutique Awa · Pissy, added since: its own check isn't sent yet",
+      value: { ...boutiqueAwaPissy, check_state: "to_send" },
+    },
+  },
   updateBranch: {
     maison_awa: { summary: "Maison Awa · Gounghin after the change", value: { ...maisonAwaGounghin, version: 3 } },
   },
@@ -1027,6 +1075,86 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           { status: "approved", at: SERVER_TIME, by: "studio", recorded: "owner_name" },
         ],
         version: 4,
+      },
+    },
+  },
+  listStudioBranchChecks: {
+    waiting: {
+      summary: "One address waits",
+      value: {
+        items: [
+          {
+            branch: branches.boutiqueAwaPissy,
+            merchant: { id: merchants.maisonAwa.id, business_name: merchants.maisonAwa.business_name },
+            state: "submitted",
+            submitted_at: SERVER_TIME,
+          },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+    empty: { summary: "None waits", value: { items: [], server_time: SERVER_TIME } },
+  },
+  getStudioBranchCheck: {
+    submitted: { summary: "Boutique Awa · Pissy, sent for its own check", value: pissyToCheck },
+    sent_again: {
+      summary: "Sent again, with the document Studio asked for",
+      value: {
+        ...pissyToCheck,
+        documents: [
+          {
+            id: "upl_boutique_awa_pissy_bail",
+            kind: "branch_document",
+            branch: branches.boutiqueAwaPissy,
+            content_type: "application/pdf",
+            byte_size: 214_000,
+            uploaded_at: SERVER_TIME,
+          },
+        ],
+        note: "Voici le bail de la boutique.",
+        requested_items: ["branch_document"],
+        history: [
+          { status: "submitted", at: "2026-12-01T09:10:00Z", by: "merchant" },
+          {
+            status: "needs_information",
+            at: "2026-12-01T15:20:00Z",
+            by: "studio",
+            reason: "Envoyez un document au nom de la boutique, à cette adresse.",
+          },
+          { status: "submitted", at: SERVER_TIME, by: "merchant" },
+        ],
+        version: 3,
+      },
+    },
+  },
+  decideBranchCheck: {
+    approved: {
+      summary: "The address approved",
+      value: {
+        ...pissyToCheck,
+        branch: { ...boutiqueAwaPissy, check_state: "approved" },
+        state: "approved",
+        history: [...pissyToCheck.history, { status: "approved", at: SERVER_TIME, by: "studio" }],
+        version: 2,
+      },
+    },
+    needs_information: {
+      summary: "Another photo asked for",
+      value: {
+        ...pissyToCheck,
+        branch: { ...boutiqueAwaPissy, check_state: "needs_information" },
+        state: "needs_information",
+        requested_items: ["branch_photo"],
+        history: [
+          ...pissyToCheck.history,
+          {
+            status: "needs_information",
+            at: SERVER_TIME,
+            by: "studio",
+            reason: "L’enseigne ne se lit pas sur la photo.",
+          },
+        ],
+        version: 2,
       },
     },
   },

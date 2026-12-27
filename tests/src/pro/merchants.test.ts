@@ -80,6 +80,7 @@ describe("registering a merchant (createMerchant; M01; spec §18)", () => {
       branches: [
         { id: branchId, merchant_id: merchant["id"], name: "Maison Awa", zone: { id: zone.id, name: zone.name } },
       ],
+      branch_checks: [],
       verification: {
         id: verificationId,
         status: "draft",

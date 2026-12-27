@@ -7,7 +7,7 @@ import { Counter, idOf, made } from "../counter/counter.ts";
 import { Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, HOUR_MS } from "../pro/daily-prices.ts";
-import { addBranch, verify, type Shop } from "../pro/shops.ts";
+import { addBranch, checkApproved, verify, type Shop } from "../pro/shops.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -114,17 +114,21 @@ describe("a branch's prices reach buyers (app.prices_shown), each term turned of
     expect(await daily.counts(at.branchId, rice)).toBe(false);
   });
 
-  it("needs the branch there when Studio decided its merchant's verification (FQ88)", async () => {
+  it("needs a branch added since its shop's file was sent to have its own check approved (FQ88, FQ146)", async () => {
     const at = await priced();
     kit.clock.advance(1_000);
     const branchId = await addBranch(kit, at, at.zoneId, "Maison Awa, annexe");
     const annexe = { ...at, branchId };
     await daily.register(annexe, [rice]);
     expect(await hiddenOf(annexe)).toBe("branch_not_published");
-    // Studio decides again, with the branch there.
-    await kit.sql`
-      UPDATE app.verification SET decided_at = (SELECT created_at FROM app.branch WHERE id = ${branchId})
-      WHERE merchant_id = ${at.merchantId}`;
+    // Nor may its shop confirm one there.
+    const line = { variant_id: rice, expected_version: 0, amount_xof: 13_900 };
+    const refused = await daily.send(branchId, at.owner, [line]);
+    expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([409, "STATE_CONFLICT"]);
+    // Studio deciding the file again changes nothing of it: its own check does.
+    await verify(kit, at.merchantId, "restricted", ["confirm_daily_prices"]);
+    expect(await hiddenOf(annexe)).toBe("branch_not_published");
+    await checkApproved(kit, branchId);
     expect(await hiddenOf(annexe)).toBeUndefined();
     await daily.confirm(annexe, rice, 13_900);
     expect(await daily.counts(branchId, rice)).toBe(true);

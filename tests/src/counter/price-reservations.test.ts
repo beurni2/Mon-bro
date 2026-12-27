@@ -12,6 +12,7 @@ import { Catalog } from "../catalog/published.ts";
 import { buyer, call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, DAY_MS, HOUR_MS } from "../pro/daily-prices.ts";
+import { patchBranch } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
 import { Inquiries } from "../requests/inquiries.ts";
 import { Counter, idOf, items, keyed, made, refusalOf, type Person, type Seller, type Who } from "./counter.ts";
@@ -870,6 +871,33 @@ describe("a private answer (T7, T11; FQ110)", () => {
     );
     expect(codeOf(late)).toEqual([409, "PRICE_STALE"]);
     made(await reserve(one.who, body(one, { variant_id: kept })));
+  });
+});
+
+describe("the zone a shop gave a buyer (updateBranch; T18, T59; FQ146)", () => {
+  /** Studio takes the shop's file up again and asks for its zone: it could be moved, but for what it told buyers. */
+  const askedForZone = (at: Seller) => kit.sql`
+    UPDATE app.verification SET status = 'needs_information', permitted_activities = '{}', reason = 'Secteur à préciser',
+                                requested_items = '["branch_zone"]'::jsonb WHERE merchant_id = ${at.merchantId}`;
+  const moved = async (at: Seller) => {
+    await askedForZone(at);
+    return patchBranch(kit, at.owner.access, at.branchId, { zone_id: (await counter.area()).id });
+  };
+
+  it("moves with what it only said to everyone: its price of the day, its stock", async () => {
+    expect((await moved((await quote("daily_price")).at)).statusCode).toBe(200);
+  });
+
+  it("stays once it has answered a question, made an offer, or reserved a unit", async () => {
+    const answered = (await quote("price_answer")).at;
+    const reserving = await quote("daily_price");
+    made(await reserve(reserving.who, body(reserving)));
+    const zone = await counter.area();
+    const offering = await counter.seller(zone.id, 3);
+    await counter.offered(await counter.published(await counter.shopper([zone.id])), offering);
+    for (const at of [answered, reserving.at, offering]) {
+      expect(codeOf(await moved(at))).toEqual([409, "STATE_CONFLICT", "zone_id"]);
+    }
   });
 });
 

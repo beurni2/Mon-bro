@@ -58,7 +58,7 @@ export const PriceAnswerShop = named(
     zone: ZoneRef,
     public_id: opt(
       id(
-        "Its storefront's public id, once it has a page: a branch added since Studio's decision may answer before it has one (FQ88).",
+        "Its storefront's public id, which opens its page: an address answers only once Studio has approved it (FQ146).",
       ),
     ),
   }),
