@@ -21,6 +21,7 @@ export * from "./money/partner.ts";
 export { simulatedAdapter, SIGNATURE_LIFE_US } from "./money/simulated-adapter.ts";
 export { OUTCOME_NAMES, type OutcomeName } from "./money/simulated-outcomes.ts";
 export { devPartner } from "./money/dev-partner.ts";
+export { financesOf } from "./branch-money.ts";
 export { routeOf, runSender } from "./money/simulated-sender.ts";
 export {
   SIGNATURE_HEADER,

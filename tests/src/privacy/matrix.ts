@@ -16402,6 +16402,122 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // « Bons plans » (B15, B04; FQ134; T7, T9, T10, T19): the zones' plans that run, for anyone alike, of the shops whose
+    // page is public: never the first branch's or the competitor's here, nor one that has ended, nor why one takes nobody.
+    operationId: "listCampaigns",
+    states: [
+      {
+        name: "the world's zone, the shop that's paid's, the first branch's and the competitor's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a page of one, after a public plan",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            query: { zone_id: world.ids.zone, limit: "1", cursor: planted(world).campaigns.shown },
+          }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the requests place's zone, which has none, and one that isn't there",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: [planted(world).requests.zone, unknownId("zon")] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "after a plan that isn't there",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: unknownId("pl") } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "after the first branch's plan, which isn't there for anyone else",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: world.ids.zone, cursor: planted(world).campaigns.first } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A plan's page (B16, W01; T7, T9, T10, T16): the same for anyone, its shop's staff and its competitors included, and
+    // once it has ended too. A shop's whose page isn't public is missing, to its own staff too: they read it as theirs.
+    operationId: "getCampaign",
+    states: [
+      {
+        name: "the shop that's paid's",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.shown }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "one that shop cancelled",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.ended }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.first }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's, whose page isn't public",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.competitor }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: () => ({ campaign_id: unknownId("pl") }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The same page for someone signed in to the app (B16; T18): and whether its shop is outside their own zones.
+    operationId: "getMyCampaign",
+    states: [
+      {
+        name: "the shop that's paid's",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.shown }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.first }),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: () => ({ campaign_id: unknownId("pl") }),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // The running plans a buyer has a place in (B04, B15; T9, T32): nobody has one yet.
+    operationId: "listMyParticipations",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "a cursor that names nothing",
+        database: "answers",
+        request: queried({ cursor: "nothing" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
     // Espace Pro's Accueil (M04; spec §18; FQ35; T7, T8, T20): any of the branch's staff, each count only for a
     // capability held there; counts only, naming nothing they count.
     operationId: "getBranchDashboard",
@@ -16574,6 +16690,12 @@ export const MATRIX: readonly Row[] = [
         name: "the requests place's branch, its merchant approved",
         database: "answers",
         params: (world) => ({ public_id: planted(world).requests.storefront.publicId }),
+        cells: everyRole(ofStorefront(200)),
+      },
+      {
+        name: "the branch of the owner's shop that's paid, with its plans that run (B31)",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).shops.paidPublicId }),
         cells: everyRole(ofStorefront(200)),
       },
       {

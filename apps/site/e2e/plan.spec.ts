@@ -74,7 +74,7 @@ test("W01 / Campagne: what's sold, by whom, the price now and at most, until whe
   const description = page.locator('meta[property="og:description"]');
   await expect(description).toHaveAttribute(
     "content",
-    /^Plan d’offre\s: plus il y a d’acheteurs, moins chacun paie\.$/u,
+    /^Simulation — aucun argent réel\. Plan d’offre\s: plus il y a d’acheteurs, moins chacun paie\.$/u,
   );
   await expect(heading(page, 1, "Ventilateur sur pied 16 pouces")).toBeVisible();
   expect(await shown(page)).toBe(
@@ -216,6 +216,8 @@ test("W01: until when a buyer can leave, one buyer from the next price, a used p
   await open(page, "leave_earlier");
   expect(await shown(page)).toMatch(/Tu peux annuler jusqu’au lundi 7 décembre à 18 h : ton argent te revient\./u);
   await open(page, "real");
+  // Nothing under the link speaks of a simulation when the money is real.
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", /^Plan d’offre\s: /u);
   const text = await shown(page);
   expect(text).toMatch(/D’occasion Boutique A/u);
   expect(text).toMatch(/Encore 1 pour atteindre 12 000 F CFA/u);

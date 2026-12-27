@@ -139,9 +139,27 @@
     }
   },
   "plan": {
+    "image": {
+      "alt": "Plan d’offre : {name}, {shop}",
+      "full": "Plan d’offre · Complet pour le moment",
+      "stopped": "Plan d’offre · Pas de nouveaux participants pour le moment",
+      "checking": "Plan d’offre · Vérification des derniers paiements",
+      "opens": "Ouvre le",
+      "maximum": "Maximum · {amount}",
+      "paid": {
+        "deposit": "Acompte · {amount}",
+        "full": "Paiement intégral · {amount}",
+        "depositFees": "Acompte et frais · {amount}",
+        "fullFees": "Paiement et frais · {amount}"
+      },
+      "simulated": "Simulation — aucun argent réel · {foot}",
+      "foot": "{when} · Voir le plan dans Mon Bro",
+      "footPrice": "{when} · Voir le prix actuel dans Mon Bro"
+    },
     "context": "Plan d’offre",
     "title": "{name} · {shop}, {zone}",
     "description": "Plan d’offre : plus il y a d’acheteurs, moins chacun paie.",
+    "descriptionSimulated": "Simulation — aucun argent réel. {description}",
     "simulated": "Simulation — aucun argent réel",
     "photoNone": "Pas de photo",
     "photo": {

@@ -14,6 +14,7 @@ import {
   amountSentinel,
   drawnBeside,
   drawNumbersFrom,
+  keepApartFrom,
   phoneSentinel,
   plantedCode,
   priceSentinel,
@@ -835,6 +836,14 @@ describe("a sum of two planted amounts", () => {
     } finally {
       drawNumbersFrom(0, 1);
     }
+  });
+  it("nor in an amount it's told of, as those the server adds up and keeps", () => {
+    const kept = (code: string): number => Number(`1${code}23`);
+    // Every code that starts with 77, but one: it's the only one of them that can still be drawn.
+    const codes = Array.from({ length: 10_000 }, (_, ending) => `77${String(ending).padStart(4, "0")}`);
+    keepApartFrom(codes.slice(1).map(kept));
+    const drawn = Array.from({ length: 400 }, plantedCode).filter((code) => code.startsWith("77"));
+    expect(drawn.filter((code) => code !== codes[0])).toEqual([]);
   });
   it("is found at once, whatever the first of the two is, in each part's share", () => {
     try {
