@@ -54,3 +54,15 @@ test("a saving names its reference; without one it claims nothing; the year is s
   expect(savingViewOf(even, labSaved.now).saved).toBeNull();
   expect(plain(totalOf(500).text)).toBe("500 F CFA");
 });
+
+test("money given back since says how much, and lowers nothing (A13)", () => {
+  expect(savingViewOf(proved, labSaved.now).givenBack).toBeNull();
+  const [part, whole] = labSaved.givenBack.map((one) => savingViewOf(one, labSaved.now));
+  expect(plain(part?.givenBack?.text)).toBe("1 000 F CFA remboursés");
+  expect(plain(part?.givenBack?.spoken)).toBe("1000 francs CFA remboursés");
+  expect([plain(part?.paid.text), plain(part?.saved?.text)]).toEqual([
+    "Payé 13 800 F CFA · Maison Awa · Gounghin",
+    "500 F CFA économisés",
+  ]);
+  expect([plain(whole?.paid.text), whole?.saved]).toEqual(["Payé 6 000 F CFA · Alimentation Wend · Pissy", null]);
+});

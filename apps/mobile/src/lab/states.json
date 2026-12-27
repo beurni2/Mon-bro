@@ -1032,6 +1032,12 @@
     "id": "B24-recu-avec-avis"
   },
   {
+    "id": "B24-prepaye"
+  },
+  {
+    "id": "B24-remboursement-partiel"
+  },
+  {
     "id": "B24-avis-a-publier",
     "reference": "design/reference/screens/B24-avis-a-publier.png"
   },
@@ -1164,6 +1170,9 @@
   },
   {
     "id": "B27-aucun-achat"
+  },
+  {
+    "id": "B27-corrigee-ou-remboursee"
   },
   {
     "id": "B28-mes-paiements",

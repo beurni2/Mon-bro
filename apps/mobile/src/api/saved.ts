@@ -124,9 +124,11 @@ export type Saving = {
   quantity: number;
   shop: string;
   zone: string;
-  /** Fees included. */
+  /** When it was collected, fees included: what comes back later never lowers it (T45). */
   paid: number;
   collectedAt: string;
+  /** What was given back to them since (A13); null for most. */
+  givenBack: number | null;
   /** The lowest price that counted at another shop when they reserved, for the same quantity (FQ109); null
    * without one: the purchase stays out of the total. */
   reference: { shop: string; zone: string; each: number; total: number; confirmedAt: string; saved: number } | null;
@@ -141,6 +143,7 @@ const saving = (body: SavingsBody["items"][number]): Saving => ({
   zone: body.branch.zone.name,
   paid: body.paid_xof,
   collectedAt: body.collected_at,
+  givenBack: body.refunded_xof ?? null,
   reference:
     body.reference && body.saved_xof !== undefined
       ? {

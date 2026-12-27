@@ -161,6 +161,11 @@ function paymentBody(one: TheirPayment): string | null {
   return one.state === "failed" || one.state === "reversed" ? tb("payments.notIn") : null;
 }
 
+/** What a refund waits for, or why it goes back, where nothing else on the page says it (Mon reçu). Once confirmed, the
+ * difference from the final price needs no reason any more. */
+export const refundWhy = (one: TheirRefund): string | null =>
+  refundBody(one) ?? (one.reason === "price_difference" ? null : reasonOf(one.reason));
+
 /** `now`: the server's time of the answer, moved on since. */
 export function paymentViewOf(one: TheirPayment, now: string): PaymentView {
   const lead = one.state === "confirmed" ? leadOf(one.refunds) : null;

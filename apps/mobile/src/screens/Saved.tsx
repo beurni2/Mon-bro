@@ -113,8 +113,10 @@ function Purchase({ one }: { one: SavingView }) {
     one.day.spoken,
     ...(one.reference
       ? [tb("savings.reference"), one.reference.shop.spoken, one.reference.when.spoken]
-      : [tb("savings.none")]),
+      : // Its full stop comes with the join, as every line's.
+        [tb("savings.none").replace(/\.$/u, "")]),
     one.saved?.spoken,
+    one.givenBack?.spoken,
   ];
   return (
     <View
@@ -141,6 +143,7 @@ function Purchase({ one }: { one: SavingView }) {
           {one.saved.text}
         </Txt>
       ) : null}
+      {one.givenBack ? <Line said={one.givenBack} sub /> : null}
     </View>
   );
 }
