@@ -345,9 +345,10 @@ function answeredId(answer: string): string {
 
 /**
  * Espace Pro's context (getMyPro): each branch the caller works at, with the roles their active
- * grants give there and what those let them do (T20), and the merchants of those branches. Every
- * merchant has its first branch from registration, so its owner always works at one. Then the
- * invitations waiting for the caller's number (./staff.ts `invitationsFor`).
+ * grants give there and what those let them do (T20), where the address's own check stands if it has
+ * one (FQ146), and the merchants of those branches. Every merchant has its first branch from
+ * registration, so its owner always works at one. Then the invitations waiting for the caller's
+ * number (./staff.ts `invitationsFor`).
  */
 export async function getMyPro(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const answer = await deps.sql.begin(async (tx) => {
@@ -355,9 +356,18 @@ export async function getMyPro(deps: Deps, request: FastifyRequest, reply: Fasti
     if ("refusal" in who) return who;
     const merchantIds = [...new Set(who.person.grants.map((grant) => grant.merchantId))];
     const rows = await tx<
-      { id: string; merchant_id: string; business_name: string; name: string; zone_id: string; zone_name: string }[]
+      {
+        id: string;
+        merchant_id: string;
+        business_name: string;
+        name: string;
+        zone_id: string;
+        zone_name: string;
+        check_state: CheckState | null;
+      }[]
     >`
-      SELECT b.id, b.merchant_id, m.business_name, b.name, z.id AS zone_id, z.name AS zone_name
+      SELECT b.id, b.merchant_id, m.business_name, b.name, z.id AS zone_id, z.name AS zone_name,
+             app.branch_check_state(b.id) AS check_state
       FROM app.branch b JOIN app.merchant m ON m.id = b.merchant_id JOIN app.zone z ON z.id = b.zone_id
       WHERE b.merchant_id = ANY(${merchantIds})
       ORDER BY m.business_name COLLATE app.fr, m.id, b.name COLLATE app.fr, b.id
@@ -378,6 +388,7 @@ export async function getMyPro(deps: Deps, request: FastifyRequest, reply: Fasti
           name: row.name,
           zone: { id: row.zone_id, name: row.zone_name },
         },
+        ...(row.check_state === null ? {} : { check_state: row.check_state }),
         roles: held,
         capabilities: capabilitiesOf(held),
       });

@@ -277,14 +277,40 @@ describe("submitBranchCheck (M02, M20)", () => {
     // Whoever works there reads the address and where its check stands, never what Studio wrote.
     expect((await sendCheck(kit, boutique.owner.access, later)).statusCode).toBe(201);
     await askFor(later, ["branch_photo"]);
+    // The first address's cashier isn't told of the other one, nor that it has a check.
+    const elsewhere = await kit.get("/v1/me/pro", cashier.access);
+    expect(elsewhere.json<{ branches: Json[] }>().branches).toHaveLength(1);
+    for (const word of [later, "check_state"]) expect(elsewhere.body).not.toContain(word);
     expect(JSON.stringify(await checks(boutique))).toContain("Photo illisible");
     for (const role of ["manager", "sales_clerk", "cashier", "finance"] as const) {
       const who = await staff(kit, boutique.merchantId, later, role);
       const read = await kit.get(`/v1/branches/${later}`, who.access);
       expect(read.json<Json>()["check_state"], role).toBe("needs_information");
       expect(read.body, role).not.toContain("Photo illisible");
+      const context = await kit.get("/v1/me/pro", who.access);
+      expect(context.json<{ branches: Json[] }>().branches, role).toEqual([
+        expect.objectContaining({ check_state: "needs_information", roles: [role] }),
+      ]);
+      expect(context.body, role).not.toContain("Photo illisible");
       expect((await kit.get(`/v1/merchants/${boutique.merchantId}`, who.access)).statusCode, role).toBe(403);
     }
+  });
+
+  it("tells a refused address from the same one added again, in the list of the shop's addresses (getMyPro)", async () => {
+    const boutique = await approvedShop();
+    const refused = await readyLater(boutique);
+    expect((await sendCheck(kit, boutique.owner.access, refused)).statusCode).toBe(201);
+    await kit.sql`
+      UPDATE app.branch_check SET state = 'rejected', reason = 'Introuvable', decided_at = submitted_at, version = version + 1
+      WHERE branch_id = ${refused}`;
+    const { name } = await branch(boutique, refused);
+    const again = await addLater(kit, boutique, zone.id, name as string);
+    const { branches } = (await kit.get("/v1/me/pro", boutique.owner.access)).json<{ branches: Json[] }>();
+    const states = Object.fromEntries(branches.map((one) => [(one["branch"] as Json)["id"], one["check_state"]]));
+    expect(branches).toHaveLength(3);
+    expect(states).toEqual({ [boutique.branchId]: undefined, [refused]: "rejected", [again]: "to_send" });
+    // The first address, judged with the shop's file, has no such word.
+    expect(branches.filter((one) => "check_state" in one)).toHaveLength(2);
   });
 
   it("answers a repeated key as it did, refuses it with another body, and needs one (T54)", async () => {
