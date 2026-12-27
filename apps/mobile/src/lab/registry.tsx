@@ -1211,6 +1211,22 @@ const resendFields = (busy: boolean): ResendProps => ({
   onSend: noop,
 });
 
+/** Studio asks about the business and its branch, nothing to photograph: M01's fields and the hours. */
+const askingBusiness = labMerchant("needs_information", {
+  reason: "Vérifiez le nom, le numéro, les catégories et les horaires de la boutique.",
+  requested_items: ["business_name", "business_phone", "categories", "branch_hours"],
+});
+const businessFields: ResendProps = {
+  name: { value: fixtures.pro.business, onChange: noop },
+  phone: { value: "", onChange: noop, suffix: "27" },
+  categories: { categories: fixtures.categories, chosen: [electronique.id, electromenager.id], onCategory: noop },
+  hours: { lines: hoursLines(workweek), onEdit: noop },
+  documents: [],
+  busy: false,
+  offline: false,
+  onSend: noop,
+};
+
 /** M03 for someone at Wend Électronique · Pissy and Maison Awa · Gounghin (handoff 1's F30 to F32). */
 const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" role={vente} onSwitch={noop} />;
 const switchBranch = (question: KeepQuestion | null) =>
@@ -4188,6 +4204,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M02-informations-demandees": () => verification(asking, resendFields(false)),
   "M02-informations-demandees-bas": () => atEnd(verification(asking, resendFields(false))),
   "M02-informations-demandees-envoi": () => atEnd(verification(asking, resendFields(true))),
+  "M02-informations-entreprise": () => verification(askingBusiness, businessFields),
+  "M02-informations-entreprise-bas": () => atEnd(verification(askingBusiness, businessFields)),
   "M02-approuvee": () =>
     verification(
       labMerchant("approved", {

@@ -761,6 +761,34 @@ function submissionRequest(kind: "replay" | "again" | "incomplete" | "misplaced"
   };
 }
 
+/** An address with its own check (FQ146), for the path. */
+function addressAt(which: "ready" | "asked" | "review" | "approve" | "replay") {
+  return (world: World) => ({ branch_id: planted(world).shops.addresses[which].branch });
+}
+
+/**
+ * An address sent for its own check (submitBranchCheck; FQ146), as `kind` names it: the owner's, complete, sent under a
+ * key they sent it under just before (a replay: the step sends it, the cell's request replays it); one with nothing
+ * more; or without a key. A note goes with each, for Studio's dossier readers alone.
+ */
+function addressRequest(kind: "replay" | "plain" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const note = nameSentinel(`a note to Studio with an address (${kind})`, DOSSIER_READERS);
+    const body = { note: note.name, document_upload_ids: [] };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "staff.owner" && credentials) {
+      await inject({
+        method: "POST",
+        url: `/v1/branches/${planted(world).shops.addresses.ready.branch}/check-submissions`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "owner" },
+      });
+    }
+    return { body, headers, sentinels: [note] };
+  };
+}
+
 /** The first branch's money (M18): its owner's and its finance's; its other staff FORBIDDEN; to anyone else it isn't there. The shop that's paid has `paidCells`. */
 const moneyCells = (allowed: Cell) =>
   shopCells({
@@ -884,6 +912,42 @@ function decisionRequest(
       });
     }
     return { body, headers: { ...headers, ...ifMatch }, sentinels: [reason, ...(kind === "named" ? [owner] : [])] };
+  };
+}
+
+/**
+ * An answer on an address's own check (decideBranchCheck; FQ146), at its current version unless `kind` says otherwise:
+ * an approval, a refusal (of one already answered), a request for more sent under a key the admin sent it under just
+ * before, at another version, without If-Match, or without a key. Why is in the history, which Studio's admin and
+ * support read.
+ */
+function addressDecision(
+  which: "review" | "approve" | "replay" | "ready",
+  kind: "approve" | "reject" | "replay" | "stale" | "unmatched" | "keyless",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.shops.addresses[which].branch;
+    const reason = reasonSentinel(`why Studio answers so of an address (${kind})`);
+    const body =
+      kind === "approve"
+        ? { decision: "approve", reason: reason.name }
+        : kind === "replay"
+          ? { decision: "request_information", requested_items: ["branch_photo"], reason: reason.name }
+          : { decision: "reject", reason: reason.name };
+    const version = await w.checkVersion(id);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      await inject({
+        method: "POST",
+        url: `/v1/studio/branch-checks/${id}/decisions`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: AS_ADMIN,
+      });
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [reason] };
   };
 }
 
@@ -6277,6 +6341,13 @@ export const MATRIX: readonly Row[] = [
         cells: ownerCells(ofOwner(200)),
       },
       {
+        // What Studio asks about one of them, and why, to its owner alone (FQ146).
+        name: "the owner's shop with addresses added",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.addresses.asked.merchant }),
+        cells: shopCells({ "staff.owner": ofOwner(200) }),
+      },
+      {
         name: "the competitor",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.competitor }),
@@ -6382,6 +6453,12 @@ export const MATRIX: readonly Row[] = [
     // A branch: the owner and that branch's own staff; another branch's staff NOT_FOUND (spec §18).
     operationId: "getBranch",
     states: [
+      {
+        name: "an address with its own check",
+        database: "answers",
+        params: addressAt("asked"),
+        cells: shopCells({ "staff.owner": ofBranch(200) }),
+      },
       {
         name: "the first branch",
         database: "answers",
@@ -6573,6 +6650,69 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ merchant_id: planted(world).shops.competitor }),
         request: submissionRequest("incomplete"),
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+    ],
+  },
+  {
+    // An address sent for its own check (M02, M20; FQ146), by its shop's owner alone: its receipt, the policy, the
+    // state, the documents, then what's missing. The answer is the owner's BranchCheck.
+    operationId: "submitBranchCheck",
+    states: [
+      {
+        name: "the owner's address, the same key and body again",
+        database: "answers",
+        params: addressAt("ready"),
+        request: addressRequest("replay"),
+        cells: shopCells({ "staff.owner": ofOwner(201) }),
+      },
+      {
+        name: "an address already sent",
+        database: "answers",
+        params: addressAt("ready"),
+        request: addressRequest("plain"),
+        cells: shopCells({ "staff.owner": ofOwner(409, "STATE_CONFLICT") }),
+      },
+      {
+        name: "an address Studio asked a document of, without it",
+        database: "answers",
+        params: addressAt("asked"),
+        request: addressRequest("plain"),
+        cells: shopCells({ "staff.owner": ofOwner(422, "VERIFICATION_INCOMPLETE") }),
+      },
+      {
+        name: "the world's first branch, judged with its shop's file",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: addressRequest("plain"),
+        // Those who work there read FORBIDDEN; the shop's staff elsewhere, that there's no such address (T7).
+        cells: shopCells({
+          "staff.owner": ofOwner(409, "STATE_CONFLICT"),
+          "staff.manager": FORBIDDEN_PRO,
+          "staff.finance": FORBIDDEN_PRO,
+          "seller.eligible_branch": FORBIDDEN_PRO,
+          "cashier.branch": FORBIDDEN_PRO,
+        }),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: addressAt("ready"),
+        request: addressRequest("keyless"),
+        cells: shopCells({ "staff.owner": ofOwner(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: addressRequest("plain"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: addressRequest("plain"),
+        cells: shopCells({}),
       },
     ],
   },
@@ -7285,6 +7425,107 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Admin's answer on an address's own check (S03; FQ146; T54, T55): its receipt, the check, the version, the state.
+    // Before the reads, so they read the history it makes.
+    operationId: "decideBranchCheck",
+    states: [
+      {
+        name: "an approval at the current version",
+        database: "answers",
+        params: addressAt("approve"),
+        request: addressDecision("approve", "approve"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "an address already answered",
+        database: "answers",
+        params: addressAt("approve"),
+        request: addressDecision("approve", "reject"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a request for more, the same key and body again",
+        database: "answers",
+        params: addressAt("replay"),
+        request: addressDecision("replay", "replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "an answer at another version",
+        database: "answers",
+        params: addressAt("review"),
+        request: addressDecision("review", "stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "an answer without If-Match",
+        database: "answers",
+        params: addressAt("review"),
+        request: addressDecision("review", "unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an answer without a key",
+        database: "answers",
+        params: addressAt("review"),
+        request: addressDecision("review", "keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a branch judged with its shop's file",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: addressDecision("review", "approve"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // One address's own check (S03; FQ146): its photos' signed read URLs, its shop, the documents' facts, the note and
+    // the history, to admin and support.
+    operationId: "getStudioBranchCheck",
+    states: [
+      { name: "an address sent", database: "answers", params: addressAt("review"), cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "an address approved",
+        database: "answers",
+        params: addressAt("approve"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an address Studio asks about",
+        database: "answers",
+        params: addressAt("asked"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a branch judged with its shop's file",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The addresses with their own check (S03; FQ146): each with its shop's name, nothing of its owner.
+    operationId: "listStudioBranchChecks",
+    states: [
+      { name: "those waiting for Studio", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "those Studio asked about, a page of one",
+        database: "answers",
+        request: () => Promise.resolve({ query: { state: "needs_information", limit: "1" } }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that names no sending",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("bck") } }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
     // A dossier (S03): the merchant, its branches with their photos' signed read URLs, its documents'
     // facts, the history, to admin and support.
     operationId: "getStudioVerification",
@@ -7330,6 +7571,13 @@ export const MATRIX: readonly Row[] = [
         name: "an identity document",
         database: "answers",
         params: (world) => ({ document_id: planted(world).shops.dossiers.review.identityDocument }),
+        request: readRequest(),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a document sent with an address",
+        database: "answers",
+        params: (world) => ({ document_id: planted(world).shops.addresses.review.document }),
         request: readRequest(),
         cells: ADMIN_ONLY(studio(200)),
       },
@@ -17526,7 +17774,8 @@ export const MATRIX: readonly Row[] = [
   {
     // S04 / Messages signalés (spec §19; FQ71; T9, T10, T13; slice 8's part 3): support's and admin's, open
     // first, each report with the message as it was sent and the thread's two sides by their side alone, never
-    // an account; finance FORBIDDEN. The world's two, and the reports the rows before made.
+    // an account; finance FORBIDDEN. The world's two, and those that `reportThreadMessage`'s rows made in the other parts'
+    // worlds, when they were played before.
     operationId: "listStudioMessageReports",
     states: [
       { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
@@ -17609,8 +17858,8 @@ export const MATRIX: readonly Row[] = [
   {
     // S05 / Demandes (spec §19; ux §19; FQ71; T8, T9, T13; slice 8's part 4): support's and admin's, one row per
     // reported request, open first, its product and its buyer's account reference, never its budget; finance
-    // FORBIDDEN. The world's three, `read` and the roles' family's request the rows before reported, and the other
-    // parts' worlds'.
+    // FORBIDDEN. The world's three, and the other parts' worlds', those their rows reported (`reportIntent`)
+    // among them.
     operationId: "listStudioIntentReports",
     states: [
       { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },

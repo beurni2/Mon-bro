@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { ApiErrorBody, VariantBody } from "./api.ts";
 import {
   capitalised,
+  differences,
   idOf,
   MERGE_CHECKS,
   mergeBody,
@@ -77,6 +78,47 @@ describe("a pack in words", () => {
       version: 1,
     };
     expect(variantLine(tv)).toBe(`À l’unité${NB}· Écran${NB}: 43 pouces`);
+  });
+});
+
+describe("what two products to merge don't share", () => {
+  const product = (fields: Partial<VariantBody>) =>
+    ({ category_id: "cat_riz", pack: { count: 1, container: "sac" }, specs: [], ...fields }) as VariantBody;
+
+  it("names the category, the brand and the pack, each only when it differs", () => {
+    const rice = product({
+      brand: "Marque du Marché",
+      pack: { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
+    });
+    expect(differences(rice, product({ brand: " Marque du marche ", pack: rice.pack }))).toEqual([]);
+    expect(differences(rice, product({ category_id: "cat_tv", brand: "Marque Écran", pack: { count: 1 } }))).toEqual([
+      t("catalog.merge.differs.category"),
+      t("catalog.merge.differs.brand", { source: "Marque du Marché", target: "Marque Écran" }),
+      t("catalog.merge.differs.pack", { source: packText(rice.pack), target: "À l’unité" }),
+    ]);
+  });
+
+  it("takes two packs that hold the same for one, whatever the container or the unit", () => {
+    const packed = (pack: VariantBody["pack"]) => product({ pack });
+    const sack = packed({ count: 1, size: { value: 25, unit: "kg" }, container: "sac" });
+    expect(differences(sack, packed({ count: 1, size: { value: 25, unit: "kg" } }))).toEqual([]);
+    expect(differences(sack, packed({ count: 1, size: { value: 25_000, unit: "g" } }))).toEqual([]);
+    const litre = packed({ count: 6, size: { value: 0.33, unit: "l" } });
+    expect(differences(litre, packed({ count: 6, size: { value: 330, unit: "ml" } }))).toEqual([]);
+    for (const other of [
+      { count: 5, size: { value: 5, unit: "kg" } },
+      { count: 1, size: { value: 25, unit: "l" } },
+      { count: 1, size: { value: 5, unit: "kg" } },
+      { count: 1 },
+    ] as const) {
+      expect(differences(sack, packed(other)), packText(other)).toEqual([
+        t("catalog.merge.differs.pack", { source: packText(sack.pack), target: packText(other) }),
+      ]);
+    }
+  });
+
+  it("says nothing of a brand one of them doesn't name: a duplicate often lacks it", () => {
+    expect(differences(product({}), product({ brand: "Marque du Marché" }))).toEqual([]);
   });
 });
 

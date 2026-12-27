@@ -108,7 +108,7 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
     /^Passez directement à la boutique.*Écrit par la boutique · Wend Électronique · Pissy\s*Coordonnées personnelles\s*Signalé par l’acheteur\s*2\s+décembre à 09:41\s*À examiner\s*Examiner/su,
   ]);
   await expect(
-    page.getByRole("link", { name: "Examiner le message msg_tv43_r_awa_2 signalé le 2 décembre à 09:20" }),
+    page.getByRole("link", { name: "Examiner le message msg_Obp2tNUEc5Gcq4b2zEyiQtv43 signalé le 2 décembre à 09:20" }),
   ).toHaveAttribute("href", "/assistance/signalements/messages/rpt_msg_awa_r");
   await nothingUnshown(page);
   await accessible(page);
@@ -125,7 +125,7 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided" });
   await expect(rows(page, "Messages signalés filtrés")).toHaveText([/Vos prix sont du vol.*Message masqué\s*Voir/su]);
   await expect(
-    page.getByRole("link", { name: "Voir le message msg_tv43_r_awa_2 signalé le 2 décembre à 09:20" }),
+    page.getByRole("link", { name: "Voir le message msg_Obp2tNUEc5Gcq4b2zEyiQtv43 signalé le 2 décembre à 09:20" }),
   ).toHaveAttribute("href", "/assistance/signalements/messages/rpt_msg_awa_r?etat=decided");
   // A full load, so the check reads the page's whole payload, not only the first page's.
   await page.reload();
@@ -201,7 +201,9 @@ test("S04 / Message signalé: the message as it was, never the thread, and an ad
   await expect(page).toHaveTitle(/Message signalé/u);
   await standsIn(page, "Assistance", { back: "Messages" });
   await expect(wayBack(page)).toHaveAttribute("href", "/assistance/signalements/messages");
-  await expect(page.getByText("Message msg_tv43_r_awa_2 · Maison Awa · Gounghin", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Message msg_Obp2tNUEc5Gcq4b2zEyiQtv43 · Maison Awa · Gounghin", { exact: true }),
+  ).toBeVisible();
   await expect(page.locator(".page-head .badge")).toHaveText("À examiner");
   const message = page.getByRole("region", { name: "Le message", exact: true });
   await expect(message).toContainText(

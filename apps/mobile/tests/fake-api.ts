@@ -1272,6 +1272,29 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
     if (!merchant || !world.pro.merchants.some((one) => one.id === id)) return refusal(404, "NOT_FOUND");
     if (access && !access.roles.includes("owner")) return refusal(403, "FORBIDDEN");
     if (method === "GET" && sub === undefined) return json(200, merchant);
+    if (method === "PATCH" && sub === undefined) {
+      // The api lane's `updateMerchant`: a phone number in the public name, the header, the version,
+      // then the categories; a list of categories replaces them.
+      const { business_name, business_phone, category_ids } = body as {
+        business_name?: string;
+        business_phone?: string;
+        category_ids?: string[];
+      };
+      if (/(\d[ .-]?){8}/.test(business_name ?? "")) return refusal(422, "INVALID_REQUEST", { param: "business_name" });
+      if (ifMatch !== `"${String(merchant.version)}"`)
+        return refusal(409, "VERSION_CONFLICT", { current_version: merchant.version });
+      if (category_ids?.some((one) => !CATEGORIES.some((category) => category.id === one)))
+        return refusal(404, "NOT_FOUND", { param: "category_ids" });
+      const listed = world.pro.merchants.find((one) => one.id === id);
+      if (business_name !== undefined) {
+        merchant.business_name = business_name;
+        if (listed) listed.business_name = business_name;
+      }
+      if (business_phone !== undefined) merchant.business_phone_suffix = business_phone.slice(-2);
+      if (category_ids !== undefined) merchant.category_ids = [...category_ids];
+      merchant.version += 1;
+      return json(200, merchant);
+    }
     if (method === "POST" && sub === "verification-submissions") {
       if (merchant.verification.status !== "draft" && merchant.verification.status !== "needs_information")
         return refusal(409, "STATE_CONFLICT");

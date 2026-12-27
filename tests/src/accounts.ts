@@ -153,7 +153,8 @@ export async function removeMerchants(
   );
   await tx`LOCK TABLE app.staff_invitation IN ACCESS EXCLUSIVE MODE`;
   await tx`
-    LOCK TABLE app.branch_photo_copy, app.branch_photo, app.verification_document, app.verification_event,
+    LOCK TABLE app.branch_photo_copy, app.branch_photo, app.branch_check_document, app.branch_check_step,
+               app.branch_check, app.verification_document, app.verification_event,
                app.catalog_proposal_photo, app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
   // What 0023 to 0026 keep: the requests these accounts made, those told to, reported, offered or written on
@@ -217,6 +218,14 @@ export async function removeMerchants(
   await tx`ALTER TABLE app.branch_photo DISABLE TRIGGER branch_photo_kept`;
   await tx`DELETE FROM app.branch_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
   await tx`ALTER TABLE app.branch_photo ENABLE TRIGGER branch_photo_kept`;
+  // What 0077 keeps: their addresses' own checks, the history and the documents sent with them.
+  await unkept(tx, ["branch_check_document", "branch_check_step", "branch_check"], async () => {
+    await tx`DELETE FROM app.branch_check_document WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
+    await tx`
+      DELETE FROM app.branch_check_step
+      WHERE branch_id IN (SELECT id FROM app.branch WHERE merchant_id = ANY(${merchants}))`;
+    await tx`DELETE FROM app.branch_check WHERE merchant_id = ANY(${merchants})`;
+  });
   await tx`ALTER TABLE app.verification_document DISABLE TRIGGER verification_document_kept`;
   await tx`DELETE FROM app.verification_document WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
   await tx`ALTER TABLE app.verification_document ENABLE TRIGGER verification_document_kept`;

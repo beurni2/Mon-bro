@@ -4,14 +4,13 @@
 // (getPublicStorefront, listStorefrontReviews). Both answer the contract's PublicStorefront from one
 // function, `storefrontOf`, so the preview and the public page can't disagree on a field (T9).
 //
-// A storefront is published once its merchant's verification is approved or restricted (spec §18,
-// §32: public active storefronts), for a branch that was there when Studio decided it (FQ88's default: a
-// branch added since stays off the public page); until then it's missing to everyone, its own staff
-// included, the same answer as a `public_id` nobody holds (T7, T16). The rule is the database's one
-// function (`app.branch_published`), which the authorization module decides from (`storefront.public`), for
-// the public reads, the other branches they list and the preview's `published` alike. A published branch stays published when it closes (its zone or locality
-// closed, or the branch or its merchant suspended: spec §21), with `standing` closed, so an existing link
-// still explains it.
+// A storefront is published once its merchant's verification is approved or restricted (spec §18, §32: public
+// active storefronts), for a branch judged with it or approved by its own check since (FQ88, FQ146); until then
+// it's missing to everyone, its own staff included, the same answer as a `public_id` nobody holds (T7, T16). The
+// rule is the database's one function (`app.branch_published`), which the authorization module decides from
+// (`storefront.public`), for the public reads, the other branches they list and the preview's `published` alike.
+// A published branch stays published when it closes (its zone or locality closed, or the branch or its merchant
+// suspended: spec §21), with `standing` closed, so an existing link still explains it.
 //
 // A public storefront lists no registered product or stock (ai §1.2) and names no member of staff, phone
 // number, document or private id (T9, T16). Its prices are the shop's own in Le Prix du Jour that count now

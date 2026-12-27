@@ -127,9 +127,12 @@ describe("reportOf", () => {
     expect(partial).toContain("**1 of 1 cases weren't run: this catalog doesn't hold what they name.**");
     expect(partial).toContain("Not run: numerical-001.");
     const codes = ["timeout", "http_429_3036", "http_429_3036"];
-    const scores = [...codes.map((failed) => score({ outcome: "unavailable", failed })), score()];
+    const left = (failed: string) =>
+      score({ outcome: "unavailable", failed, ...(failed === "timeout" ? { silent: 2 } : {}) });
+    const scores = [...codes.map(left), score({ silent: 1 }), score()];
     expect(reportOf(run({ scores }))).toContain(
-      "## Calls that didn't answer\n\n- `http_429_3036`: 2\n- `timeout`: 1\n",
+      "## Calls that didn't answer\n\nCalls without an answer in time, a case's first made once more (ai §15.3): 3. " +
+        "The cases left without an answer, by why:\n\n- `http_429_3036`: 2\n- `timeout`: 1\n",
     );
   });
 
@@ -257,7 +260,7 @@ describe("reportOf", () => {
     ];
     const report = reportOf(run({ scores }));
     expect(report).toContain(
-      "| The interpretation: a case's calls, a repair included | 900 | 4000 | P95 under 3 000 |",
+      "| The interpretation: a case's calls, a second try and a repair included | 900 | 4000 | P95 under 3 000 |",
     );
     expect(report).toContain("| One of its calls | 2000 | 2000 |  |");
     expect(report).toContain("in 1 of the 2 cases read.");

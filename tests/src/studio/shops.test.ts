@@ -396,7 +396,7 @@ describe("a shop's page (getStudioShop)", () => {
       server_time: expect.any(String) as string,
     });
 
-    // Approved by Studio, then a second branch, added since: guests can't open that one yet (FQ88).
+    // Approved by Studio, then a second branch, added since: guests can't open that one until its own check is approved (FQ146).
     await decided(at, { decision: "approve", permitted_activities: ["answer_requests"] });
     kit.clock.advance(60_000);
     const annexe = await addBranch(kit, at, other.id, "Annexe");

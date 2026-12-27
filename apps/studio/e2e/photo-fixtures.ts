@@ -30,6 +30,14 @@ const tv43 = { id: "prd_smart_tv_43", kind: "family", title: "Smart TV 43 pouces
 const sizes = (image: string) =>
   [160, 320, 640, 1200].map((width) => ({ width, url: `${PUBLIC}/${image}/1/${String(width)}.jpg` }));
 
+/** The image a public card carries (the contract's CatalogImage). */
+export const PHOTO_ON_CARD = {
+  id: "img_telesahel_43ts",
+  kind: "exact",
+  alt_text: "Téléviseur Télésahel 43TS, vu de face",
+  sizes: sizes("img_telesahel_43ts"),
+};
+
 const list = {
   operation: "listStudioCatalogImages",
   method: "GET",

@@ -663,11 +663,13 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
 
   it("a model that doesn't answer is counted apart, and gets nothing right", async () => {
     const down = fakeLanguage();
-    down.script({ fail: "timeout" }, { fail: "error" });
+    // The first case's call, made once more after a silence (ai §15.3), then the second's.
+    down.script({ fail: "timeout" }, { fail: "timeout" }, { fail: "error" });
     const scores = await run(CASES.slice(0, 2), () => down);
     expect(scores.map((score) => score.outcome)).toEqual(["unavailable", "unavailable"]);
+    expect(scores.map((score) => score.callsMs.length)).toEqual([2, 1]);
     const figures = figuresOf(scores);
-    expect(figures).toMatchObject({ cases: 2, unavailable: 2, shares: { valid: { right: 0, of: 0 } } });
+    expect(figures).toMatchObject({ cases: 2, unavailable: 2, silent: 2, shares: { valid: { right: 0, of: 0 } } });
     expect(figures.shares.category).toEqual({ right: 0, of: 2 });
   });
 });

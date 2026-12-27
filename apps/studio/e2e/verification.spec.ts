@@ -67,6 +67,7 @@ async function signIn(context: BrowserContext, choices: Readonly<Record<string, 
 
 /** The shop's own page as it stands beside each reading of its verification. */
 const SHOP: Readonly<Record<string, string>> = {
+  "web-awa-added": "web-shop-awa-added",
   "web-awa-needs-information": "web-shop-awa-asked",
   "web-awa-after-asked": "web-shop-awa-asked",
   "web-awa-moved": "web-shop-awa-again",
@@ -560,6 +561,40 @@ test("an approval names its activities, says what it publishes and keeps its not
   expect(requests[0]?.bearer).toBe("mock-access-token-studio");
   await accessible(page);
   await shoot(page, "S03-decision-enregistree");
+});
+
+test("an address added since the file was sent is told apart in what's checked, and in what a decision covers and opens (FQ146)", async ({
+  page,
+  context,
+}) => {
+  await openFile(page, context, "web-awa-added");
+  // Two addresses added since are on the page: what was sent with the file says whose it is.
+  await expect(page.locator(".checks > li").filter({ hasText: "Photo de la façade" })).toHaveText([
+    /^Photo de la façade\s*Boutique Awa\s· Pissy/u,
+  ]);
+  const branches = page.locator(".branch");
+  await expect(branches).toHaveCount(3);
+  for (const [name, state] of [
+    ["Awa Dassasgho", "À examiner"],
+    ["Awa Marché", "Vérifiée"],
+  ] as const) {
+    await expect(branches.filter({ hasText: name })).toContainText(
+      new RegExp(`Page publique\\s*Pas en ligne\\s*Vérification de l’adresse\\s*${state}`, "u"),
+    );
+  }
+  await expect(branches.filter({ hasText: "Boutique Awa" })).not.toContainText("Vérification de l’adresse");
+  await row(page, APPROVE).click();
+  await box(page, "Répondre aux recherches").check();
+  await note(page).fill(NOTE);
+  await toCheck(page);
+  await expect(checked(page)).toContainText([
+    /^Concerne\s*Boutique Awa\s· Pissy$/u,
+    /La page publique de la boutique devient visible\.\s*Une autre adresse, déjà approuvée, le devient aussi\s: Awa Marché\s· Pissy\.$/u,
+  ]);
+  await shoot(page, "S03-approuver-adresse-ajoutee", ["1280", "390"]);
+  // A refusal opens nothing, whichever address.
+  await refuse(page, "Adresse introuvable.");
+  await expect(form(page)).not.toContainText("Awa Marché");
 });
 
 test("a restriction names what it keeps and what it takes away, and leaves out at least one activity (F54)", async ({

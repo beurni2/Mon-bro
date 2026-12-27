@@ -13,6 +13,7 @@
     "work": "À traiter",
     "catalog": "Catalogue",
     "shops": "Boutiques",
+    "branches": "Nouvelles adresses",
     "shop": "Boutique",
     "assistance": "Assistance",
     "finance": "Finances",
@@ -163,6 +164,7 @@
     },
     "queue": {
       "verifications": "Boutiques à examiner",
+      "branch_checks": "Nouvelles adresses à examiner",
       "catalog_proposals": "Catalogue à compléter",
       "support_cases": "Dossiers à résoudre",
       "intent_reports": "Demandes signalées",
@@ -376,9 +378,9 @@
     },
     "effect": {
       "activate_zone": "La zone sera proposée pour les nouvelles recherches et la découverte. Les boutiques autorisées pourront être trouvées dans cette zone.",
-      "archive_zone": "La zone sera retirée de la nouvelle découverte et des choix pour de nouvelles recherches. Les retraits déjà acceptés et les dossiers en cours restent accessibles.",
+      "archive_zone": "La zone sera retirée de la nouvelle découverte et des choix pour de nouvelles recherches. Ses boutiques ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs. Les retraits déjà acceptés et les dossiers en cours restent accessibles.",
       "activate_locality": "Les zones déjà actives de la localité deviendront disponibles pour la découverte et les nouvelles recherches.",
-      "deactivate_locality": "La découverte et les nouvelles activités seront arrêtées. Les transactions existantes conservent leurs enregistrements et leur accès de service."
+      "deactivate_locality": "La découverte et les nouvelles activités seront arrêtées. Les boutiques de la localité ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs. Les transactions existantes conservent leurs enregistrements et leur accès de service."
     },
     "replacement": "Les acheteurs concernés se verront proposer d’autres zones.",
     "inPlace": {
@@ -598,6 +600,67 @@
       "refused": "La demande n’a pas abouti."
     }
   },
+  "branchCheck": {
+    "list": {
+      "title": "Nouvelles adresses",
+      "about": "Une adresse ajoutée après l’envoi du dossier de la boutique se vérifie à part. Les acheteurs ne la voient qu’une fois l’adresse et le dossier approuvés.",
+      "loading": "Chargement des adresses…",
+      "address": "Adresse",
+      "shop": "Boutique",
+      "state": "État",
+      "sent": "Envoyée",
+      "which": "l’adresse {name}, {id}",
+      "emptyTitle": "Aucune adresse à examiner",
+      "empty": "Une adresse apparaît ici dès qu’une boutique l’envoie.",
+      "filteredTitle": "Aucune adresse dans cet état",
+      "filtered": "Choisissez un autre état, ou revenez aux adresses à examiner.",
+      "unavailableTitle": "Adresses indisponibles"
+    },
+    "page": {
+      "title": "Nouvelle adresse",
+      "loading": "Chargement de l’adresse…",
+      "sentOn": "Envoyée le {time}",
+      "infoTitle": "Informations de l’adresse",
+      "shop": "Boutique",
+      "shopFile": "Dossier de la boutique",
+      "notFoundTitle": "Adresse introuvable",
+      "notFound": "Cette adresse n’existe pas, ou la boutique ne l’a pas envoyée pour une vérification à part.",
+      "unavailableTitle": "Page de l’adresse indisponible"
+    },
+    "step": {
+      "submitted": "Adresse envoyée",
+      "approved": "Adresse approuvée",
+      "rejected": "Adresse refusée"
+    },
+    "decide": {
+      "does": {
+        "approve": "Approuver l’adresse",
+        "reject": "Refuser l’adresse"
+      },
+      "itemsHelp": "La zone et les horaires ne peuvent pas encore être redemandés.",
+      "messageHelp": "La boutique complète l’adresse, puis la renvoie.",
+      "reasonHelp": "Dites pourquoi l’adresse ne peut pas être acceptée.",
+      "opens": "La page publique de l’adresse devient visible. La boutique y reçoit des demandes si ses activités le permettent.",
+      "opensLater": "Rien ne change pour les acheteurs tant que le dossier de la boutique n’est pas approuvé.",
+      "opensNothing": "La boutique a été refusée : approuver cette adresse ne change rien pour les acheteurs.",
+      "rejected": "Les acheteurs ne verront pas cette adresse, et la boutique ne pourra pas la renvoyer. Elle pourra l’ajouter à nouveau, pour une autre vérification. Pour une photo ou une pièce à corriger, demandez-la plutôt.",
+      "final": "Studio ne permet pas de revenir sur cette décision.",
+      "askedShop": "La boutique peut compléter l’adresse et la renvoyer.",
+      "changedTitle": "L’adresse a changé",
+      "changed": "Elle a changé depuis votre lecture et a été relue. Votre texte est conservé : relisez l’adresse, puis vérifiez votre décision à nouveau.",
+      "changedAsk": "Elle a changé depuis votre lecture et a été relue. Votre texte est conservé : relisez l’adresse avant d’envoyer votre demande.",
+      "adminOnly": "Seul un administrateur peut décider de cette adresse.",
+      "waiting": "La boutique doit d’abord compléter l’adresse. Aucune décision n’est possible d’ici là."
+    },
+    "shop": {
+      "check": "Vérification de l’adresse",
+      "toSend": "Pas encore envoyée par la boutique",
+      "examine": "Examiner l’adresse",
+      "open": "Voir la vérification",
+      "opensToo": "Une autre adresse, déjà approuvée, le devient aussi : {list}.",
+      "opensTooMany": "D’autres adresses, déjà approuvées, le deviennent aussi : {list}."
+    }
+  },
   "shops": {
     "list": {
       "title": "Boutiques",
@@ -642,7 +705,6 @@
       "publicPage": "Page publique",
       "publicState": {
         "none": "Pas en ligne",
-        "added": "Pas en ligne : ajoutée après la vérification",
         "verified": "En ligne",
         "restricted": "En ligne, avec des activités restreintes",
         "closed": "En ligne, mais affichée comme indisponible : zone fermée ou boutique suspendue"
@@ -812,6 +874,20 @@
       "lines": "Lignes de stock",
       "units": "Unités en stock",
       "registrations": "Mises en vente par les boutiques, y compris celles en pause",
+      "removedTitle": "Ce que la fusion retire",
+      "doubled": {
+        "one": "1 mise en vente : sa boutique a déjà le produit gardé, qui reste en vente ou en pause comme avant.",
+        "many": "{n} mises en vente : leurs boutiques ont déjà le produit gardé, qui reste en vente ou en pause comme avant."
+      },
+      "endedSale": {
+        "one": "1 mise en vente : le produit gardé n’accepte pas son état (neuf ou occasion). La boutique ne le vendra plus dans cet état.",
+        "many": "{n} mises en vente : le produit gardé n’accepte pas leur état (neuf ou occasion). Les boutiques ne le vendront plus dans cet état."
+      },
+      "openTitle": "Demandes et offres ouvertes",
+      "requests": "Demandes ouvertes",
+      "offers": "Offres ouvertes",
+      "requestsGo": "Les demandes continuent avec le produit gardé.",
+      "offersGo": "Une offre continue si sa mise en vente est déplacée et si le produit gardé répond à la demande. Sinon, elle prend fin.",
       "historyTitle": "Ce qui reste",
       "history": "Les prix, offres et achats passés gardent l’identifiant et le nom du doublon.",
       "checksTitle": "À vérifier",
@@ -819,6 +895,11 @@
         "brand": "Même marque",
         "variant": "Même produit exact",
         "pack": "Même conditionnement"
+      },
+      "differs": {
+        "category": "Ces deux produits ne sont pas dans la même catégorie.",
+        "brand": "Ces deux produits n’ont pas la même marque : « {source} » et « {target} ».",
+        "pack": "Ces deux produits n’ont pas le même conditionnement : « {source} » et « {target} »."
       },
       "checksMissing": "Cochez les trois contrôles avant de fusionner.",
       "reason": "Motif",
@@ -834,6 +915,7 @@
       "again": "Prévisualiser à nouveau",
       "blockedTitle": "Fusion bloquée",
       "lock": "Des unités du doublon sont réservées ou allouées à un Plan d’offre. La fusion doit attendre leur résolution.",
+      "unfit": "Le produit gardé n’accepte pas l’état de certaines unités (neuf ou occasion), ou une boutique en aurait trop. Ajoutez cet état à sa fiche, ou gardez un autre produit.",
       "nothingMerged": "Rien n’a été fusionné.",
       "maybeMerged": "Un envoi précédent est resté sans réponse : la fusion a peut-être été faite. Vérifiez le doublon avant de recommencer.",
       "mergedTitle": "Fusion faite",
@@ -892,14 +974,11 @@
         "both": "Neuf ou occasion"
       },
       "photo": {
-        "title": "Photo du catalogue",
         "kind": {
-          "exact": "exacte",
-          "representative": "représentative",
-          "placeholder": "provisoire"
+          "exact": "Photo exacte",
+          "representative": "Photo représentative"
         },
-        "missing": "Visuel non disponible",
-        "none": "Aucune photo approuvée",
+        "missing": "Pas de photo",
         "approved": "Approuvée · {id}",
         "placeholder": "Visuel provisoire de démonstration (dev)",
         "noneShort": "Aucune image approuvée",
@@ -1244,16 +1323,23 @@
         "variants": "Produits exacts publiés",
         "requests": "Demandes ouvertes",
         "offers": "Offres ouvertes",
+        "reservations": "Réservations en cours",
+        "units": "Unités en stock dans les boutiques",
         "stopsTitle": "Ce qui s’arrête",
         "stops": "Les boutiques ne peuvent plus l’ajouter. Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande.",
         "stopsGeneral": "Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande. Il ne reçoit plus de produit exact.",
         "stopsRequests": "Les demandes ouvertes pour lui n’arrivent plus à aucune boutique.",
         "stopsRegistrations": "Les boutiques qui le vendent ne reçoivent plus de demandes pour lui.",
+        "stopsOpenRequests": "Les demandes ouvertes pour lui restent ouvertes, mais aucune boutique ne peut plus y répondre.",
+        "stopsOffers": "Ces offres ouvertes prennent fin : plus personne ne peut les réserver.",
+        "stopsUnits": "Les unités que personne n’a réservées restent comptées, mais ne peuvent plus être vendues ni corrigées.",
         "stopsFamily": "Ses produits exacts restent publiés, mais ne sont plus proposés sous ce produit général.",
         "staysTitle": "Ce qui reste",
-        "stays": "Offres et plans convenus, réservations et dossiers de litige, chacun avec sa version.",
+        "stays": "Les réservations, les ventes et les dossiers de litige, chacun avec sa version.",
+        "staysReservations": "Une réservation en cours continue jusqu’au retrait, à l’annulation ou à son échéance.",
         "mergeLead": "Si c’est un doublon, fusionnez-le plutôt.",
         "mergeLink": "Fusionner avec un autre produit",
+        "final": "C’est définitif : ce produit ne pourra être ni publié à nouveau, ni recréé.",
         "previewAgain": "Prévisualiser à nouveau",
         "reason": "Motif",
         "reasonHelp": "Obligatoire, gardé avec l’archivage.",
@@ -1871,8 +1957,8 @@
       "titleOn": "Activer « {feature} »",
       "titleOff": "Désactiver « {feature} »",
       "off": {
-        "requests": "Les nouvelles demandes seront suspendues.",
-        "daily_prices": "Les nouvelles publications seront suspendues.",
+        "requests": "Les nouvelles demandes seront suspendues. Les boutiques concernées ne pourront plus répondre aux demandes ouvertes, et leurs offres en cours ne pourront plus être réservées. Les réservations déjà faites continuent.",
+        "daily_prices": "Les nouvelles publications seront suspendues. Les acheteurs ne verront plus les prix en cours des boutiques concernées, ni leurs réponses aux prix demandés. Les réservations déjà faites continuent.",
         "buying_plans": "Les nouveaux Plans d’achat seront suspendus.",
         "offer_plans": "Les nouveaux Plans d’offre seront suspendus.",
         "paid_joins": "Les nouvelles participations payantes seront suspendues."

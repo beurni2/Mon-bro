@@ -867,10 +867,15 @@ h3 {
   accent-color: var(--mon_bro-forest);
 }
 
-/* F44's reason typed, as typed, its lines kept. */
+/* F44's reason typed, as typed, its lines kept; a word longer than the page breaks rather than widen it. */
 .kept-text {
   white-space: pre-wrap;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* A record's own line, which may name it by its id: the id breaks too. */
+.head-line {
+  overflow-wrap: anywhere;
 }
 
 /* S02's catalog, as handoff 1's F50 and F51 and handoff 2's F32 to F37 draw it. */
@@ -917,8 +922,9 @@ h3 {
   justify-self: start;
 }
 
-/* A choice whose words take two lines: the label, then its pack and specs. */
-.choice .block {
+/* A choice whose words take two lines: the label, then its pack and specs. A plain list's lines too. */
+.choice .block,
+.plain-list .block {
   display: block;
 }
 
@@ -978,7 +984,7 @@ h3 {
   font-weight: 700;
 }
 
-/* The catalog photograph's box: dashed, its label, its kind in a pill, "Visuel non disponible". */
+/* Where a card has no photograph: a dashed box that says so. */
 .catalogphoto {
   display: flex;
   flex-direction: column;
@@ -1001,33 +1007,22 @@ h3 {
   min-height: 7rem;
 }
 
-/* F59's square over the editor's image choices, the image or its labelled box: as wide as its card, up
-   to the frame's 460 points. The box's least height would hold it wider than its card in large text. */
-.catalogphoto.square {
-  width: 100%;
-  max-width: 28.75rem;
-  min-height: 0;
-  aspect-ratio: 1;
+/* A public card's photograph in the publication's preview: a square of at most 10rem, its label below. */
+.cardphoto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-1);
+  max-width: 10rem;
 }
 
-.imagekind {
-  display: inline-flex;
-  padding: 1px 8px;
-  border: 1px solid var(--mon_bro-control);
-  border-radius: 99px;
-  background: var(--mon_bro-surface);
-  color: var(--mon_bro-ink);
+.cardphoto .square-image {
+  width: 100%;
+  aspect-ratio: 1;
 }
 
 /* An id or a key in a row's value breaks anywhere rather than push the page sideways. */
 .row dd.code {
   overflow-wrap: anywhere;
-}
-
-.missingcaption {
-  font-size: 0.75rem;
-  line-height: 1rem;
-  font-weight: 400;
 }
 
 /* F19's and F21's head of a card: the title and its line beside a small photograph's box. */

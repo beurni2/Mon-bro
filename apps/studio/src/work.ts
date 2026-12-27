@@ -20,7 +20,8 @@ const FINANCE_QUEUES = [
   "differences_to_examine",
   "money_cases",
 ] as const satisfies readonly (keyof Finance)[];
-type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
+/** `branch_checks` comes in the overview once the API counts it. */
+type QueueName = OverviewBody["queues"][number]["queue"] | "branch_checks" | (typeof FINANCE_QUEUES)[number];
 
 interface Queue {
   readonly href: string;
@@ -37,6 +38,11 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     href: "/boutiques?statut=submitted",
     action: "overview.examine",
     operation: "listStudioShops",
+  },
+  branch_checks: {
+    href: "/boutiques/adresses",
+    action: "overview.examine",
+    operation: "listStudioBranchChecks",
   },
   catalog_proposals: {
     href: "/catalogue?statut=submitted",
@@ -99,7 +105,7 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
 };
 
 const GROUPS = [
-  { key: "catalog", queues: ["verifications", "catalog_proposals"] },
+  { key: "catalog", queues: ["verifications", "branch_checks", "catalog_proposals"] },
   { key: "assistance", queues: ["support_cases", "intent_reports", "review_reports", "message_reports"] },
   { key: "finance", queues: FINANCE_QUEUES },
 ] as const satisfies readonly { readonly key: string; readonly queues: readonly QueueName[] }[];

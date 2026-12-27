@@ -127,7 +127,9 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #436, merged on 2026-12-26 (`4509ed1c5`): what waits at the partner, read against the real server. Every slice of the web lane's Stage 4 plan is on `main`.
     - Gate B, passed by the founder on 2026-12-26: Studio's money pages read on `dev` with a short made-up week.
     - PR #440, merged on 2026-12-27 (`5fb3c2e7b`): the web lane's Stage 6 plan (`docs/plans/stage-6-web.md`), with FQ144.
-- **In progress:** `web/st6-ask-what-can-come`: Studio asks a shop only for what the app can send again; built and reviewed, PR #442, waiting for its approval.
+    - PR #442, merged on 2026-12-27 (`546c23ef7`): Studio asks a shop only for what the app can send again.
+    - PR #445, merged on 2026-12-27 (`b0b76d63c`): what ends and what goes on, said before an archive, a merge, a switch or a closing.
+- **In progress:** `web/st6-address-check`: Studio's check of a shop's new address; built and reviewed, PR #449, waiting for its approval.
 - **Next:** the other corrections the founder put before Stage 6's building, as the api lane's parts reach `main`; then `web/st6-public-plan` on the api lane's contract, part 1; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».

@@ -1,8 +1,9 @@
 "use client";
 // Archiving a published product and its steps (studio §6.3, §14.1; cat §2.3, §11.1; T1, T54, T59, T72):
-// - what archiving touches, counted now by the API's preview (the shops that registered it; for a
-//   family, its published variants; the open requests and offers that name it, which keep their
-//   version), what stops and what stays; beside it the reason and "Archiver le produit". It counts
+// - what archiving touches, counted now by the API's preview (the shops that registered it, the
+//   reservations held and the units on hand; for a family, its published variants; the open requests
+//   and offers that name it), what stops and what stays; beside it the reason, that it's final (FQ78)
+//   and "Archiver le produit". It counts
 //   down from the time the API gave it (T1), and at zero shows "Aperçu périmé" itself, with the
 //   reason kept, as the API would;
 // - "Aperçu périmé", which asks for a new preview; the product archived; one archived meanwhile or
@@ -186,7 +187,7 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
           <h2 id="touches">{t("catalog.entries.archive.touches")}</h2>
           <Facts
             facts={[
-              // A shop never sells a general product nor offers one: the API counts none of either for it.
+              // A shop never sells a general product: nothing of it is on sale, reserved or in stock.
               family
                 ? { label: t("catalog.entries.archive.variants"), value: affected.variants, figure: true }
                 : {
@@ -195,7 +196,13 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
                     figure: true,
                   },
               { label: t("catalog.entries.archive.requests"), value: affected.open_requests, figure: true },
-              family ? null : { label: t("catalog.entries.archive.offers"), value: affected.open_offers, figure: true },
+              { label: t("catalog.entries.archive.offers"), value: affected.open_offers, figure: true },
+              family || affected.reservations === undefined
+                ? null
+                : { label: t("catalog.entries.archive.reservations"), value: affected.reservations, figure: true },
+              family || affected.units === undefined
+                ? null
+                : { label: t("catalog.entries.archive.units"), value: affected.units, figure: true },
               ...(affected.daily_pack === undefined ? [] : dailyUseFacts(affected.daily_pack)),
             ]}
           />
@@ -206,6 +213,11 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
         <ul className="plain-list">
           <li>{t(family ? "catalog.entries.archive.stopsGeneral" : "catalog.entries.archive.stops")}</li>
           <li>{t(family ? "catalog.entries.archive.stopsRequests" : "catalog.entries.archive.stopsRegistrations")}</li>
+          {!family && (affected?.open_requests ?? 0) > 0 ? (
+            <li>{t("catalog.entries.archive.stopsOpenRequests")}</li>
+          ) : null}
+          {(affected?.open_offers ?? 0) > 0 ? <li>{t("catalog.entries.archive.stopsOffers")}</li> : null}
+          {!family && (affected?.units ?? 0) > 0 ? <li>{t("catalog.entries.archive.stopsUnits")}</li> : null}
           {family ? <li>{t("catalog.entries.archive.stopsFamily")}</li> : null}
           {affected?.daily_pack === undefined ? null : <li>{t("catalog.entries.daily.leaves")}</li>}
           {dailyEnds(affected?.daily_pack).map((line) => (
@@ -216,6 +228,7 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
       <section className="stack" aria-labelledby="stays">
         <h2 id="stays">{t("catalog.entries.archive.staysTitle")}</h2>
         <p>{t("catalog.entries.archive.stays")}</p>
+        {!family && (affected?.reservations ?? 0) > 0 ? <p>{t("catalog.entries.archive.staysReservations")}</p> : null}
       </section>
     </div>
   );
@@ -422,6 +435,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ar
             }}
           />
         </div>
+        <p className="strong">{t("catalog.entries.archive.final")}</p>
         <p className="secondary">
           {expired
             ? t("catalog.entries.archive.expired")

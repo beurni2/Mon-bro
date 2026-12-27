@@ -63,8 +63,8 @@ export const BY_ITSELF = {
 /** What a published score says, field by field (T9): whatever else a case's row holds stays in the database. */
 const PUBLISHED = [
   ...(["id", "family", "outcome", "category", "mandatory", "budget", "question", "direct", "recall", "first"] as const),
-  ...(["firstValid", "valid", "invented", "proposed", "refused", "unsaid", "failed", "callsMs", "embedMs"] as const),
-  ...(["embedded", "foundAt", "otherAt", "contextMs", "mergeMs"] as const),
+  ...(["firstValid", "valid", "invented", "proposed", "refused", "unsaid", "failed", "silent", "callsMs"] as const),
+  ...(["embedMs", "embedded", "foundAt", "otherAt", "contextMs", "mergeMs"] as const),
   ...(["inputTokens", "outputTokens", "embeddingTokens", "costUsdMicros"] as const),
 ] as const satisfies readonly (keyof CaseScore)[];
 
@@ -320,7 +320,11 @@ function linesOf(run: Reported): string[] {
     ...table(
       ["Part", "Median", "P95", "Target (ai §17.1)"],
       [
-        times("The interpretation: a case's calls, a repair included", figures.interpretationMs, "P95 under 3 000"),
+        times(
+          "The interpretation: a case's calls, a second try and a repair included",
+          figures.interpretationMs,
+          "P95 under 3 000",
+        ),
         times("One of its calls", figures.callMs),
         times("The words' embedding, before the search", figures.embedMs),
         times("The context, with its search", figures.contextMs, "P95 under 1 000"),
@@ -340,6 +344,12 @@ function linesOf(run: Reported): string[] {
     "",
     "## Calls that didn't answer",
     "",
+    ...(figures.silent === 0
+      ? []
+      : [
+          `Calls without an answer in time, a case's first made once more (ai §15.3): ${String(figures.silent)}. The cases left without an answer, by why:`,
+          "",
+        ]),
     ...codesOf(figures.failed),
     "",
     "## Cases that missed something",

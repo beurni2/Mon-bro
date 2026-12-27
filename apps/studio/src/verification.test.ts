@@ -12,9 +12,11 @@ import {
   decidable,
   stepBody,
   DECISIONS,
+  DECISIONS_OF,
   holdsMoney,
   hourWords,
   ITEMS,
+  ITEMS_OF,
   lastEvent,
   isHttps,
   maskedPhone,
@@ -224,6 +226,24 @@ describe("the decision bodies", () => {
       expect(blankDraft(decision)).toEqual({ decision, activities: [], items: [], owner: "", reason: "" });
       expect(stepBody(blankDraft(decision))).toHaveProperty("missing");
     }
+  });
+
+  it("on an address by itself: approved without activities, with a note; asked for what proves it; never restricted", () => {
+    expect(DECISIONS_OF.branch).toEqual(["request_information", "approve", "reject"]);
+    expect(ITEMS_OF.branch).toEqual(["branch_address", "branch_photo", "branch_document"]);
+    const typed = draft({ activities: ["answer_requests"], owner: "Awa Exemple", reason: " Conforme. " });
+    expect(stepBody({ ...typed, decision: "approve" }, "branch")).toEqual({
+      body: { decision: "approve", reason: "Conforme." },
+    });
+    expect(stepBody(blankDraft("approve"), "branch")).toEqual({ missing: ["reason"] });
+    const asking = { ...typed, decision: "request_information" as const };
+    expect(stepBody({ ...asking, items: ["identity_document"] }, "branch")).toEqual({ missing: ["items"] });
+    expect(stepBody({ ...asking, items: ["identity_document", "branch_photo"] }, "branch")).toEqual({
+      body: { decision: "request_information", requested_items: ["branch_photo"], reason: "Conforme." },
+    });
+    expect(stepBody({ ...typed, decision: "reject" }, "branch")).toEqual({
+      body: { decision: "reject", reason: "Conforme." },
+    });
   });
 
   it("offer every activity the contract names, and each item the shop can send again from the app (T53)", () => {

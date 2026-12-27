@@ -11,7 +11,7 @@
 // merits publishes nothing and keeps the draft; a try whose answer never came says it may have
 // published, and still does after a refusal that judged nothing (too many tries, an ended session).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useIsFocused, useLocalSearchParams, useNavigationContainerRef, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -279,6 +279,8 @@ type Stopped = PreviewStopped | { kind: "none" };
 export function PreviewScreen() {
   usePreferencesGate();
   const router = useRouter();
+  // The page on the screen when an answer comes, by its route's name: this one may be closed by then.
+  const pages: { getCurrentRoute: () => { name: string } | undefined } = useNavigationContainerRef();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -369,6 +371,7 @@ export function PreviewScreen() {
     const key = again?.key ?? newCommand().key;
     // Kept with the draft before it goes: a try after leaving B07 or a restart sends the same key.
     if (!again) await hold({ key, body: mark });
+    const sentAs = composed.now()?.keptAt;
     let answer: Fetched<IntentBody>;
     try {
       answer = await publishIntent(send, key, body);
@@ -412,7 +415,7 @@ export function PreviewScreen() {
         void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });
       } else if (failure?.kind === "missing") {
         void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });
-        router.dismissTo(COMPOSER);
+        if (mounted.current) router.dismissTo(COMPOSER);
       } else stop({ kind: "failed" });
       return;
     }
@@ -421,6 +424,21 @@ export function PreviewScreen() {
     const intent = answer.data;
     client.setQueryData(keys.intent(intent.id), { data: intent, at: answer.at });
     void client.invalidateQueries({ queryKey: keys.myIntents() });
+    // The draft goes with it, unless it changed since it was sent.
+    const done = () => {
+      if (composed.now()?.keptAt === sentAs) void drop().catch(() => undefined);
+    };
+    // Left meanwhile: the request shows in Recherches, and nothing opens over what the buyer is doing. One
+    // step back in the same search (its composer, its zones), they're told; on the search's own first page,
+    // where another may be starting, they aren't, and the draft it shows stays.
+    if (!mounted.current) {
+      const page = pages.getCurrentRoute()?.name ?? "";
+      if (page === "trouve-moi-ca/index") return;
+      if (!page.startsWith("trouve-moi-ca/")) {
+        done();
+        return;
+      }
+    }
     // Recherches under Recherche publiée: its back returns there (F19). The draft goes once B07's
     // screens are gone, this one too when it's the only one, so none of them reads a draft that isn't
     // there any more.
@@ -432,7 +450,7 @@ export function PreviewScreen() {
       pathname: "/trouve-moi-ca/publiee",
       params: { id: intent.id, ...(twice ? { envoi: "double" } : {}) },
     });
-    void drop().catch(() => undefined);
+    done();
     sending.current = false;
     if (mounted.current) setBusy(false);
   };
