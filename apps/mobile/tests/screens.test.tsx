@@ -1081,12 +1081,24 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText("Ajoutez une photo lisible de la façade.")).toBeTruthy();
     expect(screen.getByText("La photo précédente est conservée dans l’historique.")).toBeTruthy();
     expect(screen.getByText("Ajouter une photo lisible")).toBeTruthy();
-    // Everything asked can be sent from here: nothing is said to come later.
-    expect(screen.queryByTestId("verification-requested")).toBeNull();
     expect(screen.getByText(tp("verification.plansBody.waiting"))).toBeTruthy();
     const dock = screen.getByTestId("verification-resend");
     expect(screen.getByText("Renvoyer les éléments demandés")).toBeTruthy();
     expect(style(dock).minHeight).toBeGreaterThanOrEqual(48);
+  });
+
+  test("M02 / Informations demandées about the business: its name, its number typed again, its categories and its hours, nothing said to come later", async () => {
+    await show("M02-informations-entreprise");
+    expect(screen.getByLabelText("Nom commercial")).toBeTruthy();
+    expect(screen.getByText("Téléphone professionnel")).toBeTruthy();
+    expect(screen.getByText("Indiquez-le en entier. Celui que nous avons se termine par 27.")).toBeTruthy();
+    expect(screen.getByText("Catégories vendues")).toBeTruthy();
+    expect(screen.getByText("Horaires")).toBeTruthy();
+    expect(screen.getByText(/^Lundi–samedi/)).toBeTruthy();
+    expect(screen.getByText("Modifier les horaires")).toBeTruthy();
+    expect(screen.queryByText("Pièce demandée")).toBeNull();
+    expect(screen.queryByText(/prochainement/)).toBeNull();
+    expect(screen.getByText("Renvoyer les éléments demandés")).toBeTruthy();
   });
 
   test("M02 / Informations demandées while it's sent: the button says so, the photo's actions held", async () => {

@@ -98,7 +98,9 @@ export function labMerchant(
   status: Status,
   more: {
     reason?: string;
-    requested_items?: ("branch_photo" | "branch_address")[];
+    requested_items?: (
+      "branch_photo" | "branch_address" | "branch_hours" | "business_name" | "business_phone" | "categories"
+    )[];
     permitted_activities?: ("answer_requests" | "confirm_daily_prices" | "offer_plans")[];
     eligibility?: "not_started" | "pending" | "eligible" | "suspended";
   } = {},
