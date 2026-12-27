@@ -31,6 +31,7 @@ export const CampaignLimits = named(
     places_max: atLeast(2, "The most, and never more than the branch's free units."),
     tiers_min: atLeast(2, "The fewest prices, the first buyer's included."),
     tiers_max: atLeast(2, "The most."),
+    opens_within_days: atLeast(1, "How far ahead it may open, at most."),
     runs_days_min: atLeast(1, "The shortest, from the opening to the close."),
     runs_days_max: atLeast(1, "The longest."),
     pickup_within_days: atLeast(
@@ -137,7 +138,7 @@ export const CampaignTermsProblem = named(
     least: opt(atLeast(0, "With `too_low`: pieces, buyers, prices, months or F CFA, as its field counts.")),
     most: opt(atLeast(0, "With `too_high` and `not_enough_stock`, the same.")),
     earliest: opt(instant("With `too_early`. For a day, when it starts.")),
-    latest: opt(instant("With `too_late`. For a day, when it ends.")),
+    latest: opt(instant("With `too_late`. For a day, when it starts.")),
   }),
 );
 

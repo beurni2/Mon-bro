@@ -4,7 +4,7 @@
 // price's and the answer's own ends; every path a reservation takes after, for both; and the races on real
 // connections. Reserving at an offer is ./reservations.test.ts, and each path's own rules its own file's.
 import { randomUUID } from "node:crypto";
-import { fakeEmbedding, lapseReservation, type ClaimedJob } from "@monbro/api/testing";
+import { fakeEmbedding, fillPool, lapseReservation, lockLine, type ClaimedJob } from "@monbro/api/testing";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -898,6 +898,42 @@ describe("the zone a shop gave a buyer (updateBranch; T18, T59; FQ146)", () => {
     for (const at of [answered, reserving.at, offering]) {
       expect(codeOf(await moved(at))).toEqual([409, "STATE_CONFLICT", "zone_id"]);
     }
+  });
+});
+
+describe("a price whose shop set units aside for a plan (A09; T23, T24)", () => {
+  /** `units` of the pack set aside at the shop, as a publication does (services/api/src/campaign-pool.ts). */
+  const aside = (one: Quote, units: number) =>
+    kit.sql.begin(async (tx) => {
+      const line = await lockLine(tx, { branchId: one.at.branchId, variantId: one.pack, condition: "new" });
+      return fillPool(
+        tx,
+        line,
+        { campaignId: randomId("pl"), personId: one.at.owner.id, units },
+        { key: randomUUID(), requestId: `req_${"p".repeat(22)}`, now: kit.clock.peek() },
+      );
+    });
+
+  it("sells what's left: 50 pieces, 30 of a plan and 5 reserved leave 15, and not one more", async () => {
+    const one = await quote("daily_price", 50);
+    await aside(one, 30);
+    const taking = async (quantity: number) => {
+      const who = await counter.shopper([one.at.zoneId]);
+      return reserve(who, body(one, { quantity }));
+    };
+    const counts = async () => {
+      const path = `/v1/branches/${one.at.branchId}/stock?variant_id=${one.pack}`;
+      const [line] = items(await call(kit, "GET", path, one.at.owner.access));
+      return line?.["counts"];
+    };
+    expect((await taking(5)).statusCode).toBe(201);
+    expect(await counts()).toEqual({ on_hand: 50, free: 15, reserved: 5, pooled: 30 });
+    // Fifteen more go, five at most to a buyer (FQ115); whoever asks for the sixteenth is refused.
+    for (const quantity of [5, 5, 4]) expect((await taking(quantity)).statusCode).toBe(201);
+    expect(codeOf(await taking(2))).toEqual([409, "STOCK_CONFLICT"]);
+    expect((await taking(1)).statusCode).toBe(201);
+    expect(codeOf(await taking(1))).toEqual([409, "STOCK_CONFLICT"]);
+    expect(await counts()).toEqual({ on_hand: 50, free: 0, reserved: 20, pooled: 30 });
   });
 });
 

@@ -17,6 +17,7 @@ import { submitBranchCheck } from "./branch-checks.ts";
 import { answerPriceInquiry, listBranchPriceInquiries, withdrawPriceAnswer } from "./branch-inquiries.ts";
 import { confirmBranchPrices, listBranchPrices } from "./branch-prices.ts";
 import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
+import { getBranchCampaignReadiness, previewBranchCampaign } from "./campaign-drafts.ts";
 import { countCatalogRegistrations } from "./catalog-counts.ts";
 import {
   createStudioCategory,
@@ -595,6 +596,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   proposeStudioCaseCorrection,
   decideStudioCorrection,
   getStudioMoneyHealth,
+  getBranchCampaignReadiness,
+  previewBranchCampaign,
 };
 
 /**
@@ -609,8 +612,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   createCampaignQuote: "api/st6-join",
   joinCampaign: "api/st6-join",
   cancelParticipation: "api/st6-leave",
-  getBranchCampaignReadiness: "api/st6-checks",
-  previewBranchCampaign: "api/st6-checks",
   publishBranchCampaign: "api/st6-publish",
   listBranchCampaigns: "api/st6-publish",
   getBranchCampaign: "api/st6-publish",

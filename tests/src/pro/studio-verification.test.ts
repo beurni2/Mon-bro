@@ -115,7 +115,7 @@ describe("a dossier (getStudioVerification)", () => {
     expect(body["note"]).toBe("Ouvert depuis 2019.");
     expect(body["history"]).toEqual([{ status: "submitted", at: expect.any(String) as string, by: "merchant" }]);
     expect(body["campaign_eligibility"]).toEqual({
-      status: "not_started",
+      status: "pending",
       missing: ["settlement_identity", "operational_readiness", "paid_feature"],
     });
     // The same dossier to support, but for each photo's URL, signed anew for each answer.

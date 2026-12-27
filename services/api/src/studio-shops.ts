@@ -11,11 +11,12 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { campaignEligibility } from "./authz/campaigns.ts";
 import { registrationPage, type RegistrationQuery } from "./branch-products.ts";
 import { fold } from "./catalog-text.ts";
 import type { Deps } from "./deps.ts";
 import { photoList, photosOf, signPhotos } from "./photos.ts";
-import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
+import { branchOf, branchRow, categoriesOf } from "./pro.ts";
 import { send } from "./respond.ts";
 import { teamOf } from "./staff.ts";
 import { branchLines, standingOf } from "./storefront-facts.ts";
@@ -215,6 +216,7 @@ export async function listStudioShops(deps: Deps, request: FastifyRequest, reply
 
 /** A shop as Studio opens it (the contract's StudioShop), its photos not signed yet, or null. */
 async function recordOf(
+  deps: Pick<Deps, "partner">,
   tx: postgres.TransactionSql,
   merchantId: string,
   now: ServerNow,
@@ -275,7 +277,7 @@ async function recordOf(
       ...(submitted === null ? {} : { submitted_at: contractInstant(submitted) }),
       permitted_activities: row.permitted_activities,
       requested_items: inItemOrder(row.requested_items),
-      campaign_eligibility: NOT_STARTED,
+      campaign_eligibility: await campaignEligibility(tx, merchantId, deps.partner),
     },
     branches,
     server_time: contractInstant(now.epochMicroseconds),
@@ -289,7 +291,7 @@ export async function getStudioShop(deps: Deps, request: FastifyRequest, reply: 
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "getStudioShop", now);
     if ("refusal" in actor) return actor;
-    const record = await recordOf(tx, merchantId, now);
+    const record = await recordOf(deps, tx, merchantId, now);
     return record === null ? { refusal: "NOT_FOUND" as const } : { record };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);

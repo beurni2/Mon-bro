@@ -570,10 +570,8 @@ export const StudioCaseMoney = named(
         {
           reference: moneyReference("The reference the shop gives with that money."),
           owed_xof: amountXof("What the shop had to give back to the partner, whole.", 1),
-          left_xof: opt(
-            amountXof(
-              "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there. Absent only from a server older than this field.",
-            ),
+          left_xof: amountXof(
+            "What's still to give back, as the partner confirms what came back so far: the same as `owed_xof` until something does, 0 once `returned_at` is there.",
           ),
           returned_at: opt(
             instant(
