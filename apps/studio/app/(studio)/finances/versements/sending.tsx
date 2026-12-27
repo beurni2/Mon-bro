@@ -29,6 +29,8 @@ import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { Simulation } from "../simulation.tsx";
+import { RefusedBefore } from "./refused-before.tsx";
+import { InSeveral } from "./several.tsx";
 import { SendFlow, type Closed } from "./send-flow.tsx";
 
 /** What stands between the operator and the sums. */
@@ -148,7 +150,7 @@ export async function Sending({ payoutId }: { readonly payoutId: string | null }
 }
 
 /** Who gets how much, on which account, and what leaves in all. */
-function Leaving({ preview: { payouts, totalXof } }: { readonly preview: SendingPreview }): ReactNode {
+function Leaving({ preview }: { readonly preview: SendingPreview }): ReactNode {
   return (
     <section className="stack" aria-labelledby="check-title">
       <h2 id="check-title" tabIndex={-1}>
@@ -163,7 +165,7 @@ function Leaving({ preview: { payouts, totalXof } }: { readonly preview: Sending
           </tr>
         </thead>
         <tbody>
-          {payouts.map(({ id, reference, place, account, amountXof }) => {
+          {preview.payouts.map(({ id, reference, place, account, amountXof, refusedBefore }) => {
             const [number, holder] = accountLines(account);
             return (
               <tr key={id}>
@@ -171,6 +173,7 @@ function Leaving({ preview: { payouts, totalXof } }: { readonly preview: Sending
                   <span className="strong">{place.shop}</span>
                   <span className="cell-line secondary">{place.zone}</span>
                   <span className="cell-line reference secondary">{reference}</span>
+                  <RefusedBefore refusedBefore={refusedBefore} />
                 </th>
                 <td data-label={t("payouts.list.colAccount")}>
                   {number}
@@ -184,7 +187,8 @@ function Leaving({ preview: { payouts, totalXof } }: { readonly preview: Sending
           })}
         </tbody>
       </table>
-      <p className="strong">{totalWords(totalXof, payouts.length)}</p>
+      <p className="strong">{totalWords(preview)}</p>
+      <InSeveral shops={preview.shops} payouts={preview.payouts.length} />
     </section>
   );
 }
@@ -198,6 +202,8 @@ function LeftOut({ preview: { leftOut } }: { readonly preview: SendingPreview })
         {leftOut.map(({ id, reference, branchId, place, why }) => (
           <li key={id}>
             <span className="strong">{shopName(place)}</span>
+            {/* A shop may have another that leaves. */}
+            <span className="block reference secondary">{reference}</span>
             <span className="block">{t(`payouts.send.${why}`)}</span>
             {why === "already_sent" ? (
               <Link className="link-button" href={payoutHref(id)} prefetch={false}>

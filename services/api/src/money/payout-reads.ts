@@ -44,6 +44,30 @@ const payableNow = (tx: Tx, now: ServerNow) => tx`
   WHERE s.state = 'payable'`;
 
 /**
+ * Whether the partner refused `r` for a reason only it knows: not because of the account, which the shop then gives again
+ * (FQ129), nor was it closed without a trace.
+ */
+const refusedUnexplained = (tx: Tx) => tx`(r.refusal = 'other' AND NOT ${endedWithoutTrace(tx, "payout", tx`r`)})`;
+
+/** How many payouts with the sale `order` (a column) the partner refused so. */
+const refusals = (tx: Tx, order: Sql) => tx`(
+  SELECT count(*)::int4 FROM app.payout_line was JOIN app.payout r ON r.id = was.payout_id
+  WHERE was.order_id = ${order} AND ${refusedUnexplained(tx)})`;
+
+/** Of those with the sale of these it refused the most, the one it refused last: the one to ask it about. */
+async function lastRefused(
+  tx: Tx,
+  sales: readonly PaidSale[],
+): Promise<{ readonly id: string; readonly reference: string } | undefined> {
+  const [last] = await tx<{ id: string; reference: string }[]>`
+    SELECT r.id, r.reference FROM app.payout_line was JOIN app.payout r ON r.id = was.payout_id
+    WHERE was.order_id = ANY (${sales.map(({ order_id: id }) => id)}) AND ${refusedUnexplained(tx)}
+    ORDER BY count(*) OVER (PARTITION BY was.order_id) DESC, r.settled_at DESC, r.id COLLATE "C" LIMIT 1
+  `;
+  return last;
+}
+
+/**
  * Whether `p` is listed: one with nothing left to pay isn't, until the next preparation (T55). `states`, only those; what
  * is named again is what its index holds.
  */
@@ -75,6 +99,9 @@ export interface PayoutRow {
   readonly refusal: "account" | "other" | null;
   /** Whether it's over because the partner has no trace of it, or it had told us of it and has none since. */
   readonly no_trace: boolean;
+  /** While it's prepared, how often the partner refused one of its sales for a reason only it knows, the most of them all;
+   * null afterwards. */
+  readonly refused_before: number | null;
   readonly asks: boolean;
   readonly branch_id: string;
   readonly merchant_id: string;
@@ -109,6 +136,7 @@ export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boole
     SELECT p.id, p.reference, p.simulated, ${state} AS state, p.trouble, p.refusal,
            (${state} = 'refused' AND ${endedWithoutTrace(tx, "payout", tx`p`)})
              OR ${lostTrace(tx, "payout", tx`p`)} AS no_trace,
+           CASE WHEN p.state = 'preparing' THEN pays.refused END AS refused_before,
            p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
            pays.amount_xof, pays.sales, pays.lines, a.id AS account_id, a.network, a.number_suffix, a.holder,
            ${us(tx, tx`a.settled_at`)} AS verified_us, ${us(tx, tx`p.created_at`)} AS prepared_us,
@@ -128,6 +156,7 @@ export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boole
         UNION ALL ${payableNow(tx, now)}
       )
       SELECT count(*)::int4 AS sales, sum(l.amount_xof)::float8 AS amount_xof,
+             max(CASE WHEN p.state = 'preparing' THEN ${refusals(tx, tx`l.order_id`)} END) AS refused,
              ${
                whole
                  ? tx`coalesce(json_agg(json_build_object(
@@ -204,6 +233,7 @@ export const payoutSummary = (row: PayoutRow) => ({
   ...(row.state === "to_verify" ? { trouble: row.trouble ?? "no_answer" } : {}),
   ...(row.state === "refused" && row.refusal !== null ? { refusal: row.refusal } : {}),
   no_trace: row.no_trace,
+  ...(row.refused_before === null ? {} : { refused_before: row.refused_before }),
   prepared_at: instantOf(row.prepared_us),
   ...(row.sent_us === null ? {} : { sent_at: instantOf(row.sent_us) }),
   ...(row.state === "paid" && row.paid_us !== null ? { paid_at: instantOf(row.paid_us) } : {}),
@@ -242,8 +272,10 @@ export async function studioPayout(
            ${differenceAbout(tx, tx`f.payout_id = ${row.id}`)} AS difference
   `;
   const { next, keptBy } = await nextSending(tx, row, now);
+  const refused = (row.refused_before ?? 0) === 0 ? undefined : await lastRefused(tx, row.lines);
   return {
     ...payoutSummary(row),
+    ...(refused === undefined ? {} : { last_refused: refused }),
     currency: "XOF",
     ...(row.provider_reference === null ? {} : { provider_reference: row.provider_reference }),
     lines: row.lines.map((line) => ({

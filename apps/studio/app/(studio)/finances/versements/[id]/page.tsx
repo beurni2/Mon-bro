@@ -21,6 +21,7 @@ import {
   payoutStepWords,
   pickPayout,
   refusalInDoubt,
+  refusedOften,
   sendingHref,
   shopName,
   standsAs,
@@ -171,11 +172,28 @@ export default async function PayoutPage({
   );
 }
 
-/** What's wrong, and what it means for the shop: an answer still to come or to be read, after how the partner had ended
- * the payout if it had; or its refusal. Once refused, another answer of the partner, or its statement (S12), may show
- * that it paid all the same: its sales then wait until that's settled (F13). */
+/** What's wrong, and what it means for the shop: one to send whose money the partner has refused more than once; an answer
+ * still to come or to be read, after how the partner had ended the payout if it had; or its refusal. Once refused, another
+ * answer of the partner, or its statement (S12), may show that it paid all the same: its sales then wait until that's
+ * settled (F13). */
 function troubleOf(payout: Payout, when: When): ReactNode {
-  const { trouble, refusal, difference, history, canCheck, next } = payout;
+  const { trouble, refusal, difference, history, canCheck, next, refusedBefore, lastRefused } = payout;
+  if (refusedOften(payout)) {
+    return (
+      <StatusPanel
+        tone="critical"
+        title={t("payouts.refusedBefore", { n: String(refusedBefore) })}
+        titleId="trouble-title"
+      >
+        <p>{t("payouts.page.askWhy")}</p>
+        {lastRefused === null ? null : (
+          <Link className="link-button" href={payoutHref(lastRefused.id, "over")} prefetch={false}>
+            {t("payouts.page.openLastRefused", { reference: lastRefused.reference })}
+          </Link>
+        )}
+      </StatusPanel>
+    );
+  }
   if (trouble !== null) {
     const ended = endedAs(history);
     return (

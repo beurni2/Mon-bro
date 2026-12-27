@@ -135,6 +135,11 @@ describe("goes again by itself once, the very same (T41)", () => {
       const [, next] = await payoutsOf(world, shop);
       expect(next).toMatchObject({ state: "preparing", pays: [sale.order] });
       if (next === undefined) throw new Error("no other payout");
+      // Nobody refused that money: it never left.
+      const finance = await someone(world, "finance");
+      expect(await answered(world, finance, "getStudioPayout", `/v1/studio/payouts/${next.id}`)).toMatchObject({
+        refused_before: 0,
+      });
       recordPayout(world, payoutMovement(world, { ...next, amount: 15_000 }, shop.merchant));
       await sendNow(world, admin, [next.id]);
       await world.work();

@@ -123,6 +123,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - conditional settlement and statements;
         - written terms, sandbox scenarios, and a controlled live debit, refund, partial refund and settlement.
     - Its contract also has to say whether a payment, a refund or a payout it confirmed can still change afterwards, until when, and how it tells us. Until it does, such a word opens a difference or leaves the record « À vérifier », for a person to look into, and nothing leaves twice (`docs/plans/stage-4-corrections.md` section 6).
+    - And its ceilings: the most it pays in one payout, in a day and in a month on each network, and what an account may hold, for a shop's as for a client's; how it pays a sale above the first; and whether its contract lets them be read by anyone, as this repository can. A payout is already cut under the first, once it's known (`docs/plans/stage-4-payout-ceilings.md`).
     - And whether the page where a buyer pays can end after five minutes, a place's hold (FQ25), and say then that nothing was taken: until the partner says it, a buyer who closed that page can't start another payment (T35; `docs/plans/stage-6-api.md` section 5).
     - **Default:** the simulated partner in `dev`, and paid joins off everywhere else (T44, ADR-009). Claude Code can help the founder with the technical due diligence when he has candidates.
     - Needed by: Stage 8 for the adapter; Gate E for the pilot.
