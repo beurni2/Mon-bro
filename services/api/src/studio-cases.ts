@@ -11,8 +11,7 @@ import type { Deps } from "./deps.ts";
 import type { Refused } from "./pro.ts";
 import { sideCaseOf, sideOf, writeToSide } from "./shop-side.ts";
 import { attachProofs, proofsRefused } from "./studio-proofs.ts";
-import { caseOperator, finishForOperator, mayAsk, studioCase, studioReceipt } from "./studio-support.ts";
-import { studioActor } from "./studio-verification.ts";
+import { caseOperator, finishForOperator, foundCase, mayAsk, studioCase, studioReceipt } from "./studio-support.ts";
 import { addEvent, bumpCase, bumpFollowing, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { later, pgInstant, requestedInstant } from "./time/instants.ts";
@@ -58,7 +57,7 @@ export async function stepOnCase(
     reply,
     prepared.receipt,
     async (tx): Promise<Outcome> => {
-      const first = studioActor(request, operationId, await deps.clock.sample(tx));
+      const first = await foundCase(tx, request, operationId, caseId, await deps.clock.sample(tx));
       if ("refusal" in first) return first;
       const held = await lockCaseAndOrder(tx, caseId);
       if (held === undefined) return { refusal: "NOT_FOUND" };

@@ -212,16 +212,16 @@ describe("the migrations", () => {
       text: "ALTER TABLE app.locality ALTER COLUMN name SET NOT NULL;",
     });
     const reading = (tx: TransactionSql) => tx`SELECT 1 FROM app.locality LIMIT 1`;
-    /** Once a session waits for a lock on app.locality. */
-    async function waited(): Promise<void> {
+    /** Once a session waits for a lock on that table. */
+    async function waited(table = "app.locality"): Promise<void> {
       for (let look = 0; look < 250; look += 1) {
         const [row] = await others<{ n: number }[]>`
           SELECT count(*)::int AS n FROM pg_catalog.pg_locks
-          WHERE relation = 'app.locality'::regclass AND NOT granted`;
+          WHERE relation = ${table}::regclass AND NOT granted`;
         if ((row?.n ?? 0) > 0) return;
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      throw new Error("migrations: nothing waited for app.locality");
+      throw new Error(`migrations: nothing waited for ${table}`);
     }
 
     it("gives way, lets those behind it through, and is applied once the first has gone", async () => {
@@ -251,6 +251,37 @@ describe("the migrations", () => {
         `migrate: ${name} failed: SQLSTATE 55P03: what it changes is in use, so it gave way; it tries again in 0.2 s`,
       );
       expect(lines.at(-1)).toBe(`migrate: applied ${name}`);
+      expect(await applied()).toBe(before);
+    });
+
+    it("gives way in a deadlock with others too, when it's the one Postgres stops", async () => {
+      const before = await applied();
+      const name = `${String(before + 1).padStart(4, "0")}_two.sql`;
+      const { text } = next(before);
+      const dir = await withExtra({ [name]: `${text} ALTER TABLE app.zone ALTER COLUMN name SET NOT NULL;` });
+      const lines: string[] = [];
+      let applying: Promise<unknown> = Promise.resolve();
+      try {
+        await others.begin(async (first) => {
+          await first`SELECT 1 FROM app.zone LIMIT 1`;
+          // Longer than the second after which Postgres looks for a deadlock.
+          applying = migrate(sql, dir, (line) => void lines.push(line), { after: 5_000, pauses: [100] }).then((done) =>
+            done.map((file) => file.name),
+          );
+          await waited("app.zone");
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          // Each now waits for a table the other has, and the file has waited longer.
+          await reading(first);
+        });
+        expect(await applying).toEqual(["two"]);
+      } finally {
+        await applying.catch(() => undefined);
+        await sql`DELETE FROM app.schema_migrations WHERE version = ${before + 1}`;
+      }
+      expect(lines).toEqual([
+        `migrate: ${name} failed: SQLSTATE 40P01: what it changes is in use, so it gave way; it tries again in 0.1 s`,
+        `migrate: applied ${name}`,
+      ]);
       expect(await applied()).toBe(before);
     });
 

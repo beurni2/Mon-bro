@@ -1,13 +1,16 @@
 // Work an answer leaves for after it's sent (docs/plans/stage-2a-studio-ai.md section 4): a count for
 // Studio's measures, which must neither delay an answer nor add to what the time it takes tells about what
-// it named (T7). A handler or a hook leaves it with `afterReply`; it's queued once the answer has gone out
-// whole or its connection has dropped, and run one piece at a time in the whole server, so that it never
-// holds more than one of the database's connections, however many requests came at once. Each is tried once:
-// a failure is logged by its kind alone (T13) and loses that count, never the answer; so does a piece left
-// when MOST_QUEUED wait. The server's close waits for what is queued (`settled`, which the tests wait on
-// too), for CLOSE_WAIT_MS at most.
+// it named (T7); or a model call's charge, when the database couldn't take it before (`nowOrAfter`). A handler
+// or a hook leaves it with `afterReply`; it's queued once the answer has gone out whole or its connection has
+// dropped, and run one piece at a time in the whole server, so that it never holds more than one of the
+// database's connections, however many requests came at once. A count is tried once, a charge a few times: a
+// failure is logged by its kind alone (T13) and loses that work, never the answer; so does a piece left when
+// MOST_QUEUED wait. The server's close waits for what is queued (`settled`, which the tests wait on too), for
+// CLOSE_WAIT_MS at most.
 
+import { setTimeout as pause } from "node:timers/promises";
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify";
+import { undone } from "./db/failures.ts";
 import { errorKind } from "./health.ts";
 
 declare module "fastify" {
@@ -29,6 +32,37 @@ const CLOSE_WAIT_MS = 5_000;
 /** Leaves `work` to run once this request's answer is sent. */
 export function afterReply(request: FastifyRequest, work: Work): void {
   LEFT.get(request)?.(work);
+}
+
+/** How long each try after the reply waits first: what stopped the first try may last a few seconds more. */
+const TRIES_AFTER_MS = [0, 1_000, 5_000] as const;
+
+/**
+ * Does now what must be written although its request failed: a model call's charge (ADR-061). When the database stops
+ * it, nothing of it kept (`undone`), it's done after the answer instead, tried after each wait of `tries`. Any other
+ * failure is thrown.
+ */
+export async function nowOrAfter(
+  request: FastifyRequest,
+  work: Work,
+  tries: readonly number[] = TRIES_AFTER_MS,
+): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    if (!undone(error)) throw error;
+    afterReply(request, async () => {
+      for (const [index, wait] of tries.entries()) {
+        await pause(wait);
+        try {
+          await work();
+          return;
+        } catch (again) {
+          if (index === tries.length - 1 || !undone(again)) throw again;
+        }
+      }
+    });
+  }
 }
 
 /** Runs, for every request `app` answers, the work left for after its answer. */

@@ -125,22 +125,23 @@ describe("connect", () => {
     }
   });
 
-  it("fits the pooler's fifteen connections, a script's two included, and answers before the callers give up", () => {
+  it("fits the pooler's fifteen connections, a script's two included, and ends each question before the callers give up", () => {
     const [api, health, worker] = [API_LINK, HEALTH_LINK, WORKER_LINK].map((link) => link.connections);
     expect((api ?? 0) + (health ?? 0) + (worker ?? 0) + 2).toBeLessThanOrEqual(15);
     // Studio and the public pages wait 10 seconds, Fly's check 3; a wait for a lock ends before its statement would.
-    expect(API_LINK.statement).toBeLessThan(10_000);
+    for (const wait of [API_LINK.statement, API_LINK.queue]) expect(wait).toBeLessThan(10_000);
     expect(HEALTH_LINK.statement).toBeLessThan(3_000);
     for (const { lock, statement } of [API_LINK, HEALTH_LINK, WORKER_LINK]) expect(lock).toBeLessThan(statement ?? 0);
-    // A file that changes a table gives way before the requests behind it give up (./migrate.ts).
-    expect(GIVES_WAY.after).toBeLessThan(API_LINK.lock ?? 0);
+    // A file that changes a table gives way before the requests behind it give up, and before Postgres looks for a
+    // deadlock, a second after a wait began (./migrate.ts).
+    expect(GIVES_WAY.after).toBeLessThan(Math.min(API_LINK.lock ?? 0, 1_000));
     expect(SCRIPT_LINK.statement).toBeUndefined();
   });
 
   it("gives the driver a limit of its own behind the server's, and none to a script, whose statements take what they take", async () => {
     for (const [link, query, queue] of [
-      [API_LINK, 10, 4],
-      [WORKER_LINK, 62, 0],
+      [API_LINK, 9, 4],
+      [WORKER_LINK, 61, 0],
       [SCRIPT_LINK, 0, 0],
     ] as const) {
       const sql = connect(GOOD, link);

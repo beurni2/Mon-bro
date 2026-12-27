@@ -15,6 +15,7 @@
 import type { ErrorCodeName } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
+import { nowOrAfter } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { recordUsage, type Usage } from "./ai/budget.ts";
 import { transcribed } from "./ai/speech.ts";
@@ -811,7 +812,9 @@ export async function transcribeRecording(
   } catch (error) {
     // Whatever failed after the lease: it ends, the recording waits again for its next try, and each call
     // made is charged all the same (ADR-061).
-    await release(deps, receipt, taken, usages);
+    await nowOrAfter(request, async () => {
+      await release(deps, receipt, taken, usages);
+    });
     throw error;
   }
 }

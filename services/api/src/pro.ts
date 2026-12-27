@@ -470,14 +470,17 @@ export async function getMerchant(deps: Deps, request: FastifyRequest, reply: Fa
 }
 
 /**
- * Changes the merchant's details (updateMerchant; M20), under `If-Match`: its row locked, then the
- * clock and the owner's grant, then the header and the version. A list of categories replaces them.
+ * Changes the merchant's details (updateMerchant; M20), under `If-Match`: the policy, so that nobody waits
+ * behind what they can't see (T7); its row locked, then the clock and the owner's grant again, then the header
+ * and the version. A list of categories replaces them.
  */
 export async function updateMerchant(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { merchant_id: merchantId } = request.params as { merchant_id: string };
   const body = request.body as { business_name?: string; business_phone?: string; category_ids?: string[] };
   const expected = ifMatch(request.headers["if-match"]);
   return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
+    const first = await allowed(deps, tx, request, { action: "merchant.manage", merchantId }, false);
+    if ("refusal" in first) return first;
     const [locked] = await tx<{ version: number; business_name: string }[]>`
       SELECT version, business_name FROM app.merchant WHERE id = ${merchantId} FOR UPDATE
     `;
@@ -515,10 +518,10 @@ export async function updateMerchant(deps: Deps, request: FastifyRequest, reply:
 }
 
 /**
- * Adds a branch (createBranch; M20), for the merchant's owner, in an open zone: the geography's
- * lock shared, so the zone stays open until it commits (spec §2; T17), then the merchant's row
- * shared, so a verification being submitted judges every branch (./verification.ts). Its photos are
- * attached as `updateBranch` attaches them.
+ * Adds a branch (createBranch; M20), for the merchant's owner, in an open zone: the policy, holding nothing
+ * (T7), and again under the locks; the geography's lock shared, so the zone stays open until it commits
+ * (spec §2; T17), then the merchant's row shared, so a verification being submitted judges every branch
+ * (./verification.ts). Its photos are attached as `updateBranch` attaches them.
  */
 export async function createBranch(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { merchant_id: merchantId } = request.params as { merchant_id: string };
@@ -546,6 +549,8 @@ export async function createBranch(deps: Deps, request: FastifyRequest, reply: F
     reply,
     receipt,
     async (tx): Promise<Outcome> => {
+      const first = await allowed(deps, tx, request, { action: "merchant.manage", merchantId }, false);
+      if ("refusal" in first) return first;
       await lockGeography(tx, "shared");
       await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR SHARE`;
       await lockUploads(tx, merchantId, body.photo_upload_ids);
@@ -598,7 +603,8 @@ export async function getBranch(deps: Deps, request: FastifyRequest, reply: Fast
 
 /**
  * Changes a branch's details (updateBranch; M20), for the owner or a manager there, under
- * `If-Match`: its row locked, then the clock and the grants, then the header and the version. It
+ * `If-Match`: the policy, holding nothing (T7); its row locked, then the clock and the grants again, then
+ * the header and the version. It
  * keeps its zone (the contract's first form). `photo_upload_ids` replaces its photos (./photos.ts).
  * A change that changes nothing (the app's retry once its first try went through) writes nothing
  * and answers the branch as it is, its version unchanged.
@@ -612,6 +618,10 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
     reply,
     undefined,
     async (tx): Promise<Outcome> => {
+      const seen = await branchFacts(tx, branchId);
+      if (seen === null) return { refusal: "NOT_FOUND" };
+      const first = await allowed(deps, tx, request, { action: "branch.manage", branch: seen }, false);
+      if ("refusal" in first) return first;
       const facts = await branchFacts(tx, branchId, true);
       if (facts === null) return { refusal: "NOT_FOUND" };
       await lockUploads(tx, facts.merchantId, body.photo_upload_ids);

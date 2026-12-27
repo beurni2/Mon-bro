@@ -47,8 +47,9 @@ export type Pool = Pick<Sql, "begin">;
 // on small computes) must hold them all: eleven here, and a script's one or two.
 
 /**
- * The API's requests. Studio and the public pages wait 10 seconds for an answer and the app 20, so it answers
- * before that; a wait for a lock is milliseconds in ordinary use.
+ * The API's requests. Studio and the public pages wait 10 seconds for an answer and the app 20: no question
+ * waits as long for a connection, nor for its answer; a wait for a lock is milliseconds in ordinary use. A
+ * request that waits at each of several questions may still outlast them: its key is safe to send again (T54).
  */
 export const API_LINK: DatabaseLink = {
   connections: 6,
@@ -78,7 +79,9 @@ export const SCRIPT_LINK: DatabaseLink = { connections: 6, silence: 60_000 };
  * what the server's limit can't end: a question asked outside a transaction (`limited`), and a network gone
  * silent, which TCP takes minutes to notice.
  */
-const DRIVER_WAITS_ON = 2_000;
+const DRIVER_WAITS_ON = 1_000;
+/** The server's time to answer that the driver gave up, before it drops the connection: silent, it never does. */
+const CANCEL_HEARD = 1_000;
 
 /** Supabase's session pooler in Paris (`eu-west-3`): `aws-<cluster>-eu-west-3.pooler.supabase.com`. */
 export const SESSION_POOLER_HOST = /^aws-[0-9]{1,3}-eu-west-3\.pooler\.supabase\.com$/u;
@@ -204,6 +207,7 @@ export function connect(url: string, link: DatabaseLink, onnotice?: (message: st
     connect_timeout: 5,
     ...(link.queue === undefined ? {} : { queue_timeout: link.queue / 1000 }),
     ...(link.statement === undefined ? {} : { query_timeout: (link.statement + DRIVER_WAITS_ON) / 1000 }),
+    cancel_timeout: CANCEL_HEARD / 1000,
     onnotice: (notice) => {
       onnotice?.(String(notice.message));
     },

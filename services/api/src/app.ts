@@ -7,9 +7,10 @@
 // Every answer says `Cache-Control: private, no-store` and carries `X-Request-Id`. A request that
 // doesn't match the contract answers 422 INVALID_REQUEST; a path the API doesn't serve, or one it
 // can't even read (a broken percent-escape, an over-long segment), the neutral 404 NOT_FOUND (T7);
-// an unexpected failure, a bare 500 that says nothing. Only the methods the contract declares are
-// served: no HEAD. While the server closes, it finishes what it has and serves until it stops: a 503
-// is the health check's alone in the contract.
+// a database out of reach, or that made it wait too long, a bare 503 (./db/failures.ts); any other
+// unexpected failure, a bare 500: neither says anything. Only the methods the contract declares are
+// served: no HEAD. While the server closes, it finishes what it has and serves until it stops, with no
+// 503 of its own.
 //
 // Logs (T13; ADR-022): one line per answer, with the method, the route as Fastify writes it
 // (`/v1/branches/:branch_id`: never the path's ids, the query or a body), the status and the time

@@ -302,23 +302,29 @@ function fileName(file: MigrationFile): string {
 
 /** When a file gives way to whoever uses what it changes, in milliseconds. */
 export interface GivesWay {
-  /** How long it waits for one lock: less than the API's requests do behind it (./connection.ts `API_LINK`). */
+  /**
+   * How long it waits for one lock: less than the second after which Postgres looks for a deadlock, which it would
+   * lose; and less than the API's requests wait behind it (./connection.ts `API_LINK`), though they wait behind each
+   * lock it already has while it waits for the next.
+   */
   readonly after: number;
   /** The pause before each new try; past the last, the runner stops. */
   readonly pauses: readonly number[];
 }
 
-/** Six tries, over about forty seconds: the API's own statements end in eight (./connection.ts `API_LINK`). */
-export const GIVES_WAY: GivesWay = { after: 2_000, pauses: [1_000, 2_000, 4_000, 8_000, 15_000] };
+/** Six tries, over about half a minute: the API's own statements end in eight seconds (./connection.ts `API_LINK`). */
+export const GIVES_WAY: GivesWay = { after: 900, pauses: [1_000, 2_000, 4_000, 8_000, 15_000] };
 
 /** A file that gave way: nothing of it is kept, and it may be tried again. */
 class GaveWay extends Error {}
 
+/** What says others use what a file changes: a lock not had within `lock_timeout`, or a deadlock with them, lost. */
+const IN_USE = new Set<unknown>(["55P03", "40P01"]);
+
 /** The runner's error for the driver's, which isn't its cause: that one's message can quote a row's values (T13). */
 function reported(message: string, error: unknown): Error {
-  // 55P03: a lock not had within `lock_timeout`.
   const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
-  return code === "55P03" ? new GaveWay(message) : new Error(message);
+  return IN_USE.has(code) ? new GaveWay(message) : new Error(message);
 }
 
 /**
