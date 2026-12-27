@@ -34,7 +34,7 @@ One question, asked in SQL for one sale or for many, and never stored: a hold is
 | `in_payout`, `paid` | A payout that was sent has it; and the partner said it went through |
 | `none` | The partner holds nothing for the shop: given back, or taken back |
 | `held` | A reason of its own: `dispute`, `payment_reversed`, `partner_difference`, `refund_open` |
-| `waiting` | Not collected, or its time isn't over: 48 hours after the pickup, or after a dispute found supplied as agreed when that's later (FQ125) |
+| `waiting` | Not collected, or its time isn't over: 48 hours after the pickup, or after a dispute that held it was found supplied as agreed when that's later (FQ125, FQ145) |
 | `held` | Its time is over, and what holds the whole shop does: `account_not_verified`, or `shop_restricted` (not approved, restricted, or, since `api/st4-shop-finances`, a branch suspended from S14) |
 | `payable` | Nothing does |
 

@@ -116,6 +116,7 @@ import {
   fakeEmbedding,
   type FakeStorage,
   fillPool,
+  financesOf,
   fold,
   giveBack,
   handOver,
@@ -314,7 +315,7 @@ export interface OwnZones {
 }
 
 /** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
-export type PlantedPlan = "first" | "competitor" | "over" | "leaving" | "again";
+export type PlantedPlan = "first" | "competitor" | "over" | "shown" | "ended" | "leaving" | "again";
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
 export type PaymentOf =
@@ -343,6 +344,7 @@ export type MoneyCaseOf =
   | "decided"
   | "undecided"
   | "reopened"
+  | "again"
   | "recovering"
   | "recovered"
   | "bearing"
@@ -412,6 +414,8 @@ export interface Dossier {
   readonly verification: string;
   readonly merchant: string;
   readonly branch: string;
+  /** Its branch's public page's id. */
+  readonly publicId: string;
   readonly identityDocument: string;
   readonly branchDocument: string;
 }
@@ -514,6 +518,8 @@ export interface PlantedWorld extends World {
      * works at its branch too. To anyone else it isn't there.
      */
     readonly paid: string;
+    /** Its branch's public page's id: published, with its plans that run. */
+    readonly paidPublicId: string;
     /**
      * Submitted dossiers of merchants whose people aren't roles, for Studio: one to read (and refuse
      * decisions on), one to approve, one to decide twice under one key.
@@ -648,11 +654,14 @@ export interface PlantedWorld extends World {
    */
   readonly registrations: Readonly<Record<"first" | "competitor", string>>;
   /**
-   * The shops' Plans d'offre (M14, M18; T7, T9, T20; db/migrations/0080): one published at the merchant's first branch
-   * and one at the competitor's, each by its keeper, a place for each of eight pieces. The first's id and amounts are
-   * for its owner, its manager and its finance alone; the competitor's, for no role here. The first branch has another,
-   * `over`, that its keeper cancelled. The shop that's paid, which lacks nothing, has the same product and pieces enough
-   * for each cell that publishes, its registration of it; and two plans its owner cancels: `leaving`, and `again` twice.
+   * The shops' Plans d'offre (B15, B16, M14, M18; T7, T9, T16, T20; db/migrations/0080): one published at the merchant's
+   * first branch and one at the competitor's, each by its keeper, a place for each of eight pieces. Neither shop is
+   * public, so nobody else reads them: the first's id and amounts are for its owner, its manager and its finance alone;
+   * the competitor's, for no role here. The first branch has another, `over`, that its keeper cancelled.
+   *
+   * The shop that's paid is public, and so are its plans: `shown`, whose id and amounts everyone may read in the public
+   * reads; and `ended`, cancelled. It has pieces enough for each cell that publishes, its registration of the product,
+   * and two plans its owner cancels: `leaving`, and `again` twice.
    */
   readonly campaigns: Readonly<Record<PlantedPlan, string>> & {
     readonly open: { readonly branch: string; readonly registration: string };
@@ -872,7 +881,8 @@ export interface PlantedWorld extends World {
    * owning buyer's about `paid`, whose shop has a question to answer; `sale`, the shop's own about the `others` buyer's;
    * `decided`, the owning buyer's about `returned`, whose money went back to them, which its shop contested and had its
    * answer; `undecided`, theirs about `judged`, which the shop answered: decideStudioCase's row decides it; and
-   * `reopened`, theirs about `agreed`, found supplied as agreed, which they contested. And five nobody wrote (0064), which
+   * `reopened`, theirs about `agreed`, found supplied as agreed, which they contested; and `again`, the same sale reported
+   * again since, which its shop was asked about and answered (FQ145). And five nobody wrote (0064), which
    * their buyer never reads: `recovering`, of `lost`, whose money isn't all back; `recovered`, of `undone`, over at once;
    * and `bearing`, `borne` and `settled`, of the payments of those names, of which two people settle who bears each
    * (0073): of the last, its shop bears its part, and nobody the rest.
@@ -1685,10 +1695,15 @@ const TAKEN_ENDINGS = new Set<string>();
 const PLANTED_CODES = new Set<string>();
 
 /**
- * Every sum worked out from two planted ones in this process, as an answer writes it: no number or
- * code drawn here later is in one. Another part's are drawn in its own (docs/LIMITATIONS.md, 26 December 2026).
+ * Every sum worked out from planted ones, as an answer writes it: from two of them in this process (`drawnBeside`), and
+ * from the amounts of a planted world, each branch's sums among them (`keepApartFrom`). No number or code drawn here
+ * later is in one. Another part's are drawn in its own, and some totals aren't here (docs/LIMITATIONS.md, 26 December 2026).
  */
 const DRAWN_SUMS: string[] = [];
+/** Codes and numbers drawn from now on are in none of these amounts. */
+export function keepApartFrom(amounts: Iterable<number>): void {
+  for (const digits of new Set(Array.from(amounts, String))) if (digits.length >= 6) DRAWN_SUMS.push(digits);
+}
 const inSums = (digits: string): boolean => DRAWN_SUMS.some((sum) => sum.includes(digits));
 
 /**
@@ -1870,6 +1885,34 @@ export function plantedCode(): string {
   return code;
 }
 
+/** The amounts the database keeps in a column of their own, now, and those « Argent de la boutique » adds up for each branch. */
+async function amountsKept(sql: Sql, clock: Clock): Promise<number[]> {
+  return sql.begin(async (tx) => {
+    const now = await clock.sample(tx);
+    const amounts: number[] = [];
+    const columns = await tx<{ table: string; column: string }[]>`
+      SELECT c.table_name AS table, c.column_name AS column
+      FROM information_schema.columns c
+      JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+      WHERE c.table_schema = 'app' AND t.table_type = 'BASE TABLE' AND c.column_name LIKE '%\\_xof'
+        AND c.data_type IN ('integer', 'bigint')`;
+    if (columns.length === 0) throw new Error("privacy: no amount is kept anywhere");
+    for (const { table, column } of columns) {
+      const kept = await tx<{ amount: number }[]>`
+        SELECT DISTINCT ${tx(column)}::float8 AS amount FROM ${tx(`app.${table}`)} WHERE ${tx(column)} IS NOT NULL`;
+      amounts.push(...kept.map(({ amount }) => Math.abs(amount)));
+    }
+    const branches = await tx<{ id: string; merchant_id: string }[]>`
+      SELECT DISTINCT b.id, b.merchant_id FROM app.branch b JOIN app.paid_order o ON o.branch_id = b.id`;
+    if (branches.length === 0) throw new Error("privacy: no branch has any money");
+    for (const { id, merchant_id: merchantId } of branches) {
+      const finances = await financesOf(tx, { id, merchantId }, undefined, now);
+      amounts.push(...Object.values(finances).filter((value) => typeof value === "number"));
+    }
+    return amounts;
+  });
+}
+
 const STUDIO = ["studio.support", "studio.finance", "studio.admin"] as const;
 
 /** Everyone, in a published storefront's answers alone (getPublicStorefront; W03, B31; spec §18; T16). */
@@ -1882,6 +1925,21 @@ const PUBLIC_STOREFRONT = {
 const PRICES_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
   onlyIn: ["listDailyProducts", "compareDailyPrices", "getPublicStorefront"],
+} as const satisfies Sentinel["alsoTo"];
+
+/**
+ * Everyone, in the public reads of a published shop's Plan d'offre: what it sells, at what prices, and by which branch
+ * (B15, B16; T9, T16).
+ */
+const PLANS_IN_PUBLIC = {
+  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
+  onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront"],
+} as const satisfies Sentinel["alsoTo"];
+
+/** Everyone, on such a plan's page alone: how to find where it's collected (B16, W01). */
+const PLAN_PICKUP = {
+  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
+  onlyIn: ["getCampaign", "getMyCampaign"],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Everyone, in the two reads that compare prices: a price that counts names its branch (B10, B11; spec §5, §6). */
@@ -2576,6 +2634,8 @@ export async function plantWorld(
       { roles: ["buyer.owner"], onlyIn: MY_PAYMENTS },
       OWNER_CASES,
     ],
+    // The one shop here whose plans are public, as its page is.
+    published: true,
   });
   const verifiedOwner = nameSentinel("the name of the owner of the shop that's paid, as Studio verified it", []);
   const account = random("pac");
@@ -2725,6 +2785,8 @@ export async function plantWorld(
    * `owner` or by a new account that isn't a role; its verification a draft, or submitted with a note,
    * an identity document and a branch document. Its names and ids are for `readers` and Studio's
    * dossier readers; its number, its owner's name and number, no one's. `branchTo` reads its branch's id and name, and its own id, too.
+   * `published`: its branch's public page says its business name, its branch's name and its landmark (W03), and so do
+   * its plans' pages, but for its business name (B16).
    */
   async function plantShop(options: {
     label: string;
@@ -2734,12 +2796,14 @@ export async function plantWorld(
     /** What Studio permits it, nothing unless said. */
     activities?: readonly string[];
     branchTo?: readonly Reading[];
+    published?: boolean;
   }): Promise<Dossier> {
     const { label } = options;
     const seen: Role[] = [...options.readers, ...DOSSIER_READERS];
     const ids = {
       merchant: random("mer"),
       branch: random("brn"),
+      publicId: random("bq"),
       verification: random("ver"),
       photo: random("upl"),
       identityDocument: random("upl"),
@@ -2752,11 +2816,14 @@ export async function plantWorld(
     const branchName = nameSentinel(`${label}'s branch's name`, seen);
     const landmarkName = nameSentinel(`${label}'s branch's landmark`, seen);
     const note = nameSentinel(`${label}'s note to Studio`, DOSSIER_READERS);
+    const page = options.published === true ? [PUBLIC_STOREFRONT] : [];
+    const plans = options.published === true ? [PLANS_IN_PUBLIC] : [];
+    const pickup = options.published === true ? [PLAN_PICKUP] : [];
     sentinels.push(
-      name,
+      { ...name, alsoTo: page },
       phone,
-      { ...branchName, alsoTo: options.branchTo ?? [] },
-      landmarkName,
+      { ...branchName, alsoTo: [...(options.branchTo ?? []), ...page, ...plans] },
+      { ...landmarkName, alsoTo: [...page, ...pickup] },
       note,
       { ...shopSentinel(`${label}'s id`, [ids.merchant], seen), alsoTo: options.branchTo ?? [] },
       { ...shopSentinel(`${label}'s branch's id`, [ids.branch], seen), alsoTo: options.branchTo ?? [] },
@@ -2782,7 +2849,7 @@ export async function plantWorld(
       await tx`
         INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
                                 version, created_at, updated_at)
-        VALUES (${ids.branch}, ${ids.merchant}, ${random("bq")}, ${branchName.name}, ${zone}, ${locality}, 'Rue 12',
+        VALUES (${ids.branch}, ${ids.merchant}, ${ids.publicId}, ${branchName.name}, ${zone}, ${locality}, 'Rue 12',
                 ${landmarkName.name}, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1, ${AT}, ${AT})`;
       await tx`
         INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
@@ -2817,6 +2884,7 @@ export async function plantWorld(
       verification: ids.verification,
       merchant: ids.merchant,
       branch: ids.branch,
+      publicId: ids.publicId,
       identityDocument: ids.identityDocument,
       branchDocument: ids.branchDocument,
     };
@@ -4996,30 +5064,41 @@ export async function plantWorld(
     const [granted] = await sql<{ id: string }[]>`
       SELECT id FROM app.staff_grant WHERE merchant_id = ${paid.merchant} AND user_id = ${staffUsers["staff.owner"]}`;
     if (granted === undefined) throw new Error("privacy: the shop that's paid has no owner");
+    const [place] = await sql<{ landmark: string }[]>`SELECT landmark FROM app.branch WHERE id = ${paid.branch}`;
+    const nearby = place?.landmark ?? "";
     const owner = { user: staffUsers["staff.owner"], grant: granted.id, branch: paid.branch };
-    const ids = { first: random("pl"), competitor: random("pl") };
+    const ids = { first: random("pl"), competitor: random("pl"), shown: random("pl") };
     const registration = random("bpr");
     await sql.begin(async (tx) => {
       await nextVersion(tx, pack, { by, at: AT, imageId: images.approved });
       await switchedOn(tx, "offer_plans", locality, by);
-      for (const [which, keeper, readers] of [
-        ["first", keepers.first, ["staff.owner", "staff.manager", "staff.finance"]],
-        ["competitor", keepers.competitor, []],
+      await tx`
+        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                        registered_at, updated_at, version)
+        VALUES (${registration}, ${paid.branch}, ${pack}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1)`;
+      for (const [which, label, keeper, readers, pieces] of [
+        ["first", "the first branch's plan", keepers.first, ["staff.owner", "staff.manager", "staff.finance"], 10],
+        ["competitor", "the competitor's plan", keepers.competitor, [], 10],
+        ["shown", "the plan of the shop that's paid", owner, ["staff.owner", "staff.finance"], 1_000],
       ] as const) {
-        const label = `the ${which === "first" ? "first branch" : "competitor"}'s plan`;
-        await record(tx, keeper, pack, "received", 10, null, AT);
+        const shown = which === "shown";
+        await record(tx, keeper, pack, "received", pieces, null, AT);
         const now = await clock.sample(tx);
         const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
-        const prices = [priceSentinel(`${label}'s first price`, readers), priceSentinel(`${label}'s next`, readers)];
+        const inPublic = <T extends Sentinel>(one: T): T => (shown ? { ...one, alsoTo: PLANS_IN_PUBLIC } : one);
+        const prices = [
+          inPublic(priceSentinel(`${label}'s first price`, readers)),
+          inPublic(priceSentinel(`${label}'s next`, readers)),
+        ];
         prices.sort((a, b) => b.amount - a.amount);
         const deposit = drawnBeside(
-          () => priceSentinel(`${label}'s deposit`, readers),
+          () => inPublic(priceSentinel(`${label}'s deposit`, readers)),
           (amount) => amount,
         );
         const [high, low] = prices as [Sentinel & { amount: number }, Sentinel & { amount: number }];
         const upfront = Math.min(deposit.amount, low.amount);
         const hash = randomBytes(32).toString("hex");
-        sentinels.push(high, low, deposit, shopSentinel(`${label}'s id`, [ids[which]], readers), {
+        sentinels.push(high, low, deposit, inPublic(shopSentinel(`${label}'s id`, [ids[which]], readers)), {
           ...shopSentinel(`${label}'s terms' hash`, [hash], []),
         });
         const line = await lockLine(tx, { branchId: keeper.branch, variantId: pack, condition: "new" });
@@ -5034,6 +5113,7 @@ export async function plantWorld(
             ]),
             upfront_xof: upfront,
             terms_hash: hash,
+            ...(shown ? { pickup_landmark: nearby } : {}),
           },
         });
         const filled = await fillPool(
@@ -5044,11 +5124,6 @@ export async function plantWorld(
         );
         if ("refusal" in filled) throw new Error("privacy: a plan has fewer units than its places");
       }
-      await tx`
-        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
-                                        registered_at, updated_at, version)
-        VALUES (${registration}, ${paid.branch}, ${pack}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1)`;
-      await record(tx, owner, pack, "received", 1_000, null, AT);
     });
     const now = await sql.begin((tx) => clock.sample(tx));
     const plain = (keeper: { user: string; branch: string }) =>
@@ -5064,8 +5139,9 @@ export async function plantWorld(
     const over = await plain(keepers.first);
     const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
     await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
-    const [leaving, again] = [await plain(owner), await plain(owner)];
-    return { ...ids, over, leaving, again, open: { branch: paid.branch, registration } };
+    const [ended, leaving, again] = [await plain(owner), await plain(owner), await plain(owner)];
+    await plantEnd(sql, { campaignId: ended, at, by: owner.user });
+    return { ...ids, over, ended, leaving, again, open: { branch: paid.branch, registration } };
   }
 
   /** Studio opened `key` in the locality `at`, the day before, by the operator `by`: its preview, its history, the switch. */
@@ -7363,10 +7439,21 @@ export async function plantWorld(
       const message = said("Mon Bro's answer to the shop's appeal", SHOP_CASES);
       await answerSideAppeal(tx, await held(tx, decided.id), { message, ...byAdmin }, now);
     });
-    // Found supplied as agreed; its buyer contested that, and its shop reads that it's looked at again, never why.
-    const reopened = await answered("reopened", payments.agreed);
+    // Found supplied as agreed, on a report made once it was handed over; reported again since (FQ145): that one holds the
+    // sale's money once its shop is asked about it, which its buyer never reads. Then the first decision is contested, and
+    // the shop reads that it's looked at again, never why.
     await sql.begin(async (tx) => {
-      const { now, when } = await decide(tx, reopened, "supplied_as_agreed");
+      const [its] = await tx<{ order_id: string }[]>`
+        SELECT order_id FROM app.payment WHERE id = ${payments.agreed.id}`;
+      const { now } = await at(tx);
+      if (its === undefined || !(await handOver(tx, await lockOrder(tx, its.order_id), now)))
+        throw new Error("privacy: the sale to report again wasn't handed over");
+    });
+    const reopened = await answered("reopened", payments.agreed);
+    await sql.begin((tx) => decide(tx, reopened, "supplied_as_agreed"));
+    const again = await answered("again", payments.agreed);
+    await sql.begin(async (tx) => {
+      const { now, at: when } = await at(tx);
       const statement = said("the owning buyer's appeal against the shop", OWNER_CASES);
       await addEvent(tx, reopened.id, { kind: "appealed", text: statement, photos: 0, operatorId: null }, now);
       await reopenSide(tx, await held(tx, reopened.id), requestId, now);
@@ -7578,6 +7665,7 @@ export async function plantWorld(
       decided: await owners("the owning buyer's decided case", decided.id),
       undecided: await owners("the owning buyer's case that waits for a decision", undecided.id, HELD_SALES),
       reopened: await owners("the owning buyer's case whose decision they contested", reopened.id, HELD_SALES),
+      again: await owners("the owning buyer's later report of that sale", again.id, HELD_SALES),
       sale: await known("the shop's case about its sale", sale, { shops: SHOP_CASES, beside: BLOCKED_CASES }),
       recovering,
       recovered,
@@ -7965,6 +8053,10 @@ export async function plantWorld(
     return staffUsers[role];
   }
 
+  // Every amount kept, and what each branch's money comes to: a sale's share, a payout, their sums. The matrix draws a code for each of its sign-ins from here on, hundreds of them, and one that such a sum
+  // held by chance read as a leak (`ci` runs 52115781581 and 52116401724).
+  keepApartFrom(await amountsKept(sql, clock));
+
   const world: PlantedWorld = {
     ids: {
       locality,
@@ -8055,6 +8147,7 @@ export async function plantWorld(
       uploads,
       ready: ready.merchant,
       paid: paid.merchant,
+      paidPublicId: paid.publicId,
       dossiers,
       addresses,
       publicIds,

@@ -17,8 +17,9 @@ import {
   type FakeClock,
   type OutcomeName,
 } from "@monbro/api/testing";
+import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { appSql } from "../database.ts";
+import { adminUrl, appSql } from "../database.ts";
 import { staff, suspended } from "../support/money-cases.ts";
 import { ask, people, readAs, refusal, someone, type Json } from "./asks.ts";
 import { removeOrders, taken, terms, wrongInTheBooks } from "./orders.ts";
@@ -244,27 +245,33 @@ describe("the preparation, when something goes wrong", () => {
       expect(await nextPreparation(world)).toBeLessThan(six + day + SECOND);
     }),
   );
-  // Its tables grow from nothing in seconds, faster than the database counts them again: a connection that planned to
-  // read them whole goes on doing so, which took from 2 to 24 seconds. Here they're read by their indexes throughout.
+  // Its tables grow from nothing in seconds, faster than the database counts them again, which it does once a minute: told
+  // that they hold nothing, it compares each sale with every other, and this took from 2 to 24 seconds. So here they're
+  // read by their indexes, and counted once they hold a few sales, as they are long before a shop has two hundred.
   const indexed = appSql(8, { enable_seqscan: "off", jit: "off" });
-  afterAll(() => indexed.end({ timeout: 5 }));
+  const admin = postgres(adminUrl(), { max: 1 });
+  afterAll(() => Promise.all([indexed.end({ timeout: 5 }), admin.end({ timeout: 5 })]));
   it("puts two hundred sales in one payout, the first collected, and the next in another", async () => {
     const world = await paymentWorld(indexed);
     const { finance, shop, sale, payout } = await ready(world);
     const orders = [sale.order];
     // Written straight in our books, without their payments, which would take the partner half a minute.
-    await indexed.begin(async (tx) => {
-      const of = await terms(tx, { branchId: shop.branch, variantId: shop.variant });
-      for (let count = 0; count < 200; count += 1) {
-        world.clock.advance(1);
-        const now = world.now();
-        const id = await openOrder(tx, of, now);
-        await recordDebit(tx, await lockOrder(tx, id), taken(now, 15_000), now);
-        await setFinalPrice(tx, await lockOrder(tx, id), 15_000, now);
-        await handOver(tx, await lockOrder(tx, id), now);
-        orders.push(id);
-      }
-    });
+    const sell = (sales: number) =>
+      indexed.begin(async (tx) => {
+        const of = await terms(tx, { branchId: shop.branch, variantId: shop.variant });
+        for (let count = 0; count < sales; count += 1) {
+          world.clock.advance(1);
+          const now = world.now();
+          const id = await openOrder(tx, of, now);
+          await recordDebit(tx, await lockOrder(tx, id), taken(now, 15_000), now);
+          await setFinalPrice(tx, await lockOrder(tx, id), 15_000, now);
+          await handOver(tx, await lockOrder(tx, id), now);
+          orders.push(id);
+        }
+      });
+    await sell(20);
+    await admin`ANALYZE app.paid_order, app.debit, app.journal_entry, app.journal_line, app.payout, app.payout_line`;
+    await sell(180);
     await world.pass(HELD_FOR);
     await prepare(world);
     const [first, second, ...others] = await payoutsOf(world, shop);

@@ -1106,6 +1106,8 @@ describe("the projection rules (T9, T13, T14)", () => {
           "collected_at",
           "reference",
           "saved_xof",
+          "refunded_xof",
+          "corrected_at",
         ]),
         ...of("SavingReference", ["shop", "amount_xof", "total_xof", "confirmed_at"]),
         ...at("OfferProduct"),
@@ -1325,13 +1327,19 @@ describe("the projection rules (T9, T13, T14)", () => {
       paid_xof: number;
       reference?: { amount_xof: number; total_xof: number };
       saved_xof?: number;
+      refunded_xof?: number;
+      corrected_at?: string;
     };
     for (const { total_xof, items } of values<{ total_xof: number; items: Bought[] }>("getMySavings")) {
-      for (const { quantity, paid_xof, reference, saved_xof } of items) {
+      for (const { quantity, paid_xof, reference, saved_xof, refunded_xof, corrected_at } of items) {
         expect(saved_xof === undefined).toBe(reference === undefined);
+        expect(corrected_at === undefined).toBe(refunded_xof === undefined);
+        expect(refunded_xof ?? 0).toBeLessThanOrEqual(paid_xof);
         if (!reference) continue;
         expect(reference.total_xof).toBe(reference.amount_xof * quantity);
-        expect(saved_xof).toBe(Math.max(0, reference.total_xof - paid_xof));
+        // Given back whole (no fees in these), it saved nothing; a part of it never makes the saving more (A13).
+        const kept = refunded_xof === paid_xof ? 0 : 1;
+        expect(saved_xof).toBe(kept * Math.max(0, reference.total_xof - paid_xof));
       }
       expect(total_xof).toBe(items.reduce((sum, one) => sum + (one.saved_xof ?? 0), 0));
     }
@@ -1904,6 +1912,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "refunds",
         "at_counter_xof",
         "order",
+        "holds_share",
         "decision",
         "decision_waiting",
         "debt",

@@ -225,6 +225,55 @@ const REGISTRATION: Readonly<Record<string, readonly string[]>> = {
   CatalogProposalNotRegistered: ["outcome", "reason"],
 };
 
+/**
+ * A Plan d'offre's line as everyone reads it (B15, B31): what's sold and where, how many payments are confirmed and its
+ * price now. That it takes nobody new, never why; never how many are paying, its units, or a buyer (T9, T10, A14).
+ */
+const PLAN_LINE_FIELDS = [
+  "id",
+  "state",
+  "simulated",
+  "currency",
+  "product:CampaignProduct",
+  "shop:DailyPriceShop",
+  "full_for_now",
+  "suspended",
+  "confirmed",
+  "places",
+  "minimum",
+  "provisional_xof",
+  "maximum_xof",
+  "upfront:CampaignUpfront",
+  "opens_at",
+  "closes_at",
+] as const;
+const PLAN_LINE = {
+  CampaignSummary: PLAN_LINE_FIELDS,
+  CampaignProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition"],
+  CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
+} as const;
+/** Its page (B16, W01): with every price, what's left at pickup, and where and when to collect. */
+const PLAN_PAGE = {
+  ...PLAN_LINE,
+  Campaign: [
+    ...PLAN_LINE_FIELDS,
+    "warranty_months",
+    "lowest_xof",
+    "tiers:CampaignTier[]",
+    "next:CampaignNext",
+    "balance:CampaignBalance",
+    "cancel_before",
+    "pickup:CampaignPickup",
+    "result_expected_at",
+    "decided_at",
+    "server_time",
+  ],
+  CampaignTier: ["from", "to", "unit_xof", "current"],
+  CampaignNext: ["missing", "unit_xof"],
+  CampaignBalance: ["now_xof", "most_xof"],
+  CampaignPickup: ["place:PickupPlace", "from", "until"],
+} as const;
+
 /** Each audience's whitelist: the contract's schema name, and the fields it may carry. */
 export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
@@ -290,8 +339,17 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "server_time",
     ],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
+    CampaignPage: ["items:CampaignSummary[]", "next_cursor", "server_time"],
+    ...PLAN_PAGE,
+    PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],
+    OpeningHours: ["day", "opens", "closes"],
   },
   self: {
+    // A plan as everyone reads it, and whether its shop is outside their zones (B16; T18).
+    MyCampaign: ["campaign:Campaign", "outside_my_zones"],
+    // Empty until someone can have a place (`api/st6-join`).
+    MyParticipationPage: ["items[]", "server_time"],
+    ...PLAN_PAGE,
     // The prices a buyer asked for (B08, B12; spec §6; T8, T10, T11): their own question and its zones, the
     // private answers given to them, each with its shop by name, zone and public page, and the lowest public
     // price since, as everyone reads it. Never the branch's own id, or another buyer's question or answer.
@@ -1601,8 +1659,11 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "prices:StorefrontPrice[]",
       "price_count",
       "counted_until",
+      "campaigns:CampaignSummary[]",
       "server_time",
     ],
+    ...PLAN_LINE,
+    DailyPriceShop: ["public_id", "name", "zone:ZoneRef"],
     StorefrontLink: ["public_id", "name", "zone:ZoneRef", "standing"],
     StorefrontPrice: ["id", "variant:CatalogVariantSummary", "amount_xof", "confirmed_at", "expires_at"],
     ...VARIANT_CARD,
@@ -2360,6 +2421,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "refunds:Refund[]",
       "at_counter_xof",
       "order:StudioPaidOrder",
+      "holds_share",
       "decision",
       "decision_waiting",
       "debt:StudioCaseDebt",

@@ -1,7 +1,8 @@
-// A case about a payment and its shop's side hold the shape db/migrations/0062_disputes.sql and 0063_decisions.sql give
-// them, whatever the API sends (spec §17, §19; T9, T14, T42; FQ128; docs/plans/stage-4-disputes.md). Each test writes its own rows, with random
-// ids, in a transaction that is rolled back. What the API writes is ../support/payment-cases.test.ts's,
-// ../support/branch-cases.test.ts's and ../support/decisions.test.ts's.
+// A case about a payment and its shop's side hold the shape db/migrations/0062_disputes.sql, 0063_decisions.sql and
+// 0083_reported_again.sql give them, whatever the API sends (spec §17, §19; T9, T14, T42; FQ128, FQ145;
+// docs/plans/stage-4-disputes.md). Each test writes its own rows, with random ids, in a transaction that is rolled back.
+// What the API writes is ../support/payment-cases.test.ts's, ../support/branch-cases.test.ts's,
+// ../support/decisions.test.ts's and ../support/reported-again.test.ts's.
 import { endOrder, fakeClock, lockOrder, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -205,7 +206,7 @@ describe("a case about a payment (0062; spec §17)", () => {
     }),
   );
   it(
-    "is one at a time about the shop and one about anything else, and never changes what it's about (FQ130)",
+    "is one at a time about the shop, beside one contested, and one about anything else, and never changes what it's about (FQ130, FQ145)",
     trial(async (tx) => {
       const { ours, theirs, caseId, ...rest } = await disputed(tx);
       const beside = (problem: string) => insert("support_case", reported(ours, { problem }));
@@ -219,7 +220,13 @@ describe("a case about a payment (0062; spec §17)", () => {
         expect(await saying(tx, move("support_case", caseId, over))).toBe(REFUSED);
       const next = reported(ours, { problem: "different" });
       const opened = [insert("support_case", next), insert("branch_case", side(next.id, ours))];
-      expect(await saying(tx, all(decided({ ...rest, caseId }), ...opened))).toBe("none");
+      expect(await saying(tx, all(decided({ ...rest, caseId }), ...opened), true)).toBe("none");
+      expect(await saying(tx, beside("asked_more"))).toBe(UNIQUE);
+      // The one decided is contested, beside it.
+      const appealed = { state: "appealed", appeal_statement: "Non.", appealed_at: LATER };
+      const again = all(move("support_case", caseId, appealed), move("branch_case", rest.side, { state: "in_review" }));
+      expect(await saying(tx, again, true)).toBe("none");
+      expect(await saying(tx, beside("asked_more"))).toBe(UNIQUE);
     }),
   );
   it(
@@ -319,7 +326,8 @@ describe("a decision about the shop's money (0063; FQ128; T32, T54)", () => {
       const back = { decision: "given_back", given_back_xof: 0 };
       expect(await saying(tx, decided(held, { ...unsaid, case: back, side: { outcome: "given_back" } }))).toBe(REFUSED);
       expect(await of({ refund_xof: null })).toBe(CHECK);
-      expect(await of({ still_held_by: ["dispute"] })).toBe(CHECK);
+      expect(await of({ still_held_by: ["dispute"] })).toBe("none");
+      expect(await of({ still_held_by: ["anything"] })).toBe(CHECK);
       expect(ours.payment).toBeTypeOf("string");
     }),
   );

@@ -23,7 +23,7 @@ In Assistance → « Dossiers », where cases already are: the same list, the sa
 
 **On the page,** after what it concerns:
 
-- **« L'argent de ce dossier »:** what the buyer reports, what the partner took, what went back, what's left to give back; the shop's share and what holds it; what was paid at the counter, said to stay between them. Each sum is the API's (T38). « Remboursé » on the partner's word alone (T34).
+- **« L'argent de ce dossier »:** what the buyer reports, what the partner took, what went back, what's left to give back; the shop's share and what holds it; what was paid at the counter, said to stay between them. Each sum is the API's (T38). « Remboursé » on the partner's word alone (T34). A sale reported again after its decision: that this case doesn't hold that money, and why (FQ145).
 - **What the shop owes,** when it had already been paid: the sum, the reference it must give, and that the buyer's refund waits for it (FQ128). Never said to be taken from its next payouts.
 - **« La boutique »:** its own reference, the question that waits with its date, its answer, its photos as short-lived links (T14).
 - **« Preuves »:** what the team attached, with who and when. Support reads that a file is there; finance and administration alone open it (T14).
@@ -32,7 +32,7 @@ In Assistance → « Dossiers », where cases already are: the same list, the sa
 
 **What can be done,** each folded in its own row as today:
 
-- **« Écrire à la boutique »:** a message, or a question it has two days to answer, while the API's `can_ask_shop` says so: never while a question waits. Above the field: « N'écrivez ni le nom, ni le numéro, ni les mots de l'acheteur, et ne parlez pas de ses photos : la boutique ne les voit pas. » (T9)
+- **« Écrire à la boutique »:** a message, or a question it has two days to answer, while the API's `can_ask_shop` says so: never while a question waits. Above the field: « N'écrivez ni le nom, ni le numéro, ni les mots de l'acheteur, et ne parlez pas de ses photos : la boutique ne les voit pas. » (T9) About a sale reported again, that a question holds its money until the decision (FQ145).
 - **« Donner une date à l'acheteur »:** when they'll have news, among the four dates of « Suivi » (S10). A date for news, never for money (FQ126).
 - « Ajouter une note interne » and « Écrire à l'acheteur » stay as they are.
 
@@ -41,7 +41,7 @@ A case about what the shop supplied isn't closed by « Résoudre le dossier », 
 ## 3. The second pull request: decide it
 
 - **« Décider »,** an administrator's. The page first asks the server what each end would move (`previewStudioCaseDecision`), then shows the two:
-    - **« Remis comme convenu »:** the buyer gets nothing back, and this case no longer holds the shop's money. What still holds it is named.
+    - **« Remis comme convenu »:** the buyer gets nothing back, and this case no longer holds the shop's money. What still holds it is named. One that held nothing says that it changes nothing of that money (FQ145).
     - **« Pas fourni comme convenu »:** what goes back to the buyer, and what the shop loses, or owes if it was already paid.
 - **Then** what the buyer reads, what the shop reads, and the internal reason; a last look; one button. No sum is ever typed (T43).
 - **The preview ends after ten minutes,** or when a sum moves: the page asks for a new one, shows it, and keeps what was typed. Nothing is decided on old figures. When someone else decided meanwhile, the page says so, that this send changed nothing, and shows the words typed.

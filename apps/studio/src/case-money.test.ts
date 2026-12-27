@@ -114,6 +114,13 @@ describe("the contract's values", () => {
 });
 
 describe("a case about a payment", () => {
+  it("reads whether it holds the sale's money, or null when the API doesn't say (FQ145)", () => {
+    const again = example("updateStudioSupportCase", "taken_again") as Case;
+    const holds = (value: Case) => picked(value).money?.holdsShare;
+    expect([holds(asked()), holds(waiting()), holds(again), holds(agreed())]).toEqual([true, true, false, null]);
+    expect(pickCase({ ...again, money: { ...(again["money"] as Case), holds_share: "non" } })).toBeNull();
+  });
+
   it("reads its money, each sum the API's, and the shop's side", () => {
     const c = picked(asked());
     expect(c.money).toMatchObject({

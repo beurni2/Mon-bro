@@ -49,7 +49,7 @@ The customer's words, photos, name and phone, the refund's own reference, Studio
 
 ## Words no source gives
 
-For the founder to read in the pull request: « 1 question de Mon Bro »; the titles « Le prestataire a repris un paiement », « L'argent sera rendu au client », « La vente est conforme », « Ce paiement reste à votre charge », « Ce paiement n'est pas à votre charge », « Dossier terminé »; the reasons « L'article n'a pas été remis. », « Un prix plus élevé que prévu a été demandé. », « L'article reçu n'est pas celui prévu. »; « Ce dossier ne bloque plus l'argent de cette vente. », « … rendus au prestataire le … »; « Le délai est passé. Vous pouvez encore répondre tant que Mon Bro n'a pas décidé. », « Délai de réponse passé »; « Ajouter une précision », « Votre précision est envoyée. »; « Rien n'a été envoyé : ce dossier a changé entre-temps. »; and the refusal's two sentences.
+For the founder to read in the pull request: « 1 question de Mon Bro »; the titles « Le prestataire a repris un paiement », « L'argent sera rendu au client », « La vente est conforme », « Ce paiement reste à votre charge », « Ce paiement n'est pas à votre charge », « Dossier terminé »; the reasons « L'article n'a pas été remis. », « Un prix plus élevé que prévu a été demandé. », « L'article reçu n'est pas celui prévu. »; « Ce dossier ne bloque pas l'argent de cette vente. », « … rendus au prestataire le … »; « Le délai est passé. Vous pouvez encore répondre tant que Mon Bro n'a pas décidé. », « Délai de réponse passé »; « Ajouter une précision », « Votre précision est envoyée. »; « Rien n'a été envoyé : ce dossier a changé entre-temps. »; and the refusal's two sentences.
 
 ## Tests
 

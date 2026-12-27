@@ -12,15 +12,7 @@
 // - Who may is the role's (`publish_offers`, T20) and the shop's own standing, by the server's word. Another branch
 //   chosen meanwhile closes the pages.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Redirect,
-  Stack,
-  useFocusEffect,
-  useIsFocused,
-  useLocalSearchParams,
-  usePathname,
-  useRouter,
-} from "expo-router";
+import { Redirect, Stack, useIsFocused, useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -82,6 +74,7 @@ import {
   type PlanFields,
   type PlanPage,
 } from "./planForm.ts";
+import { OFFERS, PLAN_FROM_OFFERS, SHOP_PLAN } from "./planRoutes.ts";
 import { conditionWord } from "./productWords.ts";
 import {
   cardOf,
@@ -96,15 +89,15 @@ import {
   useOpenedFor,
   useProducts,
 } from "./ProductsFlow.tsx";
+import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
 
-const OFFERS = "/pro/offres";
 /** Which product, from Offres. */
 export const NEW_PLAN_PAGE = "/pro/offres/creer";
 const ROUTES = {
   offres: {
     home: OFFERS,
-    pieces: "/pro/offres/creer/pieces",
+    pieces: PLAN_FROM_OFFERS,
     prices: "/pro/offres/creer/prix",
     publish: "/pro/offres/creer/publier",
   },
@@ -226,17 +219,6 @@ export function PlanProductFlow() {
       offline={!online}
     />
   );
-}
-
-/** Back to where the plan was begun, left once: a page put in its place would stand there twice. */
-function ToHome({ home }: { home: (typeof ROUTES)[keyof typeof ROUTES]["home"] }) {
-  const router = useRouter();
-  useFocusEffect(
-    useCallback(() => {
-      router.dismissTo(home);
-    }, [router, home]),
-  );
-  return null;
 }
 
 /** What the three pages share: the draft, its check, and what stands in their place. `over`: it's published. */
@@ -647,6 +629,14 @@ export function PlanPublishFlow() {
           header={editor.header}
           view={done.plan && publishedView(done.plan)}
           title={title}
+          onSee={
+            done.plan &&
+            (() => {
+              const id = done.plan?.id ?? "";
+              leave();
+              router.push({ pathname: SHOP_PLAN, params: { id } }, { withAnchor: true });
+            })
+          }
           onDone={leave}
         />
       </>

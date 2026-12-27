@@ -17,7 +17,15 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Deps } from "./deps.ts";
-import { backNow, endCase, keepPreview, recordDecision, type Back, type Decided } from "./case-decisions.ts";
+import {
+  backNow,
+  endCase,
+  firstWaiting,
+  keepPreview,
+  recordDecision,
+  type Back,
+  type Decided,
+} from "./case-decisions.ts";
 import { us } from "./money/reads.ts";
 import { lockOrder, type PaidOrder } from "./money/paid-orders.ts";
 import { reasonsOf, saleMoney, type HoldReason } from "./money/shares.ts";
@@ -44,19 +52,28 @@ interface Ends {
   readonly backWaitsFor: ReturnType<typeof backWaitsFor>;
 }
 
+/**
+ * What giving back would move: nothing more while another case of that sale (FQ145) has a decision to give back that waits,
+ * since that one gives all of it. This one then waits behind it.
+ */
+async function backLeft(tx: Tx, order: PaidOrder): Promise<Back> {
+  if ((await firstWaiting(tx, order.id)) === undefined) return backNow(tx, order);
+  return { refundXof: 0, shopLosesXof: 0, shopOwesXof: 0, waits: true };
+}
+
 async function endsNow(tx: Tx, caseId: string, { state }: LockedCase, now: ServerNow): Promise<Ends> {
   const side = await sideOf(tx, caseId);
   if (side?.orderId == null) throw new Error("studio-decisions: a problem with a shop without its sale");
   const order = await lockOrder(tx, side.orderId);
   const sale = await saleMoney(tx, order.id, now);
   // As it would stand right after: its hours still to come (FQ125), so nothing of what holds every sale of the shop.
-  const stillHeldBy = reasonsOf(sale.own_holds).filter((reason) => reason !== "dispute");
+  const stillHeldBy = reasonsOf(sale.own_holds.filter(({ reason, id }) => reason !== "dispute" || id !== caseId));
   const waitsFor = backWaitsFor(side, now);
   return {
     side,
     order,
     agreed: state === "appealed" ? null : stillHeldBy,
-    back: waitsFor === null ? await backNow(tx, order) : null,
+    back: waitsFor === null ? await backLeft(tx, order) : null,
     backWaitsFor: waitsFor,
   };
 }

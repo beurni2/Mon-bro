@@ -8,6 +8,8 @@
 //
 // And why a plan already published takes nobody new (`campaignStops`; the contract's CampaignStop), for its shop alone:
 // a buyer reads that it takes nobody, never why (A14).
+//
+// And whether everyone may read a plan at all (`campaignPublic`; T7, T16): while its shop's page is public.
 
 import type postgres from "postgres";
 import type { CheckState } from "../branch-check-facts.ts";
@@ -15,6 +17,7 @@ import { accountChecked } from "../money/payout-accounts.ts";
 import type { PartnerAdapter } from "../money/partner.ts";
 
 type Tx = postgres.TransactionSql;
+type Column = postgres.PendingQuery<postgres.Row[]>;
 type Partner = Pick<PartnerAdapter, "provider" | "environment"> | undefined;
 
 /** The contract's order. */
@@ -93,6 +96,12 @@ export async function mayPublish(tx: Tx, merchantId: string, partner: Partner, b
   return { allowed, eligibility, checkState };
 }
 
+/**
+ * Whether everyone may read the plans of `branch` (a column), as SQL: while its page is public, one rule for both
+ * (`app.branch_published`; T16). To everyone else a plan of any other shop isn't there (T7).
+ */
+export const campaignPublic = (tx: Tx, branch: Column) => tx`app.branch_published(${branch})`;
+
 /** The contract's order. */
 export const STOPS = ["units_missing", "shop_restricted", "not_open"] as const;
 export type Stop = (typeof STOPS)[number];
@@ -105,13 +114,7 @@ const NEEDED = ["offer_plans", "paid_joins"];
  * `missing` says whether its line is short of units it promised (spec §9). A switch at the shop or at its address is
  * the shop's affair; one of the city or the zone, everyone's.
  */
-export const campaignStops = (
-  tx: Tx,
-  asked: {
-    readonly branch: postgres.PendingQuery<postgres.Row[]>;
-    readonly missing: postgres.PendingQuery<postgres.Row[]>;
-  },
-) => tx`
+export const campaignStops = (tx: Tx, asked: { readonly branch: Column; readonly missing: Column }) => tx`
   (SELECT pg_catalog.array_remove(ARRAY[
      CASE WHEN ${asked.missing} THEN 'units_missing' END,
      CASE WHEN v.status <> 'approved' OR NOT 'offer_plans' = ANY (v.permitted_activities)

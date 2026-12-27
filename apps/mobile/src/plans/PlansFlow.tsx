@@ -9,7 +9,7 @@
 // - Nothing of Le Prix du Jour or of a request is read or shown here, and nothing is asked of a model (T66).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { MOST_ZONES, zonesKey } from "../api/daily.ts";
@@ -18,16 +18,14 @@ import { useOnline } from "../api/online.ts";
 import { forgetPlan, myPlansQuery, planQuery, plansQuery, type TheirPlan } from "../api/plans.ts";
 import { FailureError } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
-import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain, type Read } from "../daily/read.ts";
+import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain } from "../daily/read.ts";
 import { useMyZones } from "../daily/zones.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
-import { refreshedOf } from "../requests/pickupWords.ts";
-import type { DayStale } from "../screens/Daily.tsx";
 import type { HomePlansProps } from "../screens/MyPlans.tsx";
 import { PlanPage, PlanTerms } from "../screens/Plan.tsx";
 import type { PlansProps } from "../screens/Plans.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
-import { useAnnounce } from "../ui/a11y.ts";
+import { agedOf, FOLLOW_MS, useNews } from "./follow.ts";
 import { useLeave } from "./useLeave.ts";
 import {
   endsOfPlan,
@@ -40,28 +38,6 @@ import {
   planViewOf,
   stageAt,
 } from "./planWords.ts";
-
-/** Others pay meanwhile: how often what's in front is read again. */
-const FOLLOW_MS = 30_000;
-/** From what age it says when it was read: two of those reads didn't come (T52). */
-const AGED_MS = 2 * FOLLOW_MS;
-
-/** What's shown is an older read: offline, after a failed read until one comes, or an old copy being read again. */
-function agedOf(
-  query: Read<unknown>,
-  readAt: string,
-  now: number,
-  online: boolean,
-  retry: () => void,
-): DayStale | null {
-  const stale = staleOf(query, readAt, online, retry);
-  if (stale || (query.error === null && now - Date.parse(readAt) < AGED_MS)) return stale;
-  return {
-    reason: query.error === null ? "reading" : "failed",
-    refreshedAt: refreshedOf(query.data?.at ?? readAt),
-    onRetry: retry,
-  };
-}
 
 /** The running plans the buyer takes part in, whatever their zones: none until they're read (`stopped` says why), or to
  * a guest. */
@@ -280,15 +256,6 @@ function useOutside(plan: TheirPlan | null): string | null {
   const outside =
     plan.outside === true || (zones.kind === "ready" && !zones.defaults.some((zone) => zone.id === plan.shop.zoneId));
   return outside ? tb("reserve.outside", { zone: plan.shop.zone }) : null;
-}
-
-/** What changes while the page is open, each change once. `key`: null while there's nothing to compare; `known`: they
- * know it already, whatever `key` was. */
-function useNews(key: string | null, text: string | undefined, focused: boolean, known?: (was: string) => boolean) {
-  const [said, setSaid] = useState({ key, changes: 0 });
-  if (key !== null && key !== said.key)
-    setSaid({ key, changes: said.key === null || known?.(said.key) ? said.changes : said.changes + 1 });
-  useAnnounce(said.changes === 0 ? null : String(said.changes), text, focused);
 }
 
 /** B16 · Plan d'offre. */

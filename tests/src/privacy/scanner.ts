@@ -315,6 +315,51 @@ const DIFFERENCES = {
   "CorrectionEffect.frees": ["sale_id", "reference", "branch", "share_xof", "still_held_by"],
 } as const;
 
+/** A Plan d'offre as everyone reads it: its line, and its page. Never how many are paying, its stops or a buyer. */
+const SCANNED_PLAN_LINE_FIELDS = [
+  "id",
+  "state",
+  "simulated",
+  "currency",
+  "product",
+  "shop",
+  "full_for_now",
+  "suspended",
+  "confirmed",
+  "places",
+  "minimum",
+  "provisional_xof",
+  "maximum_xof",
+  "upfront",
+  "opens_at",
+  "closes_at",
+] as const;
+const SCANNED_PLAN_LINE = {
+  CampaignSummary: SCANNED_PLAN_LINE_FIELDS,
+  CampaignProduct: ["variant", "catalog_version", "condition"],
+  CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
+} as const;
+const SCANNED_PLAN_PAGE = {
+  ...SCANNED_PLAN_LINE,
+  Campaign: [
+    ...SCANNED_PLAN_LINE_FIELDS,
+    "warranty_months",
+    "lowest_xof",
+    "tiers",
+    "next",
+    "balance",
+    "cancel_before",
+    "pickup",
+    "result_expected_at",
+    "decided_at",
+    "server_time",
+  ],
+  CampaignTier: ["from", "to", "unit_xof", "current"],
+  CampaignNext: ["missing", "unit_xof"],
+  CampaignBalance: ["now_xof", "most_xof"],
+  CampaignPickup: ["place", "from", "until"],
+} as const;
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 const AUDIENCES: Readonly<
   Record<Exclude<ScannerAudience, "studio.support">, Readonly<Record<string, readonly string[]>>>
@@ -380,11 +425,19 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
+    CampaignPage: ["items", "next_cursor", "server_time"],
+    ...SCANNED_PLAN_PAGE,
+    PickupPlace: ["address", "landmark", "hours"],
+    OpeningHours: ["day", "opens", "closes"],
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
   // only as its last two digits; no installation, no code, no hash.
   self: {
+    // A plan as everyone reads it, and whether its shop is outside their zones (B16; T18).
+    MyCampaign: ["campaign", "outside_my_zones"],
+    MyParticipationPage: ["items", "server_time"],
+    ...SCANNED_PLAN_PAGE,
     // The prices a buyer asked for (B08, B12; T8, T11): their question, its zones, the private answers to them,
     // each shop by name, zone and public page, and the lowest public price since. Never a branch's own id.
     PriceInquiryCount: ["shops", "server_time"],
@@ -1469,7 +1522,17 @@ const AUDIENCES: Readonly<
     StorefrontPhoto: ["url", "width", "height"],
     // The public page and its reviews (W03, B31; spec §20; FQ44): never the buyer, the purchase, its
     // price, a day, or whether the branch reported a review. Its prices are those that count now (FQ51).
-    PublicStorefrontView: ["storefront", "other_branches", "prices", "price_count", "counted_until", "server_time"],
+    PublicStorefrontView: [
+      "storefront",
+      "other_branches",
+      "prices",
+      "price_count",
+      "counted_until",
+      "campaigns",
+      "server_time",
+    ],
+    ...SCANNED_PLAN_LINE,
+    DailyPriceShop: ["public_id", "name", "zone"],
     StorefrontLink: ["public_id", "name", "zone", "standing"],
     StorefrontPrice: ["id", "variant", "amount_xof", "confirmed_at", "expires_at"],
     ...SCANNED_VARIANT_CARD,
@@ -2095,6 +2158,7 @@ const AUDIENCES: Readonly<
       "refunds",
       "at_counter_xof",
       "order",
+      "holds_share",
       "decision",
       "decision_waiting",
       "debt",
@@ -2776,7 +2840,12 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getPublicStorefront: [
     { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "copy", object: null },
     squares("storefront", "prices", "[]", "variant", "image"),
+    squares("storefront", "campaigns", "[]", "product", "variant", "image"),
   ],
+  // The plans, for everyone, and for someone signed in.
+  listCampaigns: [squares("everyone", "items", "[]", "product", "variant", "image")],
+  getCampaign: [squares("everyone", "product", "variant", "image")],
+  getMyCampaign: [squares("self", "campaign", "product", "variant", "image")],
   // Le Prix du Jour's packs' cards, for everyone.
   listDailyProducts: [squares("everyone", "items", "[]", "variant", "image")],
   compareDailyPrices: [squares("everyone", "variant", "image")],

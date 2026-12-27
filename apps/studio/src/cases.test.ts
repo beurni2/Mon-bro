@@ -11,6 +11,7 @@ import {
   allowedFor,
   CASE_KINDS,
   eventWords,
+  freesTheShare,
   holdsTheShare,
   kindsFor,
   newsDue,
@@ -30,6 +31,7 @@ import {
   type Typed,
 } from "./cases.ts";
 import { contractExample as example } from "./contract-examples.ts";
+import { SHARE_STATES, type ShareState } from "./payments.ts";
 
 const SENTINEL = "SENTINEL_NE_DOIT_PAS_PARAITRE";
 const TYPED: Typed = { text: "", message: "", reason: "", outcome: null, question: true, look: null };
@@ -259,6 +261,23 @@ describe("what a case and a role allow", () => {
       expect(holdsTheShare({ ...report, money: { ...report.money, problem } }), problem).toBe(false);
     }
     expect(holdsTheShare({ ...report, kind: "money_recovery" })).toBe(false);
+  });
+
+  it("knows a sale reported again, which holds nothing until its shop is asked about it (FQ145)", () => {
+    const again = picked(example("updateStudioSupportCase", "taken_again"));
+    expect([holdsTheShare(again), freesTheShare(again)]).toEqual([false, true]);
+    const asked = picked(example("writeToStudioCaseShop", "asked_again"));
+    expect([holdsTheShare(asked), freesTheShare(asked)]).toEqual([true, false]);
+    const { money } = again;
+    if (money?.sale == null) throw new Error("the example has its sale");
+    const { sale } = money;
+    const at = (state: ShareState) =>
+      freesTheShare({ money: { ...money, sale: { ...sale, share: { ...sale.share, state } } } });
+    // Once a payout took that money, or when none is left, a question holds nothing of it either (F14).
+    expect(SHARE_STATES.filter(at)).toEqual(["waiting", "held", "payable"]);
+    // Of an API that doesn't say, it's held, as every report was.
+    expect(holdsTheShare({ ...again, money: { ...money, holdsShare: null } })).toBe(true);
+    expect(freesTheShare({ money: { ...money, holdsShare: null } })).toBe(false);
   });
 
   it("reads every kind, but for finance alone: the ones of its work (FQ71)", () => {

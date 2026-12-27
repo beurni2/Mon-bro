@@ -7,6 +7,7 @@ import type {
   Branch,
   BranchBlockedSalePage,
   BranchCampaign,
+  BranchCampaignPage,
   BranchCase,
   BranchCasePage,
   BranchFinances,
@@ -277,6 +278,7 @@ export type CampaignPreviewBody = Static<typeof CampaignPreview>;
 export type CampaignTermsBody = Static<typeof CampaignTerms>;
 export type CampaignPublicationBody = Static<typeof CampaignPublication>;
 export type BranchCampaignBody = Static<typeof BranchCampaign>;
+export type BranchCampaignPageBody = Static<typeof BranchCampaignPage>;
 export type ParticipationBody = Static<typeof Participation>;
 export type MyParticipationPageBody = Static<typeof MyParticipationPage>;
 export type ParticipationCancelledBody = Static<typeof ParticipationCancelled>;
@@ -2911,8 +2913,8 @@ export const isCampaignPreview = (value: unknown): value is CampaignPreviewBody 
     : value.will_say === undefined && value.terms_hash === undefined) &&
   isInstant(value.server_time);
 
-/** `POST /v1/branches/{branch_id}/campaigns`: the plan published. What M14 and M15 read of it is checked with their
- * own read (slice 8). */
+/** `POST /v1/branches/{branch_id}/campaigns`: the plan published, by what its confirmation says of it. An answer that
+ * came is never taken for a lost one because of the rest, which M14 reads (`isBranchPlan`; T54). */
 export const isBranchCampaign = (value: unknown): value is BranchCampaignBody =>
   isObject(value) &&
   isText(value.id) &&
@@ -2921,3 +2923,82 @@ export const isBranchCampaign = (value: unknown): value is BranchCampaignBody =>
   isWhole(value.places, 2) &&
   isInstant(value.closes_at) &&
   isInstant(value.server_time);
+
+/** One of a shop's own plans, on its line in Offres (slice 8; M14; T28, T37): its three figures are its places as long as
+ * anyone may join, nobody joins after the end, and its price is provisional or final, never both. Why it takes nobody
+ * new may be a later version's word: it still does. */
+const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
+  if (!isObject(value)) return false;
+  const { state, confirmed, being_paid, free, places, minimum, maximum_xof: most } = value;
+  if (![confirmed, being_paid, free].every((one) => isWhole(one, 0)) || !isWhole(places, 2)) return false;
+  const total = (confirmed as number) + (being_paid as number) + (free as number);
+  const undecided = UNDECIDED.includes(state as string);
+  const price = (one: unknown) => isWhole(one, 1) && (one as number) <= (most as number);
+  return (
+    isText(value.id) &&
+    oneOf(...UNDECIDED, "successful", "unsuccessful", "cancelled")(state) &&
+    typeof value.simulated === "boolean" &&
+    value.currency === "XOF" &&
+    isCampaignProduct(value.product) &&
+    (state === "open" || state === "scheduled" ? total === places : total <= (places as number) && free === 0) &&
+    (undecided || being_paid === 0) &&
+    isWhole(minimum, 1) &&
+    (minimum as number) <= (places as number) &&
+    (state !== "successful" || (confirmed as number) >= (minimum as number)) &&
+    (state !== "unsuccessful" || (confirmed as number) < (minimum as number)) &&
+    isWhole(most, 1) &&
+    (undecided ? price(value.provisional_xof) : value.provisional_xof === undefined) &&
+    (state === "successful" ? price(value.final_xof) : value.final_xof === undefined) &&
+    isListOf(value.stops, isText) &&
+    isInstant(value.opens_at) &&
+    isInstant(value.closes_at) &&
+    follows(value.opens_at, value.closes_at)
+  );
+};
+
+/** `GET /v1/branches/{branch_id}/campaigns` (Offres). */
+export const isBranchPlanPage = (value: unknown): value is BranchCampaignPageBody =>
+  isPageOf(value, isBranchPlanCard) && isObject(value) && isInstant(value.server_time);
+
+/** What a plan that succeeded brings (M15; T36, T38): one price for everyone who bought, each piece handed over, to hand
+ * over or ended, and what's left at the counter within what the counter brings. */
+const isPlanResult = (value: unknown, { final_xof, confirmed }: Record<string, unknown>) =>
+  isObject(value) &&
+  value.final_xof === final_xof &&
+  value.buyers === confirmed &&
+  [value.online_xof, value.counter_xof, value.left_to_collect_xof].every((one) => isWhole(one, 0)) &&
+  (value.left_to_collect_xof as number) <= (value.counter_xof as number) &&
+  [value.to_hand_over, value.handed_over, value.late, value.on_hold, value.ended].every((one) => isWhole(one, 0)) &&
+  (value.to_hand_over as number) + (value.handed_over as number) + (value.ended as number) === value.buyers &&
+  (value.late as number) <= (value.to_hand_over as number) &&
+  (value.on_hold as number) <= (value.to_hand_over as number);
+
+/** `GET /v1/branches/{branch_id}/campaigns/{campaign_id}` and its cancellation (M14, M15): the plan with its terms; what a
+ * cancellation gives back only while one is possible, what went back only when the money does, a result only with its
+ * price (T36, T37). */
+export const isBranchPlan = (value: unknown): value is BranchCampaignBody => {
+  if (!isBranchPlanCard(value) || !isObject(value.upfront)) return false;
+  const { state, upfront, if_cancelled: stopped, cancelled } = value;
+  const undecided = UNDECIDED.includes(state as string);
+  return (
+    isText(value.registration_id) &&
+    isWhole(value.warranty_months, 0) &&
+    oneOf("deposit", "full")(upfront.kind) &&
+    isWhole(upfront.amount_xof, 1) &&
+    isWhole(upfront.fees_xof, 0) &&
+    isLadder(value) &&
+    areItsDates(value) &&
+    isObject(value.pickup) &&
+    isPickupPlace(value.pickup.place) &&
+    (undecided
+      ? isObject(stopped) && stopped.buyers === value.confirmed && isWhole(stopped.back_xof, 0)
+      : stopped === undefined) &&
+    (state === "unsuccessful" || state === "cancelled" ? isWhole(value.back_xof, 0) : value.back_xof === undefined) &&
+    (state === "successful" ? isPlanResult(value.result, value) : value.result === undefined) &&
+    (state === "cancelled"
+      ? isObject(cancelled) && isInstant(cancelled.at) && isText(cancelled.by) && isOptional(cancelled.reason, isText)
+      : cancelled === undefined) &&
+    isOptional(value.stopped, (it) => isObject(it) && isInstant(it.at) && isText(it.reason)) &&
+    isInstant(value.server_time)
+  );
+};

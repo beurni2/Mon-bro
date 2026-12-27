@@ -72,7 +72,7 @@ import {
   unitsWord,
 } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
-import { HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
+import { earliest, HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
@@ -110,13 +110,6 @@ const nowOf = (...times: (string | null | undefined)[]) =>
     .filter((one): one is string => typeof one === "string")
     .sort()
     .at(-1) ?? new Date().toISOString();
-
-/** The earliest of the times two reads were answered: what's shown is at least that recent. */
-const earliest = (...times: (string | null | undefined)[]): string | null =>
-  times
-    .filter((one): one is string => typeof one === "string")
-    .sort()
-    .at(0) ?? null;
 
 /** How many promised units a count typed would leave missing: those reservations and Plans d'offre
  * hold beyond it (the api lane's slice 5 part 2 records it so, spec §9's physical exceptions). */

@@ -27,6 +27,7 @@ import { branchDebt, debtColumns, type OwedRow } from "./money/shop-debts.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { sideHolds } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
 
@@ -51,36 +52,34 @@ async function mayRead(deps: Deps, tx: Tx, request: FastifyRequest, branchId: st
 }
 
 /**
- * « Argent de la boutique » (getBranchFinances; M18): every sum at one instant, in one statement, so a sale whose payout
- * is received meanwhile is counted once. What it has to give back stands apart, each sum with its reference (FQ128).
+ * What « Argent de la boutique » says of a branch at `now` (the contract's BranchFinances): every sum at one instant, in
+ * one statement, so a sale whose payout is received meanwhile is counted once. What it has to give back stands apart,
+ * each sum with its reference (FQ128). Whoever calls it has checked its reader first (T6).
  */
-export async function getBranchFinances(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<FastifyReply> {
-  const { branch_id: branchId } = request.params as { branch_id: string };
-  const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayRead(deps, tx, request, branchId);
-    if ("refusal" in who) return who;
-    const at = tx`${pgInstant(who.now.epochMicroseconds)}::timestamptz`;
-    // What holds every sale: the account, as the partner that would hold their money knows it (T44), and the shop.
-    const { provider = null, environment = null } = deps.partner ?? {};
-    const of = {
-      merchant: tx`${who.branch.merchantId}`,
-      branch: tx`${branchId}`,
-      provider: tx`${provider}::text`,
-      environment: tx`${environment}::text`,
-    };
-    const [sums] = await tx<
-      (BranchMoney & {
-        readonly paid_out_xof: number;
-        readonly undecided_xof: number;
-        readonly to_give_back_xof: number;
-        readonly owes: readonly OwedRow[];
-        readonly wide: readonly HoldReason[];
-      })[]
-    >`
+export async function financesOf(
+  tx: Tx,
+  { id: branchId, merchantId }: BranchFacts,
+  partner: Deps["partner"],
+  now: ServerNow,
+): Promise<Record<string, unknown>> {
+  const at = tx`${pgInstant(now.epochMicroseconds)}::timestamptz`;
+  // What holds every sale: the account, as the partner that would hold their money knows it (T44), and the shop.
+  const { provider = null, environment = null } = partner ?? {};
+  const of = {
+    merchant: tx`${merchantId}`,
+    branch: tx`${branchId}`,
+    provider: tx`${provider}::text`,
+    environment: tx`${environment}::text`,
+  };
+  const [sums] = await tx<
+    (BranchMoney & {
+      readonly paid_out_xof: number;
+      readonly undecided_xof: number;
+      readonly to_give_back_xof: number;
+      readonly owes: readonly OwedRow[];
+      readonly wide: readonly HoldReason[];
+    })[]
+  >`
       SELECT there.*,
              (SELECT coalesce(sum(p.amount_xof), 0)::float8 FROM app.payout p
               WHERE p.branch_id = ${branchId} AND ${payoutStateAt(tx, at)} = 'paid') AS paid_out_xof,
@@ -96,23 +95,31 @@ export async function getBranchFinances(
                     FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id JOIN app.shop_debt s ON s.debit_id = d.id
                     WHERE o.branch_id = ${branchId}) its WHERE its.left_xof > 0) AS owes,
              ARRAY(SELECT hold.reason FROM (${shopHolds(tx, of, at)}) hold (reason, since, until, id, reference)) AS wide
-      FROM (${branchSums(tx, branchId, deps.partner, who.now)}) there
+      FROM (${branchSums(tx, branchId, partner, now)}) there
     `;
-    if (sums === undefined) throw new Error("branch-money: a sum without a row");
-    const { wide, owes, ...money } = sums;
-    return {
-      value: {
-        branch: await readBranchRef(tx, branchId),
-        currency: "XOF",
-        ...money,
-        blocked_for_all: wide
-          .filter((reason) => reason !== "account_not_verified" || deps.partner !== undefined)
-          .sort(),
-        to_return_xof: owes.reduce((all, { left_xof: left }) => all + left, 0),
-        debts: owes.map(branchDebt),
-        server_time: contractInstant(who.now.epochMicroseconds),
-      },
-    };
+  if (sums === undefined) throw new Error("branch-money: a sum without a row");
+  const { wide, owes, ...money } = sums;
+  return {
+    branch: await readBranchRef(tx, branchId),
+    currency: "XOF",
+    ...money,
+    blocked_for_all: wide.filter((reason) => reason !== "account_not_verified" || partner !== undefined).sort(),
+    to_return_xof: owes.reduce((all, { left_xof: left }) => all + left, 0),
+    debts: owes.map(branchDebt),
+    server_time: contractInstant(now.epochMicroseconds),
+  };
+}
+
+/** « Argent de la boutique » (getBranchFinances; M18). */
+export async function getBranchFinances(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { branch_id: branchId } = request.params as { branch_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const who = await mayRead(deps, tx, request, branchId);
+    return "refusal" in who ? who : { value: await financesOf(tx, who.branch, deps.partner, who.now) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "branch", "BranchFinances", answer.value);
@@ -120,12 +127,17 @@ export async function getBranchFinances(
 
 // ---- What's blocked.
 
-/** « Voir le dossier »: the shop's case about each of these sales, until it's resolved; the one that blocks it, of two. */
+/**
+ * « Voir le dossier »: the shop's case about each of these sales, until it's resolved. Of several, the one that blocks it: a
+ * customer's report that holds nothing comes last (FQ145).
+ */
 async function openCases(tx: Tx, orderIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
   const rows = await tx<{ id: string; order_id: string }[]>`
     SELECT DISTINCT ON (b.order_id) b.id, b.order_id FROM app.branch_case b
     WHERE b.order_id = ANY (${[...orderIds]}) AND b.state <> 'resolved'
-    ORDER BY b.order_id, pg_catalog.array_position(ARRAY['dispute', 'payment_taken_back', 'sale'], b.kind)
+    ORDER BY b.order_id, b.kind = 'dispute' AND NOT ${sideHolds(tx)},
+             pg_catalog.array_position(ARRAY['dispute', 'payment_taken_back', 'sale'], b.kind),
+             b.opened_at, b.id COLLATE "C"
   `;
   return new Map(rows.map(({ id, order_id: order }) => [order, id]));
 }

@@ -177,6 +177,42 @@ test("S07 / Décider: remis comme convenu asks nothing of the product, and names
   expect(made?.body).toMatchObject({ decision: "supplied_as_agreed" });
 });
 
+test("S07 / Décider: about a sale reported again, nothing of the shop's money moves, nor when it leaves (FQ145)", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "web-decide-case-again", "web-decide-again");
+  await expect(effects(page, "Remis comme convenu")).toHaveText([
+    "Remis comme convenu",
+    "Cette décision ne rend pas d’argent à l’acheteur.",
+    "Cette décision ne change rien à l’argent de la boutique.",
+  ]);
+  // The shop wasn't heard about this report: its money can't go back yet (FQ128).
+  await expect(actions(page).getByRole("radio")).toHaveCount(1);
+  await expect(
+    page.getByText(/^Pour décider «\sPas fourni comme convenu\s», posez d’abord une question à la boutique/u),
+  ).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S07-decider-de-nouveau");
+
+  // The first decision is contested too: that case holds the money, not this one.
+  await open(page, context, "web-decide-case-again-beside", "web-decide-again-beside");
+  await expect(effects(page, "Remis comme convenu")).toHaveText([
+    "Remis comme convenu",
+    "Cette décision ne rend pas d’argent à l’acheteur.",
+    /^L’argent de la boutique reste bloqué pour une autre raison\s:$/u,
+    "Un autre dossier est ouvert sur cet achat.",
+  ]);
+
+  // Decided, and contested in its turn: it still holds nothing.
+  await open(page, context, "web-money-case-again-appealed", "web-decide-again-appeal");
+  await expect(effects(page, "Garder «")).toHaveText([
+    /^Garder «\sRemis comme convenu\s»$/u,
+    "Cette décision ne rend pas d’argent à l’acheteur.",
+    "Cette décision ne change rien à l’argent de la boutique.",
+  ]);
+});
+
 test("S07 / Décider: a shop already paid would owe that money, and a payout on its way makes it wait", async ({
   page,
   context,
