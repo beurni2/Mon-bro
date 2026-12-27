@@ -1,0 +1,12 @@
+{
+  "scope": "Mon Bro handoff 8 uniquement ; ne modifie pas les tokens de marque",
+  "colors": {
+    "separateur-opaque": {
+      "value": "#C9D8CE",
+      "purpose": "Traits de séparation et bordure discrète dans les exports statiques",
+      "note": "Approximation opaque locale d’un séparateur forest transparent sur fond clair ; à remplacer par la règle du composant source lors de l’intégration."
+    }
+  },
+  "icons": [],
+  "note": "Les pictogrammes utilisés sont les pictogrammes fonctionnels déjà présents dans le générateur du handoff précédent ; aucun nouveau pictogramme de produit n’est proposé."
+}
