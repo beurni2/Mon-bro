@@ -32,6 +32,16 @@ export function pageOf(pathname: string): { readonly kind: PageKind; readonly id
   }
 }
 
+/** Whether an address's escapes decode: Next answers 500 to one whose don't, wherever it leads. */
+function isAddress(pathname: string): boolean {
+  try {
+    decodeURIComponent(pathname);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** This server's own word to itself, new at each start: no visitor can send it. */
 const TO_MYSELF = `myself-${makeNonce()}`;
 
@@ -69,7 +79,13 @@ export async function proxy(request: NextRequest) {
   headers.delete(PROBE_HEADER);
   const { pathname } = request.nextUrl;
   const page = pageOf(pathname);
-  const outcome = page === null ? null : known ? "unavailable" : await probe(page.kind, page.id);
+  const outcome = !isAddress(pathname)
+    ? "missing"
+    : page === null
+      ? null
+      : known
+        ? "unavailable"
+        : await probe(page.kind, page.id);
   if (outcome === "unavailable") {
     if (!known) {
       const answer = await answeredUnavailable(pathname);
