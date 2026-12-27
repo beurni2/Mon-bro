@@ -14,6 +14,7 @@
 //   purchase with its immutable receipt. The code the buyer presents goes in its body and nowhere else:
 //   never in a key, a query, a log or the cache (T13).
 import { commandHeaders } from "./commands.ts";
+import { isSimulated } from "./payments.ts";
 import { ownCard, type OwnAttribute } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -26,6 +27,30 @@ import {
 } from "./shapes.ts";
 
 export type PurchaseState = BranchPurchaseBody["state"];
+
+/** What a Plan d'offre adds to the purchase it made (Stage 6; ADR-078): its final price, the part of it paid online, and
+ * whether its last day has passed, after which it still waits (FQ135). */
+export type PlanSale = {
+  /** The plan. */
+  id: string;
+  finalPrice: number;
+  paidOnline: number;
+  late: boolean;
+  /** Its money is the simulated partner's: said wherever the sale shows (T44). */
+  simulated: boolean;
+  /** Why it ended without a handover, as this caller may read it; null when it hasn't, or isn't said. */
+  ended: "not_supplied" | "dispute" | "payment_taken_back" | null;
+};
+
+const ENDS = ["not_supplied", "dispute", "payment_taken_back"] as const;
+const planSale = (body: NonNullable<BranchPurchaseBody["campaign"]>): PlanSale => ({
+  id: body.campaign_id,
+  finalPrice: body.final_xof,
+  paidOnline: body.paid_online_xof,
+  late: body.late,
+  simulated: isSimulated(body),
+  ended: ENDS.find((one) => one === body.ended_because) ?? null,
+});
 
 /** One of the branch's purchases as the phone keeps it for M16's board: its card's fields, nothing
  * else. */
@@ -45,6 +70,9 @@ export type ShopPurchase = {
   onHold: boolean;
   deadline: string;
   handedOverAt: string | null;
+  /** With one a Plan d'offre made alone: whether its last day has passed, for it waits all the same (FQ135), and whether
+   * its money is the simulated partner's (T44). */
+  plan?: { late: boolean; simulated: boolean };
 };
 
 /** The branch's purchases, with the server's time of the answer (T1). */
@@ -65,6 +93,7 @@ export const shopPurchase = (body: SummaryBody): ShopPurchase => ({
   onHold: body.on_hold,
   deadline: body.deadline,
   handedOverAt: body.handed_over_at ?? null,
+  ...(body.campaign ? { plan: { late: body.campaign.late, simulated: isSimulated(body.campaign) } } : {}),
 });
 
 /** The most pages read in one go, 100 each: a pilot branch has far fewer purchases. */
@@ -73,36 +102,42 @@ const MOST_PAGES = 10;
 /** `GET /v1/branches/{branch_id}/purchases` (M16): every page of the branch's purchases, in the
  * server's order (ready first, the nearest deadline first; then the others, the newest first), for
  * staff holding `confirm_pickups` (FORBIDDEN otherwise, T20). Each is kept once, where it first came. */
-export const branchPurchasesQuery = (send: Send, branchId: string) => async (): Promise<Fetched<ShopPurchases>> => {
-  const items: ShopPurchase[] = [];
-  const seen = new Set<string>();
-  let cursor: string | undefined;
-  let at: string | null = null;
-  let serverTime = "";
-  for (let page = 0; page < MOST_PAGES; page += 1) {
-    const answer: Fetched<BranchPurchasePageBody> = await fetched(
-      send,
-      {
-        method: "GET",
-        path: "/v1/branches/{branch_id}/purchases",
-        params: { branch_id: branchId },
-        query: { limit: 100, ...(cursor ? { cursor } : {}) },
-      },
-      isBranchPurchasePage,
-    );
-    at ??= answer.at;
-    // The last page's time: the screen moves it on from when the whole list came (T1).
-    serverTime = answer.data.server_time;
-    for (const one of answer.data.items) {
-      if (seen.has(one.id)) continue;
-      seen.add(one.id);
-      items.push(shopPurchase(one));
+export const branchPurchasesQuery =
+  (send: Send, branchId: string, only: { planId?: string } = {}) =>
+  async (): Promise<Fetched<ShopPurchases>> => {
+    const items: ShopPurchase[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    let at: string | null = null;
+    let serverTime = "";
+    for (let page = 0; page < MOST_PAGES; page += 1) {
+      const answer: Fetched<BranchPurchasePageBody> = await fetched(
+        send,
+        {
+          method: "GET",
+          path: "/v1/branches/{branch_id}/purchases",
+          params: { branch_id: branchId },
+          query: {
+            limit: 100,
+            ...(only.planId === undefined ? {} : { campaign_id: only.planId }),
+            ...(cursor ? { cursor } : {}),
+          },
+        },
+        isBranchPurchasePage,
+      );
+      at ??= answer.at;
+      // The last page's time: the screen moves it on from when the whole list came (T1).
+      serverTime = answer.data.server_time;
+      for (const one of answer.data.items) {
+        if (seen.has(one.id)) continue;
+        seen.add(one.id);
+        items.push(shopPurchase(one));
+      }
+      cursor = answer.data.next_cursor;
+      if (!cursor) break;
     }
-    cursor = answer.data.next_cursor;
-    if (!cursor) break;
-  }
-  return { data: { items, serverTime }, at };
-};
+    return { data: { items, serverTime }, at };
+  };
 
 /** A reference as the buyer shows it, in the contract's form (« R3K8-4TXD »): letters in capitals,
  * spaces dropped, the dash put back between the two halves; null for anything else. */
@@ -147,6 +182,8 @@ export type CounterPurchase = {
   reference: string;
   state: PurchaseState;
   branch: { id: string; name: string; zone: string };
+  /** The variant, by id: its line of the branch's stock (M11). */
+  variantId: string;
   title: string;
   attributes: OwnAttribute[];
   condition: "new" | "used";
@@ -157,6 +194,8 @@ export type CounterPurchase = {
   deadline: string;
   receipt: CounterReceipt | null;
   handedOverBy: "owner" | "cashier" | null;
+  /** With one a Plan d'offre made alone. */
+  plan?: PlanSale;
   serverTime: string;
 };
 
@@ -165,6 +204,7 @@ const counterPurchase = (body: BranchPurchaseBody): CounterPurchase => ({
   reference: body.reference,
   state: body.state,
   branch: { id: body.branch.id, name: body.branch.name, zone: body.branch.zone.name },
+  variantId: body.product.variant.id,
   title: body.product.variant.title,
   attributes: ownCard(body.product.variant).attributes,
   condition: body.product.condition,
@@ -182,6 +222,7 @@ const counterPurchase = (body: BranchPurchaseBody): CounterPurchase => ({
       }
     : null,
   handedOverBy: body.handed_over_by ?? null,
+  ...(body.campaign ? { plan: planSale(body.campaign) } : {}),
   serverTime: body.server_time,
 });
 
@@ -206,6 +247,33 @@ export const branchPurchaseQuery =
     );
     return { data: checked(answer.data, branchId, purchaseId), at: answer.at };
   };
+
+/** The most the contract takes of a reason. */
+export const REASON_LENGTH = 300;
+
+/** `POST /v1/branches/{branch_id}/purchases/{purchase_id}/not-supplied` (F12; FQ140): the shop can't supply a buyer of
+ * its plan. The sale ends and what they paid online goes back; under `key` for every retry of the same one (T54). Only
+ * Mon Bro reads the reason. */
+export async function reportNotSupplied(
+  send: Send,
+  key: string,
+  branchId: string,
+  purchaseId: string,
+  reason: string,
+): Promise<CounterPurchase> {
+  const answer = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/branches/{branch_id}/purchases/{purchase_id}/not-supplied",
+      params: { branch_id: branchId, purchase_id: purchaseId },
+      headers: commandHeaders(key),
+      body: { reason },
+    },
+    isBranchPurchase,
+  );
+  return checked(answer.data, branchId, purchaseId);
+}
 
 /** What « Confirmer la remise » sends: the code the buyer presents, the amount the cashier confirmed,
  * and the shop's receipt number when money is due. */

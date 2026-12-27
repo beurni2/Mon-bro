@@ -16,7 +16,11 @@ import { ShopPlanPage, type ShopPlanPageProps } from "../screens/ShopPlan.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import {
   CounterSearch,
+  CannotSupply,
   HandoverForm,
+  HandoverOver,
+  HandoverToRead,
+  PlanSalesList,
   HandoverMissing,
   HandoverReceipt,
   HandoverSuspended,
@@ -70,6 +74,7 @@ import { codeSpoken, kindOf, refreshedOf, reservationViewOf, type Refund } from 
 import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from "../screens/Receipt.tsx";
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
 import type { PriceAlert } from "../api/alerts.ts";
+import { REASON_LENGTH, type CounterPurchase, type ShopPurchase } from "../api/purchases.ts";
 import { AlertPage, AlertsPage, type AlertPageProps, type AlertsPageProps } from "../screens/Alerts.tsx";
 import { AskedListPage, AskedPage } from "../screens/Asked.tsx";
 import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../screens/Daily.tsx";
@@ -144,9 +149,11 @@ import { blockedViewOf, moneyViewOf } from "../pro/moneyWords.ts";
 import {
   boardCardOf,
   boardOf,
+  cannotOf,
   handoverOf,
   lastTryOf,
   orderOf,
+  overOf,
   receiptOf,
   tooManyOf,
   type CounterFilter,
@@ -305,6 +312,7 @@ import {
   labMerchant,
   labMine,
   labOffers,
+  labPlanSales,
   labOfferGuide,
   labProducts,
   labProposals,
@@ -966,6 +974,7 @@ const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) 
       since={null}
       offline={false}
       onStock={noop}
+      onSales={plan?.result && plan.result.toHandOver > 0 ? noop : null}
       again={{ resume: false, full: false, onAgain: noop }}
       cancel={noCancel}
       {...more}
@@ -2265,7 +2274,7 @@ const handover = (more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
   sales(
     <HandoverForm
       header={awaAs(rolesLine(["cashier"]))}
-      view={handoverOf(labCounter.ready)}
+      view={handoverOf(labCounter.ready, counterNow)}
       code={labCounter.enteredCode}
       onCode={noop}
       receipt={labCounter.receiptNumber}
@@ -2286,6 +2295,62 @@ const handoverReceipt = (done: boolean) => {
   if (!receipt) throw new Error("the Lab's handed-over purchase has its receipt");
   return sales(
     <HandoverReceipt header={awaAs(rolesLine(["cashier"]))} done={done} receipt={receipt} met={!done} onBack={noop} />,
+  );
+};
+/** One a Plan d'offre made (Stage 6, slice 9), at Boutique A · Gounghin's counter as handoff 8's F17 draws it: its owner,
+ * who may also say that it can't be supplied. */
+const planNow = Date.parse(labPlanSales.now);
+const planPlace = tp("scope", { business: labMoney.shop.business, branch: labMoney.shop.branch });
+const planSale = (purchase: CounterPurchase, more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
+  handover({
+    header: moneyHeader,
+    view: handoverOf(purchase, Date.parse(purchase.serverTime)),
+    place: planPlace,
+    onCannot: noop,
+    ...more,
+  });
+const planBoard = (items: readonly ShopPurchase[], now: number) => {
+  const board = boardOf(items, now, "ready");
+  return sales(
+    <SalesBoard
+      header={moneyHeader}
+      filters={board.filters}
+      filter="ready"
+      onFilter={noop}
+      cards={board.cards}
+      none={board.none}
+      onOpen={noop}
+      onReservations={noop}
+      onMoney={noop}
+      onCounter={noop}
+    />,
+  );
+};
+const planOver = (purchase: CounterPurchase, onStock: (() => void) | null = null) => {
+  const over = overOf(purchase);
+  if (!over) throw new Error("the Lab's ended sale is a plan's");
+  return sales(
+    <HandoverOver header={moneyHeader} over={over} onStock={onStock} onBack={noop} backLabel={tp("counter.back")} />,
+  );
+};
+const cannot = (more: Partial<ComponentProps<typeof CannotSupply>> = {}) => {
+  const view = cannotOf(labPlanSales.deposit);
+  if (!view) throw new Error("the Lab's sale to hand over is a plan's");
+  return sales(
+    <CannotSupply
+      header={moneyHeader}
+      view={view}
+      reason=""
+      onReason={noop}
+      most={REASON_LENGTH}
+      notice={null}
+      busy={false}
+      offline={false}
+      onConfirm={noop}
+      onKeep={noop}
+      place={planPlace}
+      {...more}
+    />,
   );
 };
 const counterFound = boardCardOf(labCounter.found, counterNow);
@@ -4487,10 +4552,21 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M15-verification-en-cours": () => shopPlan(labShopPlans.verifying),
   "M15-reussi": () => shopPlan(labShopPlans.sold),
   "M15-exceptions": () => shopPlan(labShopPlans.exceptions),
+  "M15-a-remettre": () =>
+    offersTab(
+      <PlanSalesList
+        header={moneyHeader}
+        cards={boardOf(labPlanSales.lateBoard, Date.parse(labPlanSales.late.serverTime), "ready").cards}
+        stale={null}
+        onOpen={noop}
+        onBack={noop}
+      />,
+    ),
   "M15-minimum-non-atteint": () => shopPlan(labShopPlans.missed),
   "M15-annule": () => shopPlan(labShopPlans.cancelled),
   "M16-aucune-vente": () => pro("sales", "ventes"),
   "M16-a-remettre": () => counterBoard("ready"),
+  "M16-a-remettre-plan": () => planBoard(labPlanSales.board, planNow),
   "M16-remis": () => counterBoard("collected"),
   // Stage 4: for whoever may read the branch's money, the way to it.
   "M16-argent-de-la-boutique": () => atEnd(counterBoard("held", true)),
@@ -4652,6 +4728,30 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M17-retrait-montant-modifie": () =>
     handover({ code: "", acked: false, ready: false, notice: tp("counter.handover.balanceChanged") }),
+  "M17-retrait-acompte": () => planSale(labPlanSales.deposit),
+  "M17-retrait-prepaye": () => planSale(labPlanSales.inFull, { receipt: "" }),
+  "M17-retrait-dernier-jour-passe": () => planSale(labPlanSales.late, { code: "", acked: false, ready: false }),
+  "M17-retrait-remis-plan": () => {
+    const receipt = receiptOf(labPlanSales.collected, planNow);
+    if (!receipt) throw new Error("the Lab's handed-over purchase has its receipt");
+    return sales(<HandoverReceipt header={moneyHeader} done receipt={receipt} met={false} onBack={noop} />);
+  },
+  "M17-reservation-a-remettre": () =>
+    offersTab(
+      <HandoverToRead
+        header={<ProHeader {...labMoney.shop} role={rolesLine(["manager"])} />}
+        order={orderOf(labPlanSales.deposit)}
+        late={null}
+        onCannot={noop}
+        onBack={noop}
+        backLabel={tp("reservations.released.back")}
+      />,
+    ),
+  "M17-vente-terminee": () => planOver(labPlanSales.notSupplied, noop),
+  "M17-vente-terminee-paiement-rendu": () => planOver(labPlanSales.takenBack),
+  "M17-ne-peut-pas-fournir": () => cannot(),
+  "M17-ne-peut-pas-fournir-sans-reponse": () =>
+    cannot({ reason: labPlanSales.reason, notice: tp("counter.cannot.unknown") }),
   "M17-retrait-remise-suspendue": () =>
     sales(<HandoverSuspended header={awaAs(rolesLine(["cashier"]))} order={orderOf(labCounter.held)} onBack={noop} />),
   // Too many tries (RATE_LIMITED): the wait the server gave; the code forgotten, the tick kept.

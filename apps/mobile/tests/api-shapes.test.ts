@@ -16,6 +16,7 @@ import { blockedMoneyQuery, shopMoneyQuery } from "../src/api/shopMoney.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
 import { ownPrice } from "../src/api/prices.ts";
+import { branchPurchaseQuery } from "../src/api/purchases.ts";
 
 import {
   isBranch,
@@ -1250,6 +1251,66 @@ test("the prices asked of a branch and its answers are read as the contract give
   expect(Object.keys(kept ?? {}).sort()).toEqual(["askers", "count", "moreWaiting", "price", "variant"]);
   expect(Object.keys(kept?.askers[0] ?? {}).sort()).toEqual(["answer", "askedAt", "expiresAt", "id"]);
   expect(Object.keys(kept?.askers[0]?.answer ?? {}).sort()).toEqual(["amount", "expiresAt", "held", "id", "version"]);
+});
+
+test("a plan's purchase and reservation, at the counter: sums that don't hold are refused, and why it ended only as this caller may read it (Stage 6, slice 9)", async () => {
+  type Sale = Record<string, unknown> & { campaign?: Record<string, unknown> };
+  type Planned = Sale & { campaign: Record<string, unknown> };
+  const all = [...examples("getBranchPurchase"), ...examples("redeemPurchase")] as Sale[];
+  const sales = all.filter((one): one is Planned => one.campaign !== undefined);
+  expect(sales.length).toBeGreaterThan(4);
+  for (const one of sales) expect(isBranchPurchase(one)).toBe(true);
+  const due = sales.find((one) => one.state === "ready" && (one.amount_due_xof as number) > 0);
+  if (!due) throw new Error("no example");
+  const said = (fields: Record<string, unknown>, more: Record<string, unknown> = {}) =>
+    isBranchPurchase({ ...due, ...more, campaign: { ...due.campaign, ...fields } });
+  expect(said({})).toBe(true);
+  // What's left is the final price less what was paid online, or nothing: never another sum (T39).
+  expect(said({ paid_online_xof: 2_999 })).toBe(false);
+  expect(said({ final_xof: 12_000 })).toBe(false);
+  // 0 only once it's over: still to hand over with 7 000 left, « Rien à encaisser » would give the piece away.
+  expect(said({}, { amount_due_xof: 0 })).toBe(false);
+  expect(said({}, { state: "cancelled", amount_due_xof: 0 })).toBe(true);
+  expect(said({ ended_because: "dispute" })).toBe(false);
+  expect(said({}, { quantity: 2 })).toBe(false);
+  for (const field of ["campaign_id", "final_xof", "paid_online_xof", "late"])
+    expect([field, said({ [field]: undefined })]).toEqual([field, false]);
+  // A reason this app doesn't know yet doesn't hide the sale: it's over, and the page says no more.
+  expect(said({ ended_because: "later_word" }, { state: "cancelled", amount_due_xof: 0 })).toBe(true);
+  const read = (body: unknown) =>
+    branchPurchaseQuery(
+      () => Promise.resolve({ kind: "ok", status: 200, body, serverTime: null }) as never,
+      (due.branch as { id: string }).id,
+      due.id as string,
+    )();
+  const over = { ...due, state: "cancelled", amount_due_xof: 0 };
+  const kept = await read({ ...over, campaign: { ...due.campaign, ended_because: "later_word", payer: "SENTINEL" } });
+  expect(kept.data.plan).toEqual({
+    id: due.campaign.campaign_id,
+    finalPrice: due.campaign.final_xof,
+    paidOnline: due.campaign.paid_online_xof,
+    late: due.campaign.late,
+    simulated: true,
+    ended: null,
+  });
+  // Its receipt's two payments are the plan's own.
+  const done = sales.find((one) => one.state === "collected") as
+    (Planned & { receipt: Record<string, unknown> }) | undefined;
+  if (!done) throw new Error("no example");
+  expect(isBranchPurchase({ ...done, receipt: { ...done.receipt, paid_online_xof: 0 } })).toBe(false);
+  expect(isBranchPurchase({ ...done, receipt: { ...done.receipt, paid_at_counter_xof: 1 } })).toBe(false);
+  // On the board and in M12, only that a plan made it and whether its last day has passed.
+  for (const [operation, isPage] of [
+    ["listBranchPurchases", isBranchPurchasePage],
+    ["listBranchReservations", isBranchReservationPage],
+  ] as const) {
+    const page = (examples(operation) as { items: Sale[] }[]).find((one) =>
+      one.items.some((item) => item.campaign !== undefined),
+    );
+    expect([operation, page !== undefined && isPage(page)]).toEqual([operation, true]);
+    const broken = page?.items.map((item) => ({ ...item, campaign: { ...item.campaign, late: "non" } }));
+    expect([operation, isPage({ ...page, items: broken })]).toEqual([operation, false]);
+  }
 });
 
 test("the branch's purchases, one at the counter and its handover are read as the contract gives them; one missing what M16 or M17 shows is refused (app/st2-counter)", () => {

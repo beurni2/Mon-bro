@@ -10,6 +10,7 @@ import type { ReservationState, ShopReservation } from "../api/reservations.ts";
 import { tp } from "../copy/index.ts";
 import { stateAt } from "../requests/reservationWords.ts";
 import { countText } from "../requests/terms.ts";
+import { deadlineSaid } from "./counterWords.ts";
 import { cardLine, conditionWord } from "./productWords.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 
@@ -122,6 +123,7 @@ function amountOf(state: ReservationState, amount: number) {
 function timeOf(reservation: ShopReservation, state: ReservationState, now: number): Said | null {
   const key = state === "reserved" && !reservation.onHold ? "deadline" : state === "expired" ? "passed" : null;
   if (!key) return null;
+  if (key === "deadline") return deadlineSaid(reservation, now);
   return {
     text: tp(`reservations.${key}`, { date: at(reservation.deadline, now) }),
     spoken: tp(`reservations.${key}Spoken`, { date: formatFullDateTime(reservation.deadline) }),
@@ -136,6 +138,8 @@ const isReleased = (state: ReservationState) => state === "expired" || state ===
 /** One of F28's cards. */
 export type ShopCardView = {
   id: string;
+  /** It says a sum, in the simulated partner's money (T44): said over its state's cards, or in this one. */
+  simulated: boolean;
   badge: string;
   title: string;
   line: string;
@@ -147,7 +151,7 @@ export type ShopCardView = {
   /** The line's stock falls short of it (spec §9): still collectable. */
   stockException: string | null;
   /** « Ouvrir cette réservation »: M12 / Libérée for one released; a reserved one opens the counter's
-   * handover (M17, slice 8b). */
+   * handover (M17, slice 8b), and one a plan made its own page there, which says how it ended. */
   opens: boolean;
   /** What a screen reader hears for its button: « Ouvrir la réservation K 7 Q M, 4 T X D ». */
   openLabel: string;
@@ -167,6 +171,7 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
   const stockException = live && reservation.stockException ? tp("reservations.stockException") : null;
   return {
     id: reservation.id,
+    simulated: amount !== null && (reservation.plan?.simulated ?? false),
     badge: shopBadgeOf(state),
     title: reservation.title,
     line,
@@ -175,7 +180,7 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
     time,
     held,
     stockException,
-    opens: live || isReleased(state),
+    opens: live || isReleased(state) || (state === "resolved" && reservation.plan !== undefined),
     openLabel: tp("reservations.openLabel", { reference: spokenReference(reservation.reference) }),
     spoken: [
       tp("reservations.cardSpoken", { title: reservation.title, state: shopBadgeOf(state) }),

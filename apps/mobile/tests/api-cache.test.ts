@@ -342,6 +342,21 @@ test("purgeLostAccess removes a branch's leads, a lead, its offer and Offres's l
   expect(all().sort()).toEqual([keys.branch("b-1", "products"), keys.branch("b-1", "stock")].sort());
 });
 
+test("purgeLostAccess keeps a sale and a plan's sales for whoever holds the counter or publishes plans there, and drops them with both (Stage 6, slice 9)", () => {
+  const client = newClient();
+  const sale = keys.branch("b-1", "purchase", "p-1");
+  const planned = keys.branch("b-1", "plan-purchases", "c-1");
+  const board = keys.branch("b-1", "purchases");
+  const kept = (capabilities: string[]) => {
+    for (const key of [sale, planned, board]) client.setQueryData(key, { data: 1 });
+    purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities }] });
+    return [sale, planned, board].map((key) => client.getQueryData(key) !== undefined);
+  };
+  expect(kept(["confirm_pickups"])).toEqual([true, true, true]);
+  expect(kept(["publish_offers"])).toEqual([true, true, false]);
+  expect(kept(["adjust_stock"])).toEqual([false, false, false]);
+});
+
 test("purgeLostAccess removes Accueil's counts once none of their rights is held there (T20)", () => {
   const client = newClient();
   const kept = () => client.getQueryData(keys.branch("b-1", "dashboard")) !== undefined;
