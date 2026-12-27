@@ -2,7 +2,7 @@
 // database as `monbro_app`, with the fake clock, fresh keys and a recording SMS adapter, and the
 // steps every test takes through it: ask for a code, verify it, enrol, verify the second factor.
 // Every number and installation it hands out is removed with what the API wrote for it.
-import { buildApp, runStaffCommand, type StudioRole } from "@monbro/api";
+import { API_LINK, buildApp, connect, HEALTH_LINK, runStaffCommand, type StudioRole } from "@monbro/api";
 import {
   fakeClock,
   fakeEmbedding,
@@ -23,7 +23,7 @@ import type { AuthConfig } from "@monbro/api/testing";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import type { Sql } from "postgres";
 import { installationId, removeAccounts, syntheticNumber } from "../accounts.ts";
-import { appSql } from "../database.ts";
+import { appSql, databaseUrl } from "../database.ts";
 
 export type Json = Record<string, unknown>;
 
@@ -106,8 +106,19 @@ export function comparable(answer: LightMyRequestResponse): string {
   return JSON.stringify({ status: answer.statusCode, headers, body });
 }
 
-export function makeKit(options: { testCodes?: Record<string, string>; environment?: "dev" | "prod" } = {}): Kit {
+interface KitOptions {
+  readonly testCodes?: Record<string, string>;
+  readonly environment?: "dev" | "prod";
+  /** The API on pools of its own within the server's limits (services/api/src/server.ts), not on the tests' one. */
+  readonly limited?: boolean;
+}
+
+export function makeKit(options: KitOptions = {}): Kit {
   const sql = appSql(6);
+  const served =
+    options.limited === true
+      ? { sql: connect(databaseUrl(), API_LINK), healthSql: connect(databaseUrl(), HEALTH_LINK) }
+      : { sql, healthSql: sql };
   const clock = fakeClock(START);
   const auth = testAuth(options.testCodes);
   const sms = recordingSms(auth);
@@ -117,7 +128,17 @@ export function makeKit(options: { testCodes?: Record<string, string>; environme
   const embedding = fakeEmbedding({ keep: true });
   const speech = fakeSpeech();
   const app = buildApp(
-    { sql, clock, auth, sms, environment: options.environment ?? "dev", storage, language, embedding, speech },
+    {
+      ...served,
+      clock,
+      auth,
+      sms,
+      environment: options.environment ?? "dev",
+      storage,
+      language,
+      embedding,
+      speech,
+    },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
   const phones: string[] = [];
@@ -217,7 +238,7 @@ export function makeKit(options: { testCodes?: Record<string, string>; environme
       );
       await app.close();
       await removeAccounts(sql, phones, installations);
-      await sql.end({ timeout: 5 });
+      await Promise.all([...new Set([sql, served.sql, served.healthSql])].map((pool) => pool.end({ timeout: 5 })));
       if (reached.length > 0) throw new Error(`kit: ${String(reached.length)} drawn numbers reached the model (T68)`);
     },
   };

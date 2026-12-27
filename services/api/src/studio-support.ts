@@ -243,8 +243,11 @@ const kindsRead = (request: FastifyRequest, now: ServerNow): readonly CaseKind[]
 export const readsEveryCase = (request: FastifyRequest, now: ServerNow): boolean =>
   kindsRead(request, now).length === KINDS.length;
 
-/** The kind of a case, or a refusal: missing, to whoever doesn't read that kind too (T7). */
-async function foundCase(
+/**
+ * The policy on a case before anything is locked, so nobody waits behind one they don't read: missing, to whoever
+ * doesn't read its kind too (T7).
+ */
+export async function foundCase(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   operationId: string,
@@ -526,7 +529,7 @@ export async function updateStudioSupportCase(
     reply,
     prepared.receipt,
     async (tx): Promise<Outcome> => {
-      const first = studioActor(request, operationId, await deps.clock.sample(tx));
+      const first = await foundCase(tx, request, operationId, caseId, await deps.clock.sample(tx));
       if ("refusal" in first) return first;
       const locked = await lockCaseAndOrder(tx, caseId);
       if (locked === undefined) return { refusal: "NOT_FOUND" };

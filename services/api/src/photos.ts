@@ -136,7 +136,9 @@ export async function signPrivatePhotos(
   if (photos.length === 0) return;
   const at = now ?? (await deps.sql.begin((tx) => deps.clock.sample(tx)));
   const ids = photos.map((photo) => photo["id"]).filter((id): id is string => typeof id === "string");
-  const rows = await deps.sql<{ id: string }[]>`SELECT id FROM app.upload WHERE id = ANY(${ids}) AND small_copy`;
+  const rows = await deps.sql.begin(
+    (tx) => tx<{ id: string }[]>`SELECT id FROM app.upload WHERE id = ANY(${ids}) AND small_copy`,
+  );
   const small = new Set(rows.map((row) => row.id));
   const paths = ids.flatMap((id) => (small.has(id) ? [checkedPath(id), smallPath(id)] : [checkedPath(id)]));
   const signed = await deps.storage.signReads(PRIVATE_BUCKET.id, paths, PHOTO_URL_SECONDS);
