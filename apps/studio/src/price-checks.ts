@@ -4,6 +4,7 @@
 // getStudioPriceCheck), each checked, so a field the contract adds later never reaches a page unread
 // (T9); the choice of list an address carries; the 30 days' figure; and the result's body. Neither
 // answer names another shop's price or a buyer. src/price-checks.test.ts tests it.
+import { packBeside } from "./catalog.ts";
 import { REASON_MAX } from "./command.ts";
 import { isInstant, isPast } from "./instant.ts";
 import { pickPack } from "./intents.ts";
@@ -58,9 +59,6 @@ export interface Drawn {
   readonly expiresAt: string;
 }
 
-/** Words compared whatever their spaces and capitals. */
-const plain = (text: string): string => text.replace(/\s+/gu, " ").trim().toLocaleLowerCase("fr");
-
 function pickDrawn(value: unknown): Drawn | null {
   if (!isRecord(value) || !isRecord(value["variant"]) || !isRecord(value["shop"])) return null;
   const { variant, shop } = value;
@@ -84,7 +82,7 @@ function pickDrawn(value: unknown): Drawn | null {
   return {
     id: value["id"],
     title,
-    pack: title.split("·").some((part) => plain(part) === plain(pack)) ? null : pack,
+    pack: packBeside(title, pack),
     shop: shop["name"],
     zone,
     amountXof: amount,

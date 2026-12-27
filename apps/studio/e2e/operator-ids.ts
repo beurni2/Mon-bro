@@ -14,6 +14,17 @@ import { Server, ServerResponse, type IncomingMessage } from "node:http";
 
 const log = process.env["MONBRO_OPERATOR_IDS_LOG"];
 const ID = /usr_[A-Za-z0-9_]+/gu;
+/** Next gives a page's payload a random name of 21 characters, and writes it there twice, as the key of its viewport,
+ * ending in "v", and of its metadata, ending in "m". About once in a million payloads that name holds `usr_`. */
+const NAME = /(?<=\["\$","\$L[0-9a-f]+",")(?!usr_)([A-Za-z0-9_-]{21})[vm](?=",)/gu;
+
+/** The accounts' ids in what Studio sends. Next's own pair of keys is left out, and nothing else. */
+export function operatorIdsIn(sent: string): readonly string[] {
+  const read = sent.replace(NAME, (key, name: string) =>
+    key.includes("usr_") && sent.includes(`"${name}v",`) && sent.includes(`"${name}m",`) ? "" : key,
+  );
+  return [...new Set(read.match(ID))];
+}
 
 function scan(response: ServerResponse, chunk: unknown, file: string): void {
   if (typeof chunk !== "string" && !(chunk instanceof Uint8Array)) return;
@@ -23,8 +34,8 @@ function scan(response: ServerResponse, chunk: unknown, file: string): void {
     appendFileSync(file, `${where}\tcompressed (${String(encoding)}), not read\n`);
     return;
   }
-  const ids = (typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8")).match(ID);
-  if (ids !== null) appendFileSync(file, `${where}\t${[...new Set(ids)].join(" ")}\n`);
+  const ids = operatorIdsIn(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+  if (ids.length > 0) appendFileSync(file, `${where}\t${ids.join(" ")}\n`);
 }
 
 if (log !== undefined) {

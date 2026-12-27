@@ -34,6 +34,8 @@ import type {
   StudioIndexingJob,
   StudioIndexingJobPage,
   StudioReindex,
+  StudioCampaign,
+  StudioCampaignPage,
   StudioCaseDecisionPreview,
   StudioCatalogMeasures,
   StudioUnmetSearchPage,
@@ -165,6 +167,8 @@ export type MessageReportBody = Answer<typeof StudioMessageReport>;
 export type MessageReportPageBody = Answer<typeof StudioMessageReportPage>;
 export type PriceCheckBody = Answer<typeof StudioPriceCheck>;
 export type PriceCheckPageBody = Answer<typeof StudioPriceCheckPage>;
+export type PlanPageBody = Answer<typeof StudioCampaignPage>;
+export type PlanBody = Answer<typeof StudioCampaign>;
 export type PaymentToCheckPageBody = Answer<typeof StudioPaymentToCheckPage>;
 export type PaymentSearchResultBody = Answer<typeof StudioPaymentSearchResult>;
 export type PaymentBody = Answer<typeof StudioPayment>;
@@ -297,6 +301,8 @@ export type OperationId =
   | "listStudioPriceChecks"
   | "getStudioPriceCheck"
   | "recordStudioPriceCheck"
+  | "listStudioCampaigns"
+  | "getStudioCampaign"
   | "listStudioPaymentsToCheck"
   | "searchStudioPayments"
   | "getStudioPayment"

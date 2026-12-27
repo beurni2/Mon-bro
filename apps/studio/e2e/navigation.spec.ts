@@ -238,12 +238,18 @@ test("Signalements is one page, with a choice between the three types", async ({
 });
 
 test("each role sees only the areas and the pages it may read", async ({ page, context }) => {
-  // Finance reads the payments, the dossiers about money, and the AI's budget and use: no other page of
-  // Assistance beside the first, nor of Réglages beside the two.
+  // Finance reads the payments, the dossiers about money, the shops' Plans d'offre, and the AI's budget and use:
+  // no other page of Assistance beside the two, nor of Réglages.
   await signedIn(context, { getStudioOverview: "example=web-finance" });
   await page.goto("/a-traiter");
   await expect(title(page)).toHaveText("À traiter");
   await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Assistance", "Finances", "Réglages"]);
+  await page.goto("/assistance/marche/plans-offre");
+  await standsIn(page, "Assistance", { tab: "Activité du marché" });
+  await expect(page.getByRole("navigation", { name: "Pages · Assistance" }).getByRole("link")).toHaveText([
+    "Dossiers",
+    "Activité du marché",
+  ]);
   await menu(page).getByRole("link", { name: "Réglages" }).click();
   await expect(page).toHaveURL(`${BASE}/reglages/ia`);
   await standsIn(page, "Réglages", null);
