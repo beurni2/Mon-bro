@@ -20,6 +20,7 @@ import {
   type ShopBody,
   type VerificationBody,
 } from "../../../../src/api.ts";
+import { isLetIn } from "../../../../src/branch-checks.ts";
 import { siteUrl } from "../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
@@ -32,7 +33,17 @@ import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { ShopBranches } from "./branches.tsx";
 import { VerificationFlow } from "./flow.tsx";
-import { Answered, dates, isDecided, scopeOf, ShopHead, ShopRecord, VerificationHistory } from "./record.tsx";
+import {
+  Answered,
+  dates,
+  isDecided,
+  opensToo,
+  scopeOf,
+  shopFile,
+  ShopHead,
+  ShopRecord,
+  VerificationHistory,
+} from "./record.tsx";
 import { idOf } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("shops.page.title") };
@@ -125,12 +136,12 @@ export default async function ShopPage({
   }
 
   const shop = found.data;
-  const verification = result.data;
+  const verification = shopFile(result.data);
   const when = dates(shop.server_time);
   const known = categories.ok ? new Map(categories.data.items.map((c) => [c.id, c.name])) : null;
   // The owner's name is the administration's alone, to read and to write (spec §32). The API sends it to
   // nobody else, so when the viewer's roles can't be told, a name that came says who reads; none says nothing.
-  const letIn = verification.status === "approved" || verification.status === "restricted";
+  const letIn = isLetIn(verification.status);
   const ownerName = verification.verified_names?.owner ?? null;
   const naming =
     letIn && (ownerName !== null || allows(roles, "recordVerifiedOwnerName")) ? { current: ownerName } : null;
@@ -149,6 +160,7 @@ export default async function ShopPage({
         canDecide: roles === null || allows(roles, "decideVerification"),
         scope: scopeOf(verification),
         several: verification.branches.length > 1,
+        opensToo: opensToo(result.data),
         plansChecked: verification.campaign_eligibility.status === "eligible",
         moneyWaits: holdsMoney(verification.status === "restricted", verification.permitted_activities),
         naming,
@@ -165,7 +177,7 @@ export default async function ShopPage({
           branches={
             <ShopBranches
               shop={shop.id}
-              letIn={shop.verification.status === "approved" || shop.verification.status === "restricted"}
+              letIn={isLetIn(shop.verification.status)}
               branches={shop.branches}
               at={at}
               site={siteUrl()}
@@ -176,8 +188,8 @@ export default async function ShopPage({
           when={when}
         />
       }
-      history={<VerificationHistory verification={verification} when={when} />}
-      outcome={<Answered verification={verification} when={when} />}
+      history={<VerificationHistory file={verification} when={when} />}
+      outcome={<Answered file={verification} when={when} />}
     />
   );
 }

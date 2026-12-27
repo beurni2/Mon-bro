@@ -255,6 +255,14 @@ export const AREAS: readonly Area[] = [
         keeps: ["q", "statut", "zone", "curseur"],
         record: "nav.shop",
       },
+      // The addresses a shop adds once its file is sent, each checked by itself (FQ146).
+      {
+        key: "branches",
+        href: "/boutiques/adresses",
+        label: "nav.branches",
+        operation: "listStudioBranchChecks",
+        keeps: ["statut", "curseur"],
+      },
     ],
   },
   {
@@ -399,17 +407,21 @@ export interface Place {
   readonly leaf: Leaf | null;
 }
 
+/** Where a page of an area holds an address, by itself or by one of its own pages. */
+function placeIn(area: Area, page: AreaPage, path: string): Place | null {
+  if (!isGroup(page)) return holds(page, path) ? { area, page, leaf: null } : null;
+  if (path === page.href) return { area, page, leaf: null };
+  const leaf = page.pages.find((member) => holds(member, path));
+  return leaf === undefined ? null : { area, page, leaf };
+}
+
 /** The area and the page an address belongs to; null for an area's own address and for none. */
 export function placeOf(path: string): Place | null {
   for (const area of AREAS) {
-    for (const page of area.pages) {
-      if (!isGroup(page)) {
-        if (holds(page, path)) return { area, page, leaf: null };
-        continue;
-      }
-      if (path === page.href) return { area, page, leaf: null };
-      const leaf = page.pages.find((member) => holds(member, path));
-      if (leaf !== undefined) return { area, page, leaf };
+    const [first, ...others] = area.pages.flatMap((page) => placeIn(area, page, path) ?? []);
+    // A page's own address may stand under another's (/boutiques/adresses, among the shops): the nearest.
+    if (first !== undefined) {
+      return others.reduce((near, one) => (one.page.href.length > near.page.href.length ? one : near), first);
     }
   }
   if (!PROPOSAL.test(path)) return null;

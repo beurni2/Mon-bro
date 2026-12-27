@@ -8,6 +8,7 @@ import { workGroups } from "./work.ts";
 
 const ALL = [
   "verifications",
+  "branch_checks",
   "catalog_proposals",
   "support_cases",
   "intent_reports",
@@ -20,7 +21,7 @@ describe("workGroups", () => {
   it("groups the queues as the specification does, whatever the API's order, with its words", () => {
     const groups = workGroups([...all(1)].reverse(), ["admin"]);
     expect(groups.map((group) => [t(group.title), group.rows.map((row) => t(row.title))])).toEqual([
-      ["Boutiques et catalogue", ["Boutiques à examiner", "Catalogue à compléter"]],
+      ["Boutiques et catalogue", ["Boutiques à examiner", "Nouvelles adresses à examiner", "Catalogue à compléter"]],
       ["Assistance", ["Dossiers à résoudre", "Demandes signalées", "Avis signalés", "Messages signalés"]],
     ]);
   });
@@ -32,13 +33,14 @@ describe("workGroups", () => {
       );
     expect(links(2)).toEqual([
       "Examiner /boutiques?statut=submitted",
+      "Examiner /boutiques/adresses",
       "Examiner /catalogue?statut=submitted",
       "Ouvrir /assistance/dossiers",
       "Examiner /assistance/signalements/demandes",
       "Examiner /assistance/signalements/avis",
       "Examiner /assistance/signalements/messages",
     ]);
-    expect(links(0)).toEqual([null, null, null, null, null, null]);
+    expect(links(0)).toEqual([null, null, null, null, null, null, null]);
   });
 
   it("hides a queue and its count from the roles they aren't for", () => {
@@ -47,6 +49,7 @@ describe("workGroups", () => {
     // The catalog's submissions are Administration's alone (src/roles.ts).
     expect(seen(["support"])).toEqual([
       "verifications",
+      "branch_checks",
       "support_cases",
       "intent_reports",
       "review_reports",

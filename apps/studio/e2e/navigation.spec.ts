@@ -84,10 +84,10 @@ test("the menu holds the areas, and an area's pages stand above its lists' title
   await accessible(page);
   await shoot(page, "S02-pages-du-catalogue");
 
-  // An area with one page has nothing above its title.
   await page.goto("/boutiques");
   await expect(title(page)).toHaveText("Boutiques");
-  await standsIn(page, "Boutiques", null);
+  await standsIn(page, "Boutiques", { tab: "Boutiques" });
+  // An area with one page has nothing above its title.
   await page.goto("/a-traiter");
   await expect(title(page)).toHaveText("À traiter");
   await standsIn(page, "À traiter", null);

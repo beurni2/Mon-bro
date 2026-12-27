@@ -191,6 +191,19 @@ export const PAGES: readonly Shown[] = [
     choices: { getStudioShop: "example=web-shop-awa", getStudioVerification: "example=web-awa" },
   },
   {
+    path: "/boutiques/adresses",
+    heading: "Nouvelles adresses",
+    forms: 2,
+    choices: { listStudioBranchChecks: "example=web-branch-checks" },
+  },
+  {
+    path: "/boutiques/adresses/br_awa_dassasgho",
+    heading: "Awa Dassasgho\u00a0· Dassasgho",
+    // The three answers, then the document's reason, whose button waits for the scripts.
+    forms: 4,
+    choices: { getStudioBranchCheck: "example=web-branch-check" },
+  },
+  {
     path: "/boutiques/mer_maison_awa/produits/br_maison_awa_gounghin",
     heading: "Produits de Maison Awa\u00a0· Gounghin",
     forms: 2,

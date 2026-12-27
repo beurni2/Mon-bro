@@ -209,6 +209,18 @@ const SENDS: readonly Send[] = [
     operation: "decideVerification",
   },
   {
+    name: "a shop's new address approved",
+    path: "/boutiques/adresses/br_awa_dassasgho",
+    answers: { getStudioBranchCheck: "example=web-branch-check" },
+    fill: async (page) => {
+      await row(page, /^Approuver$/u).click();
+      await text(page, "Note interne").and(page.locator(":visible")).fill("Bail et façade conformes.");
+      await check(page);
+    },
+    send: "Confirmer et approuver",
+    operation: "decideBranchCheck",
+  },
+  {
     name: "the owner's verified name",
     path: "/boutiques/mer_maison_awa",
     answers: { getStudioShop: "example=web-shop-awa-restricted", getStudioVerification: "example=web-awa-named" },
