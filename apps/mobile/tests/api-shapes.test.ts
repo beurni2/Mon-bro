@@ -6,6 +6,7 @@ import openapi from "@monbro/contracts/openapi.json";
 import { PAYMENT_CASES } from "../../../packages/contracts/src/fixtures/payments.ts";
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
+import { joinPlan, quotePlace } from "../src/api/joining.ts";
 import { planQuery, plansQuery } from "../src/api/plans.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
 import { accountQuery } from "../src/api/payoutAccount.ts";
@@ -30,7 +31,9 @@ import {
   isLeadPage,
   isBuyerUpload,
   isCampaign,
+  isCampaignJoined,
   isCampaignPage,
+  isCampaignQuote,
   isCategorySchema,
   isBranchProductBatch,
   isBranchProductPage,
@@ -309,6 +312,12 @@ test("a stock line whose counts don't add up, or a variant without its pack, is 
     recorded_by: { source: "branch", display_name: "Awa" },
   });
   expect(isStockMovement({ ...handedOver, reason: "handed_over" })).toBe(false);
+  // A Plan d'offre's units (Stage 6): the contract names these words before its list holds them, and one word the app
+  // couldn't read would refuse the whole history.
+  const pooled = { ...movement, reason: "pool", pooled_delta: 30, recorded_by: { source: "campaign" } };
+  for (const reason of ["pool", "allot", "unpool"]) expect(isStockMovement({ ...pooled, reason })).toBe(true);
+  expect(ownMovement(pooled as unknown as MovementBody)).toMatchObject({ reason: "pool", pooled_delta: 30 });
+  expect(isStockMovement({ ...pooled, reason: "pooled" })).toBe(false);
 });
 
 test("slice 5 part 2: counts with reserved units missing pass while on hand + uncovered = free + reserved + pooled, kept only above zero", () => {
@@ -2011,6 +2020,7 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
   const more = { provider_reference: "SENTINEL", account: "SENTINEL", phone: "SENTINEL" };
   const answering = (body: unknown) => () =>
     Promise.resolve({ kind: "ok" as const, status: 200, body, serverTime: null });
+  const idOf = (one: Body) => String(one.id);
   const items = lists.flatMap((one) => one.items.map((it) => ({ ...it, ...more })));
   const all: unknown[] = [
     (await paymentsQuery(answering({ ...lists[0], next_cursor: undefined, items }))()).data,
@@ -2018,8 +2028,13 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
   ];
   for (const one of pages) {
     const body = { ...one, ...more, refunds: one.refunds.map((it) => ({ ...it, ...more })) };
-    all.push((await paymentQuery(answering(body), "pay")()).data);
-    all.push((await checkPayment(answering({ reply: "answered", payment: body, ...more }), "pay")).payment.data);
+    const id = idOf(one);
+    all.push((await paymentQuery(answering(body), id)()).data);
+    const check = answering({ reply: "answered", payment: body, ...more });
+    all.push((await checkPayment(check, id)).payment.data);
+    // Another payment is never shown as the one asked for.
+    await expect(paymentQuery(answering(body), "pay_autre")()).rejects.toThrow();
+    await expect(checkPayment(check, "pay_autre")).rejects.toThrow();
   }
   expect(JSON.stringify(all)).not.toContain("SENTINEL");
   // The refund beside a line: what's still owed until it's confirmed, then what went back.
@@ -2037,7 +2052,7 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
   // place, no time and no reason of its own (T34).
   const later = { ...paid, state: "settled", has_place: true, refunds: [{ ...given, state: "sent", reason: "gift" }] };
   expect(isPayment(later)).toBe(true);
-  expect((await paymentQuery(answering(later), "pay")()).data).toMatchObject({
+  expect((await paymentQuery(answering(later), idOf(later))()).data).toMatchObject({
     state: "to_verify",
     hasPlace: false,
     refunds: [{ state: "to_verify", reason: "not_asked", confirmedAt: null }],
@@ -2045,7 +2060,7 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
   expect(await lineOf({ ...sums, refund_state: "sent" })).toEqual({ state: "to_verify", amount: 700 });
   // One closed with nothing given back isn't there.
   const closed = { ...given, state: "cancelled", confirmed_at: undefined };
-  expect((await paymentQuery(answering(back(closed)), "pay")()).data.refunds).toEqual([]);
+  expect((await paymentQuery(answering(back(closed)), idOf(back(closed)))()).data.refunds).toEqual([]);
 });
 
 test("a buyer's alerts are read as the contract gives them: a price only on one that watches, at or under its target, and never a private answer (B25, T11, T27, app/st3-alerts)", async () => {
@@ -2266,8 +2281,7 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
   expect(isMyCampaign({ ...own[0], outside_my_zones: undefined })).toBe(false);
   expect(isCampaignPage({ ...pages[0], server_time: undefined })).toBe(false);
 
-  // Nothing the contract doesn't name is kept, were it sent, at any depth; nor the buyer's own place, which these
-  // pages don't show yet (T9).
+  // Nothing the contract doesn't name is kept, were it sent, at any depth (T9).
   const more = { members: ["SENTINEL"], phone: "SENTINEL", stock: "SENTINEL" };
   const deep = (value: unknown): unknown =>
     Array.isArray(value)
@@ -2284,8 +2298,122 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
   for (const mine of own) {
     const read = await planQuery(answering(deep(mine)), String((mine.campaign as Body).id), true)();
     expect(read.data?.outside).toBe(mine.outside_my_zones);
-    expect(JSON.stringify(read)).not.toMatch(/participation|payment/u);
+    const place = mine.participation as Body | undefined;
+    expect(read.data?.place).toEqual(
+      place
+        ? {
+            state: place.state,
+            ended: place.ended_because ?? null,
+            paymentId: place.payment_id,
+            checking:
+              !["confirmed", "counted"].includes(place.state as string) &&
+              ["pending", "to_verify"].includes(place.payment_state as string),
+            // What the partner said last, as long as it has said.
+            settled: ["pending", "to_verify"].includes(place.payment_state as string) ? null : place.payment_state,
+            paid: place.paid_xof,
+          }
+        : null,
+    );
     reads.push(read);
   }
   expect(JSON.stringify(reads)).not.toContain("SENTINEL");
+});
+
+test("a place is a participant's only with its money confirmed; what isn't known is still being checked (T34, T35)", async () => {
+  type Body = Record<string, unknown>;
+  const own = examples("getMyCampaign") as Body[];
+  const mine = own.find((one) => (one.participation as Body | undefined)?.state === "confirmed") as Body;
+  const place = mine.participation as Body;
+  const with_ = (more: Body) => ({ ...mine, participation: { ...place, ...more } });
+  for (const bad of [
+    { payment_state: "pending" },
+    { payment_state: "failed" },
+    { paid_xof: 0 },
+    { paid_xof: undefined },
+    { payment_id: undefined },
+    { campaign_id: "pl_autre" },
+    { refund_owed_xof: -1 },
+  ])
+    expect([bad, isMyCampaign(with_(bad))]).toEqual([bad, false]);
+  const read = async (body: unknown) =>
+    (
+      await planQuery(
+        () => Promise.resolve({ kind: "ok" as const, status: 200, body, serverTime: null }),
+        String((mine.campaign as Body).id),
+        true,
+      )()
+    ).data?.place;
+  expect(await read(with_({ state: "asleep", payment_state: "confirmed" }))).toMatchObject({
+    state: "checking",
+    checking: true,
+  });
+  expect(await read(with_({ state: "ended", ended_because: "bored", payment_state: "asleep" }))).toMatchObject({
+    state: "ended",
+    ended: null,
+    checking: true,
+  });
+});
+
+test("every example of a quote and of joining passes its guard, and one whose sums don't hold is refused (B17)", async () => {
+  type Body = Record<string, unknown>;
+  const quotes = examples("createCampaignQuote") as Body[];
+  const joined = examples("joinCampaign") as Body[];
+  expect([quotes.length > 3, joined.length > 0]).toEqual([true, true]);
+  for (const value of quotes) expect(isCampaignQuote(value)).toBe(true);
+  for (const value of joined) expect(isCampaignJoined(value)).toBe(true);
+  const fan = quotes.find((one) => one.kind === "deposit") as Body;
+  for (const bad of [
+    { terms_hash: "abc" },
+    { simulated: undefined },
+    { kind: "half" },
+    // What the partner asks for is the deposit and its fees, never more (T38).
+    { total_now_xof: 3_100 },
+    { fees_now_xof: undefined },
+    { due_now_xof: 0, total_now_xof: 0 },
+    { due_now_xof: 13_501, total_now_xof: 13_501 },
+    { maximum_xof: 13_499 },
+    { balance: { now_xof: 10_500, most_xof: 10_500 } },
+    { balance: undefined },
+    { networks: [] },
+    { networks: [{ id: "net_a" }] },
+    { pickup: undefined },
+    { outside_my_zones: undefined },
+    { cancel_before: undefined },
+    { expires_at: "bientôt" },
+    { server_time: undefined },
+  ])
+    expect([bad, isCampaignQuote({ ...fan, ...bad })]).toEqual([bad, false]);
+  expect(isCampaignJoined({ ...joined[0], participation: undefined })).toBe(false);
+  // Without its word on whose press started it, nothing is opened by itself (T35).
+  expect(isCampaignJoined({ ...joined[0], resumed: undefined })).toBe(false);
+
+  const answering = (body: unknown) => () =>
+    Promise.resolve({ kind: "ok" as const, status: 201, body, serverTime: null });
+  const id = String(fan.campaign_id);
+  const read = await quotePlace(answering({ ...fan, members: ["SENTINEL"] }), id, "key");
+  expect(JSON.stringify(read)).not.toContain("SENTINEL");
+  // Another plan's terms, or another plan's place, are never this one's.
+  await expect(quotePlace(answering(fan), "pl_autre", "key")).rejects.toThrow();
+  await expect(
+    joinPlan(answering(joined[0]), "pl_autre", { quote: read.data, network: "net_a" }, "key"),
+  ).rejects.toThrow();
+});
+
+test("the partner's page is read only over https, and never from a list (B18, T14)", async () => {
+  type Body = Record<string, unknown>;
+  const one = (examples("getPaymentAttempt") as Body[]).find((it) => it.state === "pending") as Body;
+  expect(isPayment({ ...one, pay_url: "https://partenaire.example/p/1" })).toBe(true);
+  for (const pay_url of ["http://partenaire.example/p/1", "javascript:alert(1)", "https://a b", "", 3])
+    expect([pay_url, isPayment({ ...one, pay_url })]).toEqual([pay_url, false]);
+  // Nor is one with somebody's name in it, nor any once the partner may have taken something (T35).
+  const kept = async (more: Body) => {
+    const body = { ...one, ...more };
+    const send = () => Promise.resolve({ kind: "ok" as const, status: 200, body, serverTime: null });
+    return (await paymentQuery(send, String(one.id))()).data.payUrl;
+  };
+  const pay_url = "https://partenaire.example/p/1?a=b@c";
+  expect(await kept({ pay_url })).toBe(pay_url);
+  expect(await kept({ pay_url: "https://awa:1234@partenaire.example/p/1" })).toBeNull();
+  expect(await kept({ pay_url: "https://partenaire.example\\@autre.example/p/1" })).toBeNull();
+  expect(await kept({ pay_url, state: "to_verify" })).toBeNull();
 });

@@ -1,5 +1,5 @@
 // What the tests stand in for: the safe areas, the phone's secure storage, the random id, the
-// phone's AsyncStorage (its package's own mock) and the network's state (connected unless a test
+// phone's browser sheet, its AsyncStorage (its package's own mock) and the network's state (connected unless a test
 // says otherwise). Each test file gets its own empty storage.
 jest.mock(
   "react-native-safe-area-context",
@@ -22,6 +22,12 @@ jest.mock("expo-secure-store", () => {
   };
 });
 jest.mock("expo-crypto", () => ({ randomUUID: () => "00000000-0000-4000-8000-0000000000aa" }));
+// The phone's browser sheet (src/payments/partnerPage.ts), as Android answers: open, and closed later.
+jest.mock("expo-web-browser", () => ({
+  WebBrowserResultType: { CANCEL: "cancel", OPENED: "opened" },
+  openBrowserAsync: jest.fn(() => Promise.resolve({ type: "opened" })),
+  dismissBrowser: jest.fn(() => Promise.resolve({ type: "dismiss" })),
+}));
 jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual<object>("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );

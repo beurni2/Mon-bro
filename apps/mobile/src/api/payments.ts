@@ -1,5 +1,6 @@
 // A buyer's payments (Stage 4, slice 2; B28, B04 / Paiement en attente; spec §13, §15; T7, T9, T14, T33 to T35, T38,
-// T44; docs/plans/stage-4-app-payments.md), for the signed-in buyer alone. The app starts none here: it reads them,
+// T44; docs/plans/stage-4-app-payments.md), for the signed-in buyer alone. The app starts none here (src/api/joining.ts
+// does): it reads them,
 // and asks the server to ask the partner again about one (`checkPayment`), which never makes another (T33). Only the
 // server says that money was taken or went back (T34).
 // They stay in memory, but for what finds a payment being checked again without a connection (`Unsettled`; ux §26;
@@ -81,6 +82,10 @@ export type TheirPayment = MyPayment & {
   /** The buyer's case about it, while it's open or its refund waits for the shop's money. */
   caseId: string | null;
   canCheck: boolean;
+  /** The Plan d'offre it was made for. */
+  planId: string | null;
+  /** The partner's page for it, while there's something to do there. In memory only, and never said or shown (T14). */
+  payUrl: string | null;
   serverTime: string;
 };
 
@@ -118,7 +123,16 @@ const line = (body: PaymentPageBody["items"][number]): PaymentLine => {
   };
 };
 
-const theirs = (body: PaymentBody): TheirPayment => ({
+/** An address with someone's name or password in it isn't a partner's. */
+const plainAddress = (url: string) => !/^https:\/\/[^/?#]*[@\\]/iu.test(url);
+
+/** `paymentId`: the one asked for. Another is never shown, nor opened, as this one. */
+function theirs(body: PaymentBody, paymentId: string): TheirPayment {
+  if (body.id !== paymentId) throw new FailureError({ kind: "unavailable" });
+  return whole(body);
+}
+
+const whole = (body: PaymentBody): TheirPayment => ({
   ...payment(body),
   network: body.network ?? null,
   taken: body.received_xof ?? null,
@@ -144,6 +158,9 @@ const theirs = (body: PaymentBody): TheirPayment => ({
   problems: body.problems.filter((one) => PAYMENT_PROBLEMS.includes(one)),
   caseId: body.case_id ?? null,
   canCheck: body.can_check,
+  planId: body.campaign_id ?? null,
+  // Once the partner has taken anything, or may have, nobody is sent to pay (T35).
+  payUrl: body.state === "pending" && body.pay_url && plainAddress(body.pay_url) ? body.pay_url : null,
   serverTime: body.server_time,
 });
 
@@ -188,7 +205,7 @@ export const paymentQuery = (send: Send, paymentId: string) => async (): Promise
     { method: "GET", path: "/v1/payment-attempts/{payment_id}", params: { payment_id: paymentId } },
     isPayment,
   );
-  return { data: theirs(data), at };
+  return { data: theirs(data, paymentId), at };
 };
 
 export type PartnerReply = PaymentCheckBody["reply"];
@@ -208,7 +225,7 @@ export async function checkPayment(
     },
     isPaymentCheck,
   );
-  return { reply: data.reply, payment: { data: theirs(data.payment), at } };
+  return { reply: data.reply, payment: { data: theirs(data.payment, paymentId), at } };
 }
 
 /** What the phone's storage keeps of a payment being checked: enough to find it again, and to say that no real

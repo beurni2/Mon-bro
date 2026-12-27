@@ -1187,6 +1187,30 @@ const AUDIENCES: Readonly<
     // « Compte de versement » (M18; T13; FQ129): the account by its last two digits, whose it is by a word, and never the
     // name it's in.
     PayoutAccountView: ["simulated", "account", "networks", "holders", "server_time"],
+    // A Plan d'offre as its shop prepares it (M13; T9): its own product, free units and terms, and what its own page will
+    // say. About no buyer: nobody has joined what isn't published.
+    CampaignReadiness: ["can_publish", "eligibility", "check_state", "limits", "server_time"],
+    CampaignEligibility: ["status", "missing"],
+    CampaignLimits: [
+      ...["places_min", "places_max", "tiers_min", "tiers_max", "opens_within_days", "runs_days_min", "runs_days_max"],
+      ...["pickup_within_days", "pickup_days_min", "pickup_days_max", "pickup_days_usual"],
+    ],
+    CampaignPreview: [
+      ...["product", "simulated", "currency", "free_units", "problems", "deposit", "yields", "will_say", "terms_hash"],
+      "server_time",
+    ],
+    CampaignProduct: ["variant", "catalog_version", "condition"],
+    CampaignTermsProblem: ["field", "row", "problem", "least", "most", "earliest", "latest"],
+    CampaignDepositRange: ["least_xof", "most_xof", "step_xof"],
+    CampaignYield: ["from", "unit_xof", "online_xof", "counter_xof"],
+    CampaignWillSay: [
+      ...["places", "minimum", "warranty_months", "tiers", "upfront", "opens_at", "closes_at", "cancel_before"],
+      "pickup",
+    ],
+    CampaignTier: ["from", "to", "unit_xof", "current"],
+    CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
+    CampaignPickup: ["place", "from", "until"],
+    PickupPlace: ["address", "landmark", "hours"],
     PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
     PayoutNetwork: ["id", "name"],
     // « Argent de la boutique » (M18; T9, T13, T20, T42): one branch's sums, blocked sales and payouts. Never a customer or

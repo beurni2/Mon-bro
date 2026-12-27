@@ -41,7 +41,7 @@ Sources: spec §2, §18, §19 and §26 (Studio verifies a shop with its addresse
 | `submitBranchCheck` (`POST /v1/branches/{branch_id}/check-submissions`) | The shop's owner | Sends the address with a note and up to ten documents, as the shop's file is sent. It answers VERIFICATION_INCOMPLETE with the items missing, in the names `requested_items` uses |
 | `listStudioBranchChecks` (`GET /v1/studio/branch-checks`) | Studio's admin and support | Those waiting, the oldest first; `state` asks for others |
 | `getStudioBranchCheck` (`GET /v1/studio/branch-checks/{branch_id}`) | Studio's admin and support | The address with its photos, its shop, the documents' facts, the note, what Studio asked for and the history |
-| `decideBranchCheck` (`POST /v1/studio/branch-checks/{branch_id}/decisions`) | Studio's admin | `approve`, `request_information` with its items and a reason, or `reject` with a reason; If-Match, Idempotency-Key; audited |
+| `decideBranchCheck` (`POST /v1/studio/branch-checks/{branch_id}/decisions`) | Studio's admin | `approve`, `request_information` with its items and a reason, or `reject` with a reason; If-Match, Idempotency-Key; audited. Nothing more is asked of a shop whose own file is refused: STATE_CONFLICT |
 
 Changed: `Branch.check_state` for the shop's people, and beside each address in the list Espace Pro opens with (`getMyPro`), where a refused address and the same one added again have the same name; `Merchant.branch_checks`, the owner's own view of each check, with what Studio asks and why; `updateBranch` takes `zone_id`; `createDocumentReadUrl` opens an address's document, with a reason, as a file's. New answer fields are optional in the contract until the apps read them, and always sent.
 
