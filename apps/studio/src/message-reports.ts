@@ -16,7 +16,7 @@ import {
   type ReportReason,
   type ReportState,
 } from "./review-reports.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 /** Who wrote the message, and who reported it: a side, never a person (spec §19). */
 export type Side = "buyer" | "branch";

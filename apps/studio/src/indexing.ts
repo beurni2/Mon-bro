@@ -16,7 +16,7 @@ import { MODEL_NAME, type SpendingView } from "./ai.ts";
 import type { CatalogEntryBody, IndexingJobBody, ReindexBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
 import { isInstant } from "./instant.ts";
-import { t, type StringKey } from "./strings.ts";
+import { t, type StringKey } from "./page-strings.ts";
 
 export type JobState = IndexingJobBody["state"];
 export type JobFailure = NonNullable<IndexingJobBody["failure"]>;

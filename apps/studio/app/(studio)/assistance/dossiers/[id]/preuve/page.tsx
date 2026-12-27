@@ -13,7 +13,7 @@ import { pickCase, simulatedCase, takesProofs } from "../../../../../../src/case
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { idOf } from "../../../../../../src/reading.ts";
 import { allows, type StudioOperation } from "../../../../../../src/roles.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { Simulation } from "../../../../finances/simulation.tsx";
 import { PageHead } from "../../../../head.tsx";

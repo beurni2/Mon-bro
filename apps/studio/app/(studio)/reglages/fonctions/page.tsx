@@ -14,7 +14,7 @@ import { redirect } from "next/navigation";
 import { call, type FeatureSwitchListBody, type LocalityListBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { pickOf } from "../../../../src/switches.ts";
 import { aiStoppedOf, environmentOf, viewerRoles } from "../../../../src/viewer.ts";
 import { SwitchFlow } from "./flow.tsx";

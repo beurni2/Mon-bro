@@ -19,7 +19,7 @@ import { call, type SupportCasePageBody } from "../../../../src/api.ts";
 import { CASE_STATES, kindsFor, newsDue, pickCasePage, type Operator } from "../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { isPast } from "../../../../src/instant.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../src/support.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { Empty } from "../../empty.tsx";

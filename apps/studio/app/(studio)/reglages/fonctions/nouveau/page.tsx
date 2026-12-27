@@ -9,7 +9,7 @@ import { call, type FeatureSwitchListBody, type LocalityListBody, type ShopPageB
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { placeFound } from "../../../../../src/shops.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { merchantQueryOf } from "../../../../../src/switches.ts";
 import { environmentOf, viewerRoles } from "../../../../../src/viewer.ts";
 import { NewSwitchFlow, type MerchantFound, type MerchantSearch } from "../flow.tsx";

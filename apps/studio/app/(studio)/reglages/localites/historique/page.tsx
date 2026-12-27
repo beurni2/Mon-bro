@@ -13,7 +13,7 @@ import { call, type GeographyChangePageBody, type LocalityListBody } from "../..
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { actionFor, findTarget, opens } from "../../../../../src/geography.ts";
 import { allows } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { ChangeLog } from "../../change-log.tsx";
 import { Empty } from "../../../empty.tsx";

@@ -26,7 +26,7 @@ import {
 } from "../../../../../src/payouts.ts";
 import { refundHref } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { caseHref, filterOf } from "../../../assistance/dossiers/filter.ts";
 import { Empty } from "../../../empty.tsx";

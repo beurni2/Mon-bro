@@ -156,6 +156,8 @@
     "lastRefresh": "Dernière actualisation · {when}",
     "retry": "Réessayer",
     "find": "Trouve-moi ça",
+    "allPlans": "Voir tout",
+    "allPlansSpoken": "Voir tous les bons plans",
     "pickupTitle": "Ton retrait du jour",
     "pickupsTitle": "Tes retraits du jour"
   },
@@ -182,6 +184,7 @@
     "noBuyingBody": "Les Plans d’achat apparaîtront ici.",
     "loading": "Chargement des Plans d’offre…",
     "failed": "Impossible de charger les Plans d’offre",
+    "mineFailed": "Impossible de charger tes participations",
     "noZones": "Choisis tes zones pour voir les Plans d’offre des boutiques."
   },
   "join": {
@@ -239,7 +242,8 @@
     "participation": {
       "confirmed": {
         "deposit": "Ton acompte est confirmé. Tu participes !",
-        "full": "Ton paiement est confirmé. Tu participes !"
+        "full": "Ton paiement est confirmé. Tu participes !",
+        "short": "Tu participes"
       },
       "paying": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement.",
       "depositPaid": "Acompte déjà payé",
@@ -283,6 +287,20 @@
     "suspended": "Ce plan ne prend plus de nouveaux acheteurs",
     "ended": "Ce plan est terminé",
     "takes": "Ce plan prend de nouveaux acheteurs",
+    "leave": {
+      "ask": "Annuler ma participation",
+      "title": "Annuler ma participation ?",
+      "body": "Tu perds ta place. Tes {amount} reviennent sur ton moyen de paiement.",
+      "fees": "Les frais ne reviennent pas.",
+      "bodyUnpaid": "Tu perds ta place. Si ton paiement passe quand même, ton argent te revient.",
+      "unpaid": "Si ton paiement passe quand même, ton argent te revient.",
+      "offline": "Tu pourras annuler quand la connexion reviendra.",
+      "unknown": "L’annulation n’est pas confirmée.",
+      "keep": "Garder ma place",
+      "leaving": "Annulation en cours…",
+      "conflict": "Ta participation ne peut plus être annulée.",
+      "refused": "Ta participation n’a pas été annulée. Réessaie."
+    },
     "result": "Le prix est fixé vers {when}, une fois les derniers paiements vérifiés.",
     "resultOn": "Le prix est fixé le {day} vers {when}, une fois les derniers paiements vérifiés.",
     "fixed": "Prix fixé le {when}.",

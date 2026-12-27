@@ -22,7 +22,7 @@ const SIZES = [
 /** What a first visit may download, compressed as the server does it, in kilobytes: what the heaviest
  * page weighs today and some more. At 400 kbit/s such a page reads in 1.5 s and answers within 6.7
  * (docs/plans/studio-redesign.md section 8). */
-const BUDGET = { document: 12, stylesheet: 8, font: 50, script: 220 };
+const BUDGET = { document: 12, stylesheet: 8, font: 50, script: 206 };
 
 const CONTROLS = "a[href], button, input:not([type=hidden]), select, textarea, summary";
 

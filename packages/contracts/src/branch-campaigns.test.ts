@@ -302,6 +302,8 @@ describe("a purchase a plan made (B23, B24, M16, M17; ADR-078)", () => {
       expect("ended_because" in from, where).toBe(over && !where.startsWith("getBranchPurchase/from_a_plan_ended"));
       expect(xof(from, "paid_online_xof"), where).toBeLessThanOrEqual(xof(from, "final_xof"));
       if (from.late === true) expect(waiting, where).toBe(true);
+      // Every page that shows what was paid online can say it's the simulation's, without another read (T44).
+      expect(from.simulated, where).toBe(true);
     }
   });
 

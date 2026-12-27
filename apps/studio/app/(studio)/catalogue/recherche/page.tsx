@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 
 import { SEARCH_PAGES } from "../../../../src/areas.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { ShortList } from "../../short-list.tsx";
 
 export const metadata: Metadata = { title: t(SEARCH_PAGES.label) };

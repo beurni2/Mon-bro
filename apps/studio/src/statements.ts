@@ -20,7 +20,7 @@ import {
   signed,
   whole,
 } from "./reading.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 export const STATEMENT_STATES = ["checking", "agrees", "differs", "settled"] as const;
 export type StatementState = (typeof STATEMENT_STATES)[number];

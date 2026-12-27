@@ -17,7 +17,7 @@ import {
   type ProposalStatus,
 } from "./catalog.ts";
 import { answerOf, commandOf, settlesDoubt, unansweredAfter, unansweredOf } from "./command.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 const NB = " ";
 const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";

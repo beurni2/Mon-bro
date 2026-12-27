@@ -2,7 +2,7 @@
 // variant can't be published without it. Stacks below 1024 points, each value after its column's word
 // (globals.css, ".datatable").
 import { answerWords, choicesLine, fitsLine, type PickedAttribute } from "../../../../../src/schemas.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 
 export function AttributeTable({
   attributes,

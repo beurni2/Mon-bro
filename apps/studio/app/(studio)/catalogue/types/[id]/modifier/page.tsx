@@ -9,7 +9,7 @@ import { call, type CatalogPageBody } from "../../../../../../src/api.ts";
 import { wordsOf } from "../../../../../../src/entries.ts";
 import { categoryChoices } from "../../../../../../src/schemas.ts";
 import { familySearchQuery, foundFamilies } from "../../../../../../src/shop-types.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { editTypeHref } from "../../links.ts";
 import { readType, Unread } from "../../read.tsx";
 import { EditTypeForm, type FoundFamilies } from "../../type-form.tsx";

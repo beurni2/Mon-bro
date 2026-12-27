@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 
 import { idOf } from "../../../../../../src/reading.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { PageHead } from "../../../../head.tsx";
 import { Sending } from "../../sending.tsx";
 

@@ -8,7 +8,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { accountStateWords, caseLine, requestsFor } from "../../../../../src/support.ts";
 import { Icon } from "../../../../icons.tsx";
 import { Facts } from "../../../facts.tsx";

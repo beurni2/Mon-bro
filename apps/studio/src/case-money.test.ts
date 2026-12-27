@@ -37,7 +37,7 @@ import {
 import { contractExample as example } from "./contract-examples.ts";
 import { SHARE_STATES, type Sale, type ShareState } from "./payments.ts";
 import { PAYOUT_STATES, payoutWords } from "./payouts.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 import { caseKindWords } from "./support.ts";
 
 type Case = Readonly<Record<string, unknown>>;

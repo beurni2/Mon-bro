@@ -2,7 +2,7 @@
 // page and its form.
 import Link from "next/link";
 
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { PageHead } from "../../head.tsx";
 
 export function NoTerm() {

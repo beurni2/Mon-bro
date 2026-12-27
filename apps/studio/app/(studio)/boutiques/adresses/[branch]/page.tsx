@@ -16,7 +16,7 @@ import { checkHref, placeInChecks } from "../../../../../src/branch-checks.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { branchName, EVERY_SHOP, shopHref } from "../../../../../src/shops.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { decidable, maskedPhone, submittedAt } from "../../../../../src/verification.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Facts, Lines } from "../../../facts.tsx";

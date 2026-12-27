@@ -23,7 +23,7 @@ import {
   type ShopPlace,
   type TeamMember,
 } from "../../../../src/shops.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { maskedPhone } from "../../../../src/verification.ts";
 import { Facts } from "../../facts.tsx";
 import { Hours } from "../../hours.tsx";

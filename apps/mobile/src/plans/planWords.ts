@@ -16,7 +16,7 @@ import {
   spokenAmount,
 } from "@monbro/domain/format";
 
-import type { PlanCard, PlanTier, TheirPlan } from "../api/plans.ts";
+import type { MyPlace, MyPlan, PlanCard, PlanTier, TheirPlan } from "../api/plans.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { conditionWord, place, type Said } from "../requests/matchWords.ts";
@@ -98,15 +98,52 @@ function upfrontSaid(plan: Pick<PlanCard, "upfront">): Said {
   return { text: words(formatAmount), spoken: words(spokenAmount) };
 }
 
-function placeView({ place, upfront, balance }: TheirPlan, live: boolean): PlaceView | null {
+/** What leaving does, said before it's asked (F06): what comes back is the server's sum. Null once they can't, by its
+ * word and by its clock (T1). */
+function leaveOf({ place, cancelBefore }: TheirPlan, now: number): Said | null {
+  if (!place?.canLeave || now >= Date.parse(cancelBefore)) return null;
+  const { back, withFees } = place;
+  if (back === null) return { text: tb("plan.leave.bodyUnpaid"), spoken: tb("plan.leave.bodyUnpaid") };
+  const { text, spoken } = amountSaid(back);
+  const line = (amount: string) =>
+    [tb("plan.leave.body", { amount }), withFees ? tb("plan.leave.fees") : null].filter(Boolean).join(" ");
+  return { text: line(text), spoken: line(spoken) };
+}
+
+/** « Remboursement à venir · 3 000 F CFA », as its payment says it (T34, T41). */
+function refundSaid({ refund }: MyPlace): Said | null {
+  if (!refund) return null;
+  const { text, spoken } = amountSaid(refund.amount);
+  const line = (amount: string) =>
+    tb("payments.refund.line", { state: tb(`payments.refund.${refund.state}.title`), amount });
+  return { text: line(text), spoken: line(spoken) };
+}
+
+const same = (text: string): Said => ({ text, spoken: text });
+
+function placeView(plan: TheirPlan, now: number, live: boolean): PlaceView | null {
+  const said = placeSaid(plan, now, live);
+  return said && { ...said, spoken: [said.title, said.body?.spoken].filter(Boolean).join(" ") };
+}
+
+function placeSaid(plan: TheirPlan, now: number, live: boolean): Omit<PlaceView, "spoken"> | null {
+  const { place, upfront, balance } = plan;
   if (!place) return null;
   const { paymentId } = place;
-  const base = { paymentId, title: null, body: null, paid: null, left: [] };
+  const base = { paymentId, title: null, body: null, paid: null, left: [], leave: leaveOf(plan, now) };
   // Its payment is still to be made, or its page was left before the end: the way to it is right under.
   if (place.state === "paying")
-    return { ...base, title: tb("payments.states.checking"), body: tb("plan.participation.paying") };
+    return { ...base, title: tb("payments.states.checking"), body: same(tb("plan.participation.paying")) };
+  // They left while the partner hadn't said, or says again: what they asked for is done, and what comes back is
+  // said, or that what it may still take will (F06).
+  if (place.checking && place.ended === "buyer_cancelled")
+    return {
+      ...base,
+      title: tb("payments.reasons.buyer_cancelled"),
+      body: refundSaid(place) ?? same(tb("plan.leave.unpaid")),
+    };
   if (place.checking || place.state === "checking")
-    return { ...base, title: tb("payments.states.checking"), body: tb("payments.once") };
+    return { ...base, title: tb("payments.states.checking"), body: same(tb("payments.once")) };
   if (place.state === "ended") {
     switch (place.ended) {
       // The plan's own state says these.
@@ -121,11 +158,12 @@ function placeView({ place, upfront, balance }: TheirPlan, live: boolean): Place
           : {
               ...base,
               title: tb(`payments.states.${place.settled === "reversed" ? "reversed" : "failed"}`),
-              body: tb("payments.notIn"),
+              body: same(tb("payments.notIn")),
             };
+      case "buyer_cancelled":
+        return { ...base, title: tb("payments.reasons.buyer_cancelled"), body: refundSaid(place) };
       case "no_place":
       case "amount_mismatch":
-      case "buyer_cancelled":
       case "not_supplied":
       case "dispute":
         return { ...base, title: tb(`payments.reasons.${place.ended}`) };
@@ -215,6 +253,49 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string): PlanLin
   };
 }
 
+export type MyPlanView = {
+  id: string;
+  title: string;
+  /** What tells the exact product and its title doesn't say (T64). */
+  exact: string;
+  /** « Boutique A · Gounghin »: two shops may each have a plan for the same product. */
+  shop: string;
+  /** The partner has confirmed their payment (T34). */
+  confirmed: boolean;
+  /** « Tu participes » once it has; « Paiement en vérification » until then. */
+  stands: string;
+  count: string;
+  when: string;
+  spoken: string;
+};
+
+/** A running plan the buyer takes part in, as Accueil and « Bons plans » say it (B04 / Plan en cours). */
+export function myPlanOf({ plan, place }: MyPlan, now: number, readAt: string): MyPlanView {
+  const stage = stageAt(plan, now, readAt);
+  const confirmed = !place.checking && (place.state === "confirmed" || place.state === "counted");
+  const stands = tb(confirmed ? "plan.participation.confirmed.short" : "payments.states.checking");
+  const count = countSaid(plan);
+  const when =
+    stage === "verifying"
+      ? same(tb("plan.verifying.title"))
+      : isLive(stage)
+        ? dated("plan.until", plan.closesAt, now)
+        : same(tb("plan.ended"));
+  const exact = entryLine(plan.entry);
+  const shop = placeOf(plan);
+  return {
+    id: plan.id,
+    title: plan.entry.title,
+    exact,
+    shop,
+    confirmed,
+    stands,
+    count: count.text,
+    when: when.text,
+    spoken: [plan.entry.title, exact, shop, stands, count.spoken, when.spoken].filter(Boolean).join(". "),
+  };
+}
+
 export type TierView = {
   id: string;
   /** « 1 à 9 acheteurs » or « 1 acheteur » on the first; « 10 à 19 », « 30 » after it. */
@@ -292,11 +373,15 @@ export type PlaceView = {
   paymentId: string | null;
   /** « Ton acompte est confirmé. Tu participes ! »; null when the plan's own state says it. */
   title: string | null;
-  body: string | null;
+  body: Said | null;
+  /** The two, as a screen reader is told them. */
+  spoken: string;
   /** « Acompte déjà payé », once the partner has confirmed it (T34). */
   paid: { label: string; amount: Said } | null;
   /** « À payer au retrait », at the price now and at the maximum; none once it's all paid, or the price is set. */
   left: { label: string; amount: Said }[];
+  /** What « Annuler ma participation » does, asked before it's done; null once they can't leave. */
+  leave: Said | null;
 };
 
 /** « Le prix est fixé vers 18:10, une fois les derniers paiements vérifiés. » (FQ137), with its day when that isn't the
@@ -418,7 +503,7 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
     count: provisional !== null || plan.finalPrice !== null ? countSaid(plan) : null,
     tiers: provisional !== null ? plan.tiers.map(tierOf) : [],
     offer: live ? offerOf(plan, now) : null,
-    place: placeView(plan, live),
+    place: placeView(plan, now, live),
     join: canJoin(plan, now)
       ? {
           text: tb("plan.join", { amount: formatAmount(plan.upfront.total) }),

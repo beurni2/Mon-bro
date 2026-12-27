@@ -3835,6 +3835,7 @@ export type FakePlan = {
     ended?: string;
     payment: string;
     quote?: string;
+    refund?: { state: string; amount: number };
   };
 };
 /** What no buyer may read of a plan, planted in each: who's in, where they collect, what the shop keeps (T9). */
@@ -3994,11 +3995,31 @@ const placeStands = (plan: FakePlan) =>
   plan.place !== undefined &&
   (plan.place.state !== "ended" || ["pending", "to_verify"].includes(paymentOf(plan)?.state ?? ""));
 
+const mayLeave = (plan: FakePlan) =>
+  plan.place !== undefined &&
+  !["ended", "counted"].includes(plan.place.state) &&
+  Date.parse(world.priceTime) < Date.parse(plan.cancelBefore ?? plan.closesAt);
+
+/** `cancelParticipation` (F06): the place free at once, what was paid owed back. */
+function leaveAnswer(id: string): Response {
+  const plan = world.plans.find((one) => one.place && `par_${one.id}` === id);
+  if (!plan?.place) return refusal(404, "NOT_FOUND");
+  if (!mayLeave(plan)) return refusal(409, "STATE_CONFLICT");
+  const paid = paymentOf(plan);
+  const refund = paid?.state === "confirmed" ? { refund: { state: "due", amount: paid.amount } } : {};
+  if (plan.place.state === "confirmed") plan.confirmed -= 1;
+  plan.place = { state: "ended", ended: "buyer_cancelled", payment: plan.place.payment, ...refund };
+  // Nothing more is to be done on the partner's page.
+  if (paid) delete paid.payUrl;
+  return json(201, { participation: participationBody(plan), server_time: world.priceTime });
+}
+
 /** `Participation`: the buyer's own place, as its payment says. */
 function participationBody(plan: FakePlan) {
   const paid = paymentOf(plan);
   if (!plan.place || !paid) throw new Error(`no payment for the place in ${plan.id}`);
-  const { state, ended } = plan.place;
+  const { state, ended, refund } = plan.place;
+  const back = refund?.state === "confirmed";
   // A place confirmed keeps its amounts while its payment is looked at again.
   const isIn = paid.state === "confirmed" || state === "confirmed" || state === "counted";
   return {
@@ -4011,10 +4032,11 @@ function participationBody(plan: FakePlan) {
     payment_state: paid.state,
     paid_xof: isIn ? paid.amount : 0,
     fees_xof: paid.fees ?? 0,
-    can_cancel: state !== "ended" && state !== "counted",
+    can_cancel: mayLeave(plan),
     ...(isIn && state !== "ended" ? { back_if_cancelled_xof: paid.amount } : {}),
-    refund_owed_xof: 0,
-    refunded_xof: 0,
+    refund_owed_xof: refund && !back ? refund.amount : 0,
+    refunded_xof: refund && back ? refund.amount : 0,
+    ...(refund ? { refund_state: refund.state } : {}),
     ...PAYMENT_SENTINELS,
     ...plantedInPlan,
   };
@@ -4072,6 +4094,15 @@ function plansAnswer(method: string, path: string, query: URLSearchParams, body:
   if (method === "POST" && quoted) return placeQuote(decodeURIComponent(quoted[1] ?? ""));
   const joined = /^\/v1\/campaigns\/([^/]+)\/participations$/.exec(path);
   if (method === "POST" && joined) return joinAnswer(decodeURIComponent(joined[1] ?? ""), body);
+  const left = /^\/v1\/participations\/([^/]+)\/cancellation$/.exec(path);
+  if (method === "POST" && left) return leaveAnswer(decodeURIComponent(left[1] ?? ""));
+  if (method === "GET" && path === "/v1/me/participations") {
+    const items = world.plans
+      .filter((one) => one.place && one.place.state !== "ended" && !one.ended)
+      .sort((a, b) => a.closesAt.localeCompare(b.closesAt))
+      .map((one) => ({ campaign: planCardBody(one), participation: participationBody(one), ...plantedInPlan }));
+    return json(200, { ...paged(items, query), server_time: world.priceTime });
+  }
   const route = /^\/v1(\/me)?\/campaigns(?:\/([^/]+))?$/.exec(path);
   if (method !== "GET" || !route) return null;
   const [, mine, id] = route;

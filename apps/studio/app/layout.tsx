@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
 
 import { tokens } from "@monbro/design-tokens";
 
-import { t } from "../src/strings.ts";
+import { t } from "../src/page-strings.ts";
 
 // Rendered per request, so each page gets the proxy's nonce (Next applies nonces only when rendering).
 export const dynamic = "force-dynamic";

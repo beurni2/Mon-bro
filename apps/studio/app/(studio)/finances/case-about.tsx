@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import type { CaseAbout } from "../../../src/payments.ts";
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 import { caseHref, filterOf } from "../assistance/dossiers/filter.ts";
 import { WithReferences } from "../assistance/masked.tsx";
 

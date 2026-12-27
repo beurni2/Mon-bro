@@ -14919,6 +14919,7 @@
                             "campaign_id": "pl_ventilateur_boutique_a",
                             "final_xof": 10000,
                             "paid_online_xof": 3000,
+                            "simulated": true,
                             "late": true
                           }
                         },
@@ -14949,6 +14950,7 @@
                             "campaign_id": "pl_ventilateur_boutique_a",
                             "final_xof": 10000,
                             "paid_online_xof": 3000,
+                            "simulated": true,
                             "late": false
                           },
                           "handed_over_at": "2026-12-05T11:04:00Z"
@@ -15495,6 +15497,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false
                       },
                       "server_time": "2026-12-05T11:00:00Z"
@@ -15538,6 +15541,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a_total",
                         "final_xof": 10000,
                         "paid_online_xof": 10000,
+                        "simulated": true,
                         "late": false
                       },
                       "server_time": "2026-12-05T11:00:00Z"
@@ -15581,6 +15585,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": true
                       },
                       "server_time": "2026-12-12T09:00:00Z"
@@ -15624,6 +15629,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false
                       },
                       "server_time": "2026-12-06T10:00:00Z"
@@ -15667,6 +15673,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false,
                         "ended_because": "payment_taken_back"
                       },
@@ -15711,6 +15718,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false
                       },
                       "receipt": {
@@ -15951,6 +15959,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false,
                         "ended_because": "not_supplied"
                       },
@@ -16287,6 +16296,7 @@
                             "campaign_id": "pl_ventilateur_boutique_a",
                             "final_xof": 10000,
                             "paid_online_xof": 3000,
+                            "simulated": true,
                             "late": false
                           },
                           "purchase_id": "pur_debby_ventilateur_plan",
@@ -41970,6 +41980,7 @@
                             "campaign_id": "pl_ventilateur_boutique_a",
                             "final_xof": 10000,
                             "paid_online_xof": 3000,
+                            "simulated": true,
                             "late": false
                           }
                         }
@@ -42417,6 +42428,7 @@
                             "campaign_id": "pl_ventilateur_boutique_a",
                             "final_xof": 10000,
                             "paid_online_xof": 3000,
+                            "simulated": true,
                             "late": false
                           }
                         }
@@ -50326,6 +50338,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false
                       },
                       "receipt": {
@@ -50405,6 +50418,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false,
                         "ended_because": "not_supplied"
                       },
@@ -50451,6 +50465,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false,
                         "ended_because": "dispute"
                       },
@@ -50497,6 +50512,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a_total",
                         "final_xof": 10000,
                         "paid_online_xof": 10000,
+                        "simulated": true,
                         "late": false
                       },
                       "receipt": {
@@ -50885,6 +50901,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false
                       },
                       "receipt": {
@@ -50963,6 +50980,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a_total",
                         "final_xof": 10000,
                         "paid_online_xof": 10000,
+                        "simulated": true,
                         "late": false
                       },
                       "receipt": {
@@ -52817,6 +52835,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": false
                       },
                       "purchase_id": "pur_debby_ventilateur_plan",
@@ -52906,6 +52925,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a_total",
                         "final_xof": 10000,
                         "paid_online_xof": 10000,
+                        "simulated": true,
                         "late": false
                       },
                       "purchase_id": "pur_debby_ventilateur_total",
@@ -52995,6 +53015,7 @@
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "final_xof": 10000,
                         "paid_online_xof": 3000,
+                        "simulated": true,
                         "late": true
                       },
                       "purchase_id": "pur_debby_ventilateur_plan",
@@ -103065,6 +103086,10 @@
             "maximum": 1000000000,
             "description": "« Déjà payé en ligne »: the part of the final price paid online. What was paid above it goes back, and isn't here. The rest is what the counter collects. If the shop can't supply it, this is what goes back. In whole F CFA."
           },
+          "simulated": {
+            "type": "boolean",
+            "description": "The simulated partner's money: shown with « Simulation — aucun argent réel » wherever it appears (T44; ADR-009). The screens take that label from this field alone."
+          },
           "late": {
             "type": "boolean",
             "description": "The last day of collection has passed: it's still there to hand over, and Mon Bro follows it with a case (FQ135). false once it's handed over or ended."
@@ -116579,9 +116604,10 @@
                 "enum": [
                   "branch",
                   "studio",
-                  "reservation"
+                  "reservation",
+                  "campaign"
                 ],
-                "description": "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); branch for a handover, under the grant of the staff member who confirmed it at the counter."
+                "description": "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); campaign for a Plan d'offre's own three, which name no one either; branch for a handover, under the grant of the staff member who confirmed it at the counter."
               },
               "grant_id": {
                 "type": "string",
@@ -116650,7 +116676,7 @@
         }
       },
       "StockMovementReason": {
-        "description": "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, when it's cancelled or lapses, once each, back to free, or, while units of the line are uncovered, covering them first: those units were never there to come back (spec §9, §14; A05); handover, when the counter hands a reservation's units to its buyer, once, from on hand and reserved together (spec §14; T25). Three more will move a Plan d'offre's units (T22, T23; `docs/plans/stage-6-api.md`): they join this list with `publishBranchCampaign`, once the app reads them, recorded by a source of their own, `campaign`, which names no one: pool, from free to pooled, as many as its places, when it's published; allot, from pooled to reserved, one for each buyer, when it succeeds; unpool, what's left in the pool back to free, or covering uncovered units first, when it closes or is cancelled.",
+        "description": "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19); a buyer's reservation records reserve, from free to reserved, and release, when it's cancelled or lapses, once each, back to free, or, while units of the line are uncovered, covering them first: those units were never there to come back (spec §9, §14; A05); handover, when the counter hands a reservation's units to its buyer, once, from on hand and reserved together (spec §14; T25). Three move a Plan d'offre's units (T22, T23; `docs/plans/stage-6-api.md`): pool, from free to pooled, as many as its places, when it's published; allot, from pooled to reserved, one for each buyer, when it succeeds; unpool, what's left in the pool back to free, or covering uncovered units first, when it closes or is cancelled.",
         "type": "string",
         "enum": [
           "received",
@@ -116661,7 +116687,10 @@
           "merge_in",
           "reserve",
           "release",
-          "handover"
+          "handover",
+          "pool",
+          "allot",
+          "unpool"
         ]
       },
       "StockPage": {

@@ -74,7 +74,9 @@ import type {
   Merchant,
   OfferCreate,
   OfferRevise,
+  MyParticipationPage,
   Participation,
+  ParticipationCancelled,
   Payment,
   PaymentCheck,
   MyCampaign,
@@ -265,6 +267,8 @@ export type MyCampaignBody = Static<typeof MyCampaign>;
 export type CampaignQuoteBody = Static<typeof CampaignQuote>;
 export type CampaignJoinedBody = Static<typeof CampaignJoined>;
 export type ParticipationBody = Static<typeof Participation>;
+export type MyParticipationPageBody = Static<typeof MyParticipationPage>;
+export type ParticipationCancelledBody = Static<typeof ParticipationCancelled>;
 export type PaymentBody = Static<typeof Payment>;
 export type PaymentCheckBody = Static<typeof PaymentCheck>;
 /** What's left of a debt comes with every one (the api lane's PR #420): an answer without it is refused. */
@@ -2681,6 +2685,9 @@ export const isParticipation = (value: unknown): value is ParticipationBody =>
   isText(value.payment_state) &&
   isWhole(value.paid_xof, 0) &&
   isWhole(value.fees_xof, 0) &&
+  typeof value.can_cancel === "boolean" &&
+  isOptional(value.back_if_cancelled_xof, (one) => isWhole(one, 1)) &&
+  isOptional(value.refund_state, isText) &&
   (!oneOf("confirmed", "counted")(value.state) ||
     (oneOf("confirmed", "to_verify")(value.payment_state) && isWhole(value.paid_xof, 1))) &&
   isWhole(value.refund_owed_xof, 0) &&
@@ -2693,6 +2700,23 @@ export const isCampaignJoined = (value: unknown): value is CampaignJoinedBody =>
   isParticipation(value.participation) &&
   typeof value.resumed === "boolean" &&
   isInstant(value.server_time);
+
+/** `GET /v1/me/participations`: the plans that run and this buyer's place in each. */
+export const isMyParticipationPage = (value: unknown): value is MyParticipationPageBody =>
+  isPageOf(
+    value,
+    (one) =>
+      isObject(one) &&
+      isCampaignCard(one.campaign) &&
+      isParticipation(one.participation) &&
+      one.participation.campaign_id === one.campaign.id,
+  ) &&
+  isObject(value) &&
+  isInstant(value.server_time);
+
+/** `cancelParticipation` (F06): the place as it is once left. */
+export const isParticipationCancelled = (value: unknown): value is ParticipationCancelledBody =>
+  isObject(value) && isParticipation(value.participation) && isInstant(value.server_time);
 
 /** `createCampaignQuote` (B17; T33, T38, T39): what joining commits to. What is paid now is the product's part and the
  * fees, apart; the rest is the price without it, now and at the maximum; and there's a network to pay with. */

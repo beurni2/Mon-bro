@@ -18,8 +18,8 @@ import { keepsKey, newCommand, useCommand } from "../api/commands.ts";
 import { joinPlan, reviewPlace, type Review } from "../api/joining.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { asAnyone, type TheirPlan } from "../api/plans.ts";
-import { changeKept, retryable, type Fetched } from "../api/query.ts";
+import type { TheirPlan } from "../api/plans.ts";
+import { retryable, type Fetched } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { stoppedOf, useReadAtEnd } from "../daily/read.ts";
 import { awaitPartnerPage } from "../payments/partnerPage.ts";
@@ -32,6 +32,7 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { agreedOf, factsOf, joinViewOf } from "./joinWords.ts";
+import { forgetPlace, placeMoved } from "./moved.ts";
 import { usePlan } from "./PlansFlow.tsx";
 import { canJoin, stageAt } from "./planWords.ts";
 
@@ -168,23 +169,6 @@ export function JoinScreen() {
   }, [client, focused, joined, router]);
   const accepted = sent !== null || (review !== null && ticked === agreedOf(review));
 
-  /** From the press on, what was read before it no longer holds, even if the app is closed before the answer: the plan
-   * offers no place until it's read again (T33), and no list says there's no payment until it is. */
-  const forget = () => {
-    changeKept(client, keys.plan(planId), asAnyone);
-    for (const key of [keys.paymentList(), keys.paymentsChecked(), keys.anyPayment()])
-      void client.resetQueries({ queryKey: key });
-  };
-  /** Nor does what was read before the answer, whatever it is, and even when this page was left meanwhile. Nothing of
-   * the answer is written: it may come after someone signed out (T14). */
-  const stale = async () => {
-    const queryKey = keys.plan(planId);
-    // One still out was asked before the answer.
-    await client.cancelQueries({ queryKey, exact: true });
-    forget();
-    void client.invalidateQueries({ queryKey, exact: true });
-  };
-
   async function pay() {
     const what = sent ?? (review && network !== null ? { review, network } : null);
     if (!what || busy) return;
@@ -196,17 +180,18 @@ export function JoinScreen() {
     setBusy(true);
     setSent(what);
     setTold(null);
-    forget();
+    // Even if the app is closed before the answer.
+    forgetPlace(client, planId);
     try {
       const joining = { quote: what.review.quote, network: what.network };
       const key = command.key(`${joining.quote.id} ${joining.network}`);
       const { paymentId, toPay } = await joinPlan(send, planId, joining, key);
       command.settle();
-      void stale();
+      void placeMoved(client, planId);
       if (still()) setJoined({ paymentId, opens: toPay && !lost && inFront.current });
     } catch (error) {
       command.settle(error);
-      void stale();
+      void placeMoved(client, planId);
       if (!still()) return;
       setBusy(false);
       // No answer, or too many tries: nothing was judged, so what was accepted stays, to go again as it was.

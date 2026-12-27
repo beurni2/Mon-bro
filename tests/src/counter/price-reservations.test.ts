@@ -4,13 +4,14 @@
 // price's and the answer's own ends; every path a reservation takes after, for both; and the races on real
 // connections. Reserving at an offer is ./reservations.test.ts, and each path's own rules its own file's.
 import { randomUUID } from "node:crypto";
-import { fakeEmbedding, fillPool, lapseReservation, lockLine, type ClaimedJob } from "@monbro/api/testing";
+import { fakeEmbedding, lapseReservation, type ClaimedJob } from "@monbro/api/testing";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Catalog } from "../catalog/published.ts";
 import { buyer, call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
+import { approvedImage, plantedWithUnits } from "../pro/campaign-rows.ts";
 import { DailyPrices, DAY_MS, HOUR_MS } from "../pro/daily-prices.ts";
 import { patchBranch } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
@@ -874,16 +875,15 @@ describe("a private answer (T7, T11; FQ110)", () => {
   });
 });
 
-describe("the zone a shop gave a buyer (updateBranch; T18, T59; FQ146)", () => {
-  /** Studio takes the shop's file up again and asks for its zone: it could be moved, but for what it told buyers. */
-  const askedForZone = (at: Seller) => kit.sql`
+/** Studio takes the shop's file up again and asks for its zone: it moves, but for what it told buyers. */
+const moved = async (at: Seller) => {
+  await kit.sql`
     UPDATE app.verification SET status = 'needs_information', permitted_activities = '{}', reason = 'Secteur à préciser',
                                 requested_items = '["branch_zone"]'::jsonb WHERE merchant_id = ${at.merchantId}`;
-  const moved = async (at: Seller) => {
-    await askedForZone(at);
-    return patchBranch(kit, at.owner.access, at.branchId, { zone_id: (await counter.area()).id });
-  };
+  return patchBranch(kit, at.owner.access, at.branchId, { zone_id: (await counter.area()).id });
+};
 
+describe("the zone a shop gave a buyer (updateBranch; T18, T59; FQ146)", () => {
   it("moves with what it only said to everyone: its price of the day, its stock", async () => {
     expect((await moved((await quote("daily_price")).at)).statusCode).toBe(200);
   });
@@ -903,16 +903,19 @@ describe("the zone a shop gave a buyer (updateBranch; T18, T59; FQ146)", () => {
 
 describe("a price whose shop set units aside for a plan (A09; T23, T24)", () => {
   /** `units` of the pack set aside at the shop, as a publication does (services/api/src/campaign-pool.ts). */
-  const aside = (one: Quote, units: number) =>
-    kit.sql.begin(async (tx) => {
-      const line = await lockLine(tx, { branchId: one.at.branchId, variantId: one.pack, condition: "new" });
-      return fillPool(
-        tx,
-        line,
-        { campaignId: randomId("pl"), personId: one.at.owner.id, units },
-        { key: randomUUID(), requestId: `req_${"p".repeat(22)}`, now: kit.clock.peek() },
-      );
-    });
+  const aside = async (one: Quote, units: number) => {
+    const { id: admin } = await operator(kit, "admin");
+    const now = kit.clock.peek();
+    const imageId = await approvedImage(kit.sql, admin, new Date(Number(now.epochMicroseconds / 1000n)).toISOString());
+    const [branchId, variantId, personId] = [one.at.branchId, one.pack, one.at.owner.id];
+    await plantedWithUnits(kit.sql, { branchId, variantId, imageId, personId, places: units }, now);
+  };
+
+  it("keeps its shop in the zone where the plan is collected (T18, T59, T72)", async () => {
+    const one = await quote("daily_price", 5);
+    await aside(one, 2);
+    expect(codeOf(await moved(one.at))).toEqual([409, "STATE_CONFLICT", "zone_id"]);
+  });
 
   it("sells what's left: 50 pieces, 30 of a plan and 5 reserved leave 15, and not one more", async () => {
     const one = await quote("daily_price", 50);

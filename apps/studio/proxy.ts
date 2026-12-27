@@ -21,7 +21,7 @@ import { storageOrigin } from "./src/config.ts";
 import { contentSecurityPolicy, FIXED_HEADERS, nonce as makeNonce } from "./src/headers.ts";
 import { seal, unseal } from "./src/seal.ts";
 import { COOKIE, COOKIE_OPTIONS, maxAgeUntil, needsRefresh, readSession } from "./src/session.ts";
-import { t } from "./src/strings.ts";
+import { t } from "./src/page-strings.ts";
 
 const PUBLIC = new Set(["/connexion", "/robots.txt", "/icon.svg", "/favicon.ico"]);
 

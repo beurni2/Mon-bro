@@ -2,12 +2,14 @@
 // signed in and offline, the time of the last refresh with the way to read again (F20). The zones
 // open where they're changed, over the tabs (app/mes-zones.tsx). A payment being checked comes first (B04 / Paiement
 // en attente, src/payments/PaymentsFlow.tsx `useHomePayment`), then the buyer's pickups due today (B04 / Retrait du
-// jour, src/requests/MyReservationsFlow.tsx `useHomePickups`); « Trouve-moi ça » opens src/requests/open.ts; Le Prix du Jour's two packs come from
+// jour, src/requests/MyReservationsFlow.tsx `useHomePickups`); « Trouve-moi ça » opens src/requests/open.ts; the running plans they take part
+// in are src/plans/PlansFlow.tsx's `useHomePlans`; Le Prix du Jour's two packs come from
 // src/daily/useHomePrices.ts.
 import { useRouter } from "expo-router";
 
 import { useHomePrices } from "../../src/daily/useHomePrices.ts";
 import { useHomePayment } from "../../src/payments/PaymentsFlow.tsx";
+import { useHomePlans } from "../../src/plans/PlansFlow.tsx";
 import { useBuyerScope } from "../../src/prefs/scope.ts";
 import { useHomePickups } from "../../src/requests/MyReservationsFlow.tsx";
 import { useOpenFind } from "../../src/requests/open.ts";
@@ -19,6 +21,7 @@ export default function Accueil() {
   const openFind = useOpenFind();
   const payment = useHomePayment();
   const pickups = useHomePickups();
+  const plans = useHomePlans();
   const prices = useHomePrices();
   return (
     <Home
@@ -41,6 +44,7 @@ export default function Accueil() {
       onFind={openFind}
       payment={payment}
       pickups={pickups}
+      plans={plans}
       prices={scope.offline ? { ...prices, onRetry: null } : prices}
     />
   );

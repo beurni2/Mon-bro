@@ -12,6 +12,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { mayPublish } from "./authz/campaigns.ts";
 import { judged, LIMITS, unreadable, type Draft, type Facts, type Problem, type Terms } from "./campaign-terms.ts";
+import { tiersOf, upfrontOf } from "./campaign-view.ts";
 import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { canonicalJson } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -26,20 +27,21 @@ import { contractInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
-/** The caller, who may publish plans at the branch the path names (T20), with its shop. */
-async function publisher(
+/**
+ * The caller, who may publish plans at the branch the path names (T20), with its shop. `hold` as in ./pro.ts `allowed`:
+ * false for a check made before a command's locks.
+ */
+export async function publisher(
   deps: Deps,
   tx: Tx,
   request: FastifyRequest,
+  hold = true,
 ): Promise<{ readonly branchId: string; readonly merchantId: string; readonly now: ServerNow } | Refused> {
   const { branch_id: branchId } = request.params as { branch_id: string };
   const branch = await branchFacts(tx, branchId);
   if (branch === null) return { refusal: "NOT_FOUND" };
-  const who = await allowed(deps, tx, request, {
-    action: "branch.capability",
-    branch,
-    capability: "publish_offers",
-  });
+  const asked = { action: "branch.capability", branch, capability: "publish_offers" } as const;
+  const who = await allowed(deps, tx, request, asked, hold);
   return "refusal" in who ? who : { branchId, merchantId: branch.merchantId, now: who.now };
 }
 
@@ -117,23 +119,13 @@ const problemOf = (found: Problem): Record<string, unknown> => ({
   ...("latest" in found ? { latest: contractInstant(found.latest) } : {}),
 });
 
-/** « Voici ce que l’acheteur verra. » (the contract's CampaignWillSay). A buyer pays no fee with a plan's payment. */
+/** « Voici ce que l’acheteur verra. » (the contract's CampaignWillSay). */
 const willSay = (terms: Terms, place: Place): Record<string, unknown> => ({
   places: terms.places,
   minimum: terms.minimum,
   warranty_months: terms.warrantyMonths,
-  tiers: terms.tiers.map((tier, at) => ({
-    from: tier.threshold,
-    to: (terms.tiers[at + 1]?.threshold ?? terms.places + 1) - 1,
-    unit_xof: tier.price,
-    current: at === 0,
-  })),
-  upfront: {
-    kind: terms.model.kind === "deposit" ? "deposit" : "full",
-    amount_xof: terms.upfrontXof,
-    fees_xof: 0,
-    total_xof: terms.upfrontXof,
-  },
+  tiers: tiersOf(terms.tiers, terms.places, terms.tiers[0]?.price ?? 0),
+  upfront: upfrontOf(terms.model.kind === "deposit" ? "deposit" : "full", terms.upfrontXof),
   closes_at: contractInstant(terms.closes),
   cancel_before: contractInstant(terms.cancelBefore),
   pickup: {

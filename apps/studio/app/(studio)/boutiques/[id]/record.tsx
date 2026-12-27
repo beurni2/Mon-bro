@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import type { VerificationBody } from "../../../../src/api.ts";
 import type { BranchCheck } from "../../../../src/branch-checks.ts";
 import { branchName, type Shop } from "../../../../src/shops.ts";
-import { t, type StringKey } from "../../../../src/strings.ts";
+import { t, type StringKey } from "../../../../src/page-strings.ts";
 import {
   isHttps,
   lastEvent,

@@ -1,7 +1,7 @@
 // The period S13's measures are counted over, chosen among the API's (today, the last 7 days, this
 // month, last month; AiUsagePeriod), with "Afficher": a choice like a list's (./filters.tsx), sent as the
 // page's address (`?periode=`) with no script, so Back keeps it.
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 import { periodWords, PERIODS, type UsagePeriod } from "../../src/usage.ts";
 
 export function PeriodChoice({ action, period }: { readonly action: string; readonly period: UsagePeriod }) {

@@ -17,7 +17,7 @@ import { redirect } from "next/navigation";
 import { providerWords } from "../../../../../src/ai.ts";
 import { call, type AiUsageBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import {
   MEASURES,
   measureLabel,
