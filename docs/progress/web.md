@@ -133,7 +133,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #454, merged on 2026-12-27 (`83cb8f1a1`): Studio asks a shop for eight items instead of four.
     - PR #457, merged on 2026-12-27 (`9f8f7423d`): a link to Studio opens the page it names.
     - PR #458, merged on 2026-12-27 (`e10ac470a`): Studio asks a shop for everything its file holds, and one address for its zone and hours.
-- **In progress:** `web/st6-public-plan`: a Plan d'offre's public page (W01), and a shop's running plans on its own page (W03); its PR to open.
+- **In progress:** `web/st6-public-plan`: a Plan d'offre's public page (W01), and a shop's running plans on its own page (W03); PR #461, waiting for its approval.
 - **Next:** the picture a messenger shows with a plan's link (`web/st6-share-image`, written), then Studio's campaign view (S06) on the api lane's contract, part 2; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
