@@ -13,7 +13,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
-import { shop, verify, type Shop } from "../pro/shops.ts";
+import { addLater, checkApproved, shop, verify, type Shop } from "../pro/shops.ts";
 import { Catalog, size, word } from "../catalog/published.ts";
 
 const kit = makeKit();
@@ -35,6 +35,8 @@ let big: Json;
 
 const wifi = (value: boolean) => ({ type: "boolean", key: "wifi", value });
 const idOf = (entry: Json) => entry["id"] as string;
+/** Ends a transaction whose rows were only to be read. */
+class Rollback extends Error {}
 
 /** The founder's own example (cat §8.2): a new Smart TV 43″ with Wi-Fi, in Gounghin. */
 const tv = (overrides: Partial<Demand> = {}): Demand => ({
@@ -431,6 +433,34 @@ describe("the identity a demand names", () => {
 });
 
 describe("the branch's side, each term turned off one at a time", () => {
+  it("refuses an address added since its shop's file was sent until its own check is approved, whatever it registered (FQ146)", async () => {
+    const { shop: at } = await seller(gounghin.id, [[hisense, "new"]]);
+    const later = { ...at, branchId: await addLater(kit, at, gounghin.id, `Annexe ${word("a")}`) };
+    await register(later, [[hisense, "new"]]);
+    expect(await eligible(later.branchId)).toBe(false);
+    for (const state of ["submitted", "needs_information", "rejected"]) {
+      await kit.sql
+        .begin(async (tx) => {
+          await tx`
+          INSERT INTO app.branch_check (branch_id, merchant_id, state, requested_items, reason, submitted_at, decided_at,
+                                        version, created_at, updated_at)
+          SELECT id, merchant_id, ${state}, ${tx.json(state === "needs_information" ? ["branch_photo"] : [])},
+                 ${state === "submitted" ? null : "Motif"}, created_at,
+                 ${state === "submitted" ? null : tx`created_at`}, 1, created_at, created_at
+          FROM app.branch WHERE id = ${later.branchId}`;
+          expect(await isEligible(tx, later.branchId, tv()), state).toBe(false);
+          throw new Rollback();
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof Rollback)) throw error;
+        });
+    }
+    await checkApproved(kit, later.branchId);
+    expect(await eligible(later.branchId)).toBe(true);
+    // The first address never waited for it.
+    expect(await eligible(at.branchId)).toBe(true);
+  });
+
   it("refuses a merchant whose verification doesn't permit answering requests", async () => {
     const { shop: at } = await seller(gounghin.id, [[hisense, "new"]]);
     const cases: [string, string[], boolean][] = [

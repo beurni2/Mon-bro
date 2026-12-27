@@ -264,6 +264,14 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   await expect(moved).toContainText(/Boutiques qui stockent le doublon\s*1/u);
   await expect(moved).toContainText(/Unités en stock\s*2/u);
   await expect(moved).toContainText(/Mises en vente par les boutiques, y compris celles en pause\s*1/u);
+  await expect(page.getByRole("region", { name: "Ce que la fusion retire" })).toHaveCount(0);
+  const open = page.getByRole("region", { name: "Demandes et offres ouvertes" });
+  await expect(open.locator("dd")).toHaveText(["1", "1"]);
+  await expect(open.locator("p")).toHaveText([
+    "Les demandes continuent avec le produit gardé.",
+    "Une offre continue si sa mise en vente est déplacée et si le produit gardé répond à la demande. Sinon, elle prend fin.",
+  ]);
+  await expect(page.locator("fieldset .notice")).toHaveCount(0);
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
   const merge = page.getByRole("button", { name: "Fusionner les produits" });
   await expect(merge).toBeDisabled();
@@ -300,6 +308,78 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   expect(request?.idempotencyKey).toMatch(UUID);
   await accessible(page);
   await shoot(page, "S02-fusion-faite");
+});
+
+test("a merge that removes registrations counts them apart from those it moves, and says why (T65)", async ({
+  page,
+  context,
+}) => {
+  await openMerge(page, context, { previewVariantMerge: "example=web-merge-removes" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  await expect(page.getByRole("region", { name: "Ce que la fusion déplace" })).toContainText(
+    /Mises en vente par les boutiques, y compris celles en pause\s*2/u,
+  );
+  await expect(page.getByRole("region", { name: "Ce que la fusion retire" }).getByRole("listitem")).toHaveText([
+    /^1 mise en vente\s: le produit gardé n’accepte pas son état \(neuf ou occasion\)\. La boutique ne le vendra plus dans cet état\.$/u,
+    /^2 mises en vente\s: leurs boutiques ont déjà le produit gardé, qui reste en vente ou en pause comme avant\.$/u,
+  ]);
+  await expect(page.getByRole("region", { name: "Demandes et offres ouvertes" }).locator("dd")).toHaveText(["2", "3"]);
+  await accessible(page);
+  await shoot(page, "S02-fusion-retire");
+
+  // The other counts' words; and with nothing removed, no such section.
+  await openMerge(page, context, { previewVariantMerge: "example=web-merge-removes-one" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  await expect(page.getByRole("region", { name: "Ce que la fusion retire" }).getByRole("listitem")).toHaveText([
+    /^2 mises en vente\s: le produit gardé n’accepte pas leur état \(neuf ou occasion\)\. Les boutiques ne le vendront plus dans cet état\.$/u,
+    /^1 mise en vente\s: sa boutique a déjà le produit gardé, qui reste en vente ou en pause comme avant\.$/u,
+  ]);
+  await openMerge(page, context, { previewVariantMerge: "example=web-merge-followed" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  await expect(page.getByRole("region", { name: "Ce que la fusion déplace" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Ce que la fusion retire" })).toHaveCount(0);
+});
+
+test("two products that aren't the same say how they differ, beside the checks", async ({ page, context }) => {
+  await openMerge(page, context, { getVariant: "example=web-merge-unlike-pair" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  const checks = page.getByRole("group", { name: "À vérifier" });
+  await expect(checks).toHaveAccessibleDescription(/^Ces deux produits ne sont pas dans la même catégorie\./u);
+  await expect(checks.locator(".notice")).toHaveText([
+    "Ces deux produits ne sont pas dans la même catégorie.",
+    /^Ces deux produits n’ont pas la même marque\s: «\sMarque du Marché\s» et «\sMarque Écran\s»\.$/u,
+    /^Ces deux produits n’ont pas le même conditionnement\s: «\ssac de 25\s+kg\s» et «\sÀ l’unité\s»\.$/u,
+  ]);
+  await accessible(page);
+  await shoot(page, "S02-fusion-differences");
+});
+
+const UNFIT =
+  "Le produit gardé n’accepte pas l’état de certaines unités (neuf ou occasion), ou une boutique en aurait trop. Ajoutez cet état à sa fiche, ou gardez un autre produit.";
+
+test("units the product kept can't take stop the merge, and the page says why", async ({ page, context }) => {
+  await openMerge(page, context, { previewVariantMerge: "example=web-merge-unfit" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  const problem = page.getByRole("alert", { name: "Aperçu indisponible" });
+  await expect(problem.locator("p")).toHaveText([UNFIT, "Rien n’a été fusionné."]);
+  await expect(problem.getByRole("heading")).toBeFocused();
+  expect(await sent(MERGES)).toEqual([]);
+  await accessible(page);
+  await shoot(page, "S02-fusion-unites-refusees", ["1280", "390"]);
+
+  // Refused at the merge, then at the new preview: the out-of-date view says once that nothing was merged.
+  await openMerge(page, context, { mergeVariants: "code=409, example=PREVIEW_STALE" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  for (const check of ["Même marque", "Même produit exact", "Même conditionnement"]) {
+    await page.getByRole("checkbox", { name: check }).check();
+  }
+  await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur.");
+  await page.getByRole("button", { name: "Fusionner les produits" }).click();
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  await mock(context, { getVariant: "example=web-tv-pair", previewVariantMerge: "example=web-merge-unfit" });
+  await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
+  await expect(problem.locator("p")).toHaveText([UNFIT]);
+  await expect(page.getByText("Rien n’a été fusionné.")).toHaveCount(1);
 });
 
 test("a merge waits while units of the duplicate are reserved or pooled", async ({ page, context }) => {

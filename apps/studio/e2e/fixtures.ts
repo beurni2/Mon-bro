@@ -19,7 +19,7 @@ import { CHECK_FIXTURES } from "./check-fixtures.ts";
 import { INDEXING_FIXTURES } from "./indexing-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
-import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
+import { PHOTO_FIXTURES, PHOTO_ON_CARD } from "./photo-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { PAYOUT_FIXTURES } from "./payout-fixtures.ts";
 import { REFUND_FIXTURES } from "./refund-fixtures.ts";
@@ -838,7 +838,7 @@ const telesahelRef = { id: "var_telesahel_43ts", kind: "variant", title: telesah
 const telesahelArchivePreview = {
   preview_id: "prv_archive_telesahel_43ts_web",
   entry: telesahelRef,
-  affected: { variants: 0, registrations: 2, open_requests: 1, open_offers: 1 },
+  affected: { variants: 0, registrations: 2, open_requests: 1, open_offers: 1, reservations: 1, units: 4 },
   expires_at: "2026-12-02T08:50:00Z",
   server_time: SERVER_TIME,
 };
@@ -1561,6 +1561,80 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       server_time: SERVER_TIME,
     },
   },
+  // Two products that are no duplicates: another category, another brand and another pack.
+  "web-merge-unlike-pair": {
+    operation: "getVariant",
+    method: "GET",
+    path: "/v1/catalog/variants/{variant_id}",
+    status: 200,
+    body: tvKept,
+    bodies: {
+      [tvDuplicate.id]: {
+        ...tvDuplicate,
+        category_id: "cat_alimentation",
+        brand: "Marque du Marché",
+        pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" } },
+      },
+      [tvKept.id]: { ...tvKept, brand: "Marque Écran" },
+    },
+  },
+  // A merge that removes three of five registrations: two at branches that have the product kept already, one
+  // in a condition it isn't sold in.
+  "web-merge-removes": {
+    operation: "previewVariantMerge",
+    method: "POST",
+    path: "/v1/studio/variant-merge-previews",
+    status: 200,
+    body: {
+      preview_id: "vmp_tv_duplicate_removes",
+      source: { id: tvDuplicate.id, label: tvDuplicate.label },
+      target: { id: tvKept.id, label: tvKept.label },
+      affected: {
+        branches: 4,
+        stock_lines: 4,
+        units: 9,
+        registrations: 5,
+        registrations_doubled: 2,
+        registrations_ended: 1,
+        open_requests: 2,
+        open_offers: 3,
+      },
+      expires_at: "2026-12-02T08:55:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  "web-merge-removes-one": {
+    operation: "previewVariantMerge",
+    method: "POST",
+    path: "/v1/studio/variant-merge-previews",
+    status: 200,
+    body: {
+      preview_id: "vmp_tv_duplicate_removes_one",
+      source: { id: tvDuplicate.id, label: tvDuplicate.label },
+      target: { id: tvKept.id, label: tvKept.label },
+      affected: {
+        branches: 4,
+        stock_lines: 4,
+        units: 9,
+        registrations: 5,
+        registrations_doubled: 1,
+        registrations_ended: 2,
+        open_requests: 2,
+        open_offers: 3,
+      },
+      expires_at: "2026-12-02T08:55:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  "web-merge-unfit": {
+    operation: "previewVariantMerge",
+    method: "POST",
+    path: "/v1/studio/variant-merge-previews",
+    status: 422,
+    body: catalogError("INVALID_REQUEST", "La demande est incomplète ou mal formée.", "req_web_merge_unfit", {
+      param: "source_variant_id",
+    }),
+  },
   // The duplicate followed in Le Prix du Jour (Stage 3): its prices end with the merge, and buyers'
   // requests and alerts read as the product kept. Then before the API counts any of them.
   "web-merge-followed": {
@@ -2083,6 +2157,16 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // F20 with a probable duplicate by exact attributes to name as a different product; every other
   // check passed.
   "web-preview-duplicate-only": { ...publishPreview, body: duplicatesPreview(probableTv) },
+  // F20 of a draft whose image is approved: the card carries its public derivatives (cat §3.2, §4.2).
+  "web-preview-photo": {
+    ...publishPreview,
+    body: {
+      ...duplicatesPreview(),
+      checks: allPassed,
+      publishable: true,
+      card: { ...telesahelCard, image: PHOTO_ON_CARD },
+    },
+  },
   // F19 with an entry the catalog already holds (FQ78) beside a probable duplicate: naming resolves
   // nothing, so the publication is unavailable.
   "web-preview-held": { ...publishPreview, body: duplicatesPreview(probableTv, heldTv) },
@@ -2272,6 +2356,14 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...archivePreview,
     body: { ...telesahelArchivePreview, affected: { ...telesahelArchivePreview.affected, daily_pack: dailyUse } },
   },
+  // Nobody sells it, asks for it or holds it.
+  "web-archive-telesahel-unused": {
+    ...archivePreview,
+    body: {
+      ...telesahelArchivePreview,
+      affected: { variants: 0, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 },
+    },
+  },
   // Le Prix du Jour (Stage 3): Télésahel 43TS followed; stopping it previewed, with every count, with
   // the registrations alone (before the shops' prices exist), and three seconds from running out; stopped.
   "web-daily-followed": {
@@ -2325,7 +2417,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: {
       preview_id: "prv_archive_smart_tv_43_web",
       entry: { id: "prd_smart_tv_43", kind: "family", title: "Smart TV 43 pouces" },
-      affected: { variants: 2, registrations: 0, open_requests: 2, open_offers: 0 },
+      affected: { variants: 2, registrations: 0, open_requests: 2, open_offers: 1, reservations: 0, units: 0 },
       expires_at: "2026-12-02T08:50:00Z",
       server_time: SERVER_TIME,
     },

@@ -8,6 +8,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import {
   accessible,
   BASE,
+  box,
   cut,
   dropAnswers,
   fact,
@@ -303,6 +304,10 @@ test("S11 / Approbation: one that can't leave says why; nothing left to send; wh
     "href",
     new RegExp(`^${HELD}\\?boutique=br_`, "u"),
   );
+  // The shop, why, then the way there: a line each.
+  const why = await box(left.getByText("Ses achats sont maintenant bloqués.", { exact: true }));
+  expect(why.y).toBeGreaterThan((await box(left.getByText("Comptoir Issa · Patte d’Oie", { exact: true }))).y + 10);
+  expect((await box(left.getByRole("link", { name: "Voir les achats bloqués" }))).y).toBeGreaterThan(why.y + 10);
   await expect(button(page, "Envoyer ces 2 versements")).toBeVisible();
   await accessible(page);
   await shoot(page, "S11-envoi-un-bloque", ["390", "1280"]);

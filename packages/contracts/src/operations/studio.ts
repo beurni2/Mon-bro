@@ -131,7 +131,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/verifications/{verification_id}",
     summary: "Examine a verification",
     description:
-      "The merchant, its branches, the documents' facts and the history (S03). A document's contents are read through a short-lived URL, with a reason. The owner's verified name, and the reason of a step that recorded it, are for administration alone (T9): support's answer has `verified_names` with the shop's name, and that step without its reason.",
+      "The merchant, its branches, the documents' facts and the history (S03). The decision covers the branches without `check_state`: one that has it was added since, and has its own check (`getStudioBranchCheck`; FQ146). A document's contents are read through a short-lived URL, with a reason. The owner's verified name, and the reason of a step that recorded it, are for administration alone (T9): support's answer has `verified_names` with the shop's name, and that step without its reason.",
     studioRoles: ["admin", "support"],
     ok: { status: 200, json: st.StudioVerification },
   },
@@ -218,6 +218,48 @@ export const STUDIO_OPERATIONS: Operation[] = [
     studioRoles: ["admin"],
     query: Type.Object({ ...pageQuery }),
     ok: { status: 200, json: st.FeatureSwitchChangePage },
+  },
+  {
+    id: "listStudioBranchChecks",
+    method: "get",
+    path: "/v1/studio/branch-checks",
+    summary: "List the addresses to check",
+    description:
+      "The addresses that have a check of their own (S03; FQ146), in one state, the longest sent first. One not sent yet isn't listed.",
+    studioRoles: ["admin", "support"],
+    query: Type.Object({
+      state: opt(
+        Type.Enum(["submitted", "needs_information", "approved", "rejected"], {
+          description: "`submitted` by default.",
+        }),
+      ),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: st.StudioBranchCheckPage },
+  },
+  {
+    id: "getStudioBranchCheck",
+    method: "get",
+    path: "/v1/studio/branch-checks/{branch_id}",
+    summary: "Examine an address",
+    description:
+      "The branch with its photos, its shop, the documents' facts and the history (S03; FQ146). A document's contents are read as a file's are, through `createDocumentReadUrl`. An address judged with its shop's file, or not sent yet, answers NOT_FOUND.",
+    studioRoles: ["admin", "support"],
+    ok: { status: 200, json: st.StudioBranchCheck },
+  },
+  {
+    id: "decideBranchCheck",
+    method: "post",
+    path: "/v1/studio/branch-checks/{branch_id}/decisions",
+    summary: "Answer on an address",
+    description:
+      "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT; `If-Match` names the version you read, which a change of the address raises.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: st.BranchCheckDecision,
+    ok: { status: 201, json: st.StudioBranchCheck },
+    errors: ["STATE_CONFLICT"],
   },
   {
     id: "listStudioShops",

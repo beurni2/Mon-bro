@@ -205,3 +205,42 @@ export function listed(kit: Kit, phone: string): string {
   (kit.auth.testCodes as Map<string, string>).set(phone, String(randomInt(100000, 1000000)));
   return phone;
 }
+
+const HOURS: readonly Json[] = [{ day: "monday", opens: "08:00", closes: "18:00" }];
+
+/** Adds an address a moment after the shop's file was sent: it has a check of its own (FQ146), not sent yet. */
+export async function addLater(kit: Kit, at: Shop, zoneId: string, name: string): Promise<string> {
+  kit.clock.advance(1000);
+  return addBranch(kit, at, zoneId, name);
+}
+
+/** Gives an address what its check asks for, through the API: its hours and a photo. The photo's id. */
+export async function readyAddress(kit: Kit, at: Shop, branchId: string): Promise<string> {
+  const photo = await plantUpload(kit, at.merchantId, at.owner.id, "branch_photo");
+  const answer = await patchBranch(kit, at.owner.access, branchId, { hours: [...HOURS], photo_upload_ids: [photo] });
+  if (answer.statusCode !== 200) throw new Error(`shops: readying an address answered ${answer.body}`);
+  return photo;
+}
+
+/** POST /v1/branches/{id}/check-submissions with a fresh Idempotency-Key, unless one is given. */
+export function sendCheck(
+  kit: Kit,
+  token: string | undefined,
+  branchId: string,
+  payload: Json = { document_upload_ids: [] },
+  key: string | null = randomUUID(),
+): Promise<LightMyRequestResponse> {
+  return call(kit, "POST", `/v1/branches/${branchId}/check-submissions`, token, {
+    payload,
+    headers: key === null ? {} : { "idempotency-key": key },
+  });
+}
+
+/** Approves an address's own check directly, as Studio's decision does (./studio-branch-checks.test.ts). */
+export async function checkApproved(kit: Kit, branchId: string): Promise<void> {
+  await kit.sql`
+    INSERT INTO app.branch_check (branch_id, merchant_id, state, requested_items, submitted_at, decided_at, version,
+                                  created_at, updated_at)
+    SELECT id, merchant_id, 'approved', '[]'::jsonb, created_at, created_at, 2, created_at, created_at
+    FROM app.branch WHERE id = ${branchId}`;
+}
