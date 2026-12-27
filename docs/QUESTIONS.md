@@ -779,7 +779,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 6.
 - **FQ140. Who can say that a shop can't supply a buyer of its plan.**
     - Spec §12: after a successful close, "record inability to supply as a fulfillment failure with the applicable return", and §13 gives back all that's left of what the buyer paid. No source says who in the shop may do it. It sends money back and breaks a promise. Raised by the app lane's Stage 6 plan, agreed with the api lane.
-    - **Default:** the owner or the manager, for one buyer at a time, with a reason. The page names what goes back before it asks, and the money leaves at once, without waiting for Studio, which sees each one. The final price stays what it was for the others.
+    - **Default:** the owner or the manager, for one buyer at a time, with a reason. The page names what goes back before it asks, and the money leaves at once, without waiting for Studio, which sees each one. A case the buyer has open doesn't stop it. The final price stays what it was for the others.
     - The other readings: Studio approves each one, so the buyer waits; or a cashier may too, since they are at the counter.
     - Needed by: Stage 6.
 - **FQ141. How many places a Plan d'offre can have.**

@@ -153,6 +153,7 @@ export const StudioPaidOrder = named(
     ),
     state: PaidOrderState,
     for: PaymentProduct,
+    campaign_id: opt(id("The Plan d’offre it comes from (S06). Absent for a purchase of another origin.")),
     maximum_price_xof: amountXof("The highest price accepted.", 1),
     final_price_xof: opt(amountXof("Its final price, once set (T36).", 1)),
     collected_at: opt(instant("When it was handed over.")),

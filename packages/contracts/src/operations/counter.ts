@@ -8,7 +8,7 @@
 // handover, purchases, reviews, M04) and 7 (the storefront).
 import Type from "typebox";
 
-import { pageQuery } from "../common.ts";
+import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import * as c from "../schemas/counter.ts";
@@ -67,7 +67,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/reservations/{reservation_id}/cancellation",
     summary: "Cancel a reservation",
     description:
-      "For its buyer (B22): the units return to free stock once (A05), the code stops working, an offer's request is active again if it's still valid (spec §4, §14), and the thread and history stay linked. A reservation a case holds can be cancelled too: the case goes on (spec §17). A retry with the same key answers the cancellation it made; a reservation no longer reserved answers STATE_CONFLICT.",
+      "For its buyer (B22): the units return to free stock once (A05), the code stops working, an offer's request is active again if it's still valid (spec §4, §14), and the thread and history stay linked. A reservation a case holds can be cancelled too: the case goes on (spec §17). A retry with the same key answers the cancellation it made; a reservation no longer reserved, or one a plan made, whose buyer may leave only before the close, answers STATE_CONFLICT.",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: c.Reservation },
@@ -111,7 +111,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/purchases",
     summary: "List the branch's purchases",
     description:
-      "For staff of the branch holding `confirm_pickups` (M16): its purchases by M16's filters, as of this read (T1), or the one with the reference the buyer shows (spec §14: an authorized cashier looks up the branch's order without the secret). A reference from another branch lists nothing. Never a code, a buyer's name or phone (T13; FQ48). Other staff there get FORBIDDEN.",
+      "For staff of the branch holding `confirm_pickups` (M16): its purchases by M16's filters, as of this read (T1), or the one with the reference the buyer shows (spec §14: an authorized cashier looks up the branch's order without the secret). A reference from another branch lists nothing. Never a code, a buyer's name or phone (T13; FQ48). Staff holding `publish_offers` alone, a manager, read the purchases plans made, and no other: M15's « Voir les réservations à remettre », and « Je ne peux pas fournir » (FQ140). Other staff there get FORBIDDEN.",
     query: Type.Object({
       view: opt(
         Type.Enum(["ready", "on_hold", "collected", "cancelled"], {
@@ -121,6 +121,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
       reference: opt(
         Type.String({ pattern: "^[A-Z0-9]{4}-[A-Z0-9]{4}$", description: "Only the purchase with this reference." }),
       ),
+      campaign_id: opt(id("Only the purchases this plan of the branch made.")),
       ...pageQuery,
     }),
     ok: { status: 200, json: c.BranchPurchasePage },
@@ -132,7 +133,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/purchases/{purchase_id}",
     summary: "Read a purchase at the counter",
     description:
-      "For staff of the branch holding `confirm_pickups` (M17): what to hand over and collect, and its state now, which the app reads again after a timeout before showing any action (spec §14: recover by fetching its current state). Other staff there get FORBIDDEN; another branch's, NOT_FOUND (T7).",
+      "For staff of the branch holding `confirm_pickups` (M17): what to hand over and collect, and its state now, which the app reads again after a timeout before showing any action (spec §14: recover by fetching its current state). Staff holding `publish_offers` alone read one a plan made (FQ140); any other answers them NOT_FOUND. Other staff there get FORBIDDEN; another branch's, NOT_FOUND (T7).",
     ok: { status: 200, json: c.BranchPurchase },
     errors: ["FORBIDDEN"],
   },
@@ -142,7 +143,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/purchases/{purchase_id}/redeem",
     summary: "Confirm the handover",
     description:
-      "\"Confirmer la remise\" (M17; spec §14, §28; T25; A10): for staff holding `confirm_pickups` at the purchase's branch, the branch named in the body. In one transaction the server checks the code, the branch, the deadline, any hold and the purchase's state, then records the redemption, the fulfilment, the stock's handover and the sale, and answers the immutable receipt; an offer's request is fulfilled (spec §4). A retry with the same key answers the recorded receipt. In this order: without `confirm_pickups` at the branch named, FORBIDDEN, before the purchase is looked up; a purchase not at that branch, NOT_FOUND (T7); one handed over or cancelled, STATE_CONFLICT; one a case holds, PURCHASE_ON_HOLD; one past its deadline, STATE_CONFLICT, as the board shows it; an amount to collect other than the one the cashier confirmed, BALANCE_CHANGED; money to collect without the shop's receipt number, INVALID_REQUEST naming `counter_receipt_reference`; then the limits, in a transaction before the handover's: once the purchase has had 5 attempts in 15 minutes, by any staff, or the staff account, across its sessions, 30 in 15 minutes that handed nothing over, RATE_LIMITED with the seconds left; then fewer units on the shelf than the reservation holds (a count or a discrepancy found them gone, spec §9), STATE_CONFLICT; then the code: a wrong or replaced one answers PICKUP_CODE_REFUSED, the same for each, saying nothing about any buyer. An attempt that reaches the limits and passes them is kept (the staff account, the request and the time, never the code) and counts, whatever follows; the refusals before the limits count nothing, and a retry of an answered key is never limited. Nothing else is recorded on any error. A purchase made before its branch's suspension can still be handed over until its deadline (FQ46).",
+      "\"Confirmer la remise\" (M17; spec §14, §28; T25; A10): for staff holding `confirm_pickups` at the purchase's branch, the branch named in the body. In one transaction the server checks the code, the branch, the deadline, any hold and the purchase's state, then records the redemption, the fulfilment, the stock's handover and the sale, and answers the immutable receipt; an offer's request is fulfilled (spec §4). A retry with the same key answers the recorded receipt. In this order: without `confirm_pickups` at the branch named, FORBIDDEN, before the purchase is looked up; a purchase not at that branch, NOT_FOUND (T7); one handed over or cancelled, STATE_CONFLICT; one a case holds, PURCHASE_ON_HOLD; one past its deadline, STATE_CONFLICT, as the board shows it, unless a plan made it (FQ135); an amount to collect other than the one the cashier confirmed, BALANCE_CHANGED; money to collect without the shop's receipt number, INVALID_REQUEST naming `counter_receipt_reference`; then the limits, in a transaction before the handover's: once the purchase has had 5 attempts in 15 minutes, by any staff, or the staff account, across its sessions, 30 in 15 minutes that handed nothing over, RATE_LIMITED with the seconds left; then fewer units on the shelf than the reservation holds (a count or a discrepancy found them gone, spec §9), STATE_CONFLICT; then the code: a wrong or replaced one answers PICKUP_CODE_REFUSED, the same for each, saying nothing about any buyer. An attempt that reaches the limits and passes them is kept (the staff account, the request and the time, never the code) and counts, whatever follows; the refusals before the limits count nothing, and a retry of an answered key is never limited. Nothing else is recorded on any error. A purchase made before its branch's suspension can still be handed over until its deadline (FQ46), or after it when a plan made it.",
     idempotent: true,
     body: c.Redemption,
     ok: { status: 201, json: c.BranchPurchase },

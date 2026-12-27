@@ -13,7 +13,7 @@ const READ = at(3, "10:00");
 const HASH = "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20";
 
 type Step = readonly [from: number, unitXof: number];
-interface Terms {
+export interface Terms {
   readonly id: string;
   readonly product: {
     variant: object;
@@ -38,20 +38,20 @@ interface Terms {
 /** The shops' public ids: the first two as the offers and the prices of the day name them. */
 export const boutiqueAPublicId = "bq_3Hd8Kw6Pz1";
 const comptoirIssaPublicId = "bq_5Ts9Vb2Nc7";
-const shopOf = (publicId: string, { name, zone }: { name: string; zone: object }) => ({
+export const shopOf = (publicId: string, { name, zone }: { name: string; zone: object }) => ({
   public_id: publicId,
   name,
   zone,
 });
 const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const hours = weekdays.map((day) => ({ day, opens: "08:00", closes: "18:00" }));
-const productOf = (variant: object) => ({
+export const productOf = (variant: object) => ({
   variant,
   catalog_version: 1,
   condition: "new",
 });
 
-const fan: Terms = {
+export const fan: Terms = {
   id: FAN_PLAN,
   product: productOf(products.ventilateur.variant),
   shop: shopOf(boutiqueAPublicId, branches.boutiqueAGounghin),
@@ -148,7 +148,7 @@ const blender: Terms = {
 };
 
 type State = "scheduled" | "open" | "verifying" | "successful" | "unsuccessful" | "cancelled";
-interface Now {
+export interface Now {
   readonly state?: State;
   readonly confirmed: number;
   readonly full?: boolean;
@@ -158,7 +158,7 @@ interface Now {
 }
 
 /** A plan with that many payments confirmed: each amount the server would work out from its terms (spec §10 to §13). */
-function plan(terms: Terms, now: Now) {
+export function plan(terms: Terms, now: Now) {
   const { state = "open", confirmed, full = false, suspended = false, readAt = READ, decidedAt } = now;
   const prices = terms.steps.map(([, unit]) => unit);
   const reached = Math.max(0, terms.steps.filter(([from]) => from <= confirmed).length - 1);
