@@ -8,7 +8,7 @@ import { named, opt } from "../registry.ts";
 
 export const UploadPurpose = named(
   "UploadPurpose",
-  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
+  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved, and its address too when that has its own check (FQ146); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
   Type.Enum(["verification_document", "branch_photo", "catalog_photo", "offer_photo", "case_evidence"]),
 );
 

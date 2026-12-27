@@ -35,7 +35,7 @@ import { ReasonField } from "../../../reason-field.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { StatusPanel } from "../../../status.tsx";
 import { OperatorLine } from "../../../viewer-access.tsx";
-import { CatalogPhoto } from "../catalog-photo.tsx";
+import { CardPhoto } from "../card-photo.tsx";
 import { ChangesList, type Changes } from "./changes.tsx";
 import { Doubt, ProblemPanel } from "./problem.tsx";
 import type { PreviewState } from "./steps.ts";
@@ -329,7 +329,7 @@ function CardPreviews({ card }: { readonly card: Card }) {
         <h3>{card.title}</h3>
         <p className="secondary">{attributesLine(card.attributes)}</p>
       </div>
-      <CatalogPhoto kind={card.image?.kind ?? "missing"} compact />
+      <CardPhoto image={card.image} />
     </div>
   );
   return (

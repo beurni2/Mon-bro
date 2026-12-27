@@ -15,7 +15,7 @@
 //   value, a phone number, a bearer token or a signed Storage URL (T13; ADR-022);
 // - storage: what only a signed URL or an object's place carries, the fake Storage's address
 //   (services/api/src/storage/testing.ts, `storage.invalid`), a URL's token, a private object's path
-//   (`pending/upl…`, `checked/upl…`, `voice/rec…`) or the private bucket's name, appears only where a
+//   (`pending/upl…`, `checked/upl…`, `small/upl…`, `voice/rec…`) or the private bucket's name, appears only where a
 //   signed URL belongs, as that kind of URL, of its own object (`SIGNED_URL_AT`): createUpload's
 //   `upload_url` for its caller, a signed upload URL of the pending object it names (`upload_id`), and
 //   createIntentGuidanceRecording's, createDailyPriceGuidanceRecording's and createProductSelectionRecording's, of the
@@ -505,7 +505,7 @@ const AUDIENCES: Readonly<
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
     BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     IntentPage: ["items", "next_cursor", "server_time"],
     IntentSummary: [
       "id",
@@ -934,11 +934,14 @@ const AUDIENCES: Readonly<
       "business_phone_suffix",
       "category_ids",
       "branches",
+      "branch_checks",
       "verification",
       "campaign_eligibility",
       "version",
       "created_at",
     ],
+    // An address's own check (FQ146), as its shop's owner alone reads it: what Studio asks for, and why.
+    BranchCheck: ["branch", "state", "requested_items", "reason", "submitted_at", "decided_at", "version"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
     ZoneRef: ["id", "name"],
     Verification: [
@@ -960,7 +963,19 @@ const AUDIENCES: Readonly<
   },
   // A branch's staff about that branch (M20): its details, never the merchant's record.
   branch: {
-    Branch: ["id", "merchant_id", "name", "locality", "zone", "address", "landmark", "hours", "photos", "version"],
+    Branch: [
+      "id",
+      "merchant_id",
+      "name",
+      "locality",
+      "zone",
+      "address",
+      "landmark",
+      "hours",
+      "photos",
+      "check_state",
+      "version",
+    ],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
@@ -1209,7 +1224,7 @@ const AUDIENCES: Readonly<
     BranchCaseEvent: ["kind", "at", "text", "photos"],
     BranchCaseDecision: ["outcome", "message", "decided_at", "not_paid_xof"],
     BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
     // A staff member's own Mes produits search session at the branch (M07; ai §3, §19; T65 to T68): its step,
     // the filters by the catalog's words, the candidates' public cards and whether this branch registered
@@ -1384,7 +1399,7 @@ const AUDIENCES: Readonly<
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
     BooleanRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     ...SCANNED_VARIANT_CARD,
     ...SCANNED_STATED,
     Pack: ["count", "container", "size"],
@@ -1491,7 +1506,42 @@ const AUDIENCES: Readonly<
       "version",
     ],
     "StudioVerification.merchant": ["id", "business_name", "business_phone_suffix", "category_ids", "created_at"],
-    Branch: ["id", "merchant_id", "name", "locality", "zone", "address", "landmark", "hours", "photos", "version"],
+    // An address's own check (S03; FQ146): those waiting, and one with its shop, its photos, its documents' facts and
+    // its history.
+    StudioBranchCheckPage: ["items", "next_cursor", "server_time"],
+    StudioBranchCheckSummary: ["branch", "merchant", "state", "submitted_at"],
+    "StudioBranchCheckSummary.merchant": ["id", "business_name"],
+    StudioBranchCheck: [
+      "branch",
+      "merchant",
+      "state",
+      "documents",
+      "note",
+      "requested_items",
+      "history",
+      "version",
+      "server_time",
+    ],
+    "StudioBranchCheck.merchant": [
+      "id",
+      "business_name",
+      "business_phone_suffix",
+      "verification_id",
+      "verification_status",
+    ],
+    Branch: [
+      "id",
+      "merchant_id",
+      "name",
+      "locality",
+      "zone",
+      "address",
+      "landmark",
+      "hours",
+      "photos",
+      "check_state",
+      "version",
+    ],
     LocalityRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
@@ -2057,7 +2107,7 @@ const AUDIENCES: Readonly<
     StudioCaseEnd: ["decision", "refund_xof", "shop_loses_xof", "shop_owes_xof", "waits_for_payout", "still_held_by"],
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
-    PrivatePhoto: ["id", "url", "url_expires_at"],
+    PrivatePhoto: ["id", "url", "small_url", "url_expires_at"],
     // S04's accounts (slice 8's part 2; T13): masked when found, the reference and the number's last two
     // digits; opened through a case with a reason, still masked: its state, its zones, its app sessions
     // still usable, its cases; what was done through the access. Never a name, a whole number or a code.
@@ -2531,7 +2581,7 @@ const STORAGE_HOST = normalized(new URL(FAKE_STORAGE_BASE).host);
 const STORAGE_MARKS: readonly { readonly label: string; readonly found: (flat: string) => boolean }[] = [
   { label: "the fake Storage's address", found: (flat) => flat.includes(STORAGE_HOST) },
   { label: "a signed URL's token", found: (flat) => /[?&]token=/u.test(flat) },
-  { label: "a private object's path", found: (flat) => /(?:pending|checked)\/upl|voice\/rec/u.test(flat) },
+  { label: "a private object's path", found: (flat) => /(?:pending|checked|small)\/upl|voice\/rec/u.test(flat) },
   { label: "the private bucket's name", found: (flat) => flat.includes(normalized(PRIVATE_BUCKET.id)) },
 ];
 
@@ -2554,6 +2604,8 @@ const SIGNED_FORMS = {
   ),
   // To read the worker's checked copy, an hour long (a branch's photo).
   read: new RegExp(`^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/(${ID})\\?${TOKEN}$`, "u"),
+  // To read a private photo's small copy, an hour long (T52).
+  small: new RegExp(`^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/small/(${ID})\\?${TOKEN}$`, "u"),
   // To read a checked document, minutes long, served as an attachment under the document's own name.
   document: new RegExp(
     `^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/(${ID})\\?${TOKEN}&download=\\1\\.(?:pdf|jpg|png)$`,
@@ -2597,6 +2649,13 @@ const BRANCH_PHOTOS: SignedPlace = {
   kind: "read",
   object: { sibling: "id" },
 };
+/** An address's photos where Studio examines it (S03; FQ146). */
+const ADDRESS_PHOTOS: SignedPlace = {
+  audience: "studio",
+  path: ["branch", "photos", "[]", "url"],
+  kind: "read",
+  object: { sibling: "id" },
+};
 const DOSSIER_PHOTOS: SignedPlace = {
   audience: "studio",
   path: ["branches", "[]", "photos", "[]", "url"],
@@ -2622,18 +2681,18 @@ const cardSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace[] 
   squares(audience, ...at, "image"),
   squares(audience, ...at, "variants", "[]", "image"),
 ];
+/** Private photos at `at` (the contract's PrivatePhoto): each its own checked copy and its own small one (T52). */
+const privatePhotos = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
+  { audience, path: [...at, "[]", "url"], kind: "read", object: { sibling: "id" } },
+  { audience, path: [...at, "[]", "small_url"], kind: "small", object: { sibling: "id" } },
+];
 /** A request's photos and its product's image (B08), for its buyer: in an Intent, or under `at`. */
 const intentUrls = (...at: string[]): SignedPlace[] => [
-  { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
+  ...privatePhotos("self", ...at, "photos"),
   squares("self", ...at, "product", "image"),
 ];
-/** A case's evidence (B30, S04): each photo its own checked copy. */
-const caseEvidence = (audience: ScannerAudience): SignedPlace => ({
-  audience,
-  path: ["evidence", "[]", "url"],
-  kind: "read",
-  object: { sibling: "id" },
-});
+/** A case's evidence (B30, S04). */
+const caseEvidence = (audience: ScannerAudience): SignedPlace[] => privatePhotos(audience, "evidence");
 /** A proof an operator attached: its own checked file, a photo or a PDF (T14). */
 const PROOFS: SignedPlace = {
   ...{ audience: "studio", path: ["proofs", "[]", "url"], kind: "by type", object: { sibling: "id" } },
@@ -2644,12 +2703,12 @@ const PROOFS: SignedPlace = {
  */
 const studioCaseUrls: SignedPlace[] = [
   PROOFS,
-  caseEvidence("studio"),
-  { audience: "studio", path: ["shop", "evidence", "[]", "url"], kind: "read", object: { sibling: "id" } },
+  ...caseEvidence("studio"),
+  ...privatePhotos("studio", "shop", "evidence"),
   squares("studio", "money", "order", "for", "variant", "image"),
 ];
 const offerUrls = (...at: string[]): SignedPlace[] => [
-  { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
+  ...privatePhotos("self", ...at, "photos"),
   squares("self", ...at, "product", "variant", "image"),
   squares("self", ...at, "previous", "product", "variant", "image"),
 ];
@@ -2676,6 +2735,8 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
   recordVerifiedOwnerName: [DOSSIER_PHOTOS],
+  getStudioBranchCheck: [ADDRESS_PHOTOS],
+  decideBranchCheck: [ADDRESS_PHOTOS],
   // A shop's page: its branches' photos, as in its verification's file. Its products' public squares.
   getStudioShop: [
     {
@@ -2791,7 +2852,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
     squares("lead", "items", "[]", "matches", "[]", "variant", "image"),
   ],
   getLead: [
-    { audience: "lead", path: ["photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
+    ...privatePhotos("lead", "photos"),
     squares("lead", "product", "image"),
     squares("lead", "matches", "[]", "variant", "image"),
   ],
@@ -2807,14 +2868,14 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listIntentMatches: offerUrls("items", "[]"),
   // Slice 8: a case's evidence (each the buyer's own checked copy), to its buyer, and to Studio's operators signed for
   // each after the check (T14; spec §32); and Stage 4's: a shop's own, to its shop and to Studio.
-  createBranchCase: [caseEvidence("branch")],
-  getBranchCase: [caseEvidence("branch")],
-  addBranchCaseMessage: [caseEvidence("branch")],
-  appealBranchCase: [caseEvidence("branch")],
-  createSupportCase: [caseEvidence("self")],
-  getSupportCase: [caseEvidence("self")],
-  addSupportCaseMessage: [caseEvidence("self")],
-  appealSupportCase: [caseEvidence("self")],
+  createBranchCase: caseEvidence("branch"),
+  getBranchCase: caseEvidence("branch"),
+  addBranchCaseMessage: caseEvidence("branch"),
+  appealBranchCase: caseEvidence("branch"),
+  createSupportCase: caseEvidence("self"),
+  getSupportCase: caseEvidence("self"),
+  addSupportCaseMessage: caseEvidence("self"),
+  appealSupportCase: caseEvidence("self"),
   getStudioSupportCase: studioCaseUrls,
   updateStudioSupportCase: studioCaseUrls,
   resolveStudioSupportCase: studioCaseUrls,
@@ -2825,10 +2886,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   addStudioCaseProofs: studioCaseUrls,
   // Slice 8's part 4: a reported request's photos (each its own checked copy) and its product's squares, to
   // Studio's support and admin (T14).
-  getStudioIntent: [
-    { audience: "studio", path: ["photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
-    squares("studio", "product", "image"),
-  ],
+  getStudioIntent: [...privatePhotos("studio", "photos"), squares("studio", "product", "image")],
 };
 
 /**

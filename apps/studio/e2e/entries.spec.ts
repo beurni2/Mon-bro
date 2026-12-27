@@ -22,6 +22,7 @@ import {
   studioSession,
   wayBack,
 } from "./helpers.ts";
+import { STORAGE } from "./photo-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const LIST = "/v1/studio/catalog-entries";
@@ -321,6 +322,25 @@ test("S02 / Famille reads its values and its variants, and offers the next one (
   await shoot(page, "S02-famille");
 });
 
+test("the page that publishes a product shows its photo as the cards will (cat §3.2, T71)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { previewCatalogPublish: "example=web-preview-photo" });
+  await check(page);
+  for (const name of ["Aperçu : Résultat catalogue · acheteur", "Aperçu : Mes produits · aperçu boutique"]) {
+    const card = page.getByRole("figure", { name });
+    await expect(card.getByRole("img", { name: "Téléviseur Télésahel 43TS, vu de face" })).toHaveAttribute(
+      "src",
+      `${STORAGE}/storage/v1/object/public/monbro-public/catalog/img_telesahel_43ts/1/320.jpg`,
+    );
+    await expect(card.getByText("Photo exacte", { exact: true })).toBeVisible();
+    await expect(card.getByText("Pas de photo")).toHaveCount(0);
+  }
+  await accessible(page);
+  await shoot(page, "S02-apercu-mobile-photo", ["390", "390-200", "1280"]);
+});
+
 test("a draft is checked, read as buyers and shops will, and published once (T54)", async ({ page, context }) => {
   await openEntry(page, context, { publishCatalogEntry: "example=web-telesahel-published" });
   await check(page);
@@ -335,6 +355,7 @@ test("a draft is checked, read as buyers and shops will, and published once (T54
   await expect(buyer).toContainText("Écran : 43 pouces · Wi-Fi : Oui");
   await expect(buyer).toContainText("Télésahel · 43TS · À l’unité");
   await expect(buyer).toContainText("Choisir ce modèle");
+  await expect(buyer.getByText("Pas de photo", { exact: true })).toBeVisible();
   await expect(buyer.getByRole("button")).toHaveCount(0);
   const shop = page.getByRole("figure", { name: "Aperçu : Mes produits · aperçu boutique" });
   await expect(shop).toContainText("Actif");

@@ -482,7 +482,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
 
     (cat §2, §6, §11.1; ai §6.1; AI-03; CAT-04, CAT-07; FQ53 to FQ55)
 - **T65. Only a registered, compatible product opens demand.**
-    - A branch sees or acts on a request, a Demander le prix inquiry or a Plan d'achat opportunity only when cat §8.1's predicate holds: an approved merchant, an active branch whose zone the demand accepts, open demand, and an active registration at that branch of an eligible catalog version, compatible with the demand's identity, satisfying every mandatory attribute and its condition, and not unavailable.
+    - A branch sees or acts on a request, a Demander le prix inquiry or a Plan d'achat opportunity only when cat §8.1's predicate holds: an approved merchant, an active branch whose address Studio has examined (with the shop's file, or on its own when it was added later: FQ146) and whose zone the demand accepts, open demand, and an active registration at that branch of an eligible catalog version, compatible with the demand's identity, satisfying every mandatory attribute and its condition, and not unavailable.
     - Categories, shop types, pending or paused registrations, unverified attributes and similarity scores grant nothing. There is no category-only fallback.
     - **Where it's checked:** one function in the authorization module (T6), at every surface that shows or acts on demand: notification, list, search, detail, attachments (a short-lived URL is issued only after it), threads, revision notices, the AI merchant modes that load a request, a Plan d'achat's zone demand view, offer draft and submission. A shop's offline copy of Demandes is replaced by each refresh, and an id it no longer may read is dropped. It's checked again when a registration, zone, demand, catalog version (an edit, merge or archive), merchant's approval or suspension, branch status or participant (a withdrawal or commitment) changes.
     - An unauthorized id is NOT_FOUND like any other (T7). Retrieval only proposes candidates; the predicate decides.
@@ -490,7 +490,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - A notification always carries minimal content, never a request's details, and its deep link is authorized again when opened (T13, T46; ai §14.2; cat §8.3).
     - An offer or commitment already made keeps its transactional access under the marketplace's existing rules: the request revision its offer answered and its thread, so its reservation and pickup can complete. A branch that lost eligibility sees no later revision; its offer then leaves the buyer's comparison as FQ69 says, and that access grants nothing new (cat §8.3; T26; FQ69).
 
-    (cat §7.2, §8, §11.2; ai §6.3, §7.2, §8.2, §9.3, §14.2; AI-04; CAT-01 to CAT-03; ADR-045)
+    (cat §7.2, §8, §11.2; ai §6.3, §7.2, §8.2, §9.3, §14.2; AI-04; CAT-01 to CAT-03; ADR-045; FQ146)
 - **T66. Three features, three scopes.**
     - **Kept apart:** Trouve-moi ça, Le Prix du Jour and Les bons plans keep their own results, drafts, sessions, budgets, temporary zones, clarification history and notifications.
     - **Shared:** only the published catalog, the language and the permanent zones.

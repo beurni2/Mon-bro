@@ -37,8 +37,10 @@ export const URL_LIFE_US = BigInt(UPLOAD_URL_SECONDS - UPLOAD_URL_MARGIN_SECONDS
 
 /** Where the uploader puts the file. */
 export const pendingPath = (uploadId: string) => `pending/${uploadId}`;
-/** Where the worker puts its checked, stripped copy: the only one read after it (T14). */
+/** Where the worker puts its checked, stripped copy: the one read after it, never the pending file (T14). */
 export const checkedPath = (uploadId: string) => `checked/${uploadId}`;
+/** Where the worker puts a private photo's small copy, made from the checked one (T52), for the same readers. */
+export const smallPath = (uploadId: string) => `small/${uploadId}`;
 
 /**
  * Locks `ids`' uploads that `userId` made as a buyer (no merchant), by id in code-point order

@@ -4,6 +4,8 @@
 import { tb, tp } from "../copy/index.ts";
 import type { TabItem } from "../ui/TabBar.tsx";
 
+export type BuyerTab = "/accueil" | "/recherches" | "/bons-plans" | "/moi";
+
 export const buyerTabs = (): readonly TabItem[] => [
   { name: "accueil", label: tb("tabs.home"), icon: "home" },
   { name: "recherches", label: tb("tabs.searches"), icon: "search" },
