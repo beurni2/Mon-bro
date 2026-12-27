@@ -24,6 +24,7 @@ export * from "./schemas/shop-cases.ts";
 export * from "./schemas/shop-money.ts";
 export * from "./schemas/stock.ts";
 export * from "./schemas/studio-catalog.ts";
+export * from "./schemas/studio-campaigns.ts";
 export * from "./schemas/studio-corrections.ts";
 export * from "./schemas/studio-payments.ts";
 export * from "./schemas/studio-prices.ts";

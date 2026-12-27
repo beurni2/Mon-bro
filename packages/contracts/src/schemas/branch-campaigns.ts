@@ -162,7 +162,8 @@ export const CampaignYield = named(
   }),
 );
 
-const publicTerms = {
+/** The terms everyone reads, here and in Studio (./studio-campaigns.ts). */
+export const publicTerms = {
   warranty_months: atLeast(0, "0 for no warranty."),
   tiers: Type.Array(CampaignTier, { minItems: 2, maxItems: 10, description: "From the highest price to the lowest." }),
   upfront: CampaignUpfront,
@@ -225,7 +226,8 @@ export const CampaignStop = named(
   Type.Enum(["units_missing", "stopped", "shop_restricted", "not_open"]),
 );
 
-const shopCardFields = {
+/** A plan's line, for its shop and for Studio. */
+export const shopCardFields = {
   id: id("The plan's id, the one its public page is opened by (« Partager le plan »)."),
   state: CampaignState,
   simulated: simulated(),
@@ -313,13 +315,27 @@ export const BranchCampaign = named(
     result_expected_at: instant("When the price should be known: « vers », never « au plus tard » (FQ137)."),
     if_cancelled: opt(CampaignIfCancelled),
     decided_at: opt(instant("With `successful` and `unsuccessful`: « Prix fixé le … ».")),
-    back_xof: opt(totalXof("With `unsuccessful` and `cancelled`: what goes back to the buyers, together.")),
+    back_xof: opt(
+      totalXof(
+        "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back.",
+      ),
+    ),
     result: opt(CampaignResult),
+    stopped: opt(
+      Type.Object(
+        { at: instant("When."), reason: Type.String({ description: "Why, as Mon Bro wrote it for the shop." }) },
+        {
+          description:
+            "Mon Bro stopped new places on this plan (S06) and hasn't let them start again, whatever became of the plan since: a plan that then closed still says it. While the plan is `scheduled` or `open`, `stops` has `stopped` too.",
+        },
+      ),
+    ),
     cancelled: opt(
       Type.Object(
         {
           at: instant("When."),
           by: Type.Enum(["shop", "mon_bro"], { description: "Who: the shop itself, or Mon Bro." }),
+          reason: opt(Type.String({ description: "With `mon_bro`: why, as it wrote it for the shop." })),
         },
         { description: "With `cancelled`." },
       ),

@@ -15,6 +15,7 @@ import { PRO_OPERATIONS } from "./pro.ts";
 import { SAVED_OPERATIONS } from "./saved.ts";
 import { SHOP_MONEY_OPERATIONS } from "./shop-money.ts";
 import { STUDIO_CATALOG_OPERATIONS } from "./studio-catalog.ts";
+import { STUDIO_CAMPAIGN_OPERATIONS } from "./studio-campaigns.ts";
 import { STUDIO_PAYMENT_OPERATIONS } from "./studio-payments.ts";
 import { STUDIO_PRICE_OPERATIONS } from "./studio-prices.ts";
 import { STUDIO_SETTLEMENT_OPERATIONS } from "./studio-settlements.ts";
@@ -42,6 +43,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...STUDIO_PAYMENT_OPERATIONS,
   ...SHOP_MONEY_OPERATIONS,
   ...STUDIO_SETTLEMENT_OPERATIONS,
+  ...STUDIO_CAMPAIGN_OPERATIONS,
   ...CAMPAIGN_OPERATIONS,
   ...BRANCH_CAMPAIGN_OPERATIONS,
 ];

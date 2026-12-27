@@ -363,7 +363,13 @@ export async function listStudioSupportCases(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const query = request.query as { state?: string; kind?: string; cursor?: string; limit?: number };
+  const query = request.query as {
+    state?: string;
+    kind?: string;
+    campaign_id?: string;
+    cursor?: string;
+    limit?: number;
+  };
   const limit = query.limit ?? 20;
   const answer = await deps.sql.begin(async (tx) => {
     const now = await deps.clock.sample(tx);
@@ -382,9 +388,11 @@ export async function listStudioSupportCases(
       after = tx`(${order}) > (SELECT ${group}::int, (EXTRACT(EPOCH FROM o.opened_at) * 1000000)::int8, o.id COLLATE "C"
                                FROM app.support_case o WHERE o.id = ${id})`;
     }
+    // No payment comes from a Plan d'offre yet: `api/st6-studio` reads its own (docs/plans/stage-6-api.md section 9).
+    const plan = query.campaign_id === undefined ? tx`true` : tx`false`;
     const rows = await caseRows(
       tx,
-      tx`c.kind = ANY (${[...kindsRead(request, now)]})
+      tx`c.kind = ANY (${[...kindsRead(request, now)]}) AND ${plan}
          AND (${query.state ?? null}::text IS NULL OR ${studioState(tx)} = ${query.state ?? null})
          AND (${query.kind ?? null}::text IS NULL OR c.kind = ${query.kind ?? null}) AND ${after}
          ORDER BY ${order} LIMIT ${limit + 1}`,

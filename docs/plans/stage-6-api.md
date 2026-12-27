@@ -123,7 +123,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 1 | `api/st6-plan` | This plan, the index, ADR-078, ADR-079, the questions; Gate B's record | | |
 | 2a | `api/st6-contract-buyer` | Contract, part 1: the list, the plan, the quote, the place, cancelling it, the outcome, the public plan, a shop's open plans | | (the mock) B15 to B21, B31, W01 |
 | 2b | `api/st6-contract-shop` | Contract, part 2: whether the shop may, a draft's check, publishing, progress, cancelling, the purchases, the counter's amounts, M18's running plans | | (the mock) M13 to M18, B23 |
-| 2c | `api/st6-contract-studio` | Contract, part 3: S06 and its three acts, S03's missing things, the close's delay; the word « Plan d'offre » in S09 to S12 | | (the mock) S03, S06 |
+| 2c | `api/st6-contract-studio` | Contract, part 3: S06 and its three acts, the close's delay; a payment's plan (S07, S09) and an archived product's plans (S02); the cases and the payments to check of one plan | | (the mock) S06 |
 | 3 | `api/st6-pool` | 0075: the plan's pool in the stock's ledger, a unit found missing in it included | A09 | Nothing to see |
 | 4a | `api/st6-checks` | The rules of a plan's terms and dates; a draft's check; whether the shop may publish | T31's refusals | M13, but for its last button |
 | 4b | `api/st6-publish` | The plan's tables; publishing, the snapshot, the shop's own reads. Its switch stays off on `dev` until 4c | CAT-08 | |
@@ -139,7 +139,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 7d | `api/st6-purchase-ends` | What ends a purchase with its money: a case's decision, a payment taken back; its cases | F10's second half, F14's plan half | B17 to B21, B23, B28, M15 |
 | 8a | `api/st6-counter` | The counter with a deposit or a full payment, the receipt, FQ125's hours | A10 for a plan's purchase | B24, M16, M17 |
 | 8b | `api/st6-not-supplied` | A piece the shop can't supply; one nobody collected; savings | F12, A13 | M16, B27 |
-| 9 | `api/st6-studio` | S06, its three acts, the close's delay | FQ143 | S06 |
+| 9 | `api/st6-studio` | S06, its three acts, the close's delay; the refund's word when Mon Bro cancels; a payment's plan, an archived product's plans, and the cases and payments to check of one plan | FQ143 | S06 |
 | 10 | `api/st6-guided-terms` | Guided terms for a plan (ai §10.1), evaluated before its switch | ai's gate | M13 |
 | 11 | `api/st6-dev-plans` | An `ops` script that fills a plan on `dev` with sample buyers, for the tries. Its own CI pull request for the workflow's line (T58) | | All of it |
 

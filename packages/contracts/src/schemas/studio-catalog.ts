@@ -461,6 +461,11 @@ export const CatalogArchivePreview = named(
         ),
       ),
       daily_pack: opt(DailyPackUse),
+      campaigns: opt(
+        count(
+          "Plans d’offre not decided yet that sell it: each keeps its terms, its pieces and its buyers, and goes on to its close (T72). Optional until the server counts them.",
+        ),
+      ),
     }),
     expires_at: instant("When the preview can no longer be applied."),
     server_time: serverTime(),

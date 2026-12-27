@@ -178,7 +178,7 @@ export async function listStudioPaymentsToCheck(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const query = request.query as { cursor?: string; limit?: number };
+  const query = request.query as { campaign_id?: string; cursor?: string; limit?: number };
   const limit = query.limit ?? 20;
   const answer = await deps.sql.begin(async (tx) => {
     const now = await deps.clock.sample(tx);
@@ -192,9 +192,11 @@ export async function listStudioPaymentsToCheck(
                  > (${mark === "p" ? 1 : 0}::int4, ${pgInstant(BigInt(since))}::timestamptz, ${id}::text COLLATE "C")`;
     }
     const at = pgInstant(now.epochMicroseconds);
+    // No payment comes from a Plan d'offre yet: `api/st6-studio` reads its own (docs/plans/stage-6-api.md section 9).
+    const plan = query.campaign_id === undefined ? tx`true` : tx`false`;
     const rows = await paymentRows(
       tx,
-      tx`${toSettle(tx, at)} AND ${after}
+      tx`${toSettle(tx, at)} AND ${plan} AND ${after}
          ORDER BY ${forPartner(tx)}, ${settlesSince(tx)}, p.id COLLATE "C" LIMIT ${limit + 1}`,
       now,
     );

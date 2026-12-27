@@ -152,7 +152,16 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     description:
       "S04's queue of cases, a buyer's, a shop's and Studio's own, each with its account masked (T13): `state=appealed` gives those with an appeal that waits, a buyer's or a shop's. Finance reads the cases about money alone (`payment_problem`, `money_recovery`, `shop_sale`, `shop_payout`), and another kind asked for gives it an empty list (FQ71).",
     studioRoles: ["support", "finance", "admin"],
-    query: Type.Object({ state: opt(s.SupportCaseState), kind: opt(s.StudioCaseKind), ...pageQuery }),
+    query: Type.Object({
+      state: opt(s.SupportCaseState),
+      kind: opt(s.StudioCaseKind),
+      campaign_id: opt(
+        id(
+          "Those about a payment or a purchase of this Plan d’offre (S06). One that doesn't exist gives an empty page.",
+        ),
+      ),
+      ...pageQuery,
+    }),
     ok: { status: 200, json: s.StudioSupportCasePage },
   },
   {

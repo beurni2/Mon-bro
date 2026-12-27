@@ -3790,7 +3790,137 @@
                         "buyers": 24,
                         "back_xof": 72000
                       },
+                      "stopped": {
+                        "at": "2026-12-04T10:40:00Z",
+                        "reason": "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs."
+                      },
                       "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "stopped_then_closed": {
+                    "summary": "Its places stayed closed until the end: 24 buyers, 12 000 F CFA, and why nobody else could join",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "final_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "registration_id": "bpr_boutique_a_ventilateur",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "decided_at": "2026-12-04T18:01:00Z",
+                      "result": {
+                        "final_xof": 12000,
+                        "buyers": 24,
+                        "online_xof": 72000,
+                        "counter_xof": 216000,
+                        "left_to_collect_xof": 216000,
+                        "to_hand_over": 24,
+                        "handed_over": 0,
+                        "late": 0,
+                        "on_hold": 0,
+                        "ended": 0
+                      },
+                      "stopped": {
+                        "at": "2026-12-04T10:40:00Z",
+                        "reason": "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs."
+                      },
+                      "server_time": "2026-12-04T18:12:00Z"
                     }
                   },
                   "restricted": {
@@ -4843,7 +4973,8 @@
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
-                        "by": "mon_bro"
+                        "by": "mon_bro",
+                        "reason": "Le modèle en stock n’est pas celui de la fiche publiée."
                       },
                       "back_xof": 51000,
                       "server_time": "2026-12-03T15:05:00Z"
@@ -59034,6 +59165,3687 @@
         }
       }
     },
+    "/v1/studio/campaigns": {
+      "get": {
+        "operationId": "listStudioCampaigns",
+        "summary": "List the plans",
+        "description": "« Plans d’offre » (Assistance, Activité du marché; S06): those that run, or those that ended. With `merchant_id`, that shop's alone: one that doesn't exist answers an empty page. Studio roles: admin, support, finance.",
+        "x-studio-roles": [
+          "admin",
+          "support",
+          "finance"
+        ],
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "running, « En cours »: not decided yet, one not open yet and one being checked included. ended, « Terminés »: decided or cancelled. Without, running.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "running",
+                "ended"
+              ]
+            }
+          },
+          {
+            "name": "merchant_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this shop's.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the plans",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCampaignPage"
+                },
+                "examples": {
+                  "running": {
+                    "summary": "Friday 4 December, 11:00: the fan closes tonight, the television opens tomorrow",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "pl_ventilateur_boutique_a",
+                          "state": "open",
+                          "simulated": true,
+                          "currency": "XOF",
+                          "product": {
+                            "variant": {
+                              "id": "var_ventilateur_sur_pied",
+                              "title": "Ventilateur sur pied 16 pouces",
+                              "generic": true,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": []
+                            },
+                            "catalog_version": 1,
+                            "condition": "new"
+                          },
+                          "confirmed": 24,
+                          "being_paid": 3,
+                          "free": 3,
+                          "places": 30,
+                          "minimum": 10,
+                          "provisional_xof": 12000,
+                          "maximum_xof": 15000,
+                          "opens_at": "2026-12-01T09:05:00Z",
+                          "stops": [],
+                          "closes_at": "2026-12-04T18:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "late": false
+                        },
+                        {
+                          "id": "pl_televiseur_boutique_a",
+                          "state": "scheduled",
+                          "simulated": true,
+                          "currency": "XOF",
+                          "product": {
+                            "variant": {
+                              "id": "var_ecranor_43ex1",
+                              "title": "Écranor 43EX1 · 43 pouces",
+                              "brand": "Écranor",
+                              "model": "43EX1",
+                              "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": [
+                                {
+                                  "type": "number",
+                                  "key": "ecran_pouces",
+                                  "label": "Écran",
+                                  "value": 43,
+                                  "display": "43 pouces",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "boolean",
+                                  "key": "wifi",
+                                  "label": "Wi-Fi",
+                                  "value": true,
+                                  "display": "Oui",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "choice",
+                                  "key": "resolution",
+                                  "label": "Résolution",
+                                  "value": "full_hd",
+                                  "display": "Full HD",
+                                  "on_card": false
+                                }
+                              ],
+                              "image": {
+                                "id": "img_ecranor_43ex1",
+                                "kind": "exact",
+                                "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                                "sizes": [
+                                  {
+                                    "width": 160,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                  },
+                                  {
+                                    "width": 320,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                  },
+                                  {
+                                    "width": 640,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                  },
+                                  {
+                                    "width": 1200,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                  }
+                                ]
+                              }
+                            },
+                            "catalog_version": 1,
+                            "condition": "new"
+                          },
+                          "confirmed": 0,
+                          "being_paid": 0,
+                          "free": 10,
+                          "places": 10,
+                          "minimum": 4,
+                          "provisional_xof": 165000,
+                          "maximum_xof": 165000,
+                          "opens_at": "2026-12-05T08:00:00Z",
+                          "stops": [],
+                          "closes_at": "2026-12-11T18:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "late": false
+                        }
+                      ],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "late": {
+                    "summary": "On another evening, 18:20: the fan's plan should have been decided by 18:10",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "pl_ventilateur_boutique_a",
+                          "state": "verifying",
+                          "simulated": true,
+                          "currency": "XOF",
+                          "product": {
+                            "variant": {
+                              "id": "var_ventilateur_sur_pied",
+                              "title": "Ventilateur sur pied 16 pouces",
+                              "generic": true,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": []
+                            },
+                            "catalog_version": 1,
+                            "condition": "new"
+                          },
+                          "confirmed": 28,
+                          "being_paid": 1,
+                          "free": 0,
+                          "places": 30,
+                          "minimum": 10,
+                          "provisional_xof": 12000,
+                          "maximum_xof": 15000,
+                          "opens_at": "2026-12-01T09:05:00Z",
+                          "stops": [],
+                          "closes_at": "2026-12-04T18:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "late": true
+                        },
+                        {
+                          "id": "pl_televiseur_boutique_a",
+                          "state": "scheduled",
+                          "simulated": true,
+                          "currency": "XOF",
+                          "product": {
+                            "variant": {
+                              "id": "var_ecranor_43ex1",
+                              "title": "Écranor 43EX1 · 43 pouces",
+                              "brand": "Écranor",
+                              "model": "43EX1",
+                              "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": [
+                                {
+                                  "type": "number",
+                                  "key": "ecran_pouces",
+                                  "label": "Écran",
+                                  "value": 43,
+                                  "display": "43 pouces",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "boolean",
+                                  "key": "wifi",
+                                  "label": "Wi-Fi",
+                                  "value": true,
+                                  "display": "Oui",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "choice",
+                                  "key": "resolution",
+                                  "label": "Résolution",
+                                  "value": "full_hd",
+                                  "display": "Full HD",
+                                  "on_card": false
+                                }
+                              ],
+                              "image": {
+                                "id": "img_ecranor_43ex1",
+                                "kind": "exact",
+                                "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                                "sizes": [
+                                  {
+                                    "width": 160,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                  },
+                                  {
+                                    "width": 320,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                  },
+                                  {
+                                    "width": 640,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                  },
+                                  {
+                                    "width": 1200,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                  }
+                                ]
+                              }
+                            },
+                            "catalog_version": 1,
+                            "condition": "new"
+                          },
+                          "confirmed": 0,
+                          "being_paid": 0,
+                          "free": 10,
+                          "places": 10,
+                          "minimum": 4,
+                          "provisional_xof": 165000,
+                          "maximum_xof": 165000,
+                          "opens_at": "2026-12-05T08:00:00Z",
+                          "stops": [],
+                          "closes_at": "2026-12-11T18:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "late": false
+                        }
+                      ],
+                      "server_time": "2026-12-04T18:20:00Z"
+                    }
+                  },
+                  "ended": {
+                    "summary": "Those that ended: the oil missed its minimum",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "pl_huile_boutique_a",
+                          "state": "unsuccessful",
+                          "simulated": true,
+                          "currency": "XOF",
+                          "product": {
+                            "variant": {
+                              "id": "var_huile_vegetale_5l",
+                              "title": "Huile végétale · 5 L",
+                              "generic": true,
+                              "pack": {
+                                "count": 1,
+                                "size": {
+                                  "value": 5,
+                                  "unit": "l"
+                                },
+                                "container": "bidon"
+                              },
+                              "attributes": []
+                            },
+                            "catalog_version": 1,
+                            "condition": "new"
+                          },
+                          "confirmed": 12,
+                          "being_paid": 0,
+                          "free": 0,
+                          "places": 40,
+                          "minimum": 20,
+                          "maximum_xof": 6000,
+                          "opens_at": "2026-12-01T11:00:00Z",
+                          "stops": [],
+                          "closes_at": "2026-12-02T18:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "late": false
+                        }
+                      ],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "none": {
+                    "summary": "No plan runs",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/campaigns/{campaign_id}": {
+      "get": {
+        "operationId": "getStudioCampaign",
+        "summary": "Read a plan",
+        "description": "S06: its terms, its numbers, its stock, its close and its pickups, and what Mon Bro decided there. Nobody who takes part is named (T13). Studio roles: admin, support, finance.",
+        "x-studio-roles": [
+          "admin",
+          "support",
+          "finance"
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a plan",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCampaign"
+                },
+                "examples": {
+                  "running": {
+                    "summary": "24 paid, 3 being paid, 3 free; thirty pieces set aside",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 3,
+                      "free": 3,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "scheduled": {
+                    "summary": "Published, open tomorrow at 8:00",
+                    "value": {
+                      "id": "pl_televiseur_boutique_a",
+                      "state": "scheduled",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 0,
+                      "being_paid": 0,
+                      "free": 10,
+                      "places": 10,
+                      "minimum": 4,
+                      "provisional_xof": 165000,
+                      "maximum_xof": 165000,
+                      "opens_at": "2026-12-05T08:00:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-11T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-04T09:20:00Z",
+                      "warranty_months": 12,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 3,
+                          "unit_xof": 165000,
+                          "current": true
+                        },
+                        {
+                          "from": 4,
+                          "to": 9,
+                          "unit_xof": 155000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 10,
+                          "unit_xof": 140000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 30000,
+                        "fees_xof": 0,
+                        "total_xof": 30000
+                      },
+                      "cancel_before": "2026-12-11T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-12T08:00:00Z",
+                        "until": "2026-12-18T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 4,
+                        "unit_xof": 155000
+                      },
+                      "result_expected_at": "2026-12-11T18:10:00Z",
+                      "stock": {
+                        "kept": 10,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 0,
+                        "back_xof": 0
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "full": {
+                    "summary": "Every place is paid, three hours before the close: 10 000 F CFA for now",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 30,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 10000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": true
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 30,
+                        "back_xof": 90000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T15:00:00Z"
+                    }
+                  },
+                  "units_missing": {
+                    "summary": "A piece broke: the branch's stock is short of one it promised, so nobody new",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 3,
+                      "free": 3,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [
+                        "units_missing"
+                      ],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 1
+                      },
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "stopped": {
+                    "summary": "Stopped by Mon Bro this morning, with the reason its shop reads",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [
+                        "stopped"
+                      ],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [
+                        {
+                          "act": "stop",
+                          "reason": "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs.",
+                          "at": "2026-12-04T10:40:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "stopped_then_closed": {
+                    "summary": "Never opened again: 24 buyers at 12 000 F CFA, and the six other pieces back in stock",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "final_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 24,
+                        "given_back": 6,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 24,
+                        "to_check": 0,
+                        "decided_at": "2026-12-04T18:01:00Z",
+                        "not_counted": []
+                      },
+                      "pickups": {
+                        "to_hand_over": 24,
+                        "handed_over": 0,
+                        "late": 0,
+                        "on_hold": 0,
+                        "not_supplied": 0,
+                        "ended": 0
+                      },
+                      "decisions": [
+                        {
+                          "act": "stop",
+                          "reason": "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs.",
+                          "at": "2026-12-04T10:40:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-04T18:12:00Z"
+                    }
+                  },
+                  "resumed": {
+                    "summary": "Its places are open again: both decisions stay on the page",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [
+                        {
+                          "act": "resume",
+                          "reason": "La garantie est confirmée par la facture.",
+                          "at": "2026-12-04T10:55:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        },
+                        {
+                          "act": "stop",
+                          "reason": "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs.",
+                          "at": "2026-12-04T10:40:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "verifying": {
+                    "summary": "18:02: thirty on the list, 28 paid, and two payments the partner hasn't answered for",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "verifying",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 28,
+                      "being_paid": 2,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 2,
+                        "not_counted": []
+                      },
+                      "if_cancelled": {
+                        "buyers": 28,
+                        "back_xof": 84000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T18:02:00Z"
+                    }
+                  },
+                  "late": {
+                    "summary": "Another evening, 18:20: one payment was refused, and the other still has no answer",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "verifying",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 28,
+                      "being_paid": 1,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": true,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 1,
+                        "not_counted": [
+                          {
+                            "reason": "payment_failed",
+                            "places": 1
+                          }
+                        ]
+                      },
+                      "if_cancelled": {
+                        "buyers": 28,
+                        "back_xof": 84000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T18:20:00Z"
+                    }
+                  },
+                  "successful": {
+                    "summary": "Thirty buyers, 10 000 F CFA: every piece is sold",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 30,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "final_xof": 10000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": true
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 30,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 0,
+                        "decided_at": "2026-12-04T18:06:00Z",
+                        "not_counted": []
+                      },
+                      "pickups": {
+                        "to_hand_over": 30,
+                        "handed_over": 0,
+                        "late": 0,
+                        "on_hold": 0,
+                        "not_supplied": 0,
+                        "ended": 0
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T18:12:00Z"
+                    }
+                  },
+                  "collecting": {
+                    "summary": "Tuesday 8 December: 24 handed over, one held by a customer's case, one the shop can't supply",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 30,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "final_xof": 10000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": true
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 30,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 0,
+                        "decided_at": "2026-12-04T18:06:00Z",
+                        "not_counted": []
+                      },
+                      "pickups": {
+                        "to_hand_over": 5,
+                        "handed_over": 24,
+                        "late": 0,
+                        "on_hold": 1,
+                        "not_supplied": 1,
+                        "ended": 0
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-08T17:00:00Z"
+                    }
+                  },
+                  "not_collected": {
+                    "summary": "The day after the last one: two pieces nobody came for, still to hand over (FQ135)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 30,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "final_xof": 10000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": true
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 30,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 0,
+                        "decided_at": "2026-12-04T18:06:00Z",
+                        "not_counted": []
+                      },
+                      "pickups": {
+                        "to_hand_over": 2,
+                        "handed_over": 27,
+                        "late": 2,
+                        "on_hold": 0,
+                        "not_supplied": 1,
+                        "ended": 0
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-12T09:00:00Z"
+                    }
+                  },
+                  "fewer": {
+                    "summary": "Another evening: 28 buyers at 12 000 F CFA, one payment refused and one without an answer at 18:11; the partner took a buyer's money back before the purchase was made, so 27 pieces were sold",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 28,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "final_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 27,
+                        "given_back": 3,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 0,
+                        "decided_at": "2026-12-04T18:11:00Z",
+                        "not_counted": [
+                          {
+                            "reason": "payment_failed",
+                            "places": 1
+                          },
+                          {
+                            "reason": "not_confirmed",
+                            "places": 1
+                          }
+                        ]
+                      },
+                      "pickups": {
+                        "to_hand_over": 7,
+                        "handed_over": 20,
+                        "late": 0,
+                        "on_hold": 0,
+                        "not_supplied": 0,
+                        "ended": 1
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-08T17:00:00Z"
+                    }
+                  },
+                  "unsuccessful": {
+                    "summary": "Twelve buyers of the twenty needed: every piece is free again",
+                    "value": {
+                      "id": "pl_huile_boutique_a",
+                      "state": "unsuccessful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_huile_vegetale_5l",
+                          "title": "Huile végétale · 5 L",
+                          "generic": true,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 5,
+                              "unit": "l"
+                            },
+                            "container": "bidon"
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 12,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 40,
+                      "minimum": 20,
+                      "maximum_xof": 6000,
+                      "opens_at": "2026-12-01T11:00:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-02T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T11:00:00Z",
+                      "warranty_months": 0,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 19,
+                          "unit_xof": 6000,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 39,
+                          "unit_xof": 5400,
+                          "current": false
+                        },
+                        {
+                          "from": 40,
+                          "to": 40,
+                          "unit_xof": 5000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "full",
+                        "amount_xof": 6000,
+                        "fees_xof": 0,
+                        "total_xof": 6000
+                      },
+                      "cancel_before": "2026-12-02T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-03T08:00:00Z",
+                        "until": "2026-12-09T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-02T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 0,
+                        "given_back": 40
+                      },
+                      "close": {
+                        "listed": 13,
+                        "to_check": 0,
+                        "decided_at": "2026-12-02T18:04:00Z",
+                        "not_counted": [
+                          {
+                            "reason": "payment_failed",
+                            "places": 1
+                          }
+                        ]
+                      },
+                      "back_xof": 72000,
+                      "decisions": [],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "cancelled": {
+                    "summary": "Cancelled by Mon Bro: 51 000 F CFA go back to 17 buyers",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "cancelled",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 17,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 0,
+                        "given_back": 30
+                      },
+                      "back_xof": 51000,
+                      "cancelled": {
+                        "at": "2026-12-03T15:00:00Z",
+                        "by": "mon_bro"
+                      },
+                      "decisions": [
+                        {
+                          "act": "cancel",
+                          "reason": "Le modèle en stock n’est pas celui de la fiche publiée.",
+                          "at": "2026-12-03T15:00:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-03T15:05:00Z"
+                    }
+                  },
+                  "cancelled_by_shop": {
+                    "summary": "Cancelled by its shop: Mon Bro decided nothing",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "cancelled",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 17,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 0,
+                        "given_back": 30
+                      },
+                      "back_xof": 51000,
+                      "cancelled": {
+                        "at": "2026-12-03T15:00:00Z",
+                        "by": "shop"
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-03T15:05:00Z"
+                    }
+                  },
+                  "cancelled_after_close": {
+                    "summary": "Another evening: its decision waited too long, and Mon Bro cancelled it. 84 000 F CFA go back to the 28 who had paid; a payment without an answer would come back too",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "cancelled",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 28,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 0,
+                        "given_back": 30
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 0,
+                        "not_counted": [
+                          {
+                            "reason": "payment_failed",
+                            "places": 1
+                          },
+                          {
+                            "reason": "plan_cancelled",
+                            "places": 1
+                          }
+                        ]
+                      },
+                      "back_xof": 84000,
+                      "cancelled": {
+                        "at": "2026-12-04T18:35:00Z",
+                        "by": "mon_bro"
+                      },
+                      "decisions": [
+                        {
+                          "act": "cancel",
+                          "reason": "Le partenaire de paiement ne répond plus.",
+                          "at": "2026-12-04T18:35:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-04T18:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/campaigns/{campaign_id}/decisions": {
+      "post": {
+        "operationId": "decideStudioCampaign",
+        "summary": "Stop, resume or cancel a plan",
+        "description": "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. A shop's activity and the switches have their own pages (S03, S14). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioCampaignDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stop, resume or cancel a plan",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCampaign"
+                },
+                "examples": {
+                  "stopped": {
+                    "summary": "Nobody new from now on: the 24 who paid keep their place",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [
+                        "stopped"
+                      ],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [
+                        {
+                          "act": "stop",
+                          "reason": "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs.",
+                          "at": "2026-12-04T10:40:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-04T10:40:00Z"
+                    }
+                  },
+                  "resumed": {
+                    "summary": "New places again, from now on",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [
+                        {
+                          "act": "resume",
+                          "reason": "La garantie est confirmée par la facture.",
+                          "at": "2026-12-04T10:55:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        },
+                        {
+                          "act": "stop",
+                          "reason": "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs.",
+                          "at": "2026-12-04T10:40:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-04T10:55:00Z"
+                    }
+                  },
+                  "cancelled": {
+                    "summary": "Cancelled for good: 51 000 F CFA go back, and the thirty pieces a moment after",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "cancelled",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 17,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0
+                      },
+                      "back_xof": 51000,
+                      "cancelled": {
+                        "at": "2026-12-03T15:00:00Z",
+                        "by": "mon_bro"
+                      },
+                      "decisions": [
+                        {
+                          "act": "cancel",
+                          "reason": "Le modèle en stock n’est pas celui de la fiche publiée.",
+                          "at": "2026-12-03T15:00:00Z",
+                          "by": {
+                            "user_id": "usr_studio_awa",
+                            "display_name": "Awa Studio"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-03T15:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/studio/catalog-archive-previews": {
       "post": {
         "operationId": "previewCatalogArchive",
@@ -77297,6 +81109,16 @@
         ],
         "parameters": [
           {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "description": "Those of this Plan d’offre (S06). One that doesn't exist gives an empty page.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -86733,6 +90555,16 @@
             }
           },
           {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "description": "Those about a payment or a purchase of this Plan d’offre (S06). One that doesn't exist gives an empty page.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -95165,10 +98997,30 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "With `unsuccessful` and `cancelled`: what goes back to the buyers, together. In whole F CFA."
+            "description": "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. In whole F CFA."
           },
           "result": {
             "$ref": "#/components/schemas/CampaignResult"
+          },
+          "stopped": {
+            "type": "object",
+            "required": [
+              "at",
+              "reason"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+                "description": "When."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why, as Mon Bro wrote it for the shop."
+              }
+            },
+            "description": "Mon Bro stopped new places on this plan (S06) and hasn't let them start again, whatever became of the plan since: a plan that then closed still says it. While the plan is `scheduled` or `open`, `stops` has `stopped` too."
           },
           "cancelled": {
             "type": "object",
@@ -95190,6 +99042,10 @@
                   "mon_bro"
                 ],
                 "description": "Who: the shop itself, or Mon Bro."
+              },
+              "reason": {
+                "type": "string",
+                "description": "With `mon_bro`: why, as it wrote it for the shop."
               }
             },
             "description": "With `cancelled`."
@@ -100017,6 +103873,11 @@
               },
               "daily_pack": {
                 "$ref": "#/components/schemas/DailyPackUse"
+              },
+              "campaigns": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Plans d’offre not decided yet that sell it: each keeps its terms, its pieces and its buyers, and goes on to its close (T72). Optional until the server counts them."
               }
             }
           },
@@ -108148,7 +112009,7 @@
         }
       },
       "ParticipationEnd": {
-        "description": "Why a place ended: payment_failed, nothing was taken; not_confirmed, the partner hadn't answered when the plan was decided; no_place, the payment came once the place was gone (F05); amount_mismatch, the partner took another sum than asked (F13); buyer_cancelled; payment_taken_back, the partner gave the money back itself, so Mon Bro owes nothing (F10); minimum_not_met; plan_cancelled, by the shop or by Mon Bro; not_supplied, the shop couldn't supply (F12); dispute, decided for the buyer. It's what was known when the place ended, and it never changes: `payment_state` and the amounts say what became of the money since. While `payment_state` is `pending` or `to_verify`, money may still be taken, or was and is being looked at: all of it would come back, and the buyer mustn't pay again (T35).",
+        "description": "Why a place ended: payment_failed, nothing was taken; not_confirmed, the partner hadn't answered when the plan was decided; no_place, the payment came once the place was gone (F05), or after the close (F15); amount_mismatch, the partner took another sum than asked (F13); buyer_cancelled; payment_taken_back, the partner gave the money back itself, so Mon Bro owes nothing (F10); minimum_not_met; plan_cancelled, by the shop or by Mon Bro; not_supplied, the shop couldn't supply (F12); dispute, decided for the buyer. It's what was known when the place ended, and it never changes: `payment_state` and the amounts say what became of the money since. While `payment_state` is `pending` or `to_verify`, money may still be taken, or was and is being looked at: all of it would come back, and the buyer mustn't pay again (T35).",
         "type": "string",
         "enum": [
           "payment_failed",
@@ -114265,6 +118126,613 @@
           }
         }
       },
+      "StudioCampaign": {
+        "description": "A plan's page in Studio (S06): its terms as published (T72), its three numbers (T37), its stock, its close, its pickups, and what Mon Bro decided there. Nobody who takes part is named, nor any payment (T13): someone's own purchase is read from their payment or their case.",
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "simulated",
+          "currency",
+          "product",
+          "confirmed",
+          "being_paid",
+          "free",
+          "places",
+          "minimum",
+          "maximum_xof",
+          "opens_at",
+          "stops",
+          "closes_at",
+          "branch",
+          "late",
+          "published_at",
+          "warranty_months",
+          "tiers",
+          "upfront",
+          "cancel_before",
+          "pickup",
+          "result_expected_at",
+          "stock",
+          "decisions",
+          "server_time"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The plan's id, the one its public page is opened by (« Partager le plan »)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/CampaignState"
+          },
+          "simulated": {
+            "type": "boolean",
+            "description": "The simulated partner's money: shown with « Simulation — aucun argent réel » wherever it appears (T44; ADR-009). The screens take that label from this field alone."
+          },
+          "currency": {
+            "type": "string",
+            "const": "XOF",
+            "description": "The amounts' currency (T38)."
+          },
+          "product": {
+            "$ref": "#/components/schemas/CampaignProduct"
+          },
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "« 24/30 paiements confirmés ». Once the plan is decided or cancelled, how many there were."
+          },
+          "being_paid": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "« 3 paiements en cours »: the places held now. One whose five minutes are over is free again, even while its payment is still checked (T35). Once the plan has closed, the places the partner hasn't answered for; 0 once it's decided or cancelled."
+          },
+          "free": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "« 3 places libres »: neither paid nor being paid. 0 once it has closed."
+          },
+          "places": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "How many can take part: the pieces set aside when it was published."
+          },
+          "minimum": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+          },
+          "provisional_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Prix collectif provisoire ». Absent once the plan is decided or cancelled (T37). In whole F CFA."
+          },
+          "maximum_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Maximum »: the highest price, always beside the other (T28). In whole F CFA."
+          },
+          "final_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Prix final »: with `successful` alone (T36). In whole F CFA."
+          },
+          "opens_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it opens, or opened."
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignStop"
+            },
+            "uniqueItems": true,
+            "description": "Every reason it takes nobody new, before or after its opening. Empty when there's none, and once it has closed: buyers read `suspended` exactly while it isn't."
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "« Fin … »."
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "`verifying`, more than a minute past `result_expected_at`, by the server's clock alone, whatever its check has done (spec §33; FQ142): its price isn't known yet, and someone should look."
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When its shop published it."
+          },
+          "warranty_months": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 for no warranty."
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignTier"
+            },
+            "minItems": 2,
+            "maxItems": 10,
+            "description": "From the highest price to the lowest."
+          },
+          "upfront": {
+            "$ref": "#/components/schemas/CampaignUpfront"
+          },
+          "cancel_before": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "Until when a buyer may leave."
+          },
+          "pickup": {
+            "$ref": "#/components/schemas/CampaignPickup"
+          },
+          "next": {
+            "$ref": "#/components/schemas/CampaignNext"
+          },
+          "result_expected_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the price should be known (FQ137)."
+          },
+          "stock": {
+            "$ref": "#/components/schemas/StudioCampaignStock"
+          },
+          "close": {
+            "$ref": "#/components/schemas/StudioCampaignClose"
+          },
+          "pickups": {
+            "$ref": "#/components/schemas/StudioCampaignPickups"
+          },
+          "if_cancelled": {
+            "$ref": "#/components/schemas/CampaignIfCancelled"
+          },
+          "back_xof": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle. In whole F CFA."
+          },
+          "cancelled": {
+            "type": "object",
+            "required": [
+              "at",
+              "by"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+                "description": "When."
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "shop",
+                  "mon_bro"
+                ],
+                "description": "Who: the shop itself, or Mon Bro (`decisions`)."
+              }
+            },
+            "description": "With `cancelled`."
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "act",
+                "reason",
+                "by",
+                "at"
+              ],
+              "properties": {
+                "act": {
+                  "$ref": "#/components/schemas/StudioCampaignAct"
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "As it was given."
+                },
+                "by": {
+                  "$ref": "#/components/schemas/Operator"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+                  "description": "When."
+                }
+              }
+            },
+            "description": "What Mon Bro decided on this plan, the last first. The shop's own cancellation isn't one."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "StudioCampaignAct": {
+        "description": "What an administrator decided on this plan: stop, nobody new; resume, new places again; cancel, for good.",
+        "type": "string",
+        "enum": [
+          "stop",
+          "resume",
+          "cancel"
+        ]
+      },
+      "StudioCampaignCancel": {
+        "description": "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before).",
+        "type": "object",
+        "required": [
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "const": "cancel"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Why, in plain words: the shop reads it (M14). Buyers read that the plan was cancelled and that their money comes back, never why. Kept in the audit trail (spec §19)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StudioCampaignClose": {
+        "description": "The plan's last instant and its decision (spec §12; T36): the places on its list, and what became of each. The plan's `confirmed`, `to_check` and `not_counted` add up to `listed`, at every moment. Absent before the close, and for a plan cancelled before it.",
+        "type": "object",
+        "required": [
+          "listed",
+          "to_check",
+          "not_counted"
+        ],
+        "properties": {
+          "listed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The places on the list at the last instant: paid, or being paid."
+          },
+          "to_check": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Of them, the payments not settled yet: the partner hasn't answered, or its answer is being looked at, as another sum (F13). `being_paid`, by another name. 0 once the plan is decided or cancelled."
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was decided, for good (FQ137): `confirmed` is then how many counted. Absent until then."
+          },
+          "not_counted": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "reason",
+                "places"
+              ],
+              "properties": {
+                "reason": {
+                  "$ref": "#/components/schemas/ParticipationEnd"
+                },
+                "places": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many."
+                }
+              },
+              "description": "One reason."
+            },
+            "description": "The places on the list that don't count, by reason, once each. Before the decision, those already known not to. The reasons it can be: `payment_failed`; `no_place`, paid after the close; `amount_mismatch`; `payment_taken_back`; `dispute`; `not_confirmed`, no answer when the plan was decided; `plan_cancelled`, no answer when it was cancelled. What becomes of the money of a payment that answers later is its own page's to say."
+          }
+        }
+      },
+      "StudioCampaignDecision": {
+        "description": "What an administrator decides on a running plan (S06; FQ143).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/StudioCampaignStop"
+          },
+          {
+            "$ref": "#/components/schemas/StudioCampaignResume"
+          },
+          {
+            "$ref": "#/components/schemas/StudioCampaignCancel"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "decision",
+          "mapping": {
+            "stop": "#/components/schemas/StudioCampaignStop",
+            "resume": "#/components/schemas/StudioCampaignResume",
+            "cancel": "#/components/schemas/StudioCampaignCancel"
+          }
+        }
+      },
+      "StudioCampaignPage": {
+        "description": "The plans asked for. Those not decided yet, the soonest to close first, so one that waits too long comes before the others; or those that ended, the last to end first; then id.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioCampaignSummary"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "StudioCampaignPickups": {
+        "description": "What became of the purchases of a plan that succeeded (M16; spec §13): `to_hand_over`, `handed_over`, `not_supplied` and `ended` add up to its buyers. The purchases themselves are there a moment after the decision. Present with `successful` alone.",
+        "type": "object",
+        "required": [
+          "to_hand_over",
+          "handed_over",
+          "late",
+          "on_hold",
+          "not_supplied",
+          "ended"
+        ],
+        "properties": {
+          "to_hand_over": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Not collected yet, `late` and `on_hold` included."
+          },
+          "handed_over": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Collected, whatever became of its money since."
+          },
+          "late": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Not collected by the last day, and still to hand over (FQ135)."
+          },
+          "on_hold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Held by a customer's case, not handed over until it ends."
+          },
+          "not_supplied": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The shop said it can't supply them (FQ140): the buyers' money goes back."
+          },
+          "ended": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Neither collected, nor to hand over, nor `not_supplied`: ended by a case, or its payment taken back by the partner."
+          }
+        }
+      },
+      "StudioCampaignResume": {
+        "description": "« Reprendre les participations »: Mon Bro's stop is lifted. Another reason to take nobody new stays (`stops`).",
+        "type": "object",
+        "required": [
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "const": "resume"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Why, kept in the audit trail (spec §19): the shop doesn't read it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StudioCampaignStock": {
+        "description": "Where the plan's pieces are (T22, T23): `kept`, `sold` and `given_back` add up to its places. They move a moment after the plan is decided or cancelled: until then all are `kept`.",
+        "type": "object",
+        "required": [
+          "kept",
+          "sold",
+          "given_back"
+        ],
+        "properties": {
+          "kept": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Still set aside for the plan."
+          },
+          "sold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Gone to a buyer's purchase, whatever became of it since (`pickups`). Fewer than its buyers when one's order ended before the purchase was made: a case, or a payment taken back."
+          },
+          "given_back": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "No longer the plan's, back in the branch's stock, where they first make up what it lacks: nobody took them, or nobody buys them any more."
+          },
+          "short": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many pieces the branch's stock lacks now for all it promised, this plan's and others' (M11's `uncovered`), once reservations past their deadline are counted out. Above 0, an open plan takes nobody new (`units_missing`), and a buyer may not get theirs. Absent once the plan has nothing left to hand over."
+          }
+        }
+      },
+      "StudioCampaignStop": {
+        "description": "« Arrêter les nouvelles participations » (FQ143): nobody new. Whoever has paid keeps their place, whoever is paying has their five minutes, and the close goes on.",
+        "type": "object",
+        "required": [
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "const": "stop"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Why, in plain words: the shop reads it (M14). Buyers read that the plan takes nobody new for now, never why (A14). Kept in the audit trail (spec §19)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StudioCampaignSummary": {
+        "description": "One plan, on its line in Studio (S06): what its shop's own line says, with the branch it's sold at, and whether its decision waits too long.",
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "simulated",
+          "currency",
+          "product",
+          "confirmed",
+          "being_paid",
+          "free",
+          "places",
+          "minimum",
+          "maximum_xof",
+          "opens_at",
+          "stops",
+          "closes_at",
+          "branch",
+          "late"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The plan's id, the one its public page is opened by (« Partager le plan »)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/CampaignState"
+          },
+          "simulated": {
+            "type": "boolean",
+            "description": "The simulated partner's money: shown with « Simulation — aucun argent réel » wherever it appears (T44; ADR-009). The screens take that label from this field alone."
+          },
+          "currency": {
+            "type": "string",
+            "const": "XOF",
+            "description": "The amounts' currency (T38)."
+          },
+          "product": {
+            "$ref": "#/components/schemas/CampaignProduct"
+          },
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "« 24/30 paiements confirmés ». Once the plan is decided or cancelled, how many there were."
+          },
+          "being_paid": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "« 3 paiements en cours »: the places held now. One whose five minutes are over is free again, even while its payment is still checked (T35). Once the plan has closed, the places the partner hasn't answered for; 0 once it's decided or cancelled."
+          },
+          "free": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "« 3 places libres »: neither paid nor being paid. 0 once it has closed."
+          },
+          "places": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "How many can take part: the pieces set aside when it was published."
+          },
+          "minimum": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+          },
+          "provisional_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Prix collectif provisoire ». Absent once the plan is decided or cancelled (T37). In whole F CFA."
+          },
+          "maximum_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Maximum »: the highest price, always beside the other (T28). In whole F CFA."
+          },
+          "final_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Prix final »: with `successful` alone (T36). In whole F CFA."
+          },
+          "opens_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it opens, or opened."
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignStop"
+            },
+            "uniqueItems": true,
+            "description": "Every reason it takes nobody new, before or after its opening. Empty when there's none, and once it has closed: buyers read `suspended` exactly while it isn't."
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The end of the plan."
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "`verifying`, more than a minute past `result_expected_at`, by the server's clock alone, whatever its check has done (spec §33; FQ142): its price isn't known yet, and someone should look."
+          }
+        }
+      },
       "StudioCaseAccount": {
         "description": "A case's account, masked: open it through `openStudioAccount` for more (T13).",
         "type": "object",
@@ -117481,7 +121949,7 @@
         }
       },
       "StudioMoneyHealth": {
-        "description": "Spec §33's measures of the money, for the page where someone acts on each: payments and the partner's messages (S09), refunds (S10), payouts (S11), statements (S12). The delay at a close joins in Stage 6, the notifications that wait in Stage 5.",
+        "description": "Spec §33's measures of the money, for the page where someone acts on each: payments and the partner's messages (S09), refunds (S10), payouts (S11), statements (S12). The delay at a plan's close is on the plans' own pages (`StudioCampaignSummary.late`); the notifications that wait join in Stage 5.",
         "type": "object",
         "required": [
           "simulated",
@@ -117774,6 +122242,11 @@
           },
           "for": {
             "$ref": "#/components/schemas/PaymentProduct"
+          },
+          "campaign_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The Plan d’offre it comes from (S06). Absent for a purchase of another origin."
           },
           "maximum_price_xof": {
             "type": "integer",

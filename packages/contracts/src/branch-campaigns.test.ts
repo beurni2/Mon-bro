@@ -44,7 +44,7 @@ describe("who reads a shop's plan (T9, T10, T13, T20)", () => {
     const terms = ["warranty_months", "tiers", "upfront", "closes_at", "cancel_before", "pickup"];
     const page = [
       ...["registration_id", "next", "result_expected_at", "if_cancelled", "decided_at"],
-      ...["back_xof", "result", "cancelled", "at", "by", "server_time"],
+      ...["back_xof", "result", "stopped", "cancelled", "at", "by", "reason", "server_time"],
     ];
     const pinned: [operation: string, schema: string, fields: string[]][] = [
       ["listBranchCampaigns", "BranchCampaignSummary", card],
@@ -88,8 +88,8 @@ describe("who reads a shop's plan (T9, T10, T13, T20)", () => {
     expect(fields.filter((field) => field.endsWith("name"))).toEqual(["BranchRef.name", "ZoneRef.name"]);
   });
 
-  it("keeps the count of those paying now for the shop: no buyer's or public answer has it", () => {
-    const others = OPERATIONS.filter((op) => !IDS.includes(op.id)).flatMap(fieldsOf);
+  it("keeps the count of those paying now for the shop and Studio: no buyer's or public answer has it", () => {
+    const others = OPERATIONS.filter((op) => !IDS.includes(op.id) && op.studioRoles === undefined).flatMap(fieldsOf);
     const theirs = others.filter((field) => /\.(?:being_paid|free|stops|if_cancelled)$/u.test(field));
     expect([...new Set(theirs)]).toEqual(["StockCounts.free"]);
   });

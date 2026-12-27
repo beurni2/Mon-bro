@@ -16,7 +16,7 @@ const HASH = "9c1e5a7b3d2f4860a1b7c3d9e5f20486b8d0f2a4c6e8091b3d5f7a9c1e2b4d60";
 const REGISTRATION = "bpr_boutique_a_ventilateur";
 const shop = shopOf(boutiqueAPublicId, branches.boutiqueAGounghin);
 
-const oil: Terms = {
+export const oil: Terms = {
   id: "pl_huile_boutique_a",
   product: productOf(products.huile.variant),
   shop,
@@ -34,7 +34,7 @@ const oil: Terms = {
   result: at(2, "18:10"),
   pickup: [at(3, "08:00"), at(9, "18:00")],
 };
-const television: Terms = {
+export const television: Terms = {
   id: "pl_televiseur_boutique_a",
   product: productOf(ecranorCard),
   shop,
@@ -56,18 +56,19 @@ const television: Terms = {
 /** The fan's plan with the full price paid online, as another day of the shop's. */
 const inFull: Terms = { ...without(fan, "deposit"), id: "pl_ventilateur_boutique_a_total" };
 
-interface More {
+export interface More {
   readonly beingPaid?: number;
   readonly stops?: readonly string[];
   readonly registration?: string;
   /** What became of the purchases by now: those not collected are still to hand over. */
   readonly counter?: { handed_over?: number; late?: number; on_hold?: number; ended?: number };
-  readonly cancelled?: { at: string; by: string };
+  readonly stopped?: { at: string; reason: string };
+  readonly cancelled?: { at: string; by: string; reason?: string };
 }
 
 /** The same plan as its buyers read it, with what its shop reads of it and never a buyer (T9, T10). */
-function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}) {
-  const { beingPaid = 0, stops = [], registration = REGISTRATION, counter = {}, cancelled } = more;
+export function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}) {
+  const { beingPaid = 0, stops = [], registration = REGISTRATION, counter = {}, stopped, cancelled } = more;
   const { page } = plan(terms, now);
   const running = ["scheduled", "open", "verifying"].includes(page.state);
   const paidByEach = page.upfront.amount_xof;
@@ -122,6 +123,7 @@ function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}) {
             ended,
           },
         }),
+    ...(stopped === undefined ? {} : { stopped }),
     ...(cancelled === undefined ? {} : { cancelled }),
     ...(running || final !== undefined ? {} : { back_xof: page.confirmed * page.upfront.amount_xof }),
     server_time: page.server_time,
@@ -146,6 +148,9 @@ const published = own(fan, { confirmed: 0, readAt: at(1, "09:05") });
 const done = (readAt: string, counter: More["counter"] = {}) =>
   own(fan, { state: "successful", confirmed: 30, readAt, decidedAt: DECIDED }, { counter });
 const cancelledAt = at(3, "15:00");
+/** What Mon Bro writes for the shop when it stops or cancels a plan (./studio-campaigns.ts). */
+export const STOP_REASON = "Nous vérifions la garantie annoncée avec vous avant d’accepter d’autres acheteurs.";
+export const CANCEL_REASON = "Le modèle en stock n’est pas celui de la fiche publiée.";
 
 const limits = {
   places_min: 2,
@@ -319,7 +324,19 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     },
     stopped: {
       summary: "Mon Bro stopped new places on it",
-      value: own(fan, { confirmed: 24, readAt: FRIDAY }, { stops: ["stopped"] }).page,
+      value: own(
+        fan,
+        { confirmed: 24, readAt: FRIDAY },
+        { stops: ["stopped"], stopped: { at: at(4, "10:40"), reason: STOP_REASON } },
+      ).page,
+    },
+    stopped_then_closed: {
+      summary: "Its places stayed closed until the end: 24 buyers, 12 000 F CFA, and why nobody else could join",
+      value: own(
+        fan,
+        { state: "successful", confirmed: 24, readAt: at(4, "18:12"), decidedAt: at(4, "18:01") },
+        { stopped: { at: at(4, "10:40"), reason: STOP_REASON } },
+      ).page,
     },
     restricted: {
       summary:
@@ -364,7 +381,7 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         fan,
         { state: "cancelled", confirmed: 17, readAt: at(3, "15:05") },
         {
-          cancelled: { at: cancelledAt, by: "mon_bro" },
+          cancelled: { at: cancelledAt, by: "mon_bro", reason: CANCEL_REASON },
         },
       ).page,
     },
