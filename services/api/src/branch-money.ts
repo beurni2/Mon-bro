@@ -51,36 +51,34 @@ async function mayRead(deps: Deps, tx: Tx, request: FastifyRequest, branchId: st
 }
 
 /**
- * « Argent de la boutique » (getBranchFinances; M18): every sum at one instant, in one statement, so a sale whose payout
- * is received meanwhile is counted once. What it has to give back stands apart, each sum with its reference (FQ128).
+ * What « Argent de la boutique » says of a branch at `now` (the contract's BranchFinances): every sum at one instant, in
+ * one statement, so a sale whose payout is received meanwhile is counted once. What it has to give back stands apart,
+ * each sum with its reference (FQ128). Whoever calls it has checked its reader first (T6).
  */
-export async function getBranchFinances(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<FastifyReply> {
-  const { branch_id: branchId } = request.params as { branch_id: string };
-  const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayRead(deps, tx, request, branchId);
-    if ("refusal" in who) return who;
-    const at = tx`${pgInstant(who.now.epochMicroseconds)}::timestamptz`;
-    // What holds every sale: the account, as the partner that would hold their money knows it (T44), and the shop.
-    const { provider = null, environment = null } = deps.partner ?? {};
-    const of = {
-      merchant: tx`${who.branch.merchantId}`,
-      branch: tx`${branchId}`,
-      provider: tx`${provider}::text`,
-      environment: tx`${environment}::text`,
-    };
-    const [sums] = await tx<
-      (BranchMoney & {
-        readonly paid_out_xof: number;
-        readonly undecided_xof: number;
-        readonly to_give_back_xof: number;
-        readonly owes: readonly OwedRow[];
-        readonly wide: readonly HoldReason[];
-      })[]
-    >`
+export async function financesOf(
+  tx: Tx,
+  { id: branchId, merchantId }: BranchFacts,
+  partner: Deps["partner"],
+  now: ServerNow,
+): Promise<Record<string, unknown>> {
+  const at = tx`${pgInstant(now.epochMicroseconds)}::timestamptz`;
+  // What holds every sale: the account, as the partner that would hold their money knows it (T44), and the shop.
+  const { provider = null, environment = null } = partner ?? {};
+  const of = {
+    merchant: tx`${merchantId}`,
+    branch: tx`${branchId}`,
+    provider: tx`${provider}::text`,
+    environment: tx`${environment}::text`,
+  };
+  const [sums] = await tx<
+    (BranchMoney & {
+      readonly paid_out_xof: number;
+      readonly undecided_xof: number;
+      readonly to_give_back_xof: number;
+      readonly owes: readonly OwedRow[];
+      readonly wide: readonly HoldReason[];
+    })[]
+  >`
       SELECT there.*,
              (SELECT coalesce(sum(p.amount_xof), 0)::float8 FROM app.payout p
               WHERE p.branch_id = ${branchId} AND ${payoutStateAt(tx, at)} = 'paid') AS paid_out_xof,
@@ -96,23 +94,31 @@ export async function getBranchFinances(
                     FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id JOIN app.shop_debt s ON s.debit_id = d.id
                     WHERE o.branch_id = ${branchId}) its WHERE its.left_xof > 0) AS owes,
              ARRAY(SELECT hold.reason FROM (${shopHolds(tx, of, at)}) hold (reason, since, until, id, reference)) AS wide
-      FROM (${branchSums(tx, branchId, deps.partner, who.now)}) there
+      FROM (${branchSums(tx, branchId, partner, now)}) there
     `;
-    if (sums === undefined) throw new Error("branch-money: a sum without a row");
-    const { wide, owes, ...money } = sums;
-    return {
-      value: {
-        branch: await readBranchRef(tx, branchId),
-        currency: "XOF",
-        ...money,
-        blocked_for_all: wide
-          .filter((reason) => reason !== "account_not_verified" || deps.partner !== undefined)
-          .sort(),
-        to_return_xof: owes.reduce((all, { left_xof: left }) => all + left, 0),
-        debts: owes.map(branchDebt),
-        server_time: contractInstant(who.now.epochMicroseconds),
-      },
-    };
+  if (sums === undefined) throw new Error("branch-money: a sum without a row");
+  const { wide, owes, ...money } = sums;
+  return {
+    branch: await readBranchRef(tx, branchId),
+    currency: "XOF",
+    ...money,
+    blocked_for_all: wide.filter((reason) => reason !== "account_not_verified" || partner !== undefined).sort(),
+    to_return_xof: owes.reduce((all, { left_xof: left }) => all + left, 0),
+    debts: owes.map(branchDebt),
+    server_time: contractInstant(now.epochMicroseconds),
+  };
+}
+
+/** « Argent de la boutique » (getBranchFinances; M18). */
+export async function getBranchFinances(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { branch_id: branchId } = request.params as { branch_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const who = await mayRead(deps, tx, request, branchId);
+    return "refusal" in who ? who : { value: await financesOf(tx, who.branch, deps.partner, who.now) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "branch", "BranchFinances", answer.value);

@@ -556,7 +556,8 @@ export type AllocationRefusedProps = {
   onSee: () => void;
 };
 
-/** F39 · Allocation impossible: a Lab state until Plans d'offre allocate stock (Stage 6, A09). */
+/** F39 · Allocation impossible: a Plan d'offre asked for more than the branch has free (A09; M13). What was asked is
+ * read here, and corrected on the plan's own page. */
 export function AllocationRefused(props: AllocationRefusedProps) {
   const at = new Date(props.checkedAt);
   return (
@@ -575,6 +576,7 @@ export function AllocationRefused(props: AllocationRefusedProps) {
         label={tp("stock.allocQty")}
         value={grouped(props.asked)}
         onChange={() => undefined}
+        editable={false}
         error={tp("stock.allocMax", { units: unitsWord(props.counts.free) })}
         focusOnError={false}
         keyboardType="number-pad"

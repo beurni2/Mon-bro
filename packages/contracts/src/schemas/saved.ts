@@ -170,12 +170,20 @@ export const Saving = named(
     product: OfferProduct,
     quantity: Type.Integer({ minimum: 1 }),
     branch: BranchRef,
-    paid_xof: amountXof("What was paid, fees included."),
+    paid_xof: amountXof(
+      "What was paid when it was collected, fees included: a plan's final price, never what was paid online above it (T45). A sum given back since doesn't lower it.",
+    ),
     collected_at: instant("When it was collected."),
     reference: opt(SavingReference),
     saved_xof: opt(
-      amountXof("With `reference`: its total less what was paid, or 0 when that isn't more. Never negative."),
+      amountXof(
+        "With `reference`: its total less what was paid, or 0 when that isn't more, or when all that was paid for the product was given back since. Never negative, and never more because a sum was given back (A13).",
+      ),
     ),
+    refunded_xof: opt(
+      amountXof("What the buyer was given back since they collected it, all its refunds together (A13).", 1),
+    ),
+    corrected_at: opt(instant("With `refunded_xof`: when it was last corrected, once for each refund (T45).")),
   }),
 );
 

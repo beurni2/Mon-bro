@@ -92,7 +92,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 - **It never lapses by itself.** Money was paid, so a piece not collected by its last day isn't released: a case opens, it can still be handed over (FQ135), and nobody loses a deposit without a person's decision (T43).
 - **Its cases are the payment's** (Stage 4, slice 7). Stage 2's two, about a pickup and about a purchase, are refused for this source and lead there: the first cancels a reservation without knowing of its money, and the second doesn't hold the shop's payout (T42). While a buyer's case about the shop is open, the counter doesn't hand the piece over, as for any reservation in dispute (T25); a case opened because nobody came doesn't stop it.
 - **What ends it besides a handover.** The shop can't supply (M16, FQ140): all that is left of the buyer's money goes back, never more than was paid (F12), and the final price stays. A case decided for the buyer does the same. Each frees the unit, unless it was handed over, in the same transaction. When the partner takes the payment back, its word ends the order, which closes the counter at once, and a job then frees the unit, as Stage 4's recovery does. If that happens before step 5 made the purchase, there is none to end, and step 5 frees the unit.
-- **Savings** (T45, A13): a purchase from a plan may prove a saving as any other, on its final price. The difference given back is never one, and a refund corrects the record once.
+- **Savings** (T45, A13): a purchase from a plan may prove a saving as any other, on its final price. The difference given back is never one, and a refund corrects the record once: once all that was paid for the product is given back, it saved nothing; a part given back never makes it more. The contract says what was given back and when (`refunded_xof`, `corrected_at`), and what was paid stays as it was.
 
 ## 8. What the contract says, for the lanes
 
@@ -128,7 +128,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 4a | `api/st6-checks` | The rules of a plan's terms and dates; a draft's check; whether the shop may publish | T31's refusals | M13, but for its last button |
 | 4b | `api/st6-publish` | The plan's tables; publishing, the snapshot, the shop's own reads; the plan's three movements and their source in the contract, once the app reads them; a product archived while a plan holds units of it. Its switch stays off on `dev` until 4c | CAT-08 | |
 | 4c | `api/st6-end` | 0081 (`docs/plans/stage-6-end.md`): the end of a plan nobody has joined: its cancellation, its close, its units back; M18's running plans | F07's failure, with nobody | M13, M14, M18's line |
-| 5 | `api/st6-plans-read` | The list, the plan, its conditions, the public plan, a shop's open plans; suspension | A14's reads | B15, B16, B31, W01 |
+| 5 | `api/st6-plans-read` | No migration (`docs/plans/stage-6-reads.md`): the list, the plan, its conditions, the public plan, a shop's open plans; suspension | A14's reads | B15, B16, B31, W01 |
 | 6a | `api/st6-join` | The quote, the acceptances, the place and its payment. « Paid joins » stays off on `dev` until 7d | F01, F02, A11 | B17's quote |
 | 6b | `api/st6-partner-page` | The page's address, and the simulated partner's page | | |
 | 6c | `api/st6-admit` | The partner's word and the place; late money; one taken back, or a case decided, before the end; another sum | F03 to F05, F10's first half, F13's admission, P07, CAT-11 | |

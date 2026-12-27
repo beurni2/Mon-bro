@@ -77,11 +77,13 @@ The same page, changed in one place, in four cases:
 
 ### The share image
 
-The founder's own template (`design/reference/brand/templates/Mon_Bro_Share_Offering_Plan`), 1 200 by 630, filled from the public plan: « Plan d’offre », the product, the shop and its zone, the price with its name, the confirmed payments, and the time of the reading, « 2 décembre à 09:12 · Voir le prix actuel dans Mon Bro ». It has no photo, and gets none. Four things change, each by a rule:
+The founder's own template (`design/reference/brand/templates/Mon_Bro_Share_Offering_Plan`), 1 200 by 630, filled from the public plan: « Plan d’offre », the product, the shop and its zone, the price with its name, the confirmed payments, and the time of the reading, « 2 décembre à 09:12 · Voir le prix actuel dans Mon Bro ». It has no photo, and gets none. Six things change, each by a rule:
 - « Maximum · 15 000 F CFA » and what is paid now, « Acompte · 3 000 F CFA » or « Paiement intégral · 14 000 F CFA », stand beside the provisional price, since it never goes alone (T28); « Objectif » gives them its place;
 - « paiements confirmés » for « acomptes confirmés » (FQ7's default);
 - « F CFA » in full (T48), in Source Sans 3 (the brand's README);
-- « Simulation — aucun argent réel » (T44).
+- « Simulation — aucun argent réel » (T44);
+- why nobody new can take part, « Complet pour le moment », « Pas de nouveaux participants pour le moment » or « Vérification des derniers paiements », beside « Plan d’offre », so that a link doesn't invite in vain (T16);
+- the pack, when the product's name doesn't say it, and « D’occasion », under the name (T4).
 
 The founder sees the image beside the template on slice 3's card, and approves it there.
 

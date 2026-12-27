@@ -1,0 +1,206 @@
+// W01's share image (src/plan-image.ts, app/plan-offre/[public_id]/image/): its words in each state (T28, T36,
+// T37, T44), and the picture made of them with the brand's own files alone (T63).
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
+import { ImageResponse } from "next/og";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { Card, FONT, FONT_MORE, nameSize, SIZE } from "../app/plan-offre/[public_id]/image/card.tsx";
+import { drawable, planImage, type PlanImage } from "./plan-image.ts";
+import { pickedPlan, type Plan } from "./plan.ts";
+
+const EXAMPLES: Readonly<Record<string, { readonly value: Readonly<Record<string, unknown>> }>> =
+  openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;
+
+function plan(name: string, more: Partial<Plan> = {}): Plan {
+  const picked = pickedPlan(EXAMPLES[name]?.value, null);
+  if (picked === null) throw new Error(`${name} was refused`);
+  return { ...picked, ...more };
+}
+function imageOf(one: Plan): PlanImage {
+  const image = planImage(one);
+  if (image === null) throw new Error(`${one.title} has no image`);
+  return image;
+}
+/** What the image says, its spaces made plain. */
+const said = (one: Plan) => JSON.parse(JSON.stringify(imageOf(one)).replace(/\u00A0/gu, " ")) as PlanImage;
+const everyWord = (one: Plan): string => JSON.stringify(said(one));
+
+describe("planImage", () => {
+  it("says the provisional price with the most a buyer can pay, what is paid now, the count and its hour", () => {
+    expect(said(plan("deposit"))).toEqual({
+      head: "Plan d’offre",
+      product: "Ventilateur sur pied 16 pouces",
+      facts: null,
+      shop: "Boutique A",
+      zone: "Gounghin",
+      panel: {
+        label: "Prix collectif provisoire",
+        main: "13 500 F CFA",
+        amount: true,
+        lines: ["Maximum · 15 000 F CFA", "Acompte · 3 000 F CFA", "17/30 paiements confirmés"],
+      },
+      foot: "Simulation — aucun argent réel · 3 décembre à 10 h · Voir le prix actuel dans Mon Bro",
+    });
+  });
+
+  it("says why nobody new can take part now, and its price stays provisional while payments are checked", () => {
+    for (const [name, head] of [
+      ["full_for_now", "Plan d’offre · Complet pour le moment"],
+      ["suspended", "Plan d’offre · Pas de nouveaux participants pour le moment"],
+      ["verifying", "Plan d’offre · Vérification des derniers paiements"],
+    ] as const) {
+      const image = said(plan(name));
+      expect(image.head).toBe(head);
+      expect(image.panel.label).toBe("Prix collectif provisoire");
+      expect(image.panel.lines).toHaveLength(3);
+    }
+    for (const name of ["successful", "unsuccessful", "cancelled"]) {
+      expect(said(plan(name, { closedToNew: "stopped" })).head).toBe("Plan d’offre");
+    }
+  });
+
+  it("names the pack its title doesn't state, a used product, a full payment and the fees in it", () => {
+    const rice = plan("full_payment");
+    expect(said(rice).product).toBe("Riz parfumé Marque du Marché · sac de 25 kg");
+    const unsaid = plan("full_payment", { title: "Riz parfumé Marque du Marché", pack: "sac de 25 kg" });
+    expect(said(rice).facts).toBeNull();
+    expect(said(unsaid).facts).toBe("sac de 25 kg");
+    expect(said({ ...unsaid, condition: "used" }).facts).toBe("D’occasion · sac de 25 kg");
+    expect(said(rice).panel.lines[1]).toBe("Paiement intégral · 14 000 F CFA");
+    const { payment } = rice;
+    expect(said({ ...rice, payment: { ...payment, feesXof: 150, totalXof: 14_150 } }).panel.lines[1]).toBe(
+      "Paiement et frais · 14 150 F CFA",
+    );
+    const deposit = plan("deposit", { condition: "used" });
+    expect(said(deposit).facts).toBe("D’occasion");
+    expect(said({ ...deposit, payment: { ...deposit.payment, feesXof: 50, totalXof: 3_050 } }).panel.lines[1]).toBe(
+      "Acompte et frais · 3 050 F CFA",
+    );
+  });
+
+  it("says no price of the moment before the opening: when it opens, and the most it can be", () => {
+    const { panel, foot } = said(plan("scheduled"));
+    expect(panel).toEqual({
+      label: "Ouvre le",
+      main: "2 décembre à 10 h",
+      amount: false,
+      lines: ["Maximum · 85 000 F CFA", "Acompte · 15 000 F CFA"],
+    });
+    expect(foot).toMatch(/ · Voir le plan dans Mon Bro$/u);
+  });
+
+  it("says « Prix final » after a success alone, and no amount once a plan failed or was cancelled", () => {
+    const done = said(plan("successful"));
+    expect(done.panel).toEqual({ label: "Prix final", main: "10 000 F CFA", amount: true, lines: ["30 acheteurs"] });
+    expect(done.foot).not.toContain("prix actuel");
+    expect(said(plan("successful", { confirmed: 1 })).panel.lines).toEqual(["1 acheteur"]);
+    for (const [name, main] of [
+      ["unsuccessful", "Minimum non atteint"],
+      ["cancelled", "Ce plan a été annulé."],
+    ] as const) {
+      expect(said(plan(name)).panel).toEqual({ label: null, main, amount: false, lines: [] });
+      expect(everyWord(plan(name))).not.toContain("F CFA");
+    }
+    for (const name of Object.keys(EXAMPLES).filter((one) => one !== "successful")) {
+      expect(everyWord(plan(name)), name).not.toContain("Prix final");
+    }
+  });
+
+  it("speaks of a simulation for the simulated partner's money alone", () => {
+    for (const name of Object.keys(EXAMPLES)) expect(said(plan(name)).foot, name).toMatch(/^Simulation — /u);
+    expect(everyWord(plan("deposit", { simulated: false }))).not.toContain("Simulation");
+  });
+});
+
+describe("drawable", () => {
+  it("keeps French and the letters of Burkina Faso's languages, and leaves out the signs no brand file has", () => {
+    for (const words of [
+      "Électroménager « L’Œuf » n° 1 — 43″",
+      "Wẽnd Kũuni",
+      "Bẽoog-neere",
+      "Bɔɔla ŋaniya, Ɓii Ɗuudal",
+    ]) {
+      expect(drawable(words)).toBe(words);
+    }
+    expect(drawable("We\u0303nd")).toBe("Wẽnd");
+    expect(drawable("🌟 Chez Awa 🇧🇫 ✨ mode")).toBe("Chez Awa mode");
+    expect(drawable("12\u202F000\u2003F\u2011CFA")).toBe("12\u00A0000 F-CFA");
+  });
+
+  it("gives up a name it would misspell, and an empty one", () => {
+    for (const words of ["متجر", "Chez Awa 商店", "Huile ⅓ L", "🌟", " "]) expect(drawable(words), words).toBeNull();
+  });
+
+  it("leaves a plan without an image, rather than a price without its product, its shop, its zone or its pack", () => {
+    const { shop } = plan("deposit");
+    for (const more of [
+      { title: "扇" },
+      { shop: { ...shop, name: "متجر" } },
+      { shop: { ...shop, zone: "扇" } },
+      { pack: "扇 de 2" },
+    ]) {
+      expect(planImage(plan("deposit", more)), JSON.stringify(more)).toBeNull();
+    }
+  });
+});
+
+describe("Card", () => {
+  const require = createRequire(import.meta.url);
+  const [ext, accents] = FONT_MORE;
+  const fonts = ([400, 700] as const).flatMap((weight) =>
+    (
+      [
+        [FONT, "latin"],
+        [ext, "latin-ext"],
+        [accents, "vietnamese"],
+      ] as const
+    ).map(([name, letters]) => ({
+      name,
+      weight,
+      style: "normal" as const,
+      data: readFileSync(
+        require.resolve(`@fontsource/source-sans-3/files/source-sans-3-${letters}-${String(weight)}-normal.woff`),
+      ),
+    })),
+  );
+  const drawn = async (image: PlanImage) =>
+    Buffer.from(
+      await new ImageResponse(Card({ image, wordmark: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }), {
+        ...SIZE,
+        fonts,
+      }).arrayBuffer(),
+    );
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is drawn with every character it can be given, asking nobody for a font or a picture (T63)", async () => {
+    const asked: string[] = [];
+    const real = fetch;
+    vi.stubGlobal("fetch", (address: string) => {
+      // next/og's own layout engine, which it carries with it.
+      if (address.startsWith("data:")) return real(address);
+      asked.push(address);
+      return Promise.reject(new Error("no call"));
+    });
+    const kept = [...Array(0x3000).keys()]
+      .map((code) => drawable(`a${String.fromCodePoint(code)}a`) ?? "")
+      .filter((words) => words.length === 3)
+      .map((words) => words.charAt(1));
+    expect(kept.length).toBeGreaterThan(450);
+    const image = imageOf(plan("deposit"));
+    // A few at a time, each on its own line of the panel, in both weights.
+    const lines = Array.from({ length: Math.ceil(kept.length / 40) }, (_, index) =>
+      kept.slice(index * 40, index * 40 + 40).join(""),
+    );
+    await drawn({ ...image, foot: lines.join(""), panel: { ...image.panel, lines } });
+    expect(asked).toEqual([]);
+  });
+
+  it("gives a name a size at which it stands whole, up to the catalog's longest", () => {
+    expect(nameSize("Ventilateur sur pied 16 pouces")).toEqual({ fontSize: 60, lineClamp: 1 });
+    expect(nameSize("TÉLÉVISEUR SAMSUNG SMART 43 POUCES")).toEqual({ fontSize: 46, lineClamp: 2 });
+    expect(nameSize("W".repeat(120))).toEqual({ fontSize: 34, lineClamp: 3 });
+  });
+});

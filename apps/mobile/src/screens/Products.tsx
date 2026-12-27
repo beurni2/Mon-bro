@@ -149,6 +149,8 @@ export type ProductCardProps = {
   /** Why its last availability change didn't go through. */
   error?: string | undefined;
   onManage: () => void;
+  /** « Créer un Plan d'offre » for it (M13), for whoever may publish. */
+  onPlan?: (() => void) | null;
   /** Choosing several for F10: its checkbox, and whether it's ticked. */
   selecting?: { checked: boolean; onToggle: () => void } | undefined;
   offline: boolean;
@@ -207,6 +209,15 @@ export function ProductCard(props: ProductCardProps) {
           onPress={props.onManage}
           chevron
           testID={`products-manage-${product.registration}`}
+        />
+      ) : null}
+      {props.onPlan && !props.selecting && !product.archived && product.state === "active" ? (
+        <Link
+          label={tp("plans.create")}
+          accessibilityLabel={tp("plans.createOn", { title: spokenOf(product) })}
+          onPress={props.onPlan}
+          chevron
+          testID={`products-plan-${product.registration}`}
         />
       ) : null}
     </Card>
@@ -273,6 +284,8 @@ export type ProductsProps = {
   onSelecting: (on: boolean) => void;
   onToggle: (registration: string) => void;
   onManage: (registrations: readonly string[]) => void;
+  /** Null for whoever may not publish. */
+  onPlan?: ((registration: string) => void) | null;
   /** What the last change did ("2 produits mis à jour."). */
   notice?: string | null | undefined;
   onAdd: () => void;
@@ -400,6 +413,13 @@ export function Products(props: ProductsProps) {
               onManage={() => {
                 props.onManage([product.registration]);
               }}
+              onPlan={
+                props.onPlan
+                  ? () => {
+                      props.onPlan?.(product.registration);
+                    }
+                  : null
+              }
               selecting={
                 selected && product.state !== "removed"
                   ? {

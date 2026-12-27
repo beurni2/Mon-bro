@@ -278,6 +278,7 @@ export function ProEmpty({
   tab,
   onBack,
   onRequests,
+  onPlan,
   onProducts,
   onMoney,
   header,
@@ -287,6 +288,8 @@ export function ProEmpty({
   onBack?: () => void;
   /** Opens Demandes (M06's "Voir les demandes"). */
   onRequests?: () => void;
+  /** « Créer un Plan d'offre » (M13) from M06 / Aucune offre, for whoever may publish. */
+  onPlan?: (() => void) | null;
   /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
@@ -306,6 +309,9 @@ export function ProEmpty({
       </StatusCard>
       {tab === "offers" && onRequests ? (
         <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
+      ) : null}
+      {tab === "offers" && onPlan ? (
+        <Link label={tp("plans.create")} onPress={onPlan} chevron testID="offers-new-plan" />
       ) : null}
       {tab === "requests" && onProducts ? (
         <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />

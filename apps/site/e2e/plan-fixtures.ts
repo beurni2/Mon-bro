@@ -61,6 +61,36 @@ const photographed = (kind: "exact" | "representative") => {
   };
 };
 
+const longest = (body: Body, more: Body = {}): Answer =>
+  planted(body, {
+    product: {
+      ...object(body["product"]),
+      condition: "used",
+      variant: {
+        ...object(object(body["product"])["variant"]),
+        id: SENTINEL,
+        title:
+          "Réfrigérateur-congélateur deux portes Samsung RT38 de 380 litres, classe énergétique A+, froid ventilé, couleur argent X",
+        pack: { count: 12, size: { value: 1.5, unit: "l" }, container: "carton" },
+      },
+    },
+    shop: {
+      public_id: "bq_3Wd8Pq1Hs6",
+      name: "Électroménager Sainte-Thérèse d’Ouagadougou, de Koudougou et de leurs environs X",
+      zone: { id: SENTINEL, name: "Zone commerciale de Ouaga 2000" },
+    },
+    maximum_xof: 1_310_000,
+    provisional_xof: 1_285_000,
+    upfront: { kind: "full", amount_xof: 1_310_000, fees_xof: 0, total_xof: 1_310_000 },
+    tiers: [
+      { from: 1, to: 29, unit_xof: 1_310_000, current: false },
+      { from: 30, to: 74, unit_xof: 1_285_000, current: true },
+      { from: 75, to: 75, unit_xof: 1_190_000, current: false },
+    ],
+    next: { missing: 13, unit_xof: 1_190_000 },
+    ...more,
+  });
+
 export const PLANS: Readonly<Record<string, Answer>> = {
   ...Object.fromEntries(Object.keys(EXAMPLES).map((name) => [name, planted(example(name))])),
   // Paid in full, with the buyer's fees and the product's photograph.
@@ -83,6 +113,27 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     confirmed: 0,
     next: { missing: 10, unit_xof: 13_500 },
   }),
+  // For the share image: the catalog's longest title and a shop's longest name, in a pack of its own, with
+  // the largest amounts and dates it may meet; and a short name in capitals, used.
+  long_names: longest(rice),
+  long_opening: longest(rice, {
+    state: "scheduled",
+    opens_at: "2027-09-27T10:30:00Z",
+    closes_at: "2027-09-30T18:00:00Z",
+  }),
+  capitals: planted(fan, {
+    product: {
+      ...object(fan["product"]),
+      condition: "used",
+      variant: {
+        ...object(object(fan["product"])["variant"]),
+        id: SENTINEL,
+        title: "TÉLÉVISEUR SAMSUNG SMART 43 POUCES",
+      },
+    },
+    shop: { ...object(fan["shop"]), name: "Wẽnd Kũuni", zone: { id: SENTINEL, name: "Bẽoog-neere" } },
+  }),
+  unwritable: planted(fan, { shop: { ...object(fan["shop"]), name: "متجر" } }),
   // The check of the last payments lasts longer than expected (spec §33).
   verifying_late: planted(example("verifying"), { server_time: "2026-12-04T18:25:00Z" }),
   // Cancelled before anybody paid: no money to speak of.
