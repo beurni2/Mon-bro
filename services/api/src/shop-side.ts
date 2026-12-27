@@ -332,7 +332,7 @@ export async function decideSide(
   await told(tx, "resolved", side.id, await change(tx, side, decided, now), words.requestId, now);
 }
 
-/** Mon Bro looks again at a sale it decided for the shop, which isn't told why (T9): what it held is held again (FQ128). */
+/** Mon Bro looks again at a sale it decided for the shop, which isn't told why (T9). Whether it holds: ./side-state.ts. */
 export async function reopenSide(tx: Tx, side: HeldSide, requestId: string, now: ServerNow): Promise<void> {
   await addStep(tx, side, { kind: "reopened", text: null }, now);
   await told(tx, "updated", side.id, await change(tx, side, { state: "in_review" }, now), requestId, now);

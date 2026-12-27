@@ -36,17 +36,23 @@ const foundBefore = (tx: Tx, b: Sql) => tx`(
  * decision's own appeal alone does (FQ145).
  */
 export const comesAgain = (tx: Tx, b: Sql = tx`b`) => tx`(${foundBefore(tx, b)} IS NOT NULL)`;
-/** Whether the customer's report `b` counts for its sale's money: one that comes again, once its shop is asked about it since. */
-export const sideCounts = (tx: Tx, b: Sql = tx`b`) =>
-  tx`coalesce(${b}.asked_at >= ${foundBefore(tx, b)}, NOT ${comesAgain(tx, b)})`;
+/**
+ * Whether the customer's report `b` counts for its sale's money: one that comes again does once its shop is asked about it
+ * since, or while a decision to give that money back waits there for the partner's word.
+ */
+export const sideCounts = (tx: Tx, b: Sql = tx`b`) => tx`(
+  coalesce(${b}.asked_at >= ${foundBefore(tx, b)}, NOT ${comesAgain(tx, b)})
+  OR EXISTS (SELECT 1 FROM app.waiting_decision w WHERE w.case_id = ${b}.case_id AND w.applied_at IS NULL))`;
 /** Whether `b` holds its sale's money: a customer's report that counts, not decided, or looked at again (T42; FQ128, FQ145). */
 export const sideHolds = (tx: Tx, b: Sql = tx`b`) =>
   tx`(${b}.kind = 'dispute' AND ${b}.state IN ('open', 'in_review') AND ${sideCounts(tx, b)})`;
-/** Since when: the report, or its buyer's appeal on the case `c`; the first question since, for one that comes again. */
+/** Since when: the report, or its buyer's appeal on the case `c`; for one that comes again, that first question or decision. */
 export const sideHoldsSince = (tx: Tx) => tx`greatest(
   CASE WHEN b.decided_at IS NULL THEN b.opened_at ELSE c.appealed_at END,
-  (SELECT min(asked.at) FROM app.branch_case_event asked
-   WHERE asked.branch_case_id = b.id AND asked.kind = 'question' AND asked.at >= ${foundBefore(tx, tx`b`)}))`;
+  (SELECT min(since.at) FROM (
+     SELECT asked.at FROM app.branch_case_event asked WHERE asked.branch_case_id = b.id AND asked.kind = 'question'
+     UNION ALL SELECT w.decided_at FROM app.waiting_decision w WHERE w.case_id = b.case_id AND w.applied_at IS NULL) since
+   WHERE since.at >= ${foundBefore(tx, tx`b`)}))`;
 
 /** Whether the shop's appeal on the case `c` waits for its answer: Studio's to know, never the buyer's (T9). */
 export const shopAppeals = (tx: Tx) =>

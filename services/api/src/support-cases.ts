@@ -14,8 +14,8 @@
 // A case about a payment (B28; T34, T42; docs/plans/stage-4-disputes.md) says what's wrong with it, among what may be
 // reported of it now (`problemsOf`). About the shop, it opens the shop's side too (./shop-side.ts), which
 // holds that sale's money, unless it reports again one already found supplied as agreed (FQ145): the buyer reads neither.
-// Decided for the shop (./studio-decisions.ts), its buyer's appeal has it looked at again, and what it held is held again
-// (FQ128).
+// Decided for the shop (./studio-decisions.ts), its buyer's appeal has it looked at again, and that money is held again if
+// it still counts for it (./side-state.ts; FQ128, FQ145).
 //
 // Locks (T24, ADR-057, ADR-077): the case `FOR UPDATE` first, when there is one; then, in ADR-042's order, the
 // request and the reservation (`FOR NO KEY UPDATE`) a pickup problem holds, or the subject that serializes
@@ -1197,8 +1197,8 @@ export async function addSupportCaseMessage(
  * policy holding nothing; the case `FOR UPDATE`, then what it's about, as when it was opened; the policy again with the
  * clock after them (T1); a case not resolved, or appealed before, or one whose subject has another that goes on in its
  * place (`anotherGoesOn`: add to that one), STATE_CONFLICT. The case reads appealed until an admin answers; nothing done
- * is undone. A sale found supplied as agreed is looked at again: its shop reads that, not why, and the money that case held
- * is held again (FQ128, FQ145).
+ * is undone. A sale found supplied as agreed is looked at again: its shop reads that, not why, and its money is held again
+ * if the case still counts for it (./side-state.ts; FQ128, FQ145).
  */
 export async function appealSupportCase(
   deps: Deps,

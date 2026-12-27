@@ -1,7 +1,7 @@
 // A sale reported again after Mon Bro decided it (spec §16, §17; S07, S09, M18, M19, B28, B30; F14; T7, T9, T24, T42, T43;
 // FQ125, FQ128, FQ145; docs/plans/stage-4-reported-again.md): that report is read and decided as any other, and its shop is
 // paid on time, unless Studio asks that shop about it. The first decision, contested, holds the money as it always did.
-import { saleMoney, shareOf, type Hold } from "@monbro/api/testing";
+import { PartnerUnreachable, saleMoney, shareOf, type Hold } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { answered, people, readAs, refusal, type Json } from "../money/asks.ts";
@@ -10,8 +10,11 @@ import { DAY, HOUR, inTurn, MINUTE, paid, trialOn, type PaymentWorld } from "../
 import {
   onlyPayout,
   paidShop,
+  payoutMovement,
+  payoutsOf,
   prepare,
   preview as sendingPreview,
+  recordPayout,
   send as sending,
   sendNow,
   sendsOf,
@@ -40,6 +43,7 @@ import {
   suspended,
   type Problem,
 } from "./money-cases.ts";
+import { givenBack } from "./paid-cases.ts";
 
 const sql = appSql(12);
 beforeAll(async () => {
@@ -330,16 +334,21 @@ describe("a sale found supplied as agreed after its pickup, then reported again 
 });
 
 describe("what was decided before the pickup, contested once its product was found supplied as agreed (FQ145)", () => {
-  /** Two reports before the pickup, the shop asked about the first; then one on the product. Each found as agreed. */
+  /** Two reports before the pickup, each found as agreed, the first once its shop had answered; then the pickup. */
   async function decidedBefore(world: PaymentWorld) {
     const shop = await paidShop(world);
     const { handOver, price, ...sale } = await paid(world, { branchId: shop.branch, variantId: shop.variant });
-    const its = { ...sale, shop, admin: await operator(world, "admin") };
+    const its = { ...sale, shop, owner: await staff(world, shop, "owner"), admin: await operator(world, "admin") };
     await price(15_000);
     const early: string[] = [];
     for (const problem of ["asked_more", "not_supplied"] as const) {
       const caseId = await reported(world, its, problem);
-      if (early.length === 0) await asks(world, its, caseId);
+      if (early.length === 0) {
+        await asks(world, its, caseId);
+        world.clock.advance(MINUTE);
+        const side = String((await sideAbout(world, its, problem))["id"]);
+        await answerShop(world, its.owner, shop, side, { text: "Oui, la voici." });
+      }
       world.clock.advance(HOUR);
       await decide(world, its, caseId);
       early.push(caseId);
@@ -379,6 +388,40 @@ describe("what was decided before the pickup, contested once its product was fou
       for (const caseId of [asked, other]) await keeps(world, its, caseId);
       expect(await share(world, its.order)).toEqual(stood);
     }),
+  );
+  it(
+    "holds the sale from a decision to give its money back that waits for the partner's word (T34, T42; FQ128)",
+    // The partner contradicts itself, so its books and ours don't agree in the end.
+    trialOn(sql)(
+      async (world) => {
+        const { early, ...its } = await decidedBefore(world);
+        const [asked = ""] = early;
+        world.clock.advance(HOUR);
+        await decide(world, its, await reported(world, its, "defective"));
+        readAs("appealSupportCase", await contests(world, its, asked));
+        await world.pass(2 * DAY);
+        await prepare(world);
+        world.script.payout = new PartnerUnreachable("a test that says nothing yet");
+        await sendNow(world, its.admin, [(await onlyPayout(world, its.shop)).id]);
+        await world.work();
+        const payout = await onlyPayout(world, its.shop);
+        const says = (over: Parameters<typeof payoutMovement>[3] = {}) =>
+          payoutMovement(world, payout, its.shop.merchant, over);
+        recordPayout(world, says({ status: "failed", code: "REFUSED", effectiveAt: null }));
+        await world.pass(MINUTE);
+        // Its payout refused, it could leave with the next; then a message says that it was paid.
+        expect(await share(world, its.order)).toMatchObject({ state: "payable", reasons: [] });
+        await world.tell(says());
+        const { money } = await givenBack(world, { ...its, caseId: asked });
+        expect(money).toMatchObject({ decision_waiting: "given_back", holds_share: true });
+        expect(await holds(world, its.order)).toMatchObject([heldBy(asked, nowUs(world))]);
+        await world.pass(DAY);
+        await prepare(world);
+        expect(await payoutsOf(world, its.shop)).toMatchObject([{ state: "refused", trouble: "mismatch" }]);
+      },
+      undefined,
+      false,
+    ),
   );
   it(
     "holds the money, one at a time, while nothing was found of the product yet (FQ128)",

@@ -96467,7 +96467,7 @@
       "post": {
         "operationId": "createSupportCase",
         "summary": "Open a support case",
-        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase, a request or a payment of their own, or their account, with the statement and evidence. In this order: a subject, a payment or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`, and a payment_problem without a `payment`, or a payment with another kind, naming `payment`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, a problem the payment doesn't have now (its `problems`), or a subject or a payment that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead, but for a problem with the shop, which opens beside a case about something else (FQ130); but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). A payment_problem about the shop holds the shop's money for that order, and nothing of the buyer's (spec §17; T42); when a plan made the purchase, it holds the handover too (T25). A sale that Mon Bro found supplied as agreed after its pickup may be reported again: it's read and decided like any other, and holds nothing unless Mon Bro asks the shop about it (FQ145). About a reservation or a purchase a plan made, the case is a payment_problem on its `payment_id`, whose problems include « autre »: any other kind naming one answers INVALID_REQUEST naming `subject` (ADR-078). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
+        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase, a request or a payment of their own, or their account, with the statement and evidence. In this order: a subject, a payment or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`, and a payment_problem without a `payment`, or a payment with another kind, naming `payment`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, a problem the payment doesn't have now (its `problems`), or a subject or a payment that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead, but for a problem with the shop, which opens beside a case about something else (FQ130); but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). A payment_problem about the shop holds the shop's money for that order, and nothing of the buyer's (spec §17; T42); when a plan made the purchase, it holds the handover too (T25). Once Mon Bro found the product supplied as agreed, on a report made since its pickup, another report of that sale is read and decided like any other, and holds nothing unless Mon Bro asks the shop about it (FQ145). About a reservation or a purchase a plan made, the case is a payment_problem on its `payment_id`, whose problems include « autre »: any other kind naming one answers INVALID_REQUEST naming `subject` (ADR-078). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -97131,7 +97131,7 @@
       "post": {
         "operationId": "appealSupportCase",
         "summary": "Contest a support case's resolution",
-        "description": "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT; so does one while another goes on that it would have waited for to be opened (`createSupportCase`): add to that one; but once the product of a sale was found supplied as agreed, each decision about it may be contested whatever else goes on (FQ145). An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). About a paid sale found supplied as agreed, before the shop is paid, it holds the money again, if the case held it (FQ145), and may turn the decision around (FQ128). A retry with the same key answers the appeal it sent.",
+        "description": "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT; so does one while another goes on that it would have waited for to be opened (`createSupportCase`): add to that one; but once the product of a sale was found supplied as agreed, each decision about it may be contested whatever else goes on (FQ145). An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). About a paid sale found supplied as agreed, before the shop is paid, it holds the money again and may turn the decision around (FQ128); but once the product was found so on a report made since its pickup, only the appeal against that decision holds it by itself (FQ145). A retry with the same key answers the appeal it sent.",
         "parameters": [
           {
             "name": "case_id",
@@ -112687,7 +112687,7 @@
         }
       },
       "PaymentProblem": {
-        "description": "What a buyer reports about a payment (spec §17): not_confirmed, the money left their account and Mon Bro doesn't say so; refund_missing; not_supplied, the shop doesn't have the product or won't hand it over; asked_more, it asks more than agreed; defective; different, not what was agreed; other. The four about the shop hold its money for this order until the case is decided (T42), but for a sale reported again once it was found supplied as agreed (FQ145).",
+        "description": "What a buyer reports about a payment (spec §17): not_confirmed, the money left their account and Mon Bro doesn't say so; refund_missing; not_supplied, the shop doesn't have the product or won't hand it over; asked_more, it asks more than agreed; defective; different, not what was agreed; other. The four about the shop hold its money for this order until the case is decided (T42), but for one that comes once the product was found supplied as agreed on a report made since its pickup (FQ145).",
         "type": "string",
         "enum": [
           "not_confirmed",
@@ -119347,7 +119347,7 @@
               "$ref": "#/components/schemas/HoldReason"
             },
             "uniqueItems": true,
-            "description": "With supplied_as_agreed: the other reasons that would still hold the shop's money, `dispute` for another case about the same sale. Empty when none would: its share then waits for the pickup, and for 48 hours from the decision (FQ125), which count again only if this case held it (FQ145)."
+            "description": "With supplied_as_agreed: the other reasons that would still hold the shop's money, `dispute` for another case about the same sale. Empty when none of that sale's own would: its share then waits for the pickup, and for 48 hours from the decision (FQ125); a decision on a case that held none of it changes none of that (FQ145)."
           }
         }
       },
@@ -119474,7 +119474,7 @@
           },
           "holds_share": {
             "type": "boolean",
-            "description": "Whether this case holds the sale's money, while what the shop supplied is to decide, or looked at again, and until a payout leaves with it (the sale's `share` says where it is). false once the product was found supplied as agreed on another report, made since the pickup, for one that comes after that: a later report, or an earlier one contested since. It's read and decided like any other, and holds nothing unless the shop is asked a question about it since (FQ145). Absent once it's decided, and on any other case."
+            "description": "Whether this case holds the sale's money, while what the shop supplied is to decide, or looked at again, and until a payout leaves with it (the sale's `share` says where it is). false once the product was found supplied as agreed on another report, made since the pickup, for one that comes after that: a later report, or an earlier one contested since. It's read and decided like any other, and holds nothing unless the shop is asked a question about it since, or a decision to give the money back waits on it (FQ145). Absent once it's decided, and on any other case."
           },
           "decision_waiting": {
             "type": "string",
@@ -126625,7 +126625,7 @@
         }
       },
       "SupportCaseAppeal": {
-        "description": "Contest a resolution once (B30 \"Contester cette décision\"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal holds its money again, if the case held it (FQ145), and may turn the decision around (FQ128).",
+        "description": "Contest a resolution once (B30 \"Contester cette décision\"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal may hold its money again (FQ145) and turn the decision around (FQ128).",
         "type": "object",
         "required": [
           "statement"

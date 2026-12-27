@@ -33,7 +33,7 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 
 ## 3. What holds the money
 
-**A dispute holds its order's share while the shop's side reads `open` or `in_review`,** but for a sale reported again after it was handed over and found supplied as agreed, which holds nothing until its shop is asked (FQ145; `stage-4-reported-again.md`). Nothing is written on the order: `shareOf` reads it, under the order's lock when it matters, so a payout being sent at the same moment either has the sum or doesn't (F14). The hold is this order's alone.
+**A dispute holds its order's share while the shop's side reads `open` or `in_review`,** but for one that comes once the product was found supplied as agreed on a report made since its pickup, which holds nothing until its shop is asked (FQ145; `stage-4-reported-again.md`). Nothing is written on the order: `shareOf` reads it, under the order's lock when it matters, so a payout being sent at the same moment either has the sum or doesn't (F14). The hold is this order's alone.
 
 - Opening takes the order's lock, then reads the payment as it is: a problem it doesn't have now is refused.
 - Every later step on a case takes the case's lock, then its order's, then reads the clock (T1, T24): an appeal, a message, an answer, Studio's reads and steps.

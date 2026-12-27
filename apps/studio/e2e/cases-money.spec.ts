@@ -214,7 +214,7 @@ test("S07 / Dossier: a sale reported again after its decision holds nothing, unt
   await expect(section(page, "Ce que l’acheteur écrit")).toContainText("Le ventilateur s’est arrêté ce matin.");
   // Its hours are the first decision's: the shop is paid on time.
   await expect(fact(money(page), "Argent de la boutique")).toHaveText(
-    /^10\s000\sF\sCFA · En attente\s*À verser à partir du 12\s+décembre à 11\s+h, si rien ne bloque d’ici là\s*Ce dossier ne bloque pas cet argent\s: un dossier précédent a déjà été décidé «\sRemis comme convenu\s»\.$/u,
+    /^10\s000\sF\sCFA · En attente\s*À verser à partir du 12\s+décembre à 11\s+h, si rien ne bloque d’ici là\s*Ce dossier ne bloque pas cet argent\s: un autre dossier sur cet achat a déjà été décidé «\sRemis comme convenu\s»\.$/u,
   );
   await accessible(page);
   await shoot(page, "S07-dossier-de-nouveau");

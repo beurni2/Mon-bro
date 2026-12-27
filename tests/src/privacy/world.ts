@@ -7365,8 +7365,9 @@ export async function plantWorld(
       const message = said("Mon Bro's answer to the shop's appeal", SHOP_CASES);
       await answerSideAppeal(tx, await held(tx, decided.id), { message, ...byAdmin }, now);
     });
-    // Found supplied as agreed, on a report made once it was handed over; its buyer contested that, and its shop reads that
-    // it's looked at again, never why.
+    // Found supplied as agreed, on a report made once it was handed over; reported again since (FQ145): that one holds the
+    // sale's money once its shop is asked about it, which its buyer never reads. Then the first decision is contested, and
+    // the shop reads that it's looked at again, never why.
     await sql.begin(async (tx) => {
       const [its] = await tx<{ order_id: string }[]>`
         SELECT order_id FROM app.payment WHERE id = ${payments.agreed.id}`;
@@ -7375,8 +7376,10 @@ export async function plantWorld(
         throw new Error("privacy: the sale to report again wasn't handed over");
     });
     const reopened = await answered("reopened", payments.agreed);
+    await sql.begin((tx) => decide(tx, reopened, "supplied_as_agreed"));
+    const again = await answered("again", payments.agreed);
     await sql.begin(async (tx) => {
-      const { now, when } = await decide(tx, reopened, "supplied_as_agreed");
+      const { now, at: when } = await at(tx);
       const statement = said("the owning buyer's appeal against the shop", OWNER_CASES);
       await addEvent(tx, reopened.id, { kind: "appealed", text: statement, photos: 0, operatorId: null }, now);
       await reopenSide(tx, await held(tx, reopened.id), requestId, now);
@@ -7387,9 +7390,6 @@ export async function plantWorld(
         tx`state = 'appealed', appeal_statement = ${statement}, appealed_at = ${when}`,
       );
     });
-    // Reported again since, beside the first (FQ145): it holds that money once its shop is asked about it, which its buyer
-    // never reads.
-    const again = await answered("again", payments.agreed);
     const undecided = await answered("undecided", payments.judged);
     // Given back though its shop had been paid: that shop owes it since, and the refund waits (0068). Asked about it since,
     // the shop has a question to answer in its case, the only one it reads, and it has given a part back.

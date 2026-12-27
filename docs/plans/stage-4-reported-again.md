@@ -16,7 +16,7 @@ A buyer reports a problem with a shop, and the sale's money waits until Mon Bro 
 | **Reported again after that,** once the product was handed over | As it was: that report holds nothing, and its own decision doesn't start the 48 hours again |
 | **The shop is asked a question about that later report** | Held from that question until it's decided, then 48 hours |
 | **Another decision about that sale is contested:** the later report's own, or one on a report made before the pickup | Nothing more is held, unless its shop was asked about it since the product was found supplied as agreed |
-| **The buyer was right after all** | Given back as for any report (FQ128): out of the shop's share if it's still at the partner; else the shop owes it, and the refund waits for that money |
+| **The buyer was right after all,** whichever report it is | Given back as for any report (FQ128): out of the shop's share if it's still at the partner; else the shop owes it, and the refund waits for that money. While only the partner can say which, the decision waits, and holds the money from the moment it's made |
 
 Three points the answer leaves open, taken the safest way, each easy to change:
 
@@ -28,7 +28,7 @@ Three points the answer leaves open, taken the safest way, each easy to change:
 
 ## 2. How
 
-- `services/api/src/side-state.ts`: `foundBefore`, when the product was found supplied as agreed on another report, made since the pickup, that this one comes after; `comesAgain`, one that does; `sideCounts`, any other, or one whose shop was asked since then; `sideHolds`, one that counts and is open; `sideHoldsSince`, from the report or its appeal, or from the first question since then for one that comes again. All is read from the cases themselves at each read; nothing is written on the sale.
+- `services/api/src/side-state.ts`: `foundBefore`, when the product was found supplied as agreed on another report, made since the pickup, that this one comes after; `comesAgain`, one that does; `sideCounts`, any other, or one whose shop was asked since then, or on which a decision to give the money back waits; `sideHolds`, one that counts and is open; `sideHoldsSince`, from the report or its appeal, or from that question or decision for one that comes again. All is read from the cases themselves at each read; nothing is written on the sale.
 - `services/api/src/money/shares.ts`: what holds a sale, and the decision its 48 hours run from: the last one of a report that counts. The payout's preparation, its preview and its sending all ask it, under the sale's lock (F14).
 - The question and the payout: `writeToStudioCaseShop` takes the sale's lock as its sending does, so the question comes first and nothing leaves, or the payout has left and the question holds nothing.
 - `services/api/src/support-cases.ts`, `anotherGoesOn`: one that comes again keeps nobody from contesting, and nothing keeps its buyer from contesting it. It says so of any that comes again, asked or not: a buyer who was refused only once the shop had been asked would learn that it was (T9).
@@ -40,14 +40,14 @@ Three points the answer leaves open, taken the safest way, each easy to change:
 
 ## 3. Studio, and the shop's app
 
-- **S07, the case:** « Ce dossier ne bloque pas cet argent : un dossier précédent a déjà été décidé « Remis comme convenu ». », under the sum, for as long as the shop's money is still here.
+- **S07, the case:** « Ce dossier ne bloque pas cet argent : un autre dossier sur cet achat a déjà été décidé « Remis comme convenu ». », under the sum, for as long as the shop's money is still here.
 - **« Écrire à la boutique »,** at the box that makes it a question: « Une question bloque l'argent de cet achat jusqu'à la décision. »
 - **« Décider »:** « Cette décision ne change rien à l'argent de la boutique. », in place of the 48 hours. When another report of the same sale holds it, « Un autre dossier est ouvert sur cet achat. » To keep a decision that its buyer contests: « Garder la décision ne fait pas repartir les 48 heures : l'argent de la boutique pourra être versé dès qu'elles seront passées, si rien d'autre ne le bloque. »: they may have run from that decision, from a later pickup, or from what was decided since of another report. While another decision that waits gives it all back: « Une autre décision, déjà prise, rend tout cet argent. », and when this one will apply.
 - **M19,** once decided for the shop: « Ce dossier ne bloque pas l'argent de cette vente. », true of one that had blocked it and of one that never did. It said « ne bloque plus ».
 
 ## 4. Tests first
 
-- `tests/src/support/reported-again.test.ts`, on Postgres: the sale paid on time with a later report open, then given back by the shop once it's decided for its buyer; held from the question, answered or asked again, and its hours after; the hours kept when it's decided with nothing asked, contested or not; the same with its shop asked, before its decision or since; two later reports at once; a report made before the pickup, decided before and after it, and contested once the product was found supplied as agreed; the first decision contested beside it, before and after the question and in either order with the later one's own; what the shop, Studio and the buyer read of each, and that the buyer's reads don't change with the question or its answer; the money given back while the later one waits; and the question against the payout's sending, in both orders.
+- `tests/src/support/reported-again.test.ts`, on Postgres: the sale paid on time with a later report open, then given back by the shop once it's decided for its buyer; held from the question, answered or asked again, and its hours after; the hours kept when it's decided with nothing asked, contested or not; the same with its shop asked, before its decision or since; two later reports at once; a report made before the pickup, decided before and after it, and contested once the product was found supplied as agreed, till a decision to give its money back waits there; the first decision contested beside it, before and after the question and in either order with the later one's own; what the shop, Studio and the buyer read of each, and that the buyer's reads don't change with the question or its answer; the money given back while the later one waits; and the question against the payout's sending, in both orders.
 - `tests/src/db/disputes.test.ts`: what the two indexes and the check allow, and what they still refuse.
 - `tests/src/support/decisions.test.ts`: the older expectation, where a second report held the money; `tests/src/support/waiting-decisions.test.ts`: two decisions about one sale that wait for its payout give the money back once, the first made, which alone promises it.
 - `tests/src/privacy/world.ts`: the owning buyer's later report, its shop asked, beside their first decision contested, so every role of the matrix reads both.

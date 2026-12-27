@@ -124,7 +124,7 @@ export const SupportCaseMessageCreate = named(
 
 export const SupportCaseAppeal = named(
   "SupportCaseAppeal",
-  'Contest a resolution once (B30 "Contester cette décision"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal holds its money again, if the case held it (FQ145), and may turn the decision around (FQ128).',
+  'Contest a resolution once (B30 "Contester cette décision"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal may hold its money again (FQ145) and turn the decision around (FQ128).',
   input({ statement: noteText(1000, "Why the buyer contests it.") }),
 );
 
@@ -562,7 +562,7 @@ export const StudioCaseMoney = named(
     holds_share: opt(
       Type.Boolean({
         description:
-          "Whether this case holds the sale's money, while what the shop supplied is to decide, or looked at again, and until a payout leaves with it (the sale's `share` says where it is). false once the product was found supplied as agreed on another report, made since the pickup, for one that comes after that: a later report, or an earlier one contested since. It's read and decided like any other, and holds nothing unless the shop is asked a question about it since (FQ145). Absent once it's decided, and on any other case.",
+          "Whether this case holds the sale's money, while what the shop supplied is to decide, or looked at again, and until a payout leaves with it (the sale's `share` says where it is). false once the product was found supplied as agreed on another report, made since the pickup, for one that comes after that: a later report, or an earlier one contested since. It's read and decided like any other, and holds nothing unless the shop is asked a question about it since, or a decision to give the money back waits on it (FQ145). Absent once it's decided, and on any other case.",
       }),
     ),
     decision_waiting: opt(
@@ -839,7 +839,7 @@ export const StudioCaseEnd = named(
     still_held_by: Type.Array(HoldReason, {
       uniqueItems: true,
       description:
-        "With supplied_as_agreed: the other reasons that would still hold the shop's money, `dispute` for another case about the same sale. Empty when none would: its share then waits for the pickup, and for 48 hours from the decision (FQ125), which count again only if this case held it (FQ145).",
+        "With supplied_as_agreed: the other reasons that would still hold the shop's money, `dispute` for another case about the same sale. Empty when none of that sale's own would: its share then waits for the pickup, and for 48 hours from the decision (FQ125); a decision on a case that held none of it changes none of that (FQ145).",
     }),
   }),
 );
