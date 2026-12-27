@@ -1682,7 +1682,8 @@ const isBranchReservation = (value: unknown) =>
   isInstant(value.deadline) &&
   typeof value.on_hold === "boolean" &&
   typeof value.stock_exception === "boolean" &&
-  isText(value.purchase_id);
+  isText(value.purchase_id) &&
+  isOptional(value.campaign, (plan) => isPlanSale(plan, value));
 
 /** `GET /v1/branches/{branch_id}/reservations` (M12): the branch's reservations, each state as of this
  * read (T1). */
@@ -1890,7 +1891,8 @@ const isBranchPurchaseSummary = (value: unknown) =>
   isWhole(value.amount_due_xof, 0) &&
   typeof value.on_hold === "boolean" &&
   isInstant(value.deadline) &&
-  isOptional(value.handed_over_at, isInstant);
+  isOptional(value.handed_over_at, isInstant) &&
+  isOptional(value.campaign, (plan) => isPlanSale(plan, value));
 
 /** `GET /v1/branches/{branch_id}/purchases` (M16): the branch's purchases, each state as of this read
  * (T1). */
@@ -2519,6 +2521,7 @@ export const isBranchPurchase = (value: unknown): value is BranchPurchaseBody =>
   isInstant(value.deadline) &&
   (value.state === "collected" ? isReceipt(value.receipt) : isOptional(value.receipt, isReceipt)) &&
   isOptional(value.handed_over_by, oneOf("owner", "cashier")) &&
+  isOptional(value.campaign, (plan) => isPlanSale(plan, value)) &&
   isInstant(value.server_time);
 
 /** `getVoiceConsent`, `recordVoiceConsent`, `withdrawVoiceConsent`: the account's consent, with the

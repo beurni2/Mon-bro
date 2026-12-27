@@ -19,6 +19,7 @@ import {
 } from "./partner.ts";
 import {
   CODES,
+  PAYOUT_NETWORK,
   SIGNATURE_HEADER,
   signedAt,
   SIMULATED,
@@ -178,7 +179,7 @@ export function simulatedAdapter(
     lookupPayout: async (reference) => heard(await partner.lookup("payout", reference), "a payout's lookup"),
     refusesAccount: (code) => code === CODES.accountDeclined,
 
-    payoutNetworks: [SIMULATED_NETWORK],
+    payoutNetworks: [PAYOUT_NETWORK],
     checkAccount: (question) => Promise.resolve().then(() => accountAnswer(partner.account(question))),
 
     async statement(day) {

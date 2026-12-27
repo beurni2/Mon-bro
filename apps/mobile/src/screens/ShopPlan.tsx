@@ -52,6 +52,8 @@ export type ShopPlanPageProps = {
   offline: boolean;
   /** « Voir le stock », when the branch lacks promised pieces. */
   onStock: () => void;
+  /** « Voir les réservations à remettre », while some are left and for whoever may read them. */
+  onSales: (() => void) | null;
   again: {
     /** One is being written for that product: it's taken up again as it was typed. */
     resume: boolean;
@@ -245,6 +247,9 @@ export function ShopPlanPage(props: ShopPlanPageProps) {
         </>
       ) : null}
       {view ? <Plan view={view} onStock={props.onStock} /> : null}
+      {view && props.onSales ? (
+        <Button kind="secondary" label={tp("plans.own.sales")} onPress={props.onSales} testID="shop-plan-sales" />
+      ) : null}
       {view || gone || stopped ? null : <Txt variant="sub">{tp("loading")}</Txt>}
       {view ? <Cancel asked={view.cancel} cancel={props.cancel} since={since} offline={offline} /> : null}
     </Screen>

@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
+import { allSimulated } from "../payments/paymentWords.ts";
 import type { ReleasedView, ShopCardView, ShopFilter } from "../pro/reservationWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
@@ -24,6 +25,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
+import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 
 /** A label and its amount at the row's end, as F28 and F29 draw them; the amount under its label when
@@ -44,10 +46,20 @@ export function AmountRow({ label, amount, testID }: { label: string; amount: st
 }
 
 /** One of F28's cards. */
-export function ShopReservationCard({ card, onOpen }: { card: ShopCardView; onOpen: (id: string) => void }) {
+export function ShopReservationCard({
+  card,
+  onOpen,
+  simulationSaid = false,
+}: {
+  card: ShopCardView;
+  onOpen: (id: string) => void;
+  /** « Simulation » is over the cards, for them all (T44). */
+  simulationSaid?: boolean;
+}) {
   const id = `shop-reservation-${card.id}`;
   return (
     <Card testID={id}>
+      {card.simulated && !simulationSaid ? <Simulated /> : null}
       <View style={styles.stack} accessible accessibilityLabel={card.spoken} testID={`${id}-words`}>
         <View style={styles.badges}>
           <Badge label={card.badge} testID={`${id}-state`} />
@@ -162,8 +174,14 @@ export function ShopReservations(props: ShopReservationsProps) {
               <Txt variant="section" accessibilityRole="header">
                 {section.title}
               </Txt>
+              {allSimulated(section.cards) ? <Simulated /> : null}
               {section.cards.map((card) => (
-                <ShopReservationCard key={card.id} card={card} onOpen={props.onOpen} />
+                <ShopReservationCard
+                  key={card.id}
+                  card={card}
+                  onOpen={props.onOpen}
+                  simulationSaid={allSimulated(section.cards)}
+                />
               ))}
             </View>
           ))}

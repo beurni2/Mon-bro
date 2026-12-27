@@ -16,7 +16,12 @@ export const reference = () => {
 const SIMULATED = { provider: "simulated", environment: "simulation", simulated: true } as const;
 
 /** The account a shop is paid on, verified by the partner as it was given, at `AT` unless `at` says otherwise; its id. */
-export async function verifiedAccount(tx: TransactionSql, merchant: string, at: string = AT): Promise<string> {
+export async function verifiedAccount(
+  tx: TransactionSql,
+  merchant: string,
+  at: string = AT,
+  network = "reseau_a",
+): Promise<string> {
   await tx`
     INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, version, created_at,
                                   updated_at)
@@ -33,8 +38,8 @@ export async function verifiedAccount(tx: TransactionSql, merchant: string, at: 
     ...SIMULATED,
     id,
     merchant_id: merchant,
-    network_id: "reseau_a",
-    network: "Réseau A",
+    network_id: network,
+    network: `Réseau ${network.slice(-1).toUpperCase()}`,
     number_suffix: "12",
     number_sealed: Buffer.from("sealed"),
     holder: "shop",

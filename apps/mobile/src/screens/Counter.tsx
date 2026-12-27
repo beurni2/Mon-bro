@@ -23,7 +23,17 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import type { BoardCardView, CounterFilter, HandoverView, OrderView, ReceiptView, Said } from "../pro/counterWords.ts";
+import { allSimulated } from "../payments/paymentWords.ts";
+import type {
+  BoardCardView,
+  CannotView,
+  CounterFilter,
+  HandoverView,
+  OrderView,
+  OverView,
+  ReceiptView,
+  Said,
+} from "../pro/counterWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, Chip } from "../ui/Choice.tsx";
@@ -33,6 +43,7 @@ import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
+import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
 
@@ -41,11 +52,14 @@ export function BoardCard({
   card,
   onOpen,
   stateSaid = false,
+  simulationSaid = false,
 }: {
   card: BoardCardView;
   onOpen: (card: BoardCardView) => void;
   /** The page's title says its state: no badge (the cashier's « Réservations à remettre »). */
   stateSaid?: boolean;
+  /** « Simulation » is over the cards, for them all (T44). */
+  simulationSaid?: boolean;
 }) {
   const id = `counter-card-${card.id}`;
   const open = (
@@ -62,6 +76,7 @@ export function BoardCard({
   const amount = card.amount ? (
     <AmountRow label={card.amount.label} amount={card.amount.text} testID={`${id}-amount`} />
   ) : null;
+  const simulated = card.simulated && !simulationSaid ? <Simulated /> : null;
   if (card.head)
     return (
       <View style={styles.section} testID={id}>
@@ -72,6 +87,7 @@ export function BoardCard({
           </View>
         </Card>
         <Card testID={`${id}-sale`}>
+          {simulated}
           <View style={styles.stack} accessible accessibilityLabel={card.spoken} testID={`${id}-words`}>
             <View style={styles.badges}>
               <Badge label={card.badge} testID={`${id}-state`} />
@@ -89,6 +105,7 @@ export function BoardCard({
     );
   return (
     <Card testID={id}>
+      {simulated}
       <View
         style={styles.stack}
         accessible
@@ -114,6 +131,27 @@ export function BoardCard({
       </View>
       {open}
     </Card>
+  );
+}
+
+/** The board's cards one after the other, wherever a page lists them. */
+export function BoardCards({
+  cards,
+  onOpen,
+  stateSaid = false,
+}: {
+  cards: readonly BoardCardView[];
+  onOpen: (card: BoardCardView) => void;
+  stateSaid?: boolean;
+}) {
+  const simulated = allSimulated(cards);
+  return (
+    <>
+      {simulated ? <Simulated /> : null}
+      {cards.map((card) => (
+        <BoardCard key={card.id} card={card} onOpen={onOpen} stateSaid={stateSaid} simulationSaid={simulated} />
+      ))}
+    </>
   );
 }
 
@@ -188,9 +226,7 @@ export function SalesBoard(props: SalesBoardProps) {
               {props.none}
             </Txt>
           ) : null}
-          {props.cards.map((card) => (
-            <BoardCard key={card.id} card={card} onOpen={props.onOpen} />
-          ))}
+          <BoardCards cards={props.cards} onOpen={props.onOpen} />
         </>
       ) : null}
       <Link
@@ -226,7 +262,13 @@ export type HandoverFormProps = {
   offline: boolean;
   onConfirm: () => void;
   place: string;
+  /** « Je ne peux pas fournir ce produit » (F12), for whoever may say so of a plan's; null otherwise. */
+  onCannot?: (() => void) | null | undefined;
 };
+
+/** Quiet, after everything else: it ends the sale. */
+const Cannot = ({ onCannot }: { onCannot?: (() => void) | null | undefined }) =>
+  onCannot ? <Link label={tp("counter.cannot.open")} chevron onPress={onCannot} testID="handover-cannot" /> : null;
 
 /** M17 / Acquittement (F21, F37), Code invalide (F33), Mauvaise boutique (F34); handoff 4's part 6,
  * Remise impossible (F41) and Trop d'essais (F43), whose order is one paragraph under the title and
@@ -255,6 +297,7 @@ export function HandoverForm(props: HandoverFormProps) {
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.handover.title")}
       </Txt>
+      {view.simulated ? <Simulated /> : null}
       <Txt variant="sub" accessibilityLabel={view.head.spoken} testID="handover-head">
         {view.head.text}
       </Txt>
@@ -269,6 +312,12 @@ export function HandoverForm(props: HandoverFormProps) {
       <View style={styles.online} accessible accessibilityLabel={view.paidOnline.spoken}>
         <AmountRow label={view.paidOnline.label} amount={view.paidOnline.text} testID="handover-paid-online" />
       </View>
+      {view.final ? (
+        <View style={styles.online} accessible accessibilityLabel={view.final.spoken}>
+          <AmountRow label={view.final.label} amount={view.final.text} testID="handover-final" />
+        </View>
+      ) : null}
+      {view.late ? <Notice testID="handover-late">{view.late}</Notice> : null}
       {props.notice ? <StatusCard icon="warning" title={props.notice} edge="warn" testID="handover-notice" /> : null}
       <TextField
         label={tp("counter.handover.codeLabel")}
@@ -305,6 +354,7 @@ export function HandoverForm(props: HandoverFormProps) {
         testID="handover-ack"
       />
       <Notice>{tp("counter.handover.notice")}</Notice>
+      <Cannot onCannot={props.onCannot} />
     </Screen>
   );
 }
@@ -318,6 +368,7 @@ export type HandoverReceiptProps = {
   /** An attempt met it handed over: « Aucune nouvelle remise effectuée ». */
   met: boolean;
   onBack: () => void;
+  backLabel?: string | undefined;
 };
 
 /** M17 / Déjà remis (F35), and the handover's own receipt (built from it). */
@@ -330,13 +381,14 @@ export function HandoverReceipt(props: HandoverReceiptProps) {
       header={props.header}
       dock={
         <Dock>
-          <Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />
+          <Button label={props.backLabel ?? tp("counter.back")} onPress={props.onBack} testID="handover-back" />
         </Dock>
       }
     >
       <Txt variant="title" accessibilityRole="header" testID="handover-receipt-title">
         {props.done ? tp("counter.receipt.done") : tp("counter.receipt.already")}
       </Txt>
+      {receipt.simulated ? <Simulated /> : null}
       <Card testID="handover-receipt-card">
         <View style={styles.badges}>
           <Badge label={tp("counter.receipt.badge")} />
@@ -373,6 +425,11 @@ function OrderCard({ order }: { order: OrderView }) {
       <View style={styles.rule} accessible accessibilityLabel={order.paidOnline.spoken}>
         <AmountRow label={order.paidOnline.label} amount={order.paidOnline.text} testID="handover-order-online" />
       </View>
+      {order.final ? (
+        <View style={styles.rule} accessible accessibilityLabel={order.final.spoken}>
+          <AmountRow label={order.final.label} amount={order.final.text} testID="handover-order-final" />
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -410,6 +467,7 @@ export function HandoverUnconfirmed(props: HandoverUnconfirmedProps) {
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.unconfirmed.title")}
       </Txt>
+      {props.order.simulated ? <Simulated /> : null}
       <FailurePanel
         tone="stopped"
         icon="clock"
@@ -426,7 +484,13 @@ export function HandoverUnconfirmed(props: HandoverUnconfirmedProps) {
 }
 
 /** M17 / Remise suspendue: a case holds it; nothing to confirm until it's decided (spec §17). */
-export function HandoverSuspended(props: { header: ReactNode; order: OrderView; onBack: () => void }) {
+export function HandoverSuspended(props: {
+  header: ReactNode;
+  order: OrderView;
+  onBack: () => void;
+  backLabel?: string | undefined;
+  onCannot?: (() => void) | null | undefined;
+}) {
   return (
     <Screen
       testID="handover-suspended"
@@ -434,23 +498,215 @@ export function HandoverSuspended(props: { header: ReactNode; order: OrderView; 
       header={props.header}
       dock={
         <Dock>
-          <Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />
+          <Button label={props.backLabel ?? tp("counter.back")} onPress={props.onBack} testID="handover-back" />
         </Dock>
       }
     >
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.suspended.title")}
       </Txt>
+      {props.order.simulated ? <Simulated /> : null}
       <StatusCard icon="warning" title={tp("counter.badges.held")} edge="warn" testID="handover-suspended-panel">
         <Txt>{tp("reservations.held")}</Txt>
       </StatusCard>
       <OrderCard order={props.order} />
+      <Cannot onCannot={props.onCannot} />
+    </Screen>
+  );
+}
+
+/** One a plan made, for whoever publishes plans and doesn't hold the counter: to read, never to hand over (T20). */
+export function HandoverToRead(props: {
+  header: ReactNode;
+  order: OrderView;
+  late: string | null;
+  onCannot: (() => void) | null;
+  onBack: () => void;
+  backLabel: string;
+}) {
+  return (
+    <Screen
+      testID="handover-to-read"
+      tabbed
+      header={props.header}
+      dock={
+        <Dock>
+          <Button label={props.backLabel} onPress={props.onBack} testID="handover-back" />
+        </Dock>
+      }
+    >
+      <Txt variant="title" accessibilityRole="header">
+        {tp("counter.order.title")}
+      </Txt>
+      {props.order.simulated ? <Simulated /> : null}
+      <OrderCard order={props.order} />
+      {props.late ? <Notice testID="handover-late">{props.late}</Notice> : null}
+      <Cannot onCannot={props.onCannot} />
+    </Screen>
+  );
+}
+
+/** A plan's sale that's over with nothing handed over (F12, F10): why, as far as this person may read it. */
+export function HandoverOver(props: {
+  header: ReactNode;
+  over: OverView;
+  /** The product's stock, to correct when its piece is broken or lost. */
+  onStock: (() => void) | null;
+  onBack: () => void;
+  backLabel: string;
+}) {
+  return (
+    <Screen
+      testID="handover-over"
+      tabbed
+      header={props.header}
+      dock={
+        <Dock>
+          <Button label={props.backLabel} onPress={props.onBack} testID="handover-back" />
+        </Dock>
+      }
+    >
+      <Txt variant="title" accessibilityRole="header">
+        {tp("counter.over.title")}
+      </Txt>
+      {props.over.simulated ? <Simulated /> : null}
+      <Card testID="handover-over-card">
+        <Txt variant="section" accessibilityLabel={props.over.reference.spoken}>
+          {props.over.reference.text}
+        </Txt>
+        <Txt>{props.over.line}</Txt>
+      </Card>
+      <Txt accessibilityLabel={props.over.why.spoken} testID="handover-over-why">
+        {props.over.why.text}
+      </Txt>
+      {props.onStock ? (
+        <>
+          <Txt variant="sub">{tp("counter.cannot.stock")}</Txt>
+          <Link
+            label={tp("reservations.released.movement")}
+            chevron
+            onPress={props.onStock}
+            testID="handover-over-stock"
+          />
+        </>
+      ) : null}
+    </Screen>
+  );
+}
+
+export type CannotSupplyProps = {
+  header: ReactNode;
+  view: CannotView;
+  reason: string;
+  onReason: (typed: string) => void;
+  /** The most it may hold. */
+  most: number;
+  notice: string | null;
+  busy: boolean;
+  offline: boolean;
+  onConfirm: () => void;
+  onKeep: () => void;
+  place: string;
+};
+
+/** « Je ne peux pas fournir ce produit » (F12): what goes back, then why, then the press. */
+export function CannotSupply(props: CannotSupplyProps) {
+  return (
+    <Screen
+      testID="cannot-supply"
+      tabbed
+      header={props.header}
+      dock={
+        <Dock place={props.place}>
+          <Button
+            label={tp("counter.cannot.confirm")}
+            onPress={props.onConfirm}
+            disabled={props.busy || props.offline || props.reason.trim() === ""}
+            busy={props.busy}
+            busyLabel={tp("counter.cannot.sending")}
+            testID="cannot-confirm"
+          />
+          <Button
+            kind="secondary"
+            label={tp("counter.cannot.keep")}
+            onPress={props.onKeep}
+            disabled={props.busy}
+            testID="cannot-keep"
+          />
+        </Dock>
+      }
+    >
+      <Txt variant="title" accessibilityRole="header">
+        {tp("counter.cannot.title")}
+      </Txt>
+      {props.view.simulated ? <Simulated /> : null}
+      <Card testID="cannot-order">
+        <Txt variant="section" accessibilityLabel={props.view.reference.spoken}>
+          {props.view.reference.text}
+        </Txt>
+        <Txt>{props.view.line}</Txt>
+      </Card>
+      <Txt accessibilityLabel={props.view.back.spoken} testID="cannot-back">
+        {props.view.back.text}
+      </Txt>
+      <TextField
+        label={tp("counter.cannot.reason")}
+        value={props.reason}
+        onChange={props.onReason}
+        hint={tp("counter.cannot.reasonHint")}
+        maxLength={props.most}
+        autoCapitalize="sentences"
+        multiline
+        editable={!props.busy}
+        testID="cannot-reason"
+      />
+      {props.notice ? <StatusCard icon="warning" title={props.notice} edge="warn" testID="cannot-notice" /> : null}
+      {props.offline ? (
+        <Txt variant="sub" testID="cannot-offline">
+          {tp("stopped.offlineReason")}
+        </Txt>
+      ) : null}
+    </Screen>
+  );
+}
+
+export type PlanSalesListProps = {
+  header: ReactNode;
+  cards: readonly BoardCardView[];
+  stale: ProStale | null;
+  onOpen: (card: BoardCardView) => void;
+  onBack: () => void;
+};
+
+/** What's left to hand over of one plan (M15's « Voir les réservations à remettre »). */
+export function PlanSalesList(props: PlanSalesListProps) {
+  return (
+    <Screen
+      testID="plan-sales"
+      tabbed
+      header={props.header}
+      dock={
+        <Dock>
+          <Button kind="secondary" label={tp("counter.ofPlan.back")} onPress={props.onBack} testID="plan-sales-back" />
+        </Dock>
+      }
+    >
+      <Txt variant="title" accessibilityRole="header">
+        {tp("counter.ofPlan.title")}
+      </Txt>
+      {props.stale ? <ProStalePanel stale={props.stale} id="plan-sales" /> : null}
+      {props.cards.length === 0 ? (
+        <Txt variant="sub" testID="plan-sales-none">
+          {tp("counter.none.ready")}
+        </Txt>
+      ) : null}
+      <BoardCards cards={props.cards} onOpen={props.onOpen} stateSaid />
     </Screen>
   );
 }
 
 /** Another branch's purchase, or one that isn't there (T7): said the same (F44). */
-export function HandoverMissing(props: { header: ReactNode; onBack: () => void }) {
+export function HandoverMissing(props: { header: ReactNode; onBack: () => void; backLabel?: string | undefined }) {
   return (
     <Screen
       testID="handover-missing"
@@ -458,7 +714,7 @@ export function HandoverMissing(props: { header: ReactNode; onBack: () => void }
       header={props.header}
       dock={
         <Dock>
-          <Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />
+          <Button label={props.backLabel ?? tp("counter.back")} onPress={props.onBack} testID="handover-back" />
         </Dock>
       }
     >

@@ -3,7 +3,7 @@
 // sending or the daily preparation, against a sending, or against one that goes again since the partner never had it
 // (docs/plans/stage-4-never-had.md); and a message against a question. Whichever comes first, the partner is never told to
 // pay a sale that something held, and never twice.
-import { lockSwitches, PartnerUnreachable, type Heard } from "@monbro/api/testing";
+import { lockOrder, lockSwitches, makePayout, PartnerUnreachable, type Heard } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -14,6 +14,7 @@ import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, inTurn, MINUTE, trialOn, type PaymentWorld } from "./payment-world.ts";
 import { verifiedAccount } from "./payout-rows.ts";
 import {
+  HELD_FOR,
   onlyPayout,
   paidShop,
   payoutMovement,
@@ -329,6 +330,54 @@ describe("two sendings, and the daily preparation", () => {
               { amount: 15_000, pays: [its.sale.order] },
               { state: "preparing", pays: [more.order] },
             ],
+      );
+    })(),
+  );
+  it(
+    "the preparation leaves a sale in the payout that another worker's, at once, has just put it in",
+    trial(async (world) => {
+      const shop = await paidShop(world);
+      const { order } = await sold(world, shop, 15_000);
+      await world.pass(HELD_FOR);
+      const { provider, environment } = world.partner;
+      const of = { branch_id: shop.branch, merchant_id: shop.merchant, provider, environment };
+      // This one had found no payout that waits when it came to wait for the sale.
+      const other = async (tx: TransactionSql) => {
+        await lockOrder(tx, order);
+        await makePayout(tx, of, [order], await world.clock.sample(tx));
+      };
+      await inTurn(world, other, [() => prepare(world)]);
+      expect(await onlyPayout(world, shop)).toMatchObject({ state: "preparing", pays: [order] });
+    }),
+  );
+});
+
+describe("the preparation that cuts one above what the partner pays at once, and its sending (FQ124)", () => {
+  it.each(["first", "second"])("cut %s, its sales are never in two payouts that leave", (when) =>
+    trial(async (world) => {
+      const its = await previewed(world);
+      const more = await sold(world, its.shop, 15_000);
+      await world.pass(DAY + 20 * HOUR);
+      world.clock.advance(4 * HOUR);
+      await prepare(world);
+      expect(await onlyPayout(world, its.shop)).toMatchObject({ pays: [its.sale.order, more.order] });
+      const read = await preview(world, its.finance, [its.payout.id]);
+      const payoutNetworks = world.partner.payoutNetworks.map((network) => ({ ...network, mostXof: 20_000 }));
+      Object.assign(world.partner, { payoutNetworks });
+      const codes: number[] = [];
+      const sending = async () => {
+        codes.push((await send(world, its.finance, read["preview_id"])).statusCode);
+      };
+      const cutting = () => prepare(world);
+      await inTurn(world, its.sale.order, when === "first" ? [cutting, sending] : [sending, cutting]);
+      expect(codes).toEqual([when === "first" ? 409 : 201]);
+      expect(await payoutsOf(world, its.shop)).toMatchObject(
+        when === "first"
+          ? [
+              { state: "preparing", amount: null, pays: [its.sale.order] },
+              { state: "preparing", amount: null, pays: [more.order] },
+            ]
+          : [{ amount: 30_000, pays: [its.sale.order, more.order] }],
       );
     })(),
   );

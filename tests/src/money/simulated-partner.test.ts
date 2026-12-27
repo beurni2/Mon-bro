@@ -313,6 +313,22 @@ describe("each way it can answer, before it changes and once it has (the plan's 
     expect(eventsOf(w, reference)).toEqual([]);
   });
 
+  it("a payout above what it pays at once: turned down however often it's asked, and not because of the account (FQ21)", async () => {
+    const w = world("2027-02-01T09:00:00Z");
+    const most = w.adapter.payoutNetworks[0]?.mostXof ?? 0;
+    expect(most).toBe(4_000_000);
+    expect(one(await w.ask("payout", newReference(), most)).status).toBe("pending");
+    const above = newReference();
+    for (const wait of [0, DAY]) {
+      w.clock.advance(wait);
+      expect(await w.ask("payout", above, most + 1)).toMatchObject({ movements: [], declined: "ABOVE_THE_CEILING" });
+      expect(await w.look("payout", above)).toMatchObject({ movements: [], declined: null });
+    }
+    expect(w.adapter.refusesAccount("ABOVE_THE_CEILING")).toBe(false);
+    // It debits more.
+    expect(one(await w.ask("collection", newReference(), most + 1)).status).toBe("pending");
+  });
+
   it("account_closed, for a payout alone: turned down because of the account, which only that code says (FQ129)", async () => {
     const w = world("2027-02-01T09:00:00Z");
     const reference = newReference();

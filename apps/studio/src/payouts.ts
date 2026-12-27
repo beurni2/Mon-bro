@@ -95,6 +95,8 @@ export interface PayoutRow {
   /** The partner has no trace of it (T41): it refused nothing, and the payout ended so; or it had told us of it before, and is
    * still asked. An older API doesn't say. */
   readonly noTrace: boolean;
+  /** While it's to be sent, how many times the partner refused its money already, and 0 afterwards. An older API doesn't say. */
+  readonly refusedBefore: number;
   readonly preparedAt: string;
   readonly sentAt: string | null;
   /** When the partner says it was paid, or that it was refused. */
@@ -121,6 +123,7 @@ function pickRow(value: unknown): PayoutRow {
     trouble: may(row["trouble"], oneOf(PAYOUT_TROUBLES)),
     refusal: may(row["refusal"], oneOf(PAYOUT_REFUSALS)),
     noTrace: may(row["no_trace"], flag) ?? false,
+    refusedBefore: may(row["refused_before"], count) ?? 0,
     preparedAt: must(row["prepared_at"], instant),
     sentAt: may(row["sent_at"], instant),
     endedAt: may(row["paid_at"], instant) ?? (state === "refused" ? (partner?.at ?? null) : null),
@@ -128,13 +131,30 @@ function pickRow(value: unknown): PayoutRow {
   };
 }
 
+/** How many shops these payouts are for, by their addresses, which no page needs (T9). */
+const shopsOf = (payouts: unknown): number =>
+  new Set(each(payouts, (payout) => must(record(record(payout)["branch"])["id"], idOf), LIST_MAX)).size;
+
 export interface PayoutPage {
   readonly items: readonly PayoutRow[];
+  /** How many shops they're for: one may have several. */
+  readonly shops: number;
   readonly next: string | null;
   readonly serverTime: string;
 }
 /** A page of payouts (StudioPayoutPage), or null when something in it isn't what Studio reads. */
-export const pickPayoutPage = (value: unknown): PayoutPage | null => pickPage(value, pickRow);
+export const pickPayoutPage = (value: unknown): PayoutPage | null =>
+  whole(() => ({ ...must(value, (page) => pickPage(page, pickRow)), shops: shopsOf(record(value)["items"]) }));
+
+/** A record with a page of its own, by its reference. */
+export interface ByReference {
+  readonly id: string;
+  readonly reference: string;
+}
+function pickByReference(value: unknown): ByReference {
+  const one = record(value);
+  return { id: must(one["id"], idOf), reference: must(one["reference"], ours) };
+}
 
 /** A sale a payout pays. */
 export interface PaidSale {
@@ -182,6 +202,8 @@ export interface Payout extends PayoutRow {
   readonly next: NextSending | null;
   /** What keeps it here, each once (T42): none when one of its sales only waits its 48 hours again. */
   readonly keptBy: readonly Hold[];
+  /** The last payout refused with its money, to ask the partner about: null when there's none, or an older API doesn't say. */
+  readonly lastRefused: ByReference | null;
   readonly branchId: string;
   readonly feesXof: number;
   /** The payout's reference at the partner. */
@@ -204,6 +226,7 @@ export const pickPayout = (value: unknown): Payout | null =>
       ...pickRow(payout),
       next: may(payout["next_sending"], oneOf(NEXT_SENDINGS)),
       keptBy: may(payout["kept_by"], (holds) => each(holds, pickHold)) ?? [],
+      lastRefused: may(payout["last_refused"], pickByReference),
       branchId: must(record(payout["branch"])["id"], idOf),
       feesXof: must(payout["fees_xof"], amount),
       partnerReference: may(payout["provider_reference"], theirs),
@@ -249,7 +272,12 @@ export interface LeftOut {
 export interface SendingPreview {
   readonly id: string;
   readonly simulated: boolean;
-  readonly payouts: readonly Pick<PayoutRow, "id" | "reference" | "place" | "amountXof" | "account">[];
+  readonly payouts: readonly Pick<
+    PayoutRow,
+    "id" | "reference" | "place" | "amountXof" | "account" | "refusedBefore"
+  >[];
+  /** How many shops they're for: one may have several. */
+  readonly shops: number;
   readonly leftOut: readonly LeftOut[];
   readonly totalXof: number;
   readonly serverTime: string;
@@ -263,13 +291,12 @@ export const pickSendingPreview = (value: unknown): SendingPreview | null =>
     return {
       id: must(preview["preview_id"], idOf),
       simulated: must(preview["simulated"], flag),
-      payouts: each(preview["payouts"], pickRow, LIST_MAX).map(({ id, reference, place, amountXof, account }) => ({
-        id,
-        reference,
-        place,
-        amountXof,
-        account,
-      })),
+      payouts: each(preview["payouts"], pickRow, LIST_MAX).map(
+        ({ id, reference, place, amountXof, account, refusedBefore }) => ({
+          ...{ id, reference, place, amountXof, account, refusedBefore },
+        }),
+      ),
+      shops: shopsOf(preview["payouts"]),
       leftOut: each(
         preview["left_out"],
         (left) => {
@@ -305,7 +332,7 @@ export interface Hold {
   readonly reason: HoldReason;
   /** When it ends by itself, if a date ends it (FQ129). */
   readonly until: string | null;
-  readonly followedIn: { readonly id: string; readonly reference: string } | null;
+  readonly followedIn: ByReference | null;
 }
 export interface HeldSale {
   readonly reference: string;
@@ -324,10 +351,7 @@ function pickHold(value: unknown): Hold {
   return {
     reason: must(hold["reason"], oneOf(HOLD_REASONS)),
     until: may(hold["until"], instant),
-    followedIn: may(hold["followed_in"], (one) => {
-      const followed = record(one);
-      return { id: must(followed["id"], idOf), reference: must(followed["reference"], ours) };
-    }),
+    followedIn: may(hold["followed_in"], pickByReference),
   };
 }
 function pickHeldSale(value: unknown): HeldSale {
@@ -480,12 +504,15 @@ export const accountLines = ({ network, suffix, holder }: Account): readonly [st
   t(`payouts.holder.${holder}`),
 ];
 export const shopName = ({ shop, zone }: Place): string => `${shop} · ${zone}`;
-/** "68 500 F CFA pour 2 boutiques": a sending holds one payout a shop. */
-export const totalWords = (totalXof: number, payouts: number): string =>
-  t(payouts === 1 ? "payouts.send.totalOne" : "payouts.send.totalMany", {
+/** "68 500 F CFA pour 2 boutiques", however many payouts each has. */
+export const totalWords = ({ totalXof, shops }: Pick<SendingPreview, "totalXof" | "shops">): string =>
+  t(shops === 1 ? "payouts.send.totalOne" : "payouts.send.totalMany", {
     amount: formatAmount(totalXof),
-    n: String(payouts),
+    n: String(shops),
   });
+/** Whether the partner has refused its money twice or more: it may well refuse it again, so the partner is to be asked why.
+ * Once alone, a refusal may have been the moment's. */
+export const refusedOften = ({ refusedBefore }: Pick<PayoutRow, "refusedBefore">): boolean => refusedBefore >= 2;
 
 /** What a step of a payout's `history` says: its own words where a payment's would name a payment. */
 export function payoutStepWords(step: Step, history: readonly Step[] = []): string {

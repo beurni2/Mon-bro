@@ -16,6 +16,9 @@
 //   sends nothing, and until its answer the page waits, whatever the time says: the server decides
 //   (T1). No answer: « Remise non confirmée », and « Vérifier la vente » reads the purchase before the
 //   form comes back, with the same key and code, so the server hands over once.
+// - One a Plan d'offre made (Stage 6, slice 9; FQ135, FQ140): no deadline ends it, and whoever publishes plans there may
+//   read it too, without the handover's form if they hold no `confirm_pickups`; « Je ne peux pas fournir ce produit » is
+//   theirs (src/pro/CannotFlow.tsx).
 // - `CounterSearchPage`: the branch's purchase by the reference the buyer shows, without the code.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -37,15 +40,18 @@ import {
 import { FailureError, retryable, type Fetched } from "../api/query.ts";
 import { tp } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
-import { useServerNow } from "../requests/CompareFlow.tsx";
+import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { bodyMark } from "../requests/draft.ts";
 import {
   CounterSearch,
   HandoverForm,
   HandoverMissing,
+  HandoverOver,
   HandoverReceipt,
   HandoverSuspended,
+  HandoverToRead,
   HandoverUnconfirmed,
+  PlanSalesList,
   SalesBoard,
 } from "../screens/Counter.tsx";
 import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
@@ -61,6 +67,7 @@ import {
   handoverOf,
   lastTryOf,
   orderOf,
+  overOf,
   receiptNumberOf,
   receiptOf,
   tooManyOf,
@@ -71,16 +78,20 @@ import {
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { MONEY, MoneyScreen, readsMoney } from "./MoneyFlow.tsx";
-import { placeOf, staleOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
-import { COUNTER, HANDOVER, RELEASED, RESERVATIONS, SALES } from "./ReservationsFlow.tsx";
+import { placeOf, staleOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { OFFERS, PLAN_CANNOT, PLAN_SALE, PLAN_SALES, SHOP_PLAN } from "./planRoutes.ts";
+import { CANNOT, COUNTER, HANDOVER, RELEASED, RESERVATIONS, SALES } from "./ReservationsFlow.tsx";
+import { saleMoved } from "./saleMoved.ts";
+import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
   query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
 
-const allowedAt = (context: ProContextState) =>
-  context.active !== null && hasCapability(context.active.capabilities, "confirm_pickups");
+const holds = (context: ProContextState, capability: "confirm_pickups" | "publish_offers" | "adjust_stock") =>
+  context.active !== null && hasCapability(context.active.capabilities, capability);
+const allowedAt = (context: ProContextState) => holds(context, "confirm_pickups");
 
 /** M16's board, and M04 / Caissier's next purchases: the branch's purchases as kept, read again when the
  * screen shows anew and the copy is old. */
@@ -196,19 +207,27 @@ export function SalesHome() {
 }
 
 /** M17, for one purchase. A branch or a purchase chosen since starts it afresh: nothing typed carries
- * over (T13). */
-export function HandoverPage() {
+ * over (T13). `inOffers`: opened from its plan, whose pages Back returns to. */
+export function HandoverPage({ inOffers = false }: { inOffers?: boolean }) {
   const context = useProContext();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const branchId = context.active?.branch.id ?? "";
-  return <Handover key={`${branchId}/${id ?? ""}`} context={context} purchaseId={id ?? ""} />;
+  return <Handover key={`${branchId}/${id ?? ""}`} context={context} purchaseId={id ?? ""} inOffers={inOffers} />;
 }
 
 /** Where M17 stands besides the purchase's own state: the form, a handover on its way, one with no
  * answer, the purchase read again after it. */
 type Phase = "form" | "sending" | "unconfirmed" | "checking";
 
-function Handover({ context, purchaseId }: { context: ProContextState; purchaseId: string }) {
+function Handover({
+  context,
+  purchaseId,
+  inOffers,
+}: {
+  context: ProContextState;
+  purchaseId: string;
+  inOffers: boolean;
+}) {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
@@ -217,7 +236,10 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
   const command = useCommand();
   const active = context.active;
   const branchId = active?.branch.id ?? "";
-  const allowed = allowedAt(context);
+  const confirms = allowedAt(context);
+  /** Who may say that a plan's piece can't be supplied (FQ140), and reads those plans made. */
+  const publishes = holds(context, "publish_offers");
+  const allowed = confirms || publishes;
   const key = keys.branch(branchId, "purchase", purchaseId);
   const read = useQuery({
     queryKey: key,
@@ -229,6 +251,8 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
     gcTime: 0,
     retry: false,
   });
+  // Back on this page: the sale may have ended or moved on another one or another phone meanwhile.
+  useReadOnReturn(branchId, "purchase", allowed, true, purchaseId);
   const readKind = read.error ? failureOf(read.error).kind : null;
   useLost(readKind === "forbidden" ? read.error : null);
   const purchase = read.data?.data;
@@ -255,7 +279,7 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
   /** Each « Confirmer la remise », so the same words after another try are said again. */
   const [tries, setTries] = useState(0);
   // Ticked at one amount and read again at another: the tick no longer holds, and the page says why.
-  const moved = purchase !== undefined && ackedAmount !== null && ackedAmount !== purchase.amountDue;
+  const moved = purchase?.state === "ready" && ackedAmount !== null && ackedAmount !== purchase.amountDue;
   const why = notice ?? (moved ? tp("counter.handover.balanceChanged") : null);
   // Said once by a screen reader as it appears, never again as its wait counts down.
   useAnnounce(
@@ -277,16 +301,23 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
   const gate = useGate(context, "handover-waiting");
   if (gate || !active) return gate;
   const place = placeOf(context, active);
+  const plan = purchase?.plan;
   const back = () => {
-    router.dismissTo(SALES);
+    if (!inOffers) router.dismissTo(SALES);
+    else if (plan) router.dismissTo({ pathname: PLAN_SALES, params: { id: plan.id } });
+    else router.dismissTo(OFFERS);
   };
+  const backLabel = inOffers ? tp(plan ? "reservations.released.back" : "plans.own.back") : tp("counter.back");
   if (!allowed) return <Denied context={context} what="sales" />;
-  if (readKind === "missing" || purchaseId === "") return <HandoverMissing header={header} onBack={back} />;
+  if (readKind === "missing" || purchaseId === "")
+    return <HandoverMissing header={header} onBack={back} backLabel={backLabel} />;
   if (!purchase)
     return <ProWaiting header={header} testID="handover-waiting" stopped={stopOf(read, () => void read.refetch())} />;
+  // Without the counter, only what a plan sold is theirs to read: any other is as if it weren't there (T7, T20).
+  if (!confirms && !plan) return <HandoverMissing header={header} onBack={back} backLabel={backLabel} />;
 
   /** Reads the purchase again, now, whatever the phone says of its connection: the board moves on too. */
-  async function readAgain(): Promise<CounterPurchase | null> {
+  async function readNow(): Promise<CounterPurchase | null> {
     await client.cancelQueries({ queryKey: key, exact: true });
     const fresh = await client
       .query<Fetched<CounterPurchase>>({
@@ -297,8 +328,7 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
         staleTime: 0,
       })
       .catch(() => null);
-    void client.invalidateQueries({ queryKey: keys.branch(branchId, "purchases"), exact: true });
-    void client.invalidateQueries({ queryKey: keys.branch(branchId, "reservations"), exact: true });
+    saleMoved(client, branchId);
     return fresh?.data ?? null;
   }
 
@@ -332,9 +362,10 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
       );
       const done = await redeemPurchase(send, command.key(body), branchId, purchaseId, handover);
       command.settle();
+      // A read still on its way is from before it: it never takes the receipt's place.
+      await client.cancelQueries({ queryKey: key, exact: true });
       client.setQueryData<Fetched<CounterPurchase>>(key, { data: done, at: done.serverTime });
-      void client.invalidateQueries({ queryKey: keys.branch(branchId, "purchases"), exact: true });
-      void client.invalidateQueries({ queryKey: keys.branch(branchId, "reservations"), exact: true });
+      saleMoved(client, branchId);
       forgetCode();
       setReceipt("");
       setAckedAmount(null);
@@ -372,12 +403,12 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
       if (failure.kind === "rule" && failure.code === "BALANCE_CHANGED") {
         setAckedAmount(null);
         setNotice(tp("counter.handover.balanceChanged"));
-        await readAgain();
+        await readNow();
         return;
       }
       if (failure.kind === "stateConflict" || failure.kind === "missing" || failure.kind === "rule") {
         // Handed over meanwhile, ended, held by a case, or short on the shelf: the purchase says which.
-        const fresh = await readAgain();
+        const fresh = await readNow();
         if (fresh?.state === "collected") setOutcome("met");
         else if (fresh && boardStateAt(fresh, now) === "ready") setNotice(tp("counter.handover.stock"));
         return;
@@ -390,7 +421,7 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
 
   async function check() {
     setPhase("checking");
-    const fresh = await readAgain();
+    const fresh = await readNow();
     if (!fresh) {
       setPhase("unconfirmed");
       return;
@@ -412,6 +443,31 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
         receipt={receiptView}
         met={outcome === "met"}
         onBack={back}
+        backLabel={backLabel}
+      />
+    );
+  // A plan's sale that's over: never handed over, and its page says why. Any other that ended is in M12.
+  const over = overOf(purchase);
+  if (over)
+    return (
+      <HandoverOver
+        header={header}
+        over={over}
+        onStock={
+          plan?.ended === "not_supplied" && holds(context, "adjust_stock")
+            ? () => {
+                router.push(
+                  {
+                    pathname: "/pro/boutique/article",
+                    params: { variant: purchase.variantId, condition: purchase.condition },
+                  },
+                  { withAnchor: true },
+                );
+              }
+            : null
+        }
+        onBack={back}
+        backLabel={backLabel}
       />
     );
   if (phase === "unconfirmed" || phase === "checking")
@@ -428,6 +484,12 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
         place={place}
       />
     );
+  const onCannot =
+    publishes && plan
+      ? () => {
+          router.push({ pathname: inOffers ? PLAN_CANNOT : CANNOT, params: { id: purchaseId } });
+        }
+      : null;
   // While a handover is on its way, its answer decides, not the time (T1): the form waits, busy.
   const inFlight = phase === "sending";
   if (!inFlight) {
@@ -436,9 +498,29 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
       return <ProWaiting header={header} testID="handover-waiting" stopped={stopOf(read, () => void read.refetch())} />;
     const state = boardStateAt(purchase, now);
     if (state === "ended") return <Redirect href={{ pathname: RELEASED, params: { id: purchase.reservationId } }} />;
-    if (state === "held") return <HandoverSuspended header={header} order={orderOf(purchase)} onBack={back} />;
+    if (state === "held")
+      return (
+        <HandoverSuspended
+          header={header}
+          order={orderOf(purchase)}
+          onBack={back}
+          backLabel={backLabel}
+          onCannot={onCannot}
+        />
+      );
   }
-  const view = handoverOf(purchase);
+  const view = handoverOf(purchase, now);
+  if (!confirms)
+    return (
+      <HandoverToRead
+        header={header}
+        order={orderOf(purchase)}
+        late={view.late}
+        onCannot={onCannot}
+        onBack={back}
+        backLabel={backLabel}
+      />
+    );
   const acked = ackedAmount === purchase.amountDue;
   const waiting = waitLeft !== null;
   const ready =
@@ -479,6 +561,61 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
         void confirm(purchase.amountDue);
       }}
       place={place}
+      // Never both at once: while a handover is on its way, its answer comes first.
+      onCannot={inFlight ? null : onCannot}
+    />
+  );
+}
+
+/** What's left to hand over of one of the branch's plans that succeeded (M15's « Voir les réservations à remettre »), for
+ * whoever holds the counter or publishes plans there. */
+export function PlanSalesPage() {
+  const context = useProContext();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  // Another branch chosen: this plan isn't its own, and the page goes home (`useOpenedFor`).
+  return <PlanSales key={id ?? ""} context={context} planId={id ?? ""} />;
+}
+
+function PlanSales({ context, planId }: { context: ProContextState; planId: string }) {
+  const header = useProHeader(context);
+  const router = useRouter();
+  const online = useOnline();
+  const send = useApi();
+  const client = useQueryClient();
+  const branchId = context.active?.branch.id ?? "";
+  const opened = useOpenedFor(branchId);
+  const own = opened === branchId;
+  const allowed = own && (allowedAt(context) || holds(context, "publish_offers"));
+  const queryKey = keys.branch(branchId, "plan-purchases", planId);
+  const queryFn = branchPurchasesQuery(send, branchId, { planId });
+  const list = useQuery({ queryKey, queryFn, enabled: useIsFocused() && allowed && branchId !== "" && planId !== "" });
+  useLost(list.error);
+  const kept = allowed ? list.data : undefined;
+  const now = useServerNow(
+    kept?.data.serverTime,
+    list.dataUpdatedAt,
+    (kept?.data.items ?? []).map((one) => one.deadline),
+  );
+  const gate = useGate(context, "plan-sales-waiting");
+  if (gate || !context.active) return gate;
+  if (!own || planId === "") return <ToHome home={OFFERS} />;
+  if (!allowed) return <Denied context={context} what="sales" />;
+  const retry = () => {
+    readAgain(client, queryKey, queryFn);
+  };
+  if (!kept) return <ProWaiting header={header} testID="plan-sales-waiting" stopped={stopOf(list, retry)} />;
+  const cards = (["ready", "held"] as const).flatMap((filter) => boardOf(kept.data.items, now, filter).cards);
+  return (
+    <PlanSalesList
+      header={header}
+      cards={cards}
+      stale={staleOf(kept.at, online, [list], retry)}
+      onOpen={(card) => {
+        router.push({ pathname: PLAN_SALE, params: { id: card.id } });
+      }}
+      onBack={() => {
+        router.dismissTo({ pathname: SHOP_PLAN, params: { id: planId } });
+      }}
     />
   );
 }

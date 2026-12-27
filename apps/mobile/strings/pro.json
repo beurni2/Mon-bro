@@ -1554,6 +1554,7 @@
       "other": "Vérifiez ce point."
     },
     "own": {
+      "sales": "Voir les réservations à remettre",
       "section": "Plans d’offre",
       "private": "Offres privées",
       "older": "Voir les plans plus anciens",
@@ -1987,6 +1988,8 @@
     },
     "headSpoken": "{reference}. {line}",
     "handedOver": "Remis le {date}",
+    "late": "Dernier jour passé · {date}",
+    "lateSpoken": "Dernier jour passé le {date}",
     "openReceipt": "Ouvrir le reçu",
     "openReceiptLabel": "Ouvrir le reçu de la réservation {reference}",
     "back": "Revenir aux ventes",
@@ -2002,6 +2005,8 @@
       "receiptLabel": "Numéro du reçu de la boutique",
       "receiptInvalid": "Vérifiez le numéro du reçu, puis réessayez.",
       "ack": "J’ai encaissé {amount} et je remets le produit au client.",
+      "ackNothing": "Rien à encaisser : je remets le produit au client.",
+      "late": "Le dernier jour de retrait est passé. Le produit peut encore être remis.",
       "notice": "Une fois la remise confirmée, le code est utilisé.",
       "confirm": "Confirmer la remise",
       "sending": "Confirmation en cours…",
@@ -2038,6 +2043,33 @@
     },
     "suspended": {
       "title": "Remise suspendue"
+    },
+    "over": {
+      "title": "Vente terminée",
+      "notSupplied": "Vous n’avez pas pu fournir ce produit. {amount} reviennent au client.",
+      "dispute": "Un dossier a été décidé pour le client. Ne remettez pas le produit.",
+      "takenBack": "Le prestataire a rendu son paiement au client. Ne remettez pas le produit.",
+      "unsaid": "Ne remettez pas le produit."
+    },
+    "order": {
+      "title": "Réservation à remettre"
+    },
+    "ofPlan": {
+      "title": "Réservations à remettre",
+      "back": "Revenir au plan"
+    },
+    "cannot": {
+      "open": "Je ne peux pas fournir ce produit",
+      "title": "Vous ne pouvez pas fournir ce produit ?",
+      "back": "{amount} reviennent au client et cette vente s’arrête. Le prix des autres clients ne change pas.",
+      "reason": "Pourquoi ?",
+      "reasonHint": "Seul Mon Bro lit votre réponse.",
+      "confirm": "Arrêter cette vente",
+      "sending": "Envoi en cours…",
+      "keep": "Garder cette vente",
+      "unknown": "La réponse n’est pas arrivée. Réessayez : rien ne sera fait deux fois.",
+      "failed": "Cette vente n’a pas pu être arrêtée. Réessayez.",
+      "stock": "Produit cassé ou perdu ? Corrigez aussi votre stock."
     },
     "missing": {
       "title": "Réservation introuvable",

@@ -2,7 +2,7 @@
 // (./payment-world.ts): a shop Studio approved, with an account its partner verified long ago; its sales, handed over
 // and past their time; the daily preparation; and an operator who previews and sends.
 import { randomUUID } from "node:crypto";
-import { ensurePayouts, type Movement } from "@monbro/api/testing";
+import { ensurePayouts, type Movement, type PartnerAdapter } from "@monbro/api/testing";
 import { expect } from "vitest";
 import { AT, branch, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
@@ -67,7 +67,7 @@ export interface SeenPayout {
   /** The orders in it that it pays, the first made first. */
   readonly pays: readonly string[];
 }
-/** The payouts of this world, the first made first. */
+/** The payouts of this world, the first made first; of those made together, the one with the first sale collected. */
 export async function payoutsOf(world: PaymentWorld, shop?: Pick<PaidShop, "branch">): Promise<SeenPayout[]> {
   return [
     ...(await world.sql<SeenPayout[]>`
@@ -78,7 +78,8 @@ export async function payoutsOf(world: PaymentWorld, shop?: Pick<PaidShop, "bran
                    WHERE l.payout_id = p.id AND l.pays ORDER BY o.handed_over_at, o.id) AS pays
       FROM app.payout p
       WHERE p.id <> ALL (${world.earlier}) AND ${shop === undefined ? world.sql`true` : world.sql`p.branch_id = ${shop.branch}`}
-      ORDER BY p.created_at, p.id`),
+      ORDER BY p.created_at, (SELECT min(o.handed_over_at) FROM app.payout_line l JOIN app.paid_order o ON o.id = l.order_id
+                              WHERE l.payout_id = p.id), p.id`),
   ];
 }
 export async function onlyPayout(world: PaymentWorld, shop?: Pick<PaidShop, "branch">): Promise<SeenPayout> {
@@ -97,12 +98,12 @@ export async function payoutSteps({ sql }: PaymentWorld, payoutId: string): Prom
 export const sendsOf = (world: PaymentWorld, { reference }: Pick<SeenPayout, "reference">): number =>
   world.askedOut.filter((call) => call === `send ${reference}`).length;
 
-/** The worker prepares today's payouts now, as it does each day at six, and as it starts. */
-export async function prepare(world: PaymentWorld): Promise<void> {
+/** The worker prepares today's payouts now, as it does each day at six, and as it starts, with the partner it knows. */
+export async function prepare(world: PaymentWorld, knows?: { readonly partner?: PartnerAdapter }): Promise<void> {
   await world.sql`UPDATE app.job SET run_at = greatest(created_at, ${new Date(Number(world.now().epochMicroseconds / 1000n)).toISOString()})
                   WHERE kind = 'payouts.prepare' AND state = 'queued'`;
   await ensurePayouts(world);
-  await world.work();
+  await world.work(knows);
 }
 
 export const preview = (world: PaymentWorld, who: string, ids: readonly string[]): Promise<Json> =>

@@ -430,6 +430,9 @@ export type ShopReservation = {
   stockException: boolean;
   /** The purchase it makes (slice 8b): a reserved one opens the counter's handover (M17). */
   purchaseId: string;
+  /** With one a Plan d'offre made alone (Stage 6): no deadline ends it (T43, FQ135); its money may be the simulated
+   * partner's (T44). */
+  plan?: { late: boolean; simulated: boolean };
 };
 
 /** The branch's reservations, with the server's time of the answer (T1). */
@@ -453,6 +456,7 @@ export const shopReservation = (body: BranchReservationBody): ShopReservation =>
   onHold: body.on_hold,
   stockException: body.stock_exception,
   purchaseId: body.purchase_id,
+  ...(body.campaign ? { plan: { late: body.campaign.late, simulated: isSimulated(body.campaign) } } : {}),
 });
 
 /** The most pages read in one go, 100 each: a pilot branch has far fewer reservations. */

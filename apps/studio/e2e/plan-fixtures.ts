@@ -16,6 +16,13 @@ const read = {
   status: 200,
 } as const;
 
+const decide = {
+  operation: "decideStudioCampaign",
+  method: "POST",
+  path: "/v1/studio/campaigns/{campaign_id}/decisions",
+  status: 201,
+} as const;
+
 const linesOf = (name: string) => contractExample("listStudioCampaigns", name)["items"] as readonly Body[];
 const plan = (name: string): Body => contractExample("getStudioCampaign", name);
 
@@ -94,6 +101,38 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // Closed to new buyers before it opens: nobody has paid yet.
   "web-plan-scheduled-stopped": { ...read, body: { ...plan("scheduled"), stops: ["not_open"] } },
+  // Stopped by Mon Bro before it opens, and stopped while its shop lacks pieces; opened again, then open again in one
+  // case and still short in the other.
+  "web-plan-scheduled-stopped-by-us": { ...read, body: { ...plan("scheduled"), stops: ["stopped"] } },
+  "web-plan-stopped-twice": { ...read, body: { ...plan("stopped"), stops: ["units_missing", "stopped"] } },
+  "web-plan-resumed": { ...decide, body: plan("resumed") },
+  "web-plan-resumed-short": { ...decide, body: { ...plan("resumed"), stops: ["units_missing"] } },
+  // Full, and stopped by Mon Bro; and its first buyer paying.
+  "web-plan-full-stopped": {
+    ...read,
+    body: { ...plan("stopped"), being_paid: 6, free: 0 },
+  },
+  "web-plan-first-paying": {
+    ...read,
+    body: {
+      ...running,
+      confirmed: 0,
+      being_paid: 1,
+      free: 29,
+      tiers: (running["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
+      if_cancelled: { buyers: 0, back_xof: 0 },
+    },
+  },
+  "web-plan-reason-refused": {
+    ...decide,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: messageOf("INVALID_REQUEST"),
+      request_id: "req_web_plan_reason",
+      param: "reason",
+    },
+  },
   // Ended with nobody in it: at its close, or cancelled before it opened.
   "web-plan-nobody": {
     ...read,
