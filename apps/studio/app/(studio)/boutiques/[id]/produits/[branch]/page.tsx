@@ -27,7 +27,7 @@ import {
   productsPath,
   REGISTRATIONS,
 } from "../../../../../../src/shops.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { Empty } from "../../../../empty.tsx";
 import { Lines } from "../../../../facts.tsx";

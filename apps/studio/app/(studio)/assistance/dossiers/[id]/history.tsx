@@ -2,7 +2,7 @@
 // set apart. A text the page shows already isn't repeated. The case's page shows it whole; the decision's (./decider),
 // what was written there.
 import { eventWords, type CaseEvent, type EventKind, type Reader, type SupportCase } from "../../../../../src/cases.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { Icon } from "../../../../icons.tsx";
 
 type When = (at: string) => string;

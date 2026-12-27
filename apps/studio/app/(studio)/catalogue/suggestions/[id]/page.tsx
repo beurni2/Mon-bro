@@ -16,7 +16,7 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { waitsForStudio } from "../../../../../src/submission-decision.ts";
 import { isDecided, placeInQueue, submissionHref } from "../../../../../src/submissions.ts";
 import { pickSuggestion } from "../../../../../src/suggestion-pick.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";

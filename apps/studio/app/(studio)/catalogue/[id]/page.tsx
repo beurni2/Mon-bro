@@ -23,7 +23,7 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { pickProposal } from "../../../../src/proposal-pick.ts";
 import { waitsForStudio } from "../../../../src/submission-decision.ts";
 import { describedNow, isDecided, placeInQueue, shopWords, submissionHref } from "../../../../src/submissions.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";

@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 
 import { secondFactorState, signInState } from "../../src/cookies.ts";
 import { secondsUntil } from "../../src/session.ts";
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 import { Interrupted } from "../interrupted.tsx";
 import { Wordmark } from "../wordmark.tsx";
 import { CodeStep, PhoneStep, SecondFactorStep, type Step } from "./forms.tsx";

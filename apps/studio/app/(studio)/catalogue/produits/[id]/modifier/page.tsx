@@ -23,7 +23,7 @@ import { entryHref, entryIdOf, entryPlaceOf, kindWords, latest, titleOf } from "
 import { fixedOf, schemaOf, startOf } from "../../../../../../src/entry-form.ts";
 import { APPROVED_QUERY, choicesFor, currentImageOf, pickPhoto, pickPhotoPage } from "../../../../../../src/photos.ts";
 import { allows } from "../../../../../../src/roles.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { environmentOf, viewerRoles } from "../../../../../../src/viewer.ts";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";

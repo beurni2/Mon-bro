@@ -12,7 +12,7 @@ import { wordsOf } from "../../../../src/entries.ts";
 import { allows } from "../../../../src/roles.ts";
 import { categoryChoices, categoryIdOf } from "../../../../src/schemas.ts";
 import type { PickedShopType } from "../../../../src/shop-types.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { Empty } from "../../empty.tsx";
 import { Lines } from "../../facts.tsx";
 import { PageHead } from "../../head.tsx";

@@ -27,7 +27,7 @@ import {
 } from "../../../../../src/payouts.ts";
 import { idOf } from "../../../../../src/reading.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
 import { Facts, Lines } from "../../../facts.tsx";
