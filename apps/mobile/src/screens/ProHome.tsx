@@ -66,6 +66,8 @@ export type DashboardProps = {
   refreshing?: string | null | undefined;
   failed?: HomeFailure | null | undefined;
   onOpen: (kind: TodoKind) => void;
+  /** The owner's turn to have this branch checked (FQ146), before anything else waits there. */
+  check?: { label: string; onOpen: () => void } | null | undefined;
   /** For someone who only follows the branch's money, the way to it, whatever waits (M04 / Finance). */
   onMoney?: (() => void) | null;
   onBack: () => void;
@@ -73,7 +75,7 @@ export type DashboardProps = {
 
 /** M04 / Tableau de bord (F19), M04 / Rien à traiter (F12) and M04 / Finance. */
 export function Dashboard(props: DashboardProps) {
-  const { header, todos, all, stale, failed, onOpen, onBack } = props;
+  const { header, todos, all, stale, failed, onOpen, check, onBack } = props;
   return (
     <Screen testID="pro-home" tabbed header={header}>
       <Txt variant="title">{tp("home.title")}</Txt>
@@ -84,9 +86,10 @@ export function Dashboard(props: DashboardProps) {
         ) : (
           <Loading />
         )
-      ) : todos.length > 0 ? (
+      ) : todos.length > 0 || check ? (
         <Card testID="pro-home-todos">
           <View style={styles.todos}>
+            {check ? <Link label={check.label} chevron onPress={check.onOpen} testID="pro-home-check" /> : null}
             {todos.map((one) => (
               <Link
                 key={one.kind}

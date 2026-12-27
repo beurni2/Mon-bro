@@ -20,7 +20,7 @@ Written on 27 December 2026 by the web lane. Sources: spec §2, §18, §19, §26
 
 ## What can be asked for again
 
-The address, its photo and its document. The zone and the hours follow the day the owner's page in the app sends them.
+The address, its zone, its hours, its photo and its document. The zone and the hours joined with the owner's page in the app (`web/st6-ask-zone`).
 
 ## Who
 

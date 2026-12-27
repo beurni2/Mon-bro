@@ -26,6 +26,8 @@ export const DOCUMENT_KINDS: readonly DocumentKind[] = ["identity_document", "br
  * server no longer has (the file must be chosen again). */
 export type AttachError = "type" | "size" | "unreadable" | "camera" | "slow" | "needed" | "again";
 
+type GoesWith = "file" | "request" | "check";
+
 type Actions = {
   /** Disabled while the application is being sent, or offline. */
   disabled?: boolean | undefined;
@@ -46,14 +48,17 @@ export type PhotoCardProps = Actions & {
   requested?: boolean | undefined;
   /** F25: there's one already, which stays in the history. */
   replace?: boolean | undefined;
-  /** Where the chosen photo goes: with the application, or with the items Studio asked for. */
-  goesWith?: "file" | "request" | undefined;
+  /** Where the chosen photo goes: with the application, with the items Studio asked for, or for one shop's own
+   * check, which isn't the business's file. */
+  goesWith?: GoesWith | undefined;
   onGallery: () => void;
   onCamera: () => void;
   onRemove: () => void;
 };
 
-function errorWords(error: AttachError, of: "photo" | "document"): string {
+function errorWords(error: AttachError, of: "photo" | "document", goesWith?: GoesWith): string {
+  if (error === "needed" && goesWith === "check")
+    return tp(of === "photo" ? "attach.errors.photoMissing" : "attach.errors.documentMissing");
   if (error === "type") return tp(of === "photo" ? "attach.errors.photoType" : "attach.errors.documentType");
   if (error === "needed") return tp(of === "photo" ? "attach.errors.photoNeeded" : "attach.errors.documentNeeded");
   return tp(`attach.errors.${error}`);
@@ -144,9 +149,11 @@ export function PhotoCard(props: PhotoCardProps) {
       ? tp(
           product
             ? "attach.productChosen"
-            : props.goesWith === "request"
-              ? "attach.photoChosenRequest"
-              : "attach.photoChosen",
+            : props.goesWith === "check"
+              ? "attach.photoReady"
+              : props.goesWith === "request"
+                ? "attach.photoChosenRequest"
+                : "attach.photoChosen",
         )
       : product
         ? tp("attach.productNone")
@@ -156,7 +163,7 @@ export function PhotoCard(props: PhotoCardProps) {
             ? tp("attach.photoSaved")
             : tp("attach.photoNone");
   const add = tp(props.requested ? "attach.readable" : "attach.gallery");
-  const error = props.error ? errorWords(props.error, "photo") : "";
+  const error = props.error ? errorWords(props.error, "photo", props.goesWith) : "";
   return (
     <Card testID={props.testID} style={edgeOf(props.error)}>
       <Title title={title} />
@@ -215,7 +222,7 @@ export function PhotoCard(props: PhotoCardProps) {
 export type DocumentCardProps = Actions & {
   kind: DocumentKind;
   chosen: boolean;
-  goesWith?: "file" | "request" | undefined;
+  goesWith?: GoesWith | undefined;
   onPick: () => void;
   onRemove: () => void;
 };
@@ -224,14 +231,21 @@ export type DocumentCardProps = Actions & {
 export function DocumentCard(props: DocumentCardProps) {
   const disabled = Boolean(props.disabled);
   const title = tp(`attach.kind.${props.kind}`);
-  const error = props.error ? errorWords(props.error, "document") : "";
+  const error = props.error ? errorWords(props.error, "document", props.goesWith) : "";
+  const forCheck = props.goesWith === "check";
   return (
     <Card testID={props.testID} style={edgeOf(props.error)}>
       <Title title={title} />
       <Txt variant="sub" testID={`${props.testID}-line`}>
         {props.chosen
-          ? tp(props.goesWith === "request" ? "attach.documentChosenRequest" : "attach.documentChosen")
-          : tp("attach.documentAsked")}
+          ? tp(
+              forCheck
+                ? "attach.documentReady"
+                : props.goesWith === "request"
+                  ? "attach.documentChosenRequest"
+                  : "attach.documentChosen",
+            )
+          : tp(forCheck ? "attach.documentKinds" : "attach.documentAsked")}
       </Txt>
       {props.chosen ? (
         <>

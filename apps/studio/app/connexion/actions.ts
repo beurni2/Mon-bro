@@ -27,6 +27,7 @@ import {
   mockCookie,
   secondFactorState,
   signInState,
+  takeAsked,
 } from "../../src/cookies.ts";
 import { field } from "../../src/form.ts";
 import { burkinaNumber, PHONE_LENGTH, sixDigits } from "../../src/phone.ts";
@@ -175,7 +176,8 @@ export async function verifySecondFactor(_previous: StepResult, form: FormData):
   // A session this browser already held is revoked, not just overwritten.
   await endSession();
   await keepSession(result.data.session);
-  redirect("/a-traiter");
+  // On to the page that was asked for before the sign-in, when there was one.
+  redirect((await takeAsked()) ?? "/a-traiter");
 }
 
 /** A step whose cookie has expired: back to the number, saying why. */

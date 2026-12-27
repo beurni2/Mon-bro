@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(297);
+    expect(OPERATIONS.length).toBe(304);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -173,8 +173,9 @@ describe("every operation", () => {
         if (op.versioned) expect(parameters).toContain("#/components/parameters/IfMatch");
         else expect(parameters).not.toContain("#/components/parameters/IfMatch");
         // A 201 creates something, under an Idempotency-Key; only a POST does. A POST that only
-        // issues something nothing keeps (a document's read URL) answers 200, without one.
-        expect(op.ok.status === 201).toBe(op.idempotent === true);
+        // issues something nothing keeps (a document's read URL) answers 200, without one. Joining a
+        // Plan d'offre alone answers 202 with a key: its payment has started, nothing is confirmed (spec §30; T34).
+        expect(op.ok.status === 201 || op.id === "joinCampaign").toBe(op.idempotent === true);
         if (op.idempotent) expect(op.method).toBe("post");
         // A DELETE answers nothing, and sent again it finds nothing: it needs no key.
         if (op.method === "delete") expect(op.ok.status).toBe(204);
@@ -525,6 +526,8 @@ describe("the projection rules (T9, T13, T14)", () => {
       "CatalogImageSize.url",
       "DocumentReadUrl.url",
       "ImageReadUrl.url",
+      // Stage 6: the partner's page for one payment, for its buyer alone (T13, T34).
+      "Payment.pay_url",
       // Signed for each reader after the authorization check, short-lived (T14): a request's photos
       // for its buyer and its eligible branches, an offer's photos for its buyer alone (T71).
       "PrivatePhoto.small_url",
@@ -1686,8 +1689,11 @@ describe("the projection rules (T9, T13, T14)", () => {
           "prices",
           "price_count",
           "counted_until",
+          "campaigns",
           "server_time",
         ]),
+        // Stage 6: its Plans d'offre, as « Bons plans » lists them; campaigns.test.ts holds their fields.
+        ...properties({ $ref: "#/components/schemas/CampaignSummary" }),
         // Stage 3: its own current prices, each its pack's public card (T9; spec §18).
         ...of("StorefrontPrice", ["id", "variant", "amount_xof", "confirmed_at", "expires_at"]),
         ...properties({ $ref: "#/components/schemas/CatalogVariantSummary" }),

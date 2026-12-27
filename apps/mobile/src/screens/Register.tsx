@@ -341,7 +341,7 @@ const cityWords = (): PickerWords => ({
   loading: tp("loading"),
   inactive: "",
 });
-const zoneWords = (): PickerWords => ({
+export const zoneWords = (): PickerWords => ({
   label: tp("register.zone"),
   field: (zone) => tp("register.zoneField", { zone }),
   none: tp("register.zoneNone"),

@@ -23,9 +23,10 @@ import {
   ZoneRef,
 } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
+import { CampaignSummary } from "./campaigns.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
 import { countUntil, StorefrontPrice } from "./prices.ts";
-import { OpeningHours, PublicStorefront } from "./pro.ts";
+import { PickupPlace, PublicStorefront } from "./pro.ts";
 
 const PICKUP_DIGITS = "^[0-9]{6}$";
 
@@ -127,16 +128,6 @@ export const ReservationState = named(
   "ReservationState",
   "reserved: held until its deadline; collected: handed over (spec §14); cancelled by the buyer; expired at its deadline, by the server's clock at every read (T1), whatever the sweep has done, unless a case holds it (`on_hold`); resolved by a support case (spec §17). Each but reserved has released its units once (A05), or handed them over. A shop never ends a buyer's reservation (FQ45): one past its deadline is already expired and its units free, so there's nothing for the branch to release.",
   Type.Enum(["reserved", "collected", "cancelled", "expired", "resolved"]),
-);
-
-export const PickupPlace = named(
-  "PickupPlace",
-  "Where and when to collect, from the branch's own details: shown before reserving and kept with the reservation (spec §14).",
-  Type.Object({
-    address: Type.String(),
-    landmark: opt(Type.String()),
-    hours: Type.Array(OpeningHours),
-  }),
 );
 
 export const ReservationPreview = named(
@@ -555,7 +546,7 @@ export const StorefrontLink = named(
 
 export const PublicStorefrontView = named(
   "PublicStorefrontView",
-  "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices, never its registered products or its stock (ai §1.2; T11); Plans d'offre come with Stage 6. Its reviews are `listStorefrontReviews`'.",
+  "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices, never its registered products or its stock (ai §1.2; T11), and its Plans d'offre are those it published. Its reviews are `listStorefrontReviews`'.",
   Type.Object({
     storefront: PublicStorefront,
     other_branches: Type.Array(StorefrontLink, { description: "Empty when the merchant has one published branch." }),
@@ -570,6 +561,13 @@ export const PublicStorefrontView = named(
     counted_until: countUntil(
       "the prices `price_count` counts, those past the hundredth included",
       "the shop may confirm a price, or take one down,",
+    ),
+    campaigns: opt(
+      Type.Array(CampaignSummary, {
+        maxItems: 100,
+        description:
+          "Its Plans d'offre open or about to open, as « Bons plans » lists them (`listCampaigns`): the soonest to close first, then id. One that takes nobody new is there too, `suspended`, whatever the shop's standing: a plan that runs is never said not to (FQ143). Empty with none; absent from an answer that doesn't say.",
+      }),
     ),
     server_time: serverTime(),
   }),

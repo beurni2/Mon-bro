@@ -18,7 +18,7 @@ version of the app.
 | Categories | M01's chips, the shop's own already chosen | the same write |
 | Address | « Adresse de retrait » (F25, unchanged) | `PATCH /v1/branches/{id}` |
 | Hours | the hours as saved, and « Modifier les horaires », which opens F41's page | that page saves them |
-| Zone | the zone as it is, with who to tell when it's the wrong one | nothing: no route changes a branch's zone yet (below) |
+| Zone | the zone as it is, with who to tell when it's the wrong one (since `app/st6-address-check`: M01's picker) | nothing (since: the branch's `zone_id`) |
 | Façade's photo | the photo card (F25, unchanged) | the address's write |
 | Documents | a card for each (F25, unchanged) | the submission |
 
@@ -61,11 +61,10 @@ version of the app.
 
 ## The zone
 
-The contract's `BranchChange` has no zone (« it keeps its zone »), so neither the shop nor Studio can change one. The api
-lane is asked for it while the file is a draft or sent back, before anything is sold there. Until then Studio doesn't ask
-for a zone (the web lane's list holds the items the app can answer), and a file already asked for one can be sent again
-with the zone shown. One case stays shut until then: a zone closed since, which only another zone can answer. The picker is
-M01's, in its own small branch once the server has the route.
+When this was built, the contract's `BranchChange` had no zone, so neither the shop nor Studio could change one: the page
+showed it as it was, and Studio didn't ask for one. The server has the route since (`docs/plans/stage-4-branch-check.md`),
+and `app/st6-address-check` has the picker (`docs/plans/app-address-check.md`, "The zone"), which replaces this page's line
+about the zone and its three sentences.
 
 ## States
 

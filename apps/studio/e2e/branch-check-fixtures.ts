@@ -78,7 +78,9 @@ const answered = (state: string, reason: string, fields: Readonly<Record<string,
 });
 const after = {
   approved: answered("approved", "Bail et façade conformes."),
-  asked: answered("needs_information", "La façade ne se voit pas en entier.", { requested_items: ["branch_photo"] }),
+  asked: answered("needs_information", "La façade ne se voit pas en entier. Quels sont vos horaires le samedi ?", {
+    requested_items: ["branch_hours", "branch_photo"],
+  }),
   rejected: answered("rejected", "Le bail est au nom d’une autre boutique."),
 };
 const read = {

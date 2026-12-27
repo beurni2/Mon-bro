@@ -118,6 +118,25 @@ export function formatDateTime(at: Instant, options: { now: Instant }): string {
 }
 
 /**
+ * "vendredi 4 décembre à 18 h": a plan's close and its pickup days, where the weekday helps (ux §11).
+ * The year only when it isn't today's, as `formatDateTime`.
+ */
+export function formatDayTime(at: Instant, options: { now: Instant }): string {
+  return `${WEEKDAYS[branchTime(at).weekday] ?? ""} ${formatDateTime(at, options)}`;
+}
+
+/** "5 décembre": a day alone, as in "du 5 décembre au 11 décembre"; the year only when it isn't today's. */
+export function formatDay(at: Instant, options: { now: Instant }): string {
+  const t = branchTime(at);
+  return date(t, t.year !== branchTime(options.now).year);
+}
+
+/** "18 h", "18:10": the time alone, beside a day already said. */
+export function formatTime(at: Instant): string {
+  return timeOfDay(branchTime(at));
+}
+
+/**
  * For a confirmation (ux §23). On the server's branch day: "Aujourd’hui à 09:05" as a label or at
  * the start of a sentence (`start: true`), "aujourd’hui à 09:05" inside one. On another day:
  * "1er décembre à 09:05" as a label, "le 1er décembre à 09:05" inside a sentence, so that

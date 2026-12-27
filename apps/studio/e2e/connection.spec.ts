@@ -379,6 +379,7 @@ test("a session that ended while the form was open goes to the sign-in, which sa
     },
   ]) {
     await addWord(page, context, false);
+    const { pathname, search } = new URL(page.url());
     await end();
     await button(page, "Ajouter ce mot").click();
     await expect(page).toHaveURL(`${BASE}/connexion?motif=session`);
@@ -386,6 +387,8 @@ test("a session that ended while the form was open goes to the sign-in, which sa
     await expect(page.getByRole("status")).toContainText("session");
     expect((await writes()).filter((seen) => seen.path.endsWith("/vocabulary"))).toEqual([]);
     expect(await opened(context, "__Host-mb_session")).toBeNull();
+    // Signed in again, the page they were on opens.
+    expect(await opened(context, "__Host-mb_asked")).toBe(pathname + search);
   }
 });
 

@@ -108,7 +108,9 @@ describe("who reads what (T9, T13)", () => {
       "refunds",
       "problems",
       "case_id",
+      "campaign_id",
       "purchase_id",
+      "pay_url",
       "can_check",
       "server_time",
     ].sort();
@@ -134,6 +136,16 @@ describe("who reads what (T9, T13)", () => {
         expect(field, `${op.id} ${field}`).not.toMatch(
           /^Studio|provider|partner|account|journal|history|assignee|follower|share|phone/u,
         );
+  });
+
+  it("gives the partner's page to the payment's buyer alone, in the payment's own read (T13, T34)", () => {
+    expect(OPERATIONS.filter((op) => fieldsOf(op).includes("Payment.pay_url")).map((op) => op.id)).toEqual([
+      "getPaymentAttempt",
+      "checkPaymentAttempt",
+    ]);
+    expect(
+      OPERATIONS.flatMap(fieldsOf).filter((field) => /pay_url$/u.test(field) && !field.startsWith("Payment.")),
+    ).toEqual([]);
   });
 
   it("gives the partner's references to Studio's finance alone, and no raw message, number or name to anyone (T13, T56)", () => {
@@ -239,7 +251,7 @@ describe("the examples add up (T32, T36, T38, T39)", () => {
       ({ value }) => value.received_xof !== ((value.amount_xof ?? 0) as number) + ((value.fees_xof ?? 0) as number),
     );
     expect(new Set(doubtful.map(({ value }) => value.id))).toEqual(
-      new Set(["pay_debby_riz", "pay_ben_riz", "pay_unasked"]),
+      new Set(["pay_debby_riz", "pay_debby_ventilateur_acompte", "pay_ben_riz", "pay_unasked"]),
     );
     for (const { where, value } of doubtful)
       expect([value.state, value.has_place, value.refund_owed_xof], where).toEqual(["to_verify", false, 0]);
@@ -258,7 +270,10 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
         expect(value.refund_owed_xof === 0, where).toBe(back);
       } else if (!("refunds" in value)) expect(value.refund_owed_xof, where).toBe(0);
       if (!("can_check" in value)) continue;
-      expect(value.can_check, where).toBe(state === "pending" || state === "to_verify");
+      // Another sum than asked is Mon Bro's to settle: the partner has nothing more to say of it (F13).
+      const asked = (value.amount_xof as number) + (value.fees_xof as number);
+      const oursToSettle = "received_xof" in value && value.received_xof !== asked;
+      expect(value.can_check, where).toBe((state === "pending" || state === "to_verify") && !oursToSettle);
       expect((value.problems as unknown[]).length === 0, where).toBe(value.case_id !== undefined);
       if (value.has_place !== true) expect("pickup_balance_xof" in value, where).toBe(false);
       // A refund that waits for the shop's money leads to the case that decided it.
@@ -269,6 +284,19 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
       if (problems.includes("refund_missing")) expect(value.refund_owed_xof, where).toBeGreaterThan(0);
       if (problems.includes("not_supplied")) expect(value.has_place, where).toBe(true);
     }
+  });
+
+  it("in the partner's page: only while the payment waits and its place is held, never once the buyer left or a sum was taken (T35)", () => {
+    const plans = values("getPaymentAttempt").filter(({ value }) => value.campaign_id !== undefined);
+    const by = new Map(plans.map(({ where, value }) => [where, ["pay_url" in value, value.state, value.can_check]]));
+    expect(by).toEqual(
+      new Map([
+        ["getPaymentAttempt/to_pay", [true, "pending", true]],
+        ["getPaymentAttempt/left_the_plan", [false, "pending", true]],
+        ["getPaymentAttempt/plan_other_sum", [false, "to_verify", false]],
+      ]),
+    );
+    for (const { where, value } of objects(ALL, "pay_url")) expect(value.state, where).toBe("pending");
   });
 
   it("in a payment as Studio reads it: the same times and the same check as its buyer's, all of a debit without a place owed back", () => {

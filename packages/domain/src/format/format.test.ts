@@ -10,7 +10,10 @@ import {
   formatAmountShort,
   formatConfirmedAt,
   formatDateTime,
+  formatDay,
+  formatDayTime,
   formatFullDateTime,
+  formatTime,
   spokenAmount,
 } from "./index.ts";
 
@@ -224,6 +227,25 @@ describe("formatConfirmedAt", () => {
 
   it("uses the specs' apostrophe", () => {
     expect(formatConfirmedAt(NOW, { now: NOW, start: true })).toContain("\u2019");
+  });
+});
+
+describe("formatDayTime, formatDay and formatTime (a plan's dates, ux §11)", () => {
+  it("write the weekday with the day and the hour, the day alone and the time alone", () => {
+    const now = "2026-12-03T10:00:00Z";
+    expect(formatDayTime("2026-12-04T18:00:00Z", { now })).toBe(fr("vendredi 4 décembre à 18 h"));
+    expect(formatDayTime("2026-12-01T09:05:00Z", { now })).toBe(fr("mardi 1er décembre à 09:05"));
+    expect(formatDay("2026-12-11T18:00:00Z", { now })).toBe(fr("11 décembre"));
+    expect(formatDay("2026-12-01T00:00:00Z", { now })).toBe(fr("1er décembre"));
+    expect(formatTime("2026-12-04T18:10:59Z")).toBe("18:10");
+    expect(formatTime("2026-12-04T18:00:00Z")).toBe(fr("18 h"));
+  });
+
+  it("add the year only when it isn't the year of the server's today", () => {
+    const now = "2026-12-31T23:59:59Z";
+    expect(formatDayTime("2027-01-02T18:00:00Z", { now })).toBe(fr("samedi 2 janvier 2027 à 18 h"));
+    expect(formatDay("2027-01-02T18:00:00Z", { now })).toBe(fr("2 janvier 2027"));
+    expect(formatDay("2026-12-31T00:00:00Z", { now })).toBe(fr("31 décembre"));
   });
 });
 

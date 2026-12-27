@@ -7,7 +7,7 @@ import Type from "typebox";
 import { amountXof, count, cursor, id, input, instant, noteText, serverTime, ZoneRef } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { CatalogVariantSummary } from "./catalog.ts";
-import { PickupPlace } from "./counter.ts";
+import { PickupPlace } from "./pro.ts";
 import { Operator } from "./studio.ts";
 
 export const PriceCheckOutcome = named(
