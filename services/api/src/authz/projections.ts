@@ -345,10 +345,51 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     OpeningHours: ["day", "opens", "closes"],
   },
   self: {
-    // A plan as everyone reads it, and whether its shop is outside their zones (B16; T18).
-    MyCampaign: ["campaign:Campaign", "outside_my_zones"],
-    // Empty until someone can have a place (`api/st6-join`).
-    MyParticipationPage: ["items[]", "server_time"],
+    // A plan as everyone reads it, whether its shop is outside their zones (B16; T18), and their own place alone.
+    MyCampaign: ["campaign:Campaign", "participation:Participation", "outside_my_zones"],
+    MyParticipationPage: ["items:MyParticipation[]", "next_cursor", "server_time"],
+    MyParticipation: ["campaign:CampaignSummary", "participation:Participation"],
+    // Never the partner's reference or its word, nor how many others are paying (T9, T10).
+    Participation: [
+      "id",
+      "campaign_id",
+      "state",
+      "ended_because",
+      "held_until",
+      "payment_id",
+      "payment_state",
+      "paid_xof",
+      "fees_xof",
+      "can_cancel",
+      "back_if_cancelled_xof",
+      "refund_owed_xof",
+      "refunded_xof",
+      "refund_state",
+    ],
+    // What joining would commit them to (B17; T33), and what came of « Payer » (T34).
+    CampaignQuote: [
+      "id",
+      "campaign_id",
+      "shop:DailyPriceShop",
+      "terms_hash",
+      "simulated",
+      "currency",
+      "kind",
+      "due_now_xof",
+      "fees_now_xof",
+      "total_now_xof",
+      "provisional_xof",
+      "maximum_xof",
+      "balance:CampaignBalance",
+      "networks:PaymentNetwork[]",
+      "pickup:CampaignPickup",
+      "outside_my_zones",
+      "cancel_before",
+      "expires_at",
+      "server_time",
+    ],
+    PaymentNetwork: ["id", "name"],
+    CampaignJoined: ["participation:Participation", "resumed", "server_time"],
     ...PLAN_PAGE,
     // The prices a buyer asked for (B08, B12; spec §6; T8, T10, T11): their own question and its zones, the
     // private answers given to them, each with its shop by name, zone and public page, and the lowest public
@@ -771,6 +812,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "refunds:Refund[]",
       "problems[]",
       "case_id",
+      "campaign_id",
       "can_check",
       "server_time",
     ],

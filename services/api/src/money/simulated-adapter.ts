@@ -18,10 +18,10 @@ import {
 } from "./partner.ts";
 import {
   CODES,
-  PAYOUT_NETWORK,
   SIGNATURE_HEADER,
   signedAt,
   SIMULATED,
+  SIMULATED_NETWORK,
   type SimulatedPartner,
 } from "./simulated-partner.ts";
 
@@ -164,6 +164,7 @@ export function simulatedAdapter(
   return {
     ...SIMULATED,
 
+    collectionNetworks: [SIMULATED_NETWORK],
     startCollection: async (asked) => heard(await partner.instruct.collection(asked), "a collection"),
     lookupCollection: async (reference) =>
       heard(await partner.lookup("collection", reference), "a collection's lookup"),
@@ -173,7 +174,7 @@ export function simulatedAdapter(
     lookupPayout: async (reference) => heard(await partner.lookup("payout", reference), "a payout's lookup"),
     refusesAccount: (code) => code === CODES.accountDeclined,
 
-    payoutNetworks: [PAYOUT_NETWORK],
+    payoutNetworks: [SIMULATED_NETWORK],
     checkAccount: (question) => Promise.resolve().then(() => accountAnswer(partner.account(question))),
 
     async statement(day) {

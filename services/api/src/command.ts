@@ -593,6 +593,7 @@ export interface OutboxEvent {
     | "campaign.published"
     | "campaign.decided"
     | "campaign.cancelled"
+    | "participation.held"
     | "review.hidden"
     | "thread.message_hidden"
     | "intent.removed"
@@ -642,7 +643,8 @@ export interface OutboxEvent {
     | "price_answer"
     | "payment"
     | "refund"
-    | "campaign";
+    | "campaign"
+    | "participation";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

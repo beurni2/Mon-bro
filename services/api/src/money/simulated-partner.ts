@@ -47,8 +47,8 @@ export async function simulatedPartnerPresent(environment: Environment, sql: Sql
 
 /** The account's one network, and its one currency. */
 const NETWORK = "Réseau A";
-/** What it pays out to. */
-export const PAYOUT_NETWORK = { id: "reseau_a", name: NETWORK } as const;
+/** What it takes payments from, and pays out to. */
+export const SIMULATED_NETWORK = { id: "reseau_a", name: NETWORK } as const;
 const CURRENCY = "XOF";
 
 /** Its own codes. The adapter maps them, and one of them is mapped by nobody. */
@@ -354,7 +354,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
    * and the same question always has the same answer (docs/plans/stage-4-payout-account.md section 4).
    */
   function account({ reference, network, phone }: AccountQuestion): string {
-    if (network !== PAYOUT_NETWORK.id) throw new Error("simulated partner: it doesn't pay out to that network");
+    if (network !== SIMULATED_NETWORK.id) throw new Error("simulated partner: it doesn't pay out to that network");
     const said: Readonly<Record<string, string>> = {
       "96": CODES.unmapped,
       "97": "",
