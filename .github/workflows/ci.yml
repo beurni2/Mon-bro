@@ -259,6 +259,43 @@ jobs:
       - id: part
         run: python3 tools/ci/ci_steps.py db-tests tests 2
 
+  database-3:
+    name: database-3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ci_steps.py db-check
+      - run: python3 tools/ci/ci_steps.py db-bootstrap
+      - id: part
+        run: python3 tools/ci/ci_steps.py db-tests tests 3
+
   privacy:
     name: privacy
     runs-on: ubuntu-24.04
@@ -322,7 +359,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [node, mobile, web, studio-1, studio-2, studio-3, studio-4, database-1, database-2, privacy, tools, guards]
+    needs: [node, mobile, web, studio-1, studio-2, studio-3, studio-4, database-1, database-2, database-3, privacy, tools, guards]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
