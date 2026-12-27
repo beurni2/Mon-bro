@@ -145,6 +145,8 @@ export type ComposeProps = {
   onCamera: () => void;
   onRemovePhoto: (key: string) => void;
   onPreview: () => void;
+  /** Reads the request again, for a photo of it that can't be opened. */
+  onReread: () => void;
   refusal?: string | undefined;
   offline: boolean;
   /** « Décrire mon offre avec mes mots »: the guidance, only when asked for (ADR-067). */
@@ -437,7 +439,7 @@ export function OfferCompose(props: ComposeProps) {
       <Txt variant="title" accessibilityRole="header">
         {view.title}
       </Txt>
-      <AskCard ask={view.ask} answering />
+      <AskCard ask={view.ask} answering={{ onReread: props.onReread }} />
       <Txt variant="section" accessibilityRole="header">
         {tp("offers.compose.yours")}
       </Txt>

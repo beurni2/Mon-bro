@@ -811,6 +811,7 @@ function ComposeForm({
         onCamera={() => void pick(() => pickPhoto("camera"))}
         onRemovePhoto={removePhoto}
         onPreview={preview}
+        onReread={refreshLead}
         refusal={refusal}
         offline={!online}
         guide={composeGuide}
