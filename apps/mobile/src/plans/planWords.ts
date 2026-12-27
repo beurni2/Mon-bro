@@ -46,6 +46,13 @@ export function stageAt(
   return plan.full ? "full" : "running";
 }
 
+/** Whether a buyer may ask to join it now: it takes someone, and no place of theirs still stands or may still be paid
+ * for (T32, T35). One that ended for a reason this version doesn't know may ask again, once its payment is settled:
+ * the server decides (src/plans/JoinFlow.tsx). */
+export const canJoin = (plan: TheirPlan, now: number) =>
+  stageAt(plan, now, plan.serverTime) === "running" &&
+  (plan.place === null || (plan.place.state === "ended" && !plan.place.checking));
+
 /** Whether its price can still move. */
 export const isLive = (stage: PlanStage) =>
   stage === "scheduled" || stage === "running" || stage === "full" || stage === "suspended";
@@ -89,6 +96,63 @@ function upfrontSaid(plan: Pick<PlanCard, "upfront">): Said {
   const words = (amount: (francs: number) => string) =>
     withFees(plan, tb("payments.paid", { kind: tb(`payments.kinds.${kind}`), amount: amount(paid) }), amount);
   return { text: words(formatAmount), spoken: words(spokenAmount) };
+}
+
+function placeView({ place, upfront, balance }: TheirPlan, live: boolean): PlaceView | null {
+  if (!place) return null;
+  const { paymentId } = place;
+  const base = { paymentId, title: null, body: null, paid: null, left: [] };
+  // Its payment is still to be made, or its page was left before the end: the way to it is right under.
+  if (place.state === "paying")
+    return { ...base, title: tb("payments.states.checking"), body: tb("plan.participation.paying") };
+  if (place.checking || place.state === "checking")
+    return { ...base, title: tb("payments.states.checking"), body: tb("payments.once") };
+  if (place.state === "ended") {
+    switch (place.ended) {
+      // The plan's own state says these.
+      case "minimum_not_met":
+      case "plan_cancelled":
+        return base;
+      // Why it ended never changes; what became of its money does, and that's what's said (T34, T35).
+      case "payment_failed":
+      case "payment_taken_back":
+        return place.settled === "confirmed"
+          ? { ...base, title: tb("payments.notIn") }
+          : {
+              ...base,
+              title: tb(`payments.states.${place.settled === "reversed" ? "reversed" : "failed"}`),
+              body: tb("payments.notIn"),
+            };
+      case "no_place":
+      case "amount_mismatch":
+      case "buyer_cancelled":
+      case "not_supplied":
+      case "dispute":
+        return { ...base, title: tb(`payments.reasons.${place.ended}`) };
+      default:
+        return { ...base, title: tb("payments.notIn") };
+    }
+  }
+  const deposit = upfront.kind === "deposit";
+  return {
+    ...base,
+    title: tb(deposit ? "plan.participation.confirmed.deposit" : "plan.participation.confirmed.full"),
+    // The phone's copy doesn't hold it.
+    paid:
+      place.paid === null
+        ? null
+        : {
+            label: tb(deposit ? "plan.participation.depositPaid" : "plan.participation.fullPaid"),
+            amount: amountSaid(place.paid),
+          },
+    left:
+      deposit && live && balance
+        ? [
+            { label: tb("join.leftNow"), amount: amountSaid(balance.now) },
+            { label: tb("join.leftMost"), amount: amountSaid(balance.most) },
+          ]
+        : [],
+  };
 }
 
 const placeOf = ({ shop }: Pick<PlanCard, "shop">) => place({ branch: { name: shop.name, zone: shop.zone } });
@@ -189,7 +253,8 @@ export type PlanStatus = { icon: "info" | "clock"; title: string; spoken?: strin
 export type PlanOffer = {
   /** « Encore 3 pour atteindre 12 000 F CFA »; null at the lowest price. */
   next: Said | null;
-  upfront: Said;
+  /** What is paid now; null once this buyer has paid it. */
+  upfront: Said | null;
   /** Until when, then the collection. */
   dates: Said[];
   /** What too few buyers do, and what comes back of a full payment. */
@@ -216,6 +281,22 @@ export type PlanView = {
   tiers: TierView[];
   /** Null once it has ended. */
   offer: PlanOffer | null;
+  place: PlaceView | null;
+  /** « Je participe · 3 000 F CFA », to someone who may; null otherwise. */
+  join: Said | null;
+};
+
+/** Where the buyer's own place stands (B20). */
+export type PlaceView = {
+  /** Null from the phone's copy, which doesn't hold it. */
+  paymentId: string | null;
+  /** « Ton acompte est confirmé. Tu participes ! »; null when the plan's own state says it. */
+  title: string | null;
+  body: string | null;
+  /** « Acompte déjà payé », once the partner has confirmed it (T34). */
+  paid: { label: string; amount: Said } | null;
+  /** « À payer au retrait », at the price now and at the maximum; none once it's all paid, or the price is set. */
+  left: { label: string; amount: Said }[];
 };
 
 /** « Le prix est fixé vers 18:10, une fois les derniers paiements vérifiés. » (FQ137), with its day when that isn't the
@@ -271,7 +352,7 @@ function statusOf(stage: PlanStage, plan: TheirPlan, now: number): PlanStatus | 
   }
 }
 
-function pickupSaid({ pickup }: Pick<TheirPlan, "pickup">, now: number): Said {
+export function pickupSaid({ pickup }: Pick<TheirPlan, "pickup">, now: number): Said {
   const at = { now: new Date(now).toISOString() };
   return {
     text: tb("plan.pickup", { from: formatDay(pickup.from, at), until: formatDateTime(pickup.until, at) }),
@@ -289,7 +370,7 @@ function offerOf(plan: TheirPlan, now: number): PlanOffer {
         amount: spokenAmount(next.price),
       }),
     },
-    upfront: upfrontSaid(plan),
+    upfront: plan.place?.state === "confirmed" ? null : upfrontSaid(plan),
     dates: [dated("plan.until", plan.closesAt, now), pickupSaid(plan, now)],
     notes: [
       // Fees, when there are any, aren't promised back (spec §13).
@@ -337,6 +418,13 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
     count: provisional !== null || plan.finalPrice !== null ? countSaid(plan) : null,
     tiers: provisional !== null ? plan.tiers.map(tierOf) : [],
     offer: live ? offerOf(plan, now) : null,
+    place: placeView(plan, live),
+    join: canJoin(plan, now)
+      ? {
+          text: tb("plan.join", { amount: formatAmount(plan.upfront.total) }),
+          spoken: tb("plan.join", { amount: spokenAmount(plan.upfront.total) }),
+        }
+      : null,
   };
 }
 

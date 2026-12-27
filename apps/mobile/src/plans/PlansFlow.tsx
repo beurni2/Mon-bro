@@ -120,8 +120,8 @@ export function usePlans(shown: boolean): Pick<PlansProps, "plans" | "simulated"
   };
 }
 
-/** One plan as the server last said it, for its page and its conditions. */
-function usePlan() {
+/** One plan as the server last said it, for its page and its conditions. `held`: not read meanwhile. */
+export function usePlan(held = false) {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -134,7 +134,7 @@ function usePlan() {
   const query = useQuery({
     queryKey,
     queryFn,
-    enabled: focused && session.status !== "loading" && planId !== "",
+    enabled: focused && !held && session.status !== "loading" && planId !== "",
     refetchInterval: ({ state }) => (followed(state.data?.data) ? FOLLOW_MS : false),
   });
   const plan = query.data?.data ?? null;
@@ -145,7 +145,7 @@ function usePlan() {
     query.dataUpdatedAt,
     plan ? [...endsOfPlan(plan, readAt), plan.cancelBefore] : [],
   );
-  useReadAgain(client, queryKey, plan ? pastOfPlan(plan, readAt, now) : 0, focused && planId !== "");
+  useReadAgain(client, queryKey, plan ? pastOfPlan(plan, readAt, now) : 0, focused && !held && planId !== "");
   const none = query.data?.data === null;
   useEffect(() => {
     if (none) forgetPlan(client, planId);
@@ -187,6 +187,8 @@ function useOutside(plan: TheirPlan | null): string | null {
 export function PlanScreen() {
   const router = useRouter();
   const { planId, plan, now, focused, gone, stopped, stale } = usePlan();
+  const guest = useSession().session.status === "guest";
+  const online = useOnline();
   const outside = useOutside(plan);
   const view = plan && planViewOf(plan, now);
   // What the plan becomes while it's open is said by ear too, each change once: no place left, places again, its
@@ -217,6 +219,21 @@ export function PlanScreen() {
       stale={stale}
       onTerms={() => {
         router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId } });
+      }}
+      // To someone who signed in since it was read as a guest, once it's read for them: they may have a place.
+      join={
+        guest || plan?.outside !== null
+          ? {
+              offline: !online,
+              onPress: () => {
+                if (guest) router.push({ pathname: "/connexion", params: { next: `/plans-d-offre/${planId}` } });
+                else router.push({ pathname: "/plans-d-offre/[id]/payer", params: { id: planId } });
+              },
+            }
+          : null
+      }
+      onPayment={(id) => {
+        router.push({ pathname: "/paiements/[id]", params: { id } });
       }}
     />
   );

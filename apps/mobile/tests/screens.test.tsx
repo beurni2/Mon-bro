@@ -1523,11 +1523,13 @@ describe("M07 and M11 (slice 6)", () => {
       on_hand_delta: number,
       reserved_delta: number,
       version_after = 4,
+      pooled_delta = 0,
     ) =>
       movementUnits({
         reason,
         on_hand_delta,
         reserved_delta,
+        pooled_delta,
         counts_after: { on_hand: 50, free: 50, reserved: 0, pooled: 0 },
         version_after,
       });
@@ -1537,6 +1539,13 @@ describe("M07 and M11 (slice 6)", () => {
     expect(units("release", 0, -3)).toBe(`3${NBSP}unités libérées`);
     expect(units("handover", -1, -1)).toBe(`1${NBSP}unité remise`);
     expect(units("handover", -2, -2)).toBe(`2${NBSP}unités remises`);
+    // A plan's: what it set aside is the pool's own number, never the reservations' beside it.
+    expect(units("pool", 0, 0, 4, 1)).toBe(`1${NBSP}unité mise de côté`);
+    expect(units("pool", 0, 0, 4, 30)).toBe(`30${NBSP}unités mises de côté`);
+    expect(units("allot", 0, 2, 4, -1)).toBe(`1${NBSP}unité réservée`);
+    expect(units("allot", 0, 1, 4, -2)).toBe(`2${NBSP}unités réservées`);
+    expect(units("unpool", 0, 0, 4, -1)).toBe(`1${NBSP}unité libérée`);
+    expect(units("unpool", 0, 0, 4, -29)).toBe(`29${NBSP}unités libérées`);
     expect(units("count", 50, 0, 1)).toBe(`50${NBSP}unités`);
     expect(units("count", 0, 0)).toBe(`50${NBSP}unités`);
     expect(units("count", 2, 0)).toBe(`+2${NBSP}unités`);

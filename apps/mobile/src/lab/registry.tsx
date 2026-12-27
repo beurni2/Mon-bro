@@ -30,6 +30,7 @@ import {
   type OverviewProps,
   type ZonesEditor,
 } from "../screens/MyPreferences.tsx";
+import { Join, type JoinProps } from "../screens/Join.tsx";
 import { PlanPage, PlanTerms, type PlanPageProps } from "../screens/Plan.tsx";
 import { Plans, type PlansProps } from "../screens/Plans.tsx";
 import {
@@ -91,7 +92,9 @@ import {
   referenceRow,
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
+import { joinViewOf } from "../plans/joinWords.ts";
 import { planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
+import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
 import { PaymentPage, PaymentsPage, type PaymentPageProps, type PaymentsPageProps } from "../screens/Payments.tsx";
 import { askedRowOf, askedViewOf, askWordsOf } from "../daily/askWords.ts";
@@ -281,6 +284,7 @@ import {
   labPaymentCases,
   labPayments,
   labPlans,
+  labQuotes,
   labSaved,
   labShopCases,
   labAsk,
@@ -302,6 +306,7 @@ import {
   labPublish,
   labServerTime,
   labSuggest,
+  labPlanStock,
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
@@ -962,7 +967,9 @@ const proposalView = (
     />,
   );
 const registered = labProposals.registered;
-const movementItem = (movement: (typeof labCatalog.movements)[number] | (typeof labUncovered.movements)[number]) => ({
+const movementItem = (
+  movement: ((typeof labCatalog.movements)[number] | (typeof labPlanStock.movements)[number]) & { note?: string },
+) => ({
   id: movement.id,
   reason: movementWord(movement),
   units: movementUnits(movement),
@@ -1063,6 +1070,20 @@ const history = (offline: boolean) =>
   );
 
 /** Part 6's F34: that line with two reserved units missing. */
+const historyPlan = shop(
+  <StockHistory
+    header={awaHeader}
+    label={labCatalog.tv.label}
+    condition={conditionWord("new")}
+    counts={labPlanStock.counts}
+    movements={labPlanStock.movements.map(movementItem)}
+    now={labServerTime}
+    onCount={noop}
+    onGap={noop}
+    offline={false}
+    stale={null}
+  />,
+);
 const historyShort = shop(
   <StockHistory
     header={awaHeader}
@@ -2366,12 +2387,41 @@ const paymentPage = (one: TheirPayment | null, more: Partial<PaymentPageProps> =
     stopped={null}
     stale={null}
     check={one?.canCheck ? { onPress: noop, busy: false, offline: false, said: null } : null}
+    partner={one?.payUrl ? { opening: false, onOpen: noop, busy: false, failed: false, offline: false } : null}
+    onPlan={null}
     {...more}
   />
 );
 const paymentsStale = { reason: "offline" as const, refreshedAt: refreshedOf(labPayments.now), onRetry: noop };
 /** B15 and B16 (Stage 6, slice 2), Wednesday 2 December at 9 h. */
 const plansStale = { reason: "offline" as const, refreshedAt: refreshedOf(labPlans.now), onRetry: noop };
+/** B17, `before`: the quote its buyer had read. */
+const join = (
+  plan: TheirPlan | null,
+  quote: PlaceQuote | null,
+  more: Partial<JoinProps> = {},
+  before: PlaceQuote | null = quote,
+) => (
+  <Join
+    onBack={noop}
+    view={plan && quote && before && joinViewOf({ quote, plan }, { quote: before, plan }, Date.parse(labPlans.now))}
+    stopped={null}
+    ended={null}
+    network="net_a"
+    onNetwork={noop}
+    collects={false}
+    onCollects={noop}
+    accepted={false}
+    onAccept={noop}
+    onTerms={noop}
+    waits={null}
+    busy={false}
+    locked={false}
+    said={null}
+    onPay={noop}
+    {...more}
+  />
+);
 const planLines = (items: readonly TheirPlan[]) =>
   items.flatMap((one) => planLineOf(one, Date.parse(labPlans.now), one.serverTime) ?? []);
 const plans = (more: Partial<PlansProps> = {}) => (
@@ -2398,6 +2448,8 @@ const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = la
     stopped={null}
     stale={null}
     onTerms={noop}
+    join={{ onPress: noop, offline: false }}
+    onPayment={noop}
     {...more}
   />
 );
@@ -3468,9 +3520,39 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B16-annule": () => plan(labPlans.cancelled),
   "B16-plus-disponible": () => plan(null, { gone: { onOthers: noop } }),
   "B16-lecture-impossible": () => plan(null, { stopped: { kind: "failed", onRetry: noop } }),
-  "B16-hors-connexion": () => plan(labPlans.fan, { stale: plansStale }),
+  "B16-hors-connexion": () => plan(labPlans.fan, { stale: plansStale, join: { onPress: noop, offline: true } }),
   "B16-conditions": () => planTerms(labPlans.fan),
   "B16-conditions-paiement-integral": () => planTerms(labPlans.rice),
+  "B17-acompte-consentement-a-donner": () => join(labPlans.fan, labQuotes.fan, { waits: tb("join.wait.box") }),
+  "B17-acompte-consentement-accepte": () => join(labPlans.fan, labQuotes.fan, { accepted: true }),
+  "B17-paiement-integral": () =>
+    join(labPlans.rice, { ...labQuotes.rice, outside: false }, { waits: tb("join.wait.box") }),
+  "B17-avec-frais": () => join(labPlans.fees, labQuotes.fees, { waits: tb("join.wait.box") }),
+  "B17-retrait-hors-zone": () => join(labPlans.rice, labQuotes.rice, { waits: tb("join.wait.boxes") }),
+  "B17-offre-modifiee": () => join(labPlans.fan, labQuotes.lower, { waits: tb("join.wait.box") }, labQuotes.fan),
+  "B17-choisir-un-moyen": () => join(labPlans.fan, labQuotes.fan, { network: null, waits: tb("join.wait.network") }),
+  "B17-hors-connexion": () => join(labPlans.fan, labQuotes.fan, { accepted: true, waits: tb("join.wait.offline") }),
+  "B17-complet": () => join(null, null, { ended: tb("join.full") }),
+  "B17-ferme": () => join(null, null, { ended: tb("join.closed") }),
+  "B17-chargement": () => join(null, null, { stopped: { kind: "loading" } }),
+  "B17-lecture-impossible": () => join(null, null, { stopped: { kind: "failed", onRetry: noop } }),
+  "B17-envoi": () => join(labPlans.fan, labQuotes.fan, { accepted: true, locked: true, busy: true }),
+  "B17-sans-reponse": () =>
+    join(labPlans.fan, labQuotes.fan, { accepted: true, locked: true, said: tb("payments.unsure") }),
+  "B18-vers-le-prestataire": () => paymentPage(labPayments.checking, { partner: { opening: true }, onPlan: noop }),
+  "B18-retour-dans-l-app": () => paymentPage(labPayments.toPay, { onPlan: noop }),
+  "B18-delai-depasse": () => paymentPage(labPayments.checking, { onPlan: noop }),
+  "B18-prestataire-indisponible": () =>
+    paymentPage(labPayments.toPay, {
+      partner: { opening: false, onOpen: noop, busy: false, failed: true, offline: false },
+      onPlan: noop,
+    }),
+  "B19-confirme": () => paymentPage(labPayments.deposit, { onPlan: noop }),
+  "B19-echoue": () => paymentPage(labPayments.failed, { onPlan: noop }),
+  "B20-paiement-en-verification": () => plan(labPlans.paying),
+  "B20-acompte-confirme": () => plan(labPlans.joined),
+  "B20-paiement-integral-confirme": () => plan(labPlans.paidUp),
+  "B20-paiement-echoue": () => plan(labPlans.notPaid),
   "B29-moi": () => moi(),
   // Built from components (Stage 3, slice 9): once something is kept and something was bought; Stage 4, slice 2:
   // and paid.
@@ -3986,6 +4068,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M11-hors-connexion-bas": () => atEnd(history(true)),
   "M11-historique-manquant": () => historyShort,
   "M11-historique-manquant-bas": () => atEnd(historyShort),
+  "M11-historique-plan": () => historyPlan,
   "M11-comptage": () =>
     shop(
       <StockCount

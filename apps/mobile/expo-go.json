@@ -16,6 +16,7 @@
     "expo-secure-store": "The session's tokens, the installation id and a pending verification (TECH-DESIGN section 4)",
     "expo-status-bar": "The status bar's text colour",
     "expo-updates": "EAS Update previews in Expo Go (journal 0.2)",
+    "expo-web-browser": "The payment partner's page in the phone's browser sheet, over the payment's own page: closing it is back in the app (src/payments/partnerPage.ts; B18; T34). It's given that page's address alone. Expo's docs: \"Included in Expo Go\", its config plugin not needed; read on 27 December 2026",
     "react-native": "React Native itself",
     "@react-native-async-storage/async-storage": "The persisted cache, readable offline with its last refresh (src/api/cache.ts; TECH-DESIGN section 4; T52)",
     "react-native-safe-area-context": "The safe areas (src/ui/Screen.tsx, src/ui/TabBar.tsx)",

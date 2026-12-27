@@ -184,12 +184,68 @@
     "failed": "Impossible de charger les Plans d’offre",
     "noZones": "Choisis tes zones pour voir les Plans d’offre des boutiques."
   },
+  "join": {
+    "title": "Vérifier et payer",
+    "now": "À payer maintenant",
+    "left": "À payer au retrait",
+    "leftNow": "Au prix provisoire",
+    "leftMost": "Au maximum",
+    "nothingLeft": "Rien à payer au retrait.",
+    "fees": "Frais",
+    "was": "Avant · {amount}",
+    "network": "Moyen de paiement",
+    "cancel": "Tu peux annuler jusqu’au {when}.",
+    "noCancel": "On ne peut plus annuler depuis le {when}.",
+    "minimum": "Moins de {count} acheteurs à la fin : ton argent te revient.",
+    "minimumFees": "Moins de {count} acheteurs à la fin : ce que tu as payé pour le produit te revient.",
+    "accept": "J’accepte de payer {amount} au maximum, et",
+    "feesKept": "Une fois ta place confirmée, les frais ne reviennent pas.",
+    "acceptFees": "J’accepte de payer {amount} au maximum, {fees} de frais, et",
+    "conditions": "les conditions du plan.",
+    "pay": "Payer {amount}",
+    "changed": {
+      "amount": {
+        "title": "Un montant a changé",
+        "body": "Vérifie-le, puis coche de nouveau la case.",
+        "accepted": "Tu as accepté les nouveaux montants."
+      },
+      "terms": {
+        "title": "Les conditions du plan ont changé",
+        "body": "Relis-les, puis coche de nouveau la case.",
+        "accepted": "Tu as accepté les nouvelles conditions."
+      }
+    },
+    "wait": {
+      "network": "Choisis ton moyen de paiement.",
+      "boxes": "Coche les deux cases pour payer.",
+      "box": "Coche la case pour payer.",
+      "offline": "Tu pourras payer quand la connexion reviendra."
+    },
+    "loading": "Vérification des montants…",
+    "failed": "Impossible de vérifier les montants",
+    "notStarted": "Le paiement n’a pas commencé. Réessaie.",
+    "full": "Toutes les places sont prises pour le moment",
+    "closed": "Tu ne peux pas participer à ce plan maintenant.",
+    "back": "Revenir au plan"
+  },
   "plan": {
     "title": "Plan d’offre",
     "loading": "Chargement du Plan d’offre…",
     "failed": "Impossible de charger ce Plan d’offre",
     "gone": "Ce Plan d’offre n’est plus disponible.",
     "others": "Voir les autres plans",
+    "join": "Je participe · {amount}",
+    "joinOffline": "Tu pourras participer quand la connexion reviendra.",
+    "participation": {
+      "confirmed": {
+        "deposit": "Ton acompte est confirmé. Tu participes !",
+        "full": "Ton paiement est confirmé. Tu participes !"
+      },
+      "paying": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement.",
+      "depositPaid": "Acompte déjà payé",
+      "fullPaid": "Déjà payé",
+      "payment": "Voir mon paiement"
+    },
     "condition": "{condition} · {warranty}",
     "price": {
       "provisional": "Prix collectif provisoire",
@@ -1653,6 +1709,11 @@
     },
     "once": "Ne paie pas une deuxième fois.",
     "leave": "Ne paie pas une deuxième fois. Tu peux quitter cette page.",
+    "opening": "La page de paiement s’ouvre…",
+    "unopened": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre la page de paiement.",
+    "open": "Ouvrir la page de paiement",
+    "notOpened": "La page de paiement ne s’est pas ouverte. Réessaie.",
+    "plan": "Voir le plan",
     "notIn": "Ta participation n’est pas confirmée.",
     "fees": "Frais",
     "taken": "Montant débité",
