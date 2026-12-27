@@ -128,21 +128,29 @@ function Effects({ act, plan }: { readonly act: PlanAct; readonly plan: Plan }) 
     );
   }
   const buyers = ifCancelled?.buyers ?? 0;
+  // Those whose payment the partner gave back after the close: they count for the price, and get nothing more.
+  const givenBack = confirmed - buyers;
   return (
     <What
       lines={[
         t("plans.acts.cancel.final"),
-        buyers === 0 ? t("plans.acts.cancel.nobody") : t("plans.acts.cancel.back"),
+        confirmed === 0 ? t("plans.acts.cancel.nobody") : null,
+        givenBack === 0
+          ? null
+          : givenBack === 1
+            ? t("plans.acts.cancel.givenBackOne")
+            : t("plans.acts.cancel.givenBackMany", { count: String(givenBack) }),
+        buyers === 0 ? null : t(givenBack === 0 ? "plans.acts.cancel.back" : "plans.acts.cancel.backOthers"),
         buyers === 0 || payment.feesXof === 0 ? null : t("plans.acts.cancel.fees"),
         // Even when nobody is seen paying: one whose time ran out may still be taken by the partner (T35).
         state === "scheduled" ? null : t("plans.acts.cancel.paying"),
         t("plans.acts.cancel.pieces"),
       ]}
     >
-      {buyers === 0 ? null : (
+      {confirmed === 0 ? null : (
         <Facts
           facts={[
-            { label: t("plans.acts.cancel.buyers"), value: String(buyers), figure: true },
+            { label: t("plans.acts.cancel.buyers"), value: String(confirmed), figure: true },
             { label: t("plans.page.back"), value: formatAmount(ifCancelled?.backXof ?? 0), figure: true },
           ]}
         />

@@ -202,6 +202,33 @@ test("S06 / Annulation: how many buyers get their money back and how much, then 
   await page.goto(`${PLAN}/annuler`);
   await expect(what.locator(".facts > div").first()).toHaveText(/^Acheteurs qui ont payé\s*28$/u);
   await expect(said(page)).toHaveCount(4);
+  // The partner gave one of them their payment back since the close: they get nothing more.
+  await mock(context, { getStudioCampaign: "example=web-plan-given-back" });
+  await page.goto(`${PLAN}/annuler`);
+  await expect(what.locator(".facts > div")).toHaveText([
+    /^Acheteurs qui ont payé\s*28$/u,
+    /^Argent qui revient aux acheteurs\s*81\s000\sF\sCFA$/u,
+  ]);
+  await expect(said(page)).toHaveText([
+    "C’est définitif : un plan annulé ne peut pas reprendre.",
+    "Le partenaire a déjà rendu son argent à un acheteur.",
+    "Chacun des autres récupère ce qu’il a payé pour le produit.",
+    "Un paiement encore sans réponse, s’il est accepté, reviendra en entier.",
+    "Les pièces gardées pour ce plan reviennent dans le stock de la boutique.",
+  ]);
+  await shoot(page, "S06-annulation-deja-rendu", ["390", "1280"]);
+  await mock(context, { getStudioCampaign: "example=web-plan-given-back-two" });
+  await page.goto(`${PLAN}/annuler`);
+  await expect(said(page).nth(1)).toHaveText("Le partenaire a déjà rendu leur argent à 2 acheteurs.");
+  await mock(context, { getStudioCampaign: "example=web-plan-given-back-all" });
+  await page.goto(`${PLAN}/annuler`);
+  await expect(what.locator(".facts > div").last()).toHaveText(/^Argent qui revient aux acheteurs\s*0\sF\sCFA$/u);
+  await expect(said(page)).toHaveText([
+    "C’est définitif : un plan annulé ne peut pas reprendre.",
+    "Le partenaire a déjà rendu son argent à un acheteur.",
+    "Un paiement encore sans réponse, s’il est accepté, reviendra en entier.",
+    "Les pièces gardées pour ce plan reviennent dans le stock de la boutique.",
+  ]);
   // One paying, nobody confirmed.
   await mock(context, { getStudioCampaign: "example=web-plan-first-paying" });
   await page.goto(`${PLAN}/annuler`);
