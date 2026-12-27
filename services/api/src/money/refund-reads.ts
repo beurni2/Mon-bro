@@ -67,11 +67,10 @@ export const readRefundState = (tx: Tx, at: string) => tx`(
        WHEN r.state = 'resolved_unpaid' THEN 'cancelled'
        ELSE r.state END)`;
 /**
- * Whether the partner has said of `r`, over with nothing given back, that it was done all the same. Its record is still to
- * settle it, and the buyer may have that money: it reads as an answer that doesn't match.
+ * Whether the partner has said something else of `r` since it was closed with nothing given back, which its record is still
+ * to settle: the buyer may have that money, so it reads as an answer that doesn't match.
  */
-const saidDone = (tx: Tx) => tx`(r.trouble = 'refused' AND EXISTS (
-  SELECT 1 FROM app.refund_event e WHERE e.refund_id = r.id AND e.said IN ('confirmed', 'reversed')))`;
+const inDoubt = (tx: Tx) => tx`(r.trouble = 'refused' AND r.ask_since IS NOT NULL)`;
 /** Whether someone has to look at `r` at `at` (the contract's `trouble`). */
 export const refundToCheck = (tx: Tx, at: string) => tx`(r.trouble IS NOT NULL OR ${isLate(tx, at)})`;
 
@@ -189,10 +188,10 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
     SELECT r.id, r.reference, p.id AS payment_id, p.reference AS payment_reference, r.simulated,
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
            ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits,
-           CASE WHEN ${saidDone(tx)} THEN 'mismatch' WHEN r.trouble IS NULL AND ${isLate(tx, at)} THEN 'late'
+           CASE WHEN ${inDoubt(tx)} THEN 'mismatch' WHEN r.trouble IS NULL AND ${isLate(tx, at)} THEN 'late'
                 ELSE r.trouble END AS trouble,
            r.state AS stored_state,
-           (r.trouble IS NOT DISTINCT FROM 'refused' AND ${endedWithoutTrace(tx, "refund", tx`r`)})
+           (r.trouble IS NOT DISTINCT FROM 'refused' AND r.ask_since IS NULL AND ${endedWithoutTrace(tx, "refund", tx`r`)})
              OR ${lostTrace(tx, "refund", tx`r`)} AS no_trace,
            r.ask_since IS NOT NULL AS asking,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL OR ${deniedUnasked(tx)}

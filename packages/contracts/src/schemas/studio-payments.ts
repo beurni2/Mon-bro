@@ -170,13 +170,13 @@ export const NextSending = named(
 );
 /** On a refund and on a payout. */
 export const NO_TRACE =
-  "Whether the partner has no trace of it (T41; F13). With `refused`: when it was closed, the partner had refused nothing; it had said for two days without a break that it had nothing of it, with its statements of those days here and nothing of it in them. False for one that a message of the partner's said it refused, even with no trace of it since. With `mismatch`: the partner had told us of it before, never that it was done, and says now that it has nothing of it. False for any other, `next_sending` or not, and once the partner says of one closed so that it failed, or that it was done.";
+  "Whether the partner has no trace of it (T41; F13). With `refused`: when it was closed, the partner had refused nothing; it had said for two days without a break that it had nothing of it, with its statements of those days here and nothing of it in them. False for one that a message of the partner's said it refused, even with no trace of it since. With `mismatch`: the partner had told us of it before, never that it was done, and says now that it has nothing of it. False for any other, `next_sending` or not, and once the partner says of one closed so that it failed.";
 
 // Refunds (S10).
 
 export const RefundTrouble = named(
   "RefundTrouble",
-  "Why a refund is to be checked: refused, the partner says it failed for good, or has no trace of it (`no_trace` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34), or has no trace of one it had told us of (`no_trace`); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
+  "Why a refund is to be checked: refused, the partner says it failed for good, or has no trace of it (`no_trace` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34), has no trace of one it had told us of (`no_trace`), or has said something of one that was closed, until its record settles it; late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
   Type.Enum(["refused", "unknown_status", "mismatch", "late"]),
 );
 

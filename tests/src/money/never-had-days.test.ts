@@ -2,7 +2,7 @@
 // docs/plans/stage-4-never-had.md): when they begin, and what begins them again. Its money may then leave another way, so
 // nothing the partner did meanwhile may go unseen: neither what it told us of, nor what it didn't answer. Each day's
 // statement comes, and has nothing of it, unless the test says otherwise (./never-had-statements.test.ts has their part).
-import { PartnerUnreachable, PartnerUnreadable } from "@monbro/api/testing";
+import { PartnerUnreachable, PartnerUnreadable, type Heard } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { appSql } from "../database.ts";
 import { randomId } from "../random.ts";
@@ -195,20 +195,35 @@ describe("days without an answer aren't days without it (T41, F13)", () => {
       expect(await its.look()).toMatchObject(CLOSED[kind]);
     })(),
   );
+  /** The worker's question waits for its answer: a person asks meanwhile, and hears first that its record has nothing. */
+  const late = (world: PaymentWorld, kind: Kind, its: Lost, answer: Heard | PartnerUnreadable): void => {
+    const question = vi.spyOn(world.partner, kind === "refund" ? "lookupRefund" : "lookupPayout");
+    question.mockImplementationOnce(async () => {
+      world.clock.advance(20 * SECOND);
+      expect(await pressed(world, kind, its.id)).toMatchObject({ partner: { status: "not_received" } });
+      if (answer instanceof PartnerUnreadable) throw answer;
+      return answer;
+    });
+  };
   it.each(KINDS)("of a %s, an answer that comes late and that nobody can read begins them again", (kind) =>
     scripted(async (world) => {
       const its = await lost(world, kind);
       await world.pass(40 * HOUR);
-      // The worker's question waits for its answer: a person asks meanwhile, and hears first that it has nothing.
-      const question = vi.spyOn(world.partner, kind === "refund" ? "lookupRefund" : "lookupPayout");
-      question.mockImplementationOnce(async () => {
-        world.clock.advance(20 * SECOND);
-        expect(await pressed(world, kind, its.id)).toMatchObject({ partner: { status: "not_received" } });
-        throw new PartnerUnreadable("a refund or a payout", "a test's answer");
-      });
+      late(world, kind, its, new PartnerUnreadable("a refund or a payout", "a test's answer"));
       await nextAnswer(world);
       expect((await its.steps()).slice(-2)).toEqual(["answered not_received", "answered unknown"]);
       await closesTwoDaysFrom(world, kind, its, NOT_HAD);
+    })(),
+  );
+  it.each(KINDS)("of a %s, one that comes late and has nothing of it changes nothing of them", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.pass(40 * HOUR);
+      late(world, kind, its, { movements: [], declined: null, raw: "a test's answer" });
+      await nextAnswer(world);
+      expect(await its.look()).toMatchObject(NOT_HAD);
+      await world.pass(13 * HOUR);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
     })(),
   );
   it.each(KINDS)("a person's questions change nothing of them, for a %s", (kind) =>

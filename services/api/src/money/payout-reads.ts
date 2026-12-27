@@ -73,10 +73,7 @@ export interface PayoutRow {
   readonly state: PayoutState;
   readonly trouble: StoredPayoutTrouble | null;
   readonly refusal: "account" | "other" | null;
-  /**
-   * Whether it's over because the partner has no trace of it, or it had told us of it and has none since: never of one
-   * that it says anything else of now.
-   */
+  /** Whether it's over because the partner has no trace of it, or it had told us of it and has none since. */
   readonly no_trace: boolean;
   readonly asks: boolean;
   readonly branch_id: string;

@@ -87,15 +87,14 @@ export const tellsOf = (tx: Tx, e: Sql) => tx`(${e}.said NOT IN ('not_received',
 /**
  * Whether the refund or the payout of `row` (a table's alias), over with nothing paid, ended because the partner has no
  * trace of it, and not because it refused it (T41): the last it had told of it before, if anything, wasn't that it failed;
- * and it hasn't said since that it failed, nor that it was done.
+ * and it hasn't said so since.
  */
 export function endedWithoutTrace(tx: Tx, table: InstructionTable, row: Sql) {
   const [steps, of] = [tx`app.${tx(`${table}_event`)}`, tx(`${table}_id`)];
   return tx`coalesce((
     SELECT (SELECT x.said FROM ${steps} x WHERE x.${of} = ${row}.id AND x.seq < e.seq AND ${tellsOf(tx, tx`x`)}
             ORDER BY x.seq DESC LIMIT 1) IS DISTINCT FROM 'failed'
-           AND NOT EXISTS (SELECT 1 FROM ${steps} x WHERE x.${of} = ${row}.id AND x.seq > e.seq
-                             AND x.said IN ('failed', 'confirmed', 'reversed'))
+           AND NOT EXISTS (SELECT 1 FROM ${steps} x WHERE x.${of} = ${row}.id AND x.seq > e.seq AND x.said = 'failed')
     FROM ${steps} e WHERE e.${of} = ${row}.id AND e.kind = 'failed' ORDER BY e.seq DESC LIMIT 1), false)`;
 }
 

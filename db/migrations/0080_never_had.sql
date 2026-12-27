@@ -10,9 +10,9 @@
 ALTER TABLE app.refund ADD COLUMN nothing_since timestamptz;
 ALTER TABLE app.payout ADD COLUMN nothing_since timestamptz;
 
--- Two of those ends the row shows by itself: a sending after it, and a last word that's neither of the two. Whoever
--- writes them ends it, so a server that doesn't know this column, before this one in a deploy or after a rollback, is
--- refused nothing and leaves nothing untrue (T59).
+-- Two of those ends the row shows by itself: a sending after it, and a last word other than `not_received` and `failed`.
+-- Whoever writes them ends it, so a server that doesn't know this column, before this one in a deploy or after a rollback,
+-- is refused nothing, and ends it too as it sends one or hears more of it (T59).
 CREATE FUNCTION app.end_nothing_since() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN

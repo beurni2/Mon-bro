@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { appSql } from "../database.ts";
 import { operator, report, suspended } from "../support/money-cases.ts";
 import { answered, ask, people, readAs, someone, type Json } from "./asks.ts";
-import { lineFor } from "./correction-world.ts";
+import { correct, lineFor, two } from "./correction-world.ts";
 import {
   CLOSED,
   decided,
@@ -538,31 +538,58 @@ describe("Studio says whether it goes once more, and whether the partner ever ha
 });
 
 describe("made after all, once it was closed (T41, F16)", () => {
-  it.each(KINDS)("a %s isn't said to have moved nothing, from the partner's word on that it was done", (kind) =>
+  const readBy = async (world: PaymentWorld, kind: Kind, id: string): Promise<Json> =>
+    answered(
+      world,
+      await someone(world, "finance"),
+      kind === "refund" ? "getStudioRefund" : "getStudioPayout",
+      `/v1/studio/${kind}s/${id}`,
+    );
+  /** What the partner says of one that was closed. */
+  const SINCE = {
+    "was done, for another sum": (world, _, { movement }) => world.tell(movement({ amount: movement().amount - 100 })),
+    "is under way": (world, _, { movement }) =>
+      world.tell(movement({ status: "pending", code: "IN_PROGRESS", effectiveAt: null })),
+    "has a code nobody mapped": (world, _, { movement }) =>
+      world.tell(movement({ status: "unknown", code: "A_NEW_CODE", effectiveAt: null })),
+    "has changed": (world, kind, { movement }) => world.hint({ reference: movement().reference ?? "" }, kind),
+  } as const satisfies Record<string, (world: PaymentWorld, kind: Kind, its: Lost) => Promise<unknown>>;
+  it.each(Object.keys(SINCE) as (keyof typeof SINCE)[])(
+    "a refund that the partner then says %s isn't said to have given nothing, before its record says so",
+    (word) =>
+      scripted(async (world) => {
+        const its = await refundLost(world);
+        await world.pass(3 * DAY);
+        expect(await readBy(world, "refund", its.id)).toMatchObject({ trouble: "refused", no_trace: true });
+        await SINCE[word](world, "refund", its);
+        // Its record has nothing of it yet, then nobody can ask about it.
+        const since = { state: "to_verify", trouble: "mismatch", no_trace: false, can_check: true, can_resend: false };
+        await world.pass(0);
+        expect([(await its.look())?.asks, await readBy(world, "refund", its.id)]).toMatchObject([true, since]);
+        world.script.refund = new PartnerUnreachable("it's down");
+        await world.pass(DAY);
+        expect(await readBy(world, "refund", its.id)).toMatchObject(since);
+      })(),
+  );
+  it.each([
+    ["refund", "never had", { trouble: "refused", can_resend: true, no_trace: true }],
+    ["refund", "refused", { trouble: "refused", can_resend: true, no_trace: false }],
+    ["payout", "never had", { state: "refused", no_trace: true }],
+    ["payout", "refused", { state: "refused", no_trace: false }],
+  ] as const)("a %s it %s stands as it did once two people keep our side (FQ127)", (kind, ended, stands) =>
     scripted(async (world) => {
+      const who = await two(world);
       const its = await lost(world, kind);
+      if (ended === "refused") its.record(its.movement({ status: "failed", code: "REFUSED", effectiveAt: null }));
       await world.pass(3 * DAY);
-      const read = async () =>
-        answered(
-          world,
-          await someone(world, "finance"),
-          kind === "refund" ? "getStudioRefund" : "getStudioPayout",
-          `/v1/studio/${kind}s/${its.id}`,
-        );
-      expect(await read()).toMatchObject({ no_trace: true });
-      // A payout closed is over, and its page allows for the doubt by what its history says.
-      const doubted = { ...(kind === "refund" ? { state: "to_verify", trouble: "mismatch" } : { state: "refused" }) };
-      const since = { ...doubted, no_trace: false, can_check: true };
-      await world.tell(its.movement({ amount: its.movement().amount - 100 }));
-      // Its record has nothing of it yet, then nobody can ask about it.
-      await world.pass(0);
-      expect([(await its.look())?.said, await read()]).toMatchObject(["not_received", since]);
-      Object.assign(world.script, { [kind]: new PartnerUnreachable("it's down") });
-      await world.pass(3 * HOUR);
-      expect(await read()).toMatchObject(since);
-      its.record();
-      await world.pass(7 * HOUR);
-      expect(await read()).toMatchObject({ state: "to_verify", trouble: "mismatch", no_trace: false });
+      expect(await readBy(world, kind, its.id)).toMatchObject(stands);
+      await world.tell(its.movement({ amount: its.movement().amount - 100, providerReference: "SIM-NUL-ANOTHER" }));
+      await nextDay(world);
+      expect(await readBy(world, kind, its.id)).toMatchObject({ trouble: "mismatch" });
+      const [open] = (await differencesOf(world)).filter(({ settled }) => !settled);
+      await correct(world, who, open?.id ?? "", "keep_ours");
+      await world.pass(HOUR);
+      expect(await readBy(world, kind, its.id)).toMatchObject(stands);
     })(),
   );
   it.each([

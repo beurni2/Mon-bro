@@ -12,7 +12,7 @@ import {
   statementOf,
   type StatementLine,
 } from "@monbro/api/testing";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { appSql } from "../database.ts";
 import { randomId } from "../random.ts";
 import { answered, ask, people, readAs, someone, type Json } from "./asks.ts";
@@ -441,6 +441,17 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
       expect(read).not.toHaveProperty("next_sending");
     })(),
   );
+  it.each(KINDS)("so it stays of a %s it refused, when a late message says that it was under way (F04)", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.tell(its.movement(FAILED));
+      await world.pass(3 * DAY);
+      await world.tell(its.movement(PENDING));
+      await world.pass(HOUR);
+      expect(await its.look()).toMatchObject({ ...CLOSED[kind], said: "not_received" });
+      expect(await readBy(world, kind, its.id)).toMatchObject({ no_trace: false });
+    })(),
+  );
   it.each(KINDS.flatMap((kind) => NOT_OVER.map(([name, word]) => [kind, name, word] as const)))(
     "and once a person's question finds such a %s %s, it's asked about again until it ends",
     (kind, _, word) =>
@@ -454,6 +465,28 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
         // Nothing more is asked of it: a person looks.
         expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch", asks: false });
         its.record(its.movement(word));
+        await pressed(world, kind, its.id);
+        its.record(its.movement());
+        await world.pass(HOUR);
+        expect(await its.look()).toMatchObject({ state: "confirmed" });
+      })(),
+  );
+  it.each(KINDS)(
+    "so it is of such a %s when a message says it's under way, before the answer to that question",
+    (kind) =>
+      scripted(async (world) => {
+        const its = await lost(world, kind);
+        const amount = its.movement().amount - 100;
+        await world.tell(its.movement({ amount }));
+        await world.pass(HOUR);
+        await world.tell(its.movement({ ...FAILED, amount }));
+        await world.pass(DAY);
+        const question = vi.spyOn(world.partner, kind === "refund" ? "lookupRefund" : "lookupPayout");
+        question.mockImplementationOnce(async () => {
+          await world.tell(its.movement({ ...PENDING, amount }));
+          await world.work();
+          return { movements: [its.movement(PENDING)], declined: null, raw: "a test's answer" };
+        });
         await pressed(world, kind, its.id);
         its.record(its.movement());
         await world.pass(HOUR);
@@ -593,6 +626,22 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
       expect(await look()).toMatchObject(CLOSED.payout);
       expect((await payoutsOf(world, shop)).at(-1)).toMatchObject({ state: "preparing", pays: [sale.order] });
     }),
+  );
+  it.each(KINDS)("of a %s closed already, two days after the last message that says it's under way", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.pass(3 * DAY);
+      await world.tell(its.movement(PENDING));
+      await world.pass(HOUR);
+      await world.tell(its.movement(FAILED));
+      await world.pass(46 * HOUR);
+      expect(await its.look()).toMatchObject({ trouble: "mismatch", asks: true });
+      await world.tell(its.movement(PENDING));
+      await world.pass(46 * HOUR);
+      expect(await its.look()).toMatchObject({ trouble: "mismatch", asks: true });
+      await world.pass(9 * HOUR);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
+    })(),
   );
   it(
     "of a refund closed already: no other is made in its place, until two days later",

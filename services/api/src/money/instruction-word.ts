@@ -241,14 +241,18 @@ export async function askItsRecord<Case extends InstructionCase>(
  * Since when its record has had nothing of one, as it says again in `answer` (T41, F13): each answer since then held no
  * movement, or only ones that had failed. Null when this one holds anything else, or can't be read. They begin with this
  * answer when it's the first since something else was heard, or since it left, and when it comes after a long silence:
- * what the partner did meanwhile, nobody saw. The instruction is as it was before that answer.
+ * what the partner did meanwhile, nobody saw. The database ends them by itself at a sending and at any other word that is
+ * its last (0080). The instruction is as it was before that answer.
  */
 function nothingSince({ nothingSince: since, heardAt }: HeldInstruction, answer: Answer): bigint | null {
   const { movements, askedAt } = answer;
   if (movements === null || movements.some(({ status }) => status !== "failed")) return null;
   return since === null || askedAt > later(heardAt ?? since, UNHEARD_MS) ? askedAt : since;
 }
-/** A word that isn't that one ends those days. */
+/**
+ * Ends those days where the partner's last word, as the row has it, doesn't: a doubt that only its record settles, an
+ * older word, an answer that comes late and that nobody can read.
+ */
 const saysSomething = (its: HeldInstruction): Columns => (its.nothingSince === null ? {} : { nothing_since: null });
 
 /** The money left, on the partner's word (T34): posted once, whole, at its own moment. */
@@ -291,8 +295,9 @@ function settles<Case extends InstructionCase>(
     return its.trouble === "refused" || (!kind.isOpen(its) && its.state !== "confirmed" && its.trouble === null);
   if (movement.status !== "pending") return false;
   if (its.state === "confirmed") return its.providerReference === movement.providerReference;
-  // In progress, said of one that had failed: an older word if it's that same movement's.
-  return (kind.isOpen(its) && its.trouble !== "refused") || before === "failed";
+  // In progress, said of one that had failed: an older word if it's that same movement's. It's news of one that nothing was
+  // asked of any more.
+  return (kind.isOpen(its) && waitsForPartner(its) && its.trouble !== "refused") || before === "failed";
 }
 
 /**
@@ -557,14 +562,14 @@ async function says<Case extends InstructionCase>(
     await addInstructionStep(tx, kind.table, its.id, { kind: "heard", messageId: word.messageId, ...step }, now);
   else if (word.byPerson || !saysAgain(await lastSaid(tx, kind.table, its, movement), status, movement))
     await addInstructionStep(tx, kind.table, its.id, { kind: "answered", answerId: word.answerId, ...step }, now);
-  // In progress, said by a message after how it ended, is an older word that arrives late (F04).
-  if (word.from === "message" && status === "pending" && (!kind.isOpen(its) || its.trouble === "refused")) return {};
-  const nothing = word.from === "record" && (status === "not_received" || status === "failed");
+  // In progress, said by a message after how it ended, is an older word that arrives late (F04): it isn't the last. It ends
+  // the two days all the same, of one that's still asked about.
+  if (word.from === "message" && status === "pending" && (!kind.isOpen(its) || its.trouble === "refused"))
+    return saysSomething(its);
   return {
     partner_status: status,
     partner_heard_at: pgInstant(now.epochMicroseconds),
     partner_effective_at: movement?.effectiveAt == null ? null : pgInstant(movement.effectiveAt),
-    ...(nothing ? {} : saysSomething(its)),
     // What it names, it has: nothing is sent again.
     ...(movement === null || its.state === "confirmed"
       ? {}
