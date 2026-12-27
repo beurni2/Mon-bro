@@ -1,6 +1,20 @@
 // Shared checks for the site's smoke tests.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIResponse, type Page } from "@playwright/test";
+
+/** A missing page as served, with what differs on every response set aside: the nonce, the date,
+ * and the address itself where the router's state repeats it. */
+export async function served(response: APIResponse) {
+  const csp = response.headers()["content-security-policy"] ?? "";
+  const nonce = /'nonce-([^']+)'/u.exec(csp)?.[1] ?? "(none)";
+  const headers = Object.fromEntries(
+    Object.entries(response.headers()).filter(
+      ([name]) => !["date", "content-security-policy", "x-middleware-rewrite"].includes(name),
+    ),
+  );
+  const body = (await response.text()).replaceAll(nonce, "NONCE").replace(/\\"c\\":\[[^\]]*\]/u, "ADDRESS");
+  return { status: response.status(), headers, body, csp: csp.replaceAll(nonce, "NONCE") };
+}
 
 /** No WCAG 2.2 A or AA violation axe can find (docs/TECH-DESIGN.md section 9). */
 export async function accessible(page: Page): Promise<void> {

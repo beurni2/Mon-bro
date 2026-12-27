@@ -1,6 +1,6 @@
 // Where the site's server finds the API and the photos (docs/TECH-DESIGN.md section 5). Only the
 // server calls the API, for the public pages, with no cookie and no token: the site holds no session
-// and writes nothing. Both settings are public (T57).
+// and writes nothing. Both settings are public (T57). And where this server finds itself (proxy.ts).
 
 /** The contract's Prism mock (`pnpm --filter @monbro/contracts mock`), the default outside production. */
 export const MOCK_API_URL = "http://127.0.0.1:4010";
@@ -29,4 +29,13 @@ export function storagePrefix(env: NodeJS.ProcessEnv = process.env): string | nu
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return null;
   if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return null;
   return `${url.origin}/storage/v1/object/`;
+}
+
+/** The address this server listens on, by the two settings its start reads (the standalone server.js): the
+ * machine's own address when it listens on all of them, and no other than the one it was given, since
+ * « localhost » is only ::1 on some machines. */
+export function ownUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const given = env["HOSTNAME"] || "0.0.0.0";
+  const host = given === "0.0.0.0" ? "127.0.0.1" : given === "::" ? "::1" : given;
+  return `http://${host.includes(":") ? `[${host}]` : host}:${env["PORT"] || "3000"}`;
 }
