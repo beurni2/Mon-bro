@@ -4,6 +4,8 @@
 // - `PaymentScreen`: one payment, whatever became of it. While the partner hasn't said, the page reads itself again
 //   every quarter of a minute, and « Vérifier le statut » has the server ask the partner about that same payment:
 //   nothing here starts another (T33). Of two answers, the later by the server's clock is the one shown (T1).
+//   One just started by « Payer » is read again every two seconds until the partner's page has its address, then opens
+//   it once (B18; src/payments/partnerPage.ts); the page itself is what the buyer comes back to.
 // - `useHomePayment`: Accueil's card while one is being checked, read again as often.
 // Until the server has answered, or without a connection, the phone still knows which payment is being checked
 // (`Unsettled`), so the buyer finds it again and isn't tempted to pay twice (ux §26). It keeps nothing else of any
@@ -30,7 +32,7 @@ import {
 } from "../api/payments.ts";
 import { changeKept, retryable, type Fetched } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
-import { staleOf, stoppedOf } from "../daily/read.ts";
+import { readNow, staleOf, stoppedOf } from "../daily/read.ts";
 import { failureOf } from "../prefs/save.ts";
 import { startAnother } from "../requests/CaseFormFlow.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
@@ -40,11 +42,15 @@ import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
+import { openPartnerPage, stopAwaiting, useAwaited } from "./partnerPage.ts";
 import { keptCardOf, paymentCardOf, paymentLineOf, paymentViewOf, referenceRow } from "./paymentWords.ts";
 
 /** How often a payment being checked is read again, on its page and on Accueil: as often as the server may ask the
  * partner. A read that failed stops it, until the buyer reads again: the page's « Réessayer » would come and go. */
 export const FOLLOW_MS = 15_000;
+/** Just started: the server has the partner's address a moment later. Twenty seconds of it, then as any other. */
+const SOON_MS = 2_000;
+const SOON_READS = 10;
 const followed = <T,>(state: { data: Fetched<T> | undefined; error: unknown }, checking: (data: T) => boolean) =>
   state.data !== undefined && state.error === null && checking(state.data.data) ? FOLLOW_MS : false;
 
@@ -135,14 +141,21 @@ export function PaymentScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const paymentId = typeof id === "string" ? id : "";
   const queryKey = keys.payment(paymentId);
+  const awaited = useAwaited(paymentId);
   const query = useQuery({
     queryKey,
     queryFn: paymentQuery(send, paymentId),
     enabled: focused && session.status === "signedIn" && paymentId !== "",
     refetchOnMount: "always",
-    refetchInterval: ({ state }) => followed(state, isBeingChecked),
+    // Back from the partner's page, which Android opens beside the app, or from the phone's own menu for paying.
+    refetchOnWindowFocus: ({ state }) => (state.data && isBeingChecked(state.data.data) ? "always" : true),
+    refetchInterval: ({ state }) => {
+      const every = followed(state, isBeingChecked);
+      return every !== false && awaited ? SOON_MS : every;
+    },
   });
   const read = query.data?.data;
+  const payUrl = read?.payUrl ?? null;
   const gone = paymentId === "" || (!read && query.error !== null && failureOf(query.error).kind === "missing");
   const kept = useUnsettled().find((one) => one.id === paymentId);
   useEffect(() => {
@@ -162,6 +175,55 @@ export function PaymentScreen() {
     last.current = told;
   }, [told, focused]);
 
+  // How many times it was read with no address yet: what's awaited doesn't stay so (B18, « Délai dépassé »).
+  const [reads, setReads] = useState({ at: 0, count: 0 });
+  if (awaited && read && reads.at !== query.dataUpdatedAt)
+    setReads({ at: query.dataUpdatedAt, count: reads.count + 1 });
+  /** Nothing has come of it yet, as far as the server knows: its page may open by itself. */
+  const started = read?.state === "pending";
+  const over = awaited && read !== undefined && (!started || reads.count > SOON_READS);
+  const [notOpened, setNotOpened] = useState(false);
+  /** How many times it didn't open: each is said. */
+  const [failures, setFailures] = useState(0);
+  useAnnounce(notOpened ? String(failures) : null, tb("payments.notOpened"), focused);
+  /** On its way, or open over this page: it isn't opened a second time. */
+  const [opening, setOpening] = useState(false);
+  const opened = (well: boolean) => {
+    setOpening(false);
+    setNotOpened(!well);
+    if (!well) setFailures((count) => count + 1);
+  };
+  const open = (url: string) => {
+    const still = here();
+    setOpening(true);
+    void openPartnerPage(url).then((well) => {
+      if (!still()) return;
+      opened(well);
+      // Back from it: what the server says now.
+      void readNow(client, JSON.stringify(queryKey));
+    });
+  };
+  const openLatest = useRef(open);
+  useEffect(() => {
+    openLatest.current = open;
+  });
+  useEffect(() => {
+    if (!awaited || !focused || (payUrl === null && !over)) return;
+    stopAwaiting(client, paymentId);
+    if (payUrl !== null && started) openLatest.current(payUrl);
+  }, [awaited, client, focused, over, payUrl, paymentId, started]);
+  const inFront = useRef(focused);
+  useEffect(() => {
+    inFront.current = focused;
+  }, [focused]);
+  // Another page chosen, or this one left, before it came: it doesn't open over them, nor when they come back.
+  useEffect(() => {
+    if (!focused) return undefined;
+    return () => {
+      stopAwaiting(client, paymentId);
+    };
+  }, [client, focused, paymentId]);
+
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
   /** How many presses changed nothing: each has its words said. */
@@ -175,6 +237,39 @@ export function PaymentScreen() {
     setAttempt((count) => count + 1);
   }
 
+  /** An answer to a press takes the place of the one shown. */
+  async function keep(payment: Fetched<TheirPayment>): Promise<TheirPayment> {
+    // A read still out would put it back as it was, and one that came meanwhile may know more.
+    await client.cancelQueries({ queryKey });
+    const held = client.getQueryData<Fetched<TheirPayment>>(queryKey);
+    const later = held && Date.parse(held.data.serverTime) > Date.parse(payment.data.serverTime) ? held : payment;
+    client.setQueryData(queryKey, later);
+    return later.data;
+  }
+
+  /** The partner's page, at the address the server gives now: the one shown may be from before the payment was made, or
+   * its five minutes ended (T35). */
+  async function openAgain() {
+    const still = here();
+    setOpening(true);
+    setNotOpened(false);
+    setSaid(null);
+    try {
+      const payment = await paymentQuery(send, paymentId)();
+      if (!still()) return;
+      const later = await keep(payment);
+      if (!still()) return;
+      if (later.payUrl !== null && inFront.current) {
+        open(later.payUrl);
+        return;
+      }
+      setOpening(false);
+      if (isBeingChecked(later)) say({ text: tb("payments.still") });
+    } catch {
+      if (still()) opened(false);
+    }
+  }
+
   async function check() {
     if (left !== null) {
       say({ text: tooManyTitle(left), wait: left });
@@ -186,12 +281,7 @@ export function PaymentScreen() {
     try {
       const { reply, payment } = await checkPayment(send, paymentId);
       if (!still()) return;
-      // A read still out would put it back as it was, and one that came meanwhile may know more.
-      await client.cancelQueries({ queryKey });
-      const held = client.getQueryData<Fetched<TheirPayment>>(queryKey);
-      const later = held && Date.parse(held.data.serverTime) > Date.parse(payment.data.serverTime) ? held : payment;
-      client.setQueryData(queryKey, later);
-      if (isBeingChecked(later.data))
+      if (isBeingChecked(await keep(payment)))
         say({ text: tb(reply === "unreachable" ? "payments.unreachable" : "payments.still") });
     } catch (thrown) {
       if (!still()) return;
@@ -206,6 +296,7 @@ export function PaymentScreen() {
   const retry = () => {
     readAgain(client, queryKey, paymentQuery(send, paymentId));
   };
+  const planId = read?.planId ?? null;
   const report = () => {
     router.push({ pathname: "/assistance/nouveau", params: { paiement: paymentId } });
   };
@@ -248,6 +339,29 @@ export function PaymentScreen() {
               said: left === null ? (said?.text ?? null) : tooManyTitle(left),
             }
           : null
+      }
+      partner={
+        !read || !isBeingChecked(read)
+          ? null
+          : awaited && query.error === null
+            ? { opening: true }
+            : payUrl === null
+              ? null
+              : {
+                  opening: false,
+                  onOpen: () => void openAgain(),
+                  busy: opening,
+                  failed: notOpened,
+                  offline: !online,
+                }
+      }
+      onPlan={
+        planId === null
+          ? null
+          : () => {
+              // Back to the plan's page if it's under this one, never a second one over it.
+              router.dismissTo({ pathname: "/plans-d-offre/[id]", params: { id: planId } });
+            }
       }
     />
   );

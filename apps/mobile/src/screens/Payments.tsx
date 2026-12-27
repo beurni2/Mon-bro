@@ -5,7 +5,8 @@
 // - `PaymentPage`, « Suivi du paiement »: one page whatever became of it. Where the money is, how much, one sentence
 //   at most (and, beside another refund, why this one goes back), the sums that are known (D9), then the product, the
 //   shop and the payment's own facts, written one way (D4), with no line for what isn't known (D5). « Vérifier le
-//   statut » is in the bar at the foot (D6); nothing here pays (T33).
+//   statut » is in the bar at the foot (D6); nothing here pays (T33). While the partner's page has something to do,
+//   its button is under that sentence (B18; docs/plans/stage-6-app-pay.md).
 // - `PaymentCard`, B04 / Paiement en attente: first on Accueil while a payment is being checked (T53; D2).
 // « Simulation — aucun argent réel » is over every amount of the simulated partner's, and only over those (T44).
 // Every word comes from src/payments/paymentWords.ts; the flow is src/payments/PaymentsFlow.tsx.
@@ -122,6 +123,11 @@ export type PaymentPageProps = {
     /** What came of the last press: over the button, always in view. */
     said: string | null;
   } | null;
+  /** The partner's page (B18). `opening`: it's on its way, for a payment just started; `busy`: for a press. */
+  partner:
+    { opening: true } | { opening: false; onOpen: () => void; busy: boolean; failed: boolean; offline: boolean } | null;
+  /** « Voir le plan », of the Plan d'offre it was made for. */
+  onPlan: (() => void) | null;
 };
 
 function Kept({ kept, stopped }: { kept: NonNullable<PaymentPageProps["kept"]>; stopped: DayStopped }) {
@@ -155,7 +161,25 @@ function Kept({ kept, stopped }: { kept: NonNullable<PaymentPageProps["kept"]>; 
   );
 }
 
-function Body({ view }: { view: PaymentView }) {
+function Partner({ partner }: { partner: NonNullable<PaymentPageProps["partner"]> }) {
+  if (partner.opening) return <Txt testID="payment-opening">{tb("payments.opening")}</Txt>;
+  return (
+    <>
+      <Button
+        kind="secondary"
+        label={tb("payments.open")}
+        onPress={partner.onOpen}
+        busy={partner.busy}
+        busyLabel={tb("payments.opening")}
+        disabled={partner.offline}
+        testID="payment-open"
+      />
+      {partner.failed ? <Txt testID="payment-not-opened">{tb("payments.notOpened")}</Txt> : null}
+    </>
+  );
+}
+
+function Body({ view, partner }: { view: PaymentView; partner: PaymentPageProps["partner"] }) {
   // « Remboursement », at the title's size and 200 % text, is wider than a phone.
   const large = useStacked();
   const reason = view.reason ? (
@@ -189,7 +213,8 @@ function Body({ view }: { view: PaymentView }) {
           </Txt>
         ) : null}
         {view.reasonFirst ? reason : null}
-        {view.body ? <Txt testID="payment-body">{view.body}</Txt> : null}
+        {partner?.opening ? null : view.body ? <Txt testID="payment-body">{view.body}</Txt> : null}
+        {partner ? <Partner partner={partner} /> : null}
       </View>
       {view.sums.length > 0 ? <Rows bare plain rows={view.sums} testID="payment-sums" /> : null}
       {view.reasonFirst ? null : reason}
@@ -211,7 +236,18 @@ function Body({ view }: { view: PaymentView }) {
 }
 
 /** B28 · « Suivi du paiement ». */
-export function PaymentPage({ onBack, view, kept, help, gone, stopped, stale, check }: PaymentPageProps) {
+export function PaymentPage({
+  onBack,
+  view,
+  kept,
+  help,
+  gone,
+  stopped,
+  stale,
+  check,
+  partner,
+  onPlan,
+}: PaymentPageProps) {
   // One filled button: the case takes its place once there's nothing to check (F07).
   const helpDocked = help !== null && help.follows && check === null;
   const helpLabel = tb(help?.follows ? "support.follow" : "payments.help");
@@ -250,7 +286,8 @@ export function PaymentPage({ onBack, view, kept, help, gone, stopped, stale, ch
       ) : stopped ? (
         <Stopped stopped={stopped} loading={tb("payments.loadingOne")} failed={tb("payments.failedOne")} />
       ) : null}
-      {view ? <Body view={view} /> : null}
+      {view ? <Body view={view} partner={partner} /> : null}
+      {view && onPlan ? <Link label={tb("payments.plan")} onPress={onPlan} testID="payment-plan" /> : null}
       {help && !helpDocked ? <Link label={helpLabel} onPress={help.onPress} testID="payment-help" /> : null}
       {help?.onShop ? <Link label={tb("payments.withShop")} onPress={help.onShop} testID="payment-shop" /> : null}
     </Screen>

@@ -1526,6 +1526,82 @@
     "id": "B16-conditions-paiement-integral"
   },
   {
+    "id": "B17-acompte-consentement-a-donner",
+    "reference": "design/reference/screens/B17-acompte-consentement-a-donner.png"
+  },
+  {
+    "id": "B17-acompte-consentement-accepte",
+    "reference": "design/reference/screens/B17-acompte-consentement-accepte.png"
+  },
+  {
+    "id": "B17-paiement-integral"
+  },
+  {
+    "id": "B17-avec-frais"
+  },
+  {
+    "id": "B17-retrait-hors-zone"
+  },
+  {
+    "id": "B17-offre-modifiee"
+  },
+  {
+    "id": "B17-choisir-un-moyen"
+  },
+  {
+    "id": "B17-hors-connexion"
+  },
+  {
+    "id": "B17-complet"
+  },
+  {
+    "id": "B17-ferme"
+  },
+  {
+    "id": "B17-chargement"
+  },
+  {
+    "id": "B17-lecture-impossible"
+  },
+  {
+    "id": "B17-envoi"
+  },
+  {
+    "id": "B17-sans-reponse"
+  },
+  {
+    "id": "B18-vers-le-prestataire"
+  },
+  {
+    "id": "B18-retour-dans-l-app",
+    "reference": "design/reference/screens/B19-paiement-en-verification.png"
+  },
+  {
+    "id": "B18-delai-depasse"
+  },
+  {
+    "id": "B18-prestataire-indisponible"
+  },
+  {
+    "id": "B19-confirme"
+  },
+  {
+    "id": "B19-echoue"
+  },
+  {
+    "id": "B20-paiement-en-verification"
+  },
+  {
+    "id": "B20-acompte-confirme",
+    "reference": "design/reference/screens/B20-acompte-confirme.png"
+  },
+  {
+    "id": "B20-paiement-integral-confirme"
+  },
+  {
+    "id": "B20-paiement-echoue"
+  },
+  {
     "id": "B29-moi",
     "reference": "design/reference/screens/B29-moi.png"
   },

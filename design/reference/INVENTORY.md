@@ -383,12 +383,20 @@ ux §25, §11, §12 · app lane · Stage 6. The spec's variants: Deposit, full p
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B17 / Acompte / Consentement accepté | `B17-acompte-consentement-accepte` | Deposit, consent given (render) | `ux-v1/B17-acompte-consentement-accepte.png` | `screens/B17-acompte-consentement-accepte.png`, F12 of handoff 0 | received 0 | KD15; Stand-in network "Réseau A · exemple"; In handoff 0's brief |
-| B17 / Acompte / Consentement à donner | `B17-acompte-consentement-a-donner` | Deposit, consent unchecked (ux §03) | | `screens/B17-acompte-consentement-a-donner.png`, F05 of handoff 8 | received 8 | In handoff 0; In handoff 0's brief; handoff 0's F11, older, stays in its folder; In handoff 8's brief (5); Stage 6, slice 3 (`docs/plans/stage-6-app.md`); F05 of handoff 8 received; its check's D7, D15, D18 |
-| B17 / Paiement intégral | `B17-paiement-integral` | Full prepayment |  | | spec only |  |
-| B17 / Avec frais | `B17-avec-frais` | Fees |  | | spec only |  |
-| B17 / Retrait hors zone | `B17-retrait-hors-zone` | Out-of-zone pickup |  | | spec only | Explicit acceptance (T18) |
-| B17 / Offre modifiée | `B17-offre-modifiee` | Changed quote |  | | spec only | Consent cleared (T33) |
+| B17 / Acompte / Consentement accepté | `B17-acompte-consentement-accepte` | Deposit, consent given (render) | `ux-v1/B17-acompte-consentement-accepte.png` | `screens/B17-acompte-consentement-accepte.png`, F12 of handoff 0 | built | KD15; Stand-in network "Réseau A · exemple"; In handoff 0's brief; Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): the same page once the box is ticked |
+| B17 / Acompte / Consentement à donner | `B17-acompte-consentement-a-donner` | Deposit, consent unchecked (ux §03) | | `screens/B17-acompte-consentement-a-donner.png`, F05 of handoff 8 | built | In handoff 0; In handoff 0's brief; handoff 0's F11, older, stays in its folder; In handoff 8's brief (5); Stage 6, slice 3 (`docs/plans/stage-6-app.md`); F05 of handoff 8 received; its check's D7, D15, D18; Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): `src/screens/Join.tsx`, `src/plans/JoinFlow.tsx` |
+| B17 / Paiement intégral | `B17-paiement-integral` | Full prepayment |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): « Rien à payer au retrait. » |
+| B17 / Avec frais | `B17-avec-frais` | Fees |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): the fees apart, and that they don't come back (T38; spec §13); none in the pilot |
+| B17 / Retrait hors zone | `B17-retrait-hors-zone` | Out-of-zone pickup |  |  | built from components | Explicit acceptance (T18); Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): the shop's address, and a box of its own |
+| B17 / Offre modifiée | `B17-offre-modifiee` | Changed quote |  |  | built from components | Consent cleared (T33); Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): each amount with what it was |
+| B17 / Choisir un moyen | `B17-choisir-un-moyen` | No network chosen yet |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B17 / Hors connexion | `B17-hors-connexion` | Offline: « Payer » waits (T52) |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B17 / Complet | `B17-complet` | No place left (F02) |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B17 / Fermé | `B17-ferme` | The plan takes nobody new |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B17 / Chargement | `B17-chargement` | Loading |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B17 / Lecture impossible | `B17-lecture-impossible` | Error |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B17 / Envoi | `B17-envoi` | « Payer » on its way: nothing can change |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B17 / Sans réponse | `B17-sans-reponse` | Its answer lost: the same goes again (T54) |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
 | B17 / Acheteur non éligible | `B17-acheteur-non-eligible` | Ineligible buyer |  | | spec only |  |
 
 ### B18 · Provider authorization (Autorisation)
@@ -397,10 +405,10 @@ ux §25, §11 · app lane · Stage 6. The spec's variants: Leaving app, user ret
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B18 / Vers le prestataire | `B18-vers-le-prestataire` | Leaving app |  | | spec only | The simulated partner's page in dev (ADR-009) |
-| B18 / Retour dans l'app | `B18-retour-dans-l-app` | User returns |  | | spec only |  |
-| B18 / Délai dépassé | `B18-delai-depasse` | Timeout |  | | spec only |  |
-| B18 / Prestataire indisponible | `B18-prestataire-indisponible` | Provider unavailable |  | | spec only |  |
+| B18 / Vers le prestataire | `B18-vers-le-prestataire` | Leaving app |  |  | built from components | The simulated partner's page in dev (ADR-009); Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): on the payment's own page, opened once by itself |
+| B18 / Retour dans l'app | `B18-retour-dans-l-app` | User returns |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B18 / Délai dépassé | `B18-delai-depasse` | Timeout |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): a payment being checked like any other |
+| B18 / Prestataire indisponible | `B18-prestataire-indisponible` | Provider unavailable |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): the partner's page didn't open |
 
 ### B19 · Payment status (Suivi du paiement)
 
@@ -408,9 +416,9 @@ ux §25, §13, §14 · app lane · Stage 6. The spec's variants: Pending, verifi
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B19 / Paiement en vérification | `B19-paiement-en-verification` | Pending (render) | `ux-v1/B19-paiement-en-verification.png` | `screens/B19-paiement-en-verification.png`, F13 of handoff 0 | received 0 | No second debit prompt (T33); In handoff 0's brief |
-| B19 / Confirmé | `B19-confirme` | Verified, with seat |  | | spec only | Only on partner evidence (T34) |
-| B19 / Échoué | `B19-echoue` | Failed |  | | spec only |  |
+| B19 / Paiement en vérification | `B19-paiement-en-verification` | Pending (render) | `ux-v1/B19-paiement-en-verification.png` | `screens/B19-paiement-en-verification.png`, F13 of handoff 0 | received 0 | No second debit prompt (T33); In handoff 0's brief; the page a payment has in Mes paiements, `B28-en-attente`, is this one too (T33): built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) adds « Voir le plan » to it |
+| B19 / Confirmé | `B19-confirme` | Verified, with seat |  |  | built from components | Only on partner evidence (T34); Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B19 / Échoué | `B19-echoue` | Failed |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
 | B19 / Débit sans place | `B19-debit-sans-place` | Debit without seat |  | | spec only | "Paiement reçu, aucune place disponible." |
 
 ### B20 · My participation (Ma participation)
@@ -419,7 +427,10 @@ ux §25, §12 · app lane · Stage 6. The spec's variants: Before/after cutoff, 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B20 / Acompte confirmé | `B20-acompte-confirme` | After a confirmed deposit (render) | `ux-v1/B20-acompte-confirme.png` | `screens/B20-acompte-confirme.png`, F06 of handoff 8 | received 8 | In handoff 8's brief (6); Stage 6, slice 5 (`docs/plans/stage-6-app.md`); F06 of handoff 8 received; its check's D2 to D4, D8, D15, D17, D20 |
+| B20 / Acompte confirmé | `B20-acompte-confirme` | After a confirmed deposit (render) | `ux-v1/B20-acompte-confirme.png` | `screens/B20-acompte-confirme.png`, F06 of handoff 8 | built | In handoff 8's brief (6); Stage 6, slice 5 (`docs/plans/stage-6-app.md`); F06 of handoff 8 received; its check's D2 to D4, D8, D15, D17, D20; Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`): `src/screens/Plan.tsx` |
+| B20 / Paiement intégral confirmé | `B20-paiement-integral-confirme` | All of it paid online |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B20 / Paiement en vérification | `B20-paiement-en-verification` | A payment started, not settled (T35) |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
+| B20 / Paiement échoué | `B20-paiement-echoue` | Failed for certain: a new one may start |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
 | B20 / Annuler ma participation | `B20-annuler-ma-participation` | The cancellation asked first, in the page, with what comes back |  | `screens/B20-annuler-ma-participation.png`, F07 of handoff 8 | received 8 | New state (`docs/plans/stage-6-app.md`): In handoff 8's brief (7); Stage 6, slice 5; F07 of handoff 8 received; its check's D10 |
 | B20 / Après la date limite | `B20-apres-la-date-limite` | After cutoff |  | | spec only |  |
 | B20 / Annulation en cours | `B20-annulation-en-cours` | Cancellation pending |  | | spec only |  |

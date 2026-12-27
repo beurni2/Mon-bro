@@ -1,7 +1,8 @@
 // The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
 // Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
 // person's number).
-import type { TheirPlan } from "../src/api/plans.ts";
+import type { PlaceQuote } from "../src/api/joining.ts";
+import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
 
 /** The release check's mark for this file (scripts/release-check.mts): a production build, which
  * leaves the fixtures out (metro.config.js), must hold no copy of it. Never shown. */
@@ -2445,6 +2446,8 @@ const paidPage = {
   problems: [...aboutShop],
   caseId: null,
   canCheck: false,
+  planId: null,
+  payUrl: null,
   serverTime: paidAt,
 };
 const fanBack = {
@@ -2486,6 +2489,8 @@ export const labPayments = {
   kept: { id: ricePaid.id, reference: ricePaid.reference, simulated: true },
   checking: ricePage,
   failed: { ...ricePage, state: "failed" as const, canCheck: false },
+  /** Just started: the partner's page has something to do (B18). */
+  toPay: { ...ricePage, payUrl: "https://exemple.invalid/paiement" },
   deposit: poloPage,
   /** Before the final price is known. */
   full: { ...paidPage, ...fanPaid, taken: 15_000 },
@@ -3068,7 +3073,7 @@ const labFan: TheirPlan = {
   price: 13_500,
   maximum: 15_000,
   finalPrice: null,
-  upfront: { kind: "deposit", amount: 3_000, fees: 0 },
+  upfront: { kind: "deposit", amount: 3_000, fees: 0, total: 3_000 },
   balance: { now: 10_500, most: 12_000 },
   confirmed: 17,
   places: 30,
@@ -3082,9 +3087,18 @@ const labFan: TheirPlan = {
   decidedAt: null,
   pickup: { from: "2026-12-05T08:00:00Z", until: "2026-12-11T18:00:00Z" },
   outside: false,
+  place: null,
   serverTime: "2026-12-02T09:00:00Z",
 };
 const labPlan = (more: Partial<TheirPlan>): TheirPlan => ({ ...labFan, ...more });
+const labPlace: MyPlace = {
+  state: "paying",
+  ended: null,
+  paymentId: "pay_ventilateur",
+  checking: true,
+  settled: null,
+  paid: 0,
+};
 const labRice = labPlan({
   id: "pl_riz",
   entry: planEntry("var_riz", "Riz parfumé · Marque du Marché · sac de 25\u00a0kg"),
@@ -3092,7 +3106,7 @@ const labRice = labPlan({
   shop: { publicId: "bq_wend", name: "Alimentation Wend", zone: "Pissy", zoneId: "zon_pissy" },
   price: 12_500,
   maximum: 14_000,
-  upfront: { kind: "full", amount: 14_000, fees: 0 },
+  upfront: { kind: "full", amount: 14_000, fees: 0, total: 14_000 },
   balance: { now: 0, most: 0 },
   confirmed: 62,
   places: 75,
@@ -3111,7 +3125,7 @@ const labSolar = labPlan({
   shop: { publicId: "bq_issa", name: "Comptoir Issa", zone: "Patte d’Oie", zoneId: "zon_patte_doie" },
   price: 75_000,
   maximum: 85_000,
-  upfront: { kind: "deposit", amount: 15_000, fees: 0 },
+  upfront: { kind: "deposit", amount: 15_000, fees: 0, total: 15_000 },
   balance: { now: 60_000, most: 70_000 },
   confirmed: 18,
   places: 25,
@@ -3123,6 +3137,49 @@ const labSolar = labPlan({
   cancelBefore: "2026-12-07T18:00:00Z",
   pickup: { from: "2026-12-09T08:00:00Z", until: "2026-12-15T18:00:00Z" },
 });
+/** The fan's quote as handoff 8's F05 draws it (B17), the rice's, and the fan's at a price others made lower. */
+const labQuote: PlaceQuote = {
+  id: "cqt_ventilateur",
+  terms: "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
+  simulated: true,
+  shop: { name: "Boutique A", zone: "Gounghin" },
+  kind: "deposit",
+  due: 3_000,
+  fees: 0,
+  total: 3_000,
+  maximum: 15_000,
+  balance: { now: 10_500, most: 12_000 },
+  networks: [
+    { id: "net_a", name: "Réseau A" },
+    { id: "net_b", name: "Réseau B" },
+  ],
+  address: "Rue du marché",
+  landmark: "En face de la pharmacie",
+  pickup: labFan.pickup,
+  outside: false,
+  cancelBefore: labFan.cancelBefore,
+  expiresAt: "2026-12-02T09:10:00Z",
+  serverTime: labFan.serverTime,
+};
+export const labQuotes = {
+  fan: labQuote,
+  rice: {
+    ...labQuote,
+    id: "cqt_riz",
+    shop: { name: "Alimentation Wend", zone: "Pissy" },
+    kind: "full" as const,
+    due: 14_000,
+    total: 14_000,
+    maximum: 14_000,
+    balance: { now: 0, most: 0 },
+    networks: labQuote.networks.slice(0, 1),
+    pickup: labRice.pickup,
+    outside: true,
+    cancelBefore: labRice.cancelBefore,
+  },
+  fees: { ...labQuote, id: "cqt_frais", fees: 100, total: 3_100 },
+  lower: { ...labQuote, id: "cqt_ventilateur_2", balance: { now: 9_000, most: 12_000 } },
+};
 /** Four minutes after the fan's end; its result comes two minutes later. */
 const planOver = "2026-12-04T18:04:00Z";
 const planDecided = {
@@ -3165,8 +3222,22 @@ export const labPlans = {
     opensAt: "2026-12-03T08:00:00Z",
   }),
   /** With the partner's fees, which nobody pays in the pilot (T38). */
-  fees: labPlan({ upfront: { kind: "deposit", amount: 3_000, fees: 100 } }),
+  fees: labPlan({ upfront: { kind: "deposit", amount: 3_000, fees: 100, total: 3_100 } }),
   verifying: labPlan({ state: "verifying", next: null, serverTime: planOver }),
+  /** The buyer's own place (B18, B20): being paid, confirmed one payment later, all of it paid, and refused. */
+  paying: labPlan({ place: labPlace }),
+  joined: labPlan({
+    place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000 },
+    confirmed: 18,
+    next: { missing: 2, price: 12_000 },
+  }),
+  paidUp: {
+    ...labRice,
+    place: { ...labPlace, state: "confirmed" as const, checking: false, settled: "confirmed" as const, paid: 14_000 },
+  },
+  notPaid: labPlan({
+    place: { ...labPlace, state: "ended", ended: "payment_failed", checking: false, settled: "failed" },
+  }),
   successful: labPlan({
     ...planDecided,
     state: "successful",

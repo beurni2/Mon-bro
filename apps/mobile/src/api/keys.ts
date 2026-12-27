@@ -164,6 +164,8 @@ export const keys = {
   /** Stage 6, slice 2 (B15, B16): the Plans d'offre of some zones (`zonesKey`), and one: what anyone reads. */
   plans: (zones: string) => ["plans", zones] as const,
   plan: (planId: string) => ["plan", planId] as const,
+  /** Slice 3 (B17): what joining one commits to, for this buyer: in memory while its page is open. */
+  placeQuote: (planId: string) => ["place-quote", planId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -183,7 +185,8 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   ["daily-home", "*"],
   ["daily-prices", "*", "*"],
   // Stage 6, slice 2 (B15, B16): the Plans d'offre of some zones and those opened, read offline with the time of
-  // their last refresh (T52), their fields whitelisted (src/api/plans.ts): never a buyer's place. One past its end
+  // their last refresh (T52), their fields whitelisted (src/api/plans.ts): of a buyer's place, where it
+  // stands alone (`keptPlan`; T14). One past its end
   // takes nobody whatever the copy says (T1).
   ["plans", "*"],
   ["plan", "*"],

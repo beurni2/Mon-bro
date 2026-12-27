@@ -28,6 +28,8 @@ import type {
   BuyerUpload,
   Campaign,
   CampaignPage,
+  CampaignJoined,
+  CampaignQuote,
   CatalogBrandPage,
   CatalogCounts,
   CatalogCountsRequest,
@@ -72,6 +74,7 @@ import type {
   Merchant,
   OfferCreate,
   OfferRevise,
+  Participation,
   Payment,
   PaymentCheck,
   MyCampaign,
@@ -259,6 +262,9 @@ export type PaymentPageBody = Static<typeof PaymentPage>;
 export type CampaignPageBody = Static<typeof CampaignPage>;
 export type CampaignBody = Static<typeof Campaign>;
 export type MyCampaignBody = Static<typeof MyCampaign>;
+export type CampaignQuoteBody = Static<typeof CampaignQuote>;
+export type CampaignJoinedBody = Static<typeof CampaignJoined>;
+export type ParticipationBody = Static<typeof Participation>;
 export type PaymentBody = Static<typeof Payment>;
 export type PaymentCheckBody = Static<typeof PaymentCheck>;
 /** What's left of a debt comes with every one (the api lane's PR #420): an answer without it is refused. */
@@ -2205,6 +2211,9 @@ export const isPayment = (value: unknown): value is PaymentBody =>
   isListOf(value.refunds, isPaymentRefund) &&
   isListOf(value.problems, isText) &&
   isOptional(value.case_id, isText) &&
+  isOptional(value.campaign_id, isText) &&
+  // The partner's page, with nothing else but https (T34: opening it confirms nothing).
+  isOptional(value.pay_url, (one) => typeof one === "string" && /^https:\/\/[^\s]{1,2040}$/u.test(one)) &&
   typeof value.can_check === "boolean" &&
   isInstant(value.server_time);
 
@@ -2630,5 +2639,94 @@ export const isCampaign = (value: unknown): value is CampaignBody =>
   isInstant(value.server_time);
 
 /** `GET /v1/me/campaigns/{campaign_id}`: the same plan, and whether its shop is outside the buyer's zones (T18). */
-export const isMyCampaign = (value: unknown): value is MyCampaignBody =>
-  isObject(value) && isCampaign(value.campaign) && typeof value.outside_my_zones === "boolean";
+export const isMyCampaign = (value: unknown): value is MyCampaignBody => {
+  if (!isObject(value)) return false;
+  const { campaign, participation } = value;
+  return (
+    isCampaign(campaign) &&
+    isOptional(participation, (one) => isParticipation(one) && one.campaign_id === campaign.id) &&
+    typeof value.outside_my_zones === "boolean"
+  );
+};
+
+/** Where a place stands and why one ended, as this version of the app knows them. Another passes, and is read as one
+ * still being checked: never as confirmed, and never as free to pay again (src/api/plans.ts; T34, T35). */
+export const PLACE_STATES = ["paying", "checking", "confirmed", "counted", "ended"] as const;
+export const PLACE_ENDS = [
+  "payment_failed",
+  "not_confirmed",
+  "no_place",
+  "amount_mismatch",
+  "buyer_cancelled",
+  "payment_taken_back",
+  "minimum_not_met",
+  "plan_cancelled",
+  "not_supplied",
+  "dispute",
+] as const;
+
+/** A buyer's own place (T32). One that counts has its money by the partner's word (T34). */
+export const isParticipation = (value: unknown): value is ParticipationBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isText(value.campaign_id) &&
+  isText(value.state) &&
+  isOptional(value.ended_because, isText) &&
+  isText(value.payment_id) &&
+  isText(value.payment_state) &&
+  isWhole(value.paid_xof, 0) &&
+  isWhole(value.fees_xof, 0) &&
+  (!oneOf("confirmed", "counted")(value.state) ||
+    (oneOf("confirmed", "to_verify")(value.payment_state) && isWhole(value.paid_xof, 1))) &&
+  isWhole(value.refund_owed_xof, 0) &&
+  isWhole(value.refunded_xof, 0) &&
+  isOptional(value.pickup_balance_xof, (one) => isWhole(one, 0));
+
+/** `joinCampaign` (T33): a place held and its payment started, or, `resumed`, the one this buyer already had (F01). */
+export const isCampaignJoined = (value: unknown): value is CampaignJoinedBody =>
+  isObject(value) &&
+  isParticipation(value.participation) &&
+  typeof value.resumed === "boolean" &&
+  isInstant(value.server_time);
+
+/** `createCampaignQuote` (B17; T33, T38, T39): what joining commits to. What is paid now is the product's part and the
+ * fees, apart; the rest is the price without it, now and at the maximum; and there's a network to pay with. */
+export const isCampaignQuote = (value: unknown): value is CampaignQuoteBody => {
+  if (!isObject(value)) return false;
+  const { shop, pickup, networks } = value;
+  const { due_now_xof: due, fees_now_xof: fees, kind, balance } = value as CampaignQuoteBody;
+  const { maximum_xof: most, provisional_xof: now } = value as CampaignQuoteBody;
+  const left = (price: number) => (kind === "full" ? 0 : price - due);
+  return (
+    isText(value.id) &&
+    isText(value.campaign_id) &&
+    typeof value.terms_hash === "string" &&
+    /^[0-9a-f]{64}$/.test(value.terms_hash) &&
+    typeof value.simulated === "boolean" &&
+    isObject(shop) &&
+    isText(shop.public_id) &&
+    isText(shop.name) &&
+    isRef(shop.zone) &&
+    oneOf("deposit", "full")(kind) &&
+    isWhole(most, 1) &&
+    isWhole(now, 1) &&
+    now <= most &&
+    isWhole(due, 1) &&
+    (kind === "full" ? due === most : due <= now) &&
+    isWhole(fees, 0) &&
+    value.total_now_xof === due + fees &&
+    isObject(balance) &&
+    balance.now_xof === left(now) &&
+    balance.most_xof === left(most) &&
+    isListOf(networks, isRef) &&
+    (networks as unknown[]).length > 0 &&
+    isObject(pickup) &&
+    isPickupPlace(pickup.place) &&
+    isInstant(pickup.from) &&
+    isInstant(pickup.until) &&
+    typeof value.outside_my_zones === "boolean" &&
+    isInstant(value.cancel_before) &&
+    isInstant(value.expires_at) &&
+    isInstant(value.server_time)
+  );
+};

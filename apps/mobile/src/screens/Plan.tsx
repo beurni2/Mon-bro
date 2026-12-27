@@ -6,14 +6,15 @@
 //   now, until when, when to collect, what too few buyers do.
 // - « Les conditions du plan » under them (D17), on a page of its own.
 // - What stops a plan is said first; what no longer holds goes with it.
-// - « Je participe » comes with the page it opens (slice 3), « Partager » with W01 (slice 11).
+// - « Je participe » in the bar at the foot, for whoever may; a buyer who has a place reads where it stands instead,
+//   and what they paid and will pay, as F06 draws it (B20). « Partager » comes with W01 (slice 11).
 // Every word comes from src/plans/planWords.ts; the flow is src/plans/PlansFlow.tsx.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
-import type { PlanOffer, PlanTerm, PlanView, TierView } from "../plans/planWords.ts";
+import type { PlaceView, PlanOffer, PlanTerm, PlanView, TierView } from "../plans/planWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { StatusCard, useStacked } from "../ui/Card.tsx";
+import { Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline } from "../ui/theme.ts";
@@ -57,9 +58,11 @@ function Offer({ offer, onTerms }: { offer: PlanOffer; onTerms: () => void }) {
   return (
     <>
       <View style={styles.lines}>
-        <Txt variant="strong" accessibilityLabel={offer.upfront.spoken} testID="plan-upfront">
-          {offer.upfront.text}
-        </Txt>
+        {offer.upfront ? (
+          <Txt variant="strong" accessibilityLabel={offer.upfront.spoken} testID="plan-upfront">
+            {offer.upfront.text}
+          </Txt>
+        ) : null}
         {offer.dates.map((one) => (
           <Txt key={one.text} accessibilityLabel={one.spoken}>
             {one.text}
@@ -76,6 +79,29 @@ function Offer({ offer, onTerms }: { offer: PlanOffer; onTerms: () => void }) {
   );
 }
 
+/** What this buyer paid, and what's left at the counter. */
+function Sums({ place }: { place: PlaceView }) {
+  const row = ({ label, amount }: PlaceView["left"][number], testID: string) => ({
+    label,
+    value: amount.text,
+    spoken: amount.spoken,
+    testID,
+  });
+  return (
+    <View testID="plan-sums">
+      {place.paid ? <Rows bare plain rows={[row(place.paid, "plan-paid")]} /> : null}
+      {place.left.length > 0 ? (
+        <>
+          <Txt variant="strong" accessibilityRole="header">
+            {tb("join.left")}
+          </Txt>
+          <Rows bare plain rows={place.left.map((one, index) => row(one, `plan-left-${String(index)}`))} />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 export type PlanPageProps = {
   onBack: () => void;
   /** Null until it's read, or when it can't be. */
@@ -87,16 +113,40 @@ export type PlanPageProps = {
   stopped: DayStopped | null;
   stale: DayStale | null;
   onTerms: () => void;
+  /** « Je participe »; held without a connection. */
+  join: { onPress: () => void; offline: boolean } | null;
+  onPayment: (paymentId: string) => void;
 };
 
 /** B16 · Paliers, Paiement intégral, Sous le minimum, Complet, Clôturé, Annulé. */
-export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms }: PlanPageProps) {
+export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms, join, onPayment }: PlanPageProps) {
   const stacked = useStacked();
+  const place = view?.place ?? null;
+  const paymentId = place?.paymentId ?? null;
   return (
     <Screen
       title={tb("plan.title")}
       onBack={onBack}
       backLabel={tb("daily.back")}
+      dock={
+        view?.join && join ? (
+          <>
+            {join.offline ? (
+              <Txt variant="sub" style={styles.waits} testID="plan-join-waits">
+                {tb("plan.joinOffline")}
+              </Txt>
+            ) : null}
+            <Button
+              label={view.join.text}
+              spoken={view.join.spoken}
+              {...(join.offline ? { hint: tb("plan.joinOffline") } : {})}
+              disabled={join.offline}
+              onPress={join.onPress}
+              testID="plan-join"
+            />
+          </>
+        ) : undefined
+      }
       testID={view ? "plan" : gone ? "plan-gone" : "plan-waiting"}
     >
       {stale ? <Stale stale={stale} failed={tb("plan.failed")} body={null} /> : null}
@@ -125,6 +175,17 @@ export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms 
             >
               {view.status.body ? <Txt>{view.status.body}</Txt> : null}
             </StatusCard>
+          ) : null}
+          {place && (place.title ?? place.body) ? (
+            <View style={styles.lines} testID="plan-place">
+              {place.title ? (
+                <Txt variant="strong">
+                  {place.title}
+                  <Room />
+                </Txt>
+              ) : null}
+              {place.body ? <Txt>{place.body}</Txt> : null}
+            </View>
           ) : null}
           {view.price ? (
             <View style={styles.lines}>
@@ -166,6 +227,16 @@ export function PlanPage({ onBack, view, gone, outside, stopped, stale, onTerms 
             </View>
           ) : null}
           {view.offer ? <Offer offer={view.offer} onTerms={onTerms} /> : null}
+          {place?.paid ? <Sums place={place} /> : null}
+          {paymentId !== null ? (
+            <Link
+              label={tb("plan.participation.payment")}
+              onPress={() => {
+                onPayment(paymentId);
+              }}
+              testID="plan-payment"
+            />
+          ) : null}
         </>
       ) : null}
     </Screen>
@@ -228,5 +299,6 @@ const styles = StyleSheet.create({
   rest: { flex: 5, flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
   marks: { alignItems: "flex-end" },
   under: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
+  waits: { textAlign: "center" },
   term: { gap: 2, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: hairline.row },
 });

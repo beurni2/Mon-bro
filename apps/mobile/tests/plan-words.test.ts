@@ -158,7 +158,7 @@ test("the maximum stays on the ladder while the price is on its first step (T28)
 });
 
 test("the partner's fees are said apart, and only when there are any (T38)", () => {
-  expect(plain(planViewOf(labPlans.fees, NOW).offer?.upfront.text)).toBe("Acompte · 3 000 F CFA + 100 F CFA de frais");
+  expect(plain(planViewOf(labPlans.fees, NOW).offer?.upfront?.text)).toBe("Acompte · 3 000 F CFA + 100 F CFA de frais");
   const says = (planTermsOf(labPlans.fees, NOW) ?? []).map((one) => plain(one.text));
   expect(says[2]).toBe("Tu paies 3 000 F CFA + 100 F CFA de frais maintenant. Au retrait, tu paies le reste.");
   // The product's money comes back; nothing is promised of the fees (spec §13).
@@ -166,6 +166,9 @@ test("the partner's fees are said apart, and only when there are any (T38)", () 
     expect(one).toContain("Ce que tu as payé pour le produit te revient en entier.");
     expect(one).not.toContain("Ce que tu as payé te revient");
   }
+  expect(plain(planViewOf(labPlans.fees, NOW).offer?.notes[0])).toBe(
+    "Moins de 10 acheteurs à la fin : le plan s’arrête et l’argent du produit revient à chacun.",
+  );
   expect(every([planViewOf(labPlans.fan, NOW), planTermsOf(labPlans.fan, NOW)])).not.toContain("frais");
 });
 

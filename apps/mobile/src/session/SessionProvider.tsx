@@ -18,6 +18,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 
 import { emptyCache } from "../api/cache.ts";
 import { onSessionEnded, queryClient } from "../api/client.ts";
+import { closePartnerPage } from "../payments/partnerPage.ts";
 import { forgetDrafts } from "../pro/drafts.ts";
 import { forgetOffers } from "../pro/offerDrafts.ts";
 import { purgePicked } from "../pro/picked.ts";
@@ -88,6 +89,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
    * once, so nothing is typed or pressed there while the phone's copy is deleted. */
   const close = useCallback(() => {
     sessionOver();
+    closePartnerPage();
     forgetOffers();
     forgetDrafts();
     setClosing(true);

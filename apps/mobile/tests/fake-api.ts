@@ -256,6 +256,9 @@ export const world: {
   packs: FakePack[];
   /** Stage 6, slice 2 (B15, B16): the Plans d'offre there are, in any zone and state. */
   plans: FakePlan[];
+  /** Slice 3 (B17): the quotes made, by their id, and how many networks the partner takes payments from. */
+  placeQuotes: Map<string, { plan: string; expiresAt: string }>;
+  networks: number;
   /** Slice 5 (B12): the prices asked for, another buyer's among them. */
   inquiries: FakeInquiry[];
   /** Slice 8 (B25): the price alerts, another buyer's among them, and how many one may keep (FQ113). */
@@ -395,6 +398,8 @@ export const world: {
   priceTime: SERVER_TIME,
   packs: [],
   plans: [],
+  placeQuotes: new Map(),
+  networks: 2,
   inquiries: [],
   alerts: [],
   alertLimit: 10,
@@ -3812,6 +3817,7 @@ export type FakePlan = {
   suspended: boolean;
   confirmed: number;
   minimum: number;
+  address?: string;
   /** From how many buyers, the price of each. The last one's count is the plan's places. */
   steps: [from: number, price: number][];
   upfront: { kind: "deposit" | "full"; amount: number };
@@ -3819,6 +3825,17 @@ export type FakePlan = {
   closesAt: string;
   /** Until when a buyer may leave; the end without it. */
   cancelBefore?: string;
+  /** What a buyer pays on top of its money (T38). */
+  fees?: number;
+  /** Its published terms, by their hash (T33). */
+  terms?: string;
+  /** The buyer's own place, the last, and its payment (`FakePayment`), which says whether it's confirmed (T34). */
+  place?: {
+    state: "paying" | "checking" | "confirmed" | "counted" | "ended";
+    ended?: string;
+    payment: string;
+    quote?: string;
+  };
 };
 /** What no buyer may read of a plan, planted in each: who's in, where they collect, what the shop keeps (T9). */
 export const PLAN_SENTINELS = { member: "Mariam Sentinelle", floor: 8_765 };
@@ -3883,8 +3900,8 @@ function planCardBody(plan: FakePlan) {
     upfront: {
       kind: plan.upfront.kind,
       amount_xof: plan.upfront.amount,
-      fees_xof: 0,
-      total_xof: plan.upfront.amount,
+      fees_xof: plan.fees ?? 0,
+      total_xof: plan.upfront.amount + (plan.fees ?? 0),
       ...plantedInPlan,
     },
     opens_at: plan.opensAt,
@@ -3921,7 +3938,7 @@ function planBody(plan: FakePlan) {
         }),
     cancel_before: plan.cancelBefore ?? plan.closesAt,
     pickup: {
-      place: { address: "Rue du marché", landmark: "En face de la pharmacie", hours: [] },
+      place: { address: plan.address ?? "Rue du marché", landmark: "En face de la pharmacie", hours: [] },
       from: "2026-12-12T08:00:00.000Z",
       until: "2026-12-18T18:00:00.000Z",
       ...plantedInPlan,
@@ -3932,7 +3949,129 @@ function planBody(plan: FakePlan) {
   };
 }
 
-function plansAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+const TERMS_HASH = "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20";
+/** What joining commits to now (`createCampaignQuote`, B17): good for ten minutes, or until the plan's end. */
+function placeQuote(id: string): Response {
+  const plan = world.plans.find((one) => one.id === id);
+  if (!plan) return refusal(404, "NOT_FOUND");
+  if (planStateOf(plan) !== "open" || plan.suspended || placeStands(plan)) return refusal(409, "STATE_CONFLICT");
+  if (plan.full) return refusal(409, "CAMPAIGN_FULL");
+  const body = planBody(plan);
+  const now = Date.parse(world.priceTime);
+  const quote = `cqt_${String(world.placeQuotes.size + 1)}`;
+  const expiresAt = new Date(Math.min(now + 600_000, Date.parse(plan.closesAt))).toISOString();
+  world.placeQuotes.set(quote, { plan: plan.id, expiresAt });
+  return json(201, {
+    id: quote,
+    campaign_id: plan.id,
+    shop: body.shop,
+    terms_hash: plan.terms ?? TERMS_HASH,
+    simulated: true,
+    currency: "XOF",
+    kind: plan.upfront.kind,
+    due_now_xof: plan.upfront.amount,
+    fees_now_xof: plan.fees ?? 0,
+    total_now_xof: plan.upfront.amount + (plan.fees ?? 0),
+    provisional_xof: body.provisional_xof,
+    maximum_xof: body.maximum_xof,
+    balance: body.balance,
+    networks: [
+      { id: "net_a", name: "Réseau A" },
+      { id: "net_b", name: "Réseau B" },
+    ].slice(0, world.networks),
+    pickup: body.pickup,
+    outside_my_zones: !world.profile.zones.some((zone) => zone.id === plan.zone.id),
+    cancel_before: body.cancel_before,
+    expires_at: expiresAt,
+    server_time: world.priceTime,
+    ...plantedInPlan,
+  });
+}
+
+const paymentOf = (plan: FakePlan) => world.payments.find((one) => one.id === plan.place?.payment);
+/** A place that hasn't ended, or whose payment the partner hasn't settled (T35). */
+const placeStands = (plan: FakePlan) =>
+  plan.place !== undefined &&
+  (plan.place.state !== "ended" || ["pending", "to_verify"].includes(paymentOf(plan)?.state ?? ""));
+
+/** `Participation`: the buyer's own place, as its payment says. */
+function participationBody(plan: FakePlan) {
+  const paid = paymentOf(plan);
+  if (!plan.place || !paid) throw new Error(`no payment for the place in ${plan.id}`);
+  const { state, ended } = plan.place;
+  // A place confirmed keeps its amounts while its payment is looked at again.
+  const isIn = paid.state === "confirmed" || state === "confirmed" || state === "counted";
+  return {
+    id: `par_${plan.id}`,
+    campaign_id: plan.id,
+    state,
+    ...(ended === undefined ? {} : { ended_because: ended }),
+    ...(state === "paying" ? { held_until: new Date(Date.parse(paid.startedAt) + 300_000).toISOString() } : {}),
+    payment_id: paid.id,
+    payment_state: paid.state,
+    paid_xof: isIn ? paid.amount : 0,
+    fees_xof: paid.fees ?? 0,
+    can_cancel: state !== "ended" && state !== "counted",
+    ...(isIn && state !== "ended" ? { back_if_cancelled_xof: paid.amount } : {}),
+    refund_owed_xof: 0,
+    refunded_xof: 0,
+    ...PAYMENT_SENTINELS,
+    ...plantedInPlan,
+  };
+}
+
+/** « Payer » (`joinCampaign`; T33): a place held and one payment started, or those this buyer already has (F01). */
+function joinAnswer(id: string, body: unknown): Response {
+  const plan = world.plans.find((one) => one.id === id);
+  if (!plan) return refusal(404, "NOT_FOUND");
+  const sent = body as Record<string, unknown>;
+  // The same command again is answered as it was the first time.
+  const resumed = plan.place !== undefined && plan.place.state !== "ended" && plan.place.quote !== sent.quote_id;
+  if (!plan.place || plan.place.state === "ended") {
+    if (planStateOf(plan) !== "open" || plan.suspended || placeStands(plan)) return refusal(409, "STATE_CONFLICT");
+    const quote = world.placeQuotes.get(String(sent.quote_id));
+    if (
+      quote?.plan !== id ||
+      sent.terms_hash !== (plan.terms ?? TERMS_HASH) ||
+      Date.parse(world.priceTime) >= Date.parse(quote.expiresAt)
+    )
+      return refusal(409, "QUOTE_STALE");
+    if (plan.full) return refusal(409, "CAMPAIGN_FULL");
+    const outside = !world.profile.zones.some((zone) => zone.id === plan.zone.id);
+    const wrong =
+      sent.accepts_maximum_xof !== plan.steps[0]?.[1]
+        ? "accepts_maximum_xof"
+        : sent.accepts_terms !== true
+          ? "accepts_terms"
+          : (sent.accepts_pickup_outside_my_zones === true) !== outside
+            ? "accepts_pickup_outside_my_zones"
+            : null;
+    if (wrong) return refusal(422, "INVALID_REQUEST", { param: wrong });
+    const payment = `pay_${String(world.payments.length + 1)}`;
+    world.payments.push({
+      id: payment,
+      reference: "P7QM-4TXD",
+      kind: plan.upfront.kind,
+      state: "pending",
+      simulated: true,
+      entry: plan.entry,
+      shop: plan.shop,
+      zone: plan.zone,
+      amount: plan.upfront.amount,
+      fees: plan.fees ?? 0,
+      startedAt: world.priceTime,
+      plan: plan.id,
+    });
+    plan.place = { state: "paying", payment, quote: String(sent.quote_id) };
+  }
+  return json(202, { participation: participationBody(plan), resumed, server_time: world.priceTime });
+}
+
+function plansAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  const quoted = /^\/v1\/campaigns\/([^/]+)\/quotes$/.exec(path);
+  if (method === "POST" && quoted) return placeQuote(decodeURIComponent(quoted[1] ?? ""));
+  const joined = /^\/v1\/campaigns\/([^/]+)\/participations$/.exec(path);
+  if (method === "POST" && joined) return joinAnswer(decodeURIComponent(joined[1] ?? ""), body);
   const route = /^\/v1(\/me)?\/campaigns(?:\/([^/]+))?$/.exec(path);
   if (method !== "GET" || !route) return null;
   const [, mine, id] = route;
@@ -3953,7 +4092,12 @@ function plansAnswer(method: string, path: string, query: URLSearchParams): Resp
   if (!plan) return refusal(404, "NOT_FOUND");
   if (!mine) return json(200, planBody(plan));
   const outside = !world.profile.zones.some((zone) => zone.id === plan.zone.id);
-  return json(200, { campaign: planBody(plan), outside_my_zones: outside, ...plantedInPlan });
+  return json(200, {
+    campaign: planBody(plan),
+    ...(plan.place ? { participation: participationBody(plan) } : {}),
+    outside_my_zones: outside,
+    ...plantedInPlan,
+  });
 }
 
 // Stage 3, slice 5 (B12, B08 / Prix demandés): a buyer's price requests, as the contract describes them
@@ -4326,6 +4470,9 @@ export type FakePayment = {
   startedAt: string;
   confirmedAt?: string;
   refunds?: FakeRefund[];
+  /** The Plan d'offre it was made for, and the partner's page while there's something to do there (B18). */
+  plan?: string;
+  payUrl?: string;
 };
 /** What the app never keeps of one, planted in each: the partner's own reference, an account of the journal, a
  * phone. */
@@ -4398,6 +4545,8 @@ function paymentPage(one: FakePayment) {
     })),
     problems: problemsOf(one),
     ...(theirs ? { case_id: theirs.id } : {}),
+    ...(one.plan === undefined ? {} : { campaign_id: one.plan }),
+    ...(one.payUrl === undefined ? {} : { pay_url: one.payUrl }),
     can_check: one.state === "pending" || one.state === "to_verify",
     server_time: world.priceTime,
   };
@@ -5958,7 +6107,7 @@ export function answer(
     pricesAnswer(method, path, query, body) ??
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
-    plansAnswer(method, path, query) ??
+    plansAnswer(method, path, query, body) ??
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??
     savedAnswer(method, path, query, body) ??
@@ -6058,6 +6207,8 @@ export async function installFakeApi(): Promise<void> {
   world.hiddenPrices = new Map();
   world.packs = [];
   world.plans = [];
+  world.placeQuotes = new Map();
+  world.networks = 2;
   world.inquiries = [];
   world.alerts = [];
   world.alertLimit = 10;

@@ -1,7 +1,7 @@
 // Plans d'offre as a buyer or a guest reads them (Stage 6, slice 2; B15, B16; spec §10, §11, §30; T1, T9, T18, T19,
 // T28, T30, T36 to T39, T44; docs/plans/stage-6-app-offers.md): those of some zones, and one with its ladder and its
 // terms. Every amount and every count is the server's. A field the server adds later stays out of the app (T9):
-// what's kept is listed here, and none of it is a person's: a buyer's own place isn't read yet (slice 5).
+// what's kept is listed here, and none of it is a person's but the buyer's own place.
 import type { QueryClient } from "@tanstack/react-query";
 
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
@@ -11,9 +11,12 @@ import {
   isCampaign,
   isCampaignPage,
   isMyCampaign,
+  PLACE_ENDS,
+  PLACE_STATES,
   type CampaignBody,
   type CampaignPageBody,
   type MyCampaignBody,
+  type ParticipationBody,
 } from "./shapes.ts";
 
 /** What stands on a line of « Bons plans ». */
@@ -34,8 +37,8 @@ export type PlanCard = {
   maximum: number;
   /** Set once, by a close that succeeded (T36). */
   finalPrice: number | null;
-  /** What is paid now for the product, and its fees apart (T38). */
-  upfront: { kind: "deposit" | "full"; amount: number; fees: number };
+  /** What is paid now for the product, its fees apart, and both: what the partner asks for (T38). */
+  upfront: { kind: "deposit" | "full"; amount: number; fees: number; total: number };
   confirmed: number;
   places: number;
   minimum: number;
@@ -45,6 +48,24 @@ export type PlanCard = {
 
 /** One step of the ladder: from how many buyers to how many, the price each pays (T31). */
 export type PlanTier = { from: number; to: number; price: number; current: boolean };
+
+const SETTLED = ["confirmed", "failed", "reversed"] as const;
+
+/** The buyer's own place in it, for them alone (T9, T32). */
+export type MyPlace = {
+  state: ParticipationBody["state"];
+  /** Why there's none any more; null when this version of the app doesn't know. */
+  ended: ParticipationBody["ended_because"] | null;
+  /** Null in the phone's copy (`keptPlan`). */
+  paymentId: string | null;
+  /** The partner hasn't said: money may still be taken, even with no place left, so nothing is paid again (T35). */
+  checking: boolean;
+  /** What the partner said last of its payment; null until it has. A payment said to have failed can still be found taken
+   * later: why the place ended doesn't change, this does (T35). */
+  settled: (typeof SETTLED)[number] | null;
+  /** What the partner confirmed for the product; 0 until then (T34). Null in the phone's copy (`keptPlan`). */
+  paid: number | null;
+};
 
 export type TheirPlan = PlanCard & {
   warrantyMonths: number;
@@ -62,8 +83,28 @@ export type TheirPlan = PlanCard & {
   /** Its shop is outside the zones the buyer's account shops in (T18); null for a guest, whose zones the phone
    * knows. */
   outside: boolean | null;
+  /** The last place of the buyer it was read for, if they have or had one; null for a guest. */
+  place: MyPlace | null;
   serverTime: string;
 };
+
+/** A plan as the phone's storage keeps it (T14): of the buyer's own place, where it stands and nothing else, so that
+ * whoever has one isn't told, offline, that they have none. Each field kept is named here (T9). */
+export const keptPlan = (read: Fetched<TheirPlan | null>): Fetched<TheirPlan | null> =>
+  read.data?.place ? { ...read, data: { ...read.data, place: keptPlace(read.data.place) } } : read;
+const keptPlace = ({ state, ended, checking, settled }: MyPlace): MyPlace => ({
+  state,
+  ended,
+  checking,
+  settled,
+  paymentId: null,
+  paid: null,
+});
+
+/** A plan as anyone reads it: whether this buyer has a place in it is for the server to say again. Until it has, the
+ * plan's page offers none (T32, T33). */
+export const asAnyone = (read: Fetched<TheirPlan | null>): Fetched<TheirPlan | null> =>
+  read.data ? { ...read, data: { ...read.data, outside: null, place: null } } : read;
 
 export type PlanCards = { items: PlanCard[]; serverTime: string };
 
@@ -84,7 +125,12 @@ const card = (body: CampaignPageBody["items"][number] | CampaignBody): PlanCard 
   price: body.provisional_xof ?? null,
   maximum: body.maximum_xof,
   finalPrice: body.final_xof ?? null,
-  upfront: { kind: body.upfront.kind, amount: body.upfront.amount_xof, fees: body.upfront.fees_xof },
+  upfront: {
+    kind: body.upfront.kind,
+    amount: body.upfront.amount_xof,
+    fees: body.upfront.fees_xof,
+    total: body.upfront.total_xof,
+  },
   confirmed: body.confirmed,
   places: body.places,
   minimum: body.minimum,
@@ -92,7 +138,24 @@ const card = (body: CampaignPageBody["items"][number] | CampaignBody): PlanCard 
   closesAt: body.closes_at,
 });
 
-const plan = (body: CampaignBody, outside: boolean | null): TheirPlan => ({
+const known = <T extends string>(all: readonly T[], said: string | undefined): T | null =>
+  all.find((one) => one === said) ?? null;
+const place = (body: ParticipationBody): MyPlace => {
+  const state = known(PLACE_STATES, body.state);
+  const settled = known(SETTLED, body.payment_state);
+  return {
+    // One this version doesn't know is still being checked: nothing is said to be confirmed (T34).
+    state: state ?? "checking",
+    ended: known(PLACE_ENDS, body.ended_because),
+    paymentId: body.payment_id,
+    // A place confirmed or counted keeps its words while its payment is looked at again: that one's page says so.
+    checking: state === null || (state !== "confirmed" && state !== "counted" && settled === null),
+    settled,
+    paid: body.paid_xof,
+  };
+};
+
+const plan = (body: CampaignBody, mine: MyCampaignBody | null): TheirPlan => ({
   ...card(body),
   warrantyMonths: body.warranty_months,
   tiers: body.tiers.map((one) => ({ from: one.from, to: one.to, price: one.unit_xof, current: one.current })),
@@ -102,7 +165,8 @@ const plan = (body: CampaignBody, outside: boolean | null): TheirPlan => ({
   resultAt: body.result_expected_at,
   decidedAt: body.decided_at ?? null,
   pickup: { from: body.pickup.from, until: body.pickup.until },
-  outside,
+  outside: mine?.outside_my_zones ?? null,
+  place: mine?.participation ? place(mine.participation) : null,
   serverTime: body.server_time,
 });
 
@@ -160,7 +224,7 @@ export const planQuery =
           { method: "GET", path: "/v1/me/campaigns/{campaign_id}", params },
           isMyCampaign,
         );
-        read = { data: plan(answer.data.campaign, answer.data.outside_my_zones), at: answer.at };
+        read = { data: plan(answer.data.campaign, answer.data), at: answer.at };
       } else {
         const answer: Fetched<CampaignBody> = await fetched(
           send,

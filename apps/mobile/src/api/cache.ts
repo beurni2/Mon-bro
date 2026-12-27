@@ -29,6 +29,7 @@ import {
 } from "@tanstack/react-query-persist-client";
 
 import { isPersistedKey, isPersistedPriceKey } from "./keys.ts";
+import { keptPlan } from "./plans.ts";
 import { FailureError, retryable, type Fetched } from "./query.ts";
 import { API_URL } from "../session/api.ts";
 
@@ -44,14 +45,17 @@ export const CACHE_KEY = "mb.cache.v1";
 // purchases keep what their product's card names and its condition (part 6's F39), so purchases kept
 // before, without them, are dropped and read again. "9": a merchant keeps its addresses' own checks (FQ146),
 // so one kept before, which can't say that a shop isn't verified yet, is dropped and read again.
-export const BUSTER = "9";
+// "10": a Plan d'offre keeps where the buyer's own place
+// stands and what is paid now with its fees (Stage 6, slice 4), so plans kept before, without them, are dropped and
+// read again.
+export const BUSTER = "10";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */
 export const busterFor = (tag: string) => `${BUSTER}|${API_URL ?? "none"}|${tag}`;
 
 /** Each saved query as the answer it last had: its data and that answer's time, never the failure
- * of a refetch since. */
+ * of a refetch since; and of a buyer's place in a plan, where it stands alone (T14). */
 export function asAnswered(client: PersistedClient): PersistedClient {
   return {
     ...client,
@@ -68,6 +72,9 @@ export function asAnswered(client: PersistedClient): PersistedClient {
           errorUpdateCount: 0,
           fetchFailureCount: 0,
           fetchFailureReason: null,
+          ...(query.queryKey[0] === "plan"
+            ? { data: keptPlan(query.state.data as Parameters<typeof keptPlan>[0]) }
+            : {}),
         },
       })),
     },
