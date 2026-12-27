@@ -8,7 +8,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { appSql, databaseUrl } from "../database.ts";
 import { buyer, call, Places, uid } from "../geography/places.ts";
 import { makeKit } from "../identity/kit.ts";
-import { comparable, patchBranch, register, registration, shop } from "../pro/shops.ts";
+import { comparable, patchBranch, register, registration, shop, submit } from "../pro/shops.ts";
 
 const other = appSql(2);
 afterAll(() => other.end({ timeout: 5 }));
@@ -199,10 +199,15 @@ describe("the API, while another holds what it needs", () => {
           payload: { name: "Dassasgho", address: "Rue 4", hours: [], zone_id: zone.id },
           headers: { "idempotency-key": randomUUID() },
         }),
+        submit(kit, access, merchantId),
         patchBranch(kit, access, branchId, { name: "Chez Awa" }, 1),
+        call(kit, "POST", `/v1/branches/${branchId}/check-submissions`, access, {
+          payload: { document_upload_ids: [] },
+          headers: { "idempotency-key": randomUUID() },
+        }),
       ]);
     const missing = await changed(uid("mer"), uid("brn"));
-    expect(missing.map((answer) => answer.statusCode)).toEqual([404, 404, 404]);
+    expect(missing.map((answer) => answer.statusCode)).toEqual([404, 404, 404, 404, 404]);
     await other.begin(async (tx) => {
       await tx`SELECT 1 FROM app.merchant WHERE id = ${at.merchantId} FOR UPDATE`;
       await tx`SELECT 1 FROM app.branch WHERE id = ${at.branchId} FOR UPDATE`;

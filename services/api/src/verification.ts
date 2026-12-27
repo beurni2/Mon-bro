@@ -258,8 +258,9 @@ async function branchesRefused(
 }
 
 /**
- * Submits the merchant for verification (submitVerification; M02; spec §18), for its owner: from
- * draft, or from needs_information, which this resubmits. Anything else is STATE_CONFLICT.
+ * Submits the merchant for verification (submitVerification; M02; spec §18), for its owner: the policy, holding
+ * nothing (T7), and again under the locks; from draft, or from needs_information, which this resubmits. Anything
+ * else is STATE_CONFLICT.
  */
 export async function submitVerification(
   deps: Deps,
@@ -288,6 +289,8 @@ export async function submitVerification(
     },
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+    const first = await allowed(deps, tx, request, asked, false);
+    if ("refusal" in first) return first;
     await lockGeography(tx, "shared");
     await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR UPDATE`;
     const row = await verificationRow(tx, merchantId, true);
