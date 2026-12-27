@@ -5,7 +5,9 @@
 // - `checkPlan`: a draft as typed, checked by the server. It keeps nothing, and sets nothing aside. A read sent as a
 //   `POST`, so it takes no key.
 // - `publishPlan`, « Publier »: the draft, and the hash of what the shop read of it. One key for every try (T54).
-// Every call names its branch (T20), and only for `publish_offers` there (src/api/cache.ts `NEEDS`). A draft and its
+// - `branchPlansQuery`, `branchPlanQuery`: the branch's plans, and one of them (slice 8; M14, M15), with never a buyer (T9),
+//   for `publish_offers` or `view_settlements`. `cancelPlan`, « Annuler le plan », for `publish_offers`.
+// Every call names its branch (T20; src/api/cache.ts `NEEDS`), and what it answers is that branch's. A draft and its
 // check stay out of the phone's cache (src/api/keys.ts); the draft itself is in secure storage (src/pro/planDrafts.ts).
 import { commandHeaders } from "./commands.ts";
 import { ownCard, type OwnCard } from "./products.ts";
@@ -13,8 +15,12 @@ import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
   isBranchCampaign,
+  isBranchPlan,
+  isBranchPlanPage,
   isCampaignPreview,
   isCampaignReadiness,
+  type BranchCampaignBody,
+  type BranchCampaignPageBody,
   type CampaignPreviewBody,
   type CampaignPublicationBody,
   type CampaignReadinessBody,
@@ -226,4 +232,197 @@ export async function publishPlan(
     },
     at,
   };
+}
+
+/** One of the branch's plans, as its line in Offres has it. */
+export type ShopPlanCard = {
+  id: string;
+  state: BranchCampaignBody["state"];
+  simulated: boolean;
+  card: OwnCard;
+  condition: "new" | "used";
+  /** Paid, being paid and free: three figures, never one for another (T37). */
+  confirmed: number;
+  beingPaid: number;
+  free: number;
+  places: number;
+  minimum: number;
+  /** « Prix collectif provisoire »; null once it's decided or cancelled. */
+  price: number | null;
+  maximum: number;
+  /** « Prix final »: of a plan that succeeded, alone (T36). */
+  finalPrice: number | null;
+  opensAt: string;
+  closesAt: string;
+  /** Why it takes nobody new; a later version's word among them. */
+  stops: string[];
+};
+/** What a plan that succeeded brings, as of the read: what ended without a sale is in no amount. */
+export type PlanResult = {
+  online: number;
+  /** « À encaisser au comptoir », now. */
+  left: number;
+  toHandOver: number;
+  handedOver: number;
+  late: number;
+  onHold: number;
+  ended: number;
+};
+export type ShopPlan = ShopPlanCard & {
+  registration: string;
+  warrantyMonths: number;
+  tiers: { from: number; price: number }[];
+  upfront: { kind: "deposit" | "full"; amount: number; fees: number };
+  pickup: { from: string; until: string };
+  next: { missing: number; price: number } | null;
+  /** About when the price should be known (FQ137). */
+  resultAt: string;
+  /** What cancelling now gives back, together; null once it can't be. */
+  ifCancelled: { buyers: number; back: number } | null;
+  /** What goes back to the buyers of one that stopped. */
+  back: number | null;
+  result: PlanResult | null;
+  /** Why Mon Bro stopped new places, in its own words to the shop: said once it's over too. */
+  stoppedWhy: string | null;
+  /** `why`: Mon Bro's words to the shop, when it's the one that cancelled. */
+  cancelled: { at: string; byShop: boolean; why: string | null } | null;
+  serverTime: string;
+};
+
+function planCardOf(body: BranchCampaignPageBody["items"][number]): ShopPlanCard {
+  return {
+    id: body.id,
+    state: body.state,
+    simulated: body.simulated,
+    card: ownCard(body.product.variant),
+    condition: body.product.condition,
+    confirmed: body.confirmed,
+    beingPaid: body.being_paid,
+    free: body.free,
+    places: body.places,
+    minimum: body.minimum,
+    price: body.provisional_xof ?? null,
+    maximum: body.maximum_xof,
+    finalPrice: body.final_xof ?? null,
+    opensAt: body.opens_at,
+    closesAt: body.closes_at,
+    stops: [...body.stops],
+  };
+}
+
+function shopPlanOf(body: BranchCampaignBody): ShopPlan {
+  const { upfront, pickup, next, if_cancelled: ifCancelled, result, stopped, cancelled } = body;
+  return {
+    ...planCardOf(body),
+    registration: body.registration_id,
+    warrantyMonths: body.warranty_months,
+    tiers: body.tiers.map(({ from, unit_xof: price }) => ({ from, price })),
+    upfront: { kind: upfront.kind, amount: upfront.amount_xof, fees: upfront.fees_xof },
+    pickup: { from: pickup.from, until: pickup.until },
+    next: next ? { missing: next.missing, price: next.unit_xof } : null,
+    resultAt: body.result_expected_at,
+    ifCancelled: ifCancelled ? { buyers: ifCancelled.buyers, back: ifCancelled.back_xof } : null,
+    back: body.back_xof ?? null,
+    result: result
+      ? {
+          online: result.online_xof,
+          left: result.left_to_collect_xof,
+          toHandOver: result.to_hand_over,
+          handedOver: result.handed_over,
+          late: result.late,
+          onHold: result.on_hold,
+          ended: result.ended,
+        }
+      : null,
+    stoppedWhy: stopped?.reason ?? null,
+    cancelled: cancelled ? { at: cancelled.at, byShop: cancelled.by === "shop", why: cancelled.reason ?? null } : null,
+    serverTime: body.server_time,
+  };
+}
+
+/** The most pages read of the branch's plans. */
+const MOST_PAGES = 10;
+export type ShopPlans = { items: ShopPlanCard[]; serverTime: string };
+
+/** `GET /v1/branches/{branch_id}/campaigns`: every one, in the server's order, those not decided yet first. A server
+ * that has no such list has no plan to show: none is answered, since a list that fails as missing would empty all
+ * that's read of the branch (src/api/cache.ts `forget`); whether it's gone, Espace Pro's context says. */
+export const branchPlansQuery = (send: Send, branchId: string) => async (): Promise<Fetched<ShopPlans>> => {
+  try {
+    return await everyPlan(send, branchId);
+  } catch (error) {
+    if (isMissing(error)) return { data: { items: [], serverTime: "" }, at: null };
+    throw error;
+  }
+};
+
+async function everyPlan(send: Send, branchId: string): Promise<Fetched<ShopPlans>> {
+  const items = new Map<string, ShopPlanCard>();
+  let cursor: string | undefined;
+  let at: string | null = null;
+  let serverTime = "";
+  for (let page = 0; page < MOST_PAGES; page += 1) {
+    const answer: Fetched<BranchCampaignPageBody> = await fetched(
+      send,
+      {
+        method: "GET",
+        path: "/v1/branches/{branch_id}/campaigns",
+        params: { branch_id: branchId },
+        query: { limit: 100, ...(cursor ? { cursor } : {}) },
+      },
+      isBranchPlanPage,
+    );
+    at ??= answer.at;
+    serverTime ||= answer.data.server_time;
+    for (const one of answer.data.items) if (!items.has(one.id)) items.set(one.id, planCardOf(one));
+    cursor = answer.data.next_cursor;
+    if (!cursor) break;
+  }
+  return { data: { items: [...items.values()], serverTime }, at };
+}
+
+/** The plan asked for: another is taken as no answer. */
+function ownPlan(body: BranchCampaignBody, planId: string): ShopPlan {
+  if (body.id !== planId) throw new FailureError({ kind: "unavailable" });
+  return shopPlanOf(body);
+}
+
+/** `GET /v1/branches/{branch_id}/campaigns/{campaign_id}`; null when the branch has none by that id (T7). */
+export const branchPlanQuery =
+  (send: Send, branchId: string, planId: string) => async (): Promise<Fetched<ShopPlan | null>> => {
+    try {
+      const { data, at } = await fetched(
+        send,
+        {
+          method: "GET",
+          path: "/v1/branches/{branch_id}/campaigns/{campaign_id}",
+          params: { branch_id: branchId, campaign_id: planId },
+        },
+        isBranchPlan,
+      );
+      return { data: ownPlan(data, planId), at };
+    } catch (error) {
+      if (isMissing(error)) return { data: null, at: null };
+      throw error;
+    }
+  };
+
+/** `POST …/{campaign_id}/cancellation`, idempotent: the plan as it's cancelled. */
+export async function cancelPlan(
+  send: Send,
+  key: string,
+  branchId: string,
+  planId: string,
+): Promise<Fetched<ShopPlan>> {
+  const { data, at } = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/branches/{branch_id}/campaigns/{campaign_id}/cancellation",
+      params: { branch_id: branchId, campaign_id: planId },
+      headers: commandHeaders(key),
+    },
+    isBranchPlan,
+  );
+  return { data: ownPlan(data, planId), at };
 }

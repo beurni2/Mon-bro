@@ -2068,6 +2068,9 @@
     "reference": "design/reference/screens/M06-offres.png"
   },
   {
+    "id": "M06-plans-d-offre"
+  },
+  {
     "id": "M06-conversation",
     "reference": "design/reference/screens/M06-conversation.png"
   },
@@ -2501,6 +2504,62 @@
   },
   {
     "id": "M13-publie"
+  },
+  {
+    "id": "M14-en-cours",
+    "reference": "design/reference/screens/M14-en-cours.png"
+  },
+  {
+    "id": "M14-complet"
+  },
+  {
+    "id": "M14-rouvert"
+  },
+  {
+    "id": "M14-sous-le-minimum"
+  },
+  {
+    "id": "M14-pas-encore-ouvert"
+  },
+  {
+    "id": "M14-pieces-manquantes"
+  },
+  {
+    "id": "M14-arrete"
+  },
+  {
+    "id": "M14-annuler"
+  },
+  {
+    "id": "M14-annulation-incertaine"
+  },
+  {
+    "id": "M14-hors-connexion"
+  },
+  {
+    "id": "M14-chargement"
+  },
+  {
+    "id": "M14-echec"
+  },
+  {
+    "id": "M14-introuvable"
+  },
+  {
+    "id": "M15-verification-en-cours"
+  },
+  {
+    "id": "M15-reussi",
+    "reference": "design/reference/screens/M15-reussi.png"
+  },
+  {
+    "id": "M15-exceptions"
+  },
+  {
+    "id": "M15-minimum-non-atteint"
+  },
+  {
+    "id": "M15-annule"
   },
   {
     "id": "M16-aucune-vente",

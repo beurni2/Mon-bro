@@ -80,12 +80,22 @@ import {
   serverNowOf,
 } from "./offerWords.ts";
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
-import { failureOf, placeOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import {
+  earliest,
+  failureOf,
+  placeOf,
+  staleOf,
+  stopOf,
+  tooManyPro,
+  useGate,
+  useLost,
+  useOpenedFor,
+} from "./ProductsFlow.tsx";
 import { RESERVATIONS } from "./ReservationsFlow.tsx";
 import { NEW_PLAN_PAGE } from "./PlanEditorFlow.tsx";
+import { OFFERS } from "./planRoutes.ts";
+import { usePlanRights, useShopPlans } from "./ShopPlanFlow.tsx";
 import { hasCapability } from "./words.ts";
-
-export const OFFERS = "/pro/offres";
 
 /** Each tab keeps its own way through an offer: from Demandes, the lead it answers; from Offres,
  * the list. Back always returns where the person came from. */
@@ -1034,10 +1044,13 @@ function pageRefusal(failure: ReturnType<typeof failureOf>, of: "reconfirm" | "w
   return tp("offers.refusals.failedCommand");
 }
 
-/** Offres: the branch's offers for a role holding `answer_requests`, or M06 / Aucune offre; M03 / Accès
- * refusé for any other, as Demandes (FQ104's default). */
+/** Offres: the branch's offers for a role holding `answer_requests`, under its Plans d'offre for one that may read them
+ * (Stage 6, slice 8; src/pro/ShopPlanFlow.tsx), or M06 / Aucune offre; M03 / Accès refusé for whoever has nothing to
+ * read there, as Demandes (FQ104's default). */
 export function OffersHome() {
   const { context, active, branchId, allowed } = useAnswering();
+  const { may } = usePlanRights();
+  const own = useShopPlans();
   const header = useProHeader(context);
   const router = useRouter();
   const send = useApi();
@@ -1051,14 +1064,15 @@ export function OffersHome() {
   useReadOnReturn(branchId, "offers", allowed);
   const gate = useGate(context, "offers-waiting");
   if (gate || !active) return gate;
-  if (!allowed) return <Denied context={context} what="offers" />;
-  const onPlan = hasCapability(active.capabilities, "publish_offers")
+  const noPlan = own.known && own.plans === null;
+  if (!allowed && !may && noPlan) return <Denied context={context} what="offers" />;
+  const onPlan = may
     ? () => {
         router.push(NEW_PLAN_PAGE);
       }
     : null;
-  const read = offers.data;
-  if (read && read.data.items.length === 0 && !offers.isError)
+  const read = allowed ? offers.data : undefined;
+  if (noPlan && (!allowed || (read && read.data.items.length === 0 && !offers.isError)))
     return (
       <ProEmpty
         tab="offers"
@@ -1066,19 +1080,35 @@ export function OffersHome() {
         onBack={() => {
           router.dismissTo("/moi");
         }}
-        onRequests={() => {
-          router.navigate(LEADS);
-        }}
+        {...(allowed
+          ? {
+              onRequests: () => {
+                router.navigate(LEADS);
+              },
+            }
+          : {})}
         onPlan={onPlan}
       />
     );
+  // One word for the page: both are read again together, and what's shown is as old as the older of the two.
+  const retry = () => {
+    if (allowed) void offers.refetch();
+    own.retry();
+  };
+  const at = earliest(read?.at, own.read?.at);
+  const stopped = (allowed && !read ? stopOf(offers, retry) : null) ?? (own.stopped && { ...own.stopped, retry });
+  const shown = [...(read ? [offers] : []), ...(own.read ? [own.read] : [])];
+  const stale = shown.length > 0 ? staleOf(at, online, shown, retry) : null;
   const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();
   return (
     <OffersList
       header={header}
-      items={read ? read.data.items.map((one) => offerListCardOf(one, now)) : null}
-      stopped={read ? null : stopOf(offers, () => void offers.refetch())}
-      stale={read ? staleOf(read.at, online, [offers], () => void offers.refetch()) : null}
+      plans={own.plans}
+      pending={!own.known && own.stopped === null}
+      {...(allowed ? { items: read?.data.items.map((one) => offerListCardOf(one, now)) ?? null } : {})}
+      stopped={stopped}
+      stale={stopped ? null : stale}
+      refreshing={(stopped ? stale : !stale && own.read?.aged) ? at : null}
       onOpen={(offerId) => {
         router.push({ pathname: OFFER, params: { id: offerId } });
       }}

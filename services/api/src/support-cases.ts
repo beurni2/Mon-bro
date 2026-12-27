@@ -13,8 +13,9 @@
 //
 // A case about a payment (B28; T34, T42; docs/plans/stage-4-disputes.md) says what's wrong with it, among what may be
 // reported of it now (`problemsOf`). About the shop, it opens the shop's side too (./shop-side.ts), which
-// holds that sale's money: the buyer reads neither. Decided for the shop (./studio-decisions.ts), its buyer's appeal has
-// it looked at again, and that money held again (FQ128).
+// holds that sale's money, unless it reports again one already found supplied as agreed (FQ145): the buyer reads neither.
+// Decided for the shop (./studio-decisions.ts), its buyer's appeal has it looked at again, and that money is held again if
+// it still counts for it (./side-state.ts; FQ128, FQ145).
 //
 // Locks (T24, ADR-057, ADR-077): the case `FOR UPDATE` first, when there is one; then, in ADR-042's order, the
 // request and the reservation (`FOR NO KEY UPDATE`) a pickup problem holds, or the subject that serializes
@@ -59,7 +60,7 @@ import {
   type Bearer,
   type CaseDecision,
 } from "./shop-side.ts";
-import { shopAppeals } from "./side-state.ts";
+import { comesAgain, shopAppeals } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -775,7 +776,8 @@ export async function createSupportCase(
       );
       await attachEvidence(tx, caseId, photoIds, opened, now);
       if (held?.reservationId != null) await startHold(tx, held.reservationId, request.id, now);
-      // A problem with the shop: its own side, in our words alone (T9), which holds that sale's money from now (T42).
+      // A problem with the shop: its own side, in our words alone (T9), which holds that sale's money from now (T42),
+      // unless the sale is reported again (FQ145).
       if (paid !== undefined && body.payment !== undefined && aboutShop(body.payment.problem)) {
         const side = { caseId, branch: paid.branch, kind: "dispute", orderId: paid.orderId } as const;
         await openSide(tx, side, request.id, now);
@@ -1098,6 +1100,7 @@ async function subjectAt(tx: postgres.TransactionSql, caseId: string): Promise<F
 /**
  * Whether another case about what `c` is about goes on, that `c` would have waited for to be opened: a pickup problem
  * whose hold ended stands beside any other (FQ90), and a problem with a shop beside a case about something else (FQ130).
+ * Once its product was found supplied as agreed, each decision about a sale may be contested whatever else goes on (FQ145).
  */
 const anotherGoesOn = (tx: postgres.TransactionSql) => {
   const withShop = (one: "c" | "other") => tx`coalesce(${tx(one)}.problem = ANY (${[...SHOP_PROBLEMS]}), false)`;
@@ -1107,7 +1110,9 @@ const anotherGoesOn = (tx: postgres.TransactionSql) => {
       -- The server's own, which its buyer never reads (T9): it takes the place of none of theirs.
       AND other.kind <> 'money_recovery'
       AND (other.reservation_id = c.reservation_id OR other.purchase_id = c.purchase_id OR other.intent_id = c.intent_id
-           OR (other.payment_id = c.payment_id AND ${withShop("other")} = ${withShop("c")})))`;
+           OR (other.payment_id = c.payment_id AND ${withShop("other")} = ${withShop("c")}
+               AND NOT EXISTS (SELECT 1 FROM app.branch_case b
+                               WHERE b.case_id IN (other.id, c.id) AND ${comesAgain(tx)}))))`;
 };
 
 function buyerReceipt(deps: Deps, request: FastifyRequest, operationId: string, caseId: string, key: string) {
@@ -1190,9 +1195,10 @@ export async function addSupportCaseMessage(
 /**
  * Contests a resolution once (appealSupportCase; B30 / Recours; spec §17; FQ72), as one command (T54): the
  * policy holding nothing; the case `FOR UPDATE`, then what it's about, as when it was opened; the policy again with the
- * clock after them (T1); a case not resolved, or appealed before, or one whose subject has a newer case that goes on (one
- * at a time: add to that one), STATE_CONFLICT. The case reads appealed until an admin answers; nothing done is undone. A
- * sale found supplied as agreed is looked at again: its shop reads that, not why, and its money is held again (FQ128).
+ * clock after them (T1); a case not resolved, or appealed before, or one whose subject has another that goes on in its
+ * place (`anotherGoesOn`: add to that one), STATE_CONFLICT. The case reads appealed until an admin answers; nothing done
+ * is undone. A sale found supplied as agreed is looked at again: its shop reads that, not why, and its money is held again
+ * if the case still counts for it (./side-state.ts; FQ128, FQ145).
  */
 export async function appealSupportCase(
   deps: Deps,

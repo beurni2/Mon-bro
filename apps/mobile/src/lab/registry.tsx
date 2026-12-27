@@ -12,6 +12,7 @@ import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me, type MeProps } from "../screens/Me.tsx";
 import { MyCases, type MyCasesProps } from "../screens/MyCases.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
+import { ShopPlanPage, type ShopPlanPageProps } from "../screens/ShopPlan.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import {
   CounterSearch,
@@ -286,6 +287,7 @@ import {
   labPaymentCases,
   labPayments,
   labEditor,
+  labShopPlans,
   labPlans,
   labQuotes,
   labSaved,
@@ -349,8 +351,9 @@ import {
   previewCardOf,
   warrantyChoices,
 } from "../pro/offerWords.ts";
-import type { PlanCheck, PlanEdition, PlanProblem } from "../api/branchPlans.ts";
+import type { PlanCheck, PlanEdition, PlanProblem, ShopPlan } from "../api/branchPlans.ts";
 import { editionView, heldView, publishedView, sum } from "../pro/planEdition.ts";
+import { shopPlanLineOf, shopPlanViewOf } from "../pro/shopPlanWords.ts";
 import {
   depositWords,
   endDays,
@@ -942,6 +945,63 @@ const offerPage = (
       offline={false}
     />,
   );
+const noCancel = {
+  asking: false,
+  checking: false,
+  busy: false,
+  notice: null,
+  onAsk: noop,
+  onConfirm: noop,
+  onKeep: noop,
+};
+/** M14 and M15: a plan's page for its shop, as the server says it at its own time. */
+const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) =>
+  offersTab(
+    <ShopPlanPage
+      header={ownerHeader}
+      view={plan && shopPlanViewOf(plan, Date.parse(plan.serverTime), { may: true, counts: true })}
+      gone={null}
+      stopped={null}
+      stale={null}
+      since={null}
+      offline={false}
+      onStock={noop}
+      again={{ resume: false, full: false, onAgain: noop }}
+      cancel={noCancel}
+      {...more}
+    />,
+  );
+/** Offres with the branch's Plans d'offre over its private offers. */
+const offersWithPlans = () => {
+  const { running, soon, missed } = labShopPlans;
+  const { card } = running;
+  const now = running.serverTime;
+  const other = (plan: ShopPlan, id: string, title: string) =>
+    shopPlanLineOf({ ...plan, id, card: { ...card, id: `var_${id}`, title } }, Date.parse(now), now);
+  return offersTab(
+    <OffersList
+      header={ownerHeader}
+      plans={{
+        items: [
+          shopPlanLineOf(running, Date.parse(now), now),
+          other(
+            { ...soon, opensAt: "2026-12-05T08:00:00Z", closesAt: "2026-12-11T18:00:00Z" },
+            "tv",
+            "Téléviseur 43 pouces",
+          ),
+          other(missed, "huile", "Huile végétale 5 L"),
+        ],
+        simulated: true,
+        onOlder: noop,
+        onOpen: noop,
+      }}
+      items={labOffers.list.slice(0, 1).map((one) => offerListCardOf(one, labLeads.serverTime))}
+      onOpen={noop}
+      onPlan={noop}
+      offline={false}
+    />,
+  );
+};
 const offersList = () =>
   offersTab(
     <OffersList
@@ -3904,6 +3964,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-offre-retiree": () => offerPage(labOffers.withdrawn, labLeads.answered),
   "M06-offre-expiree": () => offerPage(labOffers.expired, labOffers.expiredLead),
   "M06-offres": () => offersList(),
+  "M06-plans-d-offre": () => offersWithPlans(),
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
   "M06-conversation-fermee": () => atEnd(proThread(labThread.answered, true)),
@@ -4396,7 +4457,38 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       edition: null,
     }),
   "M13-publie": () =>
-    shop(<PlanPublished header={ownerHeader} view={publishedView(labEditor.published)} title="" onDone={noop} />),
+    shop(
+      <PlanPublished
+        header={ownerHeader}
+        view={publishedView(labEditor.published)}
+        title=""
+        onSee={noop}
+        onDone={noop}
+      />,
+    ),
+  "M14-en-cours": () => shopPlan(labShopPlans.running),
+  "M14-complet": () => shopPlan(labShopPlans.full),
+  "M14-rouvert": () => shopPlan(labShopPlans.reopened),
+  "M14-sous-le-minimum": () => shopPlan(labShopPlans.early),
+  "M14-pas-encore-ouvert": () => shopPlan(labShopPlans.soon),
+  "M14-pieces-manquantes": () => shopPlan(labShopPlans.short),
+  "M14-arrete": () => shopPlan(labShopPlans.halted),
+  "M14-annuler": () => shopPlan(labShopPlans.running, { cancel: { ...noCancel, asking: true } }),
+  "M14-annulation-incertaine": () =>
+    atEnd(shopPlan(labShopPlans.running, { cancel: { ...noCancel, notice: tp("plans.own.cancel.unknown") } })),
+  "M14-hors-connexion": () =>
+    shopPlan(labShopPlans.running, {
+      stale: { refreshedAt: labShopPlans.running.serverTime, onRetry: noop },
+      offline: true,
+    }),
+  "M14-chargement": () => shopPlan(null),
+  "M14-echec": () => shopPlan(null, { stopped: { kind: "unavailable", retry: noop, nothingKept: true } }),
+  "M14-introuvable": () => shopPlan(null, { gone: { onOffers: noop } }),
+  "M15-verification-en-cours": () => shopPlan(labShopPlans.verifying),
+  "M15-reussi": () => shopPlan(labShopPlans.sold),
+  "M15-exceptions": () => shopPlan(labShopPlans.exceptions),
+  "M15-minimum-non-atteint": () => shopPlan(labShopPlans.missed),
+  "M15-annule": () => shopPlan(labShopPlans.cancelled),
   "M16-aucune-vente": () => pro("sales", "ventes"),
   "M16-a-remettre": () => counterBoard("ready"),
   "M16-remis": () => counterBoard("collected"),

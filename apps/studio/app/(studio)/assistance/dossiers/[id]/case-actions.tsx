@@ -225,6 +225,7 @@ export function CaseFlow({
   unread,
   withShop,
   warnShop,
+  askingHolds,
   looks,
   decideHref,
   initial,
@@ -250,6 +251,8 @@ export function CaseFlow({
   readonly withShop: boolean;
   /** Whether a buyer is behind the case, whom the shop must read nothing of (T9). */
   readonly warnShop: boolean;
+  /** Whether asking the shop would hold the sale's money, which this case doesn't (FQ145). */
+  readonly askingHolds: boolean;
   /** The dates a buyer's next news may be given for, counted from the page's read. */
   readonly looks: readonly LookChoice[];
   /** The page that decides about what the shop supplied. */
@@ -700,7 +703,12 @@ export function CaseFlow({
                               setAsks(event.target.checked);
                             }}
                           />
-                          <span>{t("cases.actions.shopAsks")}</span>
+                          <span>
+                            <span className="block">{t("cases.actions.shopAsks")}</span>
+                            {askingHolds ? (
+                              <span className="secondary block">{t("cases.actions.shopAsksHolds")}</span>
+                            ) : null}
+                          </span>
                         </label>
                       ) : (
                         <p className="secondary">{t("cases.actions.shopNoQuestion")}</p>

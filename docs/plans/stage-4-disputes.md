@@ -29,15 +29,15 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 - A case about one of the four problems with a shop (`not_supplied`, `asked_more`, `defective`, `different`) opens the shop's side at once, with the problem in our words and nothing that says a customer wrote.
 - A case the shop opens has a side of its own and no buyer.
 - The other problems (`not_confirmed`, `refund_missing`, `other`) have no shop's side, and hold nothing.
-- A payment has one open case of each sort at most, the shop's and anything else (FQ130), by two partial unique indexes. `caseAbout` names the one about the shop first.
+- A payment has one open case of each sort at most, the shop's and anything else (FQ130), by two partial unique indexes. `caseAbout` names the one about the shop first. Since FQ145, those of a sale reported again may be contested beside one not decided (`stage-4-reported-again.md`).
 
 ## 3. What holds the money
 
-**A dispute holds its order's share while the shop's side reads `open` or `in_review`.** Nothing is written on the order: `shareOf` reads it, under the order's lock when it matters, so a payout being sent at the same moment either has the sum or doesn't (F14). The hold is this order's alone.
+**A dispute holds its order's share while the shop's side reads `open` or `in_review`,** but for one that comes once the product was found supplied as agreed on a report made since its pickup, which holds nothing until its shop is asked (FQ145; `stage-4-reported-again.md`). Nothing is written on the order: `shareOf` reads it, under the order's lock when it matters, so a payout being sent at the same moment either has the sum or doesn't (F14). The hold is this order's alone.
 
 - Opening takes the order's lock, then reads the payment as it is: a problem it doesn't have now is refused.
 - Every later step on a case takes the case's lock, then its order's, then reads the clock (T1, T24): an appeal, a message, an answer, Studio's reads and steps.
-- An appeal is refused while another case goes on that it would have waited for to be opened (FQ71, FQ90, FQ130): the buyer's words belong in that one.
+- An appeal is refused while another case goes on that it would have waited for to be opened (FQ71, FQ90, FQ130): the buyer's words belong in that one. Once its product was found supplied as agreed, each decision about a sale may be contested whatever else goes on (FQ145).
 - The share's reason is `dispute`, beside any other.
 - A case about a sale with no final price yet holds nothing until there is one, and holds it from then.
 
@@ -82,7 +82,7 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 | The shop's side of it: decided, looked at again, contested | `services/api/src/shop-side.ts`; its states in SQL, `side-state.ts` |
 | « Contester cette décision » (M19) | `appealBranchCase` in `services/api/src/branch-cases.ts` |
 
-**Two ends, an administrator's alone** (FQ71, FQ128). `supplied_as_agreed`: the case no longer holds the sale's money, and FQ125's 48 hours start again from the decision when it's later than the pickup. `given_back`: all that the payment still holds for the order is owed back to its buyer; the order ends (`dispute`), unless the product was handed over: that sale took place, and only its money goes back. The refund then leaves by itself (slice 6). Nobody types an amount.
+**Two ends, an administrator's alone** (FQ71, FQ128). `supplied_as_agreed`: the case no longer holds the sale's money, and FQ125's 48 hours start again from the decision when it's later than the pickup, if the case held it (FQ145). `given_back`: all that the payment still holds for the order is owed back to its buyer; the order ends (`dispute`), unless the product was handed over: that sale took place, and only its money goes back. The refund then leaves by itself (slice 6). Nobody types an amount.
 
 - **The preview** says what each end would move, from the journal, under the locks. It's its operator's, for ten minutes, and decides once. The decision reads everything again under the same locks: an amount, or what else would still hold the money, that isn't as previewed answers PREVIEW_STALE, and nothing is written. The database refuses by itself a decision without its own preview, and money said to be given back that's still kept for the shop.
 - **`still_held_by`** lists the sale's own reasons (`refund_open`, `partner_difference`, `payment_reversed`). What holds every sale of the shop, such as a restriction, isn't there: it counts once the 48 hours are over.

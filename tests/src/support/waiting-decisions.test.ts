@@ -394,6 +394,63 @@ describe("once the partner has said (`case_decision.apply`; T34, T38, T41, T42)"
         else expect(await debtOf(world, its.payment.debit)).toMatchObject({ owed: owes });
       })(),
   );
+  it.each<[OutcomeName, Json[]]>([
+    ["success", [{ owed: 15_000 }]],
+    ["refused", []],
+  ])(
+    "twice about one sale (%s), its first decision contested beside a later report: its money goes back once (FQ145)",
+    (outcome, debts) =>
+      trial(async (world) => {
+        const shop = await paidShop(world);
+        const [owner, admin] = [await staff(world, shop, "owner"), await operator(world, "admin")];
+        const sale = { ...(await sold(world, shop)), shop, owner, admin };
+        const { caseId: first } = await answeredCase(world, sale);
+        const agreed = deciding(await previewed(world, admin, first), "supplied_as_agreed");
+        await studioStep(world, admin, first, "decision", agreed);
+        await world.pass(HELD_FOR);
+        await prepare(world);
+        world.script.payout = new PartnerUnreachable("a test that says nothing yet");
+        await sendNow(world, admin, [(await onlyPayout(world, shop)).id]);
+        await world.work();
+        const { reference } = await onlyPayout(world, shop);
+        const { caseId: later } = await answeredCase(world, sale);
+        const contested = { statement: "Il ne marche toujours pas." };
+        await send(world, sale.buyer, `/v1/support-cases/${first}/appeal`, contested);
+        // Each says what it would move: once one waits to give all of it, the other has nothing left to promise.
+        for (const [caseId, left] of [
+          [later, 15_000],
+          [first, 0],
+        ] as const) {
+          // prettier-ignore
+          const end = { decision: "given_back", refund_xof: left, shop_loses_xof: 0, shop_owes_xof: left };
+          const { ends } = await previewed(world, admin, caseId);
+          expect((ends as Json[]).at(-1)).toMatchObject({ ...end, waits_for_payout: true });
+          expect((await givenBack(world, { admin, caseId }))["money"]).toMatchObject({
+            decision_waiting: "given_back",
+          });
+          world.clock.advance(MINUTE);
+        }
+        // In the order they were made, whichever the worker takes first: each case has what its decision promised.
+        await world.sql`
+          UPDATE app.job SET id = 'job_0000000000' || substr(id, 15)
+          WHERE kind = 'case_decision.apply' AND subject_id = ${first}`;
+        await says(world, reference, outcome);
+        expect([await waits(world, first), await waits(world, later)]).toEqual([[false], [false]]);
+        // One right after the other, on the partner's word.
+        const at = await world.sql`
+          SELECT DISTINCT applied_at FROM app.waiting_decision WHERE case_id IN (${first}, ${later})`;
+        expect(at.length).toBe(1);
+        const given = await world.sql<{ id: string; xof: number }[]>`
+          SELECT id, given_back_xof::int AS xof FROM app.support_case WHERE id IN (${first}, ${later})`;
+        expect(new Map(given.map(({ id, xof }) => [id, xof]))).toEqual(new Map([[later, 15_000], [first, 0]])); // prettier-ignore
+        const owes = await world.sql`
+          SELECT owed_xof::int AS owed FROM app.shop_debt WHERE debit_id = ${sale.payment.debit}`;
+        expect([...owes]).toEqual(debts);
+        expect(await refunds(world, sale)).toMatchObject([{ amount: 15_000 }]);
+        await prepare(world);
+        expect((await payoutsOf(world, shop)).length).toBe(1);
+      })(),
+  );
   it.each<OutcomeName>(["success", "refused"])(
     "on its buyer's appeal (%s): it answers it, and its resolution takes the first one's place",
     (outcome) =>

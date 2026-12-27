@@ -4,7 +4,7 @@
 import type postgres from "postgres";
 import { operatorOf } from "../operators.ts";
 import { contractInstant, fromMicros } from "../time/instants.ts";
-import { shopAppeals } from "../side-state.ts";
+import { shopAppeals, sideHolds } from "../side-state.ts";
 import type { InstructionTable } from "./instructions.ts";
 import type { PartnerStatus } from "./payments.ts";
 
@@ -16,16 +16,21 @@ export const instantOf = (micros: string) => contractInstant(fromMicros(micros) 
 
 /**
  * The buyer's case about a payment (a column): one that goes on, the one about its shop first (FQ130), else the last;
- * null for none. `resolved` says of a case `c` whether it's over, for whom it's told.
+ * null for none. `resolved` says of a case `c` whether it's over, for whom it's told, and `first` which side `b` of
+ * those that go on comes before the others.
  */
-export const caseAbout = (tx: Tx, payment: Sql, resolved: Sql) => tx`(
+export const caseAbout = (tx: Tx, payment: Sql, resolved: Sql, first = tx`true`) => tx`(
   SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', ${resolved}, 'problem', c.problem)
-  FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
-  ORDER BY ${resolved}, NOT ${resolved} AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
+  FROM app.support_case c LEFT JOIN app.branch_case b ON b.case_id = c.id
+  WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
+  ORDER BY ${resolved}, NOT ${resolved} AND b.id IS NOT NULL DESC, NOT ${resolved} AND b.id IS NOT NULL AND ${first} DESC,
            c.opened_at DESC, c.id LIMIT 1)`;
-/** For Studio, one goes on too while its shop's appeal waits: never said to its buyer (T9). */
+/**
+ * For Studio, one goes on too while its shop's appeal waits, and the one that holds the sale's money comes first: never
+ * said to its buyer, neither of them (T9).
+ */
 export const caseAboutForStudio = (tx: Tx, payment: Sql) =>
-  caseAbout(tx, payment, tx`(c.state = 'resolved' AND NOT ${shopAppeals(tx)})`);
+  caseAbout(tx, payment, tx`(c.state = 'resolved' AND NOT ${shopAppeals(tx)})`, sideHolds(tx));
 /**
  * The case the server opened about money of `payment` to get back (../money-recovery.ts): the last that goes on, else the
  * last. One goes on too while its shop contests what it was told it bears.

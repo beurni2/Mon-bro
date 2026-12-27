@@ -140,6 +140,13 @@ export function staleOf(
   return { refreshedAt, onRetry, failed: online && errors.every((error) => stopKind(error) === "unavailable") };
 }
 
+/** The earliest of the times several reads were answered: what's shown is at least that recent. */
+export const earliest = (...times: (string | null | undefined)[]): string | null =>
+  times
+    .filter((one): one is string => typeof one === "string")
+    .sort()
+    .at(0) ?? null;
+
 /** The value once it has stopped changing for `ms`; at once when `ms` is 0. */
 export function useSettled(value: string, ms: number): string {
   const [settled, setSettled] = useState(value);

@@ -109,7 +109,7 @@ test("each end in its own words, with its sum as the server says it (F12, T34, T
     "L’argent sera rendu au client",
     "10 000 F CFA ne seront pas versés à la boutique.",
   ]);
-  expect(said(agreed)).toEqual(["La vente est conforme", "Ce dossier ne bloque plus l’argent de cette vente."]);
+  expect(said(agreed)).toEqual(["La vente est conforme", "Ce dossier ne bloque pas l’argent de cette vente."]);
   expect(said(owes)).toEqual(["L’argent sera rendu au client", "10 000 F CFA à rendre au prestataire"]);
   // A part of it is back: what's left, here and in the list.
   expect(said(owesLess)).toEqual([

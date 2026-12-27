@@ -26,6 +26,7 @@ import {
   allowedFor,
   appealChanged,
   decidedLater,
+  freesTheShare,
   holdsTheShare,
   leftToSettle,
   newsDue,
@@ -152,6 +153,7 @@ export default async function CasePage({
       }
       withShop={c.shop !== null}
       warnShop={c.kind !== "shop_payout" && c.kind !== "shop_restriction"}
+      askingHolds={freesTheShare(c)}
       looks={lookChoices(c.serverTime)}
       decideHref={decideHref(c.id, filter, cursor)}
       concerns={concerned(c)}
@@ -186,6 +188,7 @@ export default async function CasePage({
             <MoneySection
               money={c.money}
               holds={holdsTheShare(c)}
+              frees={freesTheShare(c)}
               payments={roles === null || allows(roles, "getStudioPayment")}
               caseLink={(other) => caseHref(other, filter, cursor)}
               when={when}
