@@ -2769,5 +2769,45 @@
       "missingKind": "Choisissez qui paie cette somme.",
       "missingEnd": "Indiquez la conclusion du dossier."
     }
+  },
+  "plans": {
+    "acts": {
+      "reason": "Motif",
+      "shopReads": "La boutique lira ce motif. Les acheteurs ne le verront pas.",
+      "keptHere": "Ce motif reste dans Studio. Ni la boutique ni les acheteurs ne le verront.",
+      "missing": "Écrivez le motif, en 300 caractères au plus.",
+      "toPlan": "Voir le plan",
+      "keep": "Garder le plan",
+      "told": "La boutique est prévenue.",
+      "changedTitle": "Ce plan a changé entre-temps",
+      "stop": {
+        "title": "Arrêter les nouvelles participations"
+      },
+      "resume": {
+        "title": "Reprendre les participations",
+        "still": "Le plan restera fermé aux nouveaux acheteurs"
+      },
+      "cancel": {
+        "title": "Annuler le plan"
+      }
+    },
+    "page": {
+      "notFoundTitle": "Plan introuvable",
+      "back": "Argent qui revient aux acheteurs",
+      "backToo": "Un paiement arrivé plus tard ou d’un autre montant est rendu aussi, en plus de cette somme.",
+      "pageTitle": "Plan d’offre",
+      "notFound": "Ce plan n’existe pas ou n’est plus accessible."
+    },
+    "act": {
+      "stop": "Nouvelles participations arrêtées",
+      "resume": "Arrêt des participations levé",
+      "cancel": "Plan annulé"
+    },
+    "stop": {
+      "shop_restricted": "La boutique est restreinte ou suspendue, ou ne peut plus proposer de plans.",
+      "not_open": "Les plans ou les paiements sont fermés pour toutes les boutiques.",
+      "units_missing": "La boutique n’a plus assez de pièces en stock pour tout ce qu’elle a promis.",
+      "stopped": "C’est une décision de Mon Bro, expliquée plus bas."
+    }
   }
 }

@@ -14,12 +14,14 @@ export function secondsLeft(preview: { readonly expires_at: string; readonly ser
 
 /** The contract's reason: 1 to 500 characters, starting and ending with a non-space. */
 export const REASON_MAX = 500;
+/** An act on a Plan d'offre takes fewer (S06), since its shop reads it on a phone. */
+export const PLAN_REASON_MAX = 300;
 
-/** The reason as Studio sends it, trimmed, or null when there's none or it's too long. Studio asks
+/** The reason as Studio sends it, trimmed, or null when there's none or it's longer than `max`. Studio asks
  * a reason for every change (ux §19's review lists the operator's reason). */
-export function cleanReason(typed: string): string | null {
+export function cleanReason(typed: string, max: number = REASON_MAX): string | null {
   const reason = typed.trim();
-  return reason.length === 0 || reason.length > REASON_MAX ? null : reason;
+  return reason.length === 0 || reason.length > max ? null : reason;
 }
 
 /** The first `length` UTF-16 units of `text`, never ending inside a surrogate pair. */

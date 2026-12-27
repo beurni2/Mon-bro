@@ -98,6 +98,7 @@ export const OPERATION_ROLES = {
   recordStudioPriceCheck: ["admin"],
   listStudioCampaigns: ["admin", "support", "finance"],
   getStudioCampaign: ["admin", "support", "finance"],
+  decideStudioCampaign: ["admin"],
   listStudioPaymentsToCheck: ["admin", "finance"],
   searchStudioPayments: ["admin", "finance"],
   getStudioPayment: ["admin", "finance"],

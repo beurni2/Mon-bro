@@ -9,8 +9,10 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
 import { STRINGS as strings } from "./page-strings.ts";
+import { PLAN_REASON_MAX } from "./command.ts";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import {
+  actsOf,
   bandWords,
   buyersWords,
   isBeforeEnd,
@@ -21,6 +23,7 @@ import {
   PLACE_ENDS,
   PLAN_ACTS,
   PLAN_STATES,
+  planActHref,
   planHref,
   planListOf,
   planListValue,
@@ -48,11 +51,52 @@ function changed(value: Body, path: string, to: unknown): Body {
 
 interface Schema {
   readonly enum?: readonly string[];
+  readonly properties?: { readonly reason?: { readonly maxLength?: number } };
 }
 const doc = JSON.parse(
   readFileSync(createRequire(import.meta.url).resolve("@monbro/contracts/openapi.json"), "utf8"),
 ) as { readonly components: { readonly schemas: Readonly<Record<string, Schema>> } };
 const named = (name: string): readonly string[] => [...(doc.components.schemas[name]?.enum ?? [])].sort();
+
+describe("what may be done with a plan", () => {
+  it("is for a plan whose result isn't fixed: new places before it closes, its cancellation until then (FQ143)", () => {
+    const acts = (name: string) => {
+      const plan = pickPlan(answer(name));
+      return plan === null ? null : actsOf(plan);
+    };
+    expect(acts("running")).toEqual(["stop", "cancel"]);
+    expect(acts("scheduled")).toEqual(["stop", "cancel"]);
+    // Short of pieces, it already takes nobody new: Mon Bro's own stop would stay once the pieces are back.
+    expect(acts("units_missing")).toEqual(["stop", "cancel"]);
+    expect(acts("stopped")).toEqual(["resume", "cancel"]);
+    expect(acts("verifying")).toEqual(["cancel"]);
+    expect(acts("late")).toEqual(["cancel"]);
+    for (const name of ["successful", "collecting", "unsuccessful", "cancelled", "cancelled_by_shop"]) {
+      expect(acts(name), name).toEqual([]);
+    }
+  });
+
+  it("has a page each, that keeps the list the plan was opened from, and the contract's own length of reason", () => {
+    expect(PLAN_ACTS.map((act) => planActHref("pl_1", act))).toEqual([
+      "/assistance/marche/plans-offre/pl_1/arreter",
+      "/assistance/marche/plans-offre/pl_1/reprendre",
+      "/assistance/marche/plans-offre/pl_1/annuler",
+    ]);
+    expect(planActHref("pl_1", "cancel", "ended", "c1")).toBe(
+      "/assistance/marche/plans-offre/pl_1/annuler?etat=termines&curseur=c1",
+    );
+    for (const name of ["Stop", "Resume", "Cancel"]) {
+      expect(doc.components.schemas[`StudioCampaign${name}`]?.properties?.reason?.maxLength).toBe(PLAN_REASON_MAX);
+    }
+  });
+
+  it("says beforehand what cancelling gives back, while it can be cancelled alone", () => {
+    expect(pickPlan(answer("running"))?.ifCancelled).toEqual({ buyers: 24, backXof: 72_000 });
+    expect(pickPlan(answer("collecting"))?.ifCancelled).toBeNull();
+    expect(pickPlan(changed(answer("running"), "if_cancelled", undefined))).toBeNull();
+    expect(pickPlan(changed(answer("cancelled"), "if_cancelled", { buyers: 1, back_xof: 0 }))).toBeNull();
+  });
+});
 
 describe("the contract's words", () => {
   it("are Studio's, value for value, each with its own", () => {
@@ -289,6 +333,7 @@ describe("one plan", () => {
       ["verifying", "free", 1],
       ["verifying", "close.listed", 31],
       ["running", "tiers.2.current", false],
+      ["running", "if_cancelled.buyers", 23],
       ["unsuccessful", "tiers.0.current", true],
       ["cancelled", "tiers.1.current", true],
       ["fewer", "close.not_counted.0.reason", "bored"],

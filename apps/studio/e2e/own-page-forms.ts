@@ -7,6 +7,7 @@ const SCHEMAS = "/catalogue/schemas";
 const TYPES = "/catalogue/types";
 const WORDS = "/catalogue/vocabulaire";
 const PHOTOS = "/catalogue/photos";
+const PLAN = "/assistance/marche/plans-offre/pl_ventilateur_boutique_a";
 
 const text = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const pick = (page: Page, name: string, label: string) =>
@@ -22,6 +23,10 @@ export interface Form {
   readonly operation: string;
   /** Where "Annuler" goes, and the way out's words and place once a send had no answer. */
   readonly cancel: string;
+  /** Its words, where « Annuler » would say the opposite: beside « Annuler le plan ». */
+  readonly leave?: string;
+  /** Its picture's name, where several forms send one operation. */
+  readonly picture?: string;
   readonly after: readonly [words: string, href: string];
 }
 
@@ -34,6 +39,26 @@ const TYPE_ANSWERS = {
 const WORD_ANSWERS = { listStudioCategories: "example=web-vocabulary-categories" } as const;
 
 export const FORMS: readonly Form[] = [
+  ...(
+    [
+      ["a plan's new places stopped", "arreter", "running", "Arrêter les nouvelles participations"],
+      ["a plan opened to new buyers again", "reprendre", "stopped", "Reprendre les participations"],
+      ["a plan cancelled", "annuler", "running", "Annuler le plan"],
+    ] as const
+  ).map(([name, act, state, send]) => ({
+    name,
+    path: `${PLAN}/${act}`,
+    answers: { getStudioCampaign: `example=${state}` },
+    fill: async (page: Page) => {
+      await text(page, "Motif").fill("Trois acheteurs disent que la boutique est fermée.");
+    },
+    send,
+    operation: "decideStudioCampaign",
+    picture: `plan-${act}`,
+    cancel: PLAN,
+    ...(act === "annuler" ? { leave: "Garder le plan" } : {}),
+    after: ["Voir le plan", PLAN] as const,
+  })),
   {
     name: "a product's draft",
     path: `${PRODUCTS}/var_telesahel_43ts/modifier`,
