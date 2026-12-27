@@ -729,3 +729,48 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** a payment has one open case about the shop and one about anything else at most. A problem with the shop (`not_supplied`, `asked_more`, `defective`, `different`) can be reported beside a case about something else, and holds the money at once. The payment and Studio lead to the one about the shop. Anything else waits for the case that's open.
     - The other readings: the open case becomes the dispute, so the buyer keeps one conversation but its subject changes; or the buyer waits, and Mon Bro holds the money by hand.
     - Needed by: Gate B.
+- **FQ131. How many prices a Plan d'offre has.**
+    - Spec §10.1 asks for an ordered ladder and sets no number; its own example has four. Each price more is a line more to read on the plan's page and on a shop's form. With one price alone, more buyers lower nothing, and « Partager pour payer moins » would be false. Raised by the app lane's Stage 6 plan; the server holds the limits.
+    - **Default:** from two to four, the price for the first buyer included.
+    - The other readings: three at most; or as many as the shop wants.
+    - Needed by: Stage 6.
+- **FQ132. What deposit a shop may ask.**
+    - Spec §10.2 calls deposits of 20 to 30 % "an experiment", under the hard rule that a deposit never exceeds the lowest price (T31); FQ25 keeps them as a value to calibrate. Neither says of which price, nor how it's rounded. Raised by the app lane's Stage 6 plan, agreed in its first form with the api lane; the server holds the limit.
+    - **Default:** a multiple of 500 F CFA between 20 and 30 % of the lowest price. The fan, 10 000 F CFA at the lowest: 2 000, 2 500 or 3 000 F CFA. Some low prices have no such multiple; the deposit is then the first one above 20 %, up to 40 % of the price: 1 000 F CFA for 3 000. When the lowest price is under 1 500 F CFA, the plan is paid in full.
+    - The other readings: a share of the maximum price; steps of 100 F CFA; or any deposit up to the lowest price.
+    - Needed by: Stage 6.
+- **FQ133. How long a Plan d'offre runs, and how long people have to collect.**
+    - Spec §10.2 asks for a start before the close and a collection after it, with no length. A plan too short finds no buyers; one too long keeps people's money and the shop's stock waiting. Raised by the app lane's Stage 6 plan; the server holds the limits.
+    - **Default:** a plan opens when it's published and closes 1 to 14 days later, at the hour the shop chooses. The collection begins the day after the close, or later if the shop says so, within 7 days of it. It lasts 7 days unless the shop chooses 3 to 14, and ends when the shop closes on the last day, which is a day it opens: « Retrait du 5 décembre au 11 décembre à 18 h ». That hour is part of the plan's terms, so a later change of the shop's hours moves nothing.
+    - The other readings: up to 30 days; or an end of the collection at an hour the shop types.
+    - Needed by: Stage 6.
+- **FQ134. In what order « Bons plans » shows the Plans d'offre.**
+    - Ux's B15 has filters, and ai §10.2 asks for a sort of the buyer's with "receipt order" as a neutral default (T73). FQ61 answered that for the proposals to one request or one buying plan; this is the tab's own list. Handoff 8's frame shows the soonest to close first, with neither sort nor filter. Raised by the app lane's Stage 6 plan.
+    - **Default:** as drawn, for the pilot: the buyer's own plans first, then the soonest to close, with no sort and no filter while a zone has a handful of plans. The order is the same for every shop and nobody can pay for a place in it. A sort comes when lists grow long.
+    - The other readings: the newest first; or a sort to choose from the first day (soonest to close, lowest price, newest).
+    - Needed by: Stage 6.
+- **FQ135. What becomes of a purchase nobody came to collect.**
+    - A plan has succeeded, the buyer has paid a deposit or the whole price, and the last day of collection has passed. Spec §13 asks for a case and "no automatic deposit forfeiture"; spec §17 for "the approved no-show" policy, which counsel hasn't written (FQ22); T43 keeps any automatic retention off. Raised by the independent review of the app lane's Stage 6 plan.
+    - **Default:** nothing is lost and nothing is decided alone. The purchase stays open, its piece set aside, and the shop can still hand it over. A case opens by itself for Mon Bro, and the shop isn't paid while it's open. The buyer reads « Le délai de retrait est passé. Rien n’est décidé sur ton argent : Mon Bro s’en occupe avec toi et la boutique. », and the case ends as FQ128 says, handed over or paid back.
+    - The other readings: three more days before the case opens; or the money back by itself, which leaves the shop with the cost of the wait.
+    - Needed by: Stage 6 on `dev`; the terms of the pilot (FQ22).
+- **FQ136. Whether a shop can change a Plan d'offre once it's published.**
+    - Spec §10.2 lets a shop replace the terms until a first payment starts, and asks for a cancellation with refunds after that. A form to change a plan, whose right to change ends at a moment the shop doesn't see, is one more thing to understand. Raised by the app lane's Stage 6 plan; handoff 8's M13 says « Une fois publié, ce plan ne se modifie plus. »
+    - **Default:** no. A shop that made a mistake cancels the plan, which gives any money back, and publishes another, started from the same terms. The third page shows what buyers will see before it publishes.
+    - The other reading: the spec's, a change as long as nobody has started to pay.
+    - Needed by: Stage 6.
+- **FQ137. What a plan's page says of the hour its price is set.**
+    - Spec §12 asks that the time to check the last payments, ten minutes, be announced to buyers. Handoff 8's B21 says « Prix fixé le 4 décembre, au plus tard à 18:10. » When one payment is still unknown, the price is set once those ten minutes are over, so just after 18:10: « au plus tard » can't be promised. And it's read once the price is known. Raised by the check of handoff 8 (D8) and its review.
+    - **Default:** while the plan runs and while the last payments are checked: « Le prix est fixé vers 18:10, une fois les derniers paiements vérifiés. » It can come sooner, when every payment has its answer. Once the price is final, its real hour: « Prix fixé le 4 décembre à 18:06. »
+    - The other reading: no hour at all before the result.
+    - Needed by: Stage 6.
+- **FQ138. The words no source gives on a shop's three pages.**
+    - Handoff 8 draws the deposit, the end and the days of collection as lines to read, where the shop types them; nothing adds a price or takes one away; nothing says that buyers may cancel (its check's D12). Claude Design added two heads above the columns of prices and asks the founder to accept them. Raised by the app lane's Stage 6 plan.
+    - **Default:** Claude Design's « Acheteurs » and « Prix »; « Montant de l’acompte », « Ajouter un prix », « Retirer ce prix », « Jour de fin », « Heure de fin », « Premier jour de retrait », « Dernier jour de retrait »; and « Les acheteurs peuvent annuler jusqu’à la fin du plan. » The app's own words for a day and an hour where it already has some.
+    - The other reading: others the founder prefers.
+    - Needed by: Stage 6.
+- **FQ139. An alert or a favourite on a Plan d'offre.**
+    - Test A12 and `docs/MILESTONES.md` (Stage 3: "Conditional tier hits come with Stage 6") want Le Prix du Jour's price alert to say that a plan could reach the price a buyer hopes for; `docs/plans/stage-3.md` left plans among the favourites to this stage. Since then T66 and FQ51 keep the features apart: Le Prix du Jour shows no plan, and notifies of none. Raised by the independent review of the app lane's Stage 6 plan.
+    - **Default:** neither for now. An alert speaks of the day's prices alone. A plan runs 14 days at most and its page says at once what it can reach; whoever wants it joins or shares it. If people ask for it, an alert of Les bons plans' own can come after the pilot.
+    - The other readings: an alert on the plan's own page (« Préviens-moi à 12 000 F CFA »), useful once messages exist (Stage 5); or A12 as written, an exception to T66.
+    - Needed by: Stage 6.

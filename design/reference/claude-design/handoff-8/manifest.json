@@ -1,0 +1,176 @@
+{
+  "title": "Mon Bro · Plans d’offre · Handoff 8",
+  "reference": "aujourd-hui.jpg fourni dans le chat",
+  "frames": [
+    {
+      "title": "B04 / Plan en cours",
+      "slug": "B04-plan-en-cours",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B04-plan-en-cours.png",
+      "svg": "svg/frames/B04-plan-en-cours.svg"
+    },
+    {
+      "title": "B15 / Plans d'offre",
+      "slug": "B15-plans-d-offre",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B15-plans-d-offre.png",
+      "svg": "svg/frames/B15-plans-d-offre.svg"
+    },
+    {
+      "title": "B16 / Paliers / Acompte",
+      "slug": "B16-paliers-acompte",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B16-paliers-acompte.png",
+      "svg": "svg/frames/B16-paliers-acompte.svg"
+    },
+    {
+      "title": "B16 / Paiement intégral",
+      "slug": "B16-paiement-integral",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B16-paiement-integral.png",
+      "svg": "svg/frames/B16-paiement-integral.svg"
+    },
+    {
+      "title": "B17 / Acompte / Consentement à donner",
+      "slug": "B17-acompte-consentement-a-donner",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B17-acompte-consentement-a-donner.png",
+      "svg": "svg/frames/B17-acompte-consentement-a-donner.svg"
+    },
+    {
+      "title": "B20 / Acompte confirmé",
+      "slug": "B20-acompte-confirme",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 942,
+      "export_height_pt": 988,
+      "png": "png/frames/B20-acompte-confirme.png",
+      "svg": "svg/frames/B20-acompte-confirme.svg"
+    },
+    {
+      "title": "B20 / Annuler ma participation",
+      "slug": "B20-annuler-ma-participation",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 1046,
+      "export_height_pt": 1092,
+      "png": "png/frames/B20-annuler-ma-participation.png",
+      "svg": "svg/frames/B20-annuler-ma-participation.svg"
+    },
+    {
+      "title": "B21 / Prix final / Acompte",
+      "slug": "B21-prix-final-acompte",
+      "date": "Vendredi 4 décembre 2026 · 18:12",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B21-prix-final-acompte.png",
+      "svg": "svg/frames/B21-prix-final-acompte.svg"
+    },
+    {
+      "title": "B21 / Prix final / Remboursement en cours",
+      "slug": "B21-prix-final-remboursement-en-cours",
+      "date": "Samedi 5 décembre 2026 · 18:12",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B21-prix-final-remboursement-en-cours.png",
+      "svg": "svg/frames/B21-prix-final-remboursement-en-cours.svg"
+    },
+    {
+      "title": "B21 / Minimum non atteint",
+      "slug": "B21-minimum-non-atteint",
+      "date": "Mercredi 2 décembre 2026 · 18:12",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B21-minimum-non-atteint.png",
+      "svg": "svg/frames/B21-minimum-non-atteint.svg"
+    },
+    {
+      "title": "B23 / Retrait d'un plan",
+      "slug": "B23-retrait-d-un-plan",
+      "date": "Samedi 5 décembre 2026 · 11 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B23-retrait-d-un-plan.png",
+      "svg": "svg/frames/B23-retrait-d-un-plan.svg"
+    },
+    {
+      "title": "M13 / Produit et stock",
+      "slug": "M13-produit-et-stock",
+      "date": "Mardi 1er décembre 2026 · 9 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M13-produit-et-stock.png",
+      "svg": "svg/frames/M13-produit-et-stock.svg"
+    },
+    {
+      "title": "M13 / Paliers et paiement",
+      "slug": "M13-paliers-et-paiement",
+      "date": "Mardi 1er décembre 2026 · 9 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M13-paliers-et-paiement.png",
+      "svg": "svg/frames/M13-paliers-et-paiement.svg"
+    },
+    {
+      "title": "M13 / Conditions et aperçu",
+      "slug": "M13-conditions-et-apercu",
+      "date": "Mardi 1er décembre 2026 · 9 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M13-conditions-et-apercu.png",
+      "svg": "svg/frames/M13-conditions-et-apercu.svg"
+    },
+    {
+      "title": "M14 / En cours",
+      "slug": "M14-en-cours",
+      "date": "Vendredi 4 décembre 2026 · 11 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M14-en-cours.png",
+      "svg": "svg/frames/M14-en-cours.svg"
+    },
+    {
+      "title": "M15 / Réussi",
+      "slug": "M15-reussi",
+      "date": "Vendredi 4 décembre 2026 · 18:12",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M15-reussi.png",
+      "svg": "svg/frames/M15-reussi.svg"
+    },
+    {
+      "title": "M17 / Retrait / Acompte",
+      "slug": "M17-retrait-acompte",
+      "date": "Samedi 5 décembre 2026 · 11 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M17-retrait-acompte.png",
+      "svg": "svg/frames/M17-retrait-acompte.svg"
+    }
+  ]
+}
