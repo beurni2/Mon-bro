@@ -37,6 +37,7 @@ import {
   type Line,
   type Movement,
   type Reason,
+  type Recorder,
 } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -160,14 +161,15 @@ interface MovementRow extends Movement {
   readonly condition: Condition;
   readonly label: string;
   readonly note: string | null;
-  readonly source: "branch" | "studio" | "reservation";
+  readonly source: Recorder["source"];
   readonly grantId: string | null;
   readonly displayName: string | null;
 }
 
 /**
  * A movement as the branch's staff read it (the contract's StockMovement): never Studio's operator, nor a
- * reservation's buyer (FQ48): a merge says `studio` and a reserve or release `reservation`, alone.
+ * reservation's buyer (FQ48): a merge says `studio`, a reserve or release `reservation`, alone. A plan's say
+ * `campaign`, once the contract has the word (docs/plans/stage-6-api.md, slice 4b): nothing writes one before.
  */
 function movementOf(row: MovementRow): Record<string, unknown> {
   return {
@@ -216,7 +218,7 @@ interface MovementDbRow {
   uncovered_after: number;
   version_after: number;
   note: string | null;
-  source: "branch" | "studio" | "reservation";
+  source: Recorder["source"];
   grant_id: string | null;
   display_name: string | null;
   recorded_us: string;
@@ -375,7 +377,7 @@ async function mayAdjust(
 /**
  * The movement's deltas from the line, or the refusal it meets (after the policy, so nothing is said to
  * others). `versionMoved`: for a count, a movement of units on hand landed since the version it started
- * from (./stock-ledger.ts `movedOnHandSince`: a reservation's reserve or release moves none); for another,
+ * from (./stock-ledger.ts `movedOnHandSince`: a reservation's reserve or release, or a plan's units, move none); for another,
  * a count landed since the version it was queued against, or that version is newer than the line's.
  *
  * Spec §9's physical exceptions: what reservations and pools hold comes first. A count makes on hand the

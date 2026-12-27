@@ -533,6 +533,14 @@ test("a cache saved before a merchant kept its addresses' own checks is dropped 
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 });
 
+test("a cache saved before a plan kept where the buyer's place stands is dropped and deleted (Stage 6, slice 4)", async () => {
+  // Saved before (BUSTER "9"), a plan has no place at all, not even none: its page couldn't say whether to offer one.
+  const beforePlace = busterFor(TAG).replace(`${BUSTER}|`, "9|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforePlace });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
 test("a cache older than its life is dropped and deleted", async () => {
   await persistOptions.persister.persistClient({
     timestamp: Date.now() - MAX_AGE - 1,

@@ -1,7 +1,8 @@
 // The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
 // Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
 // person's number).
-import type { TheirPlan } from "../src/api/plans.ts";
+import type { PlaceQuote } from "../src/api/joining.ts";
+import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
 
 /** The release check's mark for this file (scripts/release-check.mts): a production build, which
  * leaves the fixtures out (metro.config.js), must hold no copy of it. Never shown. */
@@ -162,6 +163,7 @@ export const labCatalog = {
       reason: "discrepancy" as const,
       on_hand_delta: -2,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
       version_after: 6,
       note: "Casse au déchargement",
@@ -174,6 +176,7 @@ export const labCatalog = {
       reason: "release" as const,
       on_hand_delta: 0,
       reserved_delta: -2,
+      pooled_delta: 0,
       counts_after: { on_hand: 52, free: 17, reserved: 5, pooled: 30 },
       version_after: 5,
       recorded_by: { source: "reservation" as const },
@@ -184,6 +187,7 @@ export const labCatalog = {
       reason: "reserve" as const,
       on_hand_delta: 0,
       reserved_delta: 2,
+      pooled_delta: 0,
       counts_after: { on_hand: 52, free: 15, reserved: 7, pooled: 30 },
       version_after: 4,
       recorded_by: { source: "reservation" as const },
@@ -194,6 +198,7 @@ export const labCatalog = {
       reason: "count" as const,
       on_hand_delta: 2,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 52, free: 17, reserved: 5, pooled: 30 },
       version_after: 3,
       note: "Inventaire de contrôle",
@@ -207,6 +212,7 @@ export const labCatalog = {
       reason: "handover" as const,
       on_hand_delta: -2,
       reserved_delta: -2,
+      pooled_delta: 0,
       counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
       version_after: 2,
       recorded_by: { source: "branch" as const, display_name: "Awa" },
@@ -244,6 +250,36 @@ export const labCatalog = {
   sentAt: at,
 };
 
+/** M11 after a Plan d'offre (Stage 6): 20 set aside when it was published, one for each of its two buyers, the rest
+ * given back at its close. */
+const planMoved = (
+  id: string,
+  reason: "pool" | "allot" | "unpool",
+  [reserved, pooled]: [number, number],
+  [free, held, aside]: [number, number, number],
+  version: number,
+  when: string,
+) => ({
+  id: `mvt_${id}`,
+  reason,
+  on_hand_delta: 0,
+  reserved_delta: reserved,
+  pooled_delta: pooled,
+  counts_after: { on_hand: 50, free, reserved: held, pooled: aside },
+  version_after: version,
+  recorded_by: { source: "campaign" as const },
+  recorded_at: when,
+});
+export const labPlanStock = {
+  counts: { on_hand: 50, free: 48, reserved: 2, pooled: 0 },
+  movements: [
+    planMoved("unpool", "unpool", [0, -18], [48, 2, 0], 5, "2026-12-01T18:00:00.000Z"),
+    planMoved("allot_2", "allot", [1, -1], [30, 2, 18], 4, "2026-12-01T18:00:00.000Z"),
+    planMoved("allot_1", "allot", [1, -1], [30, 1, 19], 3, "2026-12-01T18:00:00.000Z"),
+    planMoved("pool", "pool", [0, 20], [30, 0, 20], 2, "2026-11-28T09:10:00.000Z"),
+  ],
+};
+
 /** M11 once a discrepancy found fewer units than reservations hold (the api lane's slice 5 part 2):
  * the TV's line counted 7, five reserved by buyers, then 4 broken; 2 reserved units are missing, so
  * free stock is 0 (on hand + uncovered = free + reserved + pooled). */
@@ -255,6 +291,7 @@ export const labUncovered = {
       reason: "discrepancy" as const,
       on_hand_delta: -4,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
       version_after: 3,
       note: "Casse au déchargement",
@@ -266,6 +303,7 @@ export const labUncovered = {
       reason: "reserve" as const,
       on_hand_delta: 0,
       reserved_delta: 5,
+      pooled_delta: 0,
       counts_after: { on_hand: 7, free: 2, reserved: 5, pooled: 0 },
       version_after: 2,
       recorded_by: { source: "reservation" as const },
@@ -276,6 +314,7 @@ export const labUncovered = {
       reason: "count" as const,
       on_hand_delta: 7,
       reserved_delta: 0,
+      pooled_delta: 0,
       counts_after: { on_hand: 7, free: 7, reserved: 0, pooled: 0 },
       version_after: 1,
       note: "Inventaire de départ",
@@ -2445,6 +2484,8 @@ const paidPage = {
   problems: [...aboutShop],
   caseId: null,
   canCheck: false,
+  planId: null,
+  payUrl: null,
   serverTime: paidAt,
 };
 const fanBack = {
@@ -2486,6 +2527,8 @@ export const labPayments = {
   kept: { id: ricePaid.id, reference: ricePaid.reference, simulated: true },
   checking: ricePage,
   failed: { ...ricePage, state: "failed" as const, canCheck: false },
+  /** Just started: the partner's page has something to do (B18). */
+  toPay: { ...ricePage, payUrl: "https://exemple.invalid/paiement" },
   deposit: poloPage,
   /** Before the final price is known. */
   full: { ...paidPage, ...fanPaid, taken: 15_000 },
@@ -3068,7 +3111,7 @@ const labFan: TheirPlan = {
   price: 13_500,
   maximum: 15_000,
   finalPrice: null,
-  upfront: { kind: "deposit", amount: 3_000, fees: 0 },
+  upfront: { kind: "deposit", amount: 3_000, fees: 0, total: 3_000 },
   balance: { now: 10_500, most: 12_000 },
   confirmed: 17,
   places: 30,
@@ -3082,9 +3125,18 @@ const labFan: TheirPlan = {
   decidedAt: null,
   pickup: { from: "2026-12-05T08:00:00Z", until: "2026-12-11T18:00:00Z" },
   outside: false,
+  place: null,
   serverTime: "2026-12-02T09:00:00Z",
 };
 const labPlan = (more: Partial<TheirPlan>): TheirPlan => ({ ...labFan, ...more });
+const labPlace: MyPlace = {
+  state: "paying",
+  ended: null,
+  paymentId: "pay_ventilateur",
+  checking: true,
+  settled: null,
+  paid: 0,
+};
 const labRice = labPlan({
   id: "pl_riz",
   entry: planEntry("var_riz", "Riz parfumé · Marque du Marché · sac de 25\u00a0kg"),
@@ -3092,7 +3144,7 @@ const labRice = labPlan({
   shop: { publicId: "bq_wend", name: "Alimentation Wend", zone: "Pissy", zoneId: "zon_pissy" },
   price: 12_500,
   maximum: 14_000,
-  upfront: { kind: "full", amount: 14_000, fees: 0 },
+  upfront: { kind: "full", amount: 14_000, fees: 0, total: 14_000 },
   balance: { now: 0, most: 0 },
   confirmed: 62,
   places: 75,
@@ -3111,7 +3163,7 @@ const labSolar = labPlan({
   shop: { publicId: "bq_issa", name: "Comptoir Issa", zone: "Patte d’Oie", zoneId: "zon_patte_doie" },
   price: 75_000,
   maximum: 85_000,
-  upfront: { kind: "deposit", amount: 15_000, fees: 0 },
+  upfront: { kind: "deposit", amount: 15_000, fees: 0, total: 15_000 },
   balance: { now: 60_000, most: 70_000 },
   confirmed: 18,
   places: 25,
@@ -3123,6 +3175,49 @@ const labSolar = labPlan({
   cancelBefore: "2026-12-07T18:00:00Z",
   pickup: { from: "2026-12-09T08:00:00Z", until: "2026-12-15T18:00:00Z" },
 });
+/** The fan's quote as handoff 8's F05 draws it (B17), the rice's, and the fan's at a price others made lower. */
+const labQuote: PlaceQuote = {
+  id: "cqt_ventilateur",
+  terms: "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
+  simulated: true,
+  shop: { name: "Boutique A", zone: "Gounghin" },
+  kind: "deposit",
+  due: 3_000,
+  fees: 0,
+  total: 3_000,
+  maximum: 15_000,
+  balance: { now: 10_500, most: 12_000 },
+  networks: [
+    { id: "net_a", name: "Réseau A" },
+    { id: "net_b", name: "Réseau B" },
+  ],
+  address: "Rue du marché",
+  landmark: "En face de la pharmacie",
+  pickup: labFan.pickup,
+  outside: false,
+  cancelBefore: labFan.cancelBefore,
+  expiresAt: "2026-12-02T09:10:00Z",
+  serverTime: labFan.serverTime,
+};
+export const labQuotes = {
+  fan: labQuote,
+  rice: {
+    ...labQuote,
+    id: "cqt_riz",
+    shop: { name: "Alimentation Wend", zone: "Pissy" },
+    kind: "full" as const,
+    due: 14_000,
+    total: 14_000,
+    maximum: 14_000,
+    balance: { now: 0, most: 0 },
+    networks: labQuote.networks.slice(0, 1),
+    pickup: labRice.pickup,
+    outside: true,
+    cancelBefore: labRice.cancelBefore,
+  },
+  fees: { ...labQuote, id: "cqt_frais", fees: 100, total: 3_100 },
+  lower: { ...labQuote, id: "cqt_ventilateur_2", balance: { now: 9_000, most: 12_000 } },
+};
 /** Four minutes after the fan's end; its result comes two minutes later. */
 const planOver = "2026-12-04T18:04:00Z";
 const planDecided = {
@@ -3165,8 +3260,22 @@ export const labPlans = {
     opensAt: "2026-12-03T08:00:00Z",
   }),
   /** With the partner's fees, which nobody pays in the pilot (T38). */
-  fees: labPlan({ upfront: { kind: "deposit", amount: 3_000, fees: 100 } }),
+  fees: labPlan({ upfront: { kind: "deposit", amount: 3_000, fees: 100, total: 3_100 } }),
   verifying: labPlan({ state: "verifying", next: null, serverTime: planOver }),
+  /** The buyer's own place (B18, B20): being paid, confirmed one payment later, all of it paid, and refused. */
+  paying: labPlan({ place: labPlace }),
+  joined: labPlan({
+    place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000 },
+    confirmed: 18,
+    next: { missing: 2, price: 12_000 },
+  }),
+  paidUp: {
+    ...labRice,
+    place: { ...labPlace, state: "confirmed" as const, checking: false, settled: "confirmed" as const, paid: 14_000 },
+  },
+  notPaid: labPlan({
+    place: { ...labPlace, state: "ended", ended: "payment_failed", checking: false, settled: "failed" },
+  }),
   successful: labPlan({
     ...planDecided,
     state: "successful",

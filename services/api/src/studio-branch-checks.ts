@@ -265,8 +265,8 @@ export async function decideBranchCheck(
     reply,
     receipt,
     async (tx): Promise<Outcome> => {
-      await tx`
-        SELECT 1 FROM app.verification
+      const [file] = await tx<{ status: string }[]>`
+        SELECT status FROM app.verification
         WHERE merchant_id = (SELECT merchant_id FROM app.branch WHERE id = ${branchId}) FOR SHARE
       `;
       // The address before its check, as its own edit and its sending take them (T24): telling it of the open requests
@@ -284,6 +284,8 @@ export async function decideBranchCheck(
         return { refusal: "VERSION_CONFLICT", facts: { current_version: check.version } };
       }
       if (check.state !== "submitted") return { refusal: "STATE_CONFLICT" };
+      // A shop whose own file was refused can send nothing more for an address (`submitBranchCheck`).
+      if (body.decision === "request_information" && file?.status === "rejected") return { refusal: "STATE_CONFLICT" };
       const requested = body.decision === "request_information" ? inItemOrder(body.requested_items) : [];
       const state = STATE_AFTER[body.decision];
       const reason = body.reason ?? null;

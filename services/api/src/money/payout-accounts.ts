@@ -54,6 +54,13 @@ export const accountHold = (tx: Tx, of: Readonly<Record<"merchant" | "provider" 
   ) its ON true
   WHERE its.state IS DISTINCT FROM 'verified' OR ${at} < its.waits`;
 
+/** Whether the partner `of` has checked the shop's account that stands, in the verified name, as SQL (FQ129). */
+export const accountChecked = (tx: Tx, of: Readonly<Record<"merchant" | "provider" | "environment", Sql>>) => tx`
+  EXISTS (SELECT 1 FROM app.payout_account a
+          WHERE a.merchant_id = ${of.merchant} AND a.replaced_at IS NULL
+            AND (a.provider, a.environment) = (${of.provider}, ${of.environment})
+            AND ${accountState(tx)} = 'verified')`;
+
 export type Holder = "owner" | "shop";
 
 /** The last name Mon Bro verified for each holder: none until Studio approved or restricted the shop. */
