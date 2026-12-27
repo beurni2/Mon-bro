@@ -17,6 +17,7 @@ import { Directory, File, FileMode, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 
 import { MAX_BYTES, type LocalFile, type UploadType } from "../api/uploads.ts";
+import { inSession } from "../session/over.ts";
 
 export type PickRefusal = "type" | "size" | "unreadable" | "camera";
 export type PickResult =
@@ -144,8 +145,18 @@ const PHOTO_OPTIONS: ImagePicker.ImagePickerOptions = {
   preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
 };
 
-/** The façade's photo, from the gallery or, once the person allows it, the camera. */
+/** Deletes copies a picker just gave that nothing will use. */
+function discard(copies: readonly { uri: string }[]): void {
+  for (const one of copies) {
+    given.add(one.uri);
+    forgetPicked(one);
+  }
+}
+
+/** The façade's photo, from the gallery or, once the person allows it, the camera. A copy given once the
+ * session is over is deleted at once: its page is closed, and nobody else would (T14). */
 export async function pickPhoto(source: "gallery" | "camera"): Promise<PickResult> {
+  const still = inSession();
   if (source === "camera") {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { kind: "refused", reason: "camera" };
@@ -155,26 +166,27 @@ export async function pickPhoto(source: "gallery" | "camera"): Promise<PickResul
       ? await ImagePicker.launchCameraAsync(PHOTO_OPTIONS)
       : await ImagePicker.launchImageLibraryAsync(PHOTO_OPTIONS);
   const [asset, ...more] = result.canceled ? [] : result.assets;
-  for (const extra of more) {
-    given.add(extra.uri);
-    forgetPicked(extra);
+  if (!asset || !still()) {
+    discard(result.assets ?? []);
+    return { kind: "cancelled" };
   }
-  if (!asset) return { kind: "cancelled" };
+  discard(more);
   return checked(asset.uri, PHOTO_TYPES);
 }
 
-/** A verification document: a PDF or a photo of it, one file. */
+/** A verification document: a PDF or a photo of it, one file; deleted like a photo once the session is over. */
 export async function pickDocument(): Promise<PickResult> {
+  const still = inSession();
   const result = await DocumentPicker.getDocumentAsync({
     type: [...DOCUMENT_TYPES],
     copyToCacheDirectory: true,
     multiple: false,
   });
   const [asset, ...more] = result.canceled ? [] : result.assets;
-  for (const extra of more) {
-    given.add(extra.uri);
-    forgetPicked(extra);
+  if (!asset || !still()) {
+    discard(result.assets ?? []);
+    return { kind: "cancelled" };
   }
-  if (!asset) return { kind: "cancelled" };
+  discard(more);
   return checked(asset.uri, DOCUMENT_TYPES);
 }

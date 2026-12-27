@@ -37,6 +37,7 @@ import { useCallback } from "react";
 
 import { MOST_MESSAGE } from "../api/guidance.ts";
 import { keys } from "../api/keys.ts";
+import { isOver } from "../session/over.ts";
 import { FIND_DRAFT, PENDING_MAX_MS } from "../session/storage.ts";
 import { GUEST_TAG } from "../session/SessionProvider.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -425,7 +426,7 @@ export async function saveDraft(tag: string, draft: FindDraft): Promise<void> {
  * and B06 no longer opens on what it sent. A guest's mark to carry is kept only when given: any
  * other keep means the guest went on without signing in. The guidance's session is kept unless given
  * (`guidance: undefined` lets it go). `now()` is the draft as last kept, ahead of the
- * screen's render. Without a session read yet, nothing is read or kept. */
+ * screen's render. Without a session read yet, or once it's over, nothing is read or kept. */
 export function useFindDraft(): {
   draft: FindDraft | null | undefined;
   keep: (draft: FindDraft) => Promise<void>;
@@ -444,7 +445,8 @@ export function useFindDraft(): {
   });
   const keep = useCallback(
     async (draft: FindDraft) => {
-      if (cacheTag === null) return;
+      // Not for a session that's over: the page closing with it, or a try's end, would write its words again.
+      if (cacheTag === null || isOver(cacheTag)) return;
       const now = client.getQueryData<FindDraft | null>(keys.findDraft(cacheTag));
       const terms = "terms" in draft ? draft.terms : now?.terms;
       const extraZones = "extraZones" in draft ? draft.extraZones : now?.extraZones;
