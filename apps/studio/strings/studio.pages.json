@@ -1630,7 +1630,9 @@
   "payouts": {
     "title": "Versements aux boutiques",
     "loading": "Chargement des versements…",
-    "about": "Chaque jour, Mon Bro prépare un versement par boutique. Rien ne part sans votre envoi.",
+    "about": "Chaque jour, Mon Bro prépare les versements des boutiques. Rien ne part sans votre envoi.",
+    "refusedBefore": "Argent déjà refusé {n} fois par le partenaire",
+    "several": "Un versement a un montant maximum : une boutique peut en avoir plusieurs.",
     "list": {
       "state": "État",
       "to_send": "À envoyer",
@@ -1710,7 +1712,9 @@
       "paidAfterAllTitle": "Versement peut-être payé malgré tout",
       "paidAfterAll": "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
       "otherAnswer": "Le partenaire a donné une autre réponse depuis. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats.",
-      "paidLaterTitle": "Ses achats non bloqués peuvent partir dans un autre versement"
+      "paidLaterTitle": "Ses achats non bloqués peuvent partir dans un autre versement",
+      "askWhy": "Il peut encore refuser. Demandez-lui pourquoi, avec la référence du dernier versement refusé.",
+      "openLastRefused": "Ouvrir le versement {reference}"
     },
     "check": {
       "again": "S’il ne l’a toujours pas, Mon Bro lui renvoie le même versement une dernière fois, au plus tôt une heure après l’envoi.",

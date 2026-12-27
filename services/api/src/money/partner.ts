@@ -89,6 +89,11 @@ export interface MoneyNetwork {
   readonly id: string;
   readonly name: string;
 }
+/** One it pays out to. */
+export interface PayoutNetwork extends MoneyNetwork {
+  /** The most one payout may pay there, in whole francs, as its contract says; null while it names none (FQ21). */
+  readonly mostXof: number | null;
+}
 
 /** Whether one account is in one name (spec §18, §32; FQ129). It moves no money, so asking twice does nothing twice. */
 export interface AccountQuestion {
@@ -220,7 +225,7 @@ export interface PartnerAdapter {
   /** Whether a payout refused with that code failed because of its account, which then pays nobody any more (FQ129). */
   refusesAccount(code: string): boolean;
   /** The networks it pays out to, in the order to show them. */
-  readonly payoutNetworks: readonly MoneyNetwork[];
+  readonly payoutNetworks: readonly PayoutNetwork[];
   /** Asks whether an account is in the name given, and asks again until it's known. */
   checkAccount(question: AccountQuestion): Promise<AccountAnswer>;
   /** The account's day, its lines in any order, or null while the partner hasn't closed it. */

@@ -143,6 +143,15 @@ const two = contractExample("previewStudioPayouts", "two");
 const [one8] = two["payouts"] as [{ readonly amount_xof: number }];
 /** One shop's payout alone. */
 const alone = { ...two, preview_id: "prv_payouts_one", payouts: [one8], total_xof: one8.amount_xof };
+/** One shop's money in two payouts: the partner wouldn't pay it at once. */
+const inTwo = {
+  ...two,
+  preview_id: "prv_payouts_cut",
+  payouts: [one8, { ...one8, id: "pyo_a_1208_2", reference: "V8KT-3MHP" }],
+  total_xof: 2 * one8.amount_xof,
+};
+/** The same two, in the list of those to send. */
+const inTwoRows = { ...contractExample("listStudioPayouts", "to_send"), items: inTwo.payouts };
 /** Read a second before its ten minutes end. */
 const ending = { ...two, preview_id: "prv_payouts_end", expires_at: "2026-12-08T10:12:00Z" };
 /** Everything it asked for has left meanwhile. */
@@ -217,6 +226,7 @@ const toCheck = {
 
 export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-payouts-first-page": { ...list, body: { ...toSend, next_cursor: "page-2" } },
+  "web-payouts-in-two": { ...list, body: inTwoRows },
   "web-payouts-to-check": { ...list, body: { ...trouble, items: [noWordRow] } },
   "web-payouts-sent": { ...list, body: { ...toSend, items: [sentRow] } },
   "web-payouts-over": {
@@ -342,6 +352,7 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // The last look before a sending.
   "web-payouts-look-one": { ...look, body: alone },
+  "web-payouts-look-in-two": { ...look, body: inTwo },
   "web-payouts-look-ending": { ...look, body: { ...ending, server_time: "2026-12-08T10:11:56Z" } },
   "web-payouts-look-then-one": { ...look, body: alone, inTurn: [two, alone] },
   "web-payouts-look-then-gone": { ...look, body: allSent, inTurn: [two, allSent] },

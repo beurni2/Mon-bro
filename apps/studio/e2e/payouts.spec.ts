@@ -56,6 +56,9 @@ const panel = (page: Page) => page.locator("#result-title");
 const badge = (page: Page) => page.locator(".page-head .badge").first();
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+/** Said when a shop has several payouts to send, and nowhere else. */
+const several = (page: Page) =>
+  page.getByText("Un versement a un montant maximum : une boutique peut en avoir plusieurs.", { exact: true });
 const reason = (page: Page) => page.getByRole("textbox", { name: "Motif", exact: true });
 
 /** What the pages don't need never reaches their HTML or their payload (T9, T13): no account's number, only its last
@@ -88,6 +91,7 @@ test("S11 / À envoyer: each shop, its account by two digits, its sum, and the o
   ).toHaveAttribute("href", `${LIST}?curseur=page-2`);
   // No total of money (studio §9.1), and nothing said to have arrived (T34).
   await expect(page.locator("main").getByText(/[Tt]otal|Réglé|Versé(?!\p{L})/u)).toHaveCount(0);
+  await expect(several(page)).toHaveCount(0);
   await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S11-versements-a-envoyer");
@@ -240,6 +244,76 @@ test("S11 / Approbation: who gets how much, then sent once though its answer was
   await expect(section(page, "Aucun versement à envoyer")).toBeVisible();
 });
 
+test("S11 / money the partner refused twice says so in the list, on its page with the one to ask about, and at the last look", async ({
+  page,
+  context,
+}) => {
+  const times = "Argent déjà refusé 2 fois par le partenaire";
+  await signedIn(context, {
+    listStudioPayouts: "example=refused_before",
+    getStudioPayout: "example=refused_before",
+    previewStudioPayouts: "example=refused_before",
+  });
+  await page.goto(LIST);
+  const said = rows(page, "Versements à envoyer").filter({ hasText: times });
+  await expect(rows(page, "Versements à envoyer")).toHaveCount(2);
+  await expect(said).toHaveCount(1);
+  await expect(said).toContainText("Comptoir Issa");
+  await accessible(page);
+  await shoot(page, "S11-versements-deja-refuse");
+
+  await said.getByRole("link", { name: /^Ouvrir le versement/u }).click();
+  await expect(badge(page)).toHaveText("À envoyer");
+  await expect(section(page, times)).toContainText(
+    "Il peut encore refuser. Demandez-lui pourquoi, avec la référence du dernier versement refusé.",
+  );
+  await expect(section(page, times).getByRole("link", { name: "Ouvrir le versement M3KC-7PWX" })).toHaveAttribute(
+    "href",
+    `${LIST}/pyo_issa_1207?etat=termines`,
+  );
+  // It can still be sent: the partner may take it now.
+  await expect(link(page, "Vérifier et envoyer")).toBeVisible();
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S11-versement-deja-refuse");
+
+  await page.goto(LOOK);
+  await expect(rows(page, "Qui reçoit combien").filter({ hasText: times })).toHaveCount(1);
+  await expect(page.getByText(/^115\s+000\s+F\s+CFA pour 2 boutiques$/u)).toBeVisible();
+  await expect(several(page)).toHaveCount(0);
+  await expect(button(page, "Envoyer ces 2 versements")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S11-envoi-deja-refuse");
+});
+
+test("S11 / a shop whose money leaves in two payouts, more than the partner pays at once: why, in the list and at the last look, where it's one shop", async ({
+  page,
+  context,
+}) => {
+  const both = [/^Boutique A.*G7VM-5RPS/su, /^Boutique A.*V8KT-3MHP/su];
+  await signedIn(context, {
+    listStudioPayouts: "example=web-payouts-in-two",
+    previewStudioPayouts: "example=web-payouts-look-in-two",
+  });
+  // Those sent may be of several days: nothing to explain there.
+  await page.goto(`${LIST}?etat=envoyes`);
+  await expect(rows(page, "Versements envoyés")).toHaveText(both);
+  await expect(several(page)).toHaveCount(0);
+  await page.goto(LIST);
+  await expect(rows(page, "Versements à envoyer")).toHaveText(both);
+  await expect(several(page)).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S11-versements-une-boutique");
+
+  await link(page, "Vérifier et envoyer ces versements").click();
+  await expect(rows(page, "Qui reçoit combien")).toHaveText(both);
+  await expect(page.getByText(/^80\s+000\s+F\s+CFA pour 1 boutique$/u)).toBeVisible();
+  await expect(several(page)).toBeVisible();
+  await expect(button(page, "Envoyer ces 2 versements")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S11-envoi-une-boutique");
+});
+
 test("S11 / Approbation: something moved, or time ran out: nothing leaves, and the sums are read again (T1)", async ({
   page,
   context,
@@ -298,13 +372,13 @@ test("S11 / Approbation: one that can't leave says why; nothing left to send; wh
   await page.goto(LOOK);
   const left = section(page, "Ne partent pas");
   await expect(left.getByRole("listitem")).toHaveText([
-    /^Comptoir Issa · Patte d’Oie\s*Ses achats sont maintenant bloqués\.\s*Voir les achats bloqués$/su,
+    /^Comptoir Issa · Patte d’Oie\s*D8JT-4QMV\s*Ses achats sont maintenant bloqués\.\s*Voir les achats bloqués$/su,
   ]);
   await expect(left.getByRole("link", { name: "Voir les achats bloqués" })).toHaveAttribute(
     "href",
     new RegExp(`^${HELD}\\?boutique=br_`, "u"),
   );
-  // The shop, why, then the way there: a line each.
+  // The shop, which payout, why, then the way there: a line each.
   const why = await box(left.getByText("Ses achats sont maintenant bloqués.", { exact: true }));
   expect(why.y).toBeGreaterThan((await box(left.getByText("Comptoir Issa · Patte d’Oie", { exact: true }))).y + 10);
   expect((await box(left.getByRole("link", { name: "Voir les achats bloqués" }))).y).toBeGreaterThan(why.y + 10);
