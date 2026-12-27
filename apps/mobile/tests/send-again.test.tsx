@@ -7,7 +7,7 @@ import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-rout
 import { AccessibilityInfo, TextInput } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
-import { queryClient } from "../src/api/client.ts";
+import { appTokens, queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
 import { forgetDrafts } from "../src/pro/drafts.ts";
 import {
@@ -787,6 +787,33 @@ describe("another branch chosen while the file is being sent: nothing more goes 
     expect(screen.getByTestId("verification-needs_information")).toBeTruthy();
   });
 });
+
+test.each(["branch_photo", "identity_document"] as const)(
+  "signed out while the file is being sent (%s): the page closes, and nothing more goes for it",
+  async (item) => {
+    await asked([item]);
+    await answers[item]();
+    const sending = held();
+    reply("POST /v1/uploads", sending.reply);
+    await sendAgain();
+    await waitFor(() => {
+      expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+    });
+    const tokens = await appTokens.read();
+    await act(async () => {
+      if (tokens) await appTokens.ended(tokens);
+    });
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
+    expect(screen.queryByTestId("verification-needs_information")).toBeNull();
+    const before = world.calls.length;
+    await sending.release();
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
+    expect(world.calls.slice(before).filter((call) => call.method !== "GET")).toEqual([]);
+    expect(world.calls.slice(before).filter((call) => call.path.startsWith(BUSINESS))).toEqual([]);
+    expect(place().photos).toHaveLength(0);
+    expect(shop().verification).toMatchObject({ status: "needs_information" });
+  },
+);
 
 test("a document refused once it has gone up: brought up and said once", async () => {
   await asked(["identity_document"]);

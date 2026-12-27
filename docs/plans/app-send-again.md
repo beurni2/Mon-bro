@@ -74,7 +74,7 @@ M01's fields, F41's words. No handoff: nothing on the page is new to the brand.
 
 ## Tests
 
-`tests/send-again.test.tsx`, 59 tests over the API double, which now has `updateMerchant`: each of the nine items alone,
+`tests/send-again.test.tsx`, 61 tests over the API double, which now has `updateMerchant`: each of the nine items alone,
 answered and sent; a request that names nothing; all of them at once with the order of the writes; what's unchanged; the
 first refused of each item, twice; each refusal on its item; the lost answers; each change made elsewhere, in the background
 or meanwhile; the file sent from another phone, before and between the writes; another branch without its photo; the network
