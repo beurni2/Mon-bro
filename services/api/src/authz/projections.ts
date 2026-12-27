@@ -420,7 +420,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     "StaffGrant.member": ["display_name", "phone_suffix"],
     MerchantRef: ["id", "business_name"],
-    BranchAccess: ["branch:BranchRef", "roles[]", "capabilities[]"],
+    BranchAccess: ["branch:BranchRef", "check_state", "roles[]", "capabilities[]"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
     // The uploader about their own upload (ADR-010; T14, T15): the signed URL for its one `PUT`,
     // to its uploader alone, and never stored (the receipt keeps the id); its state, never a read URL.
