@@ -118,7 +118,7 @@ async function taking(tx: TransactionSql, over: Row = {}) {
          WHERE id = ${difference.id}`;
   /** What it says leaves our books too, because of `source`. */
   const posts =
-    (source: Row, kind: "partner_fee" | "money_out_lost" = "money_out_lost", amount = 300): Body =>
+    (source: Row, kind: "partner_fee" | "money_out_lost" | "own_money_in" = "money_out_lost", amount = 300): Body =>
     (sp) =>
       postOutside(
         sp,
@@ -224,5 +224,117 @@ describe("a correction of our accounts (FQ127; T40, T43)", () => {
       expect(await atCommit(tx, decides(its), settles())).toBe(REFUSED);
       expect(await atCommit(tx, matched, decides(its), settles())).toBe(REFUSED);
       expect(await atCommit(tx, matched)).toBe(REFUSED);
+    }));
+});
+
+/** 300 that came in on 4 January and that nothing of ours explains, or what `over` says instead. */
+const coming = (tx: TransactionSql, over: Row = {}) => taking(tx, { movement: "other", direction: "in", ...over });
+
+describe("what Mon Bro itself puts at the partner (FQ149; spec §16; T38, T40, T43)", () => {
+  it("is all of some money that came in and that nothing of ours explains, on a proof, by an entry of its own", () =>
+    rolledBack(sql, async (tx) => {
+      const { difference, author, correction, proposes, decides, settles, posts } = await coming(tx);
+      const its = correction({ kind: "own_money" });
+      const all = [posts(its, "own_money_in"), settles()];
+      await proposes(its)(tx);
+      expect(await atCommit(tx, decides(its), ...all)).toBe(REFUSED);
+      await answers(difference.id, author)(tx);
+      expect(await atCommit(tx, decides(its), ...all)).toBe("none");
+      // By a second person, like every other.
+      expect(await atCommit(tx, decides(its, "approved", { decided_by: author }), ...all)).toBe(CHECK);
+      expect(await atCommit(tx, decides(its), settles())).toBe(REFUSED);
+      expect(await atCommit(tx, decides(its), posts(its, "own_money_in", 299), settles())).toBe(REFUSED);
+      expect(await atCommit(tx, decides(its), posts(its, "partner_fee"), settles())).toBe(REFUSED);
+      expect(await atCommit(tx, decides(its), ...all, posts(its, "own_money_in"))).toBe(UNIQUE);
+      // Nor does its entry go without it, or by a correction that says something else.
+      expect(await atCommit(tx, posts(its, "own_money_in"))).toBe(REFUSED);
+      expect(await atCommit(tx, decides(its, "refused"), posts(its, "own_money_in"))).toBe(REFUSED);
+    }));
+  it("nor by a correction that says something else", () =>
+    rolledBack(sql, async (tx) => {
+      const { correction, proposes, decides, settles, posts } = await taking(tx);
+      const lost = correction();
+      await proposes(lost)(tx);
+      expect(await atCommit(tx, decides(lost), posts(lost), settles())).toBe("none");
+      expect(await atCommit(tx, decides(lost), posts(lost), posts(lost, "own_money_in"), settles())).toBe(REFUSED);
+    }));
+  it.each([
+    ["money that left", { direction: "out" }, {}],
+    ["a part of it", {}, { amount_xof: 299 }],
+    ["more than it", {}, { amount_xof: 301 }],
+    ["one of two that came in alike", { partner_times: 2 }, {}],
+    [
+      "one that our books have too",
+      { kind: "twice", partner_times: 2, ours_xof: 300, ours_at: OPENED, ours_recorded: true },
+      { amount_xof: 600 },
+    ],
+    ["a movement of a kind we know", { movement: "payment" }, {}],
+  ] as const)("not %s", (_, over: Row, says: Row) =>
+    rolledBack(sql, async (tx) => {
+      const { difference, author, correction, proposes, decides, settles, posts } = await coming(tx, over);
+      const its = correction({ kind: "own_money", ...says });
+      await answers(difference.id, author)(tx);
+      await proposes(its)(tx);
+      const amount = Number(its["amount_xof"]);
+      expect(await atCommit(tx, decides(its), posts(its, "own_money_in", amount), settles())).toBe(REFUSED);
+    }),
+  );
+  it("counts in the account the day it's approved, apart from what moved with a payment", () =>
+    rolledBack(sql, async (tx) => {
+      const { difference, author, correction, proposes, decides, settles, posts } = await coming(tx);
+      const its = correction({ kind: "own_money" });
+      await answers(difference.id, author)(tx);
+      await proposes(its)(tx);
+      for (const body of [decides(its), posts(its, "own_money_in"), settles()]) await body(tx);
+      await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+      const moves = await tx<Row[]>`
+        SELECT m.side, m.change_xof::float8 AS xof, m.day::text AS day FROM app.account_move m
+        JOIN app.journal_entry j ON j.id = m.entry_id WHERE j.source_id = ${its["id"] as string}`;
+      expect([...moves]).toEqual([{ side: "corrected", xof: 300, day: "2027-01-04" }]);
+    }));
+  it("moves Mon Bro's own funds and what the partner holds alone, and nothing else moves them", () =>
+    rolledBack(sql, async (tx) => {
+      const { difference, author, correction, proposes, decides, settles } = await coming(tx);
+      const its = correction({ kind: "own_money" });
+      await answers(difference.id, author)(tx);
+      await proposes(its)(tx);
+      /** An entry of the correction's, with the lines it's given: what no caller of ours can write. */
+      const entry =
+        (kind: string, lines: readonly (readonly [account: string, side: string, xof: number])[], of = its): Body =>
+        async (sp) => {
+          const made = id("jrn");
+          await sp`
+            INSERT INTO app.journal_entry ${sp({
+              ...{ id: made, ...PARTNER, debit_id: null, kind, amount_xof: 300, currency: "XOF" },
+              ...{ source_id: of["id"] as string, happened_at: OPENED, posted_at: OPENED },
+            })}`;
+          for (const [account, side, amount_xof] of lines)
+            await sp`INSERT INTO app.journal_line ${sp({ entry_id: made, account, side, amount_xof })}`;
+        };
+      const [held, own] = [["partner_clearing", "debit", 300] as const, ["own_funds", "credit", 300] as const];
+      const by = async (...bodies: readonly Body[]) => await atCommit(tx, decides(its), ...bodies, settles());
+      expect(await by(entry("own_money_in", [held, own]))).toBe("none");
+      const bad: Record<string, Body> = {
+        "a buyer's": entry("own_money_in", [held, ["buyer_refund_payable", "credit", 300]]),
+        "partly a shop's": entry("own_money_in", [
+          held,
+          ["own_funds", "credit", 200],
+          ["merchant_eligible", "credit", 100],
+        ]),
+        "money that nothing explains": entry("money_out_unexplained", [
+          ["unexplained_funds", "debit", 300],
+          ["partner_clearing", "credit", 300],
+        ]),
+        "not at the partner": entry("own_money_in", [["losses_allocated", "debit", 300], own]),
+      };
+      for (const [what, body] of Object.entries(bad)) expect([what, await by(body)]).toEqual([what, REFUSED]);
+      // Neither does a loss take from them.
+      await decides(its, "refused")(tx);
+      const lost = correction();
+      await proposes(lost)(tx);
+      const loses = (from: string) =>
+        entry("money_out_lost", [[from, "debit", 300] as const, ["partner_clearing", "credit", 300]], lost);
+      expect(await atCommit(tx, decides(lost), loses("losses_allocated"), settles())).toBe("none");
+      expect(await atCommit(tx, decides(lost), loses("own_funds"), settles())).toBe(REFUSED);
     }));
 });

@@ -164,6 +164,19 @@ describe("what else happens to a payment", () => {
     });
   });
 
+  it("holds what Mon Bro puts in for what it bears apart from any payment: nobody's but its own (FQ128)", () => {
+    const own = books({ kind: "own_money_in", amount: 5_100 });
+    expect(own.lines).toEqual([debit("partner_clearing", 5_100), credit("own_funds", 5_100)]);
+    // Beside a loss of 5 000 and a fee of 100, the partner holds again what the buyers and the shops are owed.
+    const borne = [books({ kind: "money_out_lost", amount: 5_000 }), books({ kind: "partner_fee", amount: 100 })];
+    expect(balances([own, ...borne].flatMap(({ lines }) => lines))).toEqual({
+      partner_clearing: 0,
+      own_funds: 5_100,
+      losses_allocated: 5_000,
+      partner_fees: 100,
+    });
+  });
+
   it("writes what a paid shop owes beside what its buyer waits for, and settles both (FQ128)", () => {
     const upheld = books(...PAID, { kind: "paid_share_owed_back", kept: 10_000 });
     expect(upheld.left).toEqual({ merchant_receivable: 10_000, buyer_refund_payable: 10_000 });
@@ -389,6 +402,7 @@ const KINDS = [
   "partner_fee",
   "money_out_unexplained",
   "money_out_lost",
+  "own_money_in",
 ] as const satisfies readonly MoneyEvent["kind"][];
 type Kind = (typeof KINDS)[number];
 /** Every kind is in the list: a new one that isn't fails the typecheck. */
@@ -475,11 +489,14 @@ class Facts {
   unexplainedOut = 0;
   /** What left again, or for too much, and its buyer had. */
   givenByMistake = 0;
+  /** What Mon Bro put in: books of its own, whose first entry it is. */
+  ownMoney = 0;
   finalPrice: number | undefined;
   get partnerHolds(): number {
     return (
       this.taken +
       this.fees +
+      this.ownMoney +
       this.shopReturned -
       this.refunded -
       this.takenBack -
@@ -571,6 +588,8 @@ function asEvent({ kind, part, flag }: Step, held: Balances, facts: Facts): { ev
       return { event: { kind, amount: between(part, 1, 500) }, possible: true };
     case "money_out_lost":
       return { event: { kind, amount: between(part, 1, flag ? 500 : 30_000) }, possible: true };
+    case "own_money_in":
+      return { event: { kind, amount }, possible: untouched };
   }
 }
 
@@ -591,6 +610,7 @@ function happened(event: MoneyEvent, lines: readonly Line[], facts: Facts): void
   else if (event.kind === "partner_fee") facts.partnerFees += event.amount;
   else if (event.kind === "money_out_unexplained") facts.unexplainedOut += event.amount;
   else if (event.kind === "money_out_lost") facts.givenByMistake += event.amount;
+  else if (event.kind === "own_money_in") facts.ownMoney += event.amount;
 }
 
 /** Plays the steps, checking each entry as it's posted. */
@@ -693,6 +713,7 @@ describe("generated histories, over several payments", () => {
             merchant_fees,
             partner_fees,
             losses_allocated,
+            own_funds,
             unexplained_funds,
             ...rest
           } = {
@@ -701,13 +722,14 @@ describe("generated histories, over several payments", () => {
             merchant_fees: 0,
             partner_fees: 0,
             losses_allocated: 0,
+            own_funds: 0,
             unexplained_funds: 0,
             ...one.books.held,
           };
           expect(Object.values(rest).every((amount) => amount === 0)).toBe(true);
           expect(unexplained_funds).toBeLessThanOrEqual(0);
           expect(partner_clearing).toBe(
-            buyer_fees + merchant_fees - partner_fees - losses_allocated + unexplained_funds,
+            buyer_fees + merchant_fees + own_funds - partner_fees - losses_allocated + unexplained_funds,
           );
         }
       }),
