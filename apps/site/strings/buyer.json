@@ -33,6 +33,11 @@
     "title": "Page introuvable",
     "body": "Cette page n’existe pas ou n’est plus disponible."
   },
+  "unavailable": {
+    "title": "Service indisponible",
+    "body": "Réessaie plus tard.",
+    "retry": "Réessayer"
+  },
   "storefront": {
     "context": "La boutique",
     "title": "{name} · {zone}",
@@ -67,6 +72,9 @@
     "plansTitle": "Plans d’offre actifs",
     "plansNone": "Aucun Plan d’offre actif",
     "plansNoneBody": "Les prochains plans de cette boutique apparaîtront ici.",
+    "plansUnavailable": "Plans indisponibles",
+    "plansUnavailableBody": "Réessaie plus tard.",
+    "plansAll": "Voir tous les plans",
     "pricesTitle": "Le Prix du Jour",
     "pricesNone": "Aucun prix en ce moment",
     "pricesNoneBody": "Les prix confirmés par cette boutique apparaîtront ici.",
@@ -106,9 +114,6 @@
     },
     "response": "Réponse de la boutique",
     "refreshed": "Informations actualisées le {when}",
-    "unavailableTitle": "Service indisponible",
-    "unavailableBody": "Réessaie plus tard.",
-    "retry": "Réessayer",
     "days": {
       "monday": "lundi",
       "tuesday": "mardi",
@@ -131,6 +136,80 @@
       "m10": "Octobre",
       "m11": "Novembre",
       "m12": "Décembre"
+    }
+  },
+  "plan": {
+    "context": "Plan d’offre",
+    "title": "{name} · {shop}, {zone}",
+    "description": "Plan d’offre : plus il y a d’acheteurs, moins chacun paie.",
+    "simulated": "Simulation — aucun argent réel",
+    "photoNone": "Pas de photo",
+    "photo": {
+      "exact": "Photo exacte",
+      "representative": "Photo représentative"
+    },
+    "condition": {
+      "new": "Neuf",
+      "used": "D’occasion"
+    },
+    "facts": "{condition} · {warranty}",
+    "warranty": "garantie {months} mois",
+    "place": "{shop} · {zone}",
+    "confirmed": "{count}/{places} paiements confirmés",
+    "confirmedSpoken": "{count} sur {places} paiements confirmés",
+    "nextOne": "Encore 1 pour atteindre {price}",
+    "nextMany": "Encore {count} pour atteindre {price}",
+    "opens": "Ce plan ouvre le {when}.",
+    "full": "Toutes les places sont prises pour le moment.",
+    "stopped": "Ce plan ne prend pas de nouveaux participants pour le moment.",
+    "ladder": "Prix selon le nombre d’acheteurs",
+    "bandFirst": "1 à {to} acheteurs",
+    "bandFirstOne": "1 acheteur",
+    "band": "{from} à {to}",
+    "bandOne": "{from}",
+    "mark": {
+      "maximum": "Maximum",
+      "current": "Actuel",
+      "lowest": "Objectif"
+    },
+    "deposit": "Acompte",
+    "leftAtMost": "À payer au retrait, au maximum",
+    "full_payment": "Paiement intégral",
+    "fees": "Frais",
+    "feesKept": "Une fois ta place confirmée, les frais ne reviennent pas.",
+    "feesOver": "Les frais d’une place confirmée ne reviennent pas.",
+    "total": "Total à payer en ligne",
+    "until": "Jusqu’au {when}",
+    "cancel": "Tu peux annuler jusqu’à la fin du plan : ton argent te revient.",
+    "cancelBy": "Tu peux annuler jusqu’au {when} : ton argent te revient.",
+    "cancelOver": "Il est trop tard pour annuler.",
+    "cancelOverNow": "Il est trop tard pour annuler. Si tu participes maintenant, tu ne pourras plus annuler.",
+    "cancelNever": "Une fois ton paiement fait, tu ne peux plus annuler.",
+    "priceAt": "Le prix est fixé vers {time}, une fois les derniers paiements vérifiés.",
+    "priceAtDay": "Le prix est fixé le {day} vers {time}, une fois les derniers paiements vérifiés.",
+    "pickup": "Retrait du {from} au {to}",
+    "minimum": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent revient à chacun.",
+    "join": "Pour participer, ouvre l’application Mon Bro, puis « Bons plans ». Ce plan est dans la zone {zone}.",
+    "share": "Partager",
+    "shareLess": "Partager pour payer moins",
+    "checking": "Vérification des derniers paiements",
+    "checkingLate": "La vérification dure plus longtemps que prévu. Le prix n’est pas encore fixé.",
+    "buyersOne": "1 acheteur",
+    "buyers": "{count} acheteurs",
+    "fixed": "Prix fixé le {when}.",
+    "failed": "Minimum non atteint",
+    "failedCount": "{count} acheteurs sur les {minimum} nécessaires",
+    "failedNobody": "Aucun paiement confirmé à la fin.",
+    "failedOne": "1 acheteur sur les {minimum} nécessaires",
+    "cancelled": "Ce plan a été annulé.",
+    "moneyBack": "L’argent versé revient à chacun.",
+    "refreshed": "Actualisé le {when}",
+    "price": {
+      "now": "Prix collectif provisoire",
+      "final": {
+        "label": "Prix final",
+        "difference": "Tu paies le maximum ; la différence avec le prix final te revient."
+      }
     }
   }
 }

@@ -14,8 +14,8 @@ import { PROBE_HEADER, readReviews, readStorefront, type Read } from "../../../s
 import type { Storefront } from "../../../src/storefront.ts";
 import { t } from "../../../src/strings.ts";
 import { SiteHeader } from "../../site-header.tsx";
-import { StatusCard } from "../../status-card.tsx";
-import { Details, EmptySection, Photos, PricesSection, Refreshed, ReviewsSection, Standing } from "./parts.tsx";
+import { Unavailable } from "../../unavailable.tsx";
+import { Details, Photos, PlansSection, PricesSection, Refreshed, ReviewsSection, Standing } from "./parts.tsx";
 
 type Props = { readonly params: Promise<{ public_id: string }> };
 
@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // itself calls notFound(), inside the root's not-found boundary, so it renders on the server.
   if (read.kind === "missing") return {};
   if (read.kind === "unavailable") {
-    return { title: t("storefront.unavailableTitle"), robots: { index: false, follow: false } };
+    return { title: t("unavailable.title"), robots: { index: false, follow: false } };
   }
   const shop = read.value;
   const title = t("storefront.title", { name: shop.name, zone: shop.zone });
@@ -56,15 +56,7 @@ export default async function StorefrontPage({ params }: Props) {
     return (
       <>
         <SiteHeader context={t("storefront.context")} />
-        <main id="contenu" className="page">
-          <StatusCard icon="info" title={t("storefront.unavailableTitle")}>
-            <p>{t("storefront.unavailableBody")}</p>
-            {/* A plain link: it reloads the page without JavaScript. */}
-            <a className="secondary-button" href={`/boutique/${encodeURIComponent(publicId)}`}>
-              {t("storefront.retry")}
-            </a>
-          </StatusCard>
-        </main>
+        <Unavailable href={`/boutique/${encodeURIComponent(publicId)}`} />
       </>
     );
   }
@@ -87,11 +79,7 @@ export default async function StorefrontPage({ params }: Props) {
         {closed || reviews === null ? null : (
           <>
             <PricesSection prices={shop.prices} now={shop.serverTime} />
-            <EmptySection
-              heading={t("storefront.plansTitle")}
-              title={t("storefront.plansNone")}
-              body={t("storefront.plansNoneBody")}
-            />
+            <PlansSection plans={shop.plans} now={shop.serverTime} />
             <ReviewsSection read={reviews} />
           </>
         )}

@@ -1,18 +1,19 @@
 // W03's model (src/storefront.ts): what the public storefront shows, picked field by field from the
 // API's answers (T9), and its words: the hours, the purchase's month, the ratings (FQ44).
 import { ID_PATTERN, PublicStorefrontView } from "@monbro/contracts";
+import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
 
+import { isPublicId } from "./answer.ts";
+import { titleWords } from "./product.ts";
 import {
   averageWords,
   hoursLines,
-  isPublicId,
   monthWords,
   MOST_PRICES,
   pickedReviews,
   pickedStorefront,
   ratingWords,
-  titleWords,
 } from "./storefront.ts";
 
 const N = String.fromCharCode(0xa0);
@@ -100,6 +101,7 @@ describe("pickedStorefront", () => {
       photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, width: 1200, height: 900 }],
       standing: "verified",
       prices: { items: [], more: false },
+      plans: "unsaid",
       serverTime: "2026-12-02T10:00:00Z",
     });
     expect(JSON.stringify(picked)).not.toContain(SENTINEL);
@@ -458,5 +460,65 @@ describe("the words", () => {
     expect(averageWords(4.6)).toBe(`4,6${N}/${N}5`);
     // A whole average has no decimal (F44: "5 / 5").
     expect(averageWords(5)).toBe(`5${N}/${N}5`);
+  });
+});
+
+describe("the shop's plans", () => {
+  const [FAN] =
+    openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
+      .value.campaigns;
+  const plans = (...campaigns: unknown[]) => pickedStorefront(view({}, { campaigns }), STORAGE)?.plans;
+  const fan = (fields: Record<string, unknown> = {}) => ({ ...FAN, ...fields });
+
+  it("keeps what its line says, and no other field", () => {
+    expect(plans(fan({ buyers: [SENTINEL], being_paid: 2 }))).toEqual([
+      {
+        publicId: "pl_ventilateur_boutique_a",
+        simulated: true,
+        title: "Ventilateur sur pied 16 pouces",
+        pack: null,
+        priceXof: 13_500,
+        maximumXof: 15_000,
+        condition: "new",
+        payment: { kind: "deposit", nowXof: 3_000, feesXof: 0, totalXof: 3_000 },
+        closedToNew: null,
+        opensAt: null,
+        closesAt: "2026-12-04T18:00:00Z",
+      },
+    ]);
+  });
+
+  it("gives no price of the moment before the opening", () => {
+    const later = plans(fan({ state: "scheduled", opens_at: "2026-12-03T08:00:00Z" }));
+    expect(later).toMatchObject([{ priceXof: null, maximumXof: 15_000, opensAt: "2026-12-03T08:00:00Z" }]);
+  });
+
+  it("tells none from not said, and from not readable", () => {
+    expect(plans()).toEqual([]);
+    expect(pickedStorefront(view(), STORAGE)?.plans).toBe("unsaid");
+    expect(pickedStorefront(view({}, { campaigns: null }), STORAGE)?.plans).toBeNull();
+    for (const broken of [
+      { maximum_xof: undefined },
+      { provisional_xof: undefined },
+      // A price above its maximum.
+      { provisional_xof: 15_001 },
+      { state: "successful" },
+      { id: "../boutique" },
+      { upfront: { kind: "deposit" } },
+      // A whole price paid now that isn't the maximum, and a deposit that is.
+      { upfront: { kind: "full", amount_xof: 13_500, fees_xof: 0, total_xof: 13_500 } },
+      { upfront: { kind: "deposit", amount_xof: 15_000, fees_xof: 0, total_xof: 15_000 } },
+      { product: { ...FAN?.product, condition: "ancien" } },
+      { closes_at: "demain" },
+      { simulated: undefined },
+      { product: {} },
+    ]) {
+      expect(plans(fan(), fan({ id: "pl_2", ...broken })), JSON.stringify(broken)).toBeNull();
+    }
+  });
+
+  it("leaves out a plan whose end has come at the time of the read", () => {
+    expect(plans(fan({ closes_at: "2026-12-02T10:00:00Z" }))).toEqual([]);
+    expect(plans(fan({ closes_at: "2026-12-02T10:00:01Z" }))).toHaveLength(1);
   });
 });
