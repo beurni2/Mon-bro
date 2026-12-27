@@ -145,6 +145,7 @@ describe("who reads what (T7, T9, T10)", () => {
         "refund_owed_xof",
         "refunded_xof",
         "refund_state",
+        "reservation_id",
         "purchase_id",
       ].sort(),
     );
@@ -259,13 +260,14 @@ describe("every place the mock shows (T32 to T35, T39)", () => {
     for (const { where, value } of places()) {
       const state = value.state as string;
       const payment = value.payment_state as string;
-      const paid = xof(value, "paid_xof") + xof(value, "fees_xof");
+      const paid = xof(value, "paid_xof");
       const back = xof(value, "refund_owed_xof") + xof(value, "refunded_xof");
       expect("ended_because" in value, where).toBe(state === "ended");
       expect("held_until" in value, where).toBe(state === "paying");
-      for (const field of ["pickup_balance_xof", "purchase_id"])
+      for (const field of ["pickup_balance_xof", "reservation_id", "purchase_id"])
         if (field in value) expect(state, `${where} ${field}`).toBe("counted");
       // One or the other: a purchase to come still has its balance, a collected one has only its page.
+      expect("reservation_id" in value, where).toBe("purchase_id" in value);
       if (state === "counted") expect("pickup_balance_xof" in value || "purchase_id" in value, where).toBe(true);
       if (["paying", "checking"].includes(state)) expect(["pending", "to_verify"], where).toContain(payment);
       // Paid is what the partner confirmed of the sum asked, and has kept: never a guess (T34). A confirmed place keeps
@@ -294,6 +296,13 @@ describe("every place the mock shows (T32 to T35, T39)", () => {
       // A payment that failed or was taken back leaves no place.
       if (["failed", "reversed"].includes(place.payment_state as string)) expect(place.state, where).toBe("ended");
     }
+  });
+
+  it("says when joining gave back the place this buyer already had, from another phone (F01, T35)", () => {
+    const joined = objects(["joinCampaign"], "participation", "resumed").map(({ value }) => value);
+    expect(joined.map((value) => value.resumed).sort()).toEqual([false, true]);
+    const payments = joined.map((value) => (value.participation as JsonObject).payment_id);
+    expect(new Set(payments).size).toBe(1);
   });
 
   it("agrees with its plan: the balance is the final price less what was paid, and never below 0 (T39)", () => {

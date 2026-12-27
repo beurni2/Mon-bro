@@ -255,6 +255,18 @@ export const PAYMENT_EXAMPLES: Record<string, Examples> = {
         server_time: "2026-12-03T10:01:05Z",
       },
     },
+    left_the_plan: {
+      summary:
+        "She left the plan before the partner answered: no page to pay on any more, and it may still be checked (T35)",
+      value: {
+        ...without(fanDeposit, "network"),
+        refunds: [],
+        problems: ["other"],
+        campaign_id: FAN_PLAN,
+        can_check: true,
+        server_time: "2026-12-03T10:03:00Z",
+      },
+    },
     confirmed: { summary: "A deposit confirmed, the rest to pay at pickup", value: poloPage },
     before_the_price: {
       summary: "Confirmed, before the final price is known",

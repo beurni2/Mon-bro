@@ -256,6 +256,7 @@ const counted = {
   ...closed,
   state: "counted",
   pickup_balance_xof: 7_000,
+  reservation_id: "res_debby_ventilateur_plan",
   purchase_id: "pur_debby_ventilateur_plan",
 };
 /** A place that's over, with what comes back and how far that is. */
@@ -529,7 +530,7 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
       summary: "Decided a moment ago: her purchase isn't ready to open yet",
       value: mine(
         plan(fan, { state: "successful", confirmed: 30, readAt: at(4, "18:06"), decidedAt: at(4, "18:06") }).page,
-        without(counted, "purchase_id"),
+        without(counted, "reservation_id", "purchase_id"),
       ),
     },
     collected: {
@@ -550,7 +551,8 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         pickup_balance_xof: 0,
         refund_owed_xof: 2_000,
         refund_state: "in_progress",
-        purchase_id: "pur_debby_riz",
+        reservation_id: "res_debby_riz_plan",
+        purchase_id: "pur_debby_riz_plan",
       }),
     },
     unsuccessful: {
@@ -612,7 +614,11 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
   joinCampaign: {
     paying: {
       summary: "Her place is held for five minutes, and her payment has started",
-      value: { participation: paying, server_time: at(3, "10:01") },
+      value: { participation: paying, resumed: false, server_time: at(3, "10:01") },
+    },
+    already_paying: {
+      summary: "She had started on another phone two minutes before: the same place, and the same payment (F01)",
+      value: { participation: paying, resumed: true, server_time: at(3, "10:03") },
     },
   },
   cancelParticipation: {

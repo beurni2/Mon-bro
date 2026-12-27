@@ -211,7 +211,7 @@ export const Participation = named(
     }),
     back_if_cancelled_xof: opt(
       amountXof(
-        "With `can_cancel`, once the payment is confirmed: what would come back, said before the question. Absent before that: whatever the partner takes would come back.",
+        "With `can_cancel`, once the payment is confirmed: what would come back, said before the question. It's `paid_xof`, the product's money, whole. The buyer's fees, when there are any (`fees_xof`), aren't in it and don't come back, which the page says beside it (spec §13). Absent before that: whatever the partner takes would come back.",
         1,
       ),
     ),
@@ -225,8 +225,15 @@ export const Participation = named(
     ),
     refunded_xof: amountXof("What the partner confirmed it gave back."),
     refund_state: opt(RefundState),
+    reservation_id: opt(
+      id(
+        "With `counted`, a moment after the plan's decision: the reservation it became, with its code and its deadline (« Voir mon retrait », B21; `getReservation`).",
+      ),
+    ),
     purchase_id: opt(
-      id("With `counted`: the purchase to collect (« Voir mon retrait »), a moment after the plan's decision."),
+      id(
+        "Beside `reservation_id`, never without it: its purchase, with the receipt once it's collected (`getPurchase`).",
+      ),
     ),
   }),
 );
@@ -314,7 +321,14 @@ export const CampaignJoin = named(
 export const CampaignJoined = named(
   "CampaignJoined",
   "A place is held and its payment has started, or the ones this buyer already had (F01). Nothing is confirmed by this answer (T34).",
-  Type.Object({ participation: Participation, server_time: serverTime() }),
+  Type.Object({
+    participation: Participation,
+    resumed: Type.Boolean({
+      description:
+        "true when this buyer had the place before this command, from another phone or under another key: they may have paid already, so the partner's page isn't opened by itself and the app says not to pay twice (T35). false for one just made, and for the same command sent again, which is answered as it was.",
+    }),
+    server_time: serverTime(),
+  }),
 );
 
 export const ParticipationCancelled = named(

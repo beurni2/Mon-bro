@@ -74,7 +74,7 @@ export const CAMPAIGN_OPERATIONS: readonly Operation[] = [
     path: "/v1/campaigns/{campaign_id}/participations",
     summary: "Join a Plan d'offre and start its payment",
     description:
-      "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT.",
+      "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT.",
     idempotent: true,
     body: c.CampaignJoin,
     ok: { status: 202, json: c.CampaignJoined },
@@ -86,7 +86,7 @@ export const CAMPAIGN_OPERATIONS: readonly Operation[] = [
     path: "/v1/participations/{participation_id}/cancellation",
     summary: "Leave a Plan d'offre",
     description:
-      "« Annuler ma participation » (B20; spec §11, §13; F06), for its buyer, before the plan's `cancel_before`: the place is free at once and all that was paid is owed back. A payment not settled yet is returned if the partner takes it. After that instant, or for a place that ended, STATE_CONFLICT. Another's answers NOT_FOUND (T7).",
+      "« Annuler ma participation » (B20; spec §11, §13; F06), for its buyer, before the plan's `cancel_before`: the place is free at once and all that was paid for the product is owed back. A payment not settled yet is returned whole if the partner takes it, and its page is no longer offered (`Payment.pay_url`). After that instant, or for a place that ended, STATE_CONFLICT. Another's answers NOT_FOUND (T7).",
     idempotent: true,
     ok: { status: 201, json: c.ParticipationCancelled },
     errors: ["STATE_CONFLICT"],

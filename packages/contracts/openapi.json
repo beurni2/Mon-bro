@@ -17675,7 +17675,7 @@
       "post": {
         "operationId": "joinCampaign",
         "summary": "Join a Plan d'offre and start its payment",
-        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT.",
+        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -17730,7 +17730,28 @@
                         "refund_owed_xof": 0,
                         "refunded_xof": 0
                       },
+                      "resumed": false,
                       "server_time": "2026-12-03T10:01:00Z"
+                    }
+                  },
+                  "already_paying": {
+                    "summary": "She had started on another phone two minutes before: the same place, and the same payment (F01)",
+                    "value": {
+                      "participation": {
+                        "id": "ppn_debby_ventilateur",
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "state": "paying",
+                        "held_until": "2026-12-03T10:06:00Z",
+                        "payment_id": "pay_debby_ventilateur_acompte",
+                        "payment_state": "pending",
+                        "paid_xof": 0,
+                        "fees_xof": 0,
+                        "can_cancel": true,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0
+                      },
+                      "resumed": true,
+                      "server_time": "2026-12-03T10:03:00Z"
                     }
                   }
                 }
@@ -33200,6 +33221,7 @@
                         "refund_owed_xof": 0,
                         "refunded_xof": 0,
                         "pickup_balance_xof": 7000,
+                        "reservation_id": "res_debby_ventilateur_plan",
                         "purchase_id": "pur_debby_ventilateur_plan"
                       },
                       "outside_my_zones": false
@@ -33466,6 +33488,7 @@
                         "can_cancel": false,
                         "refund_owed_xof": 0,
                         "refunded_xof": 0,
+                        "reservation_id": "res_debby_ventilateur_plan",
                         "purchase_id": "pur_debby_ventilateur_plan"
                       },
                       "outside_my_zones": false
@@ -33600,7 +33623,8 @@
                         "refund_owed_xof": 2000,
                         "refunded_xof": 0,
                         "pickup_balance_xof": 0,
-                        "purchase_id": "pur_debby_riz",
+                        "reservation_id": "res_debby_riz_plan",
+                        "purchase_id": "pur_debby_riz_plan",
                         "refund_state": "in_progress"
                       },
                       "outside_my_zones": false
@@ -42047,7 +42071,7 @@
       "post": {
         "operationId": "cancelParticipation",
         "summary": "Leave a Plan d'offre",
-        "description": "« Annuler ma participation » (B20; spec §11, §13; F06), for its buyer, before the plan's `cancel_before`: the place is free at once and all that was paid is owed back. A payment not settled yet is returned if the partner takes it. After that instant, or for a place that ended, STATE_CONFLICT. Another's answers NOT_FOUND (T7).",
+        "description": "« Annuler ma participation » (B20; spec §11, §13; F06), for its buyer, before the plan's `cancel_before`: the place is free at once and all that was paid for the product is owed back. A payment not settled yet is returned whole if the partner takes it, and its page is no longer offered (`Payment.pay_url`). After that instant, or for a place that ended, STATE_CONFLICT. Another's answers NOT_FOUND (T7).",
         "parameters": [
           {
             "name": "participation_id",
@@ -42410,6 +42434,52 @@
                       "pay_url": "https://paiement.example.invalid/simulation/9f3kQ7wZr2Lx8TnV",
                       "can_check": true,
                       "server_time": "2026-12-03T10:01:05Z"
+                    }
+                  },
+                  "left_the_plan": {
+                    "summary": "She left the plan before the partner answered: no page to pay on any more, and it may still be checked (T35)",
+                    "value": {
+                      "simulated": true,
+                      "currency": "XOF",
+                      "fees_xof": 0,
+                      "refunded_xof": 0,
+                      "refund_owed_xof": 0,
+                      "has_place": false,
+                      "id": "pay_debby_ventilateur_acompte",
+                      "reference": "T8VC-3HNA",
+                      "kind": "deposit",
+                      "state": "pending",
+                      "for": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        }
+                      },
+                      "amount_xof": 3000,
+                      "started_at": "2026-12-03T10:01:00Z",
+                      "refunds": [],
+                      "problems": [
+                        "other"
+                      ],
+                      "campaign_id": "pl_ventilateur_boutique_a",
+                      "can_check": true,
+                      "server_time": "2026-12-03T10:03:00Z"
                     }
                   },
                   "confirmed": {
@@ -92781,11 +92851,16 @@
         "type": "object",
         "required": [
           "participation",
+          "resumed",
           "server_time"
         ],
         "properties": {
           "participation": {
             "$ref": "#/components/schemas/Participation"
+          },
+          "resumed": {
+            "type": "boolean",
+            "description": "true when this buyer had the place before this command, from another phone or under another key: they may have paid already, so the partner's page isn't opened by itself and the app says not to pay twice (T35). false for one just made, and for the same command sent again, which is answered as it was."
           },
           "server_time": {
             "type": "string",
@@ -101397,7 +101472,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "With `can_cancel`, once the payment is confirmed: what would come back, said before the question. Absent before that: whatever the partner takes would come back. In whole F CFA."
+            "description": "With `can_cancel`, once the payment is confirmed: what would come back, said before the question. It's `paid_xof`, the product's money, whole. The buyer's fees, when there are any (`fees_xof`), aren't in it and don't come back, which the page says beside it (spec §13). Absent before that: whatever the partner takes would come back. In whole F CFA."
           },
           "pickup_balance_xof": {
             "type": "integer",
@@ -101420,10 +101495,15 @@
           "refund_state": {
             "$ref": "#/components/schemas/RefundState"
           },
+          "reservation_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "With `counted`, a moment after the plan's decision: the reservation it became, with its code and its deadline (« Voir mon retrait », B21; `getReservation`)."
+          },
           "purchase_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "With `counted`: the purchase to collect (« Voir mon retrait »), a moment after the plan's decision."
+            "description": "Beside `reservation_id`, never without it: its purchase, with the receipt once it's collected (`getPurchase`)."
           }
         }
       },
@@ -101668,7 +101748,7 @@
             "format": "uri",
             "pattern": "^https://",
             "maxLength": 2048,
-            "description": "Where the buyer pays: the page the partner gave for this payment, to open as it is. Absent until the partner gives it, a moment after joining, and once nothing more is to be done there. Opening it, or coming back from it, confirms nothing (T34)."
+            "description": "Where the buyer pays: the page the partner gave for this payment, to open as it is. Absent until the partner gives it, a moment after joining, and once nothing more is to be done there: the payment is settled, or what it was for has ended, as when the buyer left the plan before the partner answered. Then it's gone at once, while `can_check` still says whether the partner may be asked. Opening it, or coming back from it, confirms nothing (T34)."
           },
           "can_check": {
             "type": "boolean",

@@ -184,7 +184,7 @@ export const Payment = named(
         pattern: "^https://",
         maxLength: 2_048,
         description:
-          "Where the buyer pays: the page the partner gave for this payment, to open as it is. Absent until the partner gives it, a moment after joining, and once nothing more is to be done there. Opening it, or coming back from it, confirms nothing (T34).",
+          "Where the buyer pays: the page the partner gave for this payment, to open as it is. Absent until the partner gives it, a moment after joining, and once nothing more is to be done there: the payment is settled, or what it was for has ended, as when the buyer left the plan before the partner answered. Then it's gone at once, while `can_check` still says whether the partner may be asked. Opening it, or coming back from it, confirms nothing (T34).",
       }),
     ),
     can_check: Type.Boolean({

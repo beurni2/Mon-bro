@@ -283,6 +283,16 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
     }
   });
 
+  it("in the partner's page: only while the payment waits and its place does, never once the buyer left the plan (T35)", () => {
+    const pages = values("getPaymentAttempt").filter(({ value }) => value.campaign_id !== undefined);
+    expect(pages.filter(({ value }) => "pay_url" in value).map(({ where }) => where)).toHaveLength(1);
+    expect(pages.filter(({ value }) => !("pay_url" in value)).map(({ where }) => where)).toHaveLength(1);
+    for (const { where, value } of pages) {
+      expect(value.state, where).toBe("pending");
+      expect(value.can_check, where).toBe(true);
+    }
+  });
+
   it("in a payment as Studio reads it: the same times and the same check as its buyer's, all of a debit without a place owed back", () => {
     const pages = objects(STUDIO, "history", "has_place", "state");
     expect(pages.length).toBeGreaterThan(8);
