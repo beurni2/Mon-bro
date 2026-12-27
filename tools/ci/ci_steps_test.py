@@ -1793,10 +1793,11 @@ class WorkflowTest(unittest.TestCase):
                 self.assertRegex(use, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}  # v\d+\.\d+\.\d+$")
 
     def test_the_postgres_service_is_made_like_supabase_s(self):
-        # ADR-020: the service's first role is supabase_admin, ADMIN_URL's user.
+        # ADR-020: the service's first role is supabase_admin, ADMIN_URL's user. Each part of the
+        # database's tests has a service of its own, and the privacy matrix has one (ADR-074).
         services = [re.sub(r"^\s*#.*\n", "", job[job.index("    services:\n"):job.index("    steps:\n")], flags=re.M)
                     for job in self.jobs().values() if "    services:\n" in job]
-        self.assertEqual(len(services), 3)
+        self.assertEqual(len(services), sum(ci_steps.PARTS["db-tests"].values()) + 1)
         self.assertEqual(len(set(services)), 1, "the jobs' Postgres services differ")
         self.assertIn("          POSTGRES_USER: supabase_admin\n", services[0])
         self.assertIn("          POSTGRES_DB: postgres\n", services[0])

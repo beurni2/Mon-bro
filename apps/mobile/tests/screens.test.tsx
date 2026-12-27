@@ -2921,7 +2921,7 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
   test("F19 to F21: « Réessayer » asks for the read again at once, once a press, on each stop", async () => {
     const onRetry = jest.fn();
     const page = (props: Pick<ReceiptPageProps, "view" | "stopped" | "stale">) => (
-      <ReceiptPage onBack={noop} onReview={noop} onHelp={noop} {...props} />
+      <ReceiptPage onBack={noop} onReview={noop} onHelp={noop} onPayment={null} simulated={false} {...props} />
     );
     const read = await render(page({ view: null, stopped: { kind: "offline", onRetry }, stale: null }));
     await fireEvent.press(screen.getByTestId("receipt-offline-retry"));

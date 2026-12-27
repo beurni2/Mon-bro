@@ -87,6 +87,7 @@ import type { Favourite, Saving } from "../api/saved.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
 import type { PaymentLine, PaymentProblem, TheirPayment } from "../api/payments.ts";
+import type { MyPurchase } from "../api/receipt.ts";
 import { holdsHandover } from "../api/payments.ts";
 import type { AccountView } from "../api/payoutAccount.ts";
 import type { ShopCase, ShopCaseSummary } from "../api/shopCases.ts";
@@ -281,6 +282,7 @@ import {
   labReserve,
   labPickup,
   labPlanPickup,
+  labPlanReceipt,
   labReceipt,
   labShop,
   labSupport,
@@ -2432,14 +2434,21 @@ const reservationPage = (
 );
 /** B24 (docs/plans/simple-reservation.md): « Mon reçu », and « Mon avis » on its own page, the form
  * empty or as Ben filled it in, or the review given. */
-const receiptPage = (purchase: typeof labReceipt.purchase | null, at: string, read: Partial<PurchaseRead> = {}) => (
+const receiptPage = (
+  purchase: MyPurchase | null,
+  at: string,
+  read: Partial<PurchaseRead> = {},
+  refunds: TheirPayment["refunds"] = [],
+) => (
   <ReceiptPage
     onBack={noop}
-    view={purchase ? receiptViewOf(purchase, Date.parse(at)) : null}
+    view={purchase ? receiptViewOf(purchase, Date.parse(at), { fees: 0, refunds }) : null}
     stopped={purchase ? null : { kind: "gone" }}
     stale={null}
     onReview={noop}
     onHelp={noop}
+    onPayment={purchase?.paymentId ? noop : null}
+    simulated={Boolean(purchase?.paymentId)}
     {...read}
   />
 );
@@ -3635,6 +3644,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B24-recu-avec-avis": () => receiptPage(labReceipt.reviewed, labReceipt.reviewedAt),
   "B24-sans-avis": () => receiptPage(labReceipt.notReviewable, labReceipt.readAt),
   "B24-paye-avec-frais": () => receiptPage(labReceipt.withFees, labReceipt.readAt),
+  "B24-prepaye": () => receiptPage(labPlanReceipt.paidOnline, labPlanReceipt.readAt),
+  "B24-remboursement-partiel": () =>
+    receiptPage(labPlanReceipt.deposit, labPlanReceipt.readAt, {}, [
+      {
+        id: "ref_ventilateur",
+        reason: "dispute",
+        state: "in_progress",
+        amount: 3_000,
+        late: false,
+        waits: false,
+        confirmedAt: null,
+      },
+    ]),
   "B24-frais-libelle-long": () => receiptPage(labReceipt.withLongFee, labReceipt.readAt),
   "B24-chargement": () => receiptPage(null, labReceipt.readAt, { stopped: { kind: "loading" } }),
   "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, { stopped: { kind: "offline", onRetry: noop } }),
@@ -4296,6 +4318,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B27-achat-termine": () => savings(labSaved.savings, labSaved.total),
   "B27-sans-reference": () => savings(labSaved.savings.slice(1)),
   "B27-aucun-achat": () => savings([]),
+  "B27-corrigee-ou-remboursee": () => savings(labSaved.givenBack, 500),
   "B28-mes-paiements": () => payments(labPayments.items),
   "B28-en-attente": () => paymentPage(labPayments.checking),
   "B28-confirme": () => paymentPage(labPayments.deposit),

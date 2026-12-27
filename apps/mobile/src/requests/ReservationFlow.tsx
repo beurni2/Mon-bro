@@ -32,11 +32,10 @@ import { failureOf } from "../prefs/save.ts";
 import { ReservationPage, type CancelProps } from "../screens/Reservation.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
-import { startAnother } from "./CaseFormFlow.tsx";
 import { useServerNow } from "./CompareFlow.tsx";
 import { toShop } from "./open.ts";
 import { kindOf, refreshedOf, reservationViewOf, type Released, type ReservationKind } from "./pickupWords.ts";
-import { useCaseAbout } from "./theirCase.ts";
+import { useCaseAbout, useHelpWithPayment } from "./theirCase.ts";
 import { usePickupCode } from "./usePickupCode.ts";
 
 /** "Annuler ma réservation": asked, sent once under one key for the version read, and what became of
@@ -217,6 +216,7 @@ export function ReservationScreen() {
     refetchOnMount: "always",
   });
   const paid = payment.data?.data ?? null;
+  const help = useHelpWithPayment(paymentId, paid);
   // Both at once: what ended one a plan made is what its money comes back for.
   const { refetch } = reservation;
   const { refetch: refetchPayment } = payment;
@@ -329,20 +329,7 @@ export function ReservationScreen() {
             }
           : undefined
       }
-      onHelp={
-        plan && kind === "ready"
-          ? () => {
-              // A case about the shop holds the sale: one that stands here is about something else, and the shop can
-              // still be reported beside it (FQ130).
-              if (paid?.caseId && paid.problems.length === 0)
-                router.push({ pathname: "/assistance/[id]", params: { id: paid.caseId } });
-              else {
-                if (paid?.caseId) startAnother(client, paymentId, paid.problems);
-                router.push({ pathname: "/assistance/nouveau", params: { paiement: paymentId } });
-              }
-            }
-          : undefined
-      }
+      onHelp={plan && kind === "ready" ? help : undefined}
       simulated={source?.plan?.simulated ?? false}
       onPayment={
         plan

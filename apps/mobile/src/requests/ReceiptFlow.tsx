@@ -1,7 +1,9 @@
 // B24's flow (docs/plans/simple-reservation.md; src/screens/Receipt.tsx draws it): « Mon reçu », and
 // « Mon avis » on its own page, over one read of the purchase.
 // The purchase is read by its id when either opens (`getPurchase`, memory only, T14): its receipt, and its
-// review once given, or whether it may be reviewed. NOT_FOUND reads as gone (T7). Read, then offline or a
+// review once given, or whether it may be reviewed. One a Plan d'offre made has its payment read beside it (Stage 6,
+// slice 10): what comes back of it, as an answer of now has it (T41), whether its money is simulated (T44), and the help
+// about it. NOT_FOUND reads as gone (T7). Read, then offline or a
 // failed read again: the receipt as last read, with when (T49).
 // « Publier mon avis »: once the five aspects have a score, online, `createReview` under one key for
 // every retry of the same review (T54); a changed score or text is another review, so another key.
@@ -24,6 +26,7 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { changeKept, retryable } from "../api/query.ts";
 import type { Failure } from "../api/failures.ts";
+import { paymentQuery } from "../api/payments.ts";
 import { createReview, purchaseQuery, reviewBody, type Aspect, type MyPurchase, type Ratings } from "../api/receipt.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
@@ -33,6 +36,7 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
 import { refreshedOf } from "./pickupWords.ts";
 import { receiptViewOf } from "./receiptWords.ts";
+import { useHelpWithPayment } from "./theirCase.ts";
 
 /** The answers that say what became of a try's key, so a review held as sent can change again: a refusal
  * of the review itself, or a limit, which the api answers only when the key published nothing (its lane's
@@ -50,8 +54,8 @@ const complete = (ratings: Partial<Ratings>): ratings is Ratings =>
   ratings.service !== undefined &&
   ratings.collection !== undefined;
 
-/** The purchase named by the address, as both pages read it. */
-function useMyPurchase() {
+/** The purchase named by the address, as both pages read it; `withPayment`: a plan's payment beside it. */
+function useMyPurchase(withPayment = false) {
   const send = useApi();
   const online = useOnline();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -63,15 +67,32 @@ function useMyPurchase() {
     refetchOnMount: "always",
   });
   const mine = purchase.data?.data ?? null;
-  const offline = !online || purchase.fetchStatus === "paused";
-  const unread = purchase.error !== null && purchase.fetchStatus !== "fetching";
   const now = useServerNow(mine?.serverTime, purchase.dataUpdatedAt, []);
 
-  const view = mine ? receiptViewOf(mine, now) : null;
+  const paymentId = mine?.paymentId ?? "";
+  const payment = useQuery({
+    queryKey: keys.payment(paymentId),
+    queryFn: paymentQuery(send, paymentId),
+    enabled: withPayment && paymentId !== "",
+    refetchOnMount: "always",
+  });
+  const paid = payment.data?.data ?? null;
+  // Its sums are shown once its payment has said whether that money is real (T44).
+  const waits = withPayment && paymentId !== "" && paid === null;
+  const reads = withPayment && paymentId !== "" ? [purchase, payment] : [purchase];
+  const offline = !online || reads.some((read) => read.fetchStatus === "paused");
+  const unread =
+    reads.some((read) => read.error !== null && read.fetchStatus !== "fetching") || (waits && payment.isSuccess);
+
+  // Where a refund stands is said from a read of now alone (T41): one kept in memory may be hours old.
+  const fresh = payment.error === null && payment.isFetchedAfterMount ? paid?.refunds : [];
+  const receipt = mine ? receiptViewOf(mine, now, { fees: paid?.fees ?? 0, refunds: fresh ?? [] }) : null;
+  const view = waits ? null : receipt;
   // Read, and NOT_FOUND (T7) or a purchase without a receipt (not handed over): nothing to show.
-  const gone = purchaseId === "" || (purchase.data !== undefined && view === null);
+  const gone = purchaseId === "" || (purchase.data !== undefined && receipt === null);
   const retry = () => {
     void purchase.refetch();
+    if (withPayment && paymentId !== "") void payment.refetch();
   };
   const read: PurchaseRead = {
     stopped: gone
@@ -92,13 +113,14 @@ function useMyPurchase() {
           }
         : null,
   };
-  return { purchaseId, purchase, mine, view: gone ? null : view, read };
+  return { purchaseId, purchase, mine, view: gone ? null : view, read, paymentId, paid };
 }
 
 /** « Mon reçu ». */
 export function ReceiptScreen() {
   const router = useRouter();
-  const { purchaseId, mine, view, read } = useMyPurchase();
+  const { purchaseId, mine, view, read, paymentId, paid } = useMyPurchase(true);
+  const help = useHelpWithPayment(paymentId, paid);
   return (
     <ReceiptPage
       onBack={() => {
@@ -112,8 +134,17 @@ export function ReceiptScreen() {
         router.push({ pathname: "/recu/[id]/avis", params: { id: purchaseId } });
       }}
       onHelp={() => {
-        router.push({ pathname: "/assistance/nouveau", params: { achat: purchaseId } });
+        if (paymentId === "") router.push({ pathname: "/assistance/nouveau", params: { achat: purchaseId } });
+        else help();
       }}
+      onPayment={
+        paymentId === ""
+          ? null
+          : () => {
+              router.push({ pathname: "/paiements/[id]", params: { id: paymentId } });
+            }
+      }
+      simulated={paid?.simulated ?? false}
     />
   );
 }

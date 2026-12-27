@@ -1,9 +1,10 @@
 // B24 (ux §15; spec §14, §20; T47, T49, T51; docs/plans/simple-reservation.md), on two pages since the
 // founder's words of 23 December: « The receipt stays short, and « Donner mon avis » opens on its own
 // page. »
-// - `ReceiptPage`, « Mon reçu »: the product, the forest card (« Payé au comptoir » and its amount, what
-//   was paid online and the fees where there were any, « Reste à payer »), the receipt's rows, « Obtenir
-//   de l’aide pour cet achat » (B30), and « Donner mon avis », or « Voir mon avis » once given.
+// - `ReceiptPage`, « Mon reçu »: the product, the forest card (« Payé au comptoir » and its amount, or a
+//   plan's « Prix final » with its two payments; the fees where there were any; « Reste à payer »), what
+//   comes back of a plan's payment, the receipt's rows, « Voir mon paiement » for a plan's, « Obtenir de
+//   l’aide pour cet achat » (B30), and « Donner mon avis », or « Voir mon avis » once given.
 // - `ReviewPage`, « Mon avis »: « Comment s’est passé ton achat ? », the five aspects with one score from
 //   1 to 5 each, « Ton commentaire · facultatif », « Ton avis sera public », « Publier mon avis »; or the
 //   review given, in its public card, the author's date outside it (handoff 4's part 5, F15, F16). A
@@ -23,6 +24,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, font, hairline, radius, touch } from "../ui/theme.ts";
 import { HANG, Room, Txt } from "../ui/Txt.tsx";
+import { Simulated } from "./Payments.tsx";
 import { ProductHead } from "./Reservation.tsx";
 
 /** The review's form (F49), as its flow holds it. */
@@ -63,8 +65,12 @@ export type ReceiptPageProps = PurchaseRead & {
   view: ReceiptView | null;
   /** « Donner mon avis », or « Voir mon avis »: the review's page. */
   onReview: () => void;
-  /** « Obtenir de l’aide pour cet achat »: B30, about this purchase. */
+  /** « Obtenir de l’aide pour cet achat »: B30, about this purchase, or a plan's payment. */
   onHelp: () => void;
+  /** « Voir mon paiement » (B28): a plan's alone. */
+  onPayment: (() => void) | null;
+  /** That payment is the simulated partner's (T44). */
+  simulated: boolean;
 };
 
 export type ReviewPageProps = PurchaseRead & {
@@ -317,7 +323,16 @@ function Read({ stopped, stale }: PurchaseRead) {
 }
 
 /** « Mon reçu ». */
-export function ReceiptPage({ onBack, view, stopped, stale, onReview, onHelp }: ReceiptPageProps) {
+export function ReceiptPage({
+  onBack,
+  view,
+  stopped,
+  stale,
+  onReview,
+  onHelp,
+  onPayment,
+  simulated,
+}: ReceiptPageProps) {
   return (
     <Screen
       title={tb("receipt.pageTitle")}
@@ -333,9 +348,27 @@ export function ReceiptPage({ onBack, view, stopped, stale, onReview, onHelp }: 
       <Read stopped={stopped} stale={stale} />
       {view ? (
         <>
+          {simulated ? <Simulated /> : null}
           <ProductHead product={view.product} testID="receipt-product" />
           <PaidCard paid={view.paid} />
+          {view.refunds.map(({ text, spoken, why }, index) => (
+            <View key={`${String(index)}:${text}`}>
+              <Txt variant="strong" accessibilityLabel={spoken} testID={`receipt-refund-${String(index)}`}>
+                {text}
+                <Room />
+              </Txt>
+              {why ? (
+                <Txt variant="sub" testID={`receipt-refund-${String(index)}-why`}>
+                  {why}
+                  <Room />
+                </Txt>
+              ) : null}
+            </View>
+          ))}
           <Rows bare wideValues rows={view.rows} testID="receipt-rows" />
+          {onPayment ? (
+            <Link label={tb("plan.participation.payment")} chevron onPress={onPayment} testID="receipt-payment" />
+          ) : null}
           {view.review.kind === "given" ? (
             <Link label={tb("receipt.review.see")} chevron onPress={onReview} testID="receipt-review-open" />
           ) : null}
