@@ -115,11 +115,12 @@ export const REFUND: InstructionKind<RefundCase> = {
   // It stays owed: finance has another made, or the partner's word changes.
   refuse: (tx, { its, now }, columns) =>
     changeRefund(tx, its, now, { ...columns, state: "exception", trouble: "refused", to_send: false }),
-  // As before it first left. What was heard of this one itself is settled by the answer that says it never had it.
+  // As before it first left. What was heard of this one itself is settled by the answer that says it never had it. A buyer
+  // who has all their money again, since the partner took the payment back, waits for none of its shop's.
   mayGoAgain: (_tx, held) => {
     const others = held.refunds.filter(({ id }) => id !== held.its.id);
     const may = mayLeave({ ...held, refunds: others }) ? "goes" : "held";
-    return Promise.resolve(held.its.awaitsRecovery ? "waits" : may);
+    return Promise.resolve(held.its.awaitsRecovery && held.payment.state !== "reversed" ? "waits" : may);
   },
   concluded: closeTakenBack,
 };
@@ -135,8 +136,8 @@ export const askRefundRecord = (tx: Tx, refund: HeldRefund, now: ServerNow, afte
 
 /**
  * Takes what the partner took back out of what the debit still holds. A refund that nobody can still be given is
- * cancelled first: never sent, refused, or never received. One on its way keeps its sum until it ends. Gives what's
- * left for someone to bear.
+ * cancelled first: never sent, refused, or closed as one the partner never had. One on its way keeps its sum until it
+ * ends. Gives what's left for someone to bear.
  */
 export async function coverTakenBack(
   tx: Tx,

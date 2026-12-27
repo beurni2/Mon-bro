@@ -1,8 +1,8 @@
 // When a refund or a payout that the partner says it never had may be closed as one that failed (spec §16; T34, T39, T41,
-// T42; F13, FQ128; docs/plans/stage-4-never-had.md): once its statements say so too, each day's from the one it first left
-// on to the one after it last did, with nothing in them that may be it. Until then no other goes for the same money. One
-// that it named a movement of, and has no trace of since, ends so as well. After each test, our books add up
-// (./payment-world.ts; ./never-had.test.ts has the rest).
+// T42; F13, FQ128; docs/plans/stage-4-never-had.md): once its record has had nothing of it for two days without a break,
+// and its statements neither, each day's from the one it first left on to the one after those two days began, with nothing
+// in them that may be it. Until then no other goes for the same money. One that the partner told us of, and has no trace of
+// since, ends so as well. After each test, our books add up (./payment-world.ts; ./never-had.test.ts has the rest).
 import { randomUUID } from "node:crypto";
 import {
   ensureStatements,
@@ -30,8 +30,19 @@ import {
   type Lost,
 } from "./never-had-world.ts";
 import { removeOrders } from "./orders.ts";
+import { operator, report } from "../support/money-cases.ts";
 import { DAY, HOUR, MINUTE, paid, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
-import { payoutsOf } from "./payout-world.ts";
+import {
+  HELD_FOR,
+  onlyPayout,
+  paidShop,
+  payoutsOf,
+  prepare,
+  recordPayout,
+  sendNow,
+  sendsOf,
+  sold,
+} from "./payout-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 import { amend, differencesOf, holdBack, lookNow, nextDay, onlyDifference, today } from "./statement-world.ts";
 
@@ -82,6 +93,48 @@ describe("closed once the statements of its days have come without it, and not b
       comes();
       await lookNow(world);
       await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
+    })(),
+  );
+  it(
+    "a payout an operator sent days before it left waits for the statements of the days after it did",
+    scripted(async (world) => {
+      const admin = await operator(world, "admin");
+      const shop = await paidShop(world);
+      const sale = await sold(world, shop);
+      await world.pass(HELD_FOR);
+      await prepare(world);
+      recordPayout(world);
+      await sendNow(world, admin, [(await onlyPayout(world, shop)).id]);
+      await ensureStatements(world);
+      // The worker is away.
+      world.clock.advance(3 * DAY);
+      await world.work();
+      const payout = await onlyPayout(world, shop);
+      expect([sendsOf(world, payout), payout.said]).toEqual([1, "not_received"]);
+      // It never goes again.
+      await report(world, sale.buyer, sale.payment.id, "defective");
+      const comes = holdBack(world, today(world, 1));
+      await world.pass(4 * DAY);
+      expect(await onlyPayout(world, shop)).toMatchObject({ state: "submitted", trouble: null });
+      comes();
+      await lookNow(world);
+      await world.pass(NEXT_QUESTION);
+      expect(await onlyPayout(world, shop)).toMatchObject(CLOSED.payout);
+    }),
+  );
+  it.each(KINDS)("a %s isn't closed on its record's first word, come after days without an answer", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      its.record(its.movement({ status: "unknown", code: "A_NEW_CODE", effectiveAt: null }));
+      await world.pass(3 * DAY);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "unknown_status" });
+      its.record();
+      await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch" });
+      await world.pass(41 * HOUR);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch" });
+      await world.pass(13 * HOUR);
       expect(await its.look()).toMatchObject(CLOSED[kind]);
     })(),
   );
@@ -161,12 +214,16 @@ describe("closed once the statements of its days have come without it, and not b
       expect(its.sends()).toBe(2);
     })(),
   );
+  /** Today's statement has one of that `kind` that nothing here is about. */
+  const unexplained = async (world: PaymentWorld, kind: Kind) => {
+    // The day's books have a payment, so its statement is asked for.
+    await paid(world);
+    const before = world.movement({ reference: "" }, "", { kind, providerReference: `SIM-NUL-${randomId("mvt")}` });
+    alsoHas(world, { ...lineFor(before), reference: null, merchant: null });
+  };
   it.each(KINDS)("a %s doesn't wait for one of a day before it left, which nobody has explained yet", (kind) =>
     scripted(async (world) => {
-      // The day's books have a payment, so its statement is asked for.
-      await paid(world);
-      const before = world.movement({ reference: "" }, "", { kind, providerReference: `SIM-NUL-${randomId("mvt")}` });
-      alsoHas(world, { ...lineFor(before), reference: null, merchant: null });
+      await unexplained(world, kind);
       await nextDay(world);
       expect(await onlyDifference(world)).toMatchObject({ movement: kind, kind: "partner_only", settled: false });
       // In the morning, once the day's payouts are prepared.
@@ -178,6 +235,19 @@ describe("closed once the statements of its days have come without it, and not b
       expect([its.sends(), await its.look()]).toMatchObject([2, CLOSED[kind]]);
       expect(await onlyDifference(world)).toMatchObject({ settled: false });
     })(),
+  );
+  it(
+    "one that left soon after midnight does wait for one of the day before: the partner's clock isn't ours",
+    scripted(async (world) => {
+      await unexplained(world, "refund");
+      await ensureStatements(world);
+      // Twenty minutes into the next day.
+      await world.pass(16 * HOUR + 20 * MINUTE);
+      const { id } = await onlyDifference(world);
+      const its = await lost(world, "refund");
+      await world.pass(MINUTE);
+      expect(await readBy(world, "refund", its.id)).toMatchObject({ next_sending: "kept", difference: { id } });
+    }),
   );
   it.each([
     ["has it: it's paid, whatever the partner's record says", 15_000, "confirmed"],
@@ -282,6 +352,10 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
           1,
           { state: "exception", trouble: "mismatch", asks: true },
         ]);
+        expect(await readBy(world, kind, its.id)).toMatchObject({
+          ...{ state: "to_verify", trouble: "mismatch" },
+          ...{ no_trace: true, next_sending: "none" },
+        });
         await world.pass(45 * HOUR);
         expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch" });
         await world.pass(9 * HOUR);
@@ -289,6 +363,77 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
         // It ends by that word: it refused it, or nothing says what became of it.
         expect(await readBy(world, kind, its.id)).toMatchObject({ no_trace: word !== "its message says it refused" });
       })(),
+  );
+  it.each(KINDS)("so it is of a %s, whatever code nobody could read came between the two", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.tell(its.movement(FAILED));
+      its.record(its.movement({ status: "unknown", code: "A_NEW_CODE", effectiveAt: null }));
+      await world.pass(HOUR);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "unknown_status" });
+      its.record();
+      await world.pass(3 * DAY);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
+      expect(await readBy(world, kind, its.id)).toMatchObject({ no_trace: false });
+    })(),
+  );
+  it.each(KINDS)("a %s it told us of a moment ago isn't said to leave again, before its record had the time", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.tell(its.movement(PENDING));
+      await world.pass(0);
+      world.clock.advance(20 * SECOND);
+      const read = await pressed(world, kind, its.id);
+      const told = (read["history"] as Json[]).filter((step) => step["kind"] === "heard");
+      expect(told).toMatchObject([{ said: "pending" }]);
+      expect(read).toMatchObject({ partner: { status: "not_received" }, no_trace: false });
+      expect(read).not.toHaveProperty("next_sending");
+    })(),
+  );
+  it.each(KINDS)("a %s that one of their statement's may be isn't closed, and a person is shown which", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.tell(its.movement(PENDING));
+      alsoHas(world, lineFor(its.movement({ reference: null, providerReference: `SIM-NUL-${randomId("mvt")}` })));
+      await world.pass(4 * DAY);
+      const { id } = await onlyDifference(world);
+      expect(await readBy(world, kind, its.id)).toMatchObject({
+        ...{ trouble: "mismatch", no_trace: true, next_sending: "none" },
+        ...(kind === "refund"
+          ? { difference: { id, resolved: false } }
+          : { kept_by: [{ reason: "partner_difference", followed_in: { id } }] }),
+      });
+    })(),
+  );
+  it.each(KINDS)("a %s that their statement has for another sum isn't said to have no trace", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.tell(its.movement(PENDING));
+      const line = lineFor(its.movement());
+      alsoHas(world, { ...line, amount: line.amount - 100 });
+      await world.pass(4 * DAY);
+      const { id } = await onlyDifference(world);
+      const read = await readBy(world, kind, its.id);
+      expect(read).toMatchObject({ trouble: "mismatch", no_trace: false, difference: { id, resolved: false } });
+      expect(read).not.toHaveProperty("next_sending");
+    })(),
+  );
+  it.each(KINDS)("nor is a %s that it said was done, then wasn't: it isn't closed by itself", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      const amount = its.movement().amount - 100;
+      await world.tell(its.movement({ amount }));
+      await world.pass(HOUR);
+      await world.tell(its.movement({ ...FAILED, amount }));
+      await world.pass(4 * DAY);
+      expect([await its.look(), await onlyDifference(world)]).toMatchObject([
+        { state: "exception", trouble: "mismatch", said: "not_received" },
+        { settled: true },
+      ]);
+      const read = await readBy(world, kind, its.id);
+      expect(read).toMatchObject({ trouble: "mismatch", no_trace: false });
+      expect(read).not.toHaveProperty("next_sending");
+    })(),
   );
   it(
     "and by the code of that word: of a payout, that it can't pay that account",
@@ -329,6 +474,58 @@ describe("one it told us of, and has no trace of since (T34, T41)", () => {
       comes();
       await lookNow(world);
       await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
+    })(),
+  );
+  it.each(KINDS)("a %s its record had under way for days: they run from its first answer without it", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      its.record(its.movement(PENDING));
+      await world.pass(3 * DAY);
+      expect(await its.look()).toMatchObject({ state: "submitted", trouble: null });
+      const comes = holdBack(world, today(world, 1));
+      its.record();
+      await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch", asks: true });
+      await world.pass(41 * HOUR);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch" });
+      // Two days went by, and the statement of the day after isn't here.
+      await world.pass(3 * DAY);
+      expect([its.sends(), await its.look()]).toMatchObject([1, { state: "exception", trouble: "mismatch" }]);
+      comes();
+      await lookNow(world);
+      await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
+    })(),
+  );
+  it.each(KINDS)("so they do of a %s whose movement another took the place of, which failed", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      its.record(its.movement(PENDING));
+      await world.pass(3 * DAY);
+      its.record(its.movement({ ...FAILED, providerReference: `SIM-NUL-${randomId("mvt")}` }));
+      await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch", asks: true });
+      await world.pass(41 * HOUR);
+      expect(await its.look()).toMatchObject({ state: "exception", trouble: "mismatch" });
+      await world.pass(13 * HOUR);
+      expect([its.sends(), await its.look()]).toMatchObject([1, CLOSED[kind]]);
+    })(),
+  );
+  it.each(KINDS)("and of a %s closed already, that it then had under way for days", (kind) =>
+    scripted(async (world) => {
+      const its = await lost(world, kind);
+      await world.pass(3 * DAY);
+      expect(await its.look()).toMatchObject(CLOSED[kind]);
+      its.record(its.movement(PENDING));
+      await world.tell(its.movement(PENDING));
+      await world.pass(3 * DAY);
+      its.record();
+      await world.pass(NEXT_QUESTION);
+      expect(await its.look()).toMatchObject({ trouble: "mismatch", asks: true });
+      await world.pass(41 * HOUR);
+      expect(await its.look()).toMatchObject({ trouble: "mismatch", asks: true });
+      await world.pass(13 * HOUR);
       expect(await its.look()).toMatchObject(CLOSED[kind]);
     })(),
   );

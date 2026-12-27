@@ -52,7 +52,7 @@ One branch's, to its merchant's one account (FQ124). Its lines are whole sales: 
 | `submitted` | `sent`; `to_verify`, `no_answer` after 24 hours | A person sent it. Its sales, their sums, its account and its total are written then, for good |
 | `exception` | `to_verify`, with `unknown_status` or `mismatch` | The partner answered something a person must read |
 | `confirmed` | `paid`; `to_verify` once the partner contradicts it | The partner's evidence says the account received it (T34) |
-| `refused` | `refused`, with `account` or `other`; `to_verify` once the partner contradicts it | The partner said for good that it didn't go through. Its sales are free again |
+| `refused` | `refused`, with `account` or `other`; `to_verify` once the partner contradicts it | The partner said for good that it didn't go through, or never had it (`stage-4-never-had.md`). Its sales are free again |
 | `dropped` | Nothing | It lost its last sale before it was sent |
 
 **The 24 hours** are those of a refund (FQ126): the default gains the payout.

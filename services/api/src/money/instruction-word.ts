@@ -6,9 +6,9 @@
 // - The rest is its record's to say. Another instruction for the same money can only follow its own « failed for good »,
 //   so a message that says one failed has the record asked, and changes nothing by itself.
 // - One it never had goes again by itself once, the very same, an hour after it left, if nothing holds it. It's closed as
-//   one that failed two days after it last left, still never had, once the statements of those days have come without it:
-//   what comes next is a person's to decide. One that it told us of, and has no trace of since, never goes again, and is
-//   closed so two days after that word.
+//   one that failed once its record has said for two days, without a break, that it has nothing of it, and the statements
+//   of those days have come without it: what comes next is a person's to decide. One that it told us of, and has no trace
+//   of since, never goes again, and is closed the same way.
 // - Nothing is posted by guess: another sum, or a second one, waits for a person, and for the partner's statement.
 
 import type postgres from "postgres";
@@ -16,7 +16,7 @@ import { newId } from "../ids.ts";
 import { jobAt } from "../jobs.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
-import { examineInstruction, mayLeaveAgain, neverStated } from "./differences.ts";
+import { examineInstruction, mayLeaveAgain, neverHad } from "./differences.ts";
 import {
   addInstructionStep,
   type HeldInstruction,
@@ -26,7 +26,6 @@ import {
 import {
   ASKED_RECENTLY_MS,
   GOES_AGAIN_MS,
-  NEVER_HAD_MS,
   RECORD_LAG_MS,
   saysAgain,
   STILL_SAID_MS,
@@ -290,7 +289,8 @@ async function conclude<Case extends InstructionCase>(
   // What it lacks, or says against what we hold, proves nothing before its record had the time to catch up.
   const caughtUp = asked(answer, RECORD_LAG_MS, its.sentAt, its.askSince);
   const columns: Columns = its.askSince !== null && caughtUp ? { ask_since: null } : {};
-  if (its.state === "confirmed" && caughtUp) await noLonger(tx, kind.table, held, answer.answerId, movements);
+  if (caughtUp && (its.state === "confirmed" || movements.length > 0))
+    await noLonger(tx, kind.table, held, answer.answerId, movements);
   if (!kind.isOpen(its)) {
     const own = movements
       .filter((movement) => paysPart(kind.table, held, movement))
@@ -301,7 +301,8 @@ async function conclude<Case extends InstructionCase>(
     // One that didn't move the money, of which it said since that it did, or that it told us of and has no trace of, may
     // have moved it.
     const told = its.state === "confirmed" ? null : await toldOtherwise(tx, kind.table, its, movements, declined);
-    const agreed = asHeld && (told === null || (told === "named" && (await neverHad(tx, kind.table, held, answer))));
+    const agreed =
+      asHeld && (told === null || (told === "named" && (await neverHad(tx, kind.table, held, answer.askedAt))));
     // What it lacks may still come. Money that moved besides the one that paid, or may, it says already.
     const besides = movements.some(
       ({ status, providerReference }) =>
@@ -345,8 +346,9 @@ const askedOn = ({ its, now }: InstructionCase): Columns => ({
 });
 
 /**
- * Keeps that its record has no trace of a movement it had named of one whose money left: what it said of that one no longer
- * stands, unless a statement has it. Of one that didn't leave, the word that it did still counts (`toldOtherwise`).
+ * Keeps that its record has no trace of a movement it had named, unless a statement has it: what it said of that one no
+ * longer stands. Of an instruction whose money didn't leave, the word that it may have still counts (`toldOtherwise`), and
+ * an answer with nothing at all is kept by itself.
  */
 async function noLonger(
   tx: Tx,
@@ -409,7 +411,7 @@ async function standing<Case extends InstructionCase>(
   // One it turned down as it was asked, of which it holds nothing either, or its record may still be behind.
   if ((told === null && its.trouble === "refused") || !caughtUp) return {};
   const again = told === null ? await goesAgain(tx, kind, held) : "held";
-  if (again === "held" && (await neverHad(tx, table, held, answer))) return "refused";
+  if (again === "held" && (await neverHad(tx, table, held, answer.askedAt))) return "refused";
   if (told === "named") return { ...doubtful(its, "mismatch"), ...askedOn(held) };
   return {
     state: "submitted",
@@ -417,18 +419,6 @@ async function standing<Case extends InstructionCase>(
     to_send: again === "goes" && asked(answer, GOES_AGAIN_MS, its.sentAt),
   };
 }
-
-/**
- * Whether one that its record has no trace of never reached the partner: it still says so two days after it last left, and
- * after anything else was heard of it, and the statements of those days say so too (F13).
- */
-const neverHad = async (
-  tx: Tx,
-  table: InstructionTable,
-  { its, merchant }: InstructionCase,
-  answer: Answer,
-): Promise<boolean> =>
-  asked(answer, NEVER_HAD_MS, its.sentAt, its.askSince) && (await neverStated(tx, table, its.id, merchant));
 
 /**
  * Whether one the partner never had goes again: the very same instruction, under the same reference (T41), once, unless a

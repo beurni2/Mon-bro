@@ -40,8 +40,8 @@ import { DifferenceAboutIt } from "../../difference-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { ShopMoney } from "../shop-money.tsx";
+import { Why } from "../why.tsx";
 import { PayoutRecord } from "./flow.tsx";
-import { WhatNext } from "./what-next.tsx";
 
 export const metadata: Metadata = { title: t("payouts.page.pageTitle") };
 
@@ -175,25 +175,35 @@ export default async function PayoutPage({
  * the payout if it had; or its refusal. Once refused, another answer of the partner, or its statement (S12), may show
  * that it paid all the same: its sales then wait until that's settled (F13). */
 function troubleOf(payout: Payout, when: When): ReactNode {
-  const { trouble, refusal, difference, history, canCheck } = payout;
+  const { trouble, refusal, difference, history, canCheck, next } = payout;
   if (trouble !== null) {
     const ended = endedAs(history);
     return (
-      <StatusPanel tone="critical" title={t(`payouts.trouble.${trouble}`)} titleId="trouble-title">
+      <StatusPanel tone="critical" title={headWords(payout)} titleId="trouble-title">
         {ended === null ? null : (
           <p>{t(ended === "confirmed" ? "payouts.page.hadConfirmed" : "payouts.page.hadRefused")}</p>
         )}
-        <p>
-          {t(
-            payout.next !== null
-              ? "payouts.page.notReceived"
-              : // Refused, its sales may have left since in another payout.
-                trouble === "no_answer" && ended === "failed"
-                ? "payouts.page.maybeReceived"
-                : `payouts.meaning.${trouble}`,
-          )}
-        </p>
-        <WhatNext {...payout} when={when} />
+        {next !== null && payout.noTrace ? null : (
+          <p>
+            {t(
+              next !== null
+                ? "payouts.page.notReceived"
+                : // Refused, its sales may have left since in another payout.
+                  trouble === "no_answer" && ended === "failed"
+                  ? "payouts.page.maybeReceived"
+                  : `payouts.meaning.${trouble}`,
+            )}
+          </p>
+        )}
+        <WhatNext payout={payout} when={when} />
+      </StatusPanel>
+    );
+  }
+  // Before a day has passed, nothing is wrong yet.
+  if (next !== null) {
+    return (
+      <StatusPanel tone="neutral" title={t("payouts.noTrace")} titleId="trouble-title">
+        <WhatNext payout={payout} when={when} />
       </StatusPanel>
     );
   }
@@ -223,6 +233,31 @@ function troubleOf(payout: Payout, when: When): ReactNode {
         )}
       </p>
     </StatusPanel>
+  );
+}
+
+/** What becomes of one the partner has nothing of (T41, T42): the very same one leaves once more by itself; or something
+ * keeps it here, each reason with the way to where it's settled; or it leaves no more. Then how it ends. */
+function WhatNext({ payout, when }: { readonly payout: Payout; readonly when: When }) {
+  const { next, noTrace, keptBy } = payout;
+  if (next === null) return null;
+  if (next === "again") return <p>{t("payouts.check.again")}</p>;
+  return (
+    <>
+      <p>{t(`payouts.check.${noTrace ? "toldOf" : next}`)}</p>
+      {next === "kept" && keptBy.length === 0 ? <p>{t("payouts.check.waits")}</p> : null}
+      {keptBy.length === 0 ? null : (
+        <ul className="plain-list">
+          {keptBy.map((hold, index) => (
+            // One reason may keep it twice, in two records: their order is the key.
+            <li key={index}>
+              <Why hold={hold} of="payout" when={when} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>{t("payouts.check.closes")}</p>
+    </>
   );
 }
 

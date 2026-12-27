@@ -90,10 +90,7 @@ describe("« Vérifier le statut »", () => {
       mock: undefined,
     });
     expect(endingOf(outcome)).toEqual({
-      ending: {
-        ...{ kind: "asked", reply: "answered", said: "confirmed", state: "confirmed", paymentId: "pay_debby_huile" },
-        ...{ next: null, awaitingRecovery: false, takenBackXof: 0, difference: null },
-      },
+      ending: { kind: "asked", reply: "answered", said: "confirmed", state: "confirmed" },
       reread: true,
     });
   });

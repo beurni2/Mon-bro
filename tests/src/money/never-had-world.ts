@@ -1,4 +1,4 @@
-// Instructions the partner never had, for their tests (docs/plans/stage-4-never-had.md section 5), over a payment's world
+// Instructions the partner never had, for their tests (docs/plans/stage-4-never-had.md section 3), over a payment's world
 // (./payment-world.ts): a refund or a payout that left, of which the partner's record has nothing, while its statement of
 // each day comes. Whatever else it says of one, only the test says it.
 import { ensureStatements, type Movement } from "@monbro/api/testing";

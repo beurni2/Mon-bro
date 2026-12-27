@@ -150,7 +150,7 @@ function aPartner(
     sent.set(reference, times);
     expect([reference, times]).toEqual([reference, Math.min(times, 2)]);
     if (!draws.has(reference)) await numbers();
-    const { chance } = drawnFor(reference);
+    const { chance, one } = drawnFor(reference);
     const isHeld = held.has(reference);
     // The money leaves now: for none of its sales may anything it told us of have left already.
     if (!isHeld)
@@ -161,7 +161,8 @@ function aPartner(
           if (other.reference !== reference)
             expect([other.reference, told.get(other.reference) ?? "failed"]).toEqual([other.reference, "failed"]);
       }
-    if (!isHeld && !kind && chance(0.15)) return { movements: [], declined: "NOT_ACCEPTED", raw: "turned down" };
+    if (!isHeld && !kind && chance(0.15))
+      return { movements: [], declined: one(["NOT_ACCEPTED", "ACCOUNT_CLOSED"]), raw: "turned down" };
     // It may never arrive, and its answer may be lost.
     if (!isHeld && (kind || chance(0.85))) {
       const at = chance(0.7) ? ({ status: "pending", effectiveAt: null } as const) : {};

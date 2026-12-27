@@ -22,6 +22,8 @@ import {
   refundHref,
   refundStepWords,
   waitsForDifference,
+  whatBecomes,
+  type Becomes,
   type Refund,
 } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
@@ -37,7 +39,6 @@ import { DifferenceAboutIt } from "../../difference-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { RefundRecord } from "./flow.tsx";
-import { WhatNext } from "./what-next.tsx";
 
 export const metadata: Metadata = { title: t("refunds.page.pageTitle") };
 
@@ -161,10 +162,12 @@ export default async function RefundPage({
 }
 
 /** What's wrong, and what it means for the buyer; what it waits for; or why it was closed. Null for a refund that
- * goes its way. One that never left, or that the partner never had, isn't said to have maybe
- * reached the buyer, however late it is. */
+ * goes its way. One that never left, or that the partner never had, isn't said to have maybe reached the buyer, however
+ * late it is. */
 function troubleOf(refund: Refund): ReactNode {
   const { trouble, replacedBy, history } = refund;
+  const becomes = whatBecomes(refund);
+  const next = becomes === null ? null : <WhatNext becomes={becomes} paymentId={refund.paymentId} />;
   // The way to that difference stands under the head of the page.
   const held = !waitsForDifference(refund) ? null : (
     <>
@@ -186,10 +189,10 @@ function troubleOf(refund: Refund): ReactNode {
           <p>{t(ended === "confirmed" ? "refunds.page.hadConfirmed" : "refunds.page.hadRefused")}</p>
         )}
         {late === "unsent" ? <p>{t("refunds.page.stillWaits")}</p> : null}
-        {late === "unsent" && held !== null ? null : (
+        {(late === "unsent" && held !== null) || becomes === "toldOf" ? null : (
           <p>{t(late === null ? `refunds.meaning.${trouble}` : `refunds.page.${late}`)}</p>
         )}
-        <WhatNext {...refund} />
+        {next}
         {held}
         {late === "unsent" && held === null ? <p className="secondary">{t("common.help")}</p> : null}
         {trouble === "refused" && !refund.canResend && held === null ? (
@@ -211,6 +214,14 @@ function troubleOf(refund: Refund): ReactNode {
       </StatusPanel>
     );
   }
+  // Before a day has passed, nothing is wrong yet.
+  if (next !== null) {
+    return (
+      <StatusPanel tone="neutral" title={t("refunds.noTrace")} titleId="trouble-title">
+        {next}
+      </StatusPanel>
+    );
+  }
   if (refund.state !== "cancelled") return null;
   // Closed for one of two reasons (the contract's RefundState): another took its place, or the partner had
   // already taken the payment back.
@@ -224,6 +235,25 @@ function troubleOf(refund: Refund): ReactNode {
         {t("refunds.page.replacedBy")}
       </Link>
     </StatusPanel>
+  );
+}
+
+/** What becomes of one the partner has nothing of (T39, T41): the very same one leaves once more by itself; or something
+ * keeps it here, and where that shows; or it leaves no more. Then how it ends, unless nobody has anything more to do. */
+function WhatNext({ becomes, paymentId }: { readonly becomes: Becomes; readonly paymentId: string }) {
+  const kept = becomes === "keptByDifference" || becomes === "keptByAnswer";
+  return (
+    <>
+      <p>{t(`refunds.check.${becomes}`)}</p>
+      {becomes === "keptByAnswer" ? (
+        <Link className="link-button" href={paymentHref(paymentId)} prefetch={false}>
+          {t("refunds.page.openPayment")}
+        </Link>
+      ) : null}
+      {becomes === "again" || becomes === "takenBack" ? null : (
+        <p>{t(kept ? "refunds.check.closesOnceSettled" : "refunds.check.closes")}</p>
+      )}
+    </>
   );
 }
 

@@ -17,11 +17,11 @@ import { outbox } from "../command.ts";
 import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import type { ServerNow } from "../time/clock.ts";
-import { dayOf, fromMicros, pgInstant } from "../time/instants.ts";
+import { dayOf, fromMicros, later, pgInstant } from "../time/instants.ts";
 import { outdate } from "./correction-records.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { heldOfEach } from "./journal.ts";
-import { MOST_SENT, type Word } from "./partner-talk.ts";
+import { MOST_SENT, NEVER_HAD_MS, type Word } from "./partner-talk.ts";
 import type { Movement, StatementLine } from "./partner.ts";
 import type { Columns, Partner, Payment } from "./payments.ts";
 import { us, type Sql } from "./reads.ts";
@@ -170,19 +170,32 @@ export const leftTwice = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
 /** Whether one that the partner's record never had may leave once more by itself (T41): not while its statements may have it. */
 export const mayLeaveAgain = (tx: Tx, table: InstructionTable, row: Sql, merchant: Sql) =>
   tx`(NOT ${leftTwice(tx, table, row)} AND NOT ${mayBeStated(tx, table, row, merchant)})`;
-/** Whether the partner's record says of `row`, sent, that it never had it, and has nothing more to say of it: heard since it last left. */
+/**
+ * Whether the partner's record says of `row`, sent, that it never had it, and has nothing more to say of it: heard since it
+ * last left, and nothing told us of it before (`lostTrace`).
+ */
 export const stillNotHad = (tx: Tx, row: Sql) => tx`(
-  ${row}.state = 'submitted' AND ${row}.ask_since IS NULL
+  ${row}.state = 'submitted' AND ${row}.ask_since IS NULL AND ${row}.provider_reference IS NULL
   AND ${row}.partner_status IS NOT DISTINCT FROM 'not_received' AND ${row}.partner_heard_at > ${row}.sent_at)`;
-/** The contract's NextSending: whether one that the partner never had leaves once more by itself (T41). */
+/**
+ * Whether the partner told us of `row`, still open, and says since that it has no trace of it: it leaves no more, and is
+ * closed as one that it never had (./instruction-word.ts `toldOtherwise`). Not one it said was done, its statement too:
+ * its money moved, or may have.
+ */
+export const lostTrace = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
+  ${row}.state = 'exception' AND ${row}.trouble IS NOT DISTINCT FROM 'mismatch'
+  AND ${row}.partner_status IS NOT DISTINCT FROM 'not_received'
+  AND NOT EXISTS (SELECT 1 FROM app.${tx(`${table}_event`)} e
+                  WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.said IN ('confirmed', 'reversed')))`;
+/** The contract's NextSending: whether one that the partner has nothing of leaves once more by itself (T41). */
 export type NextSending = "again" | "kept" | "none";
-/** What says it, of one sent: whether it left as often as one does, and what may be it all the same. */
+/** What says it, of one sent: whether it leaves no more, whatever may hold it, and what may be it all the same. */
 export interface NotHad {
-  readonly twice: boolean;
+  readonly over: boolean;
   /** The open differences that may be about it, the oldest first. */
   readonly stated: readonly { readonly id: string; readonly reference: string; readonly since_us: string }[];
 }
-/** The same of a refund or a payout that the partner still says it never had; undefined of any other. */
+/** The same of a refund or a payout still open that the partner says it has nothing of; undefined of any other. */
 export async function notHad(
   tx: Tx,
   table: InstructionTable,
@@ -190,37 +203,44 @@ export async function notHad(
   merchant: string | null,
 ): Promise<NotHad | undefined> {
   const [row] = await tx<NotHad[]>`
-    SELECT ${leftTwice(tx, table, tx`i`)} AS twice,
+    SELECT ${lostTrace(tx, table, tx`i`)} OR ${leftTwice(tx, table, tx`i`)} AS over,
            (SELECT coalesce(json_agg(json_build_object('id', f.id, 'reference', f.reference, 'since_us', ${us(tx, tx`f.opened_at`)})
                                      ORDER BY f.opened_at, f.id COLLATE "C"), '[]'::json)
             FROM app.difference f WHERE ${mayBeOf(tx, table, tx`i`, tx`${merchant}::text`)}) AS stated
     FROM app.${tx(table)} i
-    WHERE i.id = ${id} AND ${stillNotHad(tx, tx`i`)}
+    WHERE i.id = ${id} AND (${stillNotHad(tx, tx`i`)} OR ${lostTrace(tx, table, tx`i`)})
   `;
   return row;
 }
 /**
- * Whether the partner's statements say, as its record does, that it never had one: each was compared, from the day it first
- * left to the day after it last did, or after the partner last told us of it, and none may have it.
+ * Whether one that the partner's record has nothing of, as it says again to what was asked at `askedAt`, never reached it
+ * (T41, F13). It has said so for two days without a break, since it last left and since anything else was heard of it: what
+ * it told us of until then may have moved the money. And its statements say so too: each was compared, from the day it was
+ * first sent to the day after those two days began, and none may have it.
  */
-export async function neverStated(
+export async function neverHad(
   tx: Tx,
   table: InstructionTable,
-  id: string,
-  merchant: string | null,
+  { its, merchant }: { readonly its: { readonly id: string }; readonly merchant: string | null },
+  askedAt: bigint,
 ): Promise<boolean> {
+  const steps = tx`app.${tx(`${table}_event`)}`;
   const [row] = await tx<{ never: boolean }[]>`
-    SELECT NOT EXISTS (
-      SELECT 1 FROM generate_series(days.first, days.last, interval '1 day') d (day) WHERE NOT EXISTS (
+    SELECT began.at <= ${pgInstant(later(askedAt, -NEVER_HAD_MS))} AND NOT EXISTS (
+      SELECT 1 FROM generate_series(sent.day, (began.at AT TIME ZONE 'UTC')::date + 1, interval '1 day') d (day)
+      WHERE NOT EXISTS (
         SELECT 1 FROM app.partner_statement s WHERE s.provider = i.provider AND s.environment = i.environment
           AND s.day = d.day::date AND s.compared_at IS NOT NULL)
     ) AND NOT ${mayBeStated(tx, table, tx`i`, tx`${merchant}::text`)} AS never
     FROM app.${tx(table)} i CROSS JOIN LATERAL (
-      SELECT (min(e.at) FILTER (WHERE e.kind = 'sent') AT TIME ZONE 'UTC')::date AS first,
-             (max(e.at) FILTER (WHERE e.kind IN ('sent', 'heard') OR e.provider_reference IS NOT NULL)
-                AT TIME ZONE 'UTC')::date + 1 AS last
-      FROM app.${tx(`${table}_event`)} e WHERE e.${tx(`${table}_id`)} = i.id) days
-    WHERE i.id = ${id}
+      SELECT (min(e.at) AT TIME ZONE 'UTC')::date AS day FROM ${steps} e
+      WHERE e.${tx(`${table}_id`)} = i.id AND e.kind = 'sent') sent
+    CROSS JOIN LATERAL (
+      -- Its first word so after any other: a word that says the same again isn't kept.
+      SELECT greatest(i.sent_at, i.ask_since, min(e.at)) AS at FROM ${steps} e
+      WHERE e.${tx(`${table}_id`)} = i.id AND e.said = 'not_received' AND e.seq > coalesce((
+        SELECT max(x.seq) FROM ${steps} x WHERE x.${tx(`${table}_id`)} = i.id AND x.said <> 'not_received'), 0)) began
+    WHERE i.id = ${its.id}
   `;
   return row?.never === true;
 }

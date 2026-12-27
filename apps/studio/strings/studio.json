@@ -3976,7 +3976,7 @@
         "confirmed": "Remboursement confirmé"
       },
       "failed": "Remboursement refusé par le partenaire",
-      "noTrace": "Fermé : aucune trace chez le partenaire",
+      "noTrace": "Toujours aucune trace chez le partenaire après deux jours",
       "reversed": "Remboursement repris par le partenaire",
       "cancelled": "Fermé, rien n’a été rendu",
       "relaunched": "Remplacé par un autre remboursement"
@@ -4037,12 +4037,14 @@
       "about": "Mon Bro lui demande où en est ce remboursement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce remboursement est déjà connu, ou il n’a pas encore été envoyé au partenaire.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce remboursement.",
-      "again": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie la même demande, une dernière fois.",
+      "again": "S’il ne l’a toujours pas, Mon Bro lui renvoie la même demande une dernière fois, au plus tôt une heure après l’envoi.",
       "keptByDifference": "Mon Bro ne lui renvoie rien pour le moment : une différence avec le partenaire reste à régler.",
       "keptByAnswer": "Mon Bro ne lui renvoie rien pour le moment : une autre réponse du partenaire reste à vérifier.",
       "takenBack": "Mon Bro ne lui renvoie rien : il a déjà repris ce paiement.",
-      "none": "Mon Bro ne lui renvoie plus cette demande.",
-      "closes": "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce remboursement pourra être relancé ici."
+      "toldOf": "Le partenaire avait parlé de ce remboursement : l’acheteur a peut-être reçu son argent.",
+      "none": "La même demande est déjà partie deux fois : Mon Bro ne la renvoie plus.",
+      "closes": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce remboursement pourra être relancé ici.",
+      "closesOnceSettled": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce remboursement pourra être relancé ici, une fois ce point réglé."
     },
     "relaunch": {
       "title": "Relancer le remboursement",
@@ -4207,11 +4209,12 @@
       "about": "Mon Bro lui demande où en est ce versement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce versement est déjà connu, ou il n’a pas encore été envoyé.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce versement.",
-      "again": "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie le même versement, une dernière fois.",
+      "again": "S’il ne l’a toujours pas, Mon Bro lui renvoie le même versement une dernière fois, au plus tôt une heure après l’envoi.",
       "kept": "Mon Bro ne le lui renvoie pas pour le moment.",
-      "waits": "Un dossier sur un achat de ce versement vient d’être réglé : son argent attend encore 48 heures.",
-      "none": "Mon Bro ne le lui renvoie plus.",
-      "closes": "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement."
+      "waits": "Un dossier sur un achat de ce versement a été réglé : l’argent de cet achat attend 48 heures à partir de là.",
+      "toldOf": "Le partenaire avait parlé de ce versement : la boutique a peut-être reçu l’argent.",
+      "none": "Mon Bro ne le renvoie plus : il est déjà parti deux fois, ou la boutique est payée sur un autre compte depuis.",
+      "closes": "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement."
     },
     "send": {
       "title": "Envoyer les versements",

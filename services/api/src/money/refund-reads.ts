@@ -24,7 +24,7 @@ import {
   type CaseShown,
   type Sql,
 } from "./reads.ts";
-import { lacksFor, mayBeOf, mayLeaveAgain, notHad, stillNotHad, type NextSending } from "./differences.ts";
+import { lacksFor, lostTrace, mayBeOf, mayLeaveAgain, notHad, stillNotHad, type NextSending } from "./differences.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
 
@@ -41,10 +41,11 @@ export const refundEnded = (tx: Tx) => tx`r.state IN ('confirmed', 'resolved_unp
 /**
  * Whether `r`, still to leave, waits for its shop's money: decided, but the shop had been paid, and that isn't all back. One
  * sent once that the partner never had waits for it again when that money didn't stay (T41): not one that its statements may
- * have, nor one that no longer leaves by itself.
+ * have, nor one that no longer leaves by itself, nor one whose buyer has all their money again.
  */
 export const refundAwaits = (tx: Tx) => tx`(
   coalesce(app.debt_left(r.waits_for) > 0, false)
+  AND NOT EXISTS (SELECT 1 FROM app.payment p WHERE p.debit_id = r.debit_id AND p.state = 'reversed')
   AND (r.state = 'due' OR (r.state = 'submitted' AND (r.to_send OR (${stillNotHad(tx, tx`r`)} AND ${mayLeaveAgain(
     tx,
     "refund",
@@ -183,7 +184,8 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
            ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
            r.state AS stored_state,
-           r.trouble IS NOT DISTINCT FROM 'refused' AND ${endedWithoutTrace(tx, "refund", tx`r`)} AS no_trace,
+           (r.trouble IS NOT DISTINCT FROM 'refused' AND ${endedWithoutTrace(tx, "refund", tx`r`)})
+             OR ${lostTrace(tx, "refund", tx`r`)} AS no_trace,
            r.ask_since IS NOT NULL AS asking,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL OR ${deniedUnasked(tx)}
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
@@ -202,7 +204,7 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            ${differenceAbout(
              tx,
              tx`f.refund_id = r.id OR (r.state IN ('due', 'submitted', 'exception') AND ${lacksFor(tx)})
-                OR (r.state = 'submitted' AND r.partner_status = 'not_received'
+                OR (((r.state = 'submitted' AND r.partner_status = 'not_received') OR ${lostTrace(tx, "refund", tx`r`)})
                       AND ${mayBeOf(tx, "refund", tx`r`, tx`b.merchant_id`)})`,
            )} AS difference,
            d.taken_xof::float8 AS taken_xof, held.fees AS fees_xof, held.back AS back_xof, held.owed AS owed_xof,
@@ -261,14 +263,14 @@ export const refundSummary = (row: RefundRow) => ({
   updated_at: instantOf(row.updated_us),
 });
 
-/** Whether one sent leaves again (T41), while the partner's last word is that it never had it; undefined otherwise. */
+/** Whether one sent leaves again (T41), while the partner's last word is that it has nothing of it; undefined otherwise. */
 async function nextSending(
   tx: Tx,
   { id, merchant_id: merchant, doubted }: RefundRow,
 ): Promise<NextSending | undefined> {
   const its = await notHad(tx, "refund", id, merchant);
   if (its === undefined) return undefined;
-  return its.twice ? "none" : doubted || its.stated.length > 0 ? "kept" : "again";
+  return its.over ? "none" : doubted || its.stated.length > 0 ? "kept" : "again";
 }
 
 /** One refund as finance reads it (the contract's StudioRefund): every sum is given, and none is left to work out (T38). */

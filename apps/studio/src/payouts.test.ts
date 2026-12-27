@@ -124,6 +124,10 @@ describe("one the partner never had (T41)", () => {
       "Aucune trace chez le partenaire",
       "Fermé\u00a0: aucune trace chez le partenaire",
     ]);
+    // One that the partner had told us of is still open, and isn't said to be another than was asked.
+    const lost = { ...never, state: "to_verify", trouble: "mismatch", refusal: null } as const;
+    expect([headWords(lost), standsAs(lost)]).toEqual(["Aucune trace chez le partenaire", "À vérifier"]);
+    expect(headWords({ ...lost, noTrace: false })).toBe("Réponse qui ne correspond pas au versement");
     // Where the reason isn't known, none is given; and an account to look at is.
     expect(payoutWords("refused")).toBe("Non effectué");
     expect(headWords({ ...refused, refusal: "account" })).toBe(strings.payouts.refusal.account);
@@ -138,8 +142,6 @@ describe("one the partner never had (T41)", () => {
     const late = example("getStudioPayout", "to_verify");
     const read = (more: object) => {
       const picked = pickPayout({ ...late, ...more });
-      const asked = pickAskedPayout({ reply: "answered", payout: { ...late, ...more } });
-      expect(asked).toMatchObject({ next: picked?.next, keptBy: picked?.keptBy });
       return picked && { next: picked.next, keptBy: picked.keptBy };
     };
     const case_ = { id: "cas_x", reference: "C7JY-4RTP" };
@@ -335,11 +337,8 @@ describe("one payout", () => {
 
   it("reads an API older than Studio, which doesn't say how one the partner never had stands", () => {
     const older = (state: string) => without(without(example("getStudioPayout", state), "no_trace"), "kept_by");
-    expect(pickPayout(older("refused"))).toMatchObject({ noTrace: false, next: null, keptBy: [] });
-    expect(pickAskedPayout({ reply: "answered", payout: older("to_verify") })).toMatchObject({
-      next: null,
-      keptBy: [],
-    });
+    for (const state of ["refused", "to_verify"])
+      expect(pickPayout(older(state)), state).toMatchObject({ noTrace: false, next: null, keptBy: [] });
   });
 
   it("keeps the reply to a question and what the partner said, apart from where the payout stands (T34)", () => {
@@ -347,9 +346,6 @@ describe("one payout", () => {
       reply: "answered",
       said: "confirmed",
       state: "paid",
-      serverTime: "2026-12-08T10:10:00Z",
-      next: null,
-      keptBy: [],
     });
     const elsewhere = { ...example("getStudioPayout", "paid"), state: "to_verify", trouble: "mismatch" };
     expect(pickAskedPayout({ reply: "answered", payout: elsewhere })).toMatchObject({

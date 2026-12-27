@@ -589,8 +589,8 @@ test("S11 / Vérifier le statut: each answer says what it is, and nothing more",
   await reason(page).fill(REASON);
   await button(page, "Vérifier le statut").click();
   await expect(panel(page)).toHaveText(/^Le partenaire a répondu\s:\sdemande jamais reçue$/u);
-  await expect(said).toContainText(
-    "S’il ne l’a toujours pas une heure après l’envoi, Mon Bro lui renvoie le même versement, une dernière fois.",
+  await expect(section(page, "Aucune trace chez le partenaire")).toHaveText(
+    "Aucune trace chez le partenaireS’il ne l’a toujours pas, Mon Bro lui renvoie le même versement une dernière fois, au plus tôt une heure après l’envoi.",
   );
   await expect(page.locator("main")).not.toContainText("peut-être");
   await accessible(page);
@@ -680,7 +680,7 @@ test("S11 / Versement: one the partner never had: what keeps it here, each reaso
   const main = page.locator("main");
   const never = "Résultat toujours attenduLe partenaire dit n’avoir jamais reçu ce versement.";
   const closes =
-    "S’il ne l’a toujours pas deux jours après le dernier envoi, et que ses relevés ne montrent rien non plus, ce versement sera fermé : ses achats qui ne sont pas bloqués pourront partir dans un autre versement.";
+    "Si les réponses et les relevés du partenaire n’en montrent aucune trace pendant deux jours, ce versement sera fermé\u00a0: ses achats qui ne sont pas bloqués pourront partir dans un autre versement.";
   const kept = `${never}Mon Bro ne le lui renvoie pas pour le moment.`;
   const unsure = section(page, "Résultat toujours attendu");
   await signedIn(context, { getStudioPayout: "example=web-payout-kept-not-received" });
@@ -709,7 +709,7 @@ test("S11 / Versement: one the partner never had: what keeps it here, each reaso
   await mock(context, { getStudioPayout: "example=web-payout-kept-waiting" });
   await page.goto(UNSURE);
   await expect(unsure).toHaveText(
-    `${kept}Un dossier sur un achat de ce versement vient d’être réglé\u00a0: son argent attend encore 48 heures.${closes}`,
+    `${kept}Un dossier sur un achat de ce versement a été réglé\u00a0: l’argent de cet achat attend 48 heures à partir de là.${closes}`,
   );
   // Sent again and not asked since, it may have arrived: what the partner said before doesn't count.
   await mock(context, { getStudioPayout: "example=web-payout-sent-again" });
@@ -720,11 +720,22 @@ test("S11 / Versement: one the partner never had: what keeps it here, each reaso
   await mock(context, { getStudioPayout: "example=web-payout-twice-not-received" });
   await page.goto(UNSURE);
   await expect(badge(page)).toHaveText("À vérifier");
-  await expect(unsure).toHaveText(`${never}Mon Bro ne le lui renvoie plus.${closes}`);
+  await expect(unsure).toHaveText(
+    `${never}Mon Bro ne le renvoie plus\u00a0: il est déjà parti deux fois, ou la boutique est payée sur un autre compte depuis.${closes}`,
+  );
   await expect(button(page, "Vérifier le statut")).toBeVisible();
   await expect(main).not.toContainText(/peut-être|refusé/iu);
   await accessible(page);
   await shoot(page, "S11-versement-jamais-recu-deux-fois", ["390", "1280"]);
+  // The partner had told us of it: it left once, and may have reached the shop.
+  await mock(context, { getStudioPayout: "example=web-payout-told-of" });
+  await page.goto(UNSURE);
+  await expect(badge(page)).toHaveText("À vérifier");
+  await expect(section(page, "Aucune trace chez le partenaire")).toHaveText(
+    `Aucune trace chez le partenaireLe partenaire avait parlé de ce versement\u00a0: la boutique a peut-être reçu l’argent.${closes}`,
+  );
+  await accessible(page);
+  await shoot(page, "S11-versement-trace-perdue", ["390", "1280"]);
 
   await mock(context, { getStudioPayout: "example=web-payout-never-had" });
   await page.goto(UNSURE);

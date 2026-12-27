@@ -28,7 +28,6 @@ import { Follow } from "../../follow.tsx";
 import { refundStep } from "./actions.ts";
 import { review } from "./review.ts";
 import type { Action, Ending, RefundState } from "./steps.ts";
-import { WhatNext } from "./what-next.tsx";
 
 /** The refund as the forms need it. */
 export interface Asked {
@@ -183,7 +182,7 @@ export function RefundRecord({
     ),
   });
   const { canCheck, canResend, followed } = refund;
-  const panel = last === undefined ? null : <EndingPanel last={last} state={state} explained={trouble !== null} />;
+  const panel = last === undefined ? null : <EndingPanel last={last} state={state} />;
   // The new refund's own link stands in for the one its place on the page would give.
   const above = last?.ending.kind === "relaunched" ? null : trouble;
   const aside = above !== null || panel !== null || canCheck || canResend || followed;
@@ -327,16 +326,7 @@ function RelaunchForm({
 
 /** How the last press ended; nothing for one that lacked a field (said beside it) or a new refund being checked.
  * Then each earlier send still in doubt. */
-function EndingPanel({
-  last: { action, ending },
-  state,
-  explained,
-}: {
-  readonly last: Last;
-  readonly state: RefundState;
-  /** What's wrong with the refund stands above, with what happens next. */
-  readonly explained: boolean;
-}) {
+function EndingPanel({ last: { action, ending }, state }: { readonly last: Last; readonly state: RefundState }) {
   const doubts = doubtsOf(state).map((key) => (
     <p key={key} className="strong">
       {t(key)}
@@ -360,7 +350,6 @@ function EndingPanel({
           said={ending.said}
           confirmed={ending.state === "confirmed"}
           nothingToAsk={t("refunds.check.nothingToAskBody")}
-          whatNext={explained ? null : <WhatNext {...ending} />}
         >
           {doubts}
         </AskedPanel>

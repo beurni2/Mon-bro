@@ -73,8 +73,8 @@ export const MOST_SENT = 2;
 /** How long what its record answered still says that one may leave again: held longer, it's asked about first. */
 export const STILL_SAID_MS = 600_000;
 /**
- * How long after it last left one that its record still doesn't have may be said never to have reached it, once the
- * statements of those days have come without it too (F13).
+ * How long its record has to say that it doesn't have one, without a break and since it last left, before that one is said
+ * never to have reached it, once the statements of those days have come without it too (F13).
  */
 export const NEVER_HAD_MS = 48 * 3_600_000;
 

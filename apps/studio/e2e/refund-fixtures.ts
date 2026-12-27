@@ -57,7 +57,7 @@ const awaitsAgain = {
   partner: { status: "not_received", heard_at: "2026-12-12T08:58:00Z" },
   history: [
     ...(waiting["history"] as object[]),
-    { kind: "sent", at: "2026-12-11T14:30:00Z", amount_xof: waiting["amount_xof"] },
+    { kind: "sent", at: "2026-12-11T14:30:00Z" },
     { kind: "answered", at: "2026-12-11T14:32:00Z", said: "not_received" },
   ],
   can_check: true,
@@ -133,7 +133,7 @@ const silent = (value: Record<string, unknown>, sent_at: string) => ({
   sent_at,
   history: [
     ...(value["history"] as { readonly kind: string }[]).filter(({ kind }) => kind === "created"),
-    { kind: "sent", at: sent_at, amount_xof: value["amount_xof"] },
+    { kind: "sent", at: sent_at },
     { kind: "no_answer", at: sent_at },
   ],
 });
@@ -155,7 +155,7 @@ const sentAgain = {
   history: [
     ...longSilent.history,
     { kind: "answered", at: "2026-12-03T19:01:00Z", said: "not_received" },
-    { kind: "sent", at: "2026-12-03T19:01:30Z", amount_xof: late["amount_xof"] },
+    { kind: "sent", at: "2026-12-03T19:01:30Z" },
     { kind: "no_answer", at: "2026-12-03T19:01:30Z" },
   ],
 };
@@ -163,6 +163,20 @@ const sentAgain = {
 const twiceNotReceived = {
   ...sentAgain,
   partner: { status: "not_received", heard_at: "2026-12-05T09:59:00Z" },
+  next_sending: "none",
+};
+/** The partner told of it a moment after it left, and has no trace of it since: Mon Bro never sends it again. */
+const toldOf = {
+  ...longSilent,
+  provider_reference: late["provider_reference"],
+  trouble: "mismatch",
+  no_trace: true,
+  partner: twiceNotReceived.partner,
+  history: [
+    ...longSilent.history,
+    { kind: "heard", at: "2026-12-03T18:01:20Z", said: "pending", amount_xof: late["amount_xof"] },
+    { kind: "answered", at: "2026-12-03T18:10:00Z", said: "not_received" },
+  ],
   next_sending: "none",
 };
 /** Closed two days after it last left, still never had, with the statements of those days: another can be made. */
@@ -280,6 +294,7 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-refund-sent-again": { ...read, body: sentAgain },
   "web-refund-twice-not-received": { ...read, body: twiceNotReceived },
+  "web-refund-told-of": { ...read, body: toldOf },
   "web-refund-never-had": { ...read, body: neverHad },
   // The partner's statement has another sum for it (S12).
   "web-refund-differs": {

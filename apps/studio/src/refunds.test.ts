@@ -76,27 +76,34 @@ describe("one the partner never had (T41)", () => {
     expect(said("failed")).toEqual(["Refusé par le partenaire", "Remboursement refusé par le partenaire"]);
     expect(said("not_received")).toEqual([
       "Aucune trace chez le partenaire",
-      "Fermé\u00a0: aucune trace chez le partenaire",
+      "Toujours aucune trace chez le partenaire après deux jours",
     ]);
     // Late, and never had: it isn't closed yet.
     expect(headWords({ ...closed, trouble: "late", noTrace: false })).toBe("Pas de confirmation après 24 heures");
+    // One that the partner had told us of isn't said to be another than was asked.
+    expect(headWords({ ...closed, trouble: "mismatch", noTrace: true })).toBe("Aucune trace chez le partenaire");
+    expect(headWords({ ...closed, trouble: "mismatch", noTrace: false })).toBe(
+      "Réponse qui ne correspond pas à la demande",
+    );
     // How it ended is the API's to say, whatever the partner has said since.
     const ended = refund("refused", { no_trace: true });
     expect(ended?.partner?.status).toBe("failed");
     expect(ended && headWords(ended)).toBe("Aucune trace chez le partenaire");
   });
-  it("is said to leave again, or to be kept here and where that shows, or to leave no more", () => {
+  it("is said to leave again, or to be kept here and where that shows, or to leave no more and why", () => {
     const read = (next_sending: string | undefined, more: object = {}) => {
-      const late = { ...example("getStudioRefund", "late"), next_sending, ...more };
-      const [picked, asked] = [pickRefund(late), pickAskedRefund({ reply: "answered", refund: late })];
-      if (picked === null || asked === null) throw new Error("Studio couldn't read the refund");
-      expect(whatBecomes(asked)).toBe(whatBecomes(picked));
+      const picked = pickRefund({ ...example("getStudioRefund", "late"), next_sending, ...more });
+      if (picked === null) throw new Error("Studio couldn't read the refund");
       return whatBecomes(picked);
     };
     const about = (resolved: boolean) => ({ difference: { id: "dif_1", reference: "K2DP-8XHT", resolved } });
     const gone = { taken_back_xof: 6_000 };
     expect(read("again")).toBe("again");
     expect(read("none")).toBe("none");
+    // The partner had told us of it: it didn't leave twice, and may have moved the money.
+    const lost = { trouble: "mismatch", no_trace: true };
+    expect(read("none", lost)).toBe("toldOf");
+    expect(read("none", { ...lost, ...gone })).toBe("takenBack");
     expect(read("kept", about(false))).toBe("keptByDifference");
     // Another word of the partner's keeps it: its payment's page says which.
     expect(read("kept")).toBe("keptByAnswer");
@@ -277,8 +284,6 @@ describe("one refund", () => {
 
   it("reads an API older than Studio, which doesn't say how one the partner never had stands", () => {
     expect(refund("refused", { no_trace: undefined })).toMatchObject({ noTrace: false, next: null });
-    const late = { ...example("getStudioRefund", "late"), no_trace: undefined };
-    expect(pickAskedRefund({ reply: "answered", refund: late })).toMatchObject({ next: null });
   });
 
   it("keeps the reply to a question and what the partner said, apart from where the refund stands (T34)", () => {
@@ -286,11 +291,6 @@ describe("one refund", () => {
       reply: "answered",
       said: "confirmed",
       state: "confirmed",
-      next: null,
-      paymentId: expect.any(String) as string,
-      awaitingRecovery: false,
-      takenBackXof: 0,
-      difference: null,
     });
     expect(pickAskedRefund(example("reconcileStudioRefund", "unreachable"))).toMatchObject({ reply: "unreachable" });
     const elsewhere = { ...example("getStudioRefund", "confirmed"), state: "to_verify", trouble: "mismatch" };

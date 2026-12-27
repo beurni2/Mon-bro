@@ -164,18 +164,18 @@ export const StudioPaidOrder = named(
 
 export const NextSending = named(
   "NextSending",
-  "Whether a refund or a payout sent leaves again, while the partner says, since it last left, that it never had it (T41). again: an hour after it left, the server asks once more, and if it's still so sends the very same one, by itself. kept: not while something here keeps it, a payout's `kept_by`, or the refund's payment, its `difference` or its shop's money (`awaiting_recovery`); then as `again`. none: it doesn't, since it left twice, or since its shop is paid on another account now, or nothing of one of its sales is its shop's any more. One the partner still doesn't have two days after it last left is closed (`no_trace`), but for a refund that waits for its shop's money.",
+  "Whether a refund or a payout sent leaves again, while the partner's last word is that it has nothing of it (T41). again: an hour after it left, the server asks once more, and if it's still so sends the very same one, by itself. kept: not while something here keeps it, a payout's `kept_by`, or the refund's payment, its `difference` or its shop's money (`awaiting_recovery`); then as `again`. none: it doesn't, since it left twice, or its shop is paid on another account now, or the partner had told us of it before (`mismatch`). Once the partner has said so for two days without a break, and its statements too, it's closed (`refused`), but for a refund that waits for its shop's money.",
   Type.Enum(["again", "kept", "none"]),
 );
 /** On a refund and on a payout. */
 export const NO_TRACE =
-  "With `refused`: the partner refused nothing; it has no trace of it, two days after it last left and after we last heard of it, with its statements of those days here and nothing of it in them (T41; F13). It stays so whatever the partner says later. False for one that a message of the partner's said it refused, even with no trace of it since.";
+  "Whether the partner has no trace of it (T41; F13). With `refused`: it refused nothing; it has said for two days without a break that it has nothing of it, with its statements of those days here and nothing of it in them; it stays so whatever the partner says later, and is false for one that a message of the partner's said it refused, even with no trace of it since. With `mismatch`: the partner had told us of it before, never that it was done, and says now that it has nothing of it. False for any other, `next_sending` or not.";
 
 // Refunds (S10).
 
 export const RefundTrouble = named(
   "RefundTrouble",
-  "Why a refund is to be checked: refused, the partner says it failed for good, or has no trace of it (`no_trace` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
+  "Why a refund is to be checked: refused, the partner says it failed for good, or has no trace of it (`no_trace` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34), or has no trace of one it had told us of (`no_trace`); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
   Type.Enum(["refused", "unknown_status", "mismatch", "late"]),
 );
 

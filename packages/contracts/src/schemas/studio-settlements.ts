@@ -59,7 +59,7 @@ const record = (description: string) =>
 
 export const PayoutTrouble = named(
   "PayoutTrouble",
-  "Why a payout is `to_verify`: no_answer, 24 hours without the partner saying that it went through, or that it didn't (FQ126); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another sum than ours, which a difference follows (S12), or another account or reference, or the opposite of how the payout had ended, which only its own answer ends (T34).",
+  "Why a payout is `to_verify`: no_answer, 24 hours without the partner saying that it went through, or that it didn't (FQ126); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another sum than ours, which a difference follows (S12), or another account or reference, or the opposite of how the payout had ended, which only its own answer ends (T34), or has no trace of one it had told us of (`no_trace`).",
   Type.Enum(["no_answer", "unknown_status", "mismatch"]),
 );
 
@@ -173,7 +173,7 @@ export const StudioPayout = named(
     next_sending: opt(NextSending),
     kept_by: Type.Array(StudioHold, {
       description:
-        "With `next_sending` `kept`, what keeps it here, each once, the oldest first: what holds one of its sales or its shop since it was sent (T42), and a difference with the partner that may be it. Empty when one of its sales only waits its 48 hours again, after a case was decided for the shop (FQ125), and otherwise.",
+        "With `next_sending` `kept`, what keeps it here, each once, the oldest first: what holds one of its sales or its shop since it was sent (T42), and a difference with the partner that may be it. With `none`, that difference alone, which keeps it from being closed. Empty when one of its sales only waits its 48 hours again, after a case was decided for the shop (FQ125), and otherwise.",
     }),
     can_check: Type.Boolean({
       description:

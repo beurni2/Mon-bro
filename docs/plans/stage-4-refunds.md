@@ -67,13 +67,13 @@ One of the last two, or a confirmed one, may carry `mismatch`: the partner's rec
 
 ## 5. Refused: « Relancer le remboursement »
 
-Only the partner's own word that it failed for good, with no money moved, lets finance make another (T41). It closes this one and makes one for the same sum, under a new reference, with a reason: never two open at once. While its outcome isn't known, its payment is in doubt or was taken back, or more may have left that payment than we count, for the buyer or for the shop (section 4), « Relancer » is refused, and nothing is sent. The same press again, under its key, finds the one it made; any other finds a refund that's closed, and makes none.
+Only a refund that ended with no money moved lets finance make another (T41): the partner says that it failed for good, or never had it (`stage-4-never-had.md`). It closes this one and makes one for the same sum, under a new reference, with a reason: never two open at once. While its outcome isn't known, its payment is in doubt or was taken back, or more may have left that payment than we count, for the buyer or for the shop (section 4), « Relancer » is refused, and nothing is sent. The same press again, under its key, finds the one it made; any other finds a refund that's closed, and makes none.
 
 ## 6. A payment taken back
 
 The partner gives the buyer all their money, so nothing more is owed (T39). A case follows what's left to bear, and ends by itself once nothing is (`stage-4-disputes.md` section 9):
-- **A refund not sent, refused, or that the partner never had, is cancelled,** and what it would have given covers the taking back.
-- **One on its way, or refused with something heard since, is followed to its end first.** Confirmed: the buyer has that sum twice, and it waits, with the payment's `taken_back`, for who bears it (slices 7 and 9). Ended without paying: it's cancelled then, and its sum covers the taking back; if nothing is left to bear, the payment's `taken_back` goes.
+- **A refund not sent, refused, or closed as one that the partner never had, is cancelled,** and what it would have given covers the taking back.
+- **One on its way, one the partner says it never had that isn't closed yet, or one refused with something heard since, is followed to its end first.** Confirmed: the buyer has that sum twice, and it waits, with the payment's `taken_back`, for who bears it (slices 7 and 9). Ended without paying: it's cancelled then, and its sum covers the taking back; if nothing is left to bear, the payment's `taken_back` goes.
 
 ## 7. Who reads what
 

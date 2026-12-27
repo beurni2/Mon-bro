@@ -23,7 +23,8 @@ Slice 5 of `docs/plans/stage-4-web.md` (S11; F14's second half; FQ23, FQ124, FQ1
 | `sent` | Envoyé au partenaire |
 | `paid` | Réglé |
 | `to_verify`, `no_answer` | Résultat toujours attendu: the shop may already have the money, and is never paid a second time |
-| `to_verify`, `no_answer`, and the partner's last word is `not_received` | Résultat toujours attendu: the partner never had it; the same one leaves once more, is kept for now, with each reason and where it's settled, or doesn't leave any more (`docs/plans/stage-4-never-had.md`) |
+| `to_verify`, `no_answer`, and the partner's last word is `not_received` | Résultat toujours attendu: the partner never had it; the same one leaves once more, is kept for now, with each reason and where it's settled, or doesn't leave any more (`docs/plans/stage-4-never-had.md`). Before a day has passed, the page says the same under « Aucune trace chez le partenaire » |
+| `to_verify`, `mismatch`, with `no_trace` | Aucune trace chez le partenaire: the partner had told us of it, so the shop may have the money; and when its sales can leave in another |
 | `to_verify`, `unknown_status` | Réponse du partenaire incomprise |
 | `to_verify`, `mismatch` | Réponse qui ne correspond pas au versement |
 | `refused`, `account` | Refusé : compte de la boutique à revoir |

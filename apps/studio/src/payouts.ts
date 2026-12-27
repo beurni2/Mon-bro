@@ -92,7 +92,8 @@ export interface PayoutRow {
   readonly account: Account;
   readonly trouble: PayoutTrouble | null;
   readonly refusal: PayoutRefusal | null;
-  /** Refused, because the partner has no trace of it (T41), whatever it has said since; an older API doesn't say. */
+  /** The partner has no trace of it (T41): it refused nothing, whatever it has said since the payout ended so; or it had told us
+   * of it before, and is still asked. An older API doesn't say. */
   readonly noTrace: boolean;
   readonly preparedAt: string;
   readonly sentAt: string | null;
@@ -176,18 +177,11 @@ function pickBranchMoney(value: unknown): BranchMoney {
   };
 }
 
-/** Whether one the partner says it never had leaves again (T41); null for any other. */
-export interface WhatNext {
+export interface Payout extends PayoutRow {
+  /** Whether it leaves again, while the partner says it has nothing of it (T41); null for any other. */
   readonly next: NextSending | null;
   /** What keeps it here, each once (T42): none when one of its sales only waits its 48 hours again. */
   readonly keptBy: readonly Hold[];
-}
-const pickNext = (payout: Readonly<Record<string, unknown>>): WhatNext => ({
-  next: may(payout["next_sending"], oneOf(NEXT_SENDINGS)),
-  keptBy: may(payout["kept_by"], (holds) => each(holds, pickHold)) ?? [],
-});
-
-export interface Payout extends PayoutRow, WhatNext {
   readonly branchId: string;
   readonly feesXof: number;
   /** The payout's reference at the partner. */
@@ -208,7 +202,8 @@ export const pickPayout = (value: unknown): Payout | null =>
     const payout = record(value);
     return {
       ...pickRow(payout),
-      ...pickNext(payout),
+      next: may(payout["next_sending"], oneOf(NEXT_SENDINGS)),
+      keptBy: may(payout["kept_by"], (holds) => each(holds, pickHold)) ?? [],
       branchId: must(record(payout["branch"])["id"], idOf),
       feesXof: must(payout["fees_xof"], amount),
       partnerReference: may(payout["provider_reference"], theirs),
@@ -224,12 +219,11 @@ export const pickPayout = (value: unknown): Payout | null =>
   });
 
 /** What came of asking the partner (StudioPayoutCheck): its reply and what it last said, then where the payout stands
- * for Mon Bro, which the partner's word alone doesn't settle (T34), and what becomes of one it never had. */
-export interface AskedPayout extends WhatNext {
+ * for Mon Bro, which the partner's word alone doesn't settle (T34). */
+export interface AskedPayout {
   readonly reply: Reply;
   readonly said: PartnerStatus | null;
   readonly state: PayoutState;
-  readonly serverTime: string;
 }
 export const pickAskedPayout = (value: unknown): AskedPayout | null =>
   whole(() => {
@@ -239,8 +233,6 @@ export const pickAskedPayout = (value: unknown): AskedPayout | null =>
       reply: must(check["reply"], oneOf(REPLIES)),
       said: may(payout["partner"], (word) => oneOf(PARTNER_STATUSES)(pickWord(word).status)),
       state: must(payout["state"], oneOf(PAYOUT_STATES)),
-      serverTime: must(payout["server_time"], instant),
-      ...pickNext(payout),
     };
   });
 
@@ -460,10 +452,10 @@ export function headWords({
   refusal,
   noTrace,
 }: Pick<PayoutRow, "state" | "trouble" | "refusal" | "noTrace">): string {
+  // One it has no trace of isn't said to have been refused, nor to be another than was asked (T41).
+  if (noTrace) return t("payouts.noTrace");
   if (trouble !== null) return t(`payouts.trouble.${trouble}`);
-  if (refusal === null) return payoutWords(state);
-  // One it has no trace of is closed like one it refused (T41), and isn't said to be.
-  return t(noTrace ? "payouts.noTrace" : `payouts.refusal.${refusal}`);
+  return refusal === null ? payoutWords(state) : t(`payouts.refusal.${refusal}`);
 }
 /** Where one stands, on its own page: once closed, which of the two happened; an account to look at is said beside it. */
 export const standsAs = ({ state, noTrace }: Pick<PayoutRow, "state" | "noTrace">): string =>

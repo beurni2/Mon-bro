@@ -8,7 +8,7 @@ import type postgres from "postgres";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
-import { notHad, type NextSending } from "./differences.ts";
+import { lostTrace, notHad, type NextSending } from "./differences.ts";
 import type { PartnerStatus } from "./payments.ts";
 import type { Holder } from "./payout-accounts.ts";
 import { payoutStateAt, type PayoutState, type StoredPayoutTrouble } from "./payouts.ts";
@@ -106,7 +106,8 @@ export interface PayoutRow {
 export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boolean): Promise<PayoutRow[]> {
   return tx<PayoutRow[]>`
     SELECT p.id, p.reference, p.simulated, ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} AS state,
-           p.trouble, p.refusal, p.state = 'refused' AND ${endedWithoutTrace(tx, "payout", tx`p`)} AS no_trace,
+           p.trouble, p.refusal,
+           (p.state = 'refused' AND ${endedWithoutTrace(tx, "payout", tx`p`)}) OR ${lostTrace(tx, "payout", tx`p`)} AS no_trace,
            p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
            pays.amount_xof, pays.sales, pays.lines, a.id AS account_id, a.network, a.number_suffix, a.holder,
            ${us(tx, tx`a.settled_at`)} AS verified_us, ${us(tx, tx`p.created_at`)} AS prepared_us,
@@ -201,7 +202,7 @@ export const payoutSummary = (row: PayoutRow) => ({
   account_verified_at: instantOf(row.verified_us),
   ...(row.state === "to_verify" ? { trouble: row.trouble ?? "no_answer" } : {}),
   ...(row.state === "refused" && row.refusal !== null ? { refusal: row.refusal } : {}),
-  no_trace: row.state === "refused" && row.no_trace,
+  no_trace: row.no_trace,
   prepared_at: instantOf(row.prepared_us),
   ...(row.sent_us === null ? {} : { sent_at: instantOf(row.sent_us) }),
   ...(row.state === "paid" && row.paid_us !== null ? { paid_at: instantOf(row.paid_us) } : {}),
@@ -209,8 +210,9 @@ export const payoutSummary = (row: PayoutRow) => ({
 });
 
 /**
- * Whether one sent leaves again (T41), while the partner's last word is that it never had it, and what keeps it here (T42):
- * what holds its sales or its shop, and a difference with the partner that may be it.
+ * Whether one sent leaves again (T41), while the partner's last word is that it has nothing of it, and what keeps it here
+ * (T42): what holds its sales or its shop, and a difference with the partner that may be it, which keeps it from being
+ * closed too.
  */
 async function nextSending(
   tx: Tx,
@@ -220,8 +222,8 @@ async function nextSending(
   const its = await notHad(tx, "payout", id, merchant);
   if (its === undefined) return { keptBy: [] };
   const kept = await whatKeeps(tx, id, now);
-  if (its.twice || kept.forGood) return { next: "none", keptBy: [] };
   const stated = its.stated.map((found) => ({ reason: "partner_difference" as const, until_us: null, ...found }));
+  if (its.over || kept.forGood) return { next: "none", keptBy: stated };
   const next = nothingKeeps(kept) && stated.length === 0 ? "again" : "kept";
   return { next, keptBy: eachOnce([...stated, ...kept.holds]) };
 }

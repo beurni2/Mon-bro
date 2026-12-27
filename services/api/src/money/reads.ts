@@ -82,19 +82,18 @@ export const wordOf = (row: {
         },
       };
 
-/** Whether the step `e` of a refund or a payout tells of a movement that the partner says it has. */
-export const tellsOf = (tx: Tx, e: Sql) => tx`(${e}.provider_reference IS NOT NULL AND ${e}.said <> 'not_received')`;
+/** Whether what the partner says in the step `e` of a refund or a payout tells of it: a code nobody mapped tells nothing. */
+export const tellsOf = (tx: Tx, e: Sql) => tx`(${e}.said NOT IN ('not_received', 'unknown'))`;
 /**
  * Whether the refund or the payout of `row` (a table's alias), over with nothing paid, ended because the partner has no
- * trace of it, and not because it refused it (T41): what it said before that tells, whatever it says since. Its last word
- * was that it has nothing, and what it had told us of before, if anything, wasn't refused.
+ * trace of it, and not because it refused it (T41): the last it had told of it before, if anything, wasn't that it failed.
+ * What it says since changes nothing.
  */
 export function endedWithoutTrace(tx: Tx, table: InstructionTable, row: Sql) {
   const [steps, of] = [tx`app.${tx(`${table}_event`)}`, tx(`${table}_id`)];
-  const last = (which: Sql) => tx`(
-    SELECT x.said FROM ${steps} x WHERE x.${of} = ${row}.id AND x.seq < e.seq AND ${which} ORDER BY x.seq DESC LIMIT 1)`;
   return tx`coalesce((
-    SELECT ${last(tx`x.said IS NOT NULL`)} = 'not_received' AND ${last(tellsOf(tx, tx`x`))} IS DISTINCT FROM 'failed'
+    SELECT (SELECT x.said FROM ${steps} x WHERE x.${of} = ${row}.id AND x.seq < e.seq AND ${tellsOf(tx, tx`x`)}
+            ORDER BY x.seq DESC LIMIT 1) IS DISTINCT FROM 'failed'
     FROM ${steps} e WHERE e.${of} = ${row}.id AND e.kind = 'failed' ORDER BY e.seq DESC LIMIT 1), false)`;
 }
 

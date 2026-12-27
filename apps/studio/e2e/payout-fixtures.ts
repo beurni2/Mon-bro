@@ -99,13 +99,27 @@ const sentAgain = {
   partner: { status: "not_received", heard_at: "2026-12-08T10:00:00Z" },
   history: [
     ...keptNotReceived.history,
-    { kind: "sent", at: "2026-12-08T10:00:30Z", amount_xof: toVerify["amount_xof"] },
+    { kind: "sent", at: "2026-12-08T10:00:30Z" },
     { kind: "no_answer", at: "2026-12-08T10:00:30Z" },
   ],
   kept_by: [],
 };
 /** The partner still says it never had it: Mon Bro sends it no more. */
 const twiceNotReceived = { ...sentAgain, partner: keptNotReceived.partner, next_sending: "none" };
+/** The partner told of it a moment after it left, and has no trace of it since: Mon Bro never sends it again. */
+const toldOf = {
+  ...keptNotReceived,
+  provider_reference: toVerify["provider_reference"],
+  trouble: "mismatch",
+  no_trace: true,
+  history: [
+    ...keptNotReceived.history.slice(0, -1),
+    { kind: "heard", at: "2026-12-08T09:00:20Z", said: "pending", amount_xof: toVerify["amount_xof"] },
+    { kind: "answered", at: "2026-12-08T09:10:00Z", said: "not_received" },
+  ],
+  next_sending: "none",
+  kept_by: [],
+};
 /** Closed two days after it last left, still never had, with the statements of those days: its sales are free for another
  * payout. */
 const neverHad = {
@@ -314,6 +328,7 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-payout-kept-waiting": { ...read, body: { ...keptNotReceived, kept_by: [] } },
   "web-payout-sent-again": { ...read, body: sentAgain },
   "web-payout-twice-not-received": { ...read, body: twiceNotReceived },
+  "web-payout-told-of": { ...read, body: toldOf },
   "web-payout-never-had": { ...read, body: neverHad },
   "web-payout-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_payout_missing") },
   "web-payout-check-not-received": { ...reconcile, status: 200, body: { reply: "answered", payout: goesAgain } },
