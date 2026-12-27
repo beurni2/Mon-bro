@@ -315,6 +315,7 @@ function VerificationFields({
           field="items"
           name="item"
           legend={t("verification.decide.items")}
+          help={t("verification.decide.itemsHelp")}
           choices={ITEMS}
           chosen={draft.items}
           word={(item) => t(`verification.item.${item}`)}
