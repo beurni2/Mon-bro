@@ -306,9 +306,14 @@ describe("submitBranchCheck (M02, M20)", () => {
     const { name } = await branch(boutique, refused);
     const again = await addLater(kit, boutique, zone.id, name as string);
     const { branches } = (await kit.get("/v1/me/pro", boutique.owner.access)).json<{ branches: Json[] }>();
-    const states = Object.fromEntries(branches.map((one) => [(one["branch"] as Json)["id"], one["check_state"]]));
-    expect(branches).toHaveLength(3);
-    expect(states).toEqual({ [boutique.branchId]: undefined, [refused]: "rejected", [again]: "to_send" });
+    const states = new Map(branches.map((one) => [(one["branch"] as Json)["id"], one["check_state"]]));
+    expect(states).toEqual(
+      new Map([
+        [boutique.branchId, undefined],
+        [refused, "rejected"],
+        [again, "to_send"],
+      ]),
+    );
     // The first address, judged with the shop's file, has no such word.
     expect(branches.filter((one) => "check_state" in one)).toHaveLength(2);
   });

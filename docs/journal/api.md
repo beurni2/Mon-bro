@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-27 05:45 UTC, api/st6-check-states
+**Updated:** 2026-12-27 06:01 UTC, api/st6-check-states
 
 - **PRs:**
     - `api/st6-check-states` (from `main` at `cc1ef8e`), its PR next: `getMyPro` says beside each address where its own check stands (`BranchAccess.check_state`, FQ146), so Espace Pro tells a refused address from the same one added again. For the app lane's page of an address's check.
