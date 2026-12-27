@@ -199,9 +199,10 @@ const PAYOUTS = {
   StudioPayoutSummary: PAYOUT,
   StudioPayout: [
     ...PAYOUT,
-    ...["currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
+    ...["last_refused", "currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
     ...["can_send", "next_sending", "kept_by", "can_check", "server_time"],
   ],
+  "StudioPayout.last_refused": ["id", "reference"],
   "StudioPayout.case": ["id", "reference", "resolved"],
   "StudioPayout.difference": ["id", "reference", "resolved"],
   StudioPayoutSale: ["sale_id", "reference", "payment_id", "product_title", "amount_xof", "collected_at"],

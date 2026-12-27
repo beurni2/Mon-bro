@@ -177,7 +177,7 @@ export default async function PayoutPage({
  * answer of the partner, or its statement (S12), may show that it paid all the same: its sales then wait until that's
  * settled (F13). */
 function troubleOf(payout: Payout, when: When): ReactNode {
-  const { trouble, refusal, difference, history, canCheck, next, refusedBefore } = payout;
+  const { trouble, refusal, difference, history, canCheck, next, refusedBefore, lastRefused } = payout;
   if (refusedOften(payout)) {
     return (
       <StatusPanel
@@ -186,6 +186,11 @@ function troubleOf(payout: Payout, when: When): ReactNode {
         titleId="trouble-title"
       >
         <p>{t("payouts.page.askWhy")}</p>
+        {lastRefused === null ? null : (
+          <Link className="link-button" href={payoutHref(lastRefused.id, "over")} prefetch={false}>
+            {t("payouts.page.openLastRefused", { reference: lastRefused.reference })}
+          </Link>
+        )}
       </StatusPanel>
     );
   }

@@ -22,9 +22,10 @@ export interface Part {
 }
 
 /**
- * The payouts that pay `sales`, given the first collected first: those that wait, in their order, then as many new ones as
- * it takes. A sale stays where it waits while it fits there; the others go in the first with room for them, `mostXof` at
- * most, null when the partner names no ceiling. A sale above it goes alone: it keeps no other from being paid.
+ * The payouts that pay `sales`, given the first collected first: those that wait, the one with the first of these sales
+ * first and one that has none left last, then as many new ones as it takes. A sale stays where it waits while it fits
+ * there; the others go in the first with room for them, `mostXof` at most, null when the partner names no ceiling. A sale
+ * above it goes alone: it keeps no other from being paid.
  */
 export function sharedOut(
   sales: readonly Payable[],
@@ -32,7 +33,11 @@ export function sharedOut(
   mostXof: number | null,
 ): readonly Part[] {
   const part = (id: string | null) => ({ payout_id: id, stay: [] as string[], join: [] as string[], xof: 0 });
-  const parts = waiting.map(part);
+  const first = (id: string) => {
+    const at = sales.findIndex((sale) => sale.payout_id === id);
+    return at === -1 ? sales.length : at;
+  };
+  const parts = waiting.toSorted((a, b) => first(a) - first(b)).map(part);
   const has = ({ stay, join }: Part) => stay.length + join.length;
   const fits = (its: (typeof parts)[number], { amount_xof: amount }: Payable) =>
     has(its) === 0 || (has(its) < MOST_SALES && (mostXof === null || its.xof + amount <= mostXof));

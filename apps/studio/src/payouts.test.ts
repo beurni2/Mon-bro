@@ -203,10 +203,18 @@ describe("money the partner refused before (S11; T34, T41)", () => {
     ]);
     for (const state of ["sent", "to_verify", "paid", "refused"]) expect(payout(state)?.refusedBefore, state).toBe(0);
   });
+  it("names the last payout refused, on its own page", () => {
+    expect(payout("refused_before")?.lastRefused).toEqual({ id: "pyo_issa_1207", reference: "M3KC-7PWX" });
+    for (const state of ["preparing", "sent", "refused"]) expect(payout(state)?.lastRefused, state).toBeNull();
+  });
   it("is said of none by an API older than Studio, and one that can't be read is refused", () => {
-    expect(pickPayout(without(example("getStudioPayout", "refused_before"), "refused_before"))?.refusedBefore).toBe(0);
+    const body = example("getStudioPayout", "refused_before");
+    expect(pickPayout(without(body, "refused_before"))?.refusedBefore).toBe(0);
+    expect(pickPayout(without(body, "last_refused"))).toMatchObject({ refusedBefore: 2, lastRefused: null });
     for (const count of [-1, 1.5, "2", null])
       expect(payout("refused_before", { refused_before: count }), String(count)).toBeNull();
+    for (const last of [null, "M3KC-7PWX", { id: "pyo_issa_1207" }, { reference: "M3KC-7PWX" }])
+      expect(payout("refused_before", { last_refused: last }), JSON.stringify(last)).toBeNull();
   });
 });
 
@@ -253,6 +261,15 @@ describe("a list of payouts", () => {
     first["items"] = (first["items"] as object[]).map((item) => ({ ...item, ...planted }));
     const text = JSON.stringify(pickPayoutPage(first));
     for (const secret of ["70000042", "Kaboré", "br_", "mer_", "zone_"]) expect(text, secret).not.toContain(secret);
+  });
+
+  it("counts the shops they're for: one may have several", () => {
+    const [first, second] = example("listStudioPayouts", "to_send")["items"] as { branch: object }[];
+    const shops = (...items: object[]) => pickPayoutPage({ ...example("listStudioPayouts", "to_send"), items })?.shops;
+    expect(shops({ ...first }, { ...second })).toBe(2);
+    expect(shops({ ...first }, { ...second, branch: first?.branch }, { ...second })).toBe(2);
+    expect(shops({ ...first }, { ...second, branch: first?.branch })).toBe(1);
+    expect(shops()).toBe(0);
   });
 
   it("is refused whole when one can't be read", () => {

@@ -126,9 +126,7 @@ async function prepare(deps: Pick<WorkerDeps, "clock" | "partner">, tx: Tx, of: 
     LEFT JOIN app.payout_line l ON l.order_id = s.order_id AND l.pays
     ORDER BY s.handed_over_at, s.order_id COLLATE "C"
   `;
-  // Those that still wait, the one with the first sale collected first.
-  const firstOf = (id: string) => sales.findIndex((sale) => sale.payout_id === id);
-  const open = payouts.map(({ id }) => id).sort((a, b) => firstOf(a) - firstOf(b));
+  const open = payouts.map(({ id }) => id);
   const parts = sharedOut(
     sales.filter(({ payout_id: payout, payable }) => payable && (payout === null || open.includes(payout))),
     open,

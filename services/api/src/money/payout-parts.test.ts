@@ -53,18 +53,28 @@ describe("the payouts of a branch's sales", () => {
       [FIRST, 5_000, 3_000, 2_000],
       [SECOND, 4_000, 6_000],
     ]);
-    expect(sharedOut(waiting, [FIRST, SECOND], 10_000)).toEqual([
-      { payout_id: FIRST, stay: ["ord_0"], join: ["ord_2", "ord_4"] },
-      { payout_id: SECOND, stay: ["ord_1"], join: ["ord_3"] },
-    ]);
+    // Whichever is named first, the one with the first sale collected is.
+    for (const named of [
+      [FIRST, SECOND],
+      [SECOND, FIRST],
+    ])
+      expect(sharedOut(waiting, named, 10_000)).toEqual([
+        { payout_id: FIRST, stay: ["ord_0"], join: ["ord_2", "ord_4"] },
+        { payout_id: SECOND, stay: ["ord_1"], join: ["ord_3"] },
+      ]);
   });
 
-  it("cut one that waits above the ceiling, and keep one that nothing is left of, to be dropped", () => {
+  it("cut one that waits above the ceiling, and put last one that nothing is left of, to be dropped", () => {
     expect(sharedOut(sales([6_000, FIRST], [6_000, FIRST], [3_000, FIRST]), [FIRST], 10_000)).toEqual([
       { payout_id: FIRST, stay: ["ord_0", "ord_2"], join: [] },
       { payout_id: null, stay: [], join: ["ord_1"] },
     ]);
-    expect(sums(sales([1_000, SECOND]), [FIRST, SECOND], 10_000)).toEqual([[FIRST], [SECOND, 1_000]]);
+    // It's filled only when the others have no room.
+    expect(sums(sales([1_000, SECOND], [9_000]), [FIRST, SECOND], 10_000)).toEqual([[SECOND, 1_000, 9_000], [FIRST]]);
+    expect(sums(sales([1_000, SECOND], [9_001]), [FIRST, SECOND], 10_000)).toEqual([
+      [SECOND, 1_000],
+      [FIRST, 9_001],
+    ]);
   });
 
   it("pay two hundred sales at most, whatever the ceiling", () => {
@@ -78,60 +88,82 @@ describe("the payouts of a branch's sales", () => {
     ]);
   });
 
-  it("have each sale once, none above the ceiling but a sale alone, and no more of them than it takes: every short list", () => {
-    const one = [1, 2, 3, 5, 9].flatMap((amount) =>
-      [undefined, FIRST, SECOND].map((payout) => [amount, payout] as readonly [number, string?]),
-    );
-    let lists: (readonly (readonly [number, string?])[])[] = [[]];
-    const wrong: unknown[] = [];
-    let seen = 0;
-    for (let length = 0; length <= 4; length += 1) {
-      for (const list of lists)
-        for (const most of [null, 1, 2, 4, 6, 9, 14]) {
-          const asked = sales(...list);
-          const parts = shared(asked, [FIRST, SECOND], most);
-          const [waiting, made] = [parts.slice(0, 2), parts.slice(2)];
-          const fits = (sum: number) => most === null || sum <= most;
-          const right =
-            // Each sale once: it stays where it waited, or joins another.
-            parts
-              .flatMap(({ stay, join }) => [...stay, ...join])
-              .sort()
-              .join() === asked.map(({ order_id: id }) => id).join() &&
-            parts.every(({ payout_id: id, stay, sales: its }) =>
-              its.every((sale) => stay.includes(sale.order_id) === (id !== null && sale.payout_id === id)),
-            ) &&
-            // Those that wait, in their order, then the new ones, none of them empty.
-            waiting.map((part) => part.payout_id).join() === `${FIRST},${SECOND}` &&
-            made.every((part) => part.payout_id === null && part.join.length > 0) &&
-            // Under the ceiling, or a sale alone.
-            parts.every((part) => part.sales.length === 1 || fits(xof(part.sales))) &&
-            // One that fits as it waits keeps all its sales; one that doesn't, some.
-            [FIRST, SECOND].every((id, at) => {
-              const its = asked.filter((sale) => sale.payout_id === id);
-              const left = waiting[at]?.stay.length ?? 0;
-              return fits(xof(its)) ? left === its.length : left > 0;
-            }) &&
-            // A new one is made only for a sale that none before had room for.
-            made.every((part, at) =>
+  it(
+    "have each sale once, none above the ceiling but a sale alone, and no more of them than it takes: every short list",
+    () => {
+      const one = [1, 2, 3, 5, 9].flatMap((amount) =>
+        [undefined, FIRST, SECOND].map((payout) => [amount, payout] as readonly [number, string?]),
+      );
+      let lists: (readonly (readonly [number, string?])[])[] = [[]];
+      const wrong: unknown[] = [];
+      let seen = 0;
+      for (let length = 0; length <= 4; length += 1) {
+        for (const list of lists)
+          for (const most of [null, 1, 2, 4, 6, 9, 14]) {
+            const asked = sales(...list);
+            const parts = shared(asked, [FIRST, SECOND], most);
+            const [waiting, made] = [parts.slice(0, 2), parts.slice(2)];
+            const fits = (sum: number) => most === null || sum <= most;
+            /** Where the first sale each of the two still has stands; after them all when it has none. */
+            const [first = 0, second = 0] = waiting.map(({ stay }) =>
+              stay[0] === undefined ? length : asked.findIndex(({ order_id: id }) => id === stay[0]),
+            );
+            const right =
+              // Each sale once: it stays where it waited, or joins another.
               parts
-                .slice(0, at + 2)
-                .every(
-                  (before) => before.sales.length > 0 && !fits(xof(before.sales) + (part.sales[0]?.amount_xof ?? 0)),
-                ),
-            ) &&
-            // Shared out again, nothing moves.
-            sharedOut(
-              parts.flatMap(({ sales: its }, at) => its.map((sale) => ({ ...sale, payout_id: String(at) }))),
-              parts.map((_, at) => String(at)),
-              most,
-            ).every((part, at) => part.join.length === 0 && part.stay.length === parts[at]?.sales.length);
-          seen += 1;
-          if (!right) wrong.push([list, most, parts]);
-        }
-      lists = lists.flatMap((list) => one.map((each) => [...list, each]));
-    }
-    expect(wrong.slice(0, 3)).toEqual([]);
-    expect(seen).toBe(7 * (1 + 15 + 15 ** 2 + 15 ** 3 + 15 ** 4));
-  });
+                .flatMap(({ stay, join }) => [...stay, ...join])
+                .sort()
+                .join() === asked.map(({ order_id: id }) => id).join() &&
+              parts.every(({ payout_id: id, stay, sales: its }) =>
+                its.every((sale) => stay.includes(sale.order_id) === (id !== null && sale.payout_id === id)),
+              ) &&
+              // Those that wait, the one with the first sale first, whichever is named first; then the new ones, none empty.
+              waiting
+                .map((part) => part.payout_id)
+                .sort()
+                .join() === `${FIRST},${SECOND}` &&
+              first <= second &&
+              (first === length || JSON.stringify(shared(asked, [SECOND, FIRST], most)) === JSON.stringify(parts)) &&
+              made.every((part) => part.payout_id === null && part.join.length > 0) &&
+              // Under the ceiling, or a sale alone.
+              parts.every((part) => part.sales.length === 1 || fits(xof(part.sales))) &&
+              // One that fits as it waits keeps all its sales; one that doesn't, some.
+              waiting.every(({ payout_id: id, stay }) => {
+                const its = asked.filter((sale) => sale.payout_id === id);
+                return fits(xof(its)) ? stay.length === its.length : stay.length > 0;
+              }) &&
+              // One that had none, a new one above all, is for a sale that none before had room for.
+              parts.every(
+                (part, at) =>
+                  part.stay.length > 0 ||
+                  part.sales.length === 0 ||
+                  parts
+                    .slice(0, at)
+                    .every(
+                      (before) =>
+                        before.sales.length > 0 && !fits(xof(before.sales) + (part.sales[0]?.amount_xof ?? 0)),
+                    ),
+              ) &&
+              // Shared out again the next morning, nothing moves.
+              sharedOut(
+                asked.map((sale) => ({
+                  ...sale,
+                  payout_id: String(parts.findIndex((part) => part.sales.includes(sale))),
+                })),
+                parts.map((_, at) => String(at)),
+                most,
+              ).every(
+                ({ payout_id: at, stay, join }) => join.length === 0 && stay.length === parts[Number(at)]?.sales.length,
+              );
+            seen += 1;
+            if (!right) wrong.push([list, most, parts]);
+          }
+        lists = lists.flatMap((list) => one.map((each) => [...list, each]));
+      }
+      expect(wrong.slice(0, 3)).toEqual([]);
+      expect(seen).toBe(7 * (1 + 15 + 15 ** 2 + 15 ** 3 + 15 ** 4));
+    },
+    // Some 380 000 of them: two seconds alone, more beside others.
+    30_000,
+  );
 });

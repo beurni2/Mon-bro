@@ -43,10 +43,29 @@ const payableNow = (tx: Tx, now: ServerNow) => tx`
   )}) s
   WHERE s.state = 'payable'`;
 
-/** How many payouts with the sale `order` (a column) the partner refused: one closed without a trace isn't one of them. */
+/**
+ * Whether the partner refused `r` for a reason only it knows: not because of the account, which the shop then gives again
+ * (FQ129), nor was it closed without a trace.
+ */
+const refusedUnexplained = (tx: Tx) => tx`(r.refusal = 'other' AND NOT ${endedWithoutTrace(tx, "payout", tx`r`)})`;
+
+/** How many payouts with the sale `order` (a column) the partner refused so. */
 const refusals = (tx: Tx, order: Sql) => tx`(
   SELECT count(*)::int4 FROM app.payout_line was JOIN app.payout r ON r.id = was.payout_id
-  WHERE was.order_id = ${order} AND r.state = 'refused' AND NOT ${endedWithoutTrace(tx, "payout", tx`r`)})`;
+  WHERE was.order_id = ${order} AND ${refusedUnexplained(tx)})`;
+
+/** The last payout it refused so with the one of these sales it refused the most: the one to ask it about. */
+async function lastRefused(
+  tx: Tx,
+  sales: readonly PaidSale[],
+): Promise<{ readonly id: string; readonly reference: string } | undefined> {
+  const [last] = await tx<{ id: string; reference: string }[]>`
+    SELECT r.id, r.reference FROM app.payout_line was JOIN app.payout r ON r.id = was.payout_id
+    WHERE was.order_id = ANY (${sales.map(({ order_id: id }) => id)}) AND ${refusedUnexplained(tx)}
+    ORDER BY count(*) OVER (PARTITION BY was.order_id) DESC, r.created_at DESC, r.id COLLATE "C" LIMIT 1
+  `;
+  return last;
+}
 
 /**
  * Whether `p` is listed: one with nothing left to pay isn't, until the next preparation (T55). `states`, only those; what
@@ -80,7 +99,8 @@ export interface PayoutRow {
   readonly refusal: "account" | "other" | null;
   /** Whether it's over because the partner has no trace of it, or it had told us of it and has none since. */
   readonly no_trace: boolean;
-  /** While it's prepared, how often the partner refused one of its sales, the most of them all; null afterwards. */
+  /** While it's prepared, how often the partner refused one of its sales for a reason only it knows, the most of them all;
+   * null afterwards. */
   readonly refused_before: number | null;
   readonly asks: boolean;
   readonly branch_id: string;
@@ -252,8 +272,10 @@ export async function studioPayout(
            ${differenceAbout(tx, tx`f.payout_id = ${row.id}`)} AS difference
   `;
   const { next, keptBy } = await nextSending(tx, row, now);
+  const refused = (row.refused_before ?? 0) === 0 ? undefined : await lastRefused(tx, row.lines);
   return {
     ...payoutSummary(row),
+    ...(refused === undefined ? {} : { last_refused: refused }),
     currency: "XOF",
     ...(row.provider_reference === null ? {} : { provider_reference: row.provider_reference }),
     lines: row.lines.map((line) => ({

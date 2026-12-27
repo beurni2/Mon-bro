@@ -77,8 +77,34 @@ const toSend = async (world: PaymentWorld, finance: string, shop: PaidShop): Pro
     "listStudioPayouts",
     await ask(world, finance, "GET", `/v1/studio/payouts?state=preparing&branch_id=${shop.branch}`),
   )["items"] as Json[];
-const page = async (world: PaymentWorld, finance: string, id: string): Promise<Json> =>
+const page = async (world: PaymentWorld, finance: string, id = ""): Promise<Json> =>
   readAs("getStudioPayout", await ask(world, finance, "GET", `/v1/studio/payouts/${id}`));
+/** A payout by its reference, as another's page names it. */
+const link = (payout: SeenPayout | undefined) => ({ id: payout?.id, reference: payout?.reference });
+/** The shop's owner gives an account, the same or another, which the partner verifies at once. */
+async function givesAccount(world: PaymentWorld, { merchant }: PaidShop, network: string): Promise<void> {
+  const given = new Date(Number(world.now().epochMicroseconds / 1000n)).toISOString();
+  await world.sql.begin(async (tx) => {
+    await tx`UPDATE app.payout_account SET replaced_at = ${given}, version = version + 1
+             WHERE merchant_id = ${merchant} AND replaced_at IS NULL`;
+    await verifiedAccount(tx, merchant, given, network);
+  });
+}
+
+/** The partner refuses the payout prepared now for `shop`, or the one of a sale of its: which it was. */
+async function refuses(
+  world: PaymentWorld,
+  finance: string,
+  shop: PaidShop,
+  { sale, as = "refused" }: { sale?: string | undefined; as?: "refused" | "account_closed" } = {},
+): Promise<SeenPayout | undefined> {
+  await prepare(world);
+  const payout = (await waiting(world, shop)).find(({ pays }) => sale === undefined || pays.includes(sale));
+  await world.plays.play("payout", payout?.reference ?? "", as);
+  await sendNow(world, finance, [payout?.id ?? ""]);
+  await world.pass(HOUR);
+  return payout;
+}
 
 describe("a branch's sales, under what the partner pays at once", () => {
   it(
@@ -169,12 +195,7 @@ describe("a branch's sales, under what the partner pays at once", () => {
       ]);
       // The first gives an account on another network: once its 72 hours have passed, that network's ceiling is the one.
       const [first] = shops;
-      const given = new Date(Number(world.now().epochMicroseconds / 1000n)).toISOString();
-      await world.sql.begin(async (tx) => {
-        await tx`UPDATE app.payout_account SET replaced_at = ${given}, version = version + 1
-                 WHERE merchant_id = ${first.merchant} AND replaced_at IS NULL`;
-        await verifiedAccount(tx, first.merchant, given, "reseau_b");
-      });
+      await givesAccount(world, first, "reseau_b");
       await world.pass(3 * DAY + HOUR);
       await prepare(world);
       expect(await shared(world, first, all[0] ?? [])).toEqual([[9_000, 9_000, 9_000]]);
@@ -213,22 +234,29 @@ describe("money the partner refused before (S11; T34, T41)", () => {
       const sales = await sells(world, shop, [15_000, 15_000]);
       await world.pass(HELD_FOR);
       // Refused for its sum: its sales are in the next morning's, day after day.
+      let last: SeenPayout | undefined;
       for (const before of [0, 1]) {
         await prepare(world);
         const [payout, ...others] = await waiting(world, shop);
         expect(others).toEqual([]);
         expect(await toSend(world, finance, shop)).toMatchObject([{ id: payout?.id, refused_before: before }]);
-        expect(await page(world, finance, payout?.id ?? "")).toMatchObject({ refused_before: before });
+        const shown = await page(world, finance, payout?.id);
+        expect(shown["refused_before"]).toBe(before);
+        // The one to ask the partner about.
+        expect(shown["last_refused"]).toEqual(last === undefined ? undefined : link(last));
         expect((await preview(world, finance, [payout?.id ?? ""]))["payouts"]).toMatchObject([
           { id: payout?.id, refused_before: before },
         ]);
         await sendNow(world, finance, [payout?.id ?? ""]);
         // On its way, then refused, it's no longer said: its own state is.
-        expect(await page(world, finance, payout?.id ?? "")).not.toHaveProperty("refused_before");
+        const sent = await page(world, finance, payout?.id);
         await world.pass(HOUR);
-        const refused = await page(world, finance, payout?.id ?? "");
+        const refused = await page(world, finance, payout?.id);
+        expect(sent["state"]).toBe("sent");
         expect(refused).toMatchObject({ state: "refused", refusal: "other", amount_xof: 30_000 });
-        expect(refused).not.toHaveProperty("refused_before");
+        for (const field of ["refused_before", "last_refused"])
+          for (const gone of [sent, refused]) expect(gone, field).not.toHaveProperty(field);
+        last = payout;
       }
       names(world, { reseau_a: 20_000 });
       const more = [...sales, ...(await sells(world, shop, [5_000]))];
@@ -240,6 +268,104 @@ describe("money the partner refused before (S11; T34, T41)", () => {
       await sendNow(world, finance, ids(await waiting(world, shop)));
       await world.pass(MINUTE);
       expect(await shared(world, shop, more, "confirmed")).toEqual([[15_000, 5_000], [15_000]]);
+    }),
+  );
+
+  it(
+    "is said of a sale above the ceiling, refused alone day after day while the others are paid",
+    trial(async (world) => {
+      names(world, { reseau_a: 12_000 });
+      turnsDownAbove(world, 12_000);
+      const finance = await someone(world, "finance");
+      const shop = await paidShop(world);
+      const sales = await sells(world, shop, [9_000, 15_000, 2_000]);
+      const said = async () =>
+        (await toSend(world, finance, shop)).map((row) => [row["amount_xof"], row["refused_before"]]).sort();
+      const goes = async () => {
+        await sendNow(world, finance, ids(await waiting(world, shop)));
+        await world.pass(MINUTE);
+      };
+      await world.pass(HELD_FOR);
+      await prepare(world);
+      expect(await said()).toEqual([
+        [11_000, 0],
+        [15_000, 0],
+      ]);
+      await goes();
+      await prepare(world);
+      expect(await said()).toEqual([[15_000, 1]]);
+      await goes();
+      // One collected since waits for neither.
+      sales.push(...(await sells(world, shop, [4_000])));
+      await world.pass(HELD_FOR);
+      await prepare(world);
+      expect(await shared(world, shop, sales)).toEqual([[15_000], [4_000]]);
+      expect(await said()).toEqual([
+        [15_000, 2],
+        [4_000, 0],
+      ]);
+      const [above, below] = await waiting(world, shop);
+      const refused = (await payoutsOf(world, shop)).filter(({ state }) => state === "refused");
+      expect(refused).toHaveLength(2);
+      expect((await page(world, finance, above?.id))["last_refused"]).toEqual(link(refused[1]));
+      expect(await page(world, finance, below?.id)).not.toHaveProperty("last_refused");
+      await goes();
+      expect(await shared(world, shop, sales, "confirmed")).toEqual([[9_000, 2_000], [4_000]]);
+    }),
+  );
+
+  it(
+    "names the last one of the sale refused the most, though another's was refused since",
+    trial(async (world) => {
+      names(world, { reseau_a: 12_000 });
+      const finance = await someone(world, "finance");
+      const shop = await paidShop(world);
+      const another = await paidShop(world);
+      const sales = await sells(world, shop, [9_000]);
+      await sells(world, another, [7_000]);
+      await world.pass(HELD_FOR);
+      // Another shop's, refused more often, is nothing of this one's.
+      for (let time = 0; time < 3; time += 1) await refuses(world, finance, another);
+      await refuses(world, finance, shop);
+      const last = await refuses(world, finance, shop);
+      sales.push(...(await sells(world, shop, [8_000])));
+      await world.pass(HELD_FOR);
+      // Each waits in its own: the second one's leaves alone, and is refused.
+      await prepare(world);
+      expect(await shared(world, shop, sales)).toEqual([[9_000], [8_000]]);
+      await refuses(world, finance, shop, { sale: sales[1]?.order });
+      names(world, { reseau_a: null });
+      await prepare(world);
+      expect(await shared(world, shop, sales)).toEqual([[9_000, 8_000]]);
+      const [both] = await waiting(world, shop);
+      expect(await page(world, finance, both?.id)).toMatchObject({ refused_before: 2, last_refused: link(last) });
+    }),
+  );
+
+  it(
+    "isn't said of money refused because of the account, which the shop has given again since (FQ129)",
+    trial(async (world) => {
+      const finance = await someone(world, "finance");
+      const shop = await paidShop(world);
+      const [sale] = await sells(world, shop, [15_000]);
+      await world.pass(HELD_FOR);
+      const forItsAccount = await refuses(world, finance, shop, { as: "account_closed" });
+      expect(await onlyPayout(world, shop)).toMatchObject({ id: forItsAccount?.id, refusal: "account" });
+      await givesAccount(world, shop, "reseau_a");
+      await world.pass(3 * DAY + HOUR);
+      await prepare(world);
+      const [again] = await waiting(world, shop);
+      expect(again?.pays).toEqual([sale?.order]);
+      expect(await toSend(world, finance, shop)).toMatchObject([{ id: again?.id, refused_before: 0 }]);
+      expect(await page(world, finance, again?.id)).not.toHaveProperty("last_refused");
+      // Refused since for a reason only the partner knows, that one alone counts.
+      const forAnother = await refuses(world, finance, shop);
+      await prepare(world);
+      const [last] = await waiting(world, shop);
+      expect(await page(world, finance, last?.id)).toMatchObject({
+        refused_before: 1,
+        last_refused: link(forAnother),
+      });
     }),
   );
 });

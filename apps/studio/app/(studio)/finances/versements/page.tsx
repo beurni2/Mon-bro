@@ -41,6 +41,7 @@ import { StatusPanel } from "../../status.tsx";
 import { Simulation } from "../simulation.tsx";
 import { moneyHealth, Waiting } from "../waiting.tsx";
 import { RefusedBefore } from "./refused-before.tsx";
+import { InSeveral } from "./several.tsx";
 
 export const metadata: Metadata = { title: t("payouts.title") };
 
@@ -189,6 +190,7 @@ export default async function PayoutsPage({
           </tbody>
         </table>
       )}
+      {list === "to_send" ? <InSeveral shops={page.shops} payouts={page.items.length} /> : null}
       {/* The first of them, as many as one sending takes: on the first page alone. */}
       {list === "to_send" && cursor === null && !none ? (
         <div className="actions-row">

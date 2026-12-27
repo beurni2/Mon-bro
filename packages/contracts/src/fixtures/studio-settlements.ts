@@ -102,8 +102,10 @@ const page = <T extends object>(row: T, more: object = {}) => ({
   ...more,
 });
 const preparingPage = page(preparingRow, { can_send: true });
+/** Sent on the 6th, then on the 7th, and refused both times. */
 const refusedTwicePage = page(refusedTwiceRow, {
-  lines: [{ ...kitLine("W5RD-8NHL"), amount_xof: 75_000, collected_at: dec(4, "09:20") }],
+  last_refused: { id: "pyo_issa_1207", reference: "M3KC-7PWX" },
+  lines: [{ ...kitLine("W5RD-8NHL"), amount_xof: 75_000, collected_at: dec(3, "09:20") }],
   branch_money: {
     ...{ simulated: true, at_partner_xof: 75_000, ready_xof: 75_000 },
     ...{ on_its_way_xof: 0, waiting_xof: 0, blocked_xof: 0 },

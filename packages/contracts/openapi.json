@@ -83857,7 +83857,7 @@
                           "payment_id": "pay_kit_w5rd",
                           "product_title": "Kit solaire",
                           "amount_xof": 75000,
-                          "collected_at": "2026-12-04T09:20:00Z"
+                          "collected_at": "2026-12-03T09:20:00Z"
                         }
                       ],
                       "branch_money": {
@@ -83877,7 +83877,11 @@
                       "can_send": true,
                       "kept_by": [],
                       "can_check": false,
-                      "server_time": "2026-12-08T10:00:00Z"
+                      "server_time": "2026-12-08T10:00:00Z",
+                      "last_refused": {
+                        "id": "pyo_issa_1207",
+                        "reference": "M3KC-7PWX"
+                      }
                     }
                   },
                   "sent": {
@@ -123136,7 +123140,7 @@
           "refused_before": {
             "type": "integer",
             "minimum": 0,
-            "description": "While `preparing`: how many payouts that held one of its sales the partner has refused, for the sale that met the most of them. One the partner has no trace of isn't one. Absent once it's sent."
+            "description": "While `preparing`: how many payouts that held one of its sales the partner has refused for a reason it alone knows (`other`), for the sale that met the most of them. One it has no trace of isn't one of them. Absent once it's sent."
           },
           "prepared_at": {
             "type": "string",
@@ -123158,6 +123162,26 @@
           },
           "partner": {
             "$ref": "#/components/schemas/PartnerWord"
+          },
+          "last_refused": {
+            "type": "object",
+            "required": [
+              "id",
+              "reference"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "An opaque id."
+              },
+              "reference": {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$",
+                "description": "Its reference. Random: it names nothing else and is never a secret (T13)."
+              }
+            },
+            "description": "With `refused_before` at 1 or more: the last payout the partner refused with that sale, the one to ask it about."
           },
           "currency": {
             "type": "string",
@@ -123631,7 +123655,7 @@
           "refused_before": {
             "type": "integer",
             "minimum": 0,
-            "description": "While `preparing`: how many payouts that held one of its sales the partner has refused, for the sale that met the most of them. One the partner has no trace of isn't one. Absent once it's sent."
+            "description": "While `preparing`: how many payouts that held one of its sales the partner has refused for a reason it alone knows (`other`), for the sale that met the most of them. One it has no trace of isn't one of them. Absent once it's sent."
           },
           "prepared_at": {
             "type": "string",

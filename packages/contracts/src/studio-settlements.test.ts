@@ -259,6 +259,24 @@ describe("money the partner refused before (S11; T34, T41)", () => {
     // One sent by a server that doesn't count yet reads all the same.
     expect(schemas["StudioPayout"]?.required).not.toContain("refused_before");
   });
+
+  it("names the last one refused on its own page alone, to ask the partner about it: prepared since, and collected two days before", () => {
+    for (const { where, value } of objects(["listStudioPayouts", "previewStudioPayouts"], "refused_before"))
+      expect(value, where).not.toHaveProperty("last_refused");
+    const pages = objects(["getStudioPayout"], "refused_before", "lines");
+    expect(pages.filter(({ value }) => "last_refused" in value)).toHaveLength(1);
+    for (const { where, value } of pages) {
+      const last = value.last_refused as JsonObject | undefined;
+      expect(last !== undefined, where).toBe(num(value.refused_before) > 0);
+      if (last === undefined) continue;
+      expect(last.id, where).not.toBe(value.id);
+      // Refused once a day at most: its first sale was ready that many mornings before.
+      const [first] = list(value.lines);
+      expect(at(value.prepared_at) - at(first?.collected_at), where).toBeGreaterThanOrEqual(
+        (2 + num(value.refused_before)) * 24 * 3_600_000,
+      );
+    }
+  });
 });
 
 describe("the sales not payable yet", () => {

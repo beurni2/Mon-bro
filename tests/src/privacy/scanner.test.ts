@@ -76,6 +76,7 @@ describe("the leak scanner", () => {
       ...["StudioMoneyHealth", "StudioMoneyHealth.oldest_unresolved_payment", "StudioMoneyHealth.oldest_open_refund"],
       ...["StudioMoneyHealth.oldest_unsettled_payout", "StudioMoneyHealth.oldest_open_difference"],
       ...["StudioPayment.difference", "StudioRefund.difference", "StudioPayout.difference"],
+      "StudioPayout.last_refused",
       ...["StudioStatementPage", "StudioStatementSummary", "StudioStatement", "StatementSide"],
       ...["StudioDifferencePage", "StudioDifferenceSummary", "StudioDifferenceSummary.blocks", "StudioDifference"],
       ...["StudioDifference.blocks", "StudioDifference.payment", "StudioDifference.refund"],

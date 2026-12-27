@@ -30,6 +30,7 @@ import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { Simulation } from "../simulation.tsx";
 import { RefusedBefore } from "./refused-before.tsx";
+import { InSeveral } from "./several.tsx";
 import { SendFlow, type Closed } from "./send-flow.tsx";
 
 /** What stands between the operator and the sums. */
@@ -187,6 +188,7 @@ function Leaving({ preview }: { readonly preview: SendingPreview }): ReactNode {
         </tbody>
       </table>
       <p className="strong">{totalWords(preview)}</p>
+      <InSeveral shops={preview.shops} payouts={preview.payouts.length} />
     </section>
   );
 }
@@ -200,6 +202,8 @@ function LeftOut({ preview: { leftOut } }: { readonly preview: SendingPreview })
         {leftOut.map(({ id, reference, branchId, place, why }) => (
           <li key={id}>
             <span className="strong">{shopName(place)}</span>
+            {/* A shop may have another that leaves. */}
+            <span className="block reference secondary">{reference}</span>
             <span className="block">{t(`payouts.send.${why}`)}</span>
             {why === "already_sent" ? (
               <Link className="link-button" href={payoutHref(id)} prefetch={false}>
