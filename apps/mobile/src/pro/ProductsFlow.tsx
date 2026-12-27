@@ -440,6 +440,14 @@ export function ProductsHome() {
         router.push({ pathname: "/pro/boutique/produits/gerer", params: { ids: registrations.join(",") } });
         setSelected(null);
       }}
+      onPlan={
+        hasCapability(active.capabilities, "publish_offers")
+          ? (produit) => {
+              say(null);
+              router.push({ pathname: "/pro/boutique/produits/creer/pieces", params: { produit } });
+            }
+          : null
+      }
       notice={notice}
       onAdd={() => {
         say(null);

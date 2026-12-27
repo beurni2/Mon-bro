@@ -43,7 +43,7 @@ import {
 } from "../screens/Preferences.tsx";
 import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
 import { AccessDenied, ActiveRole, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
-import { ProEmpty, ProHeader, ProNoShop, type NoShop, type ProTab } from "../screens/Pro.tsx";
+import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop, type ProTab } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
@@ -285,6 +285,7 @@ import {
   labMoney,
   labPaymentCases,
   labPayments,
+  labEditor,
   labPlans,
   labQuotes,
   labSaved,
@@ -346,7 +347,30 @@ import {
   offerPageOf,
   photoItem,
   previewCardOf,
+  warrantyChoices,
 } from "../pro/offerWords.ts";
+import type { PlanCheck, PlanEdition, PlanProblem } from "../api/branchPlans.ts";
+import { editionView, heldView, publishedView, sum } from "../pro/planEdition.ts";
+import {
+  depositWords,
+  endDays,
+  errorsOf,
+  firstDays,
+  lastDays,
+  NEW_PLAN,
+  pickupOf,
+  type PlanFields,
+} from "../pro/planForm.ts";
+import {
+  PlanPieces,
+  PlanPrices,
+  PlanProducts,
+  PlanPublish,
+  PlanPublished,
+  PlanWaits,
+  type PlanPublishProps,
+  type PlanWaitsProps,
+} from "../screens/PlanEditor.tsx";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
@@ -499,7 +523,7 @@ const overview = (props: Partial<OverviewProps>) => (
 /** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it. */
 const pro = (tab: ProTab, route: string) => (
   <WithTabs active={route} pro>
-    <ProEmpty tab={tab} header={awaHeader} onBack={noop} onRequests={noop} />
+    <ProEmpty tab={tab} header={awaHeader} onBack={noop} onRequests={noop} onPlan={noop} />
   </WithTabs>
 );
 
@@ -545,6 +569,7 @@ const products = (offline: boolean, none = false, filter?: ProductFilter) =>
       onSelecting={noop}
       onToggle={noop}
       onManage={noop}
+      onPlan={noop}
       onAdd={noop}
       pending={none ? [] : [pendingOf(labProposals.submitted), pendingOf(labProposals.refused)]}
       onFollow={noop}
@@ -552,6 +577,93 @@ const products = (offline: boolean, none = false, filter?: ProductFilter) =>
     />,
   );
 const { tcl, poloM, poloS, hisense } = labProducts.cards;
+
+/** M13 · a shop writes a Plan d'offre (Stage 6, slice 7), as handoff 8's F12 to F14 draw it, in the Boutique tab. */
+const planPage = (fields: PlanFields, problems: readonly PlanProblem[] = [], deposit: PlanCheck["deposit"] = null) => ({
+  header: ownerHeader,
+  fields,
+  onChange: noop,
+  errors: errorsOf(problems, { fields, zone: fixtures.pro.branch, deposit, now: labEditor.now }),
+  attempt: 0,
+  busy: false,
+  stopped: null,
+  refusal: undefined,
+  offline: false,
+});
+const planWaits = (why: PlanWaitsProps["why"]) =>
+  shop(
+    <PlanWaits
+      header={ownerHeader}
+      why={why}
+      missing={why === "checks" ? ["settlement_identity", "operational_readiness"] : []}
+      zone={fixtures.pro.branch}
+      onAccount={noop}
+      onProducts={why === "sold" ? noop : null}
+    />,
+  );
+const planPieces = (fields: PlanFields, problems: readonly PlanProblem[] = [], free = labEditor.free, full = false) =>
+  shop(
+    <PlanPieces
+      full={full}
+      {...planPage(fields, problems)}
+      card={cardOf(labEditor.card)}
+      condition={conditionWord("new")}
+      free={tp("plans.free", { count: free })}
+      warranties={warrantyChoices(false, fields.warranty)}
+      open={false}
+      onOpen={noop}
+      onNext={noop}
+    />,
+  );
+const planPrices = (fields: PlanFields, problems: readonly PlanProblem[], deposit: NonNullable<PlanCheck["deposit"]>) =>
+  shop(
+    <PlanPrices
+      {...planPage(fields, problems, deposit)}
+      simulated
+      canAdd={fields.rows.length < labEditor.limits.tiersMax}
+      canRemove
+      highest={sum(15_000)}
+      depositHint={depositWords(deposit)}
+      onNext={noop}
+    />,
+  );
+const labEditorView = (edition: PlanEdition) =>
+  editionView(edition, {
+    card: labEditor.card,
+    condition: "new",
+    account: {
+      text: tp("account.line", { network: "Réseau A", suffix: "42" }),
+      spoken: tp("account.lineSpoken", { network: "Réseau A", suffix: "42" }),
+    },
+    now: labEditor.now,
+  });
+const planPublish = (more: Partial<PlanPublishProps> = {}) => {
+  const { fields, limits, now } = labEditor;
+  const { from, until } = pickupOf(fields, limits, null);
+  return shop(
+    <PlanPublish
+      {...planPage(fields)}
+      place={awaPlace}
+      simulated
+      open={null}
+      onOpen={noop}
+      endDays={endDays(limits, now, fields.endDay)}
+      collects={{
+        from,
+        until,
+        firstDays: firstDays(limits, fields.endDay, now, from),
+        lastDays: lastDays(limits, from, now, until, null),
+      }}
+      edition={labEditorView(labEditor.edition)}
+      checking={false}
+      read
+      elsewhere={null}
+      held={null}
+      onPublish={noop}
+      {...more}
+    />,
+  );
+};
 /** A report, as a screen holds it (src/requests/reportFlow.ts): the panel open under a message (part 6d)
  * or a request (M05) with a reason chosen, or what was reported, thanked if just now. */
 type LabReport<R extends string = ReportReason> = {
@@ -4242,6 +4354,49 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSee={noop}
       />,
     ),
+  "M13-quel-produit": () =>
+    shop(
+      <PlanProducts
+        header={ownerHeader}
+        items={mine3.slice(0, 3).map(({ registration, title, line, condition }, index) => ({
+          registration,
+          title,
+          line: [line, condition].filter(Boolean).join(" · "),
+          begun: ([null, "written", "sent"] as const)[index] ?? null,
+        }))}
+        onPick={noop}
+        onProducts={noop}
+        offline={false}
+      />,
+    ),
+  "M13-pas-encore": () => planWaits("checks"),
+  "M13-photo-attendue": () => planWaits("photo"),
+  "M13-plus-en-vente": () => planWaits("sold"),
+  "M13-adresse-en-verification": () => planWaits("address"),
+  "M13-suspendu": () => planWaits("suspended"),
+  "M13-chargement": () => shop(<ProWaiting header={ownerHeader} testID="plan-waiting" />),
+  "M13-echec": () =>
+    shop(<ProWaiting header={ownerHeader} testID="plan-waiting" stopped={{ kind: "unavailable", retry: noop }} />),
+  "M13-trois-brouillons": () => planPieces(NEW_PLAN, [], labEditor.free, true),
+  "M13-produit-et-stock": () => planPieces(labEditor.fields),
+  "M13-pieces-insuffisantes": () => planPieces(labEditor.fields, labEditor.short, "22"),
+  "M13-paliers-et-paiement": () => planPrices(labEditor.fields, [], labEditor.deposit),
+  "M13-paliers-invalides": () => planPrices(labEditor.wrong, labEditor.problems, labEditor.wrongDeposit),
+  "M13-conditions-et-apercu": () => planPublish(),
+  "M13-conditions-et-apercu-bas": () => atEnd(planPublish()),
+  "M13-conditions-et-apercu-total": () => atEnd(planPublish({ edition: labEditorView(labEditor.inFull) })),
+  "M13-conditions-et-apercu-a-corriger": () =>
+    planPublish({ edition: null, elsewhere: { page: "prices", onFix: noop } }),
+  "M13-conditions-et-apercu-change": () =>
+    atEnd(planPublish({ edition: null, checking: true, read: false, refusal: tp("plans.publish.changed") })),
+  "M13-conditions-et-apercu-hors-connexion": () => atEnd(planPublish({ offline: true })),
+  "M13-envoi-incertain": () =>
+    planPublish({
+      held: heldView(labEditor.fields, labEditor.card.title, labEditor.now),
+      edition: null,
+    }),
+  "M13-publie": () =>
+    shop(<PlanPublished header={ownerHeader} view={publishedView(labEditor.published)} title="" onDone={noop} />),
   "M16-aucune-vente": () => pro("sales", "ventes"),
   "M16-a-remettre": () => counterBoard("ready"),
   "M16-remis": () => counterBoard("collected"),

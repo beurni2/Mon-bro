@@ -48,6 +48,10 @@ type Props = {
   tall?: boolean | undefined;
   /** A multiline field in a dock: it grows to four lines, then scrolls its words. */
   bounded?: boolean | undefined;
+  /** The label is only heard: the head of its column says it (M13's prices). */
+  labelHeard?: boolean | undefined;
+  /** Words written before what's typed, inside the field (M13's « À partir de »). */
+  prefix?: string | undefined;
   /** The unit written after what's typed, inside the field ("F CFA", "pouces"). */
   suffix?: string | undefined;
   /** The hint stays under the error, as F09 draws it. */
@@ -88,6 +92,8 @@ export function TextField({
   multiline,
   tall,
   bounded,
+  labelHeard,
+  prefix,
   suffix,
   hintWithError,
   note,
@@ -105,20 +111,28 @@ export function TextField({
   }, [opens]);
   // With a unit after the figures, the field is heard with it ("Budget total…, F CFA"): the unit's
   // own text is hidden from the reader, so it isn't heard apart.
-  const heard = suffix ? `${spoken ?? label}, ${suffix}` : spoken;
+  const heard = suffix ? `${spoken ?? label}, ${suffix}` : (spoken ?? (labelHeard ? label : undefined));
+  const boxed = suffix !== undefined || prefix !== undefined;
   return (
     <View style={styles.stack}>
-      <Txt variant="strong" nativeID={labelId}>
-        {label}
-      </Txt>
+      {labelHeard ? null : (
+        <Txt variant="strong" nativeID={labelId}>
+          {label}
+        </Txt>
+      )}
       {note}
       <View style={[styles.ring, focused && !error && styles.ringOn]}>
         <Pressable
           onPress={() => input.current?.focus()}
           accessible={false}
-          disabled={!suffix}
-          style={suffix ? [styles.field, styles.row, styles.unitRow, error ? styles.invalid : null] : undefined}
+          disabled={!boxed}
+          style={boxed ? [styles.field, styles.row, styles.unitRow, error ? styles.invalid : null] : undefined}
         >
+          {prefix ? (
+            <Txt style={styles.shrink} importantForAccessibility="no" accessibilityElementsHidden>
+              {prefix}
+            </Txt>
+          ) : null}
           <TextInput
             ref={input}
             testID={testID}
@@ -148,7 +162,7 @@ export function TextField({
             multiline={multiline}
             {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: bounded === true } : {})}
             style={
-              suffix
+              boxed
                 ? [styles.input, styles.figures]
                 : [
                     styles.field,
