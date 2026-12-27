@@ -25,6 +25,11 @@
 // again and, if it is open, stops and says so: a commit can't be undone (`migrate`). The check
 // guards against mistakes in files the project writes and reviews; it isn't a sandbox.
 //
+// To change a table a file waits for whoever is reading it, and everyone who comes after waits behind
+// it, the API's requests included. So it waits a short while, then gives way: its transaction ends,
+// with nothing kept, those behind it go through, and it's tried again a little later, a few times
+// (`GIVES_WAY`; docs/plans/stage-4-database-limits.md).
+//
 // A failure is reported by the file's name and the database's error code, constraint, table and
 // column, and the position in the file: never the driver's message or detail, which quote the
 // values of a row ("Key (phone_e164)=(…) already exists"), and which the `ops` workflow's log would
@@ -295,6 +300,33 @@ function fileName(file: MigrationFile): string {
   return `${String(file.version).padStart(4, "0")}_${file.name}.sql`;
 }
 
+/** When a file gives way to whoever uses what it changes, in milliseconds. */
+export interface GivesWay {
+  /**
+   * How long it waits for one lock: longer than the second after which Postgres ends a cleaning of its own that's in
+   * the way (an autovacuum), and less than the API's requests wait behind it (./connection.ts `API_LINK`), though they
+   * wait behind each lock it already has while it waits for the next.
+   */
+  readonly after: number;
+  /** The pause before each new try; past the last, the runner stops. */
+  readonly pauses: readonly number[];
+}
+
+/** Six tries, over about forty seconds: the API's own statements end in eight (./connection.ts `API_LINK`). */
+export const GIVES_WAY: GivesWay = { after: 1_500, pauses: [1_000, 2_000, 4_000, 8_000, 15_000] };
+
+/** A file that gave way: nothing of it is kept, and it may be tried again. */
+class GaveWay extends Error {}
+
+/** What says others use what a file changes: a lock not had within `lock_timeout`, or a deadlock with them, lost. */
+const IN_USE = new Set<unknown>(["55P03", "40P01"]);
+
+/** The runner's error for the driver's, which isn't its cause: that one's message can quote a row's values (T13). */
+function reported(message: string, error: unknown): Error {
+  const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+  return IN_USE.has(code) ? new GaveWay(message) : new Error(message);
+}
+
 /**
  * Runs one migration in `tx`, the transaction `migrate` opened for it under the lock, and records
  * it, or throws and leaves the transaction to roll back. The ledger records it first, so no code
@@ -307,9 +339,8 @@ function fileName(file: MigrationFile): string {
  */
 export async function applyMigration(tx: postgres.TransactionSql, file: MigrationFile): Promise<void> {
   await tx`SELECT pg_catalog.set_config('search_path', '', true)`;
-  // Read in the catch and thrown after it, without the driver's error as its cause: that error's
-  // message can quote a row's values (T13).
-  let failure: string | undefined;
+  // Read in the catch and thrown after it, without the driver's error as its cause (`reported`).
+  let failure: Error | undefined;
   try {
     await tx`
       INSERT INTO app.schema_migrations (version, name, sha256)
@@ -324,12 +355,15 @@ export async function applyMigration(tx: postgres.TransactionSql, file: Migratio
     await tx`SELECT pg_catalog.set_config('search_path', '', true)`;
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    failure = /EXECUTE of transaction commands is not implemented|invalid transaction termination/.test(message)
-      ? `migrate: ${fileName(file)} begins, ends or splits its transaction (${describe(error)}); the runner runs ` +
-        "each file in one transaction of its own, and keeps nothing of this one (T15)"
-      : `migrate: ${fileName(file)} failed: ${describe(error)}`;
+    failure = reported(
+      /EXECUTE of transaction commands is not implemented|invalid transaction termination/.test(message)
+        ? `migrate: ${fileName(file)} begins, ends or splits its transaction (${describe(error)}); the runner runs ` +
+            "each file in one transaction of its own, and keeps nothing of this one (T15)"
+        : `migrate: ${fileName(file)} failed: ${describe(error)}`,
+      error,
+    );
   }
-  if (failure !== undefined) throw new Error(failure);
+  if (failure !== undefined) throw failure;
   const problems = await closedProblems(tx);
   if (problems.length > 0) {
     throw new Error(`migrate: ${fileName(file)} would leave the schema app open (T15): ` + problems.join("; "));
@@ -342,24 +376,46 @@ export async function applyMigration(tx: postgres.TransactionSql, file: Migratio
  * a row's values (T13). The runner's own errors pass as they are.
  */
 async function withoutDetails<T>(context: () => string, run: () => Promise<T>): Promise<T> {
-  let failure: string;
+  let failure: Error;
   try {
     return await run();
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("migrate: ")) throw error;
-    failure = `migrate: ${context()}: ${describe(error)}`;
+    failure = reported(`migrate: ${context()}: ${describe(error)}`, error);
   }
-  throw new Error(failure);
+  throw failure;
+}
+
+/** What `run` answers, run again each time it gave way (`GaveWay`), as `givesWay` says. */
+async function givingWay<T>(givesWay: GivesWay, log: (line: string) => void, run: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries += 1) {
+    let stopped: GaveWay;
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof GaveWay)) throw error;
+      stopped = error;
+    }
+    const inUse = `${stopped.message}: what it changes is in use`;
+    const pause = givesWay.pauses[tries - 1];
+    if (pause === undefined) {
+      throw new Error(`${inUse}, after ${String(tries)} tries; nothing of it is kept: run it again`);
+    }
+    log(`${inUse}, so it gave way; it tries again in ${String(pause / 1000)} s`);
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
 }
 
 /**
- * Applies every pending migration in `dir`, one transaction each, and returns those it applied.
+ * Applies every pending migration in `dir`, one transaction each, and returns those it applied. One that finds
+ * what it changes in use gives way and is tried again, as `givesWay` says.
  * It must run as the owner of the schema `app` (`monbro_app`), never as a superuser.
  */
 export async function migrate(
   sql: postgres.Sql,
   dir: string,
   log: (line: string) => void = () => undefined,
+  givesWay: GivesWay = GIVES_WAY,
 ): Promise<MigrationFile[]> {
   const files = await readMigrations(dir);
   const [who] = await sql<{ me: string; owner: string | null; superuser: boolean }[]>`
@@ -373,28 +429,32 @@ export async function migrate(
   }
   const done: MigrationFile[] = [];
   for (;;) {
-    let pending: MigrationFile | undefined;
-    let checked = false;
-    const next = await withoutDetails(
-      () =>
-        pending === undefined
-          ? "the ledger couldn't be locked or read"
-          : `${fileName(pending)} failed${checked ? " at its commit" : ""}`,
-      () =>
-        sql.begin(async (tx) => {
-          await tx`SELECT pg_catalog.pg_advisory_xact_lock(${LOCK_KEY.toString()}::pg_catalog.int8)`;
-          await tx.unsafe(LEDGER).simple();
-          const applied = await tx<AppliedMigration[]>`
-            SELECT version, name, sha256 FROM app.schema_migrations ORDER BY version
-          `;
-          const file = pendingMigrations(files, applied)[0];
-          if (!file) return null;
-          pending = file;
-          await applyMigration(tx, file);
-          checked = true;
-          return file;
-        }),
-    );
+    const next = await givingWay(givesWay, log, () => {
+      let pending: MigrationFile | undefined;
+      let checked = false;
+      return withoutDetails(
+        () =>
+          pending === undefined
+            ? "the ledger couldn't be locked or read"
+            : `${fileName(pending)} failed${checked ? " at its commit" : ""}`,
+        () =>
+          sql.begin(async (tx) => {
+            await tx`SELECT pg_catalog.pg_advisory_xact_lock(${LOCK_KEY.toString()}::pg_catalog.int8)`;
+            await tx.unsafe(LEDGER).simple();
+            const applied = await tx<AppliedMigration[]>`
+              SELECT version, name, sha256 FROM app.schema_migrations ORDER BY version
+            `;
+            const file = pendingMigrations(files, applied)[0];
+            if (!file) return null;
+            pending = file;
+            // For the file's own waits: another runner's turn, above, takes as long as it takes.
+            await tx`SELECT pg_catalog.set_config('lock_timeout', ${String(givesWay.after)}, true)`;
+            await applyMigration(tx, file);
+            checked = true;
+            return file;
+          }),
+      );
+    });
     if (!next) return done;
     log(`migrate: applied ${fileName(next)}`);
     done.push(next);

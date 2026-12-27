@@ -17,6 +17,7 @@ import {
   prepareClock,
   runsOf,
   type EvaluationRun,
+  type Pool,
 } from "@monbro/api";
 import {
   CASES,
@@ -860,7 +861,7 @@ describe("a run of the evaluation", () => {
   });
 
   /** `sql`, and how each transaction asked of it began. */
-  function watching(sql: Sql) {
+  function watching(sql: Pool) {
     const begun: string[] = [];
     const watched = new Proxy(sql, {
       get: (target, name): unknown =>

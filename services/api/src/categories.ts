@@ -444,12 +444,14 @@ export async function getCategorySchema(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { category_id: categoryId } = request.params as { category_id: string };
-  const [row] = await deps.sql<{ number: number; attributes: Attribute[] }[]>`
-    SELECT s.number, s.attributes
-    FROM app.category_schema s
-    WHERE s.category_id = ${categoryId} AND s.state = 'published' AND app.category_offered(s.category_id)
-    ORDER BY s.number DESC LIMIT 1
-  `;
+  const [row] = await deps.sql.begin(
+    (tx) => tx<{ number: number; attributes: Attribute[] }[]>`
+      SELECT s.number, s.attributes
+      FROM app.category_schema s
+      WHERE s.category_id = ${categoryId} AND s.state = 'published' AND app.category_offered(s.category_id)
+      ORDER BY s.number DESC LIMIT 1
+    `,
+  );
   if (!row) return problem(reply, "NOT_FOUND");
   return send(reply, 200, "everyone", "CategorySchema", {
     category_id: categoryId,

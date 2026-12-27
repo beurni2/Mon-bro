@@ -586,6 +586,36 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     expect((await say(me, idOf(open), { text: `${named} 43 pouces` }, 1)).statusCode).toBe(201);
   });
 
+  it("charges a call once, after the reply, when the database stopped the answer and its charge (ADR-061)", async () => {
+    const limited = makeKit({ limited: true });
+    try {
+      const me = await buyer(limited);
+      await places.choose(me.id, city.id, [zone]);
+      const post = (url: string, payload: Json, headers: Record<string, string> = {}) =>
+        call(limited, "POST", url, me.access, {
+          payload,
+          headers: { "idempotency-key": randomUUID(), ...headers },
+        });
+      const open = idOf((await post("/v1/intent-guidance", {})).json<Json>());
+      const ok = await usage("ok");
+      const say = () =>
+        post(`/v1/intent-guidance/${open}/messages`, { text: `${named} 43 pouces` }, { "if-match": '"1"' });
+      // Another holds the usage until the request has failed: its answer waits to write it, then its charge alone.
+      const stopped = await kit.sql.begin(async (tx) => {
+        await tx`LOCK TABLE app.ai_usage IN EXCLUSIVE MODE`;
+        return say();
+      });
+      expect([stopped.statusCode, stopped.body]).toEqual([503, ""]);
+      await limited.app.settled();
+      expect(await usage("ok")).toBe(ok + 1);
+      expect(await leases(me.id)).toBe(0);
+      // The session is as it was: the same words are read afresh.
+      expect((await say()).statusCode).toBe(201);
+    } finally {
+      await limited.close();
+    }
+  });
+
   it("fails the session with the workflow off or the month stopped, sending nothing (T69)", async () => {
     const me = await shopper();
     const off = await started(me);

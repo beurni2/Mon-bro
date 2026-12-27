@@ -10,7 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { connect } from "@monbro/api";
+import { connect, SCRIPT_LINK } from "@monbro/api";
 import { failureText, redactor } from "./output.ts";
 import { runScript } from "./run.ts";
 import { spawnProcess } from "./spawn.ts";
@@ -24,7 +24,7 @@ try {
     repo: join(import.meta.dirname, "..", "..", ".."),
     spawn: spawnProcess,
     fetch,
-    connect,
+    connect: (url, onnotice) => connect(url, SCRIPT_LINK, onnotice),
     random: (bytes) => randomBytes(bytes),
     say: (line) => {
       console.log(redact.line(line));

@@ -166,7 +166,7 @@ describe("a search that found nothing (FQ94)", () => {
     const people = await three();
     const words = word("zep");
     // Straight to the count, as three servers would make it: one server counts one search at a time.
-    const deps = { ...kit, environment: "dev" as const };
+    const deps = { ...kit, healthSql: kit.sql, environment: "dev" as const };
     await Promise.all(people.map((person) => countUnmetSearch(deps, { userId: person.id, words })));
     expect(await kept(month)).toEqual([{ category_id: null, term: words, searches: 3 }]);
   });

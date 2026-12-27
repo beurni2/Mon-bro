@@ -15,9 +15,11 @@ import { send } from "./respond.ts";
 const LOCALITY = { country_code: "BF", time_zone: "Africa/Ouagadougou" } as const;
 
 export async function listLocalities(deps: Deps, _request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
-  const rows = await deps.sql<{ id: string; name: string; active: boolean }[]>`
-    SELECT id, name, active FROM app.locality ORDER BY active DESC, name COLLATE app.fr, id
-  `;
+  const rows = await deps.sql.begin(
+    (tx) => tx<{ id: string; name: string; active: boolean }[]>`
+      SELECT id, name, active FROM app.locality ORDER BY active DESC, name COLLATE app.fr, id
+    `,
+  );
   return send(reply, 200, "everyone", "LocalityList", {
     items: rows.map((row) => ({ id: row.id, name: row.name, ...LOCALITY, active: row.active })),
   });
@@ -33,16 +35,16 @@ export async function geographyVersion(tx: postgres.TransactionSql): Promise<num
 
 export async function listZones(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const localityId = (request.query as { locality_id: string }).locality_id;
-  const rows = await deps.sql<
-    { version: number; open: boolean | null; zone_id: string | null; zone_name: string | null }[]
-  >`
-    SELECT (SELECT COALESCE(max(geography_version), 1)::int FROM app.geography_change) AS version,
-           l.active AS open, z.id AS zone_id, z.name AS zone_name
-    FROM (SELECT 1) AS one
-    LEFT JOIN app.locality l ON l.id = ${localityId}
-    LEFT JOIN app.zone z ON z.locality_id = l.id AND z.active AND l.active
-    ORDER BY z.name COLLATE app.fr, z.id
-  `;
+  const rows = await deps.sql.begin(
+    (tx) => tx<{ version: number; open: boolean | null; zone_id: string | null; zone_name: string | null }[]>`
+      SELECT (SELECT COALESCE(max(geography_version), 1)::int FROM app.geography_change) AS version,
+             l.active AS open, z.id AS zone_id, z.name AS zone_name
+      FROM (SELECT 1) AS one
+      LEFT JOIN app.locality l ON l.id = ${localityId}
+      LEFT JOIN app.zone z ON z.locality_id = l.id AND z.active AND l.active
+      ORDER BY z.name COLLATE app.fr, z.id
+    `,
+  );
   const first = rows[0];
   if (!first || first.open !== true) return problem(reply, "LOCALITY_NOT_ACTIVE", { param: "locality_id" });
   return send(reply, 200, "everyone", "ZoneList", {
@@ -56,12 +58,14 @@ export async function listZones(deps: Deps, request: FastifyRequest, reply: Fast
 
 /** The categories offered: each active under active ones (app.category_offered: a subcategory of a closed category isn't offered, at any depth), parents first. */
 export async function listCategories(deps: Deps, _request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
-  const rows = await deps.sql<{ id: string; name: string; parent_id: string | null }[]>`
-    SELECT c.id, c.name, c.parent_id
-    FROM app.category c
-    WHERE app.category_offered(c.id)
-    ORDER BY c.depth, c.name COLLATE app.fr, c.id
-  `;
+  const rows = await deps.sql.begin(
+    (tx) => tx<{ id: string; name: string; parent_id: string | null }[]>`
+      SELECT c.id, c.name, c.parent_id
+      FROM app.category c
+      WHERE app.category_offered(c.id)
+      ORDER BY c.depth, c.name COLLATE app.fr, c.id
+    `,
+  );
   return send(reply, 200, "everyone", "CategoryList", {
     items: rows.map((row) => ({
       id: row.id,

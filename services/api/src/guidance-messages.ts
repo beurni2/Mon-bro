@@ -13,7 +13,7 @@ import type { ErrorCodeName } from "@monbro/contracts";
 import { withoutContactDetails } from "@monbro/domain/text";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
-import { afterReply } from "./after-reply.ts";
+import { afterReply, nowOrAfter } from "./after-reply.ts";
 import { problem, type ErrorFacts } from "./answers.ts";
 import { withoutAmounts } from "./ai/amounts.ts";
 import { recordUsage, type Usage, type UsageOutcome } from "./ai/budget.ts";
@@ -1096,11 +1096,13 @@ export async function sendGuidanceMessage<T, C, I, H>(
     return await sendAnswered(reply, answered);
   } catch (error) {
     // Whatever failed after the lease: it ends, and each call made is charged all the same (ADR-061).
-    await deps.sql.begin(async (tx) => {
-      await tx`
-        DELETE FROM app.ai_call WHERE user_id = ${taken.row.user_id} AND started_at = ${taken.startedAt}::timestamptz`;
-      for (const usage of usages) await recordUsage(tx, deps.clock, usage);
-    });
+    await nowOrAfter(request, () =>
+      deps.sql.begin(async (tx) => {
+        await tx`
+          DELETE FROM app.ai_call WHERE user_id = ${taken.row.user_id} AND started_at = ${taken.startedAt}::timestamptz`;
+        for (const usage of usages) await recordUsage(tx, deps.clock, usage);
+      }),
+    );
     throw error;
   }
 }
