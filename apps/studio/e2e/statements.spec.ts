@@ -330,7 +330,7 @@ test("S12 / Relevé: a day that began with less than the one before had ended wi
   await mock(context, { getStudioDifference: "example=off_statement_counted" });
   await page.reload();
   await expect(standing(page)).toContainText(
-    "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, ou parti avec un remboursement ou un versement encore sans réponse.",
+    "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, parti avec un remboursement ou un versement encore sans réponse, ou expliqué par un relevé qui manque.",
   );
   await expect(link(page, "Corriger nos comptes")).toBeVisible();
   await nothingUnshown(page);

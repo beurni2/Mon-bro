@@ -32,12 +32,12 @@ import {
   changeDifference,
   firstLeft,
   hasStated,
+  heldMore,
   inDoubt,
   lacksIt,
-  lostTrace,
   outdateProposed,
   settleDifference,
-  stillNotHad,
+  waitsForDifferences,
 } from "./differences.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { post, postOutside } from "./journal.ts";
@@ -80,14 +80,21 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
              'failed', EXISTS (SELECT 1 FROM app.${tx(`${table}_event`)} e
                                WHERE e.${tx(`${table}_id`)} = i.id AND e.kind = 'failed')) AS its
     FROM app.${tx(table)} i WHERE i.id = f.${tx(`${table}_id`)}`;
-  // Asked about again, however it ended, or sent and not refused since; and not one the partner has no trace of, which waits
-  // for the difference itself (./differences.ts `mayBeOf`).
+  // Asked about again, however it ended, or sent and not refused since; and not one the partner has nothing of, which waits
+  // for the difference itself.
   const onItsWay = (table: InstructionTable) => tx`EXISTS (
     SELECT 1 FROM app.${tx(table)} i
     WHERE i.provider = f.provider AND i.environment = f.environment AND ${firstLeft(tx, table, tx`i`)} < f.day
       AND (i.ask_since IS NOT NULL
         OR (i.state IN ('submitted', 'exception') AND i.trouble IS DISTINCT FROM 'refused'))
-      AND NOT ${answered(tx`i`)} AND NOT ${stillNotHad(tx, tx`i`)} AND NOT ${lostTrace(tx, table, tx`i`)})`;
+      AND NOT ${answered(tx`i`)} AND NOT ${waitsForDifferences(tx, tx`i`)})`;
+  // Money ours alone has gone can't wait for one that waits for what left with no line: that one waits for this money.
+  const heldByNight = (
+    table: InstructionTable,
+    i: Sql,
+  ) => tx`(${heldMore(tx)} > 0 AND ${waitsForDifferences(tx, i)} AND EXISTS (
+    SELECT 1 FROM app.difference o WHERE o.provider = ${i}.provider AND o.environment = ${i}.environment
+      AND o.movement = 'off_statement' AND o.settled_at IS NULL AND o.day > ${firstLeft(tx, table, i)}))`;
   const [facts] = await tx<Facts[]>`
     SELECT f.provider, f.environment, f.simulated,
            EXISTS (SELECT 1 FROM app.difference_proof x WHERE x.difference_id = f.id) AS has_proof,
@@ -103,12 +110,12 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
                 AND (r.ask_since IS NOT NULL OR (r.sent_at IS NOT NULL AND r.trouble IS DISTINCT FROM 'refused'))
                 AND NOT ${answered(tx`r`)}
                 -- One that waits for the very money this one is about can't be waited for (FQ128).
-                AND (f.debt_id IS NULL OR r.waits_for IS DISTINCT FROM f.debt_id)
+                AND (f.debt_id IS NULL OR r.waits_for IS DISTINCT FROM f.debt_id) AND NOT ${heldByNight("refund", tx`r`)}
               ORDER BY r.owed_since, r.id COLLATE "C" LIMIT 1),
              (SELECT json_build_object('kind', 'payout', 'id', x.id, 'reference', x.reference)
               FROM app.payout_line l JOIN app.payout x ON x.id = l.payout_id
               WHERE l.order_id = p.order_id AND l.pays AND x.state IN ('submitted', 'exception')
-                AND NOT ${answered(tx`x`)})) AS waits_for,
+                AND NOT ${answered(tx`x`)} AND NOT ${heldByNight("payout", tx`x`)})) AS waits_for,
            EXISTS (SELECT 1 FROM app.refund r WHERE r.debit_id = p.debit_id AND r.id IS DISTINCT FROM f.refund_id
                      AND r.state IN ('due', 'submitted', 'exception')) AS owes_more,
            EXISTS (SELECT 1 FROM app.partner_statement s WHERE s.provider = f.provider AND s.environment = f.environment

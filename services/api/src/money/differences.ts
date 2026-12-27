@@ -23,7 +23,7 @@ import { outdate } from "./correction-records.ts";
 import type { InstructionTable } from "./instructions.ts";
 import { heldOfEach } from "./journal.ts";
 import { changesOf, firstDay } from "./partner-account.ts";
-import { MOST_SENT, NEVER_HAD_MS, type Word } from "./partner-talk.ts";
+import { MOST_SENT, NEVER_HAD_MS, RECORD_LAG_MS, type Word } from "./partner-talk.ts";
 import type { Movement, StatementLine } from "./partner.ts";
 import type { Columns, Partner, Payment } from "./payments.ts";
 import { us, type Sql } from "./reads.ts";
@@ -136,7 +136,7 @@ export const ofNothing = (tx: Tx) =>
  * What a difference `f` says that the partner holds more than we count, or less, below 0: more came in, or less went out.
  * Only what we recorded is counted: a sum only asked for isn't there.
  */
-const heldMore = (tx: Tx) => tx`(CASE f.direction WHEN 'in' THEN 1 ELSE -1 END
+export const heldMore = (tx: Tx) => tx`(CASE f.direction WHEN 'in' THEN 1 ELSE -1 END
   * (coalesce(f.partner_xof * f.partner_times, 0) - CASE WHEN f.ours_recorded THEN f.ours_xof ELSE 0 END))`;
 /** Whether one that isn't settled says that the partner may hold less of its payment's money than we count. */
 export const partnerHoldsLess = (tx: Tx) => tx`(f.settled_at IS NULL AND ${heldMore(tx)} < 0)`;
@@ -208,6 +208,13 @@ export const lostTrace = (tx: Tx, table: InstructionTable, row: Sql) => tx`(
   AND ${row}.partner_status IS NOT DISTINCT FROM 'not_received'
   AND NOT EXISTS (SELECT 1 FROM app.${tx(`${table}_event`)} e
                   WHERE e.${tx(`${table}_id`)} = ${row}.id AND e.said IN ('confirmed', 'reversed')))`;
+/**
+ * Whether the partner's record has had nothing of `row` since some moment (0082), once it had the time to catch up with what
+ * is in doubt: it neither leaves again nor is closed while a difference may be about it (`mayBeOf`), and waits for nothing
+ * else but time.
+ */
+export const waitsForDifferences = (tx: Tx, row: Sql) => tx`(${row}.nothing_since IS NOT NULL AND coalesce(
+  ${row}.partner_heard_at >= ${row}.ask_since + ${RECORD_LAG_MS} * interval '1 millisecond', ${row}.ask_since IS NULL))`;
 /** The contract's NextSending: whether one that the partner has nothing of leaves once more by itself (T41). */
 export type NextSending = "again" | "kept" | "none";
 /** What says it, of one sent: whether it leaves no more, whatever may hold it, and what may be it all the same. */
@@ -1286,11 +1293,46 @@ export async function hasStated(
 }
 
 /**
+ * What two people said that the partner still has to put back (FQ127), our side being right: what left it and isn't ours, or
+ * what it lacks of ours. Its statements may have put some of it right since, so what it has of each is read now, by the
+ * last difference about it. What came in or left with nothing of ours to it puts right what was kept before the other way;
+ * what it lacks or has of a movement of ours doesn't, since that's still to come by itself. In the order they moved, ours
+ * an hour early, for the two clocks.
+ */
+async function toPutBack(tx: Tx, { provider, environment }: Partner): Promise<number> {
+  const lines = Object.entries(KIND_OF).map(([movement, kind]) => tx`WHEN ${movement} THEN ${kind}`);
+  const kept = await tx<{ more: number; ours: boolean }[]>`
+    SELECT f.ours_xof IS NOT NULL AS ours,
+           (CASE f.direction WHEN 'in' THEN 1 ELSE -1 END
+            * (CASE f.movement WHEN 'off_statement' THEN f.partner_xof ELSE has.xof END - coalesce(f.ours_xof, 0)))::float8 AS more
+    FROM app.difference f JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved' AND c.kind = 'keep_ours'
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(CASE l.direction WHEN f.direction THEN l.amount_xof ELSE -l.amount_xof END), 0) AS xof
+      FROM app.statement_line l JOIN app.partner_statement s ON s.id = l.statement_id
+      WHERE s.provider = f.provider AND s.environment = f.environment
+        AND l.provider_reference = f.provider_reference AND l.kind = CASE f.movement ${lines} END) has
+    WHERE f.provider = ${provider} AND f.environment = ${environment} AND NOT EXISTS (
+      SELECT 1 FROM app.difference x WHERE x.provider = f.provider AND x.environment = f.environment
+        AND x.movement = f.movement AND x.provider_reference = f.provider_reference
+        AND (x.settled_at IS NULL OR x.settled_at > f.settled_at))
+    ORDER BY coalesce(f.ours_at - interval '1 hour', f.partner_at), f.id COLLATE "C"
+  `;
+  const left = { comes: 0, leaves: 0 };
+  for (const { more, ours } of kept) {
+    const [still, other] = more < 0 ? (["comes", "leaves"] as const) : (["leaves", "comes"] as const);
+    const put = ours ? 0 : Math.min(left[other], Math.abs(more));
+    left[other] -= put;
+    left[still] += Math.abs(more) - put;
+  }
+  return left.comes;
+}
+
+/**
  * Whether the partner holds less than our books by all of what one says left with no line (T38, T40), so that writing it off
  * never brings them below what it holds: else they have it as gone already, by a refund it put on no statement for example.
- * As the last day it gave ended, with what we posted of it since, and past what the other open differences explain. Not
- * while one of those says that it holds more than we count, since that may be this very money; nor before the statement of
- * each day until then is here and compared, since it may explain some of it.
+ * As the last day it gave ended, with what we posted of it since, and past what the other open differences explain and what
+ * it still has to put back. Not while one of those differences says that it holds more than we count, since that may be this
+ * very money; nor before the statement of each day until then is here and compared, since it may explain some of it.
  */
 export async function lacksIt(
   tx: Tx,
@@ -1298,13 +1340,14 @@ export async function lacksIt(
   { id, xof }: { readonly id: string; readonly xof: number },
 ): Promise<boolean> {
   const { provider, environment } = partner;
+  const back = await toPutBack(tx, partner);
   const [row] = await tx<{ lacks: boolean }[]>`
     SELECT NOT others.more AND NOT EXISTS (
              SELECT 1 FROM generate_series(${firstDay(tx, partner)}, s.day, interval '1 day') g (day)
              WHERE NOT EXISTS (
                SELECT 1 FROM app.partner_statement w WHERE w.provider = s.provider AND w.environment = s.environment
                  AND w.day = g.day::date AND w.compared_at IS NOT NULL))
-           AND d.closing_xof - s.closing_xof + since.xof + others.less >= ${xof} AS lacks
+           AND d.closing_xof - s.closing_xof + since.xof + others.less - ${back} >= ${xof} AS lacks
     FROM (SELECT provider, environment, day, closing_xof FROM app.partner_statement
           WHERE provider = ${provider} AND environment = ${environment} ORDER BY day DESC LIMIT 1) s
     JOIN app.account_day d ON d.provider = s.provider AND d.environment = s.environment AND d.day = s.day

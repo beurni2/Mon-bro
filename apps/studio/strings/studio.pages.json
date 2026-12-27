@@ -1981,7 +1981,7 @@
         "soon": "Mon Bro vient d’interroger le partenaire. Les choix pour régler cette différence peuvent s’afficher ici dans quelques minutes : actualisez la page.",
         "later": "Les choix pour régler cette différence peuvent s’afficher ici après un prochain relevé ou une réponse du partenaire.",
         "others": "D’autres choix peuvent s’ajouter après un prochain relevé ou une réponse du partenaire.",
-        "counted": "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, ou parti avec un remboursement ou un versement encore sans réponse."
+        "counted": "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, parti avec un remboursement ou un versement encore sans réponse, ou expliqué par un relevé qui manque."
       }
     }
   },
