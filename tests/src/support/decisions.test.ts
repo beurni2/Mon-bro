@@ -715,14 +715,14 @@ describe("a buyer who contests a decision for the shop (FQ128; T9, T42)", () => 
     }),
   );
   it(
-    "may report it again later, with a decision of its own; the payment's last is what Studio reads of it",
+    "may report it again later, with a decision of its own; the payment's last is what Studio reads of it (FQ145)",
     trial(async (world) => {
       const held = await disputed(world);
       const { admin, caseId, buyer, payment, owner, shop } = held;
       await decide(world, held, "supplied_as_agreed");
       world.clock.advance(HOUR);
       const again = (await report(world, buyer, payment.id, "different"))["id"] as string;
-      expect(await share(world, held)).toMatchObject({ reasons: ["dispute"] });
+      expect(await share(world, held)).toMatchObject({ state: "waiting", reasons: [] });
       const [first] = (await ask(world, owner, "GET", casesPath(shop))).json<{
         items: { id: string; state: string }[];
       }>().items;

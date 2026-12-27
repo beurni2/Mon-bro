@@ -63,7 +63,7 @@ const benTaken = {
   state: "in_review",
   opened_by: "buyer",
   account: ben,
-  money: benMoney,
+  money: { ...benMoney, holds_share: true },
   shop: { branch: shop, simulated: true, reference: story.disputed.reference, evidence: [] as unknown[] },
   statement: BROKEN,
   evidence: [photo(BEN_PHOTO, story.asked)],
@@ -212,7 +212,7 @@ const CONTESTED = "La grille était déjà cassée dans le carton. Voici la phot
 const benContested = {
   ...benAgreed,
   state: "appealed",
-  money: { ...benMoney, decision: "supplied_as_agreed" },
+  money: { ...benMoney, holds_share: true, decision: "supplied_as_agreed" },
   shop: { ...benAgreed.shop, evidence: [photo(story.photo, story.reopened)] },
   evidence: [photo(BEN_PHOTO, story.reopened)],
   can_ask_shop: true,
@@ -244,6 +244,52 @@ const benUpheld = {
   version: 8,
   updated_at: UPHELD,
   server_time: UPHELD,
+};
+
+// Decided for the shop, Ben reports that sale again instead of contesting: it's read like any other, and the shop is
+// paid on time, unless Mon Bro asks it about that report (FQ145).
+const AGAIN = "Le ventilateur s’est arrêté ce matin.";
+const AGAIN_AT = "2026-12-11T08:30:00Z";
+const AGAIN_TAKEN = "2026-12-11T08:50:00Z";
+const AGAIN_ASKED = "2026-12-11T09:10:00Z";
+const againQuestion = {
+  text: "Ce ventilateur s’est arrêté après la remise. Que proposez-vous ?",
+  asked_at: AGAIN_ASKED,
+  answer_by: "2026-12-13T09:10:00Z",
+  waits: true,
+  late: false,
+};
+const benAgain = {
+  id: "cas_ben_ventilateur_2",
+  reference: "P8TM-4XRC",
+  kind: "payment_problem",
+  state: "in_review",
+  opened_by: "buyer",
+  account: ben,
+  money: { ...benAgreed.money, holds_share: false },
+  shop: { branch: shop, simulated: true, reference: "H6WV-2JFD", evidence: [] as unknown[] },
+  statement: AGAIN,
+  evidence: [],
+  can_ask_shop: true,
+  can_decide: true,
+  on_hold: false,
+  assignee: founder,
+  history: [step("opened", AGAIN_AT, { text: AGAIN }), step("taken", AGAIN_TAKEN, mine)],
+  version: 2,
+  opened_at: AGAIN_AT,
+  updated_at: AGAIN_TAKEN,
+  server_time: AGAIN_TAKEN,
+};
+/** The shop asked about it: it holds the sale's money from then on, until it's decided. */
+const benAgainAsked = {
+  ...benAgain,
+  money: { ...benMoney, holds_share: true, decision: "supplied_as_agreed" },
+  shop: { ...benAgain.shop, question: againQuestion },
+  can_ask_shop: false,
+  history: [...benAgain.history, step("shop_asked", AGAIN_ASKED, { text: againQuestion.text, ...mine })],
+  version: 3,
+  updated_at: AGAIN_ASKED,
+  server_time: AGAIN_ASKED,
 };
 
 // Debby's: her report came an hour after the shop was paid, so her refund waits for that money (FQ128).
@@ -315,6 +361,7 @@ const debbyWaiting = {
   money: {
     ...debbyMoney,
     order: { ...debbyMoney.order, share: { ...debbyMoney.order.share, state: "in_payout" } },
+    holds_share: true,
     decision_waiting: "given_back",
   },
   can_ask_shop: true,
@@ -499,7 +546,10 @@ const pending = {
 };
 
 export const STUDIO_CASE_EXAMPLES: Record<string, Examples> = {
-  writeToStudioCaseShop: { asked: { summary: "The shop has two days to answer", value: benAsked } },
+  writeToStudioCaseShop: {
+    asked: { summary: "The shop has two days to answer", value: benAsked },
+    asked_again: { summary: "About a sale reported again: its money is held from now on", value: benAgainAsked },
+  },
   promiseStudioCaseNews: { promised: { summary: "News for Ben on the 9th at 16:00", value: benNews } },
   addStudioCaseProofs: { attached: { summary: "The partner's written answer, attached", value: huileProof } },
   previewStudioCaseDecision: {
@@ -527,6 +577,14 @@ export const STUDIO_CASE_EXAMPLES: Record<string, Examples> = {
         given_back_waits_for: "shop_answer",
         expires_at: "2026-12-07T10:10:00Z",
         server_time: "2026-12-07T10:00:00Z",
+      }),
+    },
+    reported_again: {
+      summary: "A sale reported again, its shop not asked: nothing was held, and nothing moves",
+      value: preview("prv_case_again", benAgain.id, [agreed], {
+        given_back_waits_for: "shop_question",
+        expires_at: "2026-12-11T09:05:00Z",
+        server_time: "2026-12-11T08:55:00Z",
       }),
     },
     appeal_shop_not_asked: {
@@ -586,6 +644,8 @@ export const STUDIO_MONEY_CASES = {
   given_back: benDecided,
   as_agreed: benAgreed,
   buyer_appealed: benContested,
+  reported_again: benAgain,
+  reported_again_asked: benAgainAsked,
   shop_appealed: benShopAppeal,
   shop_owes: debbyDecided,
   waiting: debbyWaiting,

@@ -61,7 +61,7 @@ export const RefundReason = named(
 
 export const PaymentProblem = named(
   "PaymentProblem",
-  "What a buyer reports about a payment (spec §17): not_confirmed, the money left their account and Mon Bro doesn't say so; refund_missing; not_supplied, the shop doesn't have the product or won't hand it over; asked_more, it asks more than agreed; defective; different, not what was agreed; other. The four about the shop hold its money for this order until the case is decided (T42).",
+  "What a buyer reports about a payment (spec §17): not_confirmed, the money left their account and Mon Bro doesn't say so; refund_missing; not_supplied, the shop doesn't have the product or won't hand it over; asked_more, it asks more than agreed; defective; different, not what was agreed; other. The four about the shop hold its money for this order until the case is decided (T42), but for a sale reported again once it was found supplied as agreed (FQ145).",
   Type.Enum(["not_confirmed", "refund_missing", "not_supplied", "asked_more", "defective", "different", "other"]),
 );
 

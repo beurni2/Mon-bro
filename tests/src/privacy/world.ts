@@ -343,6 +343,7 @@ export type MoneyCaseOf =
   | "decided"
   | "undecided"
   | "reopened"
+  | "again"
   | "recovering"
   | "recovered"
   | "bearing"
@@ -872,7 +873,8 @@ export interface PlantedWorld extends World {
    * owning buyer's about `paid`, whose shop has a question to answer; `sale`, the shop's own about the `others` buyer's;
    * `decided`, the owning buyer's about `returned`, whose money went back to them, which its shop contested and had its
    * answer; `undecided`, theirs about `judged`, which the shop answered: decideStudioCase's row decides it; and
-   * `reopened`, theirs about `agreed`, found supplied as agreed, which they contested. And five nobody wrote (0064), which
+   * `reopened`, theirs about `agreed`, found supplied as agreed, which they contested; and `again`, the same sale reported
+   * again since, which its shop was asked about and answered (FQ145). And five nobody wrote (0064), which
    * their buyer never reads: `recovering`, of `lost`, whose money isn't all back; `recovered`, of `undone`, over at once;
    * and `bearing`, `borne` and `settled`, of the payments of those names, of which two people settle who bears each
    * (0073): of the last, its shop bears its part, and nobody the rest.
@@ -7363,7 +7365,15 @@ export async function plantWorld(
       const message = said("Mon Bro's answer to the shop's appeal", SHOP_CASES);
       await answerSideAppeal(tx, await held(tx, decided.id), { message, ...byAdmin }, now);
     });
-    // Found supplied as agreed; its buyer contested that, and its shop reads that it's looked at again, never why.
+    // Found supplied as agreed, on a report made once it was handed over; its buyer contested that, and its shop reads that
+    // it's looked at again, never why.
+    await sql.begin(async (tx) => {
+      const [its] = await tx<{ order_id: string }[]>`
+        SELECT order_id FROM app.payment WHERE id = ${payments.agreed.id}`;
+      const { now } = await at(tx);
+      if (its === undefined || !(await handOver(tx, await lockOrder(tx, its.order_id), now)))
+        throw new Error("privacy: the sale to report again wasn't handed over");
+    });
     const reopened = await answered("reopened", payments.agreed);
     await sql.begin(async (tx) => {
       const { now, when } = await decide(tx, reopened, "supplied_as_agreed");
@@ -7377,6 +7387,9 @@ export async function plantWorld(
         tx`state = 'appealed', appeal_statement = ${statement}, appealed_at = ${when}`,
       );
     });
+    // Reported again since, beside the first (FQ145): it holds that money once its shop is asked about it, which its buyer
+    // never reads.
+    const again = await answered("again", payments.agreed);
     const undecided = await answered("undecided", payments.judged);
     // Given back though its shop had been paid: that shop owes it since, and the refund waits (0068). Asked about it since,
     // the shop has a question to answer in its case, the only one it reads, and it has given a part back.
@@ -7578,6 +7591,7 @@ export async function plantWorld(
       decided: await owners("the owning buyer's decided case", decided.id),
       undecided: await owners("the owning buyer's case that waits for a decision", undecided.id, HELD_SALES),
       reopened: await owners("the owning buyer's case whose decision they contested", reopened.id, HELD_SALES),
+      again: await owners("the owning buyer's later report of that sale", again.id, HELD_SALES),
       sale: await known("the shop's case about its sale", sale, { shops: SHOP_CASES, beside: BLOCKED_CASES }),
       recovering,
       recovered,

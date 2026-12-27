@@ -79,6 +79,9 @@ export interface MoneySide {
   /** Paid at the counter: between the buyer and the shop (FQ128). */
   readonly atCounterXof: number | null;
   readonly sale: Sale | null;
+  /** While it's to decide, whether this case holds the sale's money: false for a sale reported again, until its shop is
+   * asked about it (FQ145). Null once it's decided, on any other case, and when the API doesn't say. */
+  readonly holdsShare: boolean | null;
   /** Decided for the buyer, but a payout with this sale is on its way: neither the buyer nor the shop reads
    * anything of it until the partner says what became of that payout (ADR-077). */
   readonly decisionWaits: boolean;
@@ -137,6 +140,7 @@ export function pickMoneySide(value: unknown): MoneySide {
     open: each(money["refunds"], pickRefund, REFUNDS_MAX).filter((refund) => !settled(refund)),
     atCounterXof: may(money["at_counter_xof"], amount),
     sale: may(money["order"], pickSale),
+    holdsShare: may(money["holds_share"], flag),
     decisionWaits: may(money["decision_waiting"], oneOf(["given_back"])) !== null,
     debt: may(money["debt"], pickDebt),
     correcting:

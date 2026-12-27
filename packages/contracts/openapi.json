@@ -91208,6 +91208,123 @@
                       "updated_at": "2026-12-03T11:30:00Z",
                       "server_time": "2026-12-03T11:30:00Z"
                     }
+                  },
+                  "taken_again": {
+                    "summary": "A sale reported again, taken: it holds none of the shop's money (FQ145)",
+                    "value": {
+                      "id": "cas_ben_ventilateur_2",
+                      "reference": "P8TM-4XRC",
+                      "kind": "payment_problem",
+                      "state": "in_review",
+                      "opened_by": "buyer",
+                      "account": {
+                        "account_id": "acc_ben",
+                        "reference": "B3KD-5RWU",
+                        "phone_suffix": "01"
+                      },
+                      "money": {
+                        "payment_id": "pay_ben_ventilateur",
+                        "payment_reference": "Q6XC-3FHT",
+                        "payment_state": "confirmed",
+                        "simulated": true,
+                        "problem": "defective",
+                        "received_xof": 15000,
+                        "confirmed_back_xof": 5000,
+                        "refund_owed_xof": 0,
+                        "refunds": [
+                          {
+                            "id": "ref_ben_difference",
+                            "reference": "N3GC-6YHV",
+                            "amount_xof": 5000,
+                            "reason": "price_difference",
+                            "late": false,
+                            "awaiting_recovery": false,
+                            "state": "confirmed",
+                            "owed_since": "2026-12-04T18:00:00Z",
+                            "sent_at": "2026-12-05T08:30:00Z",
+                            "confirmed_at": "2026-12-05T14:10:00Z"
+                          }
+                        ],
+                        "order": {
+                          "id": "ord_ben_ventilateur",
+                          "reference": "J5RX-9KTC",
+                          "state": "successful",
+                          "for": {
+                            "variant": {
+                              "id": "var_ventilateur_sur_pied",
+                              "title": "Ventilateur sur pied 16 pouces",
+                              "generic": true,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": []
+                            },
+                            "catalog_version": 1,
+                            "condition": "new",
+                            "branch": {
+                              "id": "br_boutique_a_gounghin",
+                              "merchant_id": "mer_boutique_a",
+                              "name": "Boutique A",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            }
+                          },
+                          "maximum_price_xof": 15000,
+                          "final_price_xof": 10000,
+                          "collected_at": "2026-12-05T11:00:00Z",
+                          "share": {
+                            "amount_xof": 10000,
+                            "state": "waiting",
+                            "reasons": [],
+                            "payable_from": "2026-12-12T11:00:00Z"
+                          }
+                        },
+                        "decision": "supplied_as_agreed",
+                        "holds_share": false
+                      },
+                      "shop": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "simulated": true,
+                        "reference": "H6WV-2JFD",
+                        "evidence": []
+                      },
+                      "statement": "Le ventilateur s’est arrêté ce matin.",
+                      "evidence": [],
+                      "can_ask_shop": true,
+                      "can_decide": true,
+                      "on_hold": false,
+                      "assignee": {
+                        "user_id": "usr_founder"
+                      },
+                      "history": [
+                        {
+                          "kind": "opened",
+                          "at": "2026-12-11T08:30:00Z",
+                          "text": "Le ventilateur s’est arrêté ce matin."
+                        },
+                        {
+                          "kind": "taken",
+                          "at": "2026-12-11T08:50:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        }
+                      ],
+                      "version": 2,
+                      "opened_at": "2026-12-11T08:30:00Z",
+                      "updated_at": "2026-12-11T08:50:00Z",
+                      "server_time": "2026-12-11T08:50:00Z"
+                    }
                   }
                 }
               }
@@ -91660,7 +91777,7 @@
       "post": {
         "operationId": "decideStudioCase",
         "summary": "Decide a case about a shop's money",
-        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back that `waits_for_payout` leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word, or until the difference about that payout is settled (S12). On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, was used, or whose sums, `waits_for_payout` or `still_held_by` moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
+        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125); one that held nothing changes nothing of it, and those hours don't count again (FQ145). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back that `waits_for_payout` leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word, or until the difference about that payout is settled (S12). On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, was used, or whose sums, `waits_for_payout` or `still_held_by` moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -92164,6 +92281,7 @@
                             "reasons": []
                           }
                         },
+                        "holds_share": true,
                         "decision_waiting": "given_back"
                       },
                       "shop": {
@@ -92921,6 +93039,27 @@
                       "given_back_waits_for": "shop_answer"
                     }
                   },
+                  "reported_again": {
+                    "summary": "A sale reported again, its shop not asked: nothing was held, and nothing moves",
+                    "value": {
+                      "preview_id": "prv_case_again",
+                      "case_id": "cas_ben_ventilateur_2",
+                      "simulated": true,
+                      "ends": [
+                        {
+                          "decision": "supplied_as_agreed",
+                          "refund_xof": 0,
+                          "shop_loses_xof": 0,
+                          "shop_owes_xof": 0,
+                          "waits_for_payout": false,
+                          "still_held_by": []
+                        }
+                      ],
+                      "expires_at": "2026-12-11T09:05:00Z",
+                      "server_time": "2026-12-11T08:55:00Z",
+                      "given_back_waits_for": "shop_question"
+                    }
+                  },
                   "appeal_shop_not_asked": {
                     "summary": "The buyer's appeal, on a decision made without asking the shop: ask it first",
                     "value": {
@@ -93206,7 +93345,8 @@
                               "dispute"
                             ]
                           }
-                        }
+                        },
+                        "holds_share": true
                       },
                       "shop": {
                         "branch": {
@@ -94397,7 +94537,7 @@
       "post": {
         "operationId": "writeToStudioCaseShop",
         "summary": "Write to the shop about a case",
-        "description": "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so, else STATE_CONFLICT; and so for a question while a `decision_waiting`, which may apply before those two days. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it. Studio roles: support, finance, admin.",
+        "description": "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so, else STATE_CONFLICT; and so for a question while a `decision_waiting`, which may apply before those two days. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. On a sale reported again, whose case holds nothing (`holds_share` false), a question holds the money until it's decided, unless a payout has left with it (FQ145). A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it. Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
           "finance",
@@ -94516,7 +94656,8 @@
                               "dispute"
                             ]
                           }
-                        }
+                        },
+                        "holds_share": true
                       },
                       "shop": {
                         "branch": {
@@ -94581,6 +94722,139 @@
                       "opened_at": "2026-12-07T08:40:00Z",
                       "updated_at": "2026-12-07T09:00:00Z",
                       "server_time": "2026-12-07T09:00:00Z"
+                    }
+                  },
+                  "asked_again": {
+                    "summary": "About a sale reported again: its money is held from now on",
+                    "value": {
+                      "id": "cas_ben_ventilateur_2",
+                      "reference": "P8TM-4XRC",
+                      "kind": "payment_problem",
+                      "state": "in_review",
+                      "opened_by": "buyer",
+                      "account": {
+                        "account_id": "acc_ben",
+                        "reference": "B3KD-5RWU",
+                        "phone_suffix": "01"
+                      },
+                      "money": {
+                        "payment_id": "pay_ben_ventilateur",
+                        "payment_reference": "Q6XC-3FHT",
+                        "payment_state": "confirmed",
+                        "simulated": true,
+                        "problem": "defective",
+                        "received_xof": 15000,
+                        "confirmed_back_xof": 5000,
+                        "refund_owed_xof": 0,
+                        "refunds": [
+                          {
+                            "id": "ref_ben_difference",
+                            "reference": "N3GC-6YHV",
+                            "amount_xof": 5000,
+                            "reason": "price_difference",
+                            "late": false,
+                            "awaiting_recovery": false,
+                            "state": "confirmed",
+                            "owed_since": "2026-12-04T18:00:00Z",
+                            "sent_at": "2026-12-05T08:30:00Z",
+                            "confirmed_at": "2026-12-05T14:10:00Z"
+                          }
+                        ],
+                        "order": {
+                          "id": "ord_ben_ventilateur",
+                          "reference": "J5RX-9KTC",
+                          "state": "successful",
+                          "for": {
+                            "variant": {
+                              "id": "var_ventilateur_sur_pied",
+                              "title": "Ventilateur sur pied 16 pouces",
+                              "generic": true,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": []
+                            },
+                            "catalog_version": 1,
+                            "condition": "new",
+                            "branch": {
+                              "id": "br_boutique_a_gounghin",
+                              "merchant_id": "mer_boutique_a",
+                              "name": "Boutique A",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            }
+                          },
+                          "maximum_price_xof": 15000,
+                          "final_price_xof": 10000,
+                          "collected_at": "2026-12-05T11:00:00Z",
+                          "share": {
+                            "amount_xof": 10000,
+                            "state": "held",
+                            "reasons": [
+                              "dispute"
+                            ]
+                          }
+                        },
+                        "holds_share": true,
+                        "decision": "supplied_as_agreed"
+                      },
+                      "shop": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "simulated": true,
+                        "reference": "H6WV-2JFD",
+                        "evidence": [],
+                        "question": {
+                          "text": "Ce ventilateur s’est arrêté après la remise. Que proposez-vous ?",
+                          "asked_at": "2026-12-11T09:10:00Z",
+                          "answer_by": "2026-12-13T09:10:00Z",
+                          "waits": true,
+                          "late": false
+                        }
+                      },
+                      "statement": "Le ventilateur s’est arrêté ce matin.",
+                      "evidence": [],
+                      "can_ask_shop": false,
+                      "can_decide": true,
+                      "on_hold": false,
+                      "assignee": {
+                        "user_id": "usr_founder"
+                      },
+                      "history": [
+                        {
+                          "kind": "opened",
+                          "at": "2026-12-11T08:30:00Z",
+                          "text": "Le ventilateur s’est arrêté ce matin."
+                        },
+                        {
+                          "kind": "taken",
+                          "at": "2026-12-11T08:50:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        },
+                        {
+                          "kind": "shop_asked",
+                          "at": "2026-12-11T09:10:00Z",
+                          "text": "Ce ventilateur s’est arrêté après la remise. Que proposez-vous ?",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        }
+                      ],
+                      "version": 3,
+                      "opened_at": "2026-12-11T08:30:00Z",
+                      "updated_at": "2026-12-11T09:10:00Z",
+                      "server_time": "2026-12-11T09:10:00Z"
                     }
                   }
                 }
@@ -96193,7 +96467,7 @@
       "post": {
         "operationId": "createSupportCase",
         "summary": "Open a support case",
-        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase, a request or a payment of their own, or their account, with the statement and evidence. In this order: a subject, a payment or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`, and a payment_problem without a `payment`, or a payment with another kind, naming `payment`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, a problem the payment doesn't have now (its `problems`), or a subject or a payment that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead, but for a problem with the shop, which opens beside a case about something else (FQ130); but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). A payment_problem about the shop holds the shop's money for that order, and nothing of the buyer's (spec §17; T42); when a plan made the purchase, it holds the handover too (T25). About a reservation or a purchase a plan made, the case is a payment_problem on its `payment_id`, whose problems include « autre »: any other kind naming one answers INVALID_REQUEST naming `subject` (ADR-078). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
+        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase, a request or a payment of their own, or their account, with the statement and evidence. In this order: a subject, a payment or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`, and a payment_problem without a `payment`, or a payment with another kind, naming `payment`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, a problem the payment doesn't have now (its `problems`), or a subject or a payment that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead, but for a problem with the shop, which opens beside a case about something else (FQ130); but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). A payment_problem about the shop holds the shop's money for that order, and nothing of the buyer's (spec §17; T42); when a plan made the purchase, it holds the handover too (T25). A sale that Mon Bro found supplied as agreed after its pickup may be reported again: it's read and decided like any other, and holds nothing unless Mon Bro asks the shop about it (FQ145). About a reservation or a purchase a plan made, the case is a payment_problem on its `payment_id`, whose problems include « autre »: any other kind naming one answers INVALID_REQUEST naming `subject` (ADR-078). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -96857,7 +97131,7 @@
       "post": {
         "operationId": "appealSupportCase",
         "summary": "Contest a support case's resolution",
-        "description": "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT; so does one while another goes on that it would have waited for to be opened (`createSupportCase`): add to that one. An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). About a paid sale found supplied as agreed, before the shop is paid, it holds the money again, and may turn the decision around (FQ128). A retry with the same key answers the appeal it sent.",
+        "description": "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT; so does one while another goes on that it would have waited for to be opened (`createSupportCase`): add to that one; but once the product of a sale was found supplied as agreed, each decision about it may be contested whatever else goes on (FQ145). An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). About a paid sale found supplied as agreed, before the shop is paid, it holds the money again, if the case held it (FQ145), and may turn the decision around (FQ128). A retry with the same key answers the appeal it sent.",
         "parameters": [
           {
             "name": "case_id",
@@ -99536,7 +99810,7 @@
         "additionalProperties": false
       },
       "BranchCaseDecision": {
-        "description": "How the case ended, as its shop reads it, once it applies (FQ128): supplied_as_agreed, the case no longer holds the money; given_back, the customer gets back what's left of what they paid through the partner, so the share is `not_paid_xof`, or the case's `debt` when it was already paid out; loss_to_shop and loss_not_to_shop, who bears a payment the partner took back, by an approved correction (FQ127), the first with the same two, and only after the handover; closed, answered with nothing decided about the money; the server closes a payment taken back by itself, in our words, when what the sale still held at the partner covered all of it, so nobody has to bear anything. While a payout with this sale is on its way, giving back is decided only once the partner has said what became of it, and the case stays as it was (T34).",
+        "description": "How the case ended, as its shop reads it, once it applies (FQ128): supplied_as_agreed, the case holds none of the money, whether it did or not (FQ145); given_back, the customer gets back what's left of what they paid through the partner, so the share is `not_paid_xof`, or the case's `debt` when it was already paid out; loss_to_shop and loss_not_to_shop, who bears a payment the partner took back, by an approved correction (FQ127), the first with the same two, and only after the handover; closed, answered with nothing decided about the money; the server closes a payment taken back by itself, in our words, when what the sale still held at the partner covered all of it, so nobody has to bear anything. While a payout with this sale is on its way, giving back is decided only once the partner has said what became of it, and the case stays as it was (T34).",
         "type": "object",
         "required": [
           "outcome",
@@ -100349,7 +100623,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125). In whole F CFA."
+            "description": "Waiting for the pickup, or for the 48 hours after it, or after a case that held it was decided for the shop (FQ125, FQ145). In whole F CFA."
           },
           "blocked_xof": {
             "type": "integer",
@@ -112413,7 +112687,7 @@
         }
       },
       "PaymentProblem": {
-        "description": "What a buyer reports about a payment (spec §17): not_confirmed, the money left their account and Mon Bro doesn't say so; refund_missing; not_supplied, the shop doesn't have the product or won't hand it over; asked_more, it asks more than agreed; defective; different, not what was agreed; other. The four about the shop hold its money for this order until the case is decided (T42).",
+        "description": "What a buyer reports about a payment (spec §17): not_confirmed, the money left their account and Mon Bro doesn't say so; refund_missing; not_supplied, the shop doesn't have the product or won't hand it over; asked_more, it asks more than agreed; defective; different, not what was agreed; other. The four about the shop hold its money for this order until the case is decided (T42), but for a sale reported again once it was found supplied as agreed (FQ145).",
         "type": "string",
         "enum": [
           "not_confirmed",
@@ -118168,7 +118442,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125). In whole F CFA."
+            "description": "Waiting for the pickup, or for the 48 hours after it, or after a case that held it was decided for the shop (FQ125, FQ145). In whole F CFA."
           },
           "blocked_xof": {
             "type": "integer",
@@ -118921,7 +119195,7 @@
         "additionalProperties": false
       },
       "StudioCaseDecision": {
-        "description": "Decide a case that holds a shop's money, as previewed (S07; FQ128): supplied_as_agreed, and it no longer holds it; or given_back, and what's left of what the buyer paid through the partner is owed back, with `product` when the sale was handed over. No amount is typed (T43).",
+        "description": "Decide a case about a shop's money, as previewed (S07; FQ128): supplied_as_agreed, and it holds none of it any more; or given_back, and what's left of what the buyer paid through the partner is owed back, with `product` when the sale was handed over. No amount is typed (T43).",
         "type": "object",
         "required": [
           "preview_id",
@@ -119049,7 +119323,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "What the buyer would be owed back: what they paid through the partner, fees apart, less what went back, what the partner took back, and every refund not settled, sent or not, so nothing goes back twice (T38, T39). 0 for supplied_as_agreed. In whole F CFA."
+            "description": "What the buyer would be owed back: what they paid through the partner, fees apart, less what went back, what the partner took back, and every refund not settled, sent or not, so nothing goes back twice (T38, T39). 0 for supplied_as_agreed; and with `waits_for_payout`, when another decision about the same sale, made before, waits to give all of it (FQ145). In whole F CFA."
           },
           "shop_loses_xof": {
             "type": "integer",
@@ -119065,7 +119339,7 @@
           },
           "waits_for_payout": {
             "type": "boolean",
-            "description": "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about, or whose difference isn't settled), so the decision is recorded now, and applied once it has said, or that difference is settled (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed."
+            "description": "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about, or whose difference isn't settled), so the decision is recorded now, and applied once it has said, or that difference is settled (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed. Two that wait about one sale are applied in the order they were made."
           },
           "still_held_by": {
             "type": "array",
@@ -119073,7 +119347,7 @@
               "$ref": "#/components/schemas/HoldReason"
             },
             "uniqueItems": true,
-            "description": "With supplied_as_agreed: the other reasons that would still hold the shop's money. Empty when none would: its share then waits for the pickup, and for 48 hours from the decision (FQ125)."
+            "description": "With supplied_as_agreed: the other reasons that would still hold the shop's money, `dispute` for another case about the same sale. Empty when none would: its share then waits for the pickup, and for 48 hours from the decision (FQ125), which count again only if this case held it (FQ145)."
           }
         }
       },
@@ -119196,7 +119470,11 @@
               "loss_to_shop",
               "loss_not_to_shop"
             ],
-            "description": "What was last decided about the shop for this payment (FQ128), by this case or a later one, a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127). This case's own is in its `resolution`."
+            "description": "What was last decided about the shop for this payment (FQ128), by this case or another, a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127). This case's own is in its `resolution`."
+          },
+          "holds_share": {
+            "type": "boolean",
+            "description": "Whether this case holds the sale's money, while what the shop supplied is to decide, or looked at again, and until a payout leaves with it (the sale's `share` says where it is). false once the product was found supplied as agreed on another report, made since the pickup, for one that comes after that: a later report, or an earlier one contested since. It's read and decided like any other, and holds nothing unless the shop is asked a question about it since (FQ145). Absent once it's decided, and on any other case."
           },
           "decision_waiting": {
             "type": "string",
@@ -119443,7 +119721,7 @@
         }
       },
       "StudioCaseShopWriting": {
-        "description": "Write to the shop, which reads it in its own case. As a question, it has two days to answer (FQ128), which the server counts.",
+        "description": "Write to the shop, which reads it in its own case. As a question, it has two days to answer (FQ128), which the server counts; a case that held nothing (`holds_share` false) holds the sale's money from then on (FQ145).",
         "type": "object",
         "required": [
           "text",
@@ -121134,7 +121412,7 @@
               "waiting",
               "held"
             ],
-            "description": "waiting: for the pickup, or for the 48 hours after it or after a case was decided for the shop (FQ125); held: by a reason of its own, or by what holds the whole branch once its time has come."
+            "description": "waiting: for the pickup, or for the 48 hours after it or after a case that held it was decided for the shop (FQ125, FQ145); held: by a reason of its own, or by what holds the whole branch once its time has come."
           },
           "since": {
             "type": "string",
@@ -121152,7 +121430,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Once handed over: when it becomes payable if nothing holds it by then, 48 hours after the pickup, or after a case was decided for the shop when that's later (FQ125)."
+            "description": "Once handed over: when it becomes payable if nothing holds it by then, 48 hours after the pickup, or after a case that held it was decided for the shop when that's later (FQ125, FQ145)."
           },
           "holds": {
             "type": "array",
@@ -122484,7 +122762,7 @@
                 "type": "boolean"
               }
             },
-            "description": "The buyer's case about it (S07): the one not resolved, else the last. Absent when they opened none."
+            "description": "The buyer's case about it (S07): one not resolved, that holds the sale's money before any other (FQ145), else the last. Absent when they opened none."
           },
           "recovery_case": {
             "type": "object",
@@ -123986,7 +124264,7 @@
                 "type": "boolean"
               }
             },
-            "description": "The buyer's case about it (S07): the one not resolved, else the last. Absent when they opened none."
+            "description": "The buyer's case about it (S07): one not resolved, that holds the sale's money before any other (FQ145), else the last. Absent when they opened none."
           },
           "difference": {
             "type": "object",
@@ -126347,7 +126625,7 @@
         }
       },
       "SupportCaseAppeal": {
-        "description": "Contest a resolution once (B30 \"Contester cette décision\"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal holds its money again, and may turn the decision around (FQ128).",
+        "description": "Contest a resolution once (B30 \"Contester cette décision\"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal holds its money again, if the case held it (FQ145), and may turn the decision around (FQ128).",
         "type": "object",
         "required": [
           "statement"

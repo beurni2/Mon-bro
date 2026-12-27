@@ -5,6 +5,7 @@
 // - Ben's fan D4VS-7NKE: he reports a broken grille before the shop is paid, and its money waits. Mon Bro asks
 //   the shop, promises Ben news, reads the shop's answer, and decides for him; the shop contests. Decided for
 //   the shop instead, Ben contests, and it's decided for him after all;
+// - the same fan, P8TM-4XRC: decided for the shop, he reports it again instead. It holds nothing until the shop is asked;
 // - Debby's fan R2WM-8QXF: the shop had already been paid, so it owes that money, which V6JM-2QTS follows; had
 //   its payout still been on its way, the decision would wait for the partner's word on it;
 // - Debby's oil C7JY-4RTP: her refund never came, and the partner's written answer is attached;
@@ -86,7 +87,7 @@ const beside: Case = {
   statement: "Je voudrais un reçu à mon nom.",
   evidence: [],
   can_decide: false,
-  money: { ...(promised["money"] as Case), problem: "other" },
+  money: { ...without(promised["money"] as Case, "holds_share"), problem: "other" },
   history: steps(promised)
     .filter((step) => ["opened", "taken"].includes(String(step["kind"])))
     .map((step) => ({ ...step, evidence: [] })),
@@ -107,6 +108,38 @@ const waitingDoubted: Case = {
   },
 };
 const changed = example("decideStudioCase", "appeal_upheld");
+/** Reported again once it was decided for the shop, then the shop is asked about it (FQ145). */
+const again = example("updateStudioSupportCase", "taken_again");
+const againAsked = example("writeToStudioCaseShop", "asked_again");
+/** The same while Ben contests the first decision too, which holds the money. */
+const againBeside: Case = {
+  ...again,
+  money: {
+    ...(again["money"] as Case),
+    order: {
+      ...((again["money"] as Case)["order"] as Case),
+      share: ((asked["money"] as Case)["order"] as Case)["share"],
+    },
+  },
+};
+/** Decided for the shop too, and Ben contests that one: it still holds nothing. */
+const againAppealed: Case = {
+  ...again,
+  state: "appealed",
+  resolution: {
+    ...(example("decideStudioCase", "as_agreed")["resolution"] as Case),
+    decided_at: "2026-12-11T09:20:00Z",
+  },
+  appeal: { statement: "Il ne marche toujours pas.", sent_at: "2026-12-11T10:00:00Z" },
+  history: [
+    ...steps(again),
+    { kind: "resolved", at: "2026-12-11T09:20:00Z", by: { user_id: "usr_founder", display_name: "Ben" } },
+    { kind: "appealed", at: "2026-12-11T10:00:00Z", text: "Il ne marche toujours pas." },
+  ],
+  version: 4,
+  updated_at: "2026-12-11T10:00:00Z",
+  server_time: "2026-12-11T10:00:00Z",
+};
 
 /** Decided for the shop, and Ben contests it before its payout. */
 const agreed = example("decideStudioCase", "as_agreed");
@@ -744,6 +777,10 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-case-promised": { ...read, body: promised },
   "web-money-case-beside": { ...read, body: beside },
   "web-money-case-late": { ...read, body: late },
+  // Reported again: it holds nothing, then the shop is asked.
+  "web-money-case-again": { ...read, body: again, inTurn: [again, againAsked] },
+  "web-money-case-again-appealed": { ...read, body: againAppealed },
+  "web-money-asked-again": { ...toShop, status: 201, body: againAsked },
   // The shop has answered; then a message to it shows.
   "web-money-case-answered": { ...read, body: answered, inTurn: [answered, messaged] },
   "web-money-case-waiting": { ...read, body: waiting },
@@ -847,6 +884,19 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
     inTurn: [previewed(answered, "before_payout"), previewed(answered, "after_payout")],
   },
   "web-decide-paid": { ...preview, body: previewed(paidCase, "after_payout") },
+  "web-decide-case-again": { ...read, body: again },
+  "web-decide-again": { ...preview, body: previewed(again, "reported_again") },
+  "web-decide-case-again-beside": { ...read, body: againBeside },
+  "web-decide-again-beside": {
+    ...preview,
+    body: previewed(againBeside, "reported_again", {
+      ends: (previewed(again, "reported_again")["ends"] as readonly Case[]).map((end) => ({
+        ...end,
+        still_held_by: ["dispute"],
+      })),
+    }),
+  },
+  "web-decide-again-appeal": { ...preview, body: previewed(againAppealed, "appeal_shop_not_asked") },
   "web-decide-paying": { ...preview, body: previewed(payingCase, "payout_on_its_way") },
   "web-decide-early": { ...preview, body: previewed(promised, "too_early") },
   "web-decide-appeal": { ...preview, body: previewed(appealed, "appeal") },

@@ -855,7 +855,7 @@
       "shopStillOwes": "Reste à rendre par la boutique",
       "partReturned": "Sur {amount} : une partie est déjà revenue chez le partenaire.",
       "returned": "Revenu chez le partenaire le {when}.",
-      "otherCase": "Un autre dossier est ouvert sur cet achat.",
+      "holdsNothing": "Ce dossier ne bloque pas cet argent : un dossier précédent a déjà été décidé « Remis comme convenu ».",
       "openRecovery": "Ouvrir le dossier de cette somme",
       "giveReference": "Référence à donner par la boutique",
       "shopReturned": "Rendu par la boutique",

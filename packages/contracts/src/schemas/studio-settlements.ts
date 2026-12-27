@@ -125,7 +125,7 @@ export const StudioBranchMoney = named(
     ready_xof: totalXof("Ready to pay out, a payout still `preparing` included."),
     on_its_way_xof: totalXof("In a payout that reads `sent` or `to_verify`."),
     waiting_xof: totalXof(
-      "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125).",
+      "Waiting for the pickup, or for the 48 hours after it, or after a case that held it was decided for the shop (FQ125, FQ145).",
     ),
     blocked_xof: totalXof("What the partner still holds of the sales `held`: `listStudioHeldSales` says why, each."),
   }),
@@ -208,13 +208,13 @@ export const StudioHeldSale = named(
     amount_xof: amountXof("The shop's share of it.", 1),
     state: Type.Enum(["waiting", "held"], {
       description:
-        "waiting: for the pickup, or for the 48 hours after it or after a case was decided for the shop (FQ125); held: by a reason of its own, or by what holds the whole branch once its time has come.",
+        "waiting: for the pickup, or for the 48 hours after it or after a case that held it was decided for the shop (FQ125, FQ145); held: by a reason of its own, or by what holds the whole branch once its time has come.",
     }),
     since: instant("With `held`, when the first of `holds` came; with `waiting`, when its final price was set."),
     collected_at: opt(instant("When it was handed over. Absent before.")),
     payable_from: opt(
       instant(
-        "Once handed over: when it becomes payable if nothing holds it by then, 48 hours after the pickup, or after a case was decided for the shop when that's later (FQ125).",
+        "Once handed over: when it becomes payable if nothing holds it by then, 48 hours after the pickup, or after a case that held it was decided for the shop when that's later (FQ125, FQ145).",
       ),
     ),
     holds: Type.Array(StudioHold, {

@@ -2360,6 +2360,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "refunds:Refund[]",
       "at_counter_xof",
       "order:StudioPaidOrder",
+      "holds_share",
       "decision",
       "decision_waiting",
       "debt:StudioCaseDebt",

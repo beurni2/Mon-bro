@@ -43,7 +43,9 @@ export const about = (description: string) =>
     ),
   );
 const buyersCase = () =>
-  about("The buyer's case about it (S07): the one not resolved, else the last. Absent when they opened none.");
+  about(
+    "The buyer's case about it (S07): one not resolved, that holds the sale's money before any other (FQ145), else the last. Absent when they opened none.",
+  );
 
 const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 

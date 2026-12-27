@@ -5,7 +5,7 @@
 // same answer.
 
 import type postgres from "postgres";
-import { sideHolds } from "../side-state.ts";
+import { sideCounts, sideHolds, sideHoldsSince } from "../side-state.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
 import { heldOf } from "./journal.ts";
@@ -104,11 +104,13 @@ export const salesMoney = (tx: Tx, which: Sql, now: ServerNow, { corrected, neve
       SELECT p.id AS payout_id, ${payoutStateAt(tx, at)} AS state, l.amount_xof FROM ${leftWith(tx, tx`o.id`)}
         AND ${isNot(tx, tx`p.id`, neverLeft)}
     ) sent ON true
-    -- From the pickup, or from the day a dispute was found supplied as agreed when it's later (FQ125, FQ128).
+    -- From the pickup, or from the day a dispute that held it was found supplied as agreed when it's later (FQ125, FQ128,
+    -- FQ145).
     CROSS JOIN LATERAL (
       SELECT CASE WHEN o.handed_over_at IS NOT NULL THEN
                greatest(o.handed_over_at, (SELECT max(s.decided_at) FROM app.branch_case s
-                                           WHERE s.order_id = o.id AND s.outcome = 'supplied_as_agreed'))
+                                           WHERE s.order_id = o.id AND s.outcome = 'supplied_as_agreed'
+                                             AND ${sideCounts(tx, tx`s`)}))
                + pg_catalog.make_interval(hours => o.share_waits_hours) END AS until
     ) waits
     LEFT JOIN LATERAL (${holds(ownHolds(tx, corrected))}) own ON held.share > 0 AND sent.payout_id IS NULL
@@ -125,9 +127,8 @@ const ownHolds = (tx: Tx, corrected: Corrected | undefined) => {
   const but = (column: Sql, id: string | null | undefined) => isNot(tx, column, id);
   const cleared = corrected?.clears === true ? corrected : null;
   return tx`
-  -- A buyer's dispute does while it isn't decided, or is looked at again (T42).
-  SELECT 'dispute', CASE WHEN b.decided_at IS NULL THEN b.opened_at ELSE c.appealed_at END, NULL::timestamptz, c.id::text,
-         c.reference
+  -- A buyer's dispute does while it isn't decided, or is looked at again (T42), but for a sale reported again (FQ145).
+  SELECT 'dispute', ${sideHoldsSince(tx)}, NULL::timestamptz, c.id::text, c.reference
   FROM app.branch_case b JOIN app.support_case c ON c.id = b.case_id WHERE b.order_id = o.id AND ${sideHolds(tx)}
   UNION ALL
   -- Until it's settled who bears what the partner took back (slice 9).

@@ -1,9 +1,11 @@
-// What a case about a shop is at, asked in SQL: of its shop's side, `b`, or of the case, `c` (docs/plans/stage-4-disputes.md;
-// T9, T42; FQ128). The money's reads ask it too, so it's apart from ./shop-side.ts, which reads the money's.
+// What a case about a shop is at, asked in SQL: of its shop's side, `b`, or of the case, `c` (docs/plans/stage-4-disputes.md,
+// docs/plans/stage-4-reported-again.md; T9, T42; FQ128, FQ145). The money's reads ask it too, so it's apart from
+// ./shop-side.ts, which reads the money's.
 
 import type postgres from "postgres";
 
 type Tx = postgres.TransactionSql;
+type Sql = postgres.PendingQuery<postgres.Row[]>;
 
 /**
  * Whether `b` goes on after its decision (FQ128): its shop still owes what it was paid for the sale, and the case that
@@ -19,8 +21,32 @@ export const sideOwes = (tx: Tx) =>
 export const sideWaits = (tx: Tx) => tx`(
   (b.state <> 'resolved' OR ${sideOwes(tx)}) AND b.asked_at IS NOT NULL AND b.answered_at IS NULL
   AND (b.decided_at IS NULL OR b.asked_at > b.decided_at))`;
-/** Whether `b` holds its sale's money: a customer's report not decided, or looked at again (T42; FQ128). */
-export const sideHolds = (tx: Tx) => tx`(b.kind = 'dispute' AND b.state IN ('open', 'in_review'))`;
+/**
+ * When the sale's product was found supplied as agreed, for a side `b` that comes after that: the first such decision, about
+ * a report made since the pickup, when `b` was reported later, or before the pickup, and is contested since. Null for any
+ * other side, that decision's own among them.
+ */
+const foundBefore = (tx: Tx, b: Sql) => tx`(
+  SELECT min(found.decided_at) FROM app.branch_case found JOIN app.paid_order its ON its.id = found.order_id
+  WHERE found.order_id = ${b}.order_id AND found.id <> ${b}.id AND found.outcome = 'supplied_as_agreed'
+    AND found.opened_at >= its.handed_over_at
+    AND (found.decided_at <= ${b}.opened_at OR ${b}.opened_at < its.handed_over_at))`;
+/**
+ * Whether `b` comes after that: it's read and decided as any other, and holds none of the sale's money by itself. That
+ * decision's own appeal alone does (FQ145).
+ */
+export const comesAgain = (tx: Tx, b: Sql = tx`b`) => tx`(${foundBefore(tx, b)} IS NOT NULL)`;
+/** Whether the customer's report `b` counts for its sale's money: one that comes again, once its shop is asked about it since. */
+export const sideCounts = (tx: Tx, b: Sql = tx`b`) =>
+  tx`coalesce(${b}.asked_at >= ${foundBefore(tx, b)}, NOT ${comesAgain(tx, b)})`;
+/** Whether `b` holds its sale's money: a customer's report that counts, not decided, or looked at again (T42; FQ128, FQ145). */
+export const sideHolds = (tx: Tx, b: Sql = tx`b`) =>
+  tx`(${b}.kind = 'dispute' AND ${b}.state IN ('open', 'in_review') AND ${sideCounts(tx, b)})`;
+/** Since when: the report, or its buyer's appeal on the case `c`; the first question since, for one that comes again. */
+export const sideHoldsSince = (tx: Tx) => tx`greatest(
+  CASE WHEN b.decided_at IS NULL THEN b.opened_at ELSE c.appealed_at END,
+  (SELECT min(asked.at) FROM app.branch_case_event asked
+   WHERE asked.branch_case_id = b.id AND asked.kind = 'question' AND asked.at >= ${foundBefore(tx, tx`b`)}))`;
 
 /** Whether the shop's appeal on the case `c` waits for its answer: Studio's to know, never the buyer's (T9). */
 export const shopAppeals = (tx: Tx) =>

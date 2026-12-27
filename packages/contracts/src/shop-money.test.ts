@@ -549,7 +549,34 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
       expect(value.can_decide, name).toBe(
         money === undefined ? undefined : about && open && money.decision_waiting === undefined,
       );
+      // Whether it holds the sale's money is said for as long as it's to decide, a decision that waits included.
+      expect(money !== undefined && "holds_share" in money, name).toBe(about && open);
     }
+  });
+
+  it("says of a sale reported again that it holds nothing, until its shop is asked about it (FQ145)", () => {
+    let still = 0;
+    for (const [name, value] of cases) {
+      const money = value.money as JsonObject | undefined;
+      if (money === undefined || !("holds_share" in money)) continue;
+      const share = (money.order as JsonObject).share as JsonObject;
+      const gone = share.state === "in_payout" || share.state === "paid";
+      expect(share.state === "held", name).toBe(money.holds_share === true && !gone);
+      if (money.holds_share !== false) continue;
+      still += 1;
+      expect([money.decision, (value.shop as JsonObject).question], name).toEqual(["supplied_as_agreed", undefined]);
+    }
+    expect(still).toBe(1);
+    const { reported_again, reported_again_asked, as_agreed } = STUDIO_MONEY_CASES;
+    expect([reported_again.id, reported_again.money.payment_id]).toEqual([
+      reported_again_asked.id,
+      as_agreed.money.payment_id,
+    ]);
+    // Its hours are those of the first decision: the shop is paid on time.
+    expect(reported_again.money.order.share).toEqual(as_agreed.money.order.share);
+    // Neither the buyer nor the shop reads it as such: a shop's own page says what each case blocks (T9).
+    for (const name of ["SupportCase", "SupportCasePayment", "BranchCase", "BranchCaseSummary"])
+      expect(Object.keys(schemas[name]?.properties as JsonObject), name).not.toContain("holds_share");
   });
 
   it("gives the money back only once the shop had its time, and the product is accounted for (spec §17; FQ128)", () => {
@@ -668,7 +695,7 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
 
   it("previews each decision's sums, and takes from the shop what it gives back, once", () => {
     const previews = values("previewStudioCaseDecision");
-    expect(previews.length).toBe(6);
+    expect(previews.length).toBe(7);
     for (const { where, value } of previews) {
       const ends = value.ends as JsonObject[];
       expect(new Set(ends.map((end) => end.decision)).size, where).toBe(ends.length);

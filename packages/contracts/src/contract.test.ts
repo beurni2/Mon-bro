@@ -1904,6 +1904,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "refunds",
         "at_counter_xof",
         "order",
+        "holds_share",
         "decision",
         "decision_waiting",
         "debt",

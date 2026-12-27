@@ -332,7 +332,7 @@ export async function decideSide(
   await told(tx, "resolved", side.id, await change(tx, side, decided, now), words.requestId, now);
 }
 
-/** Mon Bro looks again at a sale it decided for the shop, which isn't told why (T9): its money is held again (FQ128). */
+/** Mon Bro looks again at a sale it decided for the shop, which isn't told why (T9): what it held is held again (FQ128). */
 export async function reopenSide(tx: Tx, side: HeldSide, requestId: string, now: ServerNow): Promise<void> {
   await addStep(tx, side, { kind: "reopened", text: null }, now);
   await told(tx, "updated", side.id, await change(tx, side, { state: "in_review" }, now), requestId, now);
@@ -433,12 +433,13 @@ interface SideRow {
 }
 
 /**
- * What the case blocks of its sale: a dispute's, or a payment's taken back until it's settled who bears it; of the two at
- * once, the dispute alone says so, since it's the same money (M19). Nothing once a payout left with it (F14).
+ * What the case blocks of its sale: a dispute's, or a payment's taken back until it's settled who bears it. Of several at
+ * once, one alone says so, since it's the same money (M19): the first dispute opened. Nothing once a payout left with it
+ * (F14).
  */
-const blocks = (tx: Tx) => tx`((${sideHolds(tx)} OR (b.kind = 'payment_taken_back' AND b.outcome IS NULL
-  AND NOT EXISTS (SELECT 1 FROM app.branch_case d
-                  WHERE d.order_id = b.order_id AND d.kind = 'dispute' AND d.state IN ('open', 'in_review'))))
+const blocks = (tx: Tx) => tx`((${sideHolds(tx)} OR (b.kind = 'payment_taken_back' AND b.outcome IS NULL))
+  AND NOT EXISTS (SELECT 1 FROM app.branch_case d WHERE d.order_id = b.order_id AND d.id <> b.id AND ${sideHolds(tx, tx`d`)}
+                    AND (b.kind <> 'dispute' OR (d.opened_at, d.id COLLATE "C") < (b.opened_at, b.id COLLATE "C")))
   AND NOT EXISTS (SELECT 1 FROM ${leftWith(tx, tx`b.order_id`)}))`;
 
 /** The words of the side's last step of `kind`: only this side's own (T9). */

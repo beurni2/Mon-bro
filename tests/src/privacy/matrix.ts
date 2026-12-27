@@ -16780,7 +16780,7 @@ export const MATRIX: readonly Row[] = [
     states: [
       ...(
         [
-          ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered"] as const),
+          ...(["dispute", "sale", "decided", "reopened", "again", "recovering", "recovered"] as const),
           ...(["bearing", "borne", "settled", "unknown"] as const),
         ] as const
       ).map((which) => ({
@@ -17160,8 +17160,8 @@ export const MATRIX: readonly Row[] = [
         cells: CASE_CELLS(studio(200)),
       },
       ...[
-        ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "bearing", "borne"] as const),
-        ...(["settled", "payout", "owing", "following", "recorded"] as const),
+        ...(["dispute", "sale", "decided", "reopened", "again", "recovering", "recovered", "bearing"] as const),
+        ...(["borne", "settled", "payout", "owing", "following", "recorded"] as const),
       ].map((which) => ({
         name: which === "payout" ? "the shop's case about its payout" : `the case about a sale: ${which}`,
         database: "answers" as const,
@@ -17816,7 +17816,7 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
-      ...(["dispute", "decided", "undecided", "reopened", "owing", "recorded"] as const).map((which) => ({
+      ...(["dispute", "decided", "undecided", "reopened", "again", "owing", "recorded"] as const).map((which) => ({
         name: `the owning buyer's about what they paid: ${which}, and all its shop wrote and was told`,
         database: "answers" as const,
         params: moneyCaseAt(which),

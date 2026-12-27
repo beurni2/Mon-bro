@@ -184,7 +184,7 @@ function askedOf(preview: Preview, c: SupportCase, contested: boolean, when: Whe
   const answerBy = question?.answerBy ?? null;
   return {
     id: preview.id,
-    offers: offersOf(preview, { sale: c.money?.sale ?? null }, contested ? c.resolution : null),
+    offers: offersOf(preview, { sale: c.money?.sale ?? null, holdsShare: c.money?.holdsShare ?? null }, contested),
     notYet:
       preview.givenBackWaitsFor === null
         ? null
