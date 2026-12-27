@@ -58,7 +58,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
 /** Said when a shop has several payouts to send, and nowhere else. */
 const several = (page: Page) =>
-  page.getByText("Une boutique a plusieurs versements quand un seul serait trop gros.", { exact: true });
+  page.getByText("Un versement a un montant maximum : une boutique peut en avoir plusieurs.", { exact: true });
 const reason = (page: Page) => page.getByRole("textbox", { name: "Motif", exact: true });
 
 /** What the pages don't need never reaches their HTML or their payload (T9, T13): no account's number, only its last

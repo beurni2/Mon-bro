@@ -54,7 +54,7 @@ const refusals = (tx: Tx, order: Sql) => tx`(
   SELECT count(*)::int4 FROM app.payout_line was JOIN app.payout r ON r.id = was.payout_id
   WHERE was.order_id = ${order} AND ${refusedUnexplained(tx)})`;
 
-/** The last payout it refused so with the one of these sales it refused the most: the one to ask it about. */
+/** Of those with the sale of these it refused the most, the one it refused last: the one to ask it about. */
 async function lastRefused(
   tx: Tx,
   sales: readonly PaidSale[],
@@ -62,7 +62,7 @@ async function lastRefused(
   const [last] = await tx<{ id: string; reference: string }[]>`
     SELECT r.id, r.reference FROM app.payout_line was JOIN app.payout r ON r.id = was.payout_id
     WHERE was.order_id = ANY (${sales.map(({ order_id: id }) => id)}) AND ${refusedUnexplained(tx)}
-    ORDER BY count(*) OVER (PARTITION BY was.order_id) DESC, r.created_at DESC, r.id COLLATE "C" LIMIT 1
+    ORDER BY count(*) OVER (PARTITION BY was.order_id) DESC, r.settled_at DESC, r.id COLLATE "C" LIMIT 1
   `;
   return last;
 }

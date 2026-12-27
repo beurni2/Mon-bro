@@ -89,7 +89,7 @@ describe("the payouts of a branch's sales", () => {
   });
 
   it(
-    "have each sale once, none above the ceiling but a sale alone, and no more of them than it takes: every short list",
+    "have each sale once, none above the ceiling but a sale alone, and a new one only when no other had room: every short list",
     () => {
       const one = [1, 2, 3, 5, 9].flatMap((amount) =>
         [undefined, FIRST, SECOND].map((payout) => [amount, payout] as readonly [number, string?]),

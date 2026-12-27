@@ -343,6 +343,32 @@ describe("money the partner refused before (S11; T34, T41)", () => {
   );
 
   it(
+    "names the one refused last, though it was prepared before the other",
+    trial(async (world) => {
+      names(world, { reseau_a: 10_000 });
+      const finance = await someone(world, "finance");
+      const shop = await paidShop(world);
+      const [first] = await sells(world, shop, [6_000]);
+      await world.pass(HELD_FOR);
+      await prepare(world);
+      const [older] = await waiting(world, shop);
+      const [sale] = await sells(world, shop, [7_000]);
+      await world.pass(HELD_FOR);
+      const newer = await refuses(world, finance, shop, { sale: sale?.order });
+      expect(newer).toMatchObject({ pays: [sale?.order] });
+      expect(newer?.id).not.toBe(older?.id);
+      // The sale that waited in the older one can't be paid any more, so the other takes its place there.
+      await world.plays.takeBack(first?.payment.theirs ?? "");
+      await world.pass(0);
+      const last = await refuses(world, finance, shop);
+      expect(last).toMatchObject({ id: older?.id, pays: [sale?.order] });
+      await prepare(world);
+      const [again] = await waiting(world, shop);
+      expect(await page(world, finance, again?.id)).toMatchObject({ refused_before: 2, last_refused: link(last) });
+    }),
+  );
+
+  it(
     "isn't said of money refused because of the account, which the shop has given again since (FQ129)",
     trial(async (world) => {
       const finance = await someone(world, "finance");

@@ -1632,7 +1632,7 @@
     "loading": "Chargement des versements…",
     "about": "Chaque jour, Mon Bro prépare les versements des boutiques. Rien ne part sans votre envoi.",
     "refusedBefore": "Argent déjà refusé {n} fois par le partenaire",
-    "several": "Une boutique a plusieurs versements quand un seul serait trop gros.",
+    "several": "Un versement a un montant maximum : une boutique peut en avoir plusieurs.",
     "list": {
       "state": "État",
       "to_send": "À envoyer",
