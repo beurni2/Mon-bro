@@ -164,6 +164,8 @@ export const keys = {
   /** Stage 6, slice 2 (B15, B16): the Plans d'offre of some zones (`zonesKey`), and one: what anyone reads. */
   plans: (zones: string) => ["plans", zones] as const,
   plan: (planId: string) => ["plan", planId] as const,
+  /** Slice 5 (B04, B15): the plans the buyer takes part in that aren't decided yet. */
+  myPlans: () => ["my-plans"] as const,
   /** Slice 3 (B17): what joining one commits to, for this buyer: in memory while its page is open. */
   placeQuote: (planId: string) => ["place-quote", planId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
@@ -190,6 +192,9 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   // takes nobody whatever the copy says (T1).
   ["plans", "*"],
   ["plan", "*"],
+  // Slice 5 (B04, B15): the running plans the buyer takes part in, read offline: each as anyone reads it in a list, and
+  // where their place stands alone (`MyPlan`): no payment, no amount paid (T14).
+  ["my-plans"],
 ];
 
 /** The prices asked of a branch (M09) are under it, `["branch", id, "asked"]`, and one pack's

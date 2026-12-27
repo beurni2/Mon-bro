@@ -16,7 +16,8 @@
 //   F19's search field opened the same page, and nothing could be typed in it.
 // - Le Prix du Jour (Stage 3, slice 4b; handoff 6's F01): two packs with their prices in Mes zones, and
 //   « Comparer » (src/screens/HomePrices.tsx).
-// - Les bons plans have their tab and nothing here until Accueil reads them (Stage 6, slices 5 and 11).
+// - Les bons plans: the running plans the buyer takes part in, and « Voir tout » (Stage 6, slice 5;
+//   src/screens/MyPlans.tsx). Nothing to someone who takes part in none.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -29,6 +30,7 @@ import { Txt } from "../ui/Txt.tsx";
 import { BrandMark } from "../ui/Wordmark.tsx";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
 import { HomePrices, type HomePricesProps } from "./HomePrices.tsx";
+import { HomePlans, type HomePlansProps } from "./MyPlans.tsx";
 import { ReservationCard } from "./MyReservations.tsx";
 import { PaymentCard, type PaymentCardProps } from "./Payments.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
@@ -45,10 +47,11 @@ export type HomeProps = {
   payment?: PaymentCardProps | null | undefined;
   /** The buyer's pickups due today, each opening « Ma réservation ». */
   pickups?: { cards: readonly ReservationCardView[]; onOpen: (reservationId: string) => void } | null | undefined;
+  plans?: HomePlansProps | null | undefined;
   prices: HomePricesProps;
 };
 
-export function Home({ name, zones, onZones, stale, onFind, payment, pickups, prices }: HomeProps) {
+export function Home({ name, zones, onZones, stale, onFind, payment, pickups, plans, prices }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -93,6 +96,7 @@ export function Home({ name, zones, onZones, stale, onFind, payment, pickups, pr
           <Button kind="secondary" label={tb("home.find")} onPress={onFind} testID="home-find" />
         </View>
       </Card>
+      {plans ? <HomePlans {...plans} simulated={plans.simulated && !payment?.card.simulated} /> : null}
       <HomePrices {...prices} />
     </Screen>
   );
