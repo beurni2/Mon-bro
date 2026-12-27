@@ -53,6 +53,8 @@ type Value = {
   cacheTag: string | null;
   /** How many signed-in sessions ended since the app started: the pages close at each (src/nav/Pages.tsx). */
   ended: number;
+  /** The last of them is still being cleared from the phone: the pages stay closed until it is. */
+  closing: boolean;
   signedIn: (session: Omit<StoredSession, "api" | "cache_tag">) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -69,6 +71,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   );
 
   const [ended, setEnded] = useState(0);
+  const [closing, setClosing] = useState(false);
 
   const start = useCallback((phoneSuffix: string, tag: string) => {
     sessionStarted(tag);
@@ -81,10 +84,19 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
     setCacheTag(GUEST_TAG);
   }, []);
 
-  /** The session is over: its pages close in the same render, so none of them is drawn once more. */
+  /** The session is over, before anything waits: nothing more is kept or sent for it, and its pages close at
+   * once, so nothing is typed or pressed there while the phone's copy is deleted. */
   const close = useCallback(() => {
-    toGuest();
+    sessionOver();
+    forgetOffers();
+    forgetDrafts();
+    setClosing(true);
     setEnded((count) => count + 1);
+  }, []);
+  /** Nothing of it is left on the phone: the app opens again, as a guest's. */
+  const closed = useCallback(() => {
+    toGuest();
+    setClosing(false);
   }, [toGuest]);
 
   useEffect(() => {
@@ -114,17 +126,17 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
 
   useEffect(
     () =>
-      onSessionEnded(async () => {
-        sessionOver();
-        sessionGone();
-        forgetOffers();
-        forgetDrafts();
-        purgePicked();
-        purgeRecordings();
-        await emptyCache(queryClient).catch(() => undefined);
-        close();
+      onSessionEnded({
+        close,
+        clear: async () => {
+          sessionGone();
+          purgePicked();
+          purgeRecordings();
+          await emptyCache(queryClient).catch(() => undefined);
+          closed();
+        },
       }),
-    [close],
+    [close, closed],
   );
 
   const signedIn = useCallback(
@@ -138,24 +150,21 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   );
 
   const signOut = useCallback(async () => {
-    // Before anything waits: no keep in flight writes the drafts again.
-    sessionOver();
-    forgetOffers();
+    close();
     const stored = await readSession().catch(() => null);
     if (stored) await saveRevocation(stored).catch(() => undefined);
-    forgetDrafts();
     purgePicked();
     purgeRecordings();
     await clearAccount().catch(() => undefined);
     sessionGone();
     await emptyCache(queryClient).catch(() => undefined);
-    close();
+    closed();
     await finishSignOut().catch(() => undefined);
-  }, [close]);
+  }, [close, closed]);
 
   const value = useMemo(
-    () => ({ session, cacheTag, ended, signedIn, signOut }),
-    [session, cacheTag, ended, signedIn, signOut],
+    () => ({ session, cacheTag, ended, closing, signedIn, signOut }),
+    [session, cacheTag, ended, closing, signedIn, signOut],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

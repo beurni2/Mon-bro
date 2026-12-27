@@ -9,14 +9,15 @@
 // out (`onSessionEnded`). What a session asked for is answered to that session alone (`api`).
 import { createQueryClient } from "./cache.ts";
 import { authorized, type Send, type TokenStore } from "./session.ts";
-import { inSession } from "../session/over.ts";
+import { inSession, isOver } from "../session/over.ts";
 import { endSession, installationId, readHeld, renewSession } from "../session/storage.ts";
 
-let endedHandler: (() => Promise<void>) | null = null;
+/** The SessionProvider's local sign-out when the server ends the session: `close` before the phone's copy is
+ * deleted, `clear` once it is. */
+type Ending = { close: () => void; clear: () => Promise<void> };
+let endedHandler: Ending | null = null;
 
-/** The SessionProvider's local sign-out, run once the server's end of the session is cleared from
- * the phone. */
-export function onSessionEnded(handler: () => Promise<void>): () => void {
+export function onSessionEnded(handler: Ending): () => void {
   endedHandler = handler;
   return () => {
     if (endedHandler === handler) endedHandler = null;
@@ -39,7 +40,17 @@ export const appTokens: TokenStore = {
     }),
   installation: installationId,
   ended: async (held) => {
-    if (await endSession(held.generation, held.tokens.refresh_token)) await endedHandler?.();
+    const ending: { clear: (() => Promise<void>) | undefined } = { clear: undefined };
+    const first = () => {
+      endedHandler?.close();
+      ending.clear = endedHandler?.clear;
+    };
+    // The pages are closed by then: whatever the phone's storage answers, the app opens again.
+    try {
+      await endSession(held.generation, held.tokens.refresh_token, first);
+    } finally {
+      await ending.clear?.();
+    }
   },
 };
 
@@ -51,6 +62,18 @@ const bound = authorized(appTokens);
 export const api: Send = async (request) => {
   const still = inSession();
   const answer = await bound(request);
-  return still() ? answer : new Promise<never>(() => undefined);
+  return still() ? answer : never();
 };
+const never = () => new Promise<never>(() => undefined);
+
+/** The client of one signed-in session's pages (src/api/DataProvider.tsx), by its cache tag. What such a page
+ * began can outlast it, a photo sent before the words that name it: once the session is over none of it goes on,
+ * least of all with the tokens of whoever signed in since. */
+export const apiFor =
+  (tag: string): Send =>
+  async (request) => {
+    if (isOver(tag)) return never();
+    const answer = await bound(request);
+    return isOver(tag) ? never() : answer;
+  };
 export const queryClient = createQueryClient();

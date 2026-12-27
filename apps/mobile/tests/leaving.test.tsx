@@ -8,45 +8,59 @@
 // - an answer that comes after the person left opens nothing, and writes nothing of theirs on the phone;
 // - what was typed and not sent goes with them, and the page closing doesn't keep it again.
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { onlineManager } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { useState } from "react";
 
-import { appTokens, queryClient } from "../src/api/client.ts";
+import { api, appTokens, queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { Pages } from "../src/nav/Pages.tsx";
 import { reopenAt } from "../src/nav/reopen.ts";
+import { draftKindsFor } from "../src/pro/drafts.ts";
+import { keepOffer, keptOffer } from "../src/pro/offerDrafts.ts";
 import { pickDocument, pickPhoto } from "../src/pro/picked.ts";
 import { dropProposal, keepProposal, keptProposal } from "../src/pro/proposalDrafts.ts";
 import type { ProposalFields } from "../src/screens/Proposals.tsx";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
 import { sessionOver, sessionStarted } from "../src/session/over.ts";
 import { SessionProvider, useSession } from "../src/session/SessionProvider.tsx";
-import { FIND_DRAFT, PRO_PROPOSALS } from "../src/session/storage.ts";
+import { FIND_DRAFT, PRO_OFFERS, PRO_PROPOSALS } from "../src/session/storage.ts";
 import {
+  addLead,
   addMerchant,
   app,
   ben,
   follow,
   gounghin,
+  held,
   installFakeApi,
   json,
   pissy,
   pressBack,
   published,
   refusal,
+  registered,
   removeFakeApi,
   reply,
   sent,
   session,
   signInThroughB02,
+  STORAGE,
   TCL,
   TV_FAMILY,
   world,
 } from "./fake-api.ts";
-import { CACHE, filesLeft, putFile, resetFiles } from "./files.ts";
+import { CACHE, filesLeft, nextPhoto, putFile, resetFiles } from "./files.ts";
 
-const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+const SecureStore = jest.requireMock<{
+  __items: Map<string, string>;
+  deleteItemAsync: jest.Mock<Promise<void>, [string]>;
+}>("expo-secure-store");
+/** How the phone's secure storage deletes, when a test says: slowly, or not at all. */
+let deletions: ((key: string) => Promise<void>) | null = null;
+const atOnce = SecureStore.deleteItemAsync.getMockImplementation();
+SecureStore.deleteItemAsync.mockImplementation((key) => (deletions ?? atOnce)?.(key) ?? Promise.resolve());
 
 // Each command and each session its own key, as on a phone.
 let mockKeys = 0;
@@ -58,7 +72,11 @@ jest.mock("expo-crypto", () => ({
 }));
 
 beforeEach(installFakeApi);
-afterEach(removeFakeApi);
+afterEach(() => {
+  deletions = null;
+  onlineManager.setOnline(true);
+  removeFakeApi();
+});
 afterAll(() => {
   queryClient.clear();
 });
@@ -489,20 +507,21 @@ test("a product gone from the catalog, said once the page was left: nothing open
   expect(await AsyncStorage.getItem(FIND_DRAFT)).toContain("smart tv");
 });
 
+/** A product a shop proposes, half written. */
+const fields: ProposalFields = {
+  category: null,
+  product: "Ventilateur",
+  brand: "",
+  model: "",
+  container: "",
+  size: "",
+  unit: null,
+  count: "",
+  condition: "new",
+  consent: false,
+  attributes: {},
+};
 test("a shop's proposal isn't kept for a session that's over", async () => {
-  const fields: ProposalFields = {
-    category: null,
-    product: "Ventilateur",
-    brand: "",
-    model: "",
-    container: "",
-    size: "",
-    unit: null,
-    count: "",
-    condition: "new",
-    consent: false,
-    attributes: {},
-  };
   sessionStarted("tag-awa");
   await keepProposal("tag-awa", "brn_1", fields);
   expect(SecureStore.__items.get(PRO_PROPOSALS)).toContain("Ventilateur");
@@ -560,4 +579,183 @@ test.each([
   ["/ailleurs", { tab: "/moi", signIn: "/moi" }],
 ])("a session that ends on %s opens again on its place", (from, to) => {
   expect(reopenAt(from)).toEqual(to);
+});
+
+// What a session began can outlast it, and what the phone holds of it takes a moment to delete.
+
+/** The end of the session, begun and not waited for: signed out from Moi, or found by a request. */
+const ENDS = ["signed out", "ended by the server"] as const;
+async function beginEnd(how: (typeof ENDS)[number]) {
+  if (how === "signed out") {
+    who = "guest";
+    await fireEvent.press(screen.getByTestId("me-sign-out"));
+    return;
+  }
+  who = "guest";
+  const held = await appTokens.read();
+  if (held) void appTokens.ended(held).catch(() => undefined);
+}
+
+/** Ben's shop, on a lead whose offer is being written. */
+async function openOffer() {
+  world.profile = ben();
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered("brn_mer_1_1", TCL, { condition: "used", availability: "available" });
+  const lead = addLead("brn_mer_1_1", { condition: "used" });
+  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "135000");
+  return lead;
+}
+
+test.each(ENDS)(
+  "%s: the pages close before the phone is cleared, so nothing typed there is kept again",
+  async (how) => {
+    const lead = await openOffer();
+    await settle();
+    expect(keptOffer("brn_mer_1_1", lead.id, null)).toMatchObject({ unitPrice: "135000" });
+    await act(() => keepProposal(TAG, "brn_mer_1_1", fields));
+    expect(draftKindsFor("brn_mer_1_1")).toEqual(["answer", "proposal"]);
+    const kept = keptOffer("brn_mer_1_1", lead.id, null);
+    // The last key: its keep is due while the phone's notes are being deleted, slowly.
+    await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "136000");
+    if (how === "signed out")
+      await act(async () => {
+        router.replace("/moi");
+        await jest.advanceTimersByTimeAsync(20);
+      });
+    deletions = async (key) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      SecureStore.__items.delete(key);
+    };
+    await act(async () => {
+      await beginEnd(how);
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    expect(screen.queryByTestId("offer-unit-price")).toBeNull();
+    expect(screen.queryByTestId("me-sign-out")).toBeNull();
+    expect(keptOffer("brn_mer_1_1", lead.id, null)).toBeNull();
+    expect(keptProposal("brn_mer_1_1")).toBeNull();
+    expect(draftKindsFor("brn_mer_1_1")).toBeNull();
+    // A keep that comes even now, the form's last, keeps nothing.
+    if (kept !== null && kept !== "stale") await keepOffer(TAG, "brn_mer_1_1", lead.id, kept, null);
+    expect(keptOffer("brn_mer_1_1", lead.id, null)).toBeNull();
+    await settle(5000);
+    // Open again, for a guest, with nothing of the offer left.
+    expect(path()).toBe(how === "signed out" ? "/moi" : "/connexion");
+    expect(SecureStore.__items.has("mb.session")).toBe(false);
+    expect(SecureStore.__items.has(PRO_OFFERS)).toBe(false);
+    expect(SecureStore.__items.has(PRO_PROPOSALS)).toBe(false);
+  },
+);
+
+test("the phone refuses to delete the session the server ended: the pages close and the app opens again all the same", async () => {
+  await open("/moi/preferences");
+  deletions = () => Promise.reject(new Error("Keystore"));
+  await act(async () => {
+    await beginEnd("ended by the server");
+  });
+  await settle();
+  expect(path()).toBe("/connexion");
+  expect(screen.getByTestId("signin-phone")).toBeTruthy();
+});
+
+test.each(["another person", "the same person"])(
+  "a photo still on its way when the session ends: nothing that follows it goes once %s has signed in",
+  async (next) => {
+    await openOffer();
+    await press("offer-confirm");
+    await press("offer-warranty");
+    await press("offer-warranty-12");
+    nextPhoto({ name: "tele.jpg" });
+    await press("offer-add-photo");
+    await press("offer-preview");
+    const put = held();
+    reply(`PUT ${STORAGE}`, put.reply);
+    await press("offer-send");
+    expect(world.calls.filter((call) => call.host === STORAGE)).toHaveLength(1);
+    await endedByServer();
+    who = next === "the same person" ? "ben" : "awa";
+    await signInThroughB02();
+    await settle(2000);
+    const before = world.calls.length;
+    const at = path();
+    await put.release();
+    await settle(3000);
+    expect(world.calls.slice(before).map((call) => `${call.method} ${call.path}`)).toEqual([]);
+    expect(path()).toBe(at);
+  },
+);
+
+test("two answers find the session over at once: it ends once, and neither page is answered", async () => {
+  await open("/moi/preferences");
+  for (const route of ["GET /v1/me/intents", "GET /v1/me/reservations"]) reply(route, refusal(401, "UNAUTHENTICATED"));
+  reply("POST /v1/auth/refresh", refusal(401, "UNAUTHENTICATED"));
+  const given: string[] = [];
+  await act(async () => {
+    void api({ method: "GET", path: "/v1/me/intents" }).then(() => given.push("intents"));
+    void api({ method: "GET", path: "/v1/me/reservations" }).then(() => given.push("reservations"));
+    await jest.advanceTimersByTimeAsync(2000);
+  });
+  expect(sent("POST", "/v1/auth/refresh")).toHaveLength(1);
+  expect(given).toEqual([]);
+  expect(path()).toBe("/connexion");
+  expect(SecureStore.__items.has("mb.session")).toBe(false);
+});
+
+test("tokens renewed after signing out and another sign-in: the new session is untouched, and the late answer isn't given", async () => {
+  await open("/moi");
+  reply("GET /v1/me/intents", refusal(401, "UNAUTHENTICATED"));
+  const refresh = held();
+  reply("POST /v1/auth/refresh", refresh.reply);
+  const given: string[] = [];
+  await act(async () => {
+    void api({ method: "GET", path: "/v1/me/intents" }).then(() => given.push("intents"));
+    await jest.advanceTimersByTimeAsync(500);
+  });
+  await signOut();
+  await press("me-sign-in");
+  who = "awa";
+  await signInThroughB02();
+  await settle(2000);
+  const stored = SecureStore.__items.get("mb.session");
+  const before = world.calls.length;
+  await refresh.release();
+  await settle(2000);
+  expect(SecureStore.__items.get("mb.session")).toBe(stored);
+  expect(given).toEqual([]);
+  expect(world.calls.slice(before)).toEqual([]);
+  expect(path()).toBe("/moi");
+});
+
+test("signed out offline: closed at once, and only the end still to tell the server is left on the phone", async () => {
+  const intent = published({ description: WORDS });
+  await open(`/recherches/${intent.id}`);
+  await tab("moi");
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  (globalThis.fetch as unknown as jest.Mock).mockImplementation(() =>
+    Promise.reject(new TypeError("Network request failed")),
+  );
+  await press("me-sign-out");
+  await settle(3000);
+  expect(path()).toBe("/moi");
+  expect(drawn()).not.toContain(WORDS);
+  const kept = await Promise.all((await AsyncStorage.getAllKeys()).map((key) => AsyncStorage.getItem(key)));
+  expect(kept.join(" ")).not.toContain(WORDS);
+  expect([...SecureStore.__items.keys()].sort()).toEqual(["mb.installation", "mb.signout.pending"]);
+});
+
+test.each(ENDS)("%s: a guest's own requests are answered", async (how) => {
+  await open("/moi");
+  await act(async () => {
+    await beginEnd(how);
+  });
+  await settle();
+  const given: string[] = [];
+  await act(async () => {
+    void api({ method: "GET", path: "/v1/categories" }).then(() => given.push("categories"));
+    await jest.advanceTimersByTimeAsync(500);
+  });
+  expect(given).toEqual(["categories"]);
 });
