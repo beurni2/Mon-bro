@@ -112,16 +112,18 @@ const payment = (body: PaymentPageBody["items"][number] | PaymentBody): MyPaymen
   startedAt: body.started_at,
 });
 
-const line = (body: PaymentPageBody["items"][number]): PaymentLine => {
+/** The money that goes back, by its refund the least settled: null for none, or for one that's closed with nothing
+ * given back. */
+export function backOf(
+  body: Pick<PaymentPageBody["items"][number], "refund_state" | "refund_owed_xof" | "refunded_xof">,
+): PaymentLine["refund"] {
   const state = body.refund_state && refundState(body.refund_state);
-  return {
-    ...payment(body),
-    refund:
-      state === undefined || state === "cancelled"
-        ? null
-        : { state, amount: state === "confirmed" ? body.refunded_xof : body.refund_owed_xof },
-  };
-};
+  return state === undefined || state === "cancelled"
+    ? null
+    : { state, amount: state === "confirmed" ? body.refunded_xof : body.refund_owed_xof };
+}
+
+const line = (body: PaymentPageBody["items"][number]): PaymentLine => ({ ...payment(body), refund: backOf(body) });
 
 /** An address with someone's name or password in it isn't a partner's. */
 const plainAddress = (url: string) => !/^https:\/\/[^/?#]*[@\\]/iu.test(url);

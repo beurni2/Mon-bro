@@ -3,7 +3,7 @@
 import { formatAmount } from "@monbro/domain/format";
 
 import type { Sale } from "../../../src/payments.ts";
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 import { Lines, type Fact } from "../facts.tsx";
 
 type When = (at: string) => string;

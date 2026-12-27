@@ -1,7 +1,7 @@
 // The decision recorded on a report (S04 / Avis signalé, Message signalé; studio §8.4: "If already
 // decided, show the existing decision, actor and time"), in the place of its form: what was decided,
 // by whom and when, and the reason.
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 
 export function Decided({
   outcome,

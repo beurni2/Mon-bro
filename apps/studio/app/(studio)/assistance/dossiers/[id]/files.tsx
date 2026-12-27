@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import type { Evidence } from "../../../../../src/cases.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { Icon } from "../../../../icons.tsx";
 
 export function PhotoLinks({

@@ -8,7 +8,7 @@
 // here; that the test adapter answers is read from the providers.
 import type { AiModelsBody, AiSpendingBody } from "./api.ts";
 import { isInstant } from "./instant.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";

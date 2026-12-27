@@ -6,7 +6,7 @@ import Link from "next/link";
 import { differenceHref } from "../../../../src/differences.ts";
 import { holdWords, type Hold } from "../../../../src/payouts.ts";
 import { refundHref } from "../../../../src/refunds.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { caseHref, filterOf } from "../../assistance/dossiers/filter.ts";
 
 /** One reason, and the way to where it's settled. The two that hold the whole shop have no record of their own: they

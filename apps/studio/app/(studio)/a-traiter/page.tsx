@@ -17,7 +17,7 @@ import { redirect } from "next/navigation";
 
 import { spendingLine } from "../../../src/ai.ts";
 import { allows } from "../../../src/roles.ts";
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 import { overview as askOverview } from "../../../src/viewer.ts";
 import { workGroups, type QueueRow } from "../../../src/work.ts";
 import { Icon } from "../../icons.tsx";

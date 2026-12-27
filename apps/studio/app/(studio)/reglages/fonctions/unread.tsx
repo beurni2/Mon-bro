@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import type { ApiResult } from "../../../../src/api.ts";
 import type { StudioOperation, StudioRole } from "../../../../src/roles.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";

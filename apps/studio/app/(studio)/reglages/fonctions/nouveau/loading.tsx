@@ -1,4 +1,4 @@
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { PageLoading } from "../../../page-loading.tsx";
 
 const Loading = () => <PageLoading words={t("switches.new.loading")} shape="form" />;

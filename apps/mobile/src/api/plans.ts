@@ -4,6 +4,8 @@
 // what's kept is listed here, and none of it is a person's but the buyer's own place.
 import type { QueryClient } from "@tanstack/react-query";
 
+import { commandHeaders } from "./commands.ts";
+import { backOf, type PaymentLine } from "./payments.ts";
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
@@ -11,12 +13,16 @@ import {
   isCampaign,
   isCampaignPage,
   isMyCampaign,
+  isMyParticipationPage,
+  isParticipationCancelled,
   PLACE_ENDS,
   PLACE_STATES,
   type CampaignBody,
   type CampaignPageBody,
   type MyCampaignBody,
+  type MyParticipationPageBody,
   type ParticipationBody,
+  type ParticipationCancelledBody,
 } from "./shapes.ts";
 
 /** What stands on a line of « Bons plans ». */
@@ -53,19 +59,33 @@ const SETTLED = ["confirmed", "failed", "reversed"] as const;
 
 /** The buyer's own place in it, for them alone (T9, T32). */
 export type MyPlace = {
+  /** Null in the phone's copy (`keptPlan`), as are `paymentId`, `paid`, `back` and `refund`. */
+  id: string | null;
   state: ParticipationBody["state"];
   /** Why there's none any more; null when this version of the app doesn't know. */
   ended: ParticipationBody["ended_because"] | null;
-  /** Null in the phone's copy (`keptPlan`). */
   paymentId: string | null;
   /** The partner hasn't said: money may still be taken, even with no place left, so nothing is paid again (T35). */
   checking: boolean;
   /** What the partner said last of its payment; null until it has. A payment said to have failed can still be found taken
    * later: why the place ended doesn't change, this does (T35). */
   settled: (typeof SETTLED)[number] | null;
-  /** What the partner confirmed for the product; 0 until then (T34). Null in the phone's copy (`keptPlan`). */
+  /** What the partner confirmed for the product; 0 until then (T34). */
   paid: number | null;
+  /** Whether they may still leave the plan, by the server's word; never from the phone's copy. */
+  canLeave: boolean;
+  /** What would come back if they left now, once the partner has confirmed their payment (F06): the product's money. */
+  back: number | null;
+  /** They paid fees with it, which don't come back (spec §13). Never from the phone's copy. */
+  withFees: boolean;
+  /** The money that comes back, or came back, once the place is gone: « Remboursé » on the partner's word alone (T34). */
+  refund: PaymentLine["refund"];
 };
+
+/** A plan that runs, as anyone reads it in a list, and where the buyer's place in it stands: what Accueil and « Bons
+ * plans » say of it, and all the phone keeps (T14). */
+export type MyPlan = { plan: PlanCard; place: Pick<MyPlace, "state" | "checking"> };
+export type MyPlans = { items: MyPlan[]; serverTime: string };
 
 export type TheirPlan = PlanCard & {
   warrantyMonths: number;
@@ -93,12 +113,17 @@ export type TheirPlan = PlanCard & {
 export const keptPlan = (read: Fetched<TheirPlan | null>): Fetched<TheirPlan | null> =>
   read.data?.place ? { ...read, data: { ...read.data, place: keptPlace(read.data.place) } } : read;
 const keptPlace = ({ state, ended, checking, settled }: MyPlace): MyPlace => ({
+  id: null,
   state,
   ended,
   checking,
   settled,
   paymentId: null,
   paid: null,
+  canLeave: false,
+  back: null,
+  withFees: false,
+  refund: null,
 });
 
 /** A plan as anyone reads it: whether this buyer has a place in it is for the server to say again. Until it has, the
@@ -144,6 +169,7 @@ const place = (body: ParticipationBody): MyPlace => {
   const state = known(PLACE_STATES, body.state);
   const settled = known(SETTLED, body.payment_state);
   return {
+    id: body.id,
     // One this version doesn't know is still being checked: nothing is said to be confirmed (T34).
     state: state ?? "checking",
     ended: known(PLACE_ENDS, body.ended_because),
@@ -152,6 +178,10 @@ const place = (body: ParticipationBody): MyPlace => {
     checking: state === null || (state !== "confirmed" && state !== "counted" && settled === null),
     settled,
     paid: body.paid_xof,
+    canLeave: body.can_cancel,
+    back: body.back_if_cancelled_xof ?? null,
+    withFees: body.fees_xof > 0,
+    refund: backOf(body),
   };
 };
 
@@ -196,6 +226,49 @@ export const plansQuery = (send: Send, zones: string) => async (): Promise<Fetch
   if (last === null) throw new FailureError({ kind: "unavailable" });
   return { data: { items: [...plans.values()], serverTime: last.data.server_time }, at: last.at };
 };
+
+/** `GET /v1/me/participations`: the plans the buyer takes part in that aren't decided yet, the soonest to close first,
+ * whatever their zones are now. A decided one is reached from its payment. */
+export const myPlansQuery = (send: Send) => async (): Promise<Fetched<MyPlans>> => {
+  const plans = new Map<string, MyPlan>();
+  let last: Fetched<MyParticipationPageBody> | null = null;
+  let cursor: string | undefined;
+  for (let page = 0; page < MOST_PAGES; page += 1) {
+    const answer: Fetched<MyParticipationPageBody> = await fetched(
+      send,
+      { method: "GET", path: "/v1/me/participations", query: { limit: 100, ...(cursor ? { cursor } : {}) } },
+      isMyParticipationPage,
+    );
+    last = answer;
+    for (const { campaign, participation } of answer.data.items) {
+      const { state, checking } = place(participation);
+      // The server lists none that ended; were it to, it isn't one they take part in.
+      if (state !== "ended" && !plans.has(campaign.id))
+        plans.set(campaign.id, { plan: card(campaign), place: { state, checking } });
+    }
+    cursor = answer.data.next_cursor;
+    if (!cursor) break;
+  }
+  if (last === null) throw new FailureError({ kind: "unavailable" });
+  return { data: { items: [...plans.values()], serverTime: last.data.server_time }, at: last.at };
+};
+
+/** `POST /v1/participations/{participation_id}/cancellation`, under `key` (F06, T54): the place as it is once left. Its
+ * money is owed back from then; that it came back is the partner's word (T34). */
+export async function leavePlan(send: Send, placeId: string, key: string): Promise<MyPlace> {
+  const answer: Fetched<ParticipationCancelledBody> = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/participations/{participation_id}/cancellation",
+      params: { participation_id: placeId },
+      headers: commandHeaders(key),
+    },
+    isParticipationCancelled,
+  );
+  if (answer.data.participation.id !== placeId) throw new FailureError({ kind: "unavailable" });
+  return place(answer.data.participation);
+}
 
 /** One that's gone leaves the lists read before, which the phone keeps too (T7). */
 export function forgetPlan(client: QueryClient, planId: string) {

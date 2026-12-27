@@ -4,7 +4,7 @@
 // sum or its time; each word of the partner's own keeps them. That time is given only where it doesn't read as ours.
 import { formatAmount } from "@monbro/domain/format";
 
-import { t } from "../../../src/strings.ts";
+import { t } from "../../../src/page-strings.ts";
 import { CopyButton } from "../assistance/copy-button.tsx";
 import { Facts } from "../facts.tsx";
 

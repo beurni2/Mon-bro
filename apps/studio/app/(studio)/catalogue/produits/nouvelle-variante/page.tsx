@@ -32,7 +32,7 @@ import { entryHref, entryIdOf, titleOf } from "../../../../../src/entries.ts";
 import { proposalValues, schemaOf, statedOtherwise } from "../../../../../src/entry-form.ts";
 import { pickProposal } from "../../../../../src/proposal-pick.ts";
 import { allows } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { describedNow, statusWord } from "../../../../../src/submissions.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";

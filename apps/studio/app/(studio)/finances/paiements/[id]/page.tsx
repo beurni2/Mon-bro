@@ -24,7 +24,7 @@ import {
 } from "../../../../../src/payments.ts";
 import { refundHref } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
 import { Facts } from "../../../facts.tsx";

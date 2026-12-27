@@ -13,7 +13,7 @@ import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { differenceHref, differenceProofHref, listOf, pickDifference } from "../../../../../../src/differences.ts";
 import { idOf } from "../../../../../../src/reading.ts";
 import { cursorIn } from "../../../../../../src/review-reports.ts";
-import { t } from "../../../../../../src/strings.ts";
+import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { AttachProof } from "../../../../assistance/dossiers/[id]/preuve/attach.tsx";
 import { WithReferences } from "../../../../assistance/masked.tsx";

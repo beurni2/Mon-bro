@@ -31,7 +31,7 @@ import {
   type ZonesEditor,
 } from "../screens/MyPreferences.tsx";
 import { Join, type JoinProps } from "../screens/Join.tsx";
-import { PlanPage, PlanTerms, type PlanPageProps } from "../screens/Plan.tsx";
+import { PlanPage, PlanTerms, type LeaveProps, type PlanPageProps } from "../screens/Plan.tsx";
 import { Plans, type PlansProps } from "../screens/Plans.tsx";
 import {
   InactiveStep,
@@ -93,7 +93,7 @@ import {
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
 import { joinViewOf } from "../plans/joinWords.ts";
-import { planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
+import { myPlanOf, planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
 import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
 import { PaymentPage, PaymentsPage, type PaymentPageProps, type PaymentsPageProps } from "../screens/Payments.tsx";
@@ -2430,6 +2430,8 @@ const plans = (more: Partial<PlansProps> = {}) => (
       kind="offers"
       zones={fixtures.zones}
       onKind={noop}
+      mine={[]}
+      mineStopped={null}
       plans={planLines(labPlans.items)}
       simulated
       stopped={null}
@@ -2439,6 +2441,32 @@ const plans = (more: Partial<PlansProps> = {}) => (
     />
   </WithTabs>
 );
+/** Slice 5 (B04, B15): the fan's plan, which Debby takes part in. */
+const myPlans = [
+  myPlanOf(
+    { plan: labPlans.joined, place: { state: "confirmed", checking: false } },
+    Date.parse(labPlans.now),
+    labPlans.now,
+  ),
+];
+/** « Annuler ma participation » of `one` (B20). */
+const leaving = (one: TheirPlan, more: Partial<LeaveProps> = {}): LeaveProps => {
+  const leave = planViewOf(one, Date.parse(labPlans.now)).place?.leave;
+  return {
+    asked: leave ?? null,
+    asking: false,
+    busy: false,
+    notice: null,
+    waiting: false,
+    offline: false,
+    left: null,
+    payment: null,
+    onAsk: noop,
+    onConfirm: noop,
+    onKeep: noop,
+    ...more,
+  };
+};
 const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = labPlans.now) => (
   <PlanPage
     onBack={noop}
@@ -2450,6 +2478,7 @@ const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = la
     onTerms={noop}
     join={{ onPress: noop, offline: false }}
     onPayment={noop}
+    leave={one && leaving(one)}
     {...more}
   />
 );
@@ -2901,6 +2930,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // keeps of it (ux §26).
   "B04-deux-paiements-en-attente": () => homePayment(paymentCardOf(labPayments.checking), true),
   "B04-paiement-hors-connexion": () => homePayment(keptCardOf(labPayments.kept)),
+  "B04-plan-en-cours": () =>
+    home({ plans: { plans: myPlans, simulated: true, readAt: null, onAll: noop, onOpen: noop } }),
   "B04-donnees-anciennes": () =>
     home({
       stale: { refreshedAt: labServerTime, onRetry: noop },
@@ -3500,6 +3531,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B15-plans-d-offre": () => plans(),
   "B15-aucun-plan-dans-tes-zones": () => plans({ plans: [] }),
   "B15-aucun-plan-d-achat": () => plans({ kind: "buying" }),
+  "B15-je-participe": () => plans({ mine: myPlans, plans: planLines(labPlans.items.slice(1)) }),
+  "B15-participations-non-lues": () => plans({ mineStopped: { kind: "failed", onRetry: noop } }),
   "B15-complet": () => plans({ plans: planLines([labPlans.full, labPlans.scheduled]) }),
   "B15-sans-zone": () => plans({ plans: null, stopped: { kind: "noZones", onZones: noop } }),
   "B15-chargement": () => plans({ plans: null, stopped: { kind: "loading" } }),
@@ -3553,6 +3586,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B20-acompte-confirme": () => plan(labPlans.joined),
   "B20-paiement-integral-confirme": () => plan(labPlans.paidUp),
   "B20-paiement-echoue": () => plan(labPlans.notPaid),
+  "B20-acompte-confirme-bas": () => atEnd(plan(labPlans.joined)),
+  "B20-annuler-ma-participation": () =>
+    atEnd(plan(labPlans.joined, { leave: leaving(labPlans.joined, { asking: true }) })),
+  "B20-annulation-non-confirmee": () =>
+    atEnd(
+      plan(labPlans.joined, {
+        leave: leaving(labPlans.joined, { notice: { text: tb("reserve.cancelUnconfirmed"), said: "1" } }),
+      }),
+    ),
+  "B20-apres-la-date-limite": () => atEnd(plan({ ...labPlans.joined, cancelBefore: labPlans.now }, { leave: null })),
+  "B20-annulation-en-cours": () => plan(labPlans.left),
   "B29-moi": () => moi(),
   // Built from components (Stage 3, slice 9): once something is kept and something was bought; Stage 4, slice 2:
   // and paid.

@@ -4,7 +4,7 @@ import { formatAmount } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 
 import type { BranchMoney } from "../../../../src/payouts.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { Facts } from "../../facts.tsx";
 
 export function ShopMoney({

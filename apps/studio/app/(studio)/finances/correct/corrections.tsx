@@ -12,7 +12,7 @@ import {
   type Correcting,
   type Correction,
 } from "../../../../src/corrections.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/page-strings.ts";
 import { Facts, Lines } from "../../facts.tsx";
 import { waitsFor } from "./job.ts";
 import { Waited } from "./waited.tsx";

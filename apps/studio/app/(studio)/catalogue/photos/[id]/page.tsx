@@ -44,7 +44,7 @@ import {
   type Photo,
 } from "../../../../../src/photos.ts";
 import { allows } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Facts, Lines, type Fact } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";

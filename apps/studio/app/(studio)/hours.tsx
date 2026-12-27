@@ -1,6 +1,6 @@
 // A branch's week: "Lundi au samedi · 8 h – 18 h", then "Dimanche · Fermé" (src/verification.ts `week`).
 // A shop's page and a price to check there show it (S03, S05).
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 import { week, type OpeningHours, type SameDays } from "../../src/verification.ts";
 import { Lines } from "./facts.tsx";
 

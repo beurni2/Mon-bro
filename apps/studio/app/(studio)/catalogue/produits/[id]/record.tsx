@@ -23,7 +23,7 @@ import {
 } from "../../../../../src/entries.ts";
 import { indexStatusOf, indexStatusWords, STATUS_BODY, statusHref } from "../../../../../src/indexing.ts";
 import type { CurrentImage } from "../../../../../src/photos.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { Facts, Lines, type Fact } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { SquareImage } from "../../photos/photo-square.tsx";

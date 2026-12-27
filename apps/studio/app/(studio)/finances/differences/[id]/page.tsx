@@ -34,7 +34,7 @@ import { idOf } from "../../../../../src/reading.ts";
 import { refundHref } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
 import { gapWords, statementHref } from "../../../../../src/statements.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { ProofsSection } from "../../../assistance/dossiers/[id]/money.tsx";
 import { WithReferences } from "../../../assistance/masked.tsx";

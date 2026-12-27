@@ -1,7 +1,7 @@
 // What each side wrote in a case (spec §14, §17; FQ72, FQ128): the statement with its photos, and an appeal with its
 // answer. The case's page and the decision's (./decider) show them.
 import { aboutMoney, type CaseAppeal, type SupportCase } from "../../../../../src/cases.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { PhotoLinks } from "./files.tsx";
 
 type When = (at: string) => string;

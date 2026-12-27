@@ -10,7 +10,7 @@ import { paymentHref } from "./payments.ts";
 import { payoutHref } from "./payouts.ts";
 import { count, flag, idOf, instant, may, must, record, whole } from "./reading.ts";
 import { refundHref } from "./refunds.ts";
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 
 /** The oldest of what waits, and since when. */
 interface Oldest {

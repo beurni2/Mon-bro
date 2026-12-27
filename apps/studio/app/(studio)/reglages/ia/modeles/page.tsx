@@ -14,7 +14,7 @@ import { redirect } from "next/navigation";
 import { modeWords, pickModels, providerWords, roleWords } from "../../../../../src/ai.ts";
 import { call, type AiModelsBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { t } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/page-strings.ts";
 import { aiStoppedOf, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";

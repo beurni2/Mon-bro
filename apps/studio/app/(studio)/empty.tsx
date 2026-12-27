@@ -2,7 +2,7 @@
 // which then has its way out. Two different things, so two different titles.
 import Link from "next/link";
 
-import { t } from "../../src/strings.ts";
+import { t } from "../../src/page-strings.ts";
 
 export function Empty({
   title,

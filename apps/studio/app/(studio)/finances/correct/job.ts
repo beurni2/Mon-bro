@@ -15,7 +15,7 @@ import {
 import { paymentHref } from "../../../../src/payments.ts";
 import { payoutHref } from "../../../../src/payouts.ts";
 import { refundHref } from "../../../../src/refunds.ts";
-import { t, type StringKey } from "../../../../src/strings.ts";
+import { t, type StringKey } from "../../../../src/page-strings.ts";
 
 /** One correction offered: what happened, and what it would change. */
 export interface Choice {

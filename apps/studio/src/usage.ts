@@ -18,7 +18,7 @@ import {
   type AiRole,
 } from "./ai.ts";
 import { isDay, isInstant } from "./instant.ts";
-import { t, type StringKey } from "./strings.ts";
+import { t, type StringKey } from "./page-strings.ts";
 
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";

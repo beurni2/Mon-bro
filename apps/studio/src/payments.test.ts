@@ -38,7 +38,7 @@ import {
   TROUBLES,
   type Step,
 } from "./payments.ts";
-import strings from "../strings/studio.json";
+import { STRINGS as strings } from "./page-strings.ts";
 
 const example = (operation: string, name: string) => structuredClone(contractExample(operation, name));
 /** The answer with one field changed, by its path; undefined takes it out. */

@@ -3,7 +3,7 @@
 // Studio has no words for left out.
 import { describe, expect, it } from "vitest";
 
-import { t } from "./strings.ts";
+import { t } from "./page-strings.ts";
 import { workGroups } from "./work.ts";
 
 const ALL = [
