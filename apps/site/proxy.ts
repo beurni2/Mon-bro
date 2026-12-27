@@ -12,7 +12,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { probe, PROBE_HEADER, type PageKind } from "./src/api.ts";
-import { storagePrefix } from "./src/config.ts";
+import { ownUrl, storagePrefix } from "./src/config.ts";
 import { contentSecurityPolicy, FIXED_HEADERS, nonce as makeNonce } from "./src/headers.ts";
 
 /** A path no route serves: Next answers it with app/not-found.tsx and 404. */
@@ -40,7 +40,7 @@ const TO_MYSELF = `myself-${makeNonce()}`;
  * same address, whose read is already known. Null when that fails, and the page is then served as it is. */
 async function answeredUnavailable(pathname: string): Promise<Response | null> {
   try {
-    const page = await fetch(`http://127.0.0.1:${process.env["PORT"] ?? "3000"}${pathname}`, {
+    const page = await fetch(`${ownUrl()}${pathname}`, {
       headers: { accept: "text/html", [PROBE_HEADER]: TO_MYSELF },
       cache: "no-store",
       redirect: "error",

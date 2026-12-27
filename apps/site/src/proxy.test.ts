@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { pageOf } from "../proxy.ts";
 import { probe } from "./api.ts";
+import { ownUrl } from "./config.ts";
 
 const PATHS = openapi.paths;
 const ENV = { NODE_ENV: "production", MONBRO_API_URL: "https://api.example" } as unknown as NodeJS.ProcessEnv;
@@ -35,6 +36,22 @@ describe("pageOf", () => {
       }
     }
     for (const path of ["/", "/aide", "/constructor/x"]) expect(pageOf(path), path).toBeNull();
+  });
+});
+
+describe("ownUrl", () => {
+  it("is where the server listens, by its own two settings", () => {
+    for (const [HOSTNAME, PORT, url] of [
+      [undefined, undefined, "http://127.0.0.1:3000"],
+      ["", "", "http://127.0.0.1:3000"],
+      ["0.0.0.0", "3000", "http://127.0.0.1:3000"],
+      ["::", "8080", "http://[::1]:8080"],
+      ["::1", "3100", "http://[::1]:3100"],
+      ["localhost", "3100", "http://localhost:3100"],
+      ["127.0.0.2", "3100", "http://127.0.0.2:3100"],
+    ]) {
+      expect(ownUrl({ NODE_ENV: "production", HOSTNAME, PORT }), HOSTNAME).toBe(url);
+    }
   });
 });
 
