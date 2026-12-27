@@ -320,6 +320,17 @@ describe("an answer (decideBranchCheck; spec §19)", () => {
     expect((await kit.get(`/v1/branches/${afresh}`, at.owner.access)).json<Json>()["check_state"]).toBe("to_send");
   });
 
+  it("asks a shop for nothing more once its own file is refused, since it can send nothing: it still answers", async () => {
+    const at = await sent();
+    await verify(kit, at.merchantId, "rejected");
+    const more = { decision: "request_information", requested_items: ["branch_photo"], reason: "La photo est floue." };
+    const refused = await decideAs(admin.access, at.later, more);
+    expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([409, "STATE_CONFLICT"]);
+    expect((await read(admin.access, at.later)).json<Json>()).toMatchObject({ state: "submitted", version: 1 });
+    const over = await decideAs(admin.access, at.later, { decision: "reject", reason: "Le dossier est refusé." });
+    expect(over.json<Json>()).toMatchObject({ state: "rejected", version: 2 });
+  });
+
   it("never opens an address whose shop's file isn't approved: it does once the file is, with nothing more to do", async () => {
     const boutique = await shop(kit, zone.id, [rizId]);
     await withPhoto(kit, boutique);

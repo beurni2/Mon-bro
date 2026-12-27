@@ -69,19 +69,27 @@ export class DailyPrices {
     made(await this.applyStop(admin, preview["preview_id"] as string));
   }
 
-  /** Merges one pack into another, as a fresh administrator (S02). */
-  async merged(duplicate: string, kept: string): Promise<void> {
+  /** A merge of one pack into another, previewed by a fresh administrator (S02): what applies it. */
+  async merging(duplicate: string, kept: string): Promise<() => Promise<Json>> {
     const { kit } = this.counter;
     const admin = await operator(kit, "admin");
     const preview = await call(kit, "POST", "/v1/studio/variant-merge-previews", admin.access, {
       payload: { source_variant_id: duplicate, target_variant_id: kept },
     });
-    made(
-      await call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
-        payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon" },
-        headers: keyed(randomUUID()),
-      }),
-    );
+    return async () =>
+      made(
+        await call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
+          payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon" },
+          headers: keyed(randomUUID()),
+        }),
+      );
+  }
+
+  /** Merges one pack into another (S02). */
+  async merged(duplicate: string, kept: string): Promise<void> {
+    await (
+      await this.merging(duplicate, kept)
+    )();
   }
 
   /** A published variant, followed; its id. */
@@ -100,11 +108,11 @@ export class DailyPrices {
       const saved = await tx`
         INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
                                          title, brand, model, generic, pack_count, attributes, conditions, aliases,
-                                         placeholder, saved_at, saved_by)
+                                         image_id, image_kind, placeholder, saved_at, saved_by)
         SELECT entry_id, kind, category_id, number + 1, 'draft', false, schema_version,
                COALESCE(${change.title ?? null}, title), brand, model, generic, pack_count, attributes,
                COALESCE(${change.conditions === undefined ? null : [...change.conditions]}::text[], conditions), aliases,
-               placeholder, now(), saved_by
+               image_id, image_kind, placeholder, now(), saved_by
         FROM app.catalog_version WHERE entry_id = ${variantId} AND state = 'published' ORDER BY number DESC LIMIT 1
         RETURNING 1`;
       if (saved.length !== 1) throw new Error("daily-prices: the pack has no version to follow");

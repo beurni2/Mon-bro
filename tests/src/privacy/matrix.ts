@@ -453,6 +453,26 @@ function managerCells(allowed: Cell): Record<ActiveRole, Cell> {
   });
 }
 
+/** A Plan d'offre's draft (previewBranchCampaign): ten pieces of what `sells` names, two prices, a deposit, days ahead. */
+function campaignDraft(sells: (w: ReturnType<typeof planted>) => string) {
+  return ({ world }: CellContext): Promise<Prepared> => {
+    const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString();
+    const tiers = [
+      { from: 1, unit_xof: 90_000 },
+      { from: 5, unit_xof: 80_000 },
+    ];
+    return Promise.resolve({
+      body: {
+        registration_id: sells(planted(world)),
+        terms: {
+          ...{ places: 10, minimum: 2, warranty_months: 6, tiers, upfront: "deposit", deposit_xof: 20_000 },
+          ...{ closes_at: day(5), pickup_from: day(7).slice(0, 10), pickup_until: day(14).slice(0, 10) },
+        },
+      },
+    });
+  };
+}
+
 /** A fresh Idempotency-Key, unless `keyless`. */
 function keyed(keyless: boolean): { key: string; headers: Record<string, string> } {
   const key = randomUUID();
@@ -15947,6 +15967,105 @@ export const MATRIX: readonly Row[] = [
         name: "an unknown branch",
         database: "answers",
         params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Whether a shop may publish a Plan d'offre, and what a term may be (M13; spec §10.2, §18; FQ35; T7, T9, T20): for whoever
+    // may publish there, its owner or a manager; its other staff FORBIDDEN; anyone else NOT_FOUND.
+    operationId: "getBranchCampaignReadiness",
+    states: [
+      {
+        name: "the first branch, its merchant not approved",
+        database: "answers",
+        params: leadAt("first"),
+        cells: managerCells(ofBranch(200)),
+      },
+      {
+        name: "the merchant's second branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "staff.suspended_branch": ofBranch(200) }),
+      },
+      {
+        name: "the competitor's",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A Plan d'offre's draft checked (M13; spec §10.1; FQ35, FQ141; T7, T9, T20, T65): the same people, for a product this
+    // branch registered. Another shop's registration answers as one that never was; nothing is written.
+    operationId: "previewBranchCampaign",
+    states: [
+      {
+        name: "the first branch's product",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignDraft((w) => w.registrations.first),
+        cells: managerCells(ofBranch(200)),
+      },
+      {
+        name: "the competitor's registration, asked for at the first branch",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignDraft((w) => w.registrations.competitor),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown registration",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignDraft(() => unknownId("bpr")),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the first branch's registration, asked for at the merchant's second branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        request: campaignDraft((w) => w.registrations.first),
+        cells: shopCells({
+          "staff.owner": ofBranch(422, "INVALID_REQUEST"),
+          "cashier.other_branch": FORBIDDEN_PRO,
+        }),
+      },
+      {
+        name: "the same, at the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        request: campaignDraft((w) => w.registrations.first),
+        cells: shopCells({
+          "staff.owner": ofBranch(422, "INVALID_REQUEST"),
+          "staff.suspended_branch": ofBranch(422, "INVALID_REQUEST"),
+        }),
+      },
+      {
+        name: "the competitor's product, at its own branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: campaignDraft((w) => w.registrations.competitor),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: campaignDraft((w) => w.registrations.first),
         cells: shopCells({}),
       },
     ],

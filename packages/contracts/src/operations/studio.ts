@@ -253,7 +253,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/branch-checks/{branch_id}/decisions",
     summary: "Answer on an address",
     description:
-      "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT; `If-Match` names the version you read, which a change of the address raises.",
+      "Approve the address, ask for more, or refuse it, with a reason (S03; spec §19; FQ146). The shop is told. Once approved, the address gets the open requests it can answer, and its public page. One that isn't waiting for an answer answers STATE_CONFLICT, and so does asking for more once the shop's own file is refused, since it can send nothing more; `If-Match` names the version you read, which a change of the address raises.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,

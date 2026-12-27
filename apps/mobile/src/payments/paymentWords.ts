@@ -154,7 +154,7 @@ function refundBody(lead: TheirRefund): string | null {
 }
 
 function paymentBody(one: TheirPayment): string | null {
-  if (isBeingChecked(one)) return tb("payments.leave");
+  if (isBeingChecked(one)) return tb(one.payUrl === null ? "payments.leave" : "payments.unopened");
   return one.state === "failed" || one.state === "reversed" ? tb("payments.notIn") : null;
 }
 
