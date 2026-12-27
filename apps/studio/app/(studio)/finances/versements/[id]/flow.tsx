@@ -5,6 +5,7 @@
 // focus. Once the payout is gone, or the role, nothing of it stays on the page (T6, T7).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { nextWords } from "../../../../../src/payouts.ts";
 import { t } from "../../../../../src/strings.ts";
 import { useStep } from "../../../../use-step.ts";
 import { Refused } from "../../../refused.tsx";
@@ -122,7 +123,7 @@ function EndingPanel({ ending, explained }: { readonly ending: Ending; readonly 
           said={ending.said}
           confirmed={ending.state === "paid"}
           nothingToAsk={t("payouts.check.nothingToAskBody")}
-          sentAgain={explained ? null : t("payouts.check.sentAgain")}
+          whatNext={explained ? null : nextWords(ending)}
         />
       );
     case "noAnswer":

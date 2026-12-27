@@ -22,8 +22,9 @@ Slice 3 of `docs/plans/stage-4-web.md` (S10; UX10; F12, F16). Mon Bro owes a buy
 |---|---|---|
 | `late` | Pas de confirmation après 24 heures | The buyer may already have it |
 | `late`, and never sent (no `sent_at`) | Pas encore envoyé après 24 heures | The buyer is still waiting; it's sent automatically, not from here |
-| `late`, and the partner's last word is `not_received` | Pas de confirmation après 24 heures | The partner never had it; Mon Bro sends the same one again |
+| `late`, and the partner's last word is `not_received` | Pas de confirmation après 24 heures | The partner never had it; Mon Bro sends the same one once more, or no longer, and when it can be made again here |
 | `refused` | Refusé par le partenaire | The buyer received nothing from this refund |
+| `refused`, and the partner's last word is `not_received` | Jamais reçu par le partenaire | The buyer received nothing from this refund (`docs/plans/stage-4-never-had.md`) |
 | `unknown_status` | Réponse du partenaire incomprise | The buyer may have received it |
 | `mismatch` | Réponse qui ne correspond pas à la demande | Another sum, currency or reference than asked |
 

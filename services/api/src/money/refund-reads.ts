@@ -122,6 +122,8 @@ interface RefundRow {
   readonly awaits: boolean;
   readonly trouble: StoredRefundTrouble | "late" | null;
   readonly stored_state: StoredRefundState;
+  /** Whether the partner never had it, and the very same one leaves once more by itself. */
+  readonly goes_again: boolean;
   /** Whether its record at the partner is still to be asked. */
   readonly asking: boolean;
   /** Whether nothing may leave its payment now, as `mayLeave` of ./refund-jobs.ts says. */
@@ -166,7 +168,7 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
     SELECT r.id, r.reference, p.id AS payment_id, p.reference AS payment_reference, r.simulated,
            r.amount_xof::float8 AS amount_xof, r.reason, ${readRefundState(tx, at)} AS state,
            ${isLate(tx, at)} AS late, ${refundAwaits(tx)} AS awaits, coalesce(r.trouble, CASE WHEN ${isLate(tx, at)} THEN 'late' END) AS trouble,
-           r.state AS stored_state, r.ask_since IS NOT NULL AS asking,
+           r.state AS stored_state, r.sent_at IS NOT NULL AND r.to_send AS goes_again, r.ask_since IS NOT NULL AS asking,
            p.state <> 'confirmed' OR first.ask_since IS NOT NULL OR ${deniedUnasked(tx)}
              OR EXISTS (SELECT 1 FROM app.refund its WHERE its.debit_id = r.debit_id
                           AND (its.trouble = 'mismatch' OR its.ask_since IS NOT NULL))
@@ -267,6 +269,7 @@ export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Pr
     history: await historyOf(tx, "refund", row.id),
     ...(row.replaces === null ? {} : { replaces: row.replaces }),
     ...(row.replaced_by === null ? {} : { replaced_by: row.replaced_by }),
+    goes_again: row.goes_again,
     // The one next step: another is made, or this one is asked about.
     can_check: !canResend && canAskAbout({ state: row.stored_state, trouble: row.trouble, asking: row.asking }),
     can_resend: canResend,

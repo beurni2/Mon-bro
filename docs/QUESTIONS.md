@@ -123,6 +123,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - conditional settlement and statements;
         - written terms, sandbox scenarios, and a controlled live debit, refund, partial refund and settlement.
     - Its contract also has to say whether a payment, a refund or a payout it confirmed can still change afterwards, until when, and how it tells us. Until it does, such a word opens a difference or leaves the record « À vérifier », for a person to look into, and nothing leaves twice (`docs/plans/stage-4-corrections.md` section 6).
+    - And that one reference of ours is one movement, however late the same request comes again, and that its record is never more than two minutes behind. When that record says it never had a refund or a payout, Mon Bro sends the very same one once more, then closes it two days later (`docs/plans/stage-4-never-had.md`). The simulated partner keeps both.
     - **Default:** the simulated partner in `dev`, and paid joins off everywhere else (T44, ADR-009). Claude Code can help the founder with the technical due diligence when he has candidates.
     - Needed by: Stage 8 for the adapter; Gate E for the pilot.
 - **FQ22. Counsel's review.**

@@ -215,9 +215,16 @@ describe("refused, then said to be paid (T34, T41, T42)", () => {
       await world.pass(HOUR);
       expect(await payoutsOf(world, shop)).toMatchObject([
         { id: first.id, state: "refused", trouble: "mismatch" },
-        { id: next.id, state: "submitted", sends: true },
+        { id: next.id, state: "submitted", sends: false },
+      ]);
+      // Closed two days after it left, with nothing sent since: its sale is still held, and in no other.
+      await world.pass(3 * DAY);
+      expect(await payoutsOf(world, shop)).toMatchObject([
+        { id: first.id, state: "refused", trouble: "mismatch" },
+        { id: next.id, state: "refused", trouble: null, pays: [] },
       ]);
       expect(sendsOf(world, next)).toBe(1);
+      expect(await heldBy(world, admin, shop.branch)).toEqual([["partner_difference"]]);
     }),
   );
   it(

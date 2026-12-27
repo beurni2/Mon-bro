@@ -9,6 +9,7 @@ import { formatAmount } from "@monbro/domain/format";
 
 import { secondsLeft } from "./command.ts";
 import {
+  closedNeverHad,
   HOLD_REASONS,
   PARTNER_STATUSES,
   pickCaseAbout,
@@ -182,6 +183,8 @@ export interface Payout extends PayoutRow {
   readonly difference: CaseAbout | null;
   readonly history: readonly Step[];
   readonly canSend: boolean;
+  /** The partner never had it, and the very same one leaves once more by itself (T41). */
+  readonly goesAgain: boolean;
   readonly canCheck: boolean;
   readonly serverTime: string;
 }
@@ -200,17 +203,19 @@ export const pickPayout = (value: unknown): Payout | null =>
       difference: may(payout["difference"], pickCaseAbout),
       history: each(payout["history"], pickStep),
       canSend: must(payout["can_send"], flag),
+      goesAgain: must(payout["goes_again"], flag),
       canCheck: must(payout["can_check"], flag),
       serverTime: must(payout["server_time"], instant),
     };
   });
 
 /** What came of asking the partner (StudioPayoutCheck): its reply and what it last said, then where the payout stands
- * for Mon Bro, which the partner's word alone doesn't settle (T34). */
+ * for Mon Bro, which the partner's word alone doesn't settle (T34), and whether it leaves once more. */
 export interface AskedPayout {
   readonly reply: Reply;
   readonly said: PartnerStatus | null;
   readonly state: PayoutState;
+  readonly goesAgain: boolean;
 }
 export const pickAskedPayout = (value: unknown): AskedPayout | null =>
   whole(() => {
@@ -220,6 +225,7 @@ export const pickAskedPayout = (value: unknown): AskedPayout | null =>
       reply: must(check["reply"], oneOf(REPLIES)),
       said: may(payout["partner"], (word) => oneOf(PARTNER_STATUSES)(pickWord(word).status)),
       state: must(payout["state"], oneOf(PAYOUT_STATES)),
+      goesAgain: must(payout["goes_again"], flag),
     };
   });
 
@@ -433,12 +439,25 @@ export function refusalInDoubt({ canCheck, history }: Pick<Payout, "canCheck" | 
 /** "Réglé", for a payout the partner confirmed and no other (T34). */
 export const payoutWords = (state: PayoutState): string => t(`payouts.state.${state}`);
 /** What's wrong with one, or where it stands. */
-export const headWords = ({ state, trouble, refusal }: Pick<PayoutRow, "state" | "trouble" | "refusal">): string =>
-  trouble !== null
-    ? t(`payouts.trouble.${trouble}`)
-    : refusal !== null
-      ? t(`payouts.refusal.${refusal}`)
-      : payoutWords(state);
+export function headWords({
+  state,
+  trouble,
+  refusal,
+  partner,
+}: Pick<PayoutRow, "state" | "trouble" | "refusal" | "partner">): string {
+  if (trouble !== null) return t(`payouts.trouble.${trouble}`);
+  if (refusal === null) return payoutWords(state);
+  // One it never had is closed like one it refused (T41), and isn't said to be.
+  return t(
+    refusal === "other" && partner?.status === "not_received" ? "payouts.neverHad" : `payouts.refusal.${refusal}`,
+  );
+}
+/** Where one stands, on its own page: once closed, which of the two happened; an account to look at is said beside it. */
+export const standsAs = ({ state, partner }: Pick<PayoutRow, "state" | "partner">): string =>
+  state === "refused" ? headWords({ state, trouble: null, refusal: "other", partner }) : payoutWords(state);
+/** What comes next for one the partner says it never had: the same one once more, or nothing by itself (T41). */
+export const nextWords = ({ goesAgain }: Pick<Payout, "goesAgain">): string =>
+  t(goesAgain ? "payouts.check.sentAgain" : "payouts.check.notAgain");
 /** "Réseau A · +226 •• •• •• 42", and in whose name. */
 export const accountLines = ({ network, suffix, holder }: Account): readonly [string, string] => [
   `${network} · ${maskedPhone(suffix)}`,
@@ -452,12 +471,13 @@ export const totalWords = (totalXof: number, payouts: number): string =>
     n: String(payouts),
   });
 
-/** What a payout's step says: its own words where a payment's would name a payment. */
-export function payoutStepWords(step: Step): string {
+/** What a step of a payout's `history` says: its own words where a payment's would name a payment. */
+export function payoutStepWords(step: Step, history: readonly Step[] = []): string {
   switch (step.kind) {
+    case "failed":
+      return t(closedNeverHad(step, history) ? "payouts.step.neverHad" : "payouts.step.failed");
     case "created":
     case "confirmed":
-    case "failed":
     case "reversed":
       return t(`payouts.step.${step.kind}`);
     default:

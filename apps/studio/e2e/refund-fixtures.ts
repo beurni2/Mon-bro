@@ -114,11 +114,34 @@ const unsent = {
 };
 /** Its payment isn't in the partner's statement: it leaves once that difference is settled (S12). */
 const lacking = { difference: { id: "dif_ventilateur", reference: "K2DP-8XHT", resolved: false } };
-/** Its last word: the partner never had the instruction. */
-const notReceived = (value: Record<string, unknown>) => ({
+/** Its last word: the partner never had the instruction. The very same one leaves once more, or no longer. */
+const notReceived = (value: Record<string, unknown>, goes_again = true) => ({
   ...value,
+  goes_again,
   partner: { status: "not_received", heard_at: "2026-12-05T09:59:00Z" },
 });
+/** It left a second time, and the partner still says it never had it: Mon Bro sends it no more. */
+const twiceNotReceived = {
+  ...without(notReceived(late, false), "assignee", "next_check_at", "provider_reference"),
+  sent_at: "2026-12-03T18:03:00Z",
+  history: [
+    ...(late["history"] as { readonly kind: string }[]).filter(({ kind }) => kind === "created" || kind === "sent"),
+    { kind: "answered", at: "2026-12-03T18:03:00Z", said: "not_received" },
+    { kind: "sent", at: "2026-12-03T18:03:00Z", amount_xof: late["amount_xof"] },
+  ],
+};
+/** Closed two days after it last left, still never had: another can be made. */
+const neverHad = {
+  ...twiceNotReceived,
+  trouble: "refused",
+  partner: { status: "not_received", heard_at: "2026-12-06T00:05:00Z" },
+  can_check: false,
+  can_resend: true,
+  version: 5,
+  updated_at: "2026-12-06T00:05:00Z",
+  history: [...twiceNotReceived.history, { kind: "failed", at: "2026-12-06T00:05:00Z" }],
+  server_time: "2026-12-06T10:00:00Z",
+};
 /** Followed by Ben, tomorrow morning. */
 const followed = {
   ...late,
@@ -191,7 +214,7 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
     },
   },
   "web-refund-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_refund_missing") },
-  // The partner never had the instruction: the server sends the same one again (T41).
+  // The partner never had the instruction: the server sends the same one once more, then closes it (T41).
   "web-refund-check-not-received": {
     ...reconcile,
     status: 200,
@@ -199,6 +222,8 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-refund-going-not-received": { ...read, body: notReceived(refund("in_progress")) },
   "web-refund-then-not-received": { ...read, body: notReceived(late), inTurn: [late, notReceived(late)] },
+  "web-refund-twice-not-received": { ...read, body: twiceNotReceived },
+  "web-refund-never-had": { ...read, body: neverHad },
   // The partner's statement has another sum for it (S12).
   "web-refund-differs": {
     ...read,

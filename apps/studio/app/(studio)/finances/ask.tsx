@@ -64,7 +64,7 @@ export function AskedPanel({
   said,
   confirmed,
   nothingToAsk,
-  sentAgain,
+  whatNext,
   goesOn = false,
   children,
 }: {
@@ -75,9 +75,9 @@ export function AskedPanel({
   readonly confirmed: boolean;
   /** Why there was nothing to ask, in the record's words. */
   readonly nothingToAsk: string;
-  /** It never had the instruction: the server sends the same one again by itself (T41). Null when the page
-   * says so already. */
-  readonly sentAgain: string | null;
+  /** What comes next when it never had the instruction: the same one once more, or nothing by itself (T41). Null when
+   * the page says so already. */
+  readonly whatNext: string | null;
   /** The server goes on asking by itself, and what's next waits for that: nobody is told to press again. */
   readonly goesOn?: boolean;
   readonly children?: ReactNode;
@@ -85,7 +85,7 @@ export function AskedPanel({
   const words = {
     answered: [
       said === null ? t("payments.check.answered") : t("payments.check.answeredSaid", { said: partnerWords(said) }),
-      said === "not_received" ? sentAgain : null,
+      said === "not_received" ? whatNext : null,
     ],
     unreachable: [
       t("payments.check.unreachable"),

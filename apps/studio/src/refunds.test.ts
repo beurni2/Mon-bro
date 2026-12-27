@@ -16,6 +16,7 @@ import {
   isOver,
   listOf,
   listValue,
+  nextWords,
   pickAskedRefund,
   pickRefund,
   pickRefundPage,
@@ -48,13 +49,41 @@ describe("the contract's troubles and steps", () => {
   it("say « remboursé » of one the partner confirmed, and of no other (T34)", () => {
     const given = REFUND_STATES.flatMap((state) =>
       [true, false].flatMap((awaitingRecovery) =>
-        [null, ...REFUND_TROUBLES].map((trouble) => ({ state, awaitingRecovery, trouble })),
+        [null, ...REFUND_TROUBLES].map((trouble) => ({ state, awaitingRecovery, trouble, partner: null })),
       ),
     ).filter((one) => /remboursé|confirmé/iu.test(headWords(one)));
-    expect(given).toEqual([{ state: "confirmed", awaitingRecovery: false, trouble: null }]);
+    expect(given).toEqual([{ state: "confirmed", awaitingRecovery: false, trouble: null, partner: null }]);
     for (const kind of ["created", "sent", "asked", "no_answer", "followed", "failed", "relaunched"] as const) {
       expect(refundStepWords({ kind, said: null } as Step)).not.toMatch(/remboursé|confirmé|versé|reçu/iu);
     }
+  });
+});
+
+describe("one the partner never had (T41)", () => {
+  const heard = (status: "failed" | "not_received") => ({ status, at: "2026-12-05T10:00:00Z", effectiveAt: null });
+  const closed = { state: "to_verify", trouble: "refused", awaitingRecovery: false } as const;
+  it("is never said to have been refused, in the list and in its history", () => {
+    const said = (status: "failed" | "not_received") => {
+      const history = [
+        { kind: "sent", said: null },
+        { kind: "answered", said: status },
+        { kind: "failed", said: null },
+      ] as Step[];
+      return [
+        headWords({ ...closed, partner: heard(status) }),
+        ...history.slice(-1).map((step) => refundStepWords(step, history)),
+      ];
+    };
+    expect(said("failed")).toEqual(["Refusé par le partenaire", "Remboursement refusé par le partenaire"]);
+    expect(said("not_received")).toEqual(["Jamais reçu par le partenaire", "Fermé, le partenaire ne l’a jamais reçu"]);
+    // Late, and never had: it isn't closed yet.
+    expect(headWords({ ...closed, trouble: "late", partner: heard("not_received") })).toBe(
+      "Pas de confirmation après 24 heures",
+    );
+  });
+  it("says what comes next: the same one, a last time, or nothing by itself", () => {
+    expect(nextWords({ goesAgain: true })).toBe("Mon Bro lui renvoie la même demande, une dernière fois.");
+    expect(nextWords({ goesAgain: false })).toMatch(/^Mon Bro ne la lui renvoie plus\..* pourra être relancé ici\.$/u);
   });
 });
 
@@ -235,6 +264,7 @@ describe("one refund", () => {
       reply: "answered",
       said: "confirmed",
       state: "confirmed",
+      goesAgain: false,
     });
     expect(pickAskedRefund(example("reconcileStudioRefund", "unreachable"))).toMatchObject({ reply: "unreachable" });
     const elsewhere = { ...example("getStudioRefund", "confirmed"), state: "to_verify", trouble: "mismatch" };

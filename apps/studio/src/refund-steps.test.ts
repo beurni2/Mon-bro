@@ -90,7 +90,7 @@ describe("« Vérifier le statut »", () => {
       mock: undefined,
     });
     expect(endingOf(outcome)).toEqual({
-      ending: { kind: "asked", reply: "answered", said: "confirmed", state: "confirmed" },
+      ending: { kind: "asked", reply: "answered", said: "confirmed", state: "confirmed", goesAgain: false },
       reread: true,
     });
   });

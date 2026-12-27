@@ -4,7 +4,7 @@
 // answer applied (./instruction-word.ts).
 //
 // Only the worker sends. A call without an answer is asked about, never sent as another; and when the partner says it
-// never had the instruction, the very same one goes again, under the same reference.
+// never had the instruction, the very same one goes again, once, under the same reference, if nothing holds it by then.
 
 import type { Deps } from "../deps.ts";
 import type postgres from "postgres";
@@ -43,8 +43,8 @@ export interface AskedKind<Case extends InstructionCase> extends InstructionKind
   waits(its: Case["its"]): boolean;
   /** Whether a person may ask about it. */
   canAsk(its: Case["its"]): boolean;
-  /** What has to be done before it leaves; false when it can't leave yet. */
-  leaves(tx: Tx, held: Case): Promise<boolean>;
+  /** What has to be done before it leaves; or whether it's `held` until something ends, or only asked about. */
+  leaves(tx: Tx, held: Case): Promise<"leaves" | "held" | "asks">;
   /** What its row says once it leaves, at `at`. */
   sending(its: Case["its"], at: string): Columns;
   /** The two calls: neither has a transaction open. */
@@ -65,8 +65,9 @@ export async function askInstruction<Case extends InstructionCase>(
     const held = await kind.lock(tx, deps.clock, partner, id);
     const { its, now } = held;
     if (asker === "worker" ? !kind.waits(its) : !kind.canAsk(its)) return "nothing_to_ask";
-    const send = asker === "worker" && its.toSend;
-    if (send && !(await kind.leaves(tx, held))) return "held";
+    const turn = asker === "worker" && its.toSend ? await kind.leaves(tx, held) : "asks";
+    if (turn === "held") return "held";
+    const send = turn === "leaves";
     if (!send && its.askedAt !== null && now.epochMicroseconds < later(its.askedAt, ASKED_RECENTLY_MS))
       return "asked_recently";
     const at = pgInstant(now.epochMicroseconds);

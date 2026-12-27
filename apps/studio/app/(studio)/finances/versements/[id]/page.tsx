@@ -14,15 +14,17 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { endedAs, partnerWords, paymentHref } from "../../../../../src/payments.ts";
 import {
   accountLines,
+  headWords,
   heldHref,
   listOf,
+  nextWords,
   payoutHref,
   payoutStepWords,
-  payoutWords,
   pickPayout,
   refusalInDoubt,
   sendingHref,
   shopName,
+  standsAs,
   type Payout,
 } from "../../../../../src/payouts.ts";
 import { idOf } from "../../../../../src/reading.ts";
@@ -128,7 +130,7 @@ export default async function PayoutPage({
       head={
         <PageHead title={<WithReferences text={t("payouts.page.title", { reference: payout.reference })} />}>
           <div className="head-line">
-            <p className="badge">{payoutWords(payout.state)}</p>
+            <p className="badge">{standsAs(payout)}</p>
             <Simulation on={payout.simulated} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(payout.serverTime) })}</p>
@@ -156,7 +158,7 @@ export default async function PayoutPage({
       }
       history={
         <>
-          <MoneyHistory steps={payout.history} words={payoutStepWords} when={when} />
+          <MoneyHistory steps={payout.history} words={(step) => payoutStepWords(step, payout.history)} when={when} />
           <MoneyReferences
             references={[
               { label: t("payouts.page.ours"), reference: payout.reference },
@@ -173,19 +175,24 @@ export default async function PayoutPage({
  * the payout if it had; or its refusal. Once refused, another answer of the partner, or its statement (S12), may show
  * that it paid all the same: its sales then wait until that's settled (F13). */
 function troubleOf(payout: Payout): ReactNode {
-  const { trouble, refusal, difference, history, canCheck } = payout;
+  const { trouble, refusal, difference, history, canCheck, partner } = payout;
   if (trouble !== null) {
     const ended = endedAs(history);
+    const neverHad = trouble === "no_answer" && ended === null && partner?.status === "not_received";
     return (
       <StatusPanel tone="critical" title={t(`payouts.trouble.${trouble}`)} titleId="trouble-title">
         {ended === null ? null : (
           <p>{t(ended === "confirmed" ? "payouts.page.hadConfirmed" : "payouts.page.hadRefused")}</p>
         )}
         <p>
-          {t(
-            // Refused, its sales may have left since in another payout.
-            trouble === "no_answer" && ended === "failed" ? "payouts.page.maybeReceived" : `payouts.meaning.${trouble}`,
-          )}
+          {neverHad
+            ? `${t("payouts.page.notReceived")} ${nextWords(payout)}`
+            : t(
+                // Refused, its sales may have left since in another payout.
+                trouble === "no_answer" && ended === "failed"
+                  ? "payouts.page.maybeReceived"
+                  : `payouts.meaning.${trouble}`,
+              )}
         </p>
       </StatusPanel>
     );
@@ -196,14 +203,14 @@ function troubleOf(payout: Payout): ReactNode {
   return (
     <StatusPanel
       tone="critical"
-      title={t(
+      title={
         paidAfterAll || otherAnswer
-          ? "payouts.page.paidAfterAllTitle"
+          ? t("payouts.page.paidAfterAllTitle")
           : // While its record is still to be asked, no other payout takes its sales.
             refusal === "other" && !canCheck
-            ? "payouts.page.paidLaterTitle"
-            : `payouts.refusal.${refusal}`,
-      )}
+            ? t("payouts.page.paidLaterTitle")
+            : headWords(payout)
+      }
       titleId="trouble-title"
     >
       <p>

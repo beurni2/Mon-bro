@@ -5,6 +5,8 @@
 // - The money leaving is recorded at once, whoever says so: a signed message, or the partner's record.
 // - The rest is its record's to say. Another instruction for the same money can only follow its own « failed for good »,
 //   so a message that says one failed has the record asked, and changes nothing by itself.
+// - One it never had goes again by itself once, the very same, if nothing holds it. Two days after it last left, still
+//   never had, it's closed as one that failed: what comes next is a person's to decide.
 // - Nothing is posted by guess: another sum, or a second one, waits for a person, and for the partner's statement.
 
 import type postgres from "postgres";
@@ -19,7 +21,7 @@ import {
   type InstructionTable,
   type InstructionTrouble,
 } from "./instructions.ts";
-import { RECORD_LAG_MS, saysAgain, type Answer, type LastSaid, type Word } from "./partner-talk.ts";
+import { NEVER_HAD_MS, RECORD_LAG_MS, saysAgain, type Answer, type LastSaid, type Word } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
 import type { Columns, Partner, PartnerStatus } from "./payments.ts";
 
@@ -45,8 +47,13 @@ export interface InstructionKind<Case extends InstructionCase> {
   again(tx: Tx, held: Case): Promise<Case>;
   /** Posts the money that left, at the partner's own moment. */
   post(tx: Tx, held: Case, movedAt: bigint): Promise<void>;
-  /** The partner's record says it failed for good, by its own `code`: what it then becomes, with `columns`. */
+  /**
+   * The partner's record says it failed for good, by its own `code`, or still never had it two days after it last left:
+   * what it then becomes, with `columns`.
+   */
   refuse(tx: Tx, held: Case, columns: Columns, code: string | null): Promise<void>;
+  /** Whether one that never reached the partner may leave again now. Without it, it waits for what holds it to end. */
+  mayGoAgain?(tx: Tx, held: Case): Promise<boolean>;
   /** Once its record was heard to the end. */
   concluded?(tx: Tx, held: Case): Promise<void>;
   /** After any word of the partner's about it, a message's or its record's. */
@@ -254,16 +261,14 @@ async function conclude<Case extends InstructionCase>(
   answer: Answer,
 ): Promise<void> {
   const { its, now } = held;
-  const { movements, declined, askedAt } = answer;
+  const { movements, declined } = answer;
   if (movements === null) {
     // A person looks. It says no more than no answer would, so it's still asked about.
     if (its.state === "submitted") await write(tx, kind, held, doubtful(its, "unknown_status"));
     return;
   }
   // What it lacks, or says against what we hold, proves nothing before its record had the time to catch up.
-  const caughtUp = [its.sentAt, its.askSince].every(
-    (since) => since === null || askedAt >= later(since, RECORD_LAG_MS),
-  );
+  const caughtUp = asked(answer, RECORD_LAG_MS, its.sentAt, its.askSince);
   const columns: Columns = its.askSince !== null && caughtUp ? { ask_since: null } : {};
   if (its.state === "confirmed" && caughtUp) await noLonger(tx, kind.table, held, answer.answerId, movements);
   if (!kind.isOpen(its)) {
@@ -286,7 +291,7 @@ async function conclude<Case extends InstructionCase>(
     return write(tx, kind, held, { ...columns, ...(trouble === its.trouble ? {} : { trouble }) });
   }
 
-  const stands = await standing(tx, kind.table, held, movements, declined !== null, caughtUp);
+  const stands = await standing(tx, kind, held, answer, movements, caughtUp);
   if (stands === "refused") {
     if (its.trouble === "refused") return write(tx, kind, held, columns);
     const failed = movements.findLast(({ status }) => status === "failed");
@@ -332,15 +337,20 @@ async function noLonger(
     );
 }
 
+/** Whether we asked `ms` or more after each of `moments`. */
+const asked = ({ askedAt }: Answer, ms: number, ...moments: readonly (bigint | null)[]): boolean =>
+  moments.every((moment) => moment === null || askedAt >= later(moment, ms));
+
 /** How one still open then stands; nothing when it stands so already. */
-async function standing(
+async function standing<Case extends InstructionCase>(
   tx: Tx,
-  table: InstructionTable,
-  held: InstructionCase,
+  kind: InstructionKind<Case>,
+  held: Case,
+  answer: Answer,
   movements: readonly Movement[],
-  declined: boolean,
   caughtUp: boolean,
 ): Promise<Columns | "refused"> {
+  const { table } = kind;
   const { its } = held;
   const some = (status: Movement["status"]) => movements.some((movement) => movement.status === status);
   // Money that moved, or is to, and isn't what we asked: what was asked and moved is confirmed already.
@@ -353,9 +363,30 @@ async function standing(
   if (some("unknown")) return doubtful(its, "unknown_status");
   if (some("pending")) return its.state === "submitted" ? {} : { state: "submitted", trouble: null };
   if (await toldOtherwise(tx, table, its, movements)) return caughtUp ? doubtful(its, "mismatch") : {};
-  if (declined || movements.length > 0) return "refused";
+  if (answer.declined !== null || movements.length > 0) return "refused";
   // It never had it, unless it's the one it turned down as it was asked, of which it holds nothing either.
-  return its.trouble === "refused" || !caughtUp ? {} : { state: "submitted", trouble: null, to_send: true };
+  if (its.trouble === "refused" || !caughtUp) return {};
+  const goes = await goesAgain(tx, kind, held);
+  if (!goes && asked(answer, NEVER_HAD_MS, its.sentAt)) return "refused";
+  return { state: "submitted", trouble: null, to_send: goes };
+}
+
+/** How many times one leaves by itself: as it's sent, then once more if the partner never had it. */
+const MOST_SENT = 2;
+/**
+ * Whether one the partner never had goes again now: the very same instruction, under the same reference (T41). Not a third
+ * time: where its record never shows what it does, each would move the money once more. Nor against what holds it since.
+ */
+export async function goesAgain<Case extends InstructionCase>(
+  tx: Tx,
+  { table, mayGoAgain }: Pick<InstructionKind<Case>, "table" | "mayGoAgain">,
+  held: Case,
+): Promise<boolean> {
+  const [sent] = await tx<[{ times: number }]>`
+    SELECT count(*)::int4 AS times FROM app.${tx(`${table}_event`)}
+    WHERE ${tx(`${table}_id`)} = ${held.its.id} AND kind = 'sent'
+  `;
+  return sent.times < MOST_SENT && (mayGoAgain === undefined || (await mayGoAgain(tx, held)));
 }
 
 /**

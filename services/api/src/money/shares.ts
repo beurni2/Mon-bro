@@ -53,16 +53,22 @@ export interface Corrected {
   readonly confirms: boolean;
 }
 
+/** What a sale's money is read as if it had been: a difference corrected, or a payout that never left with it. */
+export interface AsIf {
+  readonly corrected?: Corrected;
+  /** The payout's id. */
+  readonly neverLeft?: string;
+}
+
 /**
  * Where the money of each order that `which` chooses (a condition on `o`, of `app.paid_order`) is at `now`: one row for
  * each, whose columns are `SaleMoney`'s. To be read in parentheses, as a table.
  *
  * A sale's own reasons hold it from the start. Those of its whole shop count once its own time has come (FQ125), and are
  * said before too. Nothing is held once a payout has left with it (F14). One received that the partner has contradicted
- * since is no longer sure to be paid: it reads as on its way, as its payout reads « to be verified ». With `corrected`, as
- * it would be once that difference is.
+ * since is no longer sure to be paid: it reads as on its way, as its payout reads « to be verified ».
  */
-export const salesMoney = (tx: Tx, which: Sql, now: ServerNow, corrected: Corrected | null = null) => {
+export const salesMoney = (tx: Tx, which: Sql, now: ServerNow, { corrected, neverLeft }: AsIf = {}) => {
   const at = tx`${pgInstant(now.epochMicroseconds)}::timestamptz`;
   /** The reasons `rows` gives, the oldest first; none before the final price, when nothing was the shop's yet. */
   const holds = (rows: Sql) => tx`
@@ -96,6 +102,7 @@ export const salesMoney = (tx: Tx, which: Sql, now: ServerNow, corrected: Correc
     ) held
     LEFT JOIN LATERAL (
       SELECT p.id AS payout_id, ${payoutStateAt(tx, at)} AS state, l.amount_xof FROM ${leftWith(tx, tx`o.id`)}
+        AND ${isNot(tx, tx`p.id`, neverLeft)}
     ) sent ON true
     -- From the pickup, or from the day a dispute was found supplied as agreed when it's later (FQ125, FQ128).
     CROSS JOIN LATERAL (
@@ -109,9 +116,13 @@ export const salesMoney = (tx: Tx, which: Sql, now: ServerNow, corrected: Correc
     WHERE ${which}`;
 };
 
+/** Whether `column` is another than `id`, when there's one. */
+const isNot = (tx: Tx, column: Sql, id: string | null | undefined): Sql =>
+  id == null ? tx`true` : tx`${column} <> ${id}`;
+
 /** What holds the sale of `o` alone, each once: a reason, since when, until when, and what it's followed in. */
-const ownHolds = (tx: Tx, corrected: Corrected | null) => {
-  const but = (column: Sql, id: string | null | undefined) => (id == null ? tx`true` : tx`${column} <> ${id}`);
+const ownHolds = (tx: Tx, corrected: Corrected | undefined) => {
+  const but = (column: Sql, id: string | null | undefined) => isNot(tx, column, id);
   const cleared = corrected?.clears === true ? corrected : null;
   return tx`
   -- A buyer's dispute does while it isn't decided, or is looked at again (T42).

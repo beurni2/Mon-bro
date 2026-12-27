@@ -26,7 +26,7 @@ import { named, opt } from "../registry.ts";
 import { currency, moneyReference, PartnerReply, simulated } from "./payments.ts";
 import { PayoutHolder, PayoutState, saleReference } from "./shop-money.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
-import { about, HoldReason, MoneyEvent, PartnerWord } from "./studio-payments.ts";
+import { about, GOES_AGAIN, HoldReason, MoneyEvent, PartnerWord } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 import { StudioProof } from "./support.ts";
 
@@ -65,7 +65,7 @@ export const PayoutTrouble = named(
 
 export const PayoutRefusal = named(
   "PayoutRefusal",
-  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else. Either way its sales are free, and the next preparation takes those that are payable.",
+  "Why the partner refused a payout, in our words for its own codes: account, it can't pay that account, so the account is `refused` and the merchant's payouts wait until the owner gives one again, the same or another (`account_not_verified`); other, anything else, one it still never had two days after it last left included (`partner.status` tells). Either way its sales are free, and the next preparation takes those that are payable.",
   Type.Enum(["account", "other"]),
 );
 
@@ -152,6 +152,7 @@ export const StudioPayout = named(
     ),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     can_send: Type.Boolean({ description: "It may be sent now, once previewed: it's `preparing`." }),
+    goes_again: Type.Boolean({ description: GOES_AGAIN }),
     can_check: Type.Boolean({
       description:
         "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`, and the partner was told of it, which the server does a moment after the operator sends it.",

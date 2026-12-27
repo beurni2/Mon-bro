@@ -189,10 +189,12 @@ async function freed(
   const sales = await tx<(Pick<SaleMoney, "own_holds" | "shop_holds"> & { order_id: string })[]>`
     SELECT s.order_id, s.own_holds, s.shop_holds
     FROM (${salesMoney(tx, tx`o.id = ANY (${row.blocks.map(({ id }) => id)})`, now, {
-      id: row.id,
-      refund_id: its?.kind === "refund" ? its.id : null,
-      payout_id: its?.kind === "payout" ? its.id : null,
-      ...then,
+      corrected: {
+        id: row.id,
+        refund_id: its?.kind === "refund" ? its.id : null,
+        payout_id: its?.kind === "payout" ? its.id : null,
+        ...then,
+      },
     })}) s
   `;
   return row.blocks.map((sale) => {

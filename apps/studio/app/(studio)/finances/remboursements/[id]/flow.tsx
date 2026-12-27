@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from
 
 import { decisionStepOf } from "../../../../../src/decision.ts";
 import { NOTHING_TYPED, type Following, type LookChoice, type Typed } from "../../../../../src/follow.ts";
-import { refundHref } from "../../../../../src/refunds.ts";
+import { nextWords, refundHref } from "../../../../../src/refunds.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { useStep } from "../../../../use-step.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
@@ -359,7 +359,7 @@ function EndingPanel({
           said={ending.said}
           confirmed={ending.state === "confirmed"}
           nothingToAsk={t("refunds.check.nothingToAskBody")}
-          sentAgain={explained ? null : t("refunds.check.sentAgain")}
+          whatNext={explained ? null : nextWords(ending)}
         >
           {doubts}
         </AskedPanel>

@@ -22,6 +22,7 @@ import {
   LEFT_OUT,
   listOf,
   listValue,
+  nextWords,
   PAYOUT_LISTS,
   PAYOUT_REFUSALS,
   PAYOUT_STATES,
@@ -30,6 +31,7 @@ import {
   payoutsHref,
   payoutsQuery,
   payoutStepWords,
+  payoutWords,
   pickAskedPayout,
   pickHeldPage,
   pickPayout,
@@ -38,6 +40,7 @@ import {
   pickSendingPreview,
   refusalInDoubt,
   sendingHref,
+  standsAs,
   totalWords,
 } from "./payouts.ts";
 
@@ -83,13 +86,51 @@ describe("the contract's words", () => {
   it("say « réglé » of one the partner confirmed, and of no other (T34)", () => {
     const paid = PAYOUT_STATES.flatMap((state) =>
       [null, ...PAYOUT_TROUBLES].flatMap((trouble) =>
-        [null, ...PAYOUT_REFUSALS].map((refusal) => ({ state, trouble, refusal })),
+        [null, ...PAYOUT_REFUSALS].map((refusal) => ({ state, trouble, refusal, partner: null })),
       ),
     ).filter((one) => /réglé|versé|reçu|payé/iu.test(headWords(one)));
-    expect(paid).toEqual([{ state: "paid", trouble: null, refusal: null }]);
+    expect(paid).toEqual([{ state: "paid", trouble: null, refusal: null, partner: null }]);
     for (const kind of EVENT_KINDS.filter((one) => one !== "confirmed")) {
       expect(payoutStepWords({ kind, said: null } as Step), kind).not.toMatch(/réglé|versé(?!\p{L})|reçu/iu);
     }
+  });
+});
+
+describe("one the partner never had (T41)", () => {
+  const heard = (status: "failed" | "not_received") => ({ status, at: "2026-12-08T10:00:00Z", effectiveAt: null });
+  const closed = { state: "refused", trouble: null, refusal: "other" } as const;
+  it("is never said to have been refused, in the list, on its page and in its history", () => {
+    const [refused, never] = (["failed", "not_received"] as const).map((status) => ({
+      ...{ ...closed, partner: heard(status) },
+      history: [
+        { kind: "sent", said: null },
+        { kind: "answered", said: status },
+        { kind: "failed", said: null },
+      ] as Step[],
+    }));
+    if (refused === undefined || never === undefined) throw new Error("two payouts");
+    const said = (payout: typeof refused) => [
+      headWords(payout),
+      standsAs(payout),
+      ...payout.history.slice(-1).map((step) => payoutStepWords(step, payout.history)),
+    ];
+    expect(said(refused)).toEqual([
+      "Refusé par le partenaire",
+      "Refusé par le partenaire",
+      "Versement refusé par le partenaire",
+    ]);
+    expect(said(never)).toEqual([
+      "Jamais reçu par le partenaire",
+      "Jamais reçu par le partenaire",
+      "Fermé, le partenaire ne l’a jamais reçu",
+    ]);
+    // Where the reason isn't known, none is given; and an account to look at is, whatever was last said.
+    expect(payoutWords("refused")).toBe("Non effectué");
+    expect(headWords({ ...never, refusal: "account" })).toBe(strings.payouts.refusal.account);
+  });
+  it("says what comes next: the same one, a last time, or nothing by itself", () => {
+    expect(nextWords({ goesAgain: true })).toBe("Mon Bro lui renvoie le même versement, une dernière fois.");
+    expect(nextWords({ goesAgain: false })).toMatch(/^Mon Bro ne le lui renvoie pas\..* dans un autre versement\.$/u);
   });
 });
 
@@ -230,7 +271,16 @@ describe("one payout", () => {
 
   it("is refused whole when a field isn't one Studio reads", () => {
     const body = example("getStudioPayout", "to_verify");
-    for (const field of ["fees_xof", "lines", "branch_money", "history", "can_send", "can_check", "server_time"]) {
+    for (const field of [
+      "fees_xof",
+      "lines",
+      "branch_money",
+      "history",
+      "can_send",
+      "goes_again",
+      "can_check",
+      "server_time",
+    ]) {
       expect(pickPayout(without(body, field)), field).toBeNull();
     }
     expect(pickPayout({ ...body, history: [{ kind: "guessed", at: "2026-12-08T06:00:00Z" }] })).toBeNull();
@@ -244,6 +294,7 @@ describe("one payout", () => {
       reply: "answered",
       said: "confirmed",
       state: "paid",
+      goesAgain: false,
     });
     const elsewhere = { ...example("getStudioPayout", "paid"), state: "to_verify", trouble: "mismatch" };
     expect(pickAskedPayout({ reply: "answered", payout: elsewhere })).toMatchObject({

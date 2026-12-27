@@ -9,6 +9,7 @@ import { newId } from "../ids.ts";
 import { waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import { pgInstant } from "../time/instants.ts";
 import { askInstruction, followInstruction, waitsForPartner, type AskedKind, type Asker } from "./instruction-jobs.ts";
+import { goesAgain } from "./instruction-word.ts";
 import { heldOfEach, postEach } from "./journal.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import type { PartnerAdapter } from "./partner.ts";
@@ -145,25 +146,27 @@ const ASKED_PAYOUT: AskedKind<PayoutCase> = {
   lock: lockPayout,
   waits: waitsForPartner,
   canAsk,
-  // An operator sent it already: nothing holds it any more (F14). But no second instruction goes for money that the
-  // partner may have paid after refusing the first (T41, T42).
-  leaves: async (tx, { its, lines, now }) => {
+  // An operator sent it already: nothing holds it any more (F14), unless the partner never had it, and it goes again. But
+  // no second instruction goes for money that the partner may have paid after refusing the first (T41, T42).
+  leaves: async (tx, held) => {
+    const { its, lines, now } = held;
+    if (its.sentAt !== null) {
+      if (!(await goesAgain(tx, PAYOUT, held))) return "asks";
+      await addPayoutStep(tx, its.id, { kind: "sent" }, now);
+      return "leaves";
+    }
     const [paid] = await tx`
       SELECT 1 FROM app.payout_line its WHERE its.payout_id = ${its.id}
         AND EXISTS (SELECT 1 FROM ${paidAfterAll(tx, tx`its.order_id`)}) LIMIT 1
     `;
-    if (paid !== undefined) return false;
-    if (its.sentAt !== null) {
-      await addPayoutStep(tx, its.id, { kind: "sent" }, now);
-      return true;
-    }
+    if (paid !== undefined) return "held";
     // Every share in it is ready to be paid, as the journal says it (T40): one a refused payout had is already.
     const debits = await heldOfEach(
       tx,
       lines.map(({ debit_id: id }) => id),
     );
     const ready = lines.filter(({ debit_id: id }) => (debits.get(id)?.conditional_merchant_payable ?? 0) > 0);
-    if (ready.length === 0) return true;
+    if (ready.length === 0) return "leaves";
     await postEach(
       tx,
       ready.map(({ id, debit_id: debitId }) => ({
@@ -173,7 +176,7 @@ const ASKED_PAYOUT: AskedKind<PayoutCase> = {
       })),
       now,
     );
-    return true;
+    return "leaves";
   },
   sending: (_payout, at) => ({ state: "submitted", to_send: false, sent_at: at }),
   send: (partner, { its: { reference, amountXof: amount }, merchant, account }) =>

@@ -15,8 +15,10 @@ import { lookChoices } from "../../../../../src/follow.ts";
 import { endedAs, partnerWords, paymentHref, refundWords } from "../../../../../src/payments.ts";
 import { idOf } from "../../../../../src/reading.ts";
 import {
+  headWords,
   isOver,
   listOf,
+  nextWords,
   pickRefund,
   refundHref,
   refundStepWords,
@@ -144,7 +146,7 @@ export default async function RefundPage({
       }
       history={
         <>
-          <MoneyHistory steps={refund.history} words={refundStepWords} when={when} />
+          <MoneyHistory steps={refund.history} words={(step) => refundStepWords(step, refund.history)} when={when} />
           <MoneyReferences
             references={[
               { label: t("refunds.page.ours"), reference: refund.reference },
@@ -184,7 +186,7 @@ function troubleOf(refund: Refund): ReactNode {
     return (
       <StatusPanel
         tone="critical"
-        title={t(late === "unsent" ? "refunds.page.unsentTitle" : `refunds.trouble.${trouble}`)}
+        title={late === "unsent" ? t("refunds.page.unsentTitle") : headWords(refund)}
         titleId="trouble-title"
       >
         {ended === null ? null : (
@@ -194,7 +196,10 @@ function troubleOf(refund: Refund): ReactNode {
         {late === null ? (
           <p>{t(`refunds.meaning.${trouble}`)}</p>
         ) : held === null ? (
-          <p>{t(`refunds.page.${late}`)}</p>
+          <p>
+            {t(`refunds.page.${late}`)}
+            {late === "notReceived" ? ` ${nextWords(refund)}` : null}
+          </p>
         ) : null}
         {held}
         {late === "unsent" && held === null ? <p className="secondary">{t("common.help")}</p> : null}

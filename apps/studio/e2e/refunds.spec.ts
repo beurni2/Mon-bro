@@ -256,8 +256,8 @@ test("S10 / Vérifier le statut: each answer says what it is, and nothing more",
   await expect(page.getByText("On ne sait pas encore où en est ce remboursement.")).toBeVisible();
   await expect(reason(page)).toHaveValue(REASON);
 
-  // Never had by the partner: the same one is sent again, said once, and never that the buyer may have it (T41).
-  const NEVER_HAD = "Le partenaire dit n’avoir jamais reçu la demande. Mon Bro la lui renvoie.";
+  // Never had by the partner: the same one is sent once more, said once, and never that the buyer may have it (T41).
+  const ONCE_MORE = "Mon Bro lui renvoie la même demande, une dernière fois.";
   await mock(context, {
     getStudioRefund: "example=web-refund-then-not-received",
     reconcileStudioRefund: "example=web-refund-check-not-received",
@@ -267,8 +267,11 @@ test("S10 / Vérifier le statut: each answer says what it is, and nothing more",
   await reason(page).fill(REASON);
   await button(page, "Vérifier le statut").click();
   await expect(panel(page)).toHaveText(/^Le partenaire a répondu\s:\sdemande jamais reçue$/u);
-  await expect(section(page, "Pas de confirmation après 24 heures")).toContainText(NEVER_HAD);
-  await expect(page.locator("main")).not.toContainText(/peut-être|renvoie la même demande/u);
+  await expect(section(page, "Pas de confirmation après 24 heures")).toContainText(
+    `Le partenaire dit n’avoir jamais reçu la demande. ${ONCE_MORE}`,
+  );
+  await expect(page.getByText(ONCE_MORE)).toHaveCount(1);
+  await expect(page.locator("main")).not.toContainText("peut-être");
   await accessible(page);
   await shoot(page, "S10-remboursement-demande-jamais-recue", ["390"]);
   // On its way, nothing above says so: the answer does.
@@ -280,7 +283,7 @@ test("S10 / Vérifier le statut: each answer says what it is, and nothing more",
   await reason(page).fill(REASON);
   await button(page, "Vérifier le statut").click();
   await expect(panel(page)).toBeFocused();
-  await expect(saysNothingMoved).toContainText("Mon Bro lui renvoie la même demande.");
+  await expect(saysNothingMoved).toContainText(ONCE_MORE);
 
   // The refund gone, or the role: nothing of it stays (T6, T7).
   await mock(context, { getStudioRefund: "example=late" });
@@ -297,6 +300,41 @@ test("S10 / Vérifier le statut: each answer says what it is, and nothing more",
   await accessible(page);
 });
 
+test("S10 / Remboursement: one the partner never had, sent twice, then closed: never said to be refused, and made again by a person (T41)", async ({
+  page,
+  context,
+}) => {
+  const main = page.locator("main");
+  await signedIn(context, { getStudioRefund: "example=web-refund-twice-not-received" });
+  await page.goto(HUILE);
+  await expect(section(page, "Pas de confirmation après 24 heures")).toContainText(
+    "Mon Bro ne la lui renvoie plus. S’il ne l’a toujours pas deux jours après le dernier envoi, ce remboursement pourra être relancé ici.",
+  );
+  await expect(button(page, "Vérifier le statut")).toBeVisible();
+  await expect(page.getByText("Relancer le remboursement")).toHaveCount(0);
+  await expect(main).not.toContainText(/peut-être|refusé/iu);
+  await accessible(page);
+  await shoot(page, "S10-remboursement-jamais-recu-deux-fois", ["390", "1280"]);
+
+  await mock(context, { getStudioRefund: "example=web-refund-never-had" });
+  await page.goto(HUILE);
+  await expect(section(page, "Jamais reçu par le partenaire")).toContainText(
+    "L’acheteur n’a rien reçu de ce remboursement.",
+  );
+  await expect(page.getByText("Fermé, le partenaire ne l’a jamais reçu")).toBeVisible();
+  await expect(button(page, "Vérifier le statut")).toHaveCount(0);
+  await expect(main).not.toContainText(/peut-être|refusé/iu);
+  await reason(page).fill("Le partenaire ne l’a jamais reçu.");
+  await button(page, "Vérifier la décision").click();
+  const form = page.getByRole("form", { name: "Relancer le remboursement" });
+  await expect(fact(form, "Ce qui va se passer")).toHaveText(
+    /^Un nouveau remboursement part vers le même acheteur\.\s*L’ancien remboursement est fermé\s:\sil n’a rien rendu\.$/u,
+  );
+  await expect(main).not.toContainText(/refusé/iu);
+  await accessible(page);
+  await shoot(page, "S10-remboursement-jamais-recu-ferme", ["390", "1280"]);
+});
+
 test("S10 / Remboursement: an answer nobody can read, or for another sum: the buyer may have it, and no other is offered", async ({
   page,
   context,
@@ -311,7 +349,7 @@ test("S10 / Remboursement: an answer nobody can read, or for another sum: the bu
     await expect(section(page, name)).toContainText("L’acheteur a peut-être reçu son argent.");
     await expect(badge(page)).toHaveText("À vérifier");
     await expect(page.getByText("Relancer le remboursement")).toHaveCount(0);
-    await expect(page.locator("main")).not.toContainText(/a déjà (confirmé|refusé)/u);
+    await expect(page.locator("main")).not.toContainText(/a déjà confirmé|avait d’abord dit/u);
     await accessible(page);
     await shoot(page, state, ["390"]);
   }
@@ -335,7 +373,7 @@ test("S10 / Relancer: refused by the partner, another shown for a check, then ma
   await expect(section(page, "Refusé par le partenaire")).toContainText(
     "L’acheteur n’a rien reçu de ce remboursement.",
   );
-  await expect(page.locator("main")).not.toContainText(/a déjà (confirmé|refusé)/u);
+  await expect(page.locator("main")).not.toContainText(/a déjà confirmé|avait d’abord dit/u);
   await expect(button(page, "Vérifier le statut")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S10-remboursement-refuse");
@@ -348,7 +386,7 @@ test("S10 / Relancer: refused by the partner, another shown for a check, then ma
   const form = page.getByRole("form", { name: "Relancer le remboursement" });
   await expect(fact(form, "Montant")).toHaveText(/^5\s+000\s+F\s+CFA$/u);
   await expect(fact(form, "Ce qui va se passer")).toHaveText(
-    /^Un nouveau remboursement part vers le même acheteur\.\s*Le remboursement refusé est fermé\s:\sil n’a rien rendu\.$/u,
+    /^Un nouveau remboursement part vers le même acheteur\.\s*L’ancien remboursement est fermé\s:\sil n’a rien rendu\.$/u,
   );
   await expect(fact(form, "Motif")).toHaveText("Refusé, rien n’a été rendu.");
   await accessible(page);

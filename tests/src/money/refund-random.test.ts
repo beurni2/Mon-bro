@@ -217,9 +217,10 @@ const runs = (turns: boolean) => {
             await theirs.goes(draw.one([0, 20 * SECOND, 3 * MINUTE, 15 * MINUTE, 2 * HOUR]));
           }
 
-          // All it has to say is said, and what it refused is made again, by a partner that now does it.
+          // All it has to say is said, and what it refused is made again, by a partner that now does it. One that it never
+          // had, however often it left, is closed two days after the last time.
           theirs.beKind();
-          for (let rounds = 0; rounds < 3; rounds += 1) {
+          for (let rounds = 0; rounds < 5; rounds += 1) {
             theirs.settles();
             await theirs.goes(DAY);
             await relaunches();

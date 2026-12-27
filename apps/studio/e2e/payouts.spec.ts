@@ -580,7 +580,7 @@ test("S11 / Vérifier le statut: each answer says what it is, and nothing more",
   await expect(panel(page)).toHaveText("Vérification non aboutie");
   await expect(page.getByText("On ne sait pas encore où en est ce versement.")).toBeVisible();
   await expect(reason(page)).toHaveValue(REASON);
-  // Never had by the partner: the server sends the same one again (T41).
+  // Never had by the partner: the server sends the same one once more (T41).
   await mock(context, {
     getStudioPayout: "example=sent",
     reconcileStudioPayout: "example=web-payout-check-not-received",
@@ -588,7 +588,7 @@ test("S11 / Vérifier le statut: each answer says what it is, and nothing more",
   await page.goto(UNSURE);
   await reason(page).fill(REASON);
   await button(page, "Vérifier le statut").click();
-  await expect(said).toContainText("Mon Bro lui renvoie le même versement.");
+  await expect(said).toContainText("Mon Bro lui renvoie le même versement, une dernière fois.");
 
   // Gone, or the role: nothing of it stays (T6, T7).
   await mock(context, { getStudioPayout: "example=to_verify" });
@@ -619,7 +619,7 @@ test("S11 / Versement: an answer nobody can read, one for another sum, and the p
   await expect(section(page, "Réponse qui ne correspond pas au versement")).toContainText(
     "La boutique a peut-être reçu l’argent.",
   );
-  await expect(page.locator("main")).not.toContainText(/a déjà (confirmé|refusé)/u);
+  await expect(page.locator("main")).not.toContainText(/a déjà confirmé|avait d’abord dit/u);
   // The partner said « confirmé » of another sum: the payout isn't (T34).
   await expect(badge(page)).toHaveText("À vérifier");
   await expect(page.getByText(/^Différence avec le partenaire à régler\s: Q4MB-6TWK$/u)).toBeVisible();
@@ -638,7 +638,7 @@ test("S11 / Versement: an answer nobody can read, one for another sum, and the p
   // Its statement shows it paid all the same: nothing promises another payout before the difference is settled (F13).
   await mock(context, { getStudioPayout: "example=web-payout-paid-after-all" });
   await page.goto(UNSURE);
-  await expect(section(page, "Versement peut-être payé malgré le refus")).toContainText(
+  await expect(section(page, "Versement peut-être payé malgré tout")).toContainText(
     "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
   );
   await expect(page.locator("main")).not.toContainText(/autre versement|rien versé/u);
@@ -667,6 +667,35 @@ test("S11 / Versement: an answer nobody can read, one for another sum, and the p
   ).toHaveAttribute("href", `${UNSURE}?etat=envoyes`);
 });
 
+test("S11 / Versement: one the partner never had, sent twice, then closed: never said to be refused, and its sales are free (T41, T42)", async ({
+  page,
+  context,
+}) => {
+  const main = page.locator("main");
+  await signedIn(context, { getStudioPayout: "example=web-payout-twice-not-received" });
+  await page.goto(UNSURE);
+  await expect(badge(page)).toHaveText("À vérifier");
+  await expect(section(page, "Résultat toujours attendu")).toHaveText(
+    /Le partenaire dit n’avoir jamais reçu ce versement\. Mon Bro ne le lui renvoie pas\. S’il ne l’a toujours pas deux jours après le dernier envoi, ces achats pourront partir dans un autre versement\.$/u,
+  );
+  await expect(button(page, "Vérifier le statut")).toBeVisible();
+  await expect(main).not.toContainText(/peut-être|refusé/iu);
+  await accessible(page);
+  await shoot(page, "S11-versement-jamais-recu-deux-fois", ["390", "1280"]);
+
+  await mock(context, { getStudioPayout: "example=web-payout-never-had" });
+  await page.goto(UNSURE);
+  await expect(badge(page)).toHaveText("Jamais reçu par le partenaire");
+  await expect(section(page, "Ces achats peuvent partir dans un autre versement")).toContainText(
+    "Le partenaire dit n’avoir rien versé.",
+  );
+  await expect(page.getByText("Fermé, le partenaire ne l’a jamais reçu")).toBeVisible();
+  await expect(page.locator(".record-actions").getByRole("button")).toHaveCount(0);
+  await expect(main).not.toContainText(/peut-être|refusé/iu);
+  await accessible(page);
+  await shoot(page, "S11-versement-jamais-recu-ferme", ["390", "1280"]);
+});
+
 test("S11 / Versement: the partner says otherwise of one it had refused, or paid: neither stands, and how it had ended is said (F13)", async ({
   page,
   context,
@@ -678,8 +707,8 @@ test("S11 / Versement: the partner says otherwise of one it had refused, or paid
     await mock(context, { getStudioPayout: `example=${example}` });
     await page.goto(UNSURE);
     await expect(badge(page)).toHaveText("Refusé par le partenaire");
-    await expect(section(page, "Versement peut-être payé malgré le refus")).toHaveText(
-      /Le partenaire a donné une autre réponse depuis son refus\. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats\.$/u,
+    await expect(section(page, "Versement peut-être payé malgré tout")).toHaveText(
+      /Le partenaire a donné une autre réponse depuis\. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats\.$/u,
     );
     await expect(page.locator("main")).not.toContainText(/autre versement|rien versé/u);
     await expect(button(page, "Vérifier le statut")).toBeVisible();
@@ -691,7 +720,7 @@ test("S11 / Versement: the partner says otherwise of one it had refused, or paid
   await page.goto(UNSURE);
   await expect(badge(page)).toHaveText("À vérifier");
   await expect(section(page, "Réponse qui ne correspond pas au versement")).toHaveText(
-    /Le partenaire a déjà refusé ce versement\.\s*La boutique a peut-être reçu l’argent\./u,
+    /Le partenaire avait d’abord dit que ce versement n’était pas parti\.\s*La boutique a peut-être reçu l’argent\./u,
   );
   await expect(page.locator("main")).not.toContainText(/autre versement|rien versé/u);
   await accessible(page);
@@ -707,7 +736,7 @@ test("S11 / Versement: the partner says otherwise of one it had refused, or paid
   await mock(context, { getStudioPayout: "example=web-payout-refused-no-answer" });
   await page.goto(UNSURE);
   await expect(section(page, "Résultat toujours attendu")).toHaveText(
-    /Le partenaire a déjà refusé ce versement\.\s*La boutique a peut-être déjà reçu l’argent\.$/u,
+    /Le partenaire avait d’abord dit que ce versement n’était pas parti\.\s*La boutique a peut-être déjà reçu l’argent\.$/u,
   );
 
   await mock(context, { getStudioPayout: "example=web-payout-paid-then-denied" });

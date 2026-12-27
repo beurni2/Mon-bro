@@ -54,9 +54,9 @@ const ASKED_REFUND: AskedKind<RefundCase> = {
   waits: (refund) => refund.state === "due" || waitsForPartner(refund),
   canAsk: (refund) => canAskAbout({ ...refund, asking: refund.askSince !== null }),
   leaves: async (tx, held) => {
-    if (!mayLeave(held)) return false;
+    if (!mayLeave(held)) return "held";
     await addRefundStep(tx, held.its.id, { kind: "sent" }, held.now);
-    return true;
+    return "leaves";
   },
   sending: ({ sentAt }, at) => ({
     state: "submitted",

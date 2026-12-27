@@ -71,6 +71,8 @@ export interface PayoutRow {
   readonly state: PayoutState;
   readonly trouble: StoredPayoutTrouble | null;
   readonly refusal: "account" | "other" | null;
+  /** Whether the partner never had it, and the very same one leaves once more by itself. */
+  readonly goes_again: boolean;
   readonly asks: boolean;
   readonly branch_id: string;
   readonly merchant_id: string;
@@ -102,7 +104,8 @@ export interface PayoutRow {
 export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boolean): Promise<PayoutRow[]> {
   return tx<PayoutRow[]>`
     SELECT p.id, p.reference, p.simulated, ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} AS state,
-           p.trouble, p.refusal, p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
+           p.trouble, p.refusal, p.sent_at IS NOT NULL AND p.to_send AS goes_again,
+           p.sent_at IS NOT NULL AND ${unsettled(tx)} AS asks, p.branch_id, p.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name,
            pays.amount_xof, pays.sales, pays.lines, a.id AS account_id, a.network, a.number_suffix, a.holder,
            ${us(tx, tx`a.settled_at`)} AS verified_us, ${us(tx, tx`p.created_at`)} AS prepared_us,
            ${us(tx, tx`p.approved_at`)} AS sent_us, ${us(tx, tx`p.confirmed_at`)} AS paid_us, p.provider_reference,
@@ -231,6 +234,7 @@ export async function studioPayout(
     ...differenceShown(its?.difference ?? null),
     history: await historyOf(tx, "payout", row.id),
     can_send: row.state === "preparing",
+    goes_again: row.goes_again,
     can_check: row.asks,
     server_time: contractInstant(now.epochMicroseconds),
   };

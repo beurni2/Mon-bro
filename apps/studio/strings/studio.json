@@ -3956,6 +3956,7 @@
       "emptyOver": "Un remboursement terminé ou fermé apparaît ici.",
       "unavailableTitle": "Remboursements indisponibles"
     },
+    "neverHad": "Jamais reçu par le partenaire",
     "trouble": {
       "late": "Pas de confirmation après 24 heures",
       "refused": "Refusé par le partenaire",
@@ -3974,6 +3975,7 @@
         "confirmed": "Remboursement confirmé"
       },
       "failed": "Remboursement refusé par le partenaire",
+      "neverHad": "Fermé, le partenaire ne l’a jamais reçu",
       "reversed": "Remboursement repris par le partenaire",
       "cancelled": "Fermé, rien n’a été rendu",
       "relaunched": "Remplacé par un autre remboursement"
@@ -3988,7 +3990,7 @@
       "unsentTitle": "Pas encore envoyé après 24 heures",
       "stillWaits": "L’acheteur attend toujours son argent.",
       "unsent": "L’envoi au partenaire est automatique et ne se lance pas d’ici.",
-      "notReceived": "Le partenaire dit n’avoir jamais reçu la demande. Mon Bro la lui renvoie.",
+      "notReceived": "Le partenaire dit n’avoir jamais reçu la demande.",
       "awaitingTitle": "Pas encore parti",
       "awaiting": "La boutique a déjà reçu l’argent de cette vente. Le remboursement part dès que le partenaire a tout récupéré.",
       "mayLack": "Pour cet achat, le partenaire a peut-être moins d’argent que ce que Mon Bro a noté.",
@@ -4000,7 +4002,7 @@
       "replacedBy": "Ouvrir le nouveau remboursement",
       "replaces": "Ouvrir le remboursement qu’il remplace",
       "hadConfirmed": "Le partenaire a déjà confirmé ce remboursement.",
-      "hadRefused": "Le partenaire a déjà refusé ce remboursement.",
+      "hadRefused": "Le partenaire avait d’abord dit que ce remboursement n’était pas parti.",
       "notNow": "On ne peut pas le relancer pour le moment : une réponse du partenaire reste à vérifier. Revenez dans quelques minutes. Si rien n’a changé, regardez le paiement et ses remboursements.",
       "refundTitle": "Ce remboursement",
       "amount": "Montant",
@@ -4034,14 +4036,15 @@
       "about": "Mon Bro lui demande où en est ce remboursement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce remboursement est déjà connu, ou il n’a pas encore été envoyé au partenaire.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce remboursement.",
-      "sentAgain": "Mon Bro lui renvoie la même demande."
+      "sentAgain": "Mon Bro lui renvoie la même demande, une dernière fois.",
+      "notAgain": "Mon Bro ne la lui renvoie plus. S’il ne l’a toujours pas deux jours après le dernier envoi, ce remboursement pourra être relancé ici."
     },
     "relaunch": {
       "title": "Relancer le remboursement",
       "about": "Un nouveau remboursement part vers le même acheteur, pour le même montant.",
       "what": "Ce qui va se passer",
       "effect": "Un nouveau remboursement part vers le même acheteur.",
-      "closes": "Le remboursement refusé est fermé : il n’a rien rendu.",
+      "closes": "L’ancien remboursement est fermé : il n’a rien rendu.",
       "confirm": "Relancer le remboursement",
       "doneTitle": "Nouveau remboursement créé",
       "done": "Sa référence : {reference}.",
@@ -4123,8 +4126,9 @@
       "sent": "Envoyé au partenaire",
       "paid": "Réglé",
       "to_verify": "À vérifier",
-      "refused": "Refusé par le partenaire"
+      "refused": "Non effectué"
     },
+    "neverHad": "Jamais reçu par le partenaire",
     "trouble": {
       "no_answer": "Résultat toujours attendu",
       "unknown_status": "Réponse du partenaire incomprise",
@@ -4149,6 +4153,7 @@
       "created": "Versement préparé",
       "confirmed": "Versement confirmé",
       "failed": "Versement refusé par le partenaire",
+      "neverHad": "Fermé, le partenaire ne l’a jamais reçu",
       "reversed": "Versement repris par le partenaire"
     },
     "page": {
@@ -4185,18 +4190,20 @@
       "caseOpen": "Dossier de la boutique en cours : {reference}",
       "caseOver": "Dossier de la boutique résolu : {reference}",
       "hadConfirmed": "Le partenaire a déjà confirmé ce versement.",
-      "hadRefused": "Le partenaire a déjà refusé ce versement.",
+      "hadRefused": "Le partenaire avait d’abord dit que ce versement n’était pas parti.",
       "maybeReceived": "La boutique a peut-être déjà reçu l’argent.",
-      "paidAfterAllTitle": "Versement peut-être payé malgré le refus",
+      "notReceived": "Le partenaire dit n’avoir jamais reçu ce versement.",
+      "paidAfterAllTitle": "Versement peut-être payé malgré tout",
       "paidAfterAll": "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
-      "otherAnswer": "Le partenaire a donné une autre réponse depuis son refus. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats.",
+      "otherAnswer": "Le partenaire a donné une autre réponse depuis. Tant qu’on ne sait pas laquelle est la bonne, aucun nouveau versement ne partira pour ces achats.",
       "paidLaterTitle": "Ces achats peuvent partir dans un autre versement"
     },
     "check": {
       "about": "Mon Bro lui demande où en est ce versement. Cette question ne déplace aucun argent.",
       "nothingToAskBody": "Le résultat de ce versement est déjà connu, ou il n’a pas encore été envoyé.",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce versement.",
-      "sentAgain": "Mon Bro lui renvoie le même versement."
+      "sentAgain": "Mon Bro lui renvoie le même versement, une dernière fois.",
+      "notAgain": "Mon Bro ne le lui renvoie pas. S’il ne l’a toujours pas deux jours après le dernier envoi, ces achats pourront partir dans un autre versement."
     },
     "send": {
       "title": "Envoyer les versements",

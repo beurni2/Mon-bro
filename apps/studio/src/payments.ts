@@ -493,3 +493,8 @@ export function stepWords(step: Step): string {
   }
   return t(`payments.step.${step.kind}`);
 }
+/** Whether a refund's or a payout's `step` closed one the partner never had, and not one it refused (T41): what it last said
+ * before it, in that `history`, tells. */
+export const closedNeverHad = (step: Step, history: readonly Step[]): boolean =>
+  step.kind === "failed" &&
+  history.slice(0, history.indexOf(step)).findLast(({ said }) => said !== null)?.said === "not_received";

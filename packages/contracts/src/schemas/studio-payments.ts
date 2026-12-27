@@ -51,7 +51,7 @@ const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 
 export const PartnerStatus = named(
   "PartnerStatus",
-  "Where the partner says a payment, a refund or a payout stands, in our words for its own codes: pending; confirmed; failed, for good, with no money moved; reversed, it took a payment back; not_received, it never had the instruction: the server sends a refund's or a payout's again, the same one (T41), so neither ends as failed for it, but never a payment's, whose buyer may have left (it ends as `failed`, and a debit that came after all is given back; T35); unknown, a code nobody mapped, so a person looks (spec §15).",
+  "Where the partner says a payment, a refund or a payout stands, in our words for its own codes: pending; confirmed; failed, for good, with no money moved; reversed, it took a payment back; not_received, it never had the instruction: the server sends a refund's or a payout's once more, the very same one (T41), and one it still never had two days after it last left ends as failed; never a payment's again, whose buyer may have left (it ends as `failed`, and a debit that came after all is given back; T35); unknown, a code nobody mapped, so a person looks (spec §15).",
   Type.Enum(["pending", "confirmed", "failed", "reversed", "not_received", "unknown"]),
 );
 
@@ -160,11 +160,15 @@ export const StudioPaidOrder = named(
   }),
 );
 
+/** On a refund and on a payout. */
+export const GOES_AGAIN =
+  "The partner says it never had it, and the server sends the very same one once more by itself (T41): a refund as soon as nothing holds it, a payout only if nothing holds its sales or its shop. Never a third time.";
+
 // Refunds (S10).
 
 export const RefundTrouble = named(
   "RefundTrouble",
-  "Why a refund is to be checked: refused, the partner says it failed for good; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
+  "Why a refund is to be checked: refused, the partner says it failed for good, or still never had it two days after it last left (`partner.status` tells which); unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
   Type.Enum(["refused", "unknown_status", "mismatch", "late"]),
 );
 
@@ -230,13 +234,14 @@ export const StudioRefund = named(
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     replaces: opt(id("The refund it took the place of.")),
     replaced_by: opt(id("The refund that took its place.")),
+    goes_again: Type.Boolean({ description: GOES_AGAIN }),
     can_check: Type.Boolean({
       description:
         "Asking the partner about this very instruction is the next step: it was sent, and isn't settled, or the partner says otherwise than how it ended. Never with `can_resend`.",
     }),
     can_resend: Type.Boolean({
       description:
-        "Another may be made for the same sum: the partner said this one failed for good and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
+        "Another may be made for the same sum: this one failed for good and gave nothing back, by the partner's word, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
     }),
     version: version(),
     server_time: serverTime(),

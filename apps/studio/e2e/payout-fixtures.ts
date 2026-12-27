@@ -65,6 +65,28 @@ const refusedThenPaid = {
   },
 };
 const paidThenDenied = heardSince(paid, { status: "failed", heard_at: "2026-12-07T09:30:00Z" });
+/** It left a second time by itself, and the partner still says it never had it: Mon Bro sends it no more. */
+const twiceNotReceived = {
+  ...without(toVerify, "case", "provider_reference"),
+  sent_at: "2026-12-08T09:03:00Z",
+  partner: { status: "not_received", heard_at: "2026-12-08T09:58:00Z" },
+  history: [
+    ...(toVerify["history"] as { readonly kind: string }[]).filter(({ kind }) => kind === "created" || kind === "sent"),
+    { kind: "answered", at: "2026-12-08T09:03:00Z", said: "not_received" },
+    { kind: "sent", at: "2026-12-08T09:03:00Z", amount_xof: toVerify["amount_xof"] },
+  ],
+};
+/** Closed two days after it last left, still never had: its sales are free for another payout. */
+const neverHad = {
+  ...without(twiceNotReceived, "trouble"),
+  state: "refused",
+  refusal: "other",
+  partner: { status: "not_received", heard_at: "2026-12-10T15:05:00Z" },
+  history: [...twiceNotReceived.history, { kind: "failed", at: "2026-12-10T15:05:00Z" }],
+  branch_money: refused["branch_money"],
+  can_check: false,
+  server_time: "2026-12-10T16:00:00Z",
+};
 const toSend = contractExample("listStudioPayouts", "to_send");
 const trouble = contractExample("listStudioPayouts", "trouble");
 const [, awaRow] = toSend["items"] as [object, object];
@@ -243,13 +265,15 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       history: [...paidThenDenied.history, { kind: "no_answer", at: "2026-12-07T09:31:00Z" }],
     },
   },
+  "web-payout-twice-not-received": { ...read, body: twiceNotReceived },
+  "web-payout-never-had": { ...read, body: neverHad },
   "web-payout-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_payout_missing") },
   "web-payout-check-not-received": {
     ...reconcile,
     status: 200,
     body: {
       reply: "answered",
-      payout: { ...sent, partner: { status: "not_received", heard_at: "2026-12-08T10:05:00Z" } },
+      payout: { ...sent, partner: { status: "not_received", heard_at: "2026-12-08T10:07:00Z" }, goes_again: true },
     },
   },
   "web-payout-check-asked-recently": { ...reconcile, status: 200, body: { reply: "asked_recently", payout: toVerify } },

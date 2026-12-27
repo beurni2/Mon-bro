@@ -83,6 +83,7 @@ const page = <T extends object>(row: T, more: object = {}) => ({
   branch_money: money,
   history: [step("created", preparing.prepared_at)],
   can_send: false,
+  goes_again: false,
   can_check: false,
   server_time: NOW,
   ...more,

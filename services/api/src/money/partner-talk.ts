@@ -63,6 +63,11 @@ export const saysAgain = (last: LastSaid | undefined, status: string, movement: 
  * what we hold, proves nothing before then.
  */
 export const RECORD_LAG_MS = 120_000;
+/**
+ * How long after it last left an instruction that the partner's record still doesn't have is one that never reached it: the
+ * statement of that day has had a whole day to come too, and to say otherwise (F13).
+ */
+export const NEVER_HAD_MS = 48 * 3_600_000;
 
 /**
  * Makes `call` with no transaction open, and keeps what it answered (T24, T56); null when no answer came in
