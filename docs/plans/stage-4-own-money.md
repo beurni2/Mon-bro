@@ -15,20 +15,23 @@ So:
 
 **A, the journal** (`packages/domain`, one migration). Nothing calls it yet.
 - `posting.ts`: the account `own_funds`, which grows by its credits, and the event `own_money_in`, outside any debit: the partner holds as much more, and it's Mon Bro's.
-- The migration: that kind and that account; nothing but `own_money_in` moves `own_funds`; its entry has those two lines and no other; a correction of the kind `own_money` posts it, approved by a second person, about all of a movement that came in, `other`, that is about nothing of ours, with a proof. It counts among the day's corrections (`app.account_move`), as the others do.
+- The migration: that kind and that account; nothing but `own_money_in` moves `own_funds`; its entry has those two lines and no other; a correction of the kind `own_money` posts it, approved by a second person, about all of a movement that came in, `other`, that is about nothing of ours, with a proof, read as the commit leaves it, and once for a movement: more that comes later under the same reference of the partner's isn't Mon Bro's by itself. It counts among the day's corrections (`app.account_move`), as the others do.
 - **It pays nobody.** Neither a loss nor a fee takes from `own_funds`: what's left to cover is the difference between them, read when it's needed. So what was put in and what was borne both stay as they were (T40).
 
-**B, its use:** the correction in the contract, the API and Studio; what's left to cover, in Finances and À traiter; and the sale that waits for it. Its section is written with it.
+**B, its use:** the correction in the contract, the API and Studio; what's left to cover, in Finances and À traiter; and the sale that waits for it. What two people named as Mon Bro's own is then settled, so the same line compared again opens nothing, and more under its reference opens a difference about the rest alone. Its section is written with it.
 
 ## 3. Defaults, until the founder answers FQ149
 
 - The founder, or whoever has the administration or finance role, makes the transfer from Mon Bro's bank or mobile money account to the partner, once Studio says how much is missing. Two people then settle what came in.
-- A shop whose sale was taken back by the partner, when the loss is Mon Bro's, is paid once Mon Bro has put that money back.
+- A shop whose sale was taken back by the partner, when the loss is Mon Bro's and before its payout, is paid once Mon Bro has put that money back. Today its share is freed as soon as the loss is approved (`stage-4-corrections.md` section 5): part B changes that.
+- A fee, or a loss about no sale that waits, holds nobody's payment. The account is short of that sum meanwhile, and Studio says so.
 - Mon Bro may put more than it owes, ahead of time: what's over covers what comes next, the oldest first.
+
+**What it doesn't do: take any of it back.** No entry lowers `own_funds`. What was put in too much stays for what comes next; a wrong approval, or a sum Mon Bro would withdraw, needs an entry of its own, to be written when a partner's contract says how money leaves its account (FQ21).
 
 ## 4. Tests
 
-- `packages/domain/src/money/posting.test.ts`: the event's two lines; refused on a debit, or for no sum; and in the generated histories, where it comes at any moment: every law that was there stays, the partner's account is what the partner's own events say with it, and once everything is settled only fees, losses, unexplained money out and Mon Bro's own are left.
-- `tests/src/db/corrections.test.ts` "what Mon Bro itself puts at the partner": all of it, by its own entry, on a proof, by two people; not money that left, a part, more, one of two alike, one our books have too, nor a movement of a known kind; no other entry moves `own_funds`, and its own moves nothing of a buyer's or a shop's; the day's corrections count it.
+- `packages/domain/src/money/posting.test.ts`: the event's two lines; refused on a debit, or for no sum; and in the generated histories, on books of its own: after each entry the account is what Mon Bro put in and nothing else, every law that was there stays, the partner's account is what the partner's own events say with it, and once everything is settled only fees, losses, unexplained money out and Mon Bro's own are left.
+- `tests/src/db/corrections.test.ts` "what Mon Bro itself puts at the partner": all of it, by its own entry, on a proof, by two people; not money that left, a part, more, one of two alike, one our books have too, more under a reference that was counted once, nor a movement of a known kind; nor a sum changed after the approval; no other entry moves `own_funds`, and its own moves nothing of a buyer's or a shop's; the day's corrections count it.
 - `tests/src/db/case-corrections.test.ts`: a case never decides it.
 - Each rule of the migration removed on purpose, one at a time: a test catches each.

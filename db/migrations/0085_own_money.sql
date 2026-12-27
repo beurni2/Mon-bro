@@ -68,8 +68,8 @@ ALTER TABLE app.correction
     CHECK (pg_catalog.num_nonnulls(difference_id, case_id) = 1 AND (case_id IS NULL) = (shop_message IS NULL)
            AND CASE WHEN case_id IS NULL THEN kind IN ('keep_ours', 'match_payment', 'partner_fee', 'loss', 'own_money')
                     ELSE kind IN ('shop_bears', 'loss') END);
--- It's all of some money that came in and that is about nothing of ours, as such a movement always is (0070), by a proof of
--- where it came from.
+-- It's all of some money that came in and that is about nothing of ours, as such a movement always is (0070), counted once
+-- whatever the partner says of it later, by a proof of where it came from.
 CREATE FUNCTION app.check_own_money() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -77,15 +77,20 @@ BEGIN
     SELECT 1 FROM app.difference f
     WHERE f.id = NEW.difference_id AND f.kind = 'partner_only' AND f.direction = 'in' AND f.movement IN ('other')
       AND f.partner_xof * f.partner_times = NEW.amount_xof
-      AND EXISTS (SELECT 1 FROM app.difference_proof p WHERE p.difference_id = f.id)) THEN
-    RAISE EXCEPTION 'app.correction: update refused: Mon Bro''s own money is all of what came in, that nothing else explains, on a proof'
+      AND EXISTS (SELECT 1 FROM app.difference_proof p WHERE p.difference_id = f.id)
+      AND NOT EXISTS (
+        SELECT 1 FROM app.correction c JOIN app.difference x ON x.id = c.difference_id
+        WHERE c.kind = 'own_money' AND c.state = 'approved' AND c.id <> NEW.id AND x.provider = f.provider
+          AND x.environment = f.environment AND x.movement = f.movement AND x.provider_reference = f.provider_reference)) THEN
+    RAISE EXCEPTION 'app.correction: commit refused: Mon Bro''s own money is all of what came in, once, that nothing else explains, on a proof'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  RETURN NEW;
+  RETURN NULL;
 END
 $$;
-CREATE TRIGGER correction_own_money BEFORE UPDATE ON app.correction
-  FOR EACH ROW WHEN (NEW.state = 'approved' AND NEW.kind = 'own_money') EXECUTE FUNCTION app.check_own_money();
+CREATE CONSTRAINT TRIGGER correction_own_money AFTER UPDATE ON app.correction
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.state = 'approved' AND NEW.kind = 'own_money')
+  EXECUTE FUNCTION app.check_own_money();
 -- As 0073: at the commit, an approved one posted what it says, once, and settled its difference; and the entry comes from
 -- such a correction alone.
 CREATE OR REPLACE FUNCTION app.correction_applied() RETURNS trigger

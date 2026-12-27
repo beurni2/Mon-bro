@@ -659,6 +659,8 @@ function checkDebit(held: Balances, facts: Facts, lines: readonly Line[]): void 
   for (const account of ACCOUNTS)
     if (account !== "partner_clearing" && account !== "unexplained_funds")
       expect(of(account), account).toBeGreaterThanOrEqual(0);
+  // Mon Bro's own money is what it put in, and nothing else (FQ149).
+  expect(of("own_funds")).toBe(facts.ownMoney);
   // Whenever something more is owed to the buyer, it, what they were given, by mistake too, and all
   // that they took back come to no more than they paid (T39). They can have more only by taking back
   // a payment already refunded, or by the partner's mistake: then nothing more is owed to them.

@@ -73,8 +73,8 @@ const answers =
   };
 
 /** 300 the partner took on 4 January, which nothing here asked for, and what two people may do about it. */
-async function taking(tx: TransactionSql, over: Row = {}) {
-  await newBooks(tx);
+async function taking(tx: TransactionSql, over: Row = {}, books: Body = newBooks) {
+  await books(tx);
   const difference = {
     ...{ ...BOOKS, id: id("dif"), reference: reference(), movement: "fee", direction: "out", kind: "partner_only" },
     ...{ provider_reference: `SIM-${id("FEE")}`, day: "2027-01-04", version: 1 },
@@ -229,6 +229,9 @@ describe("a correction of our accounts (FQ127; T40, T43)", () => {
 
 /** 300 that came in on 4 January and that nothing of ours explains, or what `over` says instead. */
 const coming = (tx: TransactionSql, over: Row = {}) => taking(tx, { movement: "other", direction: "in", ...over });
+/** The same, beside what the test already has. */
+const more = (tx: TransactionSql, over: Row = {}) =>
+  taking(tx, { movement: "other", direction: "in", ...over }, () => Promise.resolve());
 
 describe("what Mon Bro itself puts at the partner (FQ149; spec §16; T38, T40, T43)", () => {
   it("is all of some money that came in and that nothing of ours explains, on a proof, by an entry of its own", () =>
@@ -279,6 +282,40 @@ describe("what Mon Bro itself puts at the partner (FQ149; spec §16; T38, T40, T
       expect(await atCommit(tx, decides(its), posts(its, "own_money_in", amount), settles())).toBe(REFUSED);
     }),
   );
+  it("once for a movement, whatever comes later under the same reference, and as the commit leaves it", () =>
+    rolledBack(sql, async (tx) => {
+      const first = await coming(tx);
+      const approving = async (its: Awaited<ReturnType<typeof coming>>, amount: number) => {
+        const says = its.correction({ kind: "own_money", amount_xof: amount });
+        await answers(its.difference.id, its.author)(tx);
+        await its.proposes(says)(tx);
+        return [its.decides(says), its.posts(says, "own_money_in", amount), its.settles()] as const;
+      };
+      const all = await approving(first, 300);
+      // Its sum changes after the approval, in the same breath.
+      const less: Body = (sp) =>
+        sp`UPDATE app.difference SET partner_xof = 100, version = version + 1 WHERE id = ${first.difference.id}`;
+      const [decides, posts, settles] = all;
+      expect(await atCommit(tx, decides, posts, less, settles)).toBe(REFUSED);
+      expect(await atCommit(tx, ...all)).toBe("none");
+      for (const body of all) await body(tx);
+      await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+      await tx`SET CONSTRAINTS ALL DEFERRED`;
+      const { provider_reference: named } = first.difference;
+      const again = await approving(await more(tx, { provider_reference: named, partner_times: 2 }), 600);
+      expect(await atCommit(tx, ...again)).toBe(REFUSED);
+    }));
+  it("so is another movement's, under another reference", () =>
+    rolledBack(sql, async (tx) => {
+      for (const its of [await coming(tx), await more(tx)]) {
+        const says = its.correction({ kind: "own_money" });
+        await answers(its.difference.id, its.author)(tx);
+        await its.proposes(says)(tx);
+        for (const body of [its.decides(says), its.posts(says, "own_money_in"), its.settles()]) await body(tx);
+        await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+        await tx`SET CONSTRAINTS ALL DEFERRED`;
+      }
+    }));
   it("counts in the account the day it's approved, apart from what moved with a payment", () =>
     rolledBack(sql, async (tx) => {
       const { difference, author, correction, proposes, decides, settles, posts } = await coming(tx);
