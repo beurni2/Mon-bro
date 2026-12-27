@@ -17774,7 +17774,8 @@ export const MATRIX: readonly Row[] = [
   {
     // S04 / Messages signalés (spec §19; FQ71; T9, T10, T13; slice 8's part 3): support's and admin's, open
     // first, each report with the message as it was sent and the thread's two sides by their side alone, never
-    // an account; finance FORBIDDEN. The world's two, and the reports the rows before made.
+    // an account; finance FORBIDDEN. The world's two, and those that `reportThreadMessage`'s rows made in the other parts'
+    // worlds, when they were played before.
     operationId: "listStudioMessageReports",
     states: [
       { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
@@ -17857,8 +17858,8 @@ export const MATRIX: readonly Row[] = [
   {
     // S05 / Demandes (spec §19; ux §19; FQ71; T8, T9, T13; slice 8's part 4): support's and admin's, one row per
     // reported request, open first, its product and its buyer's account reference, never its budget; finance
-    // FORBIDDEN. The world's three, `read` and the roles' family's request the rows before reported, and the other
-    // parts' worlds'.
+    // FORBIDDEN. The world's three, and the other parts' worlds', those their rows reported (`reportIntent`)
+    // among them.
     operationId: "listStudioIntentReports",
     states: [
       { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },

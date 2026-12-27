@@ -528,7 +528,7 @@
         "reject": "Confirmer et refuser"
       },
       "items": "Éléments à compléter",
-      "itemsHelp": "Le nom commercial, le téléphone, les catégories, la zone et les horaires ne peuvent pas encore être redemandés.",
+      "itemsHelp": "La zone ne peut pas encore être redemandée.",
       "itemsMissing": "Choisissez au moins un élément à compléter.",
       "messageHelp": "La boutique complète son dossier, puis le renvoie.",
       "activities": "Activités permises",
@@ -546,7 +546,7 @@
       "publishedMany": "Les pages publiques de ces boutiques deviennent visibles.",
       "moneyWaits": "L’argent des ventes en ligne attend tant que la boutique est restreinte : aucun versement ne part.",
       "noLift": "Studio ne permet pas encore de lever une restriction.",
-      "rejected": "La boutique ne pourra pas renvoyer ce dossier. Pour une adresse, une photo ou une pièce à corriger, demandez-la plutôt.",
+      "rejected": "La boutique ne pourra pas renvoyer ce dossier. Si un élément est à corriger, demandez-le plutôt.",
       "plansApart": "Les Plans d’offre demandent en plus des vérifications à part.",
       "askedShop": "La boutique peut compléter son dossier et le renvoyer.",
       "changedTitle": "Le dossier a changé",

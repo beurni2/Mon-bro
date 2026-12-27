@@ -22,6 +22,7 @@ import { ensureAiPurge, purgeAi } from "./ai/purge.ts";
 import { applyWaiting } from "./case-decisions.ts";
 import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
+import { databaseFailure, type DatabaseFailure } from "./db/failures.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
 import { endRecovery } from "./money-recovery.ts";
@@ -106,29 +107,17 @@ function logLine(sink: LogSink, level: Level, msg: string, fields: Record<string
   sink.write(`${JSON.stringify({ level: LEVELS[level], time: Date.now(), msg, ...fields })}\n`);
 }
 
-/** The driver's and the network's codes for a database out of reach. */
-const CONNECTION_CODES = new Set([
-  "CONNECTION_CLOSED",
-  "CONNECTION_ENDED",
-  "CONNECTION_DESTROYED",
-  "CONNECT_TIMEOUT",
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "ETIMEDOUT",
-  "EPIPE",
-]);
-
-/**
- * Postgres's SQLSTATEs that pass on their own: a connection lost (class 08), a serialization failure
- * or a deadlock (40001, 40P01), resources short (class 53), the server shutting down or starting
- * (57P01 to 57P03).
- */
-const PASSING_SQLSTATE = /^(08...|40001|40P01|53...|57P0[123])$/u;
+/** What a job's failure is called when it's the database's (./db/failures.ts). */
+const DATABASE_KINDS: Record<DatabaseFailure, string> = {
+  unavailable: "database_unavailable",
+  too_slow: "database_too_slow",
+  refused: "database",
+};
 
 /**
  * A failure's kind, for `app.job.last_error` (`[a-z_]{1,40}`) and the log line: Storage's operation
- * and fault, the job's own fault, an embedding call's, `database_unavailable` for a database out of reach, `database` for
- * any other of its refusals, or `unexpected`.
+ * and fault, the job's own fault, an embedding call's, `database_unavailable` for a database out of reach or busy with
+ * others, `database_too_slow` for a statement stopped at its limit, `database` for any other of its refusals, or `unexpected`.
  */
 export function failureKind(error: unknown): string {
   if (error instanceof StorageFault) return `storage_${error.operation}_${error.kind}`;
@@ -136,17 +125,11 @@ export function failureKind(error: unknown): string {
     return error.kind;
   }
   if (error instanceof EmbeddingFailure) return `embedding_${error.kind}`;
-  if (error instanceof Error) {
-    const code = (error as { code?: unknown }).code;
-    if (typeof code === "string" && CONNECTION_CODES.has(code)) return "database_unavailable";
-    if (error.name === "PostgresError") {
-      return typeof code === "string" && PASSING_SQLSTATE.test(code) ? "database_unavailable" : "database";
-    }
-  }
-  return "unexpected";
+  const database = databaseFailure(error);
+  return database === undefined ? "unexpected" : DATABASE_KINDS[database];
 }
 
-/** Whether a failure of that kind passes on its own (Storage or the database out of reach), never the job's. */
+/** Whether a failure of that kind passes on its own (Storage or the database out of reach or busy), never the job's. */
 export function isTransient(kind: string): boolean {
   return kind === "database_unavailable" || /^storage_[a-z_]+_unavailable$/u.test(kind);
 }

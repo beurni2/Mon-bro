@@ -52,8 +52,12 @@ export interface LanguageAdapter {
   interpret(call: LanguageCall, signal?: AbortSignal): Promise<LanguageAnswer>;
 }
 
-/** How long the server waits for one call (ai §15.3): then the call is a timeout, with no other try. */
-export const MODEL_TIMEOUT_MS = 8_000;
+/**
+ * How long the server waits for one call (ai §15.3): then the call is a timeout. A model answers in a second or two, or
+ * hardly ever: a message's first silent call is made once more, and never again (../guidance-messages.ts `readWords`),
+ * so nobody waits longer than twice this for one answer.
+ */
+export const MODEL_TIMEOUT_MS = 4_000;
 
 /** `adapter`'s answer to `call`, or ModelFailure("timeout") after `ms`, whatever the adapter does meanwhile. */
 export async function interpretWithin(

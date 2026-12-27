@@ -124,9 +124,11 @@ export async function followInstruction<Case extends InstructionCase>(
   kind: AskedKind<Case>,
   job: ClaimedJob,
 ): Promise<string> {
-  const [its] = await deps.sql<{ provider: string; environment: string }[]>`
-    SELECT provider, environment FROM app.${deps.sql(kind.table)} WHERE id = ${job.subjectId}
-  `;
+  const [its] = await deps.sql.begin(
+    (tx) => tx<{ provider: string; environment: string }[]>`
+      SELECT provider, environment FROM app.${tx(kind.table)} WHERE id = ${job.subjectId}
+    `,
+  );
   const { partner } = deps;
   const ours = its?.provider === partner?.provider && its?.environment === partner?.environment;
   const turn: Turn =

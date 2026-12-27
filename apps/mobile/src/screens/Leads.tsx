@@ -11,14 +11,15 @@
 //   state the flow gives (src/pro/leadWords.ts `leadPageOf`).
 // Every word and state comes from the flow (src/pro/LeadsFlow.tsx); these screens only draw it.
 import type { ReactNode } from "react";
-import { Image } from "expo-image";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import type { PrivatePhoto as Photo } from "../api/photos.ts";
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { PrivatePhoto, type PhotoWords } from "../ui/PrivatePhoto.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { AskedSection, type AskedSectionProps } from "./AskedPrices.tsx";
@@ -66,7 +67,7 @@ export type AskView = {
   wishes: string | null;
   /** Their own words; null when they wrote none. */
   words: string | null;
-  photos: readonly { id: string; url: string }[];
+  photos: readonly Photo[];
   expires: When;
 };
 
@@ -200,7 +201,7 @@ export function Leads(props: LeadsProps) {
 
 /** What the buyer wants (`AskView`), the head of a request's pages; their own words and private photo only
  * where the branch answers (`answering`, T14). */
-export function AskCard({ ask, answering = false }: { ask: AskView; answering?: boolean }) {
+export function AskCard({ ask, answering }: { ask: AskView; answering?: { onReread: () => void } | undefined }) {
   return (
     <Card testID="lead-ask">
       <PlainHead card={ask.card} />
@@ -211,34 +212,35 @@ export function AskCard({ ask, answering = false }: { ask: AskView; answering?: 
           {tp("leads.words", { words: ask.words })}
         </Txt>
       ) : null}
-      {answering ? ask.photos.map((photo) => <BuyerPhoto key={photo.id} photo={photo} />) : null}
+      {answering
+        ? ask.photos.map((photo, index) => (
+            <PrivatePhoto
+              key={photo.id}
+              photo={photo}
+              words={buyerPhotoWords(index + 1, ask.photos.length)}
+              onRetry={answering.onReread}
+              testID={`lead-photo-${photo.id}`}
+            />
+          ))
+        : null}
+      {answering && ask.photos.length > 0 ? <Txt variant="sub">{tp("leads.photoLine")}</Txt> : null}
       <TimeLine when={ask.expires} testID="lead-expires" />
     </Card>
   );
 }
 
-/** The buyer's reference photo, through its signed URL, never cached, in memory or on disk (the
- * contract's PrivatePhoto; T14), shown whole; the labelled placeholder under it shows until it has
- * loaded, or when it can't be. */
-function BuyerPhoto({ photo }: { photo: { id: string; url: string } }) {
-  return (
-    <View style={styles.buyerPhoto} accessible accessibilityLabel={tp("leads.photoSpoken")}>
-      <Icon name="image" color={color.ink} size={24} />
-      <Txt variant="fine" tone="ink">
-        {tp("leads.photoPrivate")}
-      </Txt>
-      {photo.url ? (
-        <Image
-          source={{ uri: photo.url }}
-          cachePolicy="none"
-          contentFit="contain"
-          style={styles.buyerImage}
-          testID={`lead-photo-${photo.id}`}
-        />
-      ) : null}
-    </View>
-  );
-}
+/** The words of the buyer's reference photo (T14), the `n`th of `total`. */
+export const buyerPhotoWords = (n: number, total: number): PhotoWords => ({
+  label: tp("leads.photoPrivate"),
+  spoken: total > 1 ? tp("leads.photoSpokenOf", { n, total }) : tp("leads.photoSpoken"),
+  hint: tp("leads.photoHint"),
+  larger: tp("leads.photoLarger"),
+  whole: tp("leads.photoWhole"),
+  loading: tp("loading"),
+  failed: tp("products.photoFailed"),
+  retry: tp("stopped.retry"),
+  close: tp("leads.photoClose"),
+});
 
 /** F20's card: the offer's state, its product, its total, warranty and validity. */
 function OfferCard({ offer }: { offer: OfferView }) {
@@ -427,20 +429,4 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   timeLine: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
-  // The labelled private placeholder (F17's dashed box) under the photo: shown until it loads, and if
-  // it can't.
-  buyerPhoto: {
-    width: "100%",
-    minHeight: 200,
-    borderRadius: radius.control,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: hairline.card,
-    overflow: "hidden",
-    backgroundColor: color.cream,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-  buyerImage: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
 });

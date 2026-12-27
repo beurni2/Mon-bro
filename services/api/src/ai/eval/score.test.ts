@@ -322,6 +322,7 @@ describe("scoreOf", () => {
       mergeMs: 0,
     };
     expect(scoreOf(NEED, manual)).toMatchObject({ firstValid: false, valid: false, category: false, budget: false });
+    expect(scoreOf(NEED, manual)).not.toHaveProperty("silent");
     const down = scoreOf(NEED, {
       outcome: "unavailable",
       usages: [used("timeout")],
@@ -331,7 +332,7 @@ describe("scoreOf", () => {
       contextMs: 8,
       mergeMs: 0,
     });
-    expect(down).toMatchObject({ category: false, mandatory: { right: 0, of: 3 }, recall: false });
+    expect(down).toMatchObject({ category: false, mandatory: { right: 0, of: 3 }, recall: false, silent: 1 });
     expect(down.valid).toBeUndefined();
     expect(down.failed).toBe("http_429_3036");
     expect("failed" in repaired).toBe(false);

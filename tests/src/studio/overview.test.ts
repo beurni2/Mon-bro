@@ -12,6 +12,7 @@ afterAll(() => kit.close());
 const LISTS = {
   catalog_proposals: "catalog-submissions",
   verifications: "shops",
+  branch_checks: "branch-checks",
   support_cases: "support-cases",
   intent_reports: "intent-reports",
   review_reports: "review-reports",

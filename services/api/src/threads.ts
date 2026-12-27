@@ -588,9 +588,11 @@ export async function sendThreadMessage(
 const hiddenSince =
   (deps: Deps) =>
   async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
-    const [row] = await deps.sql<{ hidden: boolean }[]>`
-      SELECT hidden_at IS NOT NULL AS hidden FROM app.thread_message WHERE id = ${String(answer.id)}
-    `;
+    const [row] = await deps.sql.begin(
+      (tx) => tx<{ hidden: boolean }[]>`
+        SELECT hidden_at IS NOT NULL AS hidden FROM app.thread_message WHERE id = ${String(answer.id)}
+      `,
+    );
     return row?.hidden === true ? { ...answer, body: "", hidden: true } : { ...answer };
   };
 

@@ -49,8 +49,10 @@ export interface CaseScore {
   /** Why the server refused an answer or a fact, by its codes; and the facts left out that the words don't hold. */
   readonly refused: readonly string[];
   readonly unsaid?: number;
-  /** Why its call didn't answer, by the adapter's code. */
+  /** Why it was left without an answer, by the adapter's code. */
   readonly failed?: string;
+  /** Its language calls without an answer in time, the first made once more (ai §15.3): absent when each answered. */
+  readonly silent?: number;
   /** Each language call's time, the words' embedding when they had one, and the server's own two parts. */
   readonly callsMs: readonly number[];
   readonly embedMs?: number;
@@ -206,6 +208,7 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
   const { labels } = each;
   const calls = ran.usages.filter((usage) => usage.model.role === "language");
   const embeddings = ran.usages.filter((usage) => usage.model.role === "embedding");
+  const silent = calls.filter((usage) => usage.outcome === "timeout").length;
   const common = {
     id: each.id,
     family: each.family,
@@ -213,6 +216,7 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
     refused: ran.refused,
     ...(ran.unsaid === undefined ? {} : { unsaid: ran.unsaid }),
     ...(ran.failed === undefined ? {} : { failed: ran.failed }),
+    ...(silent === 0 ? {} : { silent }),
     callsMs: calls.map((usage) => usage.latencyMs),
     ...(embeddings.length === 0 ? {} : { embedMs: total(embeddings, (usage) => usage.latencyMs) }),
     ...(embeddings.some((usage) => usage.outcome === "ok") ? { embedded: true as const } : {}),
@@ -365,12 +369,14 @@ export interface Figures {
   readonly answered: number;
   /** Cases whose words were embedded, for the search by meaning. */
   readonly embedded: number;
-  /** How many times each code refused an answer, and how many calls failed with each, the most first. */
+  /** How many times each code refused an answer, and how many cases it left without one, the most first. */
   readonly refused: readonly CodeCount[];
   readonly failed: readonly CodeCount[];
+  /** The language calls without an answer in time, those a second try then answered included. */
+  readonly silent: number;
   /** The facts left out because the words don't hold what they quote (ADR-069): never held, so not in `invented`. */
   readonly unsaid: number;
-  /** Each language call; and a case's calls together, its repair included, which is what a user waits for. */
+  /** Each language call; and a case's calls together, a second try and a repair included, which is what a user waits for. */
   readonly callMs: Times;
   readonly interpretationMs: Times;
   readonly embedMs: Times;
@@ -430,6 +436,7 @@ export function figuresOf(scores: readonly CaseScore[]): Figures {
     proposed: sum((score) => score.proposed.length),
     refused: countsOf(run.flatMap((score) => score.refused)),
     failed: countsOf(run.flatMap((score) => score.failed ?? [])),
+    silent: sum((score) => score.silent ?? 0),
     unsaid: sum((score) => score.unsaid ?? 0),
     answered: run.filter((score) => score.outcome !== "unavailable").length,
     embedded: run.filter((score) => score.embedded === true).length,

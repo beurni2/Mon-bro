@@ -863,6 +863,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         queues: [
           { queue: "catalog_proposals", open: 0 },
           { queue: "verifications", open: 0 },
+          { queue: "branch_checks", open: 0 },
           { queue: "support_cases", open: 0 },
           { queue: "intent_reports", open: 0 },
           { queue: "review_reports", open: 0 },
@@ -882,6 +883,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         queues: [
           { queue: "catalog_proposals", open: 2 },
           { queue: "verifications", open: 1 },
+          { queue: "branch_checks", open: 1 },
           { queue: "support_cases", open: 1 },
           { queue: "intent_reports", open: 1 },
           { queue: "review_reports", open: 1 },
@@ -919,6 +921,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         active_branches: 7,
         queues: [
           { queue: "verifications", open: 1 },
+          { queue: "branch_checks", open: 1 },
           { queue: "support_cases", open: 1 },
           { queue: "intent_reports", open: 1 },
           { queue: "review_reports", open: 1 },
@@ -938,6 +941,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         queues: [
           { queue: "catalog_proposals", open: 2 },
           { queue: "verifications", open: 1 },
+          { queue: "branch_checks", open: 1 },
           { queue: "support_cases", open: 1 },
           { queue: "intent_reports", open: 1 },
           { queue: "review_reports", open: 1 },

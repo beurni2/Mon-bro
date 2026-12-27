@@ -54,7 +54,7 @@ The shop, its file, the address, then its check, for the owner's sending, the ad
 ## 5. Tests
 
 - `tests/src/pro/branch-checks.test.ts`: each state from the shop's side: what's missing, a sending, a second one refused, one asked again, its documents, the zone, who may send, what each role there reads, the same key twice.
-- `tests/src/pro/studio-branch-checks.test.ts`: the queue, the page, each answer, its audit and its event, the versions, two answers at once.
+- `tests/src/pro/studio-branch-checks.test.ts`: the queue, the page, each answer, its audit and its event, the versions, two answers at once; the overview's count beside the list, one address approved, one asked again, one refused, one not sent.
 - `tests/src/db/branch-check.test.ts`: the database's own rules; `tests/src/db/upgrade.test.ts`: the files sent before, with an address added between the sending and Studio's decision.
 - `tests/src/requests/leads.test.ts`: before the approval, the request missing from the list and answered by its id, to a report, a question and an offer exactly as one that isn't there; after it, told once; and an approval and the owner's edit at the same time.
 - `tests/src/counter/price-reservations.test.ts`: the zone kept once an answer, an offer or a reservation names it.
@@ -65,5 +65,5 @@ The shop, its file, the address, then its check, for the owner's sending, the ad
 ## 6. For the other lanes
 
 - **App:** the zone's choice in the address's page when Studio asks for `branch_zone`, sent with `updateBranch`; then a page for the owner by `check_state` and `branch_checks`, which sends with `submitBranchCheck`. Until then an address added later shows in Espace Pro as before, and waits.
-- **Web:** Studio's queue and its page on the three operations of section 3. The overview's count of addresses waiting (`StudioQueue`) comes next: its closed list of queues is typed in Studio, so Studio learns the word `branch_checks` first, and the contract's next change adds it.
+- **Web:** Studio's queue and its page on the three operations of section 3. The overview's count of addresses waiting (`StudioQueue`) came after it: its closed list of queues is typed in Studio, so Studio learned the word `branch_checks` first (PR #449), then the contract's next change added it (`api/st6-overview-checks`). What's left to Studio: the word it added to its own type (`apps/studio/src/work.ts` `QueueName`) isn't needed any more, and its test pages' overview has six queues of seven (`apps/studio/e2e/fixtures.ts`).
 - **Stage 6:** a Plan d'offre is published by an address that `app.branch_published` accepts.

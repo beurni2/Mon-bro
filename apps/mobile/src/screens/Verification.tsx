@@ -8,25 +8,27 @@
 // Studio's), "Voir l'écart de stock" (M11, slice 6), "Compléter le profil de règlement" and F29's line
 // asking for it (settlement, Stage 5), F28's decision card (Studio's reason is already in the
 // status card). F29's "Créer un Plan d'offre" stays disabled, as F29 draws it.
-// F25 (`resend`): what Studio asked for that the app can send again, as F25 draws it: "Adresse de
-// retrait" as a field, "Pièce demandée" with each piece, the photo card ("Ajouter une photo
-// lisible"), a card for each document, and "Renvoyer les éléments demandés" in the dock. What the app
-// can't change yet (the business's name, number or categories, the zone, the hours) stays listed
-// with the line that it can be sent from the app soon (T53). As handoff 4's part 6 draws it (F04), a
-// piece chosen is no longer listed as asked for, the ways out are text buttons, and while it's all
-// sent « Voir mon dossier » is held and support's isn't offered.
+// F25 (`resend`): what Studio asked for, each with what it takes to answer it, and "Renvoyer les
+// éléments demandés" in the dock, always. As F25 draws it: "Adresse de retrait" as a field, "Pièce
+// demandée" with each piece, the photo card ("Ajouter une photo lisible") and a card for each
+// document. The rest is built from M01's fields (F21: the name, the number, the categories) and
+// M20's (F40, F41: the hours, changed on their own page), docs/plans/app-send-again.md. As handoff
+// 4's part 6 draws it (F04), a piece chosen is no longer listed as asked for, the ways out are text
+// buttons, and while it's all sent « Voir mon dossier » is held and support's isn't offered.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
-import { activityWord, itemWord, plansBody, plansState, statusWord, type Decided } from "../pro/words.ts";
+import { activityWord, plansBody, plansState, statusWord, type Decided } from "../pro/words.ts";
+import { useAnnounceRefusal, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, Checks, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { color, radius } from "../ui/theme.ts";
 import type { IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
+import { PhoneField } from "../ui/PhoneField.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
@@ -38,20 +40,34 @@ import {
   type PhotoCardProps,
 } from "./Attachments.tsx";
 import { Dock, InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
-import { Offline, Problems, type Stopped } from "./Register.tsx";
+import { Categories, Offline, Problems, type CategoriesProps, type Stopped } from "./Register.tsx";
 
-/** The items F25 can send again; anything else Studio asks for is said to come later. */
-export const RESENDABLE = ["branch_address", "branch_photo", "identity_document", "branch_document"] as const;
+type Field = { value: string; onChange: (text: string) => void; error?: string | undefined };
 
-/** F25's fields: what Studio asked for that the app sends again. */
+/** F25's fields: each only when Studio asked for it. */
 export type ResendProps = {
-  /** "Adresse de retrait", when Studio asked for it. */
-  address?: { value: string; onChange: (text: string) => void; error?: string | undefined } | undefined;
+  /** "Nom commercial". */
+  name?: Field | undefined;
+  /** "Téléphone professionnel", typed again: the phone knows only the last two digits of the one the
+   * business has (T13). */
+  phone?: (Field & { suffix: string }) | undefined;
+  categories?: CategoriesProps | undefined;
+  /** "Adresse de retrait". */
+  address?: Field | undefined;
+  /** The branch's zone, as it is. */
+  zone?: { name: string } | undefined;
+  /** The hours saved, a line for each run of days (null while they're read), and the way to the page
+   * that changes them (F41). */
+  hours?: { lines: readonly string[] | null; onEdit: () => void; error?: string | undefined } | undefined;
   /** The photo card, when Studio asked for the façade's photo; `replace` when the branch had one. */
   photo?: (Omit<PhotoCardProps, "testID" | "disabled" | "requested" | "goesWith"> & { replace: boolean }) | undefined;
   documents: readonly Omit<DocumentCardProps, "testID" | "disabled" | "goesWith">[];
   busy: boolean;
   offline: boolean;
+  /** What the fields start from is still being read: nothing can be sent yet. */
+  reading?: boolean | undefined;
+  /** The count of tries: the first field refused takes the focus on each (ux §03). */
+  attempt?: number | undefined;
   onSend: () => void;
   refusal?: string | undefined;
   stopped?: Stopped | null | undefined;
@@ -114,6 +130,144 @@ export type VerificationProps = {
   /** F25's fields and dock, for the owner while Studio asks for information. */
   resend?: ResendProps | undefined;
 };
+
+/** The first item refused, from the top of the page: the one brought up and said (ux §03). */
+function firstRefused({ name, phone, categories, address, hours, photo, documents }: ResendProps) {
+  const errors = [
+    ["name", name?.error],
+    ["phone", phone?.error],
+    ["categories", categories?.error],
+    ["address", address?.error],
+    ["hours", hours?.error],
+    ["photo", photo?.error],
+    ...documents.map((one) => [one.kind, one.error] as const),
+  ] as const;
+  return errors.find(([, error]) => error)?.[0];
+}
+
+/** An item that isn't a field to type in, brought into view on each try that finds it the first refused. */
+function Item({ first, attempt, children }: { first: boolean; attempt?: number | undefined; children: ReactNode }) {
+  const block = useRef<Focusable>(null);
+  useFocusOnAttempt(attempt ?? 0, first, null, block);
+  return (
+    <View ref={block} collapsable={false} style={styles.item}>
+      {children}
+    </View>
+  );
+}
+
+/** The hours as they're saved, and the way to change them on their own page. */
+function Hours({
+  hours,
+  busy,
+  waiting,
+}: {
+  hours: NonNullable<ResendProps["hours"]>;
+  busy: boolean;
+  waiting: boolean;
+}) {
+  return (
+    <Card testID="verification-hours">
+      <Txt variant="section">{tp("register.hours")}</Txt>
+      {hours.lines === null ? (
+        waiting ? (
+          <Txt variant="sub">{tp("loading")}</Txt>
+        ) : null
+      ) : hours.lines.length === 0 ? (
+        <Txt>{tp("storefront.hoursNone")}</Txt>
+      ) : (
+        hours.lines.map((line) => <Txt key={line}>{line}</Txt>)
+      )}
+      {hours.error ? (
+        <Txt variant="sub" tone="critical">
+          {hours.error}
+        </Txt>
+      ) : null}
+      <Button
+        kind="secondary"
+        label={tp("storefront.toHours")}
+        onPress={hours.onEdit}
+        disabled={busy}
+        testID="verification-hours-edit"
+      />
+    </Card>
+  );
+}
+
+/** The fields for what isn't a file, in Studio's order of the items. */
+function Fields({ resend }: { resend: ResendProps }) {
+  const { name, phone, categories, address, zone, hours, busy, attempt } = resend;
+  // The first item refused takes the focus and is said (ux §03); the categories and the hours, which
+  // take no focus, are brought into view and said.
+  const first = firstRefused(resend);
+  useAnnounceRefusal(categories?.error, categories?.error ?? "", attempt ?? 0, first === "categories");
+  useAnnounceRefusal(hours?.error, hours?.error ?? "", attempt ?? 0, first === "hours");
+  return (
+    <>
+      {name ? (
+        <TextField
+          label={tp("register.name")}
+          value={name.value}
+          onChange={name.onChange}
+          error={name.error}
+          attempt={attempt}
+          maxLength={80}
+          autoComplete="organization"
+          textContentType="organizationName"
+          editable={!busy}
+          testID="verification-name"
+        />
+      ) : null}
+      {phone ? (
+        <PhoneField
+          label={tp("register.phone")}
+          country={tp("register.country")}
+          countryLabel={tp("register.countryLabel")}
+          hint={tp("resend.phoneNow", { suffix: phone.suffix })}
+          value={phone.value}
+          onChange={phone.onChange}
+          error={phone.error}
+          focusOnError={first === "phone"}
+          attempt={attempt}
+          editable={!busy}
+          testID="verification-phone"
+        />
+      ) : null}
+      {categories ? (
+        <Item first={first === "categories"} attempt={attempt}>
+          <Categories {...categories} waiting={!resend.stopped} disabled={busy} id="verification" />
+        </Item>
+      ) : null}
+      {address ? (
+        <TextField
+          label={tp("resend.address")}
+          value={address.value}
+          onChange={address.onChange}
+          error={address.error}
+          focusOnError={first === "address"}
+          attempt={attempt}
+          maxLength={200}
+          autoComplete="street-address"
+          textContentType="fullStreetAddress"
+          editable={!busy}
+          testID="verification-address"
+        />
+      ) : null}
+      {zone ? (
+        <Card testID="verification-zone">
+          <Txt variant="section">{tp("resend.zone")}</Txt>
+          <Txt>{zone.name}</Txt>
+          <Txt variant="sub">{tp("resend.zoneLine")}</Txt>
+        </Card>
+      ) : null}
+      {hours ? (
+        <Item first={first === "hours"} attempt={attempt}>
+          <Hours hours={hours} busy={busy} waiting={!resend.stopped} />
+        </Item>
+      ) : null}
+    </>
+  );
+}
 
 /** "Pièce demandée": each piece Studio asked for and not chosen yet, and what to do for the photo
  * (F25; none left once each is chosen, as handoff 4's part 6 draws it, F04). */
@@ -193,10 +347,7 @@ export function Verification({
   const activities = verification.permitted_activities.map(activityWord);
   const showsActivities = status === "approved" || status === "restricted";
   const asking = status === "needs_information" ? resend : undefined;
-  /** What Studio asked for that this screen can't send: all of it without F25's fields. */
-  const later = verification.requested_items.filter(
-    (item) => !asking || !(RESENDABLE as readonly string[]).includes(item),
-  );
+  const refused = asking && firstRefused(asking);
   return (
     <Screen
       testID={`verification-${status}`}
@@ -213,7 +364,7 @@ export function Verification({
               onPress={asking.onSend}
               busy={asking.busy}
               busyLabel={tp("resend.busy")}
-              disabled={asking.offline && !asking.busy}
+              disabled={(asking.offline || Boolean(asking.reading)) && !asking.busy}
               testID="verification-resend"
             />
           </Dock>
@@ -237,48 +388,34 @@ export function Verification({
       </StatusCard>
       {asking ? (
         <>
-          {asking.address ? (
-            <TextField
-              label={tp("resend.address")}
-              value={asking.address.value}
-              onChange={asking.address.onChange}
-              error={asking.address.error}
-              maxLength={200}
-              autoComplete="street-address"
-              textContentType="fullStreetAddress"
-              editable={!asking.busy}
-              testID="verification-address"
-            />
-          ) : null}
+          <Fields resend={asking} />
           <Pieces resend={asking} />
           {asking.photo ? (
-            <PhotoCard
-              {...asking.photo}
-              requested
-              goesWith="request"
-              disabled={asking.busy || asking.offline}
-              testID="verification-photo"
-            />
+            <Item first={refused === "photo"} attempt={asking.attempt}>
+              <PhotoCard
+                {...asking.photo}
+                requested
+                goesWith="request"
+                disabled={asking.busy || asking.offline}
+                attempt={asking.attempt}
+                first={refused === "photo"}
+                testID="verification-photo"
+              />
+            </Item>
           ) : null}
           {asking.documents.map((document) => (
-            <DocumentCard
-              key={document.kind}
-              {...document}
-              goesWith="request"
-              disabled={asking.busy || asking.offline}
-              testID={`verification-document-${document.kind satisfies DocumentKind}`}
-            />
+            <Item key={document.kind} first={refused === document.kind} attempt={asking.attempt}>
+              <DocumentCard
+                {...document}
+                goesWith="request"
+                disabled={asking.busy || asking.offline}
+                attempt={asking.attempt}
+                first={refused === document.kind}
+                testID={`verification-document-${document.kind satisfies DocumentKind}`}
+              />
+            </Item>
           ))}
         </>
-      ) : null}
-      {status === "needs_information" && later.length > 0 ? (
-        <Card testID="verification-requested">
-          <Txt variant="section">{tp("verification.requested")}</Txt>
-          {later.map((item) => (
-            <Txt key={item}>{itemWord(item)}</Txt>
-          ))}
-          <Txt variant="sub">{tp(asking ? "resend.later" : "verification.requestedLater")}</Txt>
-        </Card>
       ) : null}
       {asking ? <Problems stopped={asking.stopped} refusal={asking.refusal} id="verification" /> : null}
       <StatusCard
@@ -390,6 +527,8 @@ export function Verification({
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  /** The body's gap, as if its children were the body's own (src/ui/Screen.tsx). */
+  item: { gap: 12 },
   // F25's "Pièce demandée" box: the field's look, its edge in the critical colour (`.field.invalid`).
   piece: { borderColor: color.critical, borderRadius: radius.control },
   // The links take the screen's width: a link only as wide as its words broke before its last word

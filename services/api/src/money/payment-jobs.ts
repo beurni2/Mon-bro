@@ -104,9 +104,11 @@ export async function askPartner(
 
 /** The worker's `payment.follow`: sends a payment's instruction, then asks until its outcome is known (T35). */
 export async function followPayment(deps: WorkerDeps, job: ClaimedJob): Promise<string> {
-  const [payment] = await deps.sql<{ provider: string; environment: string }[]>`
-    SELECT provider, environment FROM app.payment WHERE id = ${job.subjectId}
-  `;
+  const [payment] = await deps.sql.begin(
+    (tx) => tx<{ provider: string; environment: string }[]>`
+      SELECT provider, environment FROM app.payment WHERE id = ${job.subjectId}
+    `,
+  );
   const { partner } = deps;
   const ours = payment?.provider === partner?.provider && payment?.environment === partner?.environment;
   const turn = partner !== undefined && ours ? await askPartner(deps, partner, job.subjectId, "worker") : "no_partner";

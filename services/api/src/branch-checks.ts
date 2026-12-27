@@ -76,9 +76,12 @@ export async function submitBranchCheck(
     mayReplay,
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    await lockGeography(tx, "shared");
-    // A branch keeps its shop, so its row says which before anything is locked.
+    // A branch keeps its shop, so its row says which before anything is locked; so does the policy, and again under
+    // the locks: nobody waits behind an address they can't see (T7).
     const facts = await branchFacts(tx, branchId);
+    const first = await mayManage(deps, tx, request, facts, false);
+    if ("refusal" in first) return first;
+    await lockGeography(tx, "shared");
     if (facts !== null) {
       const { merchantId } = facts;
       await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR SHARE`;
