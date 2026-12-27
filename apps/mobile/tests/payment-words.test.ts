@@ -169,6 +169,7 @@ test("nothing is « confirmé » or « remboursé » but what the partner confir
     "price_difference",
     "minimum_not_met",
     "seller_cancelled",
+    "plan_cancelled",
     "buyer_cancelled",
     "not_supplied",
     "no_place",
@@ -263,6 +264,17 @@ test("the reason is the top refund's own, said once beside it, whatever the othe
   expect(said({ ...labPayments.partial, refunds: three }).filter((words) => words === decided)).toHaveLength(1);
   // Alone, it stays under the sums (F07).
   expect(why(back("b", "dispute", "confirmed"))).toEqual({ reason: decided, reasonFirst: false });
+  // Who ended the plan: the shop, or Mon Bro.
+  expect(why(back("b", "seller_cancelled", "confirmed")).reason).toBe("La boutique a annulé ce Plan d’offre.");
+  const byMonBro = "Mon Bro a annulé ce Plan d’offre.";
+  expect(why(back("b", "plan_cancelled", "confirmed")).reason).toBe(byMonBro);
+  // Under a refund's own title, in every state: once, and never as if the refund were what's cancelled.
+  for (const state of ["due", "in_progress", "to_verify", "confirmed"] as const)
+    expect(
+      said({ ...labPayments.partial, refunds: [back("b", "plan_cancelled", state)] }).filter((one) =>
+        /annul/iu.test(one ?? ""),
+      ),
+    ).toEqual([byMonBro]);
 });
 
 test("a line of Mes paiements: its type, amount, day and state; the one being checked stands out (F02)", () => {
