@@ -1,7 +1,8 @@
 // Studio's payouts, statements, differences and corrections as the mock serves them (S11, S12), on Tuesday
 // 8 December 2026 at 10:00: the same payouts and blocked sales as Boutique A reads (./shop-money.ts), and
 // the same payments as S09 (./studio-payments.ts).
-// - One payout of Boutique A's and one of Boutique Awa's wait to be sent (FQ124).
+// - One payout of Boutique A's and one of Boutique Awa's wait to be sent (FQ124). In a list, a page and a last look of its
+//   own, so does one of Comptoir Issa's, whose money the partner has refused twice.
 // - For the fan `H6WN-2PQD`, we gave back 5 000 and the statement of the 7th has 5 500: that alone holds its
 //   10 000. The founder proposes that the 500 are the partner's fee, and a second operator approves (FQ127).
 // - The partner took 4 000 nobody asked for, and 2 500 where 3 000 were asked (F13).
@@ -37,7 +38,7 @@ const summary = <T extends object>(payout: T, more: object = {}) => ({
 /** A record on another page, by its reference; `over` says that a case or a difference is. */
 const link = ({ id, reference }: { id: string; reference: string }) => ({ id, reference });
 const followed = (one: { id: string; reference: string }, over = false) => ({ ...link(one), resolved: over });
-const preparingRow = summary(preparing);
+const preparingRow = { ...summary(preparing), refused_before: 0 };
 const awaRow = {
   ...preparingRow,
   id: "pyo_awa_1208",
@@ -50,6 +51,17 @@ const awaRow = {
   holder: "owner",
   account_verified_at: "2026-11-27T15:10:00Z",
 };
+const refusedTwiceRow = {
+  ...awaRow,
+  id: "pyo_issa_1208",
+  reference: "D8JT-4QMV",
+  branch: branches.comptoirIssaPatteDoie,
+  amount_xof: 75_000,
+  sales: 1,
+  number_suffix: "31",
+  account_verified_at: "2026-11-24T11:35:00Z",
+  refused_before: 2,
+};
 const paidRow = summary(paid, {
   partner: word("confirmed", dec(7, "08:01"), { effective_at: paid.paid_at }),
 });
@@ -59,7 +71,7 @@ const beforeRow = summary(before, {
 const noWordRow = summary(noWord, { trouble: "no_answer", partner: word("pending", dec(8, "09:00")) });
 const refusedRow = summary(refused, { refusal: "other", partner: word("failed", dec(8, "09:10")) });
 const sentRow = summary(preparing, { state: "sent", sent_at: dec(8, "10:05") });
-const awaSentRow = { ...awaRow, state: "sent", sent_at: dec(8, "10:05") };
+const awaSentRow = { ...without(awaRow, "refused_before"), state: "sent", sent_at: dec(8, "10:05") };
 
 const money = {
   simulated: true,
@@ -90,6 +102,16 @@ const page = <T extends object>(row: T, more: object = {}) => ({
   ...more,
 });
 const preparingPage = page(preparingRow, { can_send: true });
+/** Sent on the 6th, then on the 7th, and refused both times. */
+const refusedTwicePage = page(refusedTwiceRow, {
+  last_refused: { id: "pyo_issa_1207", reference: "M3KC-7PWX" },
+  lines: [{ ...kitLine("W5RD-8NHL"), amount_xof: 75_000, collected_at: dec(3, "09:20") }],
+  branch_money: {
+    ...{ simulated: true, at_partner_xof: 75_000, ready_xof: 75_000 },
+    ...{ on_its_way_xof: 0, waiting_xof: 0, blocked_xof: 0 },
+  },
+  can_send: true,
+});
 const sentPage = page(sentRow, {
   branch_money: { ...money, ready_xof: 0, on_its_way_xof: 40_000 },
   history: [...preparingPage.history, step("sent", dec(8, "10:05"), { amount_xof: 40_000, by: founder })],
@@ -278,9 +300,9 @@ const noMoney = {
 // S11: a sending.
 
 const leftOut = {
-  payout_id: "pyo_issa_1208",
-  reference: "D8JT-4QMV",
-  branch: branches.comptoirIssaPatteDoie,
+  payout_id: refusedTwiceRow.id,
+  reference: refusedTwiceRow.reference,
+  branch: refusedTwiceRow.branch,
   why: "nothing_left",
 };
 const preview = {
@@ -1022,10 +1044,15 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       summary: "One without the partner's word, one it refused",
       value: { items: [noWordRow, refusedRow], server_time: NOW },
     },
+    refused_before: {
+      summary: "Two to send: the partner has refused the money of one twice",
+      value: { items: [preparingRow, refusedTwiceRow], server_time: NOW },
+    },
     none: { summary: "No payout", value: { items: [], server_time: NOW } },
   },
   getStudioPayout: {
     preparing: { summary: "Ready to be read and sent", value: preparingPage },
+    refused_before: { summary: "Its money was refused twice: to ask why before sending it", value: refusedTwicePage },
     sent: { summary: "Sent: the partner hasn't answered yet", value: sentPage },
     to_verify: { summary: "No answer from the partner, and the shop asks", value: noWordPage },
     paid: { summary: "Paid, on the partner's word, with its three sales", value: paidPage },
@@ -1075,6 +1102,12 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
     one_left_out: {
       summary: "A third can't leave: its only sale was held meanwhile",
       value: { ...preview, preview_id: "prv_payouts_2", left_out: [leftOut] },
+    },
+    refused_before: {
+      summary: "Two shops, and the partner has refused the money of one twice",
+      value: {
+        ...{ ...preview, preview_id: "prv_payouts_4", payouts: [preparingRow, refusedTwiceRow], total_xof: 115_000 },
+      },
     },
     nothing: {
       summary: "Nothing to send any more",

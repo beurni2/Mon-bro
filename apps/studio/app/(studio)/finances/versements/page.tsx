@@ -40,6 +40,8 @@ import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { Simulation } from "../simulation.tsx";
 import { moneyHealth, Waiting } from "../waiting.tsx";
+import { RefusedBefore } from "./refused-before.tsx";
+import { InSeveral } from "./several.tsx";
 
 export const metadata: Metadata = { title: t("payouts.title") };
 
@@ -188,6 +190,7 @@ export default async function PayoutsPage({
           </tbody>
         </table>
       )}
+      {list === "to_send" ? <InSeveral shops={page.shops} payouts={page.items.length} /> : null}
       {/* The first of them, as many as one sending takes: on the first page alone. */}
       {list === "to_send" && cursor === null && !none ? (
         <div className="actions-row">
@@ -222,6 +225,7 @@ function Row({
     <>
       <span className={head === null ? "strong" : undefined}>{place.shop}</span>
       <span className="cell-line secondary">{place.zone}</span>
+      <RefusedBefore refusedBefore={item.refusedBefore} />
     </>
   );
   const at = list === "to_send" ? item.preparedAt : list === "over" ? (item.endedAt ?? item.sentAt) : item.sentAt;

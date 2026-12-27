@@ -218,7 +218,7 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
   await page.goto(PLAN);
   await expect(badge(page)).toHaveText("Complet pour le moment");
   expect(await facts(page, "Places")).toContain("Places libres: 0");
-  await expect(page.locator(".record-actions")).toHaveCount(0);
+  await expect(page.locator(".record-actions .status")).toHaveCount(0);
   await shoot(page, "S06-complet", ["390", "1280"]);
 
   await mock(context, { getStudioCampaign: "example=scheduled" });
@@ -277,7 +277,7 @@ test("S06 / Fermé aux nouveaux acheteurs: every reason, and what it leaves as i
   await expect(badge(page)).toHaveText("En cours");
   await expect(why).toHaveCount(0);
   await expect(part(page, "Décisions de Mon Bro").getByRole("heading", { level: 3 })).toHaveText([
-    "Nouvelles participations reprises",
+    "Arrêt des participations levé",
     "Nouvelles participations arrêtées",
   ]);
 });

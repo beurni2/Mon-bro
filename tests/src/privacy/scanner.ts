@@ -191,17 +191,18 @@ const FINANCE_WORK = [
  */
 const PAYOUT = [
   ...["id", "reference", "simulated", "state", "branch", "amount_xof", "fees_xof", "sales", "network"],
-  ...["number_suffix", "holder", "account_verified_at", "trouble", "refusal", "no_trace", "prepared_at", "sent_at"],
-  ...["paid_at", "partner"],
+  ...["number_suffix", "holder", "account_verified_at", "trouble", "refusal", "no_trace", "refused_before"],
+  ...["prepared_at", "sent_at", "paid_at", "partner"],
 ] as const;
 const PAYOUTS = {
   StudioPayoutPage: ["items", "next_cursor", "server_time"],
   StudioPayoutSummary: PAYOUT,
   StudioPayout: [
     ...PAYOUT,
-    ...["currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
+    ...["last_refused", "currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
     ...["can_send", "next_sending", "kept_by", "can_check", "server_time"],
   ],
+  "StudioPayout.last_refused": ["id", "reference"],
   "StudioPayout.case": ["id", "reference", "resolved"],
   "StudioPayout.difference": ["id", "reference", "resolved"],
   StudioPayoutSale: ["sale_id", "reference", "payment_id", "product_title", "amount_xof", "collected_at"],

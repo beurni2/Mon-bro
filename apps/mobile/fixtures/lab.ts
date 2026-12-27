@@ -5,6 +5,7 @@ import type { PlanCheck, PlanEdition, PlanLimits, PlanProblem, ShopPlan } from "
 import type { PlaceQuote } from "../src/api/joining.ts";
 import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
 import type { OwnCard } from "../src/api/products.ts";
+import type { MyPurchase } from "../src/api/receipt.ts";
 import type { PlanFields } from "../src/pro/planForm.ts";
 
 /** The release check's mark for this file (scripts/release-check.mts): a production build, which
@@ -1323,6 +1324,7 @@ const benPurchase = {
   state: "collected" as "ready" | "collected" | "cancelled",
   onHold: false,
   reservationId: "res_tv43_wend",
+  paymentId: null as string | null,
   receipt: {
     product: { variant: hisenseModel, condition: "new" as const },
     quantity: 1,
@@ -2476,6 +2478,7 @@ export const labSaved = {
       zone: gounghin.name,
       paid: 13_800,
       collectedAt: "2026-12-03T14:10:00.000Z",
+      givenBack: null,
       reference: {
         shop: "Alimentation Wend",
         zone: pissy.name,
@@ -2493,7 +2496,48 @@ export const labSaved = {
       zone: pissy.name,
       paid: 22_000,
       collectedAt: "2026-12-02T16:00:00.000Z",
+      givenBack: null,
       reference: null,
+    },
+  ],
+  /** Money given back since (A13), the last collected first: a part of the rice's, whose saving stays; and all
+   * of the oil's, which saved nothing any more. */
+  givenBack: [
+    {
+      id: "pur_riz",
+      entry: dayRice,
+      quantity: 1,
+      shop: "Maison Awa",
+      zone: gounghin.name,
+      paid: 13_800,
+      collectedAt: "2026-12-03T14:10:00.000Z",
+      givenBack: 1_000,
+      reference: {
+        shop: "Alimentation Wend",
+        zone: pissy.name,
+        each: 14_300,
+        total: 14_300,
+        confirmedAt: "2026-12-03T09:20:00.000Z",
+        saved: 500,
+      },
+    },
+    {
+      id: "pur_huile",
+      entry: dayEntry(oil5.id, oil5.title),
+      quantity: 1,
+      shop: "Alimentation Wend",
+      zone: pissy.name,
+      paid: 6_000,
+      collectedAt: "2026-12-01T16:00:00.000Z",
+      givenBack: 6_000,
+      reference: {
+        shop: "Maison Awa",
+        zone: gounghin.name,
+        each: 6_500,
+        total: 6_500,
+        confirmedAt: "2026-12-01T09:00:00.000Z",
+        saved: 0,
+      },
     },
   ],
 };
@@ -3508,6 +3552,45 @@ const labFanListed = {
   deadline: labFanSold.deadline,
   onHold: false,
   plan: { late: false, simulated: true },
+};
+/** Its receipt (B24; slice 10): 3 000 of its 10 000 F CFA paid online, the rest at the counter; or all of it online, with
+ * nothing to pay there and so no receipt number of the shop. */
+const labFanReceipt: MyPurchase = {
+  id: labFanSold.purchaseId,
+  reference: labFanSold.reference,
+  state: "collected",
+  onHold: false,
+  reservationId: labFanSold.id,
+  paymentId: labFanSold.plan.paymentId,
+  receipt: {
+    product: { variant: labFan.entry, condition: "new" },
+    quantity: 1,
+    branch: { name: labFanBranch.name, zone: labFanBranch.zone },
+    warrantyMonths: labFan.warrantyMonths,
+    fees: [],
+    total: 10_000,
+    paidAtCounter: 7_000,
+    paidOnline: 3_000,
+    outstanding: 0,
+    counterReference: "B-0417",
+    handedOverAt: "2026-12-06T10:00:00.000Z",
+  },
+  review: null,
+  reviewable: true,
+  serverTime: "2026-12-06T10:05:00.000Z",
+};
+export const labPlanReceipt = {
+  readAt: labFanReceipt.serverTime,
+  deposit: labFanReceipt,
+  paidOnline: {
+    ...labFanReceipt,
+    receipt: labFanReceipt.receipt && {
+      ...labFanReceipt.receipt,
+      paidAtCounter: 0,
+      paidOnline: 10_000,
+      counterReference: null,
+    },
+  },
 };
 export const labPlanPickup = {
   readAt: labFanSold.serverTime,

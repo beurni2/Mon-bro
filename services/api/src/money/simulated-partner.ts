@@ -47,8 +47,10 @@ export async function simulatedPartnerPresent(environment: Environment, sql: Sql
 
 /** The account's one network, and its one currency. */
 const NETWORK = "Réseau A";
-/** What it takes payments from, and pays out to. */
+/** What it takes payments from. */
 export const SIMULATED_NETWORK = { id: "reseau_a", name: NETWORK } as const;
+/** What it pays out to, and the most it pays there at once: it turns down more. */
+export const PAYOUT_NETWORK = { ...SIMULATED_NETWORK, mostXof: 4_000_000 } as const;
 const CURRENCY = "XOF";
 
 /** Its own codes. The adapter maps them, and one of them is mapped by nobody. */
@@ -62,6 +64,8 @@ export const CODES = {
   declined: "NOT_ACCEPTED",
   /** A payout turned down because its account can't be paid. */
   accountDeclined: "ACCOUNT_CLOSED",
+  /** A payout turned down because it's above what's paid at once there. */
+  aboveCeiling: "ABOVE_THE_CEILING",
 } as const;
 
 /** What every record made from its word carries (T44). */
@@ -253,6 +257,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
       } else {
         const { outcome, calls } = await played(tx, kind, reference, subjects);
         if (calls <= (outcome.lostCalls ?? 0)) return "lost";
+        if (kind === "payout" && amount > PAYOUT_NETWORK.mostXof) return { declined: CODES.aboveCeiling };
         if (!isMade(outcome))
           return { declined: outcome.becauseOf === "account" ? CODES.accountDeclined : CODES.declined };
         const debit = collection === null ? undefined : await lockDebit(tx, collection);
@@ -354,7 +359,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
    * and the same question always has the same answer (docs/plans/stage-4-payout-account.md section 4).
    */
   function account({ reference, network, phone }: AccountQuestion): string {
-    if (network !== SIMULATED_NETWORK.id) throw new Error("simulated partner: it doesn't pay out to that network");
+    if (network !== PAYOUT_NETWORK.id) throw new Error("simulated partner: it doesn't pay out to that network");
     const said: Readonly<Record<string, string>> = {
       "96": CODES.unmapped,
       "97": "",

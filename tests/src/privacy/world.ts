@@ -5184,9 +5184,11 @@ export async function plantWorld(
         SELECT p.reference AS payment, o.reference AS order
         FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${place.paymentId}`;
       if (its === undefined) throw new Error(`privacy: ${label} has no payment`);
+      // The one still being paid may be what has waited longest: planted before the payments' own.
+      const inStudio = paid ? PAYMENTS : [PAYMENTS, MEASURES];
       const own = (values: readonly string[], onlyIn: readonly string[], what: string): Sentinel => ({
         ...shopSentinel(`${label}: ${what}`, values, [role]),
-        ...{ onlyIn, alsoTo: PAYMENTS },
+        ...{ onlyIn, alsoTo: inStudio },
       });
       sentinels.push(
         { ...shopSentinel(`${label}: its id`, [place.id], [role]), onlyIn: MY_PLACES },

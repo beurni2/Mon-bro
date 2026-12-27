@@ -88,5 +88,5 @@ The simulated one keeps the first three. A contract has to say all four in writi
 ## 5. Not in it
 
 - **One the partner said was done, for another sum, then wasn't, and has no trace of:** no difference is left of it, and it stays « À vérifier » until the partner says more, by itself or to a person's question, as before.
-- **The partner's own ceiling for one payout,** and telling someone when two payouts in a row are refused: the next slice.
+- **The partner's own ceiling for one payout,** and saying when the same money was refused twice: `docs/plans/stage-4-payout-ceilings.md`.
 - **Payments:** a buyer's debit is never sent again by the server. The buyer approves it on their phone (`docs/plans/stage-4-payments.md`).

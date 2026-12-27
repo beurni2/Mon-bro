@@ -3,7 +3,7 @@
 // what isn't zero besides « Reste à payer »; handoff 4's part 5: F11's
 // « Frais déjà inclus dans ce montant. » and its one fee, F15 and F16's month of the purchase.
 import openapi from "@monbro/contracts/openapi.json";
-import { spokenAmount } from "@monbro/domain/format";
+import { formatAmount, spokenAmount } from "@monbro/domain/format";
 
 import { labReceipt } from "../fixtures/lab.ts";
 import { ownPurchase } from "../src/api/receipt.ts";
@@ -101,7 +101,7 @@ test("each fee by the offer's own label, in what was paid at the counter, and th
     tb("receipt.outstanding"),
   ]);
   expect(two.paid.included).toBe(tb("receipt.included"));
-  // With an amount paid online, the counter's may not hold the fees: nothing says it does.
+  // Paid online, it's a plan's: an offer's fees aren't said to be in its final price (T38).
   const online = receiptViewOf(
     {
       ...labReceipt.withFees,
@@ -109,13 +109,13 @@ test("each fee by the offer's own label, in what was paid at the counter, and th
     },
     READ_AT,
   );
-  expect(online?.paid.rows[0]).toEqual({
-    label: tb("receipt.paidOnline"),
-    value: "30\u202F000\u00A0F\u00A0CFA",
-    testID: "receipt-paid-online",
-  });
+  expect([online?.paid.label, online?.paid.amount]).toEqual([tb("plan.price.final"), formatAmount(130_000)]);
+  expect(online?.paid.rows.slice(0, 2)).toEqual([
+    { label: tb("receipt.paidOnline"), value: formatAmount(30_000), testID: "receipt-paid-online" },
+    { label: tb("receipt.paidAtCounter"), value: formatAmount(100_000), testID: "receipt-paid-at-counter" },
+  ]);
   expect(online?.paid.included).toBeNull();
-  expect(online?.paid.spoken).not.toContain("Frais déjà inclus");
+  expect(online?.paid.rows).toHaveLength(3);
   expect(row(two, "receipt-warranty")).toBe(tb("compare.noWarranty"));
 });
 

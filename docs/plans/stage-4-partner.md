@@ -27,6 +27,7 @@ Spec §15's operations: start and look up a collection, ask for and look up a re
 - **Our reference is the operation's key** (T41). The same instruction again finds what the first made; another under the same reference is `PartnerReferenceReused`, never a second movement.
 - **A code nobody mapped is `unknown`,** with the partner's own code kept for the person who looks (spec §15).
 - **A message is read only if its signature holds** over its exact bytes and its time, five minutes either way. One that isn't signed leaves nothing. One that's signed is kept, whatever can be read of it: the whole movement; or only which instruction it's about, as some partners send, and then the partner is asked; or nothing, and then a person looks.
+- **It names the most one payout may pay** on each network it pays to, or that its contract names none (`PayoutNetwork.mostXof`; `docs/plans/stage-4-payout-ceilings.md`).
 - **No phone number goes through it** (T13): the buyer gives theirs on the partner's own page.
 - **`simulated` is on the adapter,** so every record made from what it says carries it and every screen says « Simulation — aucun argent réel » (T44). `environment` is beside it: what one of a partner's environments says never confirms money of another.
 
@@ -57,6 +58,8 @@ It stands for a company outside Mon Bro. **It keeps its own books,** which no ot
 | `unmapped_code` | A code nobody mapped |
 
 **What happens there without us,** by five functions the script `money` and the tests alone call: a payment taken back by the network, whole even when a part was given back (F10); a debit nobody asked for; a shop's debt paid back, in one or several parts (FQ128); money withdrawn; the partner's fee. And its statement can be made wrong: a line left out, or another amount (F13).
+
+**It pays no more than 4 000 000 F CFA in one payout,** a ceiling as made up as the rest: above it, it turns the payout down, with no movement made and a code that isn't the account's (`docs/plans/stage-4-payout-ceilings.md`).
 
 **It gives back no more than it took** (T40). A refund asked beyond what a payment has left is refused at once. The payment's row is locked while that's counted, and the clock is read after the wait (T1), so two refunds at once can't both fit, and none is given on a payment taken back meanwhile. A refund in progress holds its sum, even one it's going to refuse; once refused, it counts for nothing.
 

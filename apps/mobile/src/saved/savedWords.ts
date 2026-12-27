@@ -5,6 +5,8 @@
 //   welcomes nobody for now.
 // - A saving names its reference: the lowest price another merchant had confirmed in the buyer's zones when they
 //   reserved, whose, where and when (D11; FQ109). Without one, the purchase says so and proves nothing.
+// - Money given back since is said once, in a confirmed refund's own words (A13, T34). It's never a saving, and nothing
+//   here adds or takes away: the server's sums are already right (T45).
 import {
   formatAmount,
   formatConfirmedAt,
@@ -63,6 +65,8 @@ export type SavingView = {
   reference: { shop: Said; when: Said } | null;
   /** « 500 F CFA économisés »; null when nothing was. */
   saved: Said | null;
+  /** « 1 000 F CFA remboursés »; null when nothing was. */
+  givenBack: Said | null;
 };
 
 /** « 3 décembre », the year only when it isn't this one. */
@@ -73,7 +77,7 @@ const dayOf = (at: string, now: string): Said => ({
 
 /** `now`: the server's time of the answer. */
 export function savingViewOf(one: Saving, now: string): SavingView {
-  const { reference, quantity } = one;
+  const { reference, quantity, givenBack } = one;
   const amounts = (say: (amount: string) => string, amount: number): Said => ({
     text: say(formatAmount(amount)),
     spoken: say(spokenAmount(amount)),
@@ -112,6 +116,8 @@ export function savingViewOf(one: Saving, now: string): SavingView {
     },
     saved:
       reference && reference.saved > 0 ? amounts((amount) => tb("savings.saved", { amount }), reference.saved) : null,
+    givenBack:
+      givenBack === null ? null : amounts((amount) => tb("payments.refund.confirmed.amount", { amount }), givenBack),
   };
 }
 

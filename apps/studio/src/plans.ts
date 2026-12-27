@@ -1,6 +1,7 @@
 // S06's Plans d'offre on Studio's server and in its pages (spec §9 to §13, §19, §33; ux §20; studio §8.5;
 // FQ135, FQ140, FQ142, FQ143; T1, T7, T9, T13, T22, T31, T36, T37, T38, T44, T72): what the list and one plan's
-// page show, picked field by field from the contract's answers (listStudioCampaigns, getStudioCampaign). Counts
+// page show, picked field by field from the contract's answers (listStudioCampaigns, getStudioCampaign), and
+// which acts Studio offers on it (decideStudioCampaign). Counts
 // alone: nobody who takes part is named, nor any payment. Nothing is worked out here, but the answer's figures
 // must agree as the contract says they do, and its prices with its state: one that doesn't is refused whole,
 // never shown in part. src/plans.test.ts tests it.
@@ -143,6 +144,8 @@ export interface Plan extends PlanLine {
   /** What goes back to the buyers of a plan that failed or was cancelled. */
   readonly backXof: number | null;
   readonly cancelled: { readonly at: string; readonly by: "shop" | "mon_bro" } | null;
+  /** What cancelling it now would give back, and to how many; null once its result is fixed or it's cancelled. */
+  readonly ifCancelled: { readonly buyers: number; readonly backXof: number } | null;
   readonly decisions: readonly PlanDecision[];
   readonly serverTime: string;
 }
@@ -312,6 +315,15 @@ export const pickPlan = (value: unknown): Plan | null =>
             at: must(record(plan["cancelled"])["at"], instant),
             by: must(record(plan["cancelled"])["by"], oneOf(["shop", "mon_bro"] as const)),
           };
+    const ifCancelled =
+      plan["if_cancelled"] === undefined
+        ? null
+        : {
+            buyers: must(record(plan["if_cancelled"])["buyers"], count),
+            backXof: must(record(plan["if_cancelled"])["back_xof"], amount),
+          };
+    agree((ifCancelled !== null) === isRunning(state));
+    agree(ifCancelled === null || ifCancelled.buyers === line.confirmed);
     // One cancelled after its close keeps its last list.
     agree(state === "cancelled" || (close === null) === isBeforeEnd(state));
     agree((pickups !== null) === (state === "successful"));
@@ -337,6 +349,7 @@ export const pickPlan = (value: unknown): Plan | null =>
       pickups,
       backXof,
       cancelled,
+      ifCancelled,
       decisions: each(plan["decisions"], pickDecision),
       serverTime: must(plan["server_time"], instant),
     };
@@ -348,6 +361,15 @@ const BACK_TOO: readonly PlaceEnd[] = ["amount_mismatch", "no_place", "not_confi
 /** Whether more than `backXof` goes back, or may. */
 export const moreGoesBack = ({ backXof, close }: Pick<Plan, "backXof" | "close">): boolean =>
   backXof !== null && close?.notCounted.some(({ reason }) => BACK_TOO.includes(reason)) === true;
+
+// ---- Acts ----
+
+/** What an administrator may do with the plan as it was read (FQ143): nothing once its result is fixed or it's
+ * cancelled; once it has closed, only cancel it. */
+export function actsOf({ state, stops }: Pick<PlanLine, "state" | "stops">): readonly PlanAct[] {
+  if (!isRunning(state)) return [];
+  return isBeforeEnd(state) ? [stops.includes("stopped") ? "resume" : "stop", "cancel"] : ["cancel"];
+}
 
 // ---- Words ----
 
@@ -391,6 +413,16 @@ export const plansHref = (list: PlanList = "running", cursor: string | null = nu
 /** A plan's address, carrying the list it was opened from, so its way back finds it as it was. */
 export const planHref = (id: string, list: PlanList = "running", cursor: string | null = null): string =>
   withQuery(`${PLANS}/${encodeURIComponent(id)}`, list, cursor);
+
+const ACT_PLACES: Readonly<Record<PlanAct, string>> = { stop: "arreter", resume: "reprendre", cancel: "annuler" };
+
+/** The page of one act on a plan. */
+export const planActHref = (
+  id: string,
+  act: PlanAct,
+  list: PlanList = "running",
+  cursor: string | null = null,
+): string => withQuery(`${PLANS}/${encodeURIComponent(id)}/${ACT_PLACES[act]}`, list, cursor);
 
 /** The contract's query for a list and a page. */
 export function plansQuery(list: PlanList, cursor: string | null): string {

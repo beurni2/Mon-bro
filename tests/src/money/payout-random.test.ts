@@ -2,11 +2,11 @@
 // stage-4-settlements.md sections 2 to 5). The partner here holds the truth: one movement at most for each instruction.
 // An instruction may never arrive or be turned down, an answer may be lost, its messages are late, repeated and out of
 // order, its record is up to a hundred seconds behind, and it's silent or unreadable for a while; its statement of each day
-// has what left on it. Meanwhile shops sell
+// has what left on it. In three runs of four its contract names the most it pays at once. Meanwhile shops sell
 // from two branches, buyers open disputes, Studio restricts a shop, the partner can't pay an account any more and its
 // owner gives another, and finance sends whatever is ready and asks about what isn't settled. No sale is ever on its way
-// or paid twice, none was held when it left, and in the end every sale that nothing holds was paid once. At each step what
-// a shop reads of its money adds up to its sales, each counted once (M18).
+// or paid twice, none was held when it left, no payout is above that ceiling, and in the end every sale that nothing holds
+// was paid once. At each step what a shop reads of its money adds up to its sales, each counted once (M18).
 //
 // The second partner also goes back on its word, a payout it had failed going after all, and takes payments back. It may
 // then pay a sale twice, whoever asks. What holds is that nothing leaves once it told us of money that may have, and that
@@ -59,6 +59,8 @@ afterAll(async () => {
 
 const [FROM = 1, TO = 40] = (process.env["PAYOUT_RUNS"] ?? "1-10").split("-").map(Number);
 const LAG = 100 * SECOND;
+/** The most the partner pays at once, run after run: no sale here is above it. */
+const CEILINGS = [null, 15_000, 20_000, 30_000] as const;
 
 /** How the runs' payouts ended: runs that send nothing would prove nothing. */
 const ends = new Map<string, number>();
@@ -104,6 +106,10 @@ function aPartner(
   let kind = false;
   const now = () => world.now().epochMicroseconds;
   const truth = (ours: string) => held.get(ours)?.at(-1)?.movement;
+  const most = CEILINGS[run % CEILINGS.length] ?? null;
+  Object.assign(world.partner, {
+    payoutNetworks: world.partner.payoutNetworks.map((network) => ({ ...network, mostXof: most })),
+  });
 
   function becomes(ours: string, movement: Movement) {
     const { chance, one, upTo } = drawnFor(ours);
@@ -142,6 +148,7 @@ function aPartner(
   };
   world.partner.submitPayout = async (instruction) => {
     const { reference, amount, merchant } = instruction;
+    expect(amount).toBeLessThanOrEqual(most ?? Number.POSITIVE_INFINITY);
     // The same instruction each time (T41).
     expect(asked.get(reference) ?? instruction).toEqual(instruction);
     asked.set(reference, instruction);
@@ -244,6 +251,8 @@ const runs = (turns: boolean) => {
           const sells = async () => {
             const shop = draw.one(shops);
             sales.push({ ...(await sold(world, shop, draw.one([4_000, 9_000, 15_000]))), shop });
+            // No two at one instant: which comes first is the run's, not their ids'.
+            world.clock.advance(1);
           };
           const status = (merchant: string, is: "approved" | "restricted") =>
             world.sql`UPDATE app.verification SET status = ${is} WHERE merchant_id = ${merchant} AND status <> ${is}`;

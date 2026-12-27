@@ -2,42 +2,42 @@
 // T9, T13, T22, T28, T31, T36, T37, T44, T72): the exact product and the shop that sells it; what's wrong with
 // it, if anything; its places while they can be taken, then its last list and what was decided from it, or its
 // cancellation; every price, with the one that holds; what became of the purchases and of the pieces; its terms;
-// and what Mon Bro decided there. Everything is read, nothing is edited: a price, a date, a place or a close never
-// changes. Counts alone: a person's purchase is read from their payment or their case. A plan the API doesn't
-// show reads like a missing one (T7).
+// and what Mon Bro decided there. A price, a date, a place or a close never changes here; an administrator stops new
+// places, opens them again or cancels the plan, each on a page of its own (./act.tsx; FQ143). Counts alone: a person's
+// purchase is read from their payment or their case.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { call, type PlanBody } from "../../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { isPast } from "../../../../../../src/instant.ts";
 import {
+  actsOf,
   bandWords,
   buyersWords,
   isBeforeEnd,
   isRunning,
   moreGoesBack,
-  pickPlan,
+  planActHref,
   planHref,
   planListOf,
   planWords,
   type Plan,
   type PlanClose,
 } from "../../../../../../src/plans.ts";
-import { idOf } from "../../../../../../src/reading.ts";
 import { cursorIn } from "../../../../../../src/review-reports.ts";
 import { allows, financeAlone } from "../../../../../../src/roles.ts";
 import { EVERY_SHOP, shopHref } from "../../../../../../src/shops.ts";
 import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
+import { Icon } from "../../../../../icons.tsx";
 import { Facts, Lines, type Fact } from "../../../../facts.tsx";
 import { Simulation } from "../../../../finances/simulation.tsx";
 import { PageHead } from "../../../../head.tsx";
-import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
+import { readPlan } from "./read.tsx";
 
 export const metadata: Metadata = { title: t("plans.page.pageTitle") };
 
@@ -56,62 +56,15 @@ export default async function PlanPage({
 }) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const [{ id }, query] = await Promise.all([params, searchParams]);
-  const planId = idOf(id);
-  const [result, roles] = await Promise.all([
-    planId === null
-      ? null
-      : call<PlanBody>("getStudioCampaign", {
-          method: "get",
-          path: `/v1/studio/campaigns/${encodeURIComponent(planId)}`,
-          token: session.access_token,
-          mock: await mockCookie(),
-        }),
-    viewerRoles(),
-  ]);
-  if (result !== null && !result.ok && result.kind === "error") {
-    if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
-    if (result.error.code === "FORBIDDEN") {
-      return (
-        <>
-          <PageHead title={t("refused.title")} />
-          <Refused operation="getStudioCampaign" scope="page" roles={roles} reference={result.error.request_id} />
-        </>
-      );
-    }
-  }
-  if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
-    return (
-      <PageHead title={t("plans.page.notFoundTitle")}>
-        <p>{t("plans.page.notFound")}</p>
-      </PageHead>
-    );
-  }
-  const plan = result.ok ? pickPlan(result.data) : null;
-  if (plan === null) {
-    return (
-      <>
-        <PageHead title={t("plans.page.pageTitle")} />
-        <StatusPanel tone="critical" title={t("plans.page.unavailableTitle")} role="alert">
-          {!result.ok && result.kind === "error" ? (
-            <>
-              <p>{t("common.refusedRequest")}</p>
-              <p className="secondary">{t("common.reference", { reference: result.error.request_id })}</p>
-            </>
-          ) : (
-            <p>{t("common.unavailable")}</p>
-          )}
-          <p className="secondary">{t("common.help")}</p>
-          <Link className="link-button" href={planHref(id, planListOf(query), cursorIn(query))} prefetch={false}>
-            {t("common.retry")}
-          </Link>
-        </StatusPanel>
-      </>
-    );
-  }
+  const [{ id }, query, mock, roles] = await Promise.all([params, searchParams, mockCookie(), viewerRoles()]);
+  const place = [planListOf(query), cursorIn(query)] as const;
+  const read = await readPlan(id, { token: session.access_token, mock, roles, retry: planHref(id, ...place) });
+  if (read.plan === null) return read.view;
+  const { plan } = read;
 
   const when: When = (at) => formatDateTime(at, { now: plan.serverTime });
   const trouble = troubleOf(plan, when);
+  const acts = roles === null || allows(roles, "decideStudioCampaign") ? actsOf(plan) : [];
   const shop = t("plans.page.shop", { shop: plan.shop, zone: plan.zone });
   return (
     <>
@@ -129,9 +82,28 @@ export default async function PlanPage({
         )}
         <p className="secondary">{t("common.refreshed", { time: when(plan.serverTime) })}</p>
       </PageHead>
-      <div className={trouble === null ? "stack" : "record"}>
+      <div className={trouble === null && acts.length === 0 ? "stack" : "record"}>
         {/* What's wrong comes first, also where it stands under the head (below 1024 points). */}
-        {trouble === null ? null : <div className="record-actions stack">{trouble}</div>}
+        {trouble === null && acts.length === 0 ? null : (
+          <div className="record-actions stack">
+            {trouble}
+            {acts.length === 0 ? null : (
+              <section className="stack" aria-labelledby="actions-title">
+                <h2 id="actions-title">{t("review.actions")}</h2>
+                <ul className="action-list">
+                  {acts.map((act) => (
+                    <li key={act}>
+                      <Link className="action-link" href={planActHref(plan.id, act, ...place)} prefetch={false}>
+                        {t(`plans.acts.${act}.title`)}
+                        <Icon name="chevron" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
         <div className="record-main">
           <Standing plan={plan} when={when} />
           <Prices plan={plan} />

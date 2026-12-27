@@ -269,6 +269,8 @@ export const world: {
   /** Slice 9 (B26, B27): what buyers keep, another's among them, and what Ben's purchases saved. */
   favourites: FakeFavourite[];
   savings: FakeSaving[];
+  /** The total the server says, where it isn't what the purchases listed add up to. */
+  savingsTotal: number | null;
   /** Stage 4, slice 2 (B28): what buyers paid, another's among them; and what the partner says when it's asked of
    * one: how it replied, and what that changed. */
   payments: FakePayment[];
@@ -408,6 +410,7 @@ export const world: {
   alertLimit: 10,
   favourites: [],
   savings: [],
+  savingsTotal: null,
   payments: [],
   money: new Map(),
   accounts: new Map(),
@@ -2893,6 +2896,7 @@ function pickupAnswer(method: string, path: string, body: unknown): Response | n
       reservation_id: found.id,
       deadline: found.deadline,
       ...campaignOf(found),
+      ...(found.campaign ? { payment_id: found.payment_id } : {}),
       ...(collected
         ? {
             receipt: {
@@ -4455,6 +4459,8 @@ export type FakeSaving = {
   paid: number;
   collectedAt: string;
   reference: { shop: string; zone: Place; amount: number; confirmedAt: string } | null;
+  /** Given back since they collected it; `all` of what the product cost, when true (A13). */
+  givenBack?: { amount: number; at: string; all?: boolean };
 };
 /** What no buyer may read there, planted in each: who else keeps it, and a budget nothing is measured by (T45). */
 export const SAVED_SENTINELS = { kept_by: "Debby-sentinel-b26", budget_xof: 765_432 };
@@ -4489,7 +4495,7 @@ function favouriteBody(one: FakeFavourite) {
     ...(prices[0] ? { lowest: prices[0], counted_until: soonestOf(prices.map((it) => it.expires_at)) } : {}),
   };
 }
-function savingBody({ id, entry, quantity = 1, shop, paid, collectedAt, reference }: FakeSaving) {
+function savingBody({ id, entry, quantity = 1, shop, paid, collectedAt, reference, givenBack }: FakeSaving) {
   const total = reference ? reference.amount * quantity : 0;
   return {
     purchase_id: id,
@@ -4506,9 +4512,10 @@ function savingBody({ id, entry, quantity = 1, shop, paid, collectedAt, referenc
             total_xof: total,
             confirmed_at: reference.confirmedAt,
           },
-          saved_xof: Math.max(0, total - paid),
+          saved_xof: givenBack?.all ? 0 : Math.max(0, total - paid),
         }
       : {}),
+    ...(givenBack ? { refunded_xof: givenBack.amount, corrected_at: givenBack.at } : {}),
     ...SAVED_SENTINELS,
     ...planted,
   };
@@ -4517,7 +4524,11 @@ function savedAnswer(method: string, path: string, query: URLSearchParams, body:
   if (method === "GET" && path === "/v1/me/savings") {
     const items = world.savings.map(savingBody).sort((a, b) => b.collected_at.localeCompare(a.collected_at));
     const total = items.reduce((sum, one) => sum + ("saved_xof" in one ? (one.saved_xof ?? 0) : 0), 0);
-    return json(200, { total_xof: total, ...paged(items, query), server_time: world.priceTime });
+    return json(200, {
+      total_xof: world.savingsTotal ?? total,
+      ...paged(items, query),
+      server_time: world.priceTime,
+    });
   }
   const route = /^\/v1\/me\/favourites(?:\/([^/]+))?$/.exec(path);
   if (!route) return null;
@@ -6613,6 +6624,7 @@ export async function installFakeApi(): Promise<void> {
   world.alertLimit = 10;
   world.favourites = [];
   world.savings = [];
+  world.savingsTotal = null;
   world.payments = [];
   world.money = new Map();
   world.accounts = new Map();
