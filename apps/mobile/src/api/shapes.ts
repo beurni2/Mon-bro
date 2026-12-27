@@ -1583,7 +1583,9 @@ const isPlanSale = (plan: unknown, sale: Fields) =>
     (sale.amount_due_xof === 0 && !["ready", "reserved"].includes(String(sale.state)))) &&
   (plan.ended_because === undefined || !["ready", "reserved"].includes(String(sale.state))) &&
   (!isObject(sale.receipt) ||
-    (sale.receipt.paid_online_xof === plan.paid_online_xof &&
+    (sale.receipt.total_xof === plan.final_xof &&
+      sale.receipt.paid_online_xof === plan.paid_online_xof &&
+      sale.receipt.outstanding_xof === 0 &&
       sale.receipt.paid_at_counter_xof === plan.final_xof - plan.paid_online_xof)) &&
   sale.quantity === 1 &&
   typeof plan.late === "boolean" &&
@@ -1771,7 +1773,10 @@ export const isPurchase = (value: unknown): value is PurchaseBody =>
   isText(value.reservation_id) &&
   isInstant(value.deadline) &&
   (value.state === "collected" ? isReceipt(value.receipt) : isOptional(value.receipt, isReceipt)) &&
-  isOptional(value.campaign, (plan) => isPlanSale(plan, value)) &&
+  // Paid online, in part or in whole, by a plan alone, whose payment it names.
+  (value.campaign === undefined
+    ? !isObject(value.receipt) || value.receipt.paid_online_xof === 0
+    : isPlanSale(value.campaign, value) && isText(value.payment_id)) &&
   isOptional(value.review, isMyReview) &&
   typeof value.reviewable === "boolean" &&
   isInstant(value.server_time);
@@ -2162,7 +2167,8 @@ export const isFavouriteResult = (value: unknown): value is FavouriteResultBody 
   isObject(value) && isFavourite(value.favourite) && isInstant(value.server_time);
 
 /** A purchase and what it proves (B27; FQ109): saved is the reference less what was paid, never less than
- * nothing, and there's none without a reference. */
+ * nothing, and there's none without a reference. One whose price was given back since saved nothing, its fees given
+ * back or not; a part given back leaves the saving as it was (A13, T45). */
 const isSaving = (value: unknown) =>
   isObject(value) &&
   isText(value.purchase_id) &&
@@ -2172,13 +2178,16 @@ const isSaving = (value: unknown) =>
   isBranchRef(value.branch) &&
   isWhole(value.paid_xof, 0) &&
   isInstant(value.collected_at) &&
+  isOptional(value.refunded_xof, (back) => isWhole(back, 1)) &&
   (value.reference === undefined
     ? value.saved_xof === undefined
     : isObject(value.reference) &&
       isPublicShop(value.reference.shop) &&
       isWhole(value.reference.total_xof, 1) &&
       isInstant(value.reference.confirmed_at) &&
-      value.saved_xof === Math.max(0, (value.reference.total_xof as number) - (value.paid_xof as number)));
+      ((value.saved_xof === 0 && value.refunded_xof !== undefined) ||
+        (value.saved_xof === Math.max(0, (value.reference.total_xof as number) - (value.paid_xof as number)) &&
+          (value.refunded_xof === undefined || (value.refunded_xof as number) < (value.paid_xof as number)))));
 
 /** `GET /v1/me/savings` (B27). */
 export const isSavings = (value: unknown): value is SavingsBody =>

@@ -76,8 +76,8 @@ const said = (testID: string) => plain(screen.getByTestId(testID).props.accessib
 const shown = () => plain(JSON.stringify(screen.toJSON()));
 
 /** Its payment, not answered however often it's asked for (two reads, each tried three times). */
-const unread = () => {
-  reply(`GET /v1/payment-attempts/${PAYMENT}`, ...Array.from({ length: 6 }, () => noAnswer));
+const unread = (times = 6) => {
+  reply(`GET /v1/payment-attempts/${PAYMENT}`, ...Array.from({ length: times }, () => noAnswer));
 };
 
 /** The fan at 10 000 F CFA, 3 000 of it paid online, unless said otherwise; and its payment. */
@@ -110,6 +110,12 @@ function sold(
   });
   return one;
 }
+
+const itsPayment = () => {
+  const [paid] = world.payments;
+  if (!paid) throw new Error("a payment");
+  return paid;
+};
 
 test("what's left, the two parts of its price, and the code; no way to cancel it (F11; T39, T43)", async () => {
   sold();
@@ -303,11 +309,6 @@ describe("its help is its payment's (B30)", () => {
   });
 
   /** Its payment, for a case about it. */
-  const itsPayment = () => {
-    const [paid] = world.payments;
-    if (!paid) throw new Error("a payment");
-    return paid;
-  };
 
   test("one open about its refund: the shop can still be reported, and nothing else (FQ130)", async () => {
     sold();
@@ -518,6 +519,203 @@ test("collected: its receipt, and no code, sum to pay or payment any more", asyn
     expect(screen.queryByTestId(id)).toBeNull();
   await press("reservation-receipt");
   expect(screen).toHavePathname("/recu/pur_plan");
+});
+
+describe("its receipt (B24; T39, T41, T44, T45)", () => {
+  const RECEIPT = "/recu/pur_plan";
+  /** The part of the price paid at the counter goes with the shop's own receipt number. */
+  function collected(online = 3_000, paid: Partial<FakePayment> = {}) {
+    const one = sold({ state: "collected", online, amount_due_xof: 0 }, {}, paid);
+    world.handedOver.pur_plan = world.intentTime;
+    if (online < 10_000) world.counterReceipts.pur_plan = "B-0417";
+    return one;
+  }
+  const back = (state: "due" | "confirmed", amount: number): Pick<FakePayment, "refunds"> => ({
+    refunds: [
+      {
+        id: "ref_1",
+        reason: "price_difference",
+        state,
+        amount,
+        ...(state === "confirmed" ? { confirmedAt: world.intentTime } : {}),
+      },
+    ],
+  });
+
+  test("its price, then what was paid of it online and at the counter; nothing of a refund", async () => {
+    collected();
+    await open(RECEIPT);
+    expect(said("receipt-paid")).toBe(
+      "Prix final : 10000 francs CFA. Payé en ligne : 3000 francs CFA. Payé au comptoir : 7000 francs CFA. Reste à payer : 0 franc CFA",
+    );
+    expect(shown()).toContain("Simulation");
+    expect(shown()).toContain("B-0417");
+    expect(shown()).not.toContain("Remboursement");
+    await press("receipt-payment");
+    expect(screen).toHavePathname(`/paiements/${PAYMENT}`);
+  });
+
+  test("all of it paid online: nothing is said of the counter", async () => {
+    collected(10_000);
+    await open(RECEIPT);
+    expect(said("receipt-paid")).toBe(
+      "Prix final : 10000 francs CFA. Payé en ligne : 10000 francs CFA. Reste à payer : 0 franc CFA",
+    );
+  });
+
+  test("what comes back, by its refund's own words, and never in what was paid (T41, T45)", async () => {
+    collected(10_000, { amount: 14_000, ...back("due", 4_000) });
+    await open(RECEIPT);
+    expect(said("receipt-refund-0")).toBe("Remboursement à venir · 4000 francs CFA");
+    expect(screen.getByTestId("receipt-refund-0-why")).toHaveTextContent(tb("payments.reasons.price_difference"));
+    expect(said("receipt-paid")).toContain("Payé en ligne : 10000 francs CFA");
+    expect(shown()).not.toContain("économi");
+    Object.assign(itsPayment(), back("confirmed", 4_000));
+    await readAgain();
+    expect(said("receipt-refund-0")).toBe("Remboursement confirmé · 4000 francs CFA");
+    expect(screen.queryByTestId("receipt-refund-0-why")).toBeNull();
+  });
+
+  test("a decision's refund says why, and what it waits for when the shop was already paid (FQ126)", async () => {
+    const refund = { id: "ref_1", reason: "dispute" as const, state: "due" as const, amount: 3_000 };
+    collected(3_000, { refunds: [{ ...refund, waits: true }] });
+    await open(RECEIPT);
+    expect(screen.getByTestId("receipt-refund-0-why")).toHaveTextContent(tb("payments.refund.waits"));
+    Object.assign(itsPayment(), { refunds: [refund] });
+    await readAgain();
+    expect(screen.getByTestId("receipt-refund-0-why")).toHaveTextContent(tb("payments.reasons.dispute"));
+  });
+
+  test("nothing of its money until its payment has said that it's simulated (T44)", async () => {
+    collected();
+    const slow = held();
+    reply(`GET /v1/payment-attempts/${PAYMENT}`, slow.reply);
+    await open(RECEIPT);
+    expect(screen.getByTestId("receipt-loading")).toBeTruthy();
+    expect(shown()).not.toContain("F CFA");
+    await slow.release();
+    await settle();
+    expect(screen.getByTestId("receipt-paid")).toBeTruthy();
+    expect(shown()).toContain("Simulation");
+  });
+
+  test("its payment can't be read at all: it says so, and « Réessayer » reads it", async () => {
+    collected();
+    unread(3);
+    await open(RECEIPT);
+    await settle(20_000);
+    expect(shown()).not.toContain("F CFA");
+    await press("receipt-failed-retry");
+    await settle();
+    expect(screen.getByTestId("receipt-paid")).toBeTruthy();
+    expect(screen.getAllByTestId("simulated")).toHaveLength(1);
+  });
+
+  test("opened again: where its refund stood an hour ago isn't said before it's read (T41)", async () => {
+    collected(10_000, { amount: 14_000, ...back("due", 4_000) });
+    await open(RECEIPT);
+    expect(screen.getByTestId("receipt-refund-0")).toBeTruthy();
+    await act(() => {
+      void testRouter.replace("/moi/reservations");
+    });
+    await settle();
+    Object.assign(itsPayment(), back("confirmed", 4_000));
+    const slow = held();
+    reply(`GET /v1/payment-attempts/${PAYMENT}`, slow.reply);
+    await act(() => {
+      void testRouter.push(RECEIPT);
+    });
+    await settle();
+    expect(screen.getByTestId("receipt-paid")).toBeTruthy();
+    expect(screen.queryByTestId("receipt-refund-0")).toBeNull();
+    await slow.release();
+    await settle();
+    expect(said("receipt-refund-0")).toBe("Remboursement confirmé · 4000 francs CFA");
+  });
+
+  test("the partner's fees are beside the price, never in it (T38)", async () => {
+    collected(3_000, { fees: 100 });
+    await open(RECEIPT);
+    expect(said("receipt-paid")).toBe(
+      "Prix final : 10000 francs CFA. Payé en ligne : 3000 francs CFA. Payé au comptoir : 7000 francs CFA. " +
+        "Frais : 100 francs CFA. Reste à payer : 0 franc CFA",
+    );
+  });
+
+  test("its payment can't be read again: nothing said of where a refund stands now (T41)", async () => {
+    collected(10_000, { amount: 14_000, ...back("due", 4_000) });
+    await open(RECEIPT);
+    unread(3);
+    await readAgain();
+    await settle(20_000);
+    expect(screen.queryByTestId("receipt-refund-0")).toBeNull();
+    expect(screen.getByTestId("receipt-paid")).toBeTruthy();
+    // It says that something couldn't be read, with the way to read it.
+    await press("receipt-stale-retry");
+    await settle();
+    expect(said("receipt-refund-0")).toBe("Remboursement à venir · 4000 francs CFA");
+  });
+
+  test("help is about its payment", async () => {
+    collected();
+    await open(RECEIPT);
+    await press("receipt-help");
+    expect(screen).toHavePathname("/assistance/nouveau");
+    expect(screen).toHaveSearchParams({ paiement: PAYMENT });
+  });
+
+  test("beside a case about its money, the shop can still be reported: the form opens with nothing chosen, the words kept (FQ130)", async () => {
+    collected(10_000, { amount: 14_000, ...back("due", 4_000) });
+    await open(RECEIPT);
+    await press("receipt-help");
+    await press("support-problem-other");
+    await fireEvent.changeText(screen.getByTestId("support-text"), "Le ventilateur ne tourne plus.");
+    await act(() => {
+      void testRouter.back();
+    });
+    paymentCase(itsPayment(), "other");
+    await readAgain();
+    await press("receipt-help");
+    expect(screen).toHavePathname("/assistance/nouveau");
+    expect(screen.queryByTestId("support-problem-other")).toBeNull();
+    expect(screen.getByTestId("support-text").props.value).toBe("Le ventilateur ne tourne plus.");
+    expect(screen.getByTestId("support-send").props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  test("neither can be read again: « Réessayer » reads the purchase and its payment", async () => {
+    collected(10_000, { amount: 14_000, ...back("due", 4_000) });
+    await open(RECEIPT);
+    // Each is tried three times.
+    for (const read of ["GET /v1/purchases/pur_plan", `GET /v1/payment-attempts/${PAYMENT}`])
+      reply(read, noAnswer, noAnswer, noAnswer);
+    await readAgain();
+    await settle(20_000);
+    expect(screen.queryByTestId("receipt-refund-0")).toBeNull();
+    await press("receipt-stale-retry");
+    await settle();
+    expect(said("receipt-refund-0")).toBe("Remboursement à venir · 4000 francs CFA");
+    expect(screen.queryByTestId("receipt-stale-retry")).toBeNull();
+  });
+
+  test("its review reads no payment", async () => {
+    collected();
+    await open(`${RECEIPT}/avis`);
+    expect(sent("GET", "/v1/purchases/pur_plan")).not.toHaveLength(0);
+    expect(sent("GET", `/v1/payment-attempts/${PAYMENT}`)).toHaveLength(0);
+  });
+
+  test("an ordinary purchase's receipt reads no payment, and has no way to one", async () => {
+    const offer = theirOffer(published({ offers_received: 1 }), {});
+    Object.assign(reservation(offer), { state: "collected", purchase_id: "pur_other", amount_due_xof: 0 });
+    world.handedOver.pur_other = world.intentTime;
+    await open("/recu/pur_other");
+    expect(screen.getByTestId("receipt-paid")).toBeTruthy();
+    expect(screen.queryByTestId("receipt-payment")).toBeNull();
+    expect(shown()).not.toContain("Simulation");
+    expect(world.calls.filter(({ path }) => path.startsWith("/v1/payment-attempts"))).toEqual([]);
+    await press("receipt-help");
+    expect(screen).toHaveSearchParams({ achat: "pur_other" });
+  });
 });
 
 test("the phone keeps that a plan made it, and none of its money (T14); without a connection, its code is masked (T13)", async () => {

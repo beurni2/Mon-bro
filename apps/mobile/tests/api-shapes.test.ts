@@ -1783,8 +1783,29 @@ test("Favoris and Mes économies are read as the contract gives them: a price on
     { ...proved, quantity: 0 },
     { ...proved, collected_at: "hier" },
     { ...proved, branch: undefined },
+    // Nothing saved at all is only for one given back since.
+    { ...proved, saved_xof: 0 },
+    { ...proved, refunded_xof: 0 },
+    {
+      ...proved,
+      refunded_xof: 1_000,
+      corrected_at: proved.collected_at,
+      saved_xof: (proved.saved_xof as number) + 1_000,
+    },
+    // All of it given back saved nothing.
+    { ...proved, refunded_xof: proved.paid_xof },
   ])
     expect([one, withPurchase(one)]).toEqual([one, false]);
+  // Given back since: a part leaves the saving as it was, all of it leaves none, fees in it or not (A13).
+  const since = { refunded_xof: proved.paid_xof, corrected_at: proved.collected_at };
+  for (const one of [
+    { ...proved, ...since, refunded_xof: 1_000 },
+    { ...proved, ...since, saved_xof: 0 },
+    { ...proved, ...since, refunded_xof: (proved.paid_xof as number) - 200, saved_xof: 0 },
+    { ...proved, ...since, refunded_xof: (proved.paid_xof as number) + 200, saved_xof: 0 },
+    { ...bare, ...since },
+  ])
+    expect([one, withPurchase(one)]).toEqual([one, true]);
   expect(isSavings({ ...savings[0], total_xof: -1 })).toBe(false);
   expect(isSavings({ ...savings[0], server_time: undefined })).toBe(false);
 
@@ -2762,4 +2783,18 @@ test("a reservation a plan made: sums that don't hold are refused, and the phone
     if (one.state === "ready" || one.receipt)
       expect(isPurchase({ ...one, campaign: { ...one.campaign, paid_online_xof: 1 } })).toBe(false);
   }
+  type Receipt = { total_xof: number; paid_online_xof: number; paid_at_counter_xof: number };
+  const handed = bought.find((one) => one.receipt) as (Sale & { receipt: Receipt }) | undefined;
+  if (!handed) throw new Error("no example");
+  const { total_xof, paid_online_xof, paid_at_counter_xof } = handed.receipt;
+  for (const wrongSum of [
+    { total_xof: total_xof + 1 },
+    { paid_online_xof: paid_online_xof - 1 },
+    { paid_at_counter_xof: paid_at_counter_xof + 1 },
+    { outstanding_xof: 1 },
+  ])
+    expect(isPurchase({ ...handed, receipt: { ...handed.receipt, ...wrongSum } })).toBe(false);
+  // Without its payment, there's no way to its money; and nothing is paid online but through a plan.
+  expect(isPurchase({ ...handed, payment_id: undefined })).toBe(false);
+  expect(isPurchase({ ...handed, campaign: undefined })).toBe(false);
 });

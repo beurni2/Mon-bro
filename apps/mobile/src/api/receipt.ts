@@ -48,8 +48,9 @@ export type OwnReceipt = {
   fees: readonly { label: string; amount: number }[];
   total: number;
   paidAtCounter: number;
+  /** The part of the total paid through the partner: a plan's alone. What was paid above it goes back, and isn't here. */
   paidOnline: number;
-  /** What the buyer still owes after the handover: 0 in Stage 2. */
+  /** What the buyer still owes after the handover: 0, since the counter collects the whole balance. */
   outstanding: number;
   /** The shop's own receipt number, when money was due at the counter. */
   counterReference: string | null;
@@ -62,6 +63,8 @@ export type MyPurchase = {
   state: PurchaseBody["state"];
   onHold: boolean;
   reservationId: string;
+  /** With one a Plan d'offre made: the payment that began it (Stage 6). */
+  paymentId: string | null;
   receipt: OwnReceipt | null;
   review: OwnReview | null;
   /** Handed over, not yet reviewed, and bought by someone who doesn't work at that shop (FQ87). */
@@ -95,6 +98,7 @@ export const ownPurchase = (body: PurchaseBody): MyPurchase => ({
   state: body.state,
   onHold: body.on_hold,
   reservationId: body.reservation_id,
+  paymentId: body.payment_id ?? null,
   receipt: body.receipt
     ? {
         product: {
