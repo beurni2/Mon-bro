@@ -32,7 +32,8 @@ export type EndedBecause =
 
 /** What the buyer accepted (T59): one unit, at one branch. */
 export interface OrderTerms {
-  readonly source: "simulation";
+  /** What makes it: the script `money`, or a place in a Plan d'offre (../campaign-join.ts). */
+  readonly source: "simulation" | "campaign";
   readonly buyerId: string;
   readonly branchId: string;
   readonly variantId: string;

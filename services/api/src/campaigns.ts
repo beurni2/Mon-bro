@@ -11,7 +11,7 @@ import { ID_PATTERN } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { campaignPublic } from "./authz/campaigns.ts";
+import { campaignPublic, campaignSeenBy } from "./authz/campaigns.ts";
 import {
   bySoonest,
   campaignCardOf,
@@ -22,6 +22,7 @@ import {
   takingBuyers,
 } from "./campaign-view.ts";
 import type { Deps } from "./deps.ts";
+import { lastPlace, participationOf, placesAt } from "./participations.ts";
 import { allowed } from "./pro.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -75,62 +76,104 @@ export async function listCampaigns(deps: Deps, request: FastifyRequest, reply: 
   });
 }
 
-/** The plan `id` as everyone reads it at `first` (`campaignsAt`), or undefined when there's none. */
-async function pageOf(deps: Deps, tx: Tx, id: string, first: ServerNow) {
-  const { rows, now } = await campaignsAt(
-    deps.clock,
-    tx,
-    first,
-    () => tx`c.id = ${id} AND ${campaignPublic(tx, tx`c.branch_id`)}`,
-  );
+/** The plan `id`, if `seen` (a condition on it) lets its reader, as it stands at `first` (`campaignsAt`). */
+async function pageOf(deps: Deps, tx: Tx, id: string, seen: postgres.PendingQuery<postgres.Row[]>, first: ServerNow) {
+  const { rows, now } = await campaignsAt(deps.clock, tx, first, () => tx`c.id = ${id} AND ${seen}`);
   const [row] = rows;
-  return row === undefined ? undefined : { zoneId: row.zone_id, campaign: campaignOf(row, deps, now) };
+  return row === undefined ? undefined : { zoneId: row.zone_id, campaign: campaignOf(row, deps, now), now };
 }
 
 /** A plan's page (getCampaign; B16, W01; public): one that has ended too (T16). No such plan, NOT_FOUND (T7). */
 export async function getCampaign(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { campaign_id: id } = request.params as { campaign_id: string };
-  const page = await deps.sql.begin(async (tx) => pageOf(deps, tx, id, await deps.clock.sample(tx)));
+  const page = await deps.sql.begin(async (tx) =>
+    pageOf(deps, tx, id, campaignPublic(tx, tx`c.branch_id`), await deps.clock.sample(tx)),
+  );
   if (page === undefined) return problem(reply, "NOT_FOUND");
   return send(reply, 200, "everyone", "Campaign", page.campaign);
 }
 
 /**
- * The same plan for someone signed in (getMyCampaign; B16): with whether its shop is outside their zones (T18). Their
- * own place joins it with `api/st6-join`: nobody has one yet.
+ * The same plan for someone signed in (getMyCampaign; B16, B20, B21): with whether its shop is outside their zones (T18)
+ * and their own place, or the last they had, alone (T9). Whoever has one reads the plan whatever becomes of its shop's
+ * page (`campaignSeenBy`).
  */
 export async function getMyCampaign(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { campaign_id: id } = request.params as { campaign_id: string };
   const answer = await deps.sql.begin(async (tx) => {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);
     if ("refusal" in who) return who;
-    const page = await pageOf(deps, tx, id, who.now);
+    const { userId } = who.person;
+    const seen = campaignSeenBy(tx, { id: tx`c.id`, branch: tx`c.branch_id` }, userId);
+    const page = await pageOf(deps, tx, id, seen, who.now);
     if (page === undefined) return { refusal: "NOT_FOUND" as const };
-    const [mine] = await tx`
-      SELECT 1 FROM app.buyer_zone WHERE user_id = ${who.person.userId} AND zone_id = ${page.zoneId}`;
-    return { view: { campaign: page.campaign, outside_my_zones: mine === undefined } };
+    const place = await lastPlace(tx, id, userId, page.now);
+    const [mine] = await tx`SELECT 1 FROM app.buyer_zone WHERE user_id = ${userId} AND zone_id = ${page.zoneId}`;
+    return {
+      view: {
+        campaign: page.campaign,
+        ...(place === null ? {} : { participation: participationOf(place) }),
+        outside_my_zones: mine === undefined,
+      },
+    };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   return send(reply, 200, "self", "MyCampaign", answer.view);
 }
 
 /**
- * The running plans someone signed in has a place in (listMyParticipations; B04, B15). Nobody has one yet
- * (`api/st6-join`), so the page is empty, and a cursor names nothing.
+ * The running plans someone signed in has a place in (listMyParticipations; B04, B15), whatever their zones are now and
+ * whatever became of the shop's page: the soonest to close first, then id. The cursor is the last plan's id, one they have
+ * or had a place in; any other is INVALID_REQUEST. One whose place ends while this is read is left out.
  */
 export async function listMyParticipations(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const { cursor } = request.query as { cursor?: string };
-  const who = await deps.sql.begin((tx) => allowed(deps, tx, request, { action: "app.call" }, false));
-  if ("refusal" in who) return problem(reply, who.refusal);
-  if (cursor !== undefined) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
-  return send(reply, 200, "self", "MyParticipationPage", {
-    items: [],
-    server_time: contractInstant(who.now.epochMicroseconds),
+  const { cursor, limit = 20 } = request.query as { cursor?: string; limit?: number };
+  const answer = await deps.sql.begin(async (tx) => {
+    const who = await allowed(deps, tx, request, { action: "app.call" }, false);
+    if ("refusal" in who) return who;
+    const mine = tx`r.user_id = ${who.person.userId}`;
+    if (cursor !== undefined) {
+      const [last] = ID.test(cursor)
+        ? await tx`SELECT 1 FROM app.participation r WHERE r.campaign_id = ${cursor} AND ${mine} LIMIT 1`
+        : [];
+      if (last === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "cursor" } } as const;
+    }
+    const { rows, now } = await campaignsAt(
+      deps.clock,
+      tx,
+      who.now,
+      () => tx`e.campaign_id IS NULL
+        AND c.id IN (SELECT r.campaign_id FROM app.participation r WHERE ${mine} AND r.ended_at IS NULL)
+        AND ${cursor === undefined ? tx`true` : laterThan(tx, cursor)}
+        ORDER BY ${bySoonest(tx)} LIMIT ${limit + 1}`,
+    );
+    const shown = rows.slice(0, limit);
+    const last = rows.length > limit ? shown.at(-1) : undefined;
+    const held = await placesAt(
+      tx,
+      tx`${mine} AND r.ended_at IS NULL AND r.campaign_id = ANY(${shown.map((row) => row.id)})`,
+      now,
+    );
+    const places = new Map(held.map((place) => [place.campaign_id, place]));
+    return {
+      page: {
+        items: shown.flatMap((row) => {
+          const place = places.get(row.id);
+          return place === undefined
+            ? []
+            : [{ campaign: campaignCardOf(row, deps), participation: participationOf(place) }];
+        }),
+        ...(last === undefined ? {} : { next_cursor: last.id }),
+        server_time: contractInstant(now.epochMicroseconds),
+      },
+    };
   });
+  if ("refusal" in answer) return problem(reply, answer.refusal, "facts" in answer ? answer.facts : undefined);
+  return send(reply, 200, "self", "MyParticipationPage", answer.page);
 }
 
 /**

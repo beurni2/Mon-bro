@@ -162,7 +162,14 @@ import {
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
 import { removeAccounts, removeCategories, removePaidOrders, removeSwitches } from "../accounts.ts";
 import { sendOut, verifiedAccount } from "../money/payout-rows.ts";
-import { nextVersion, plantCampaign, plantedWithUnits, plantEnd } from "../pro/campaign-rows.ts";
+import {
+  confirmPlace,
+  nextVersion,
+  plantCampaign,
+  plantedWithUnits,
+  plantEnd,
+  plantPlace,
+} from "../pro/campaign-rows.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
@@ -315,7 +322,8 @@ export interface OwnZones {
 }
 
 /** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
-export type PlantedPlan = "first" | "competitor" | "over" | "shown" | "ended" | "leaving" | "again";
+export type PlantedPlan =
+  "first" | "competitor" | "over" | "shown" | "ended" | "leaving" | "again" | "joined" | "joining";
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
 export type PaymentOf =
@@ -661,10 +669,15 @@ export interface PlantedWorld extends World {
    *
    * The shop that's paid is public, and so are its plans: `shown`, whose id and amounts everyone may read in the public
    * reads; and `ended`, cancelled. It has pieces enough for each cell that publishes, its registration of the product,
-   * and two plans its owner cancels: `leaving`, and `again` twice.
+   * and two plans its owner cancels: `leaving`, and `again` twice. Buyers have places in two more (0084): `joined`, where
+   * the owning buyer's is paid and the other buyer's is being paid (`places`), each read by them alone; and `joining`,
+   * with a place for everyone whose cell joins it.
    */
   readonly campaigns: Readonly<Record<PlantedPlan, string>> & {
     readonly open: { readonly branch: string; readonly registration: string };
+    readonly places: Readonly<Record<"buyer.owner" | "buyer.other", { readonly payment: string }>>;
+    /** What someone who's no role read of `shown` before « Payer ». */
+    readonly strangersQuote: string;
   };
   /** A registration's version now. */
   registrationVersion(id: string): Promise<number>;
@@ -1933,14 +1946,20 @@ const PRICES_IN_PUBLIC = {
  */
 const PLANS_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
-  onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront"],
+  onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront", "createCampaignQuote"],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Everyone, on such a plan's page alone: how to find where it's collected (B16, W01). */
 const PLAN_PICKUP = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
-  onlyIn: ["getCampaign", "getMyCampaign"],
+  onlyIn: ["getCampaign", "getMyCampaign", "createCampaignQuote"],
 } as const satisfies Sentinel["alsoTo"];
+/** Whoever signed in to the app, in what joining such a plan would commit them to, which they send back (B17; T33). */
+const PLAN_QUOTED: Reading = { roles: PERSON_ROLES, onlyIn: ["createCampaignQuote"] };
+/** Whoever signed in to the app and joined one, in the plans they're in (B04, B20). */
+const PLACES_TAKEN: Reading = { roles: PERSON_ROLES, onlyIn: ["listMyParticipations"] };
+/** Where a buyer reads their own place in a plan (B17, B20, B04; T9). */
+const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign"];
 
 /** Everyone, in the two reads that compare prices: a price that counts names its branch (B10, B11; spec §5, §6). */
 const PRICED_BRANCH = {
@@ -2617,23 +2636,15 @@ export async function plantWorld(
 
   // The owner's third merchant, approved, and paid on an account the partner checked (0065). Studio wrote its owner's
   // name down, which no answer about the account says. The owning buyer paid there too (`paidOut`), so they read its name
-  // and ids as their payment's branch, and as their case's; and finance and administration as a payment's and a refund's.
+  // and ids as their payment's branch, and as their case's; the other buyer as the branch of their payment for a place in
+  // its plan; and finance and administration as a payment's and a refund's.
   const paid = await plantShop({
     label: "the owner's shop that's paid",
     owner: staffUsers["staff.owner"],
     readers: ["staff.owner", "staff.finance"],
     status: "approved",
     activities: ["offer_plans"],
-    branchTo: [
-      PAYOUTS,
-      HELD_SALES,
-      DIFFERENCES,
-      MONEY_CASES,
-      PAYMENTS,
-      REFUNDS,
-      { roles: ["buyer.owner"], onlyIn: MY_PAYMENTS },
-      OWNER_CASES,
-    ],
+    branchTo: [PAYOUTS, HELD_SALES, DIFFERENCES, MONEY_CASES, PAYMENTS, REFUNDS, PAYERS, OWNER_CASES],
     // The one shop here whose plans are public, as its page is.
     published: true,
   });
@@ -2817,7 +2828,7 @@ export async function plantWorld(
     const landmarkName = nameSentinel(`${label}'s branch's landmark`, seen);
     const note = nameSentinel(`${label}'s note to Studio`, DOSSIER_READERS);
     const page = options.published === true ? [PUBLIC_STOREFRONT] : [];
-    const plans = options.published === true ? [PLANS_IN_PUBLIC] : [];
+    const plans = options.published === true ? [PLANS_IN_PUBLIC, PLACES_TAKEN] : [];
     const pickup = options.published === true ? [PLAN_PICKUP] : [];
     sentinels.push(
       { ...name, alsoTo: page },
@@ -2978,7 +2989,7 @@ export async function plantWorld(
   const images = await plantImages();
   const { keepers, receipts } = await plantStock();
   const registrations = await plantRegistrations();
-  const campaigns = await plantCampaigns();
+  const plans = await plantCampaigns();
   const suggestions = await plantSuggestions();
   const requests = await plantRequests();
   const guidanceSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", true));
@@ -3002,6 +3013,7 @@ export async function plantWorld(
   const { sessions: priceGuidance, recordings: priceVoice } = await plantPriceGuidance(counted, countedWord);
   const { inquiries, askers, answered } = await plantInquiries(counted);
   const nobody = await plantNobody();
+  const campaigns = { ...plans, ...(await plantPlaces(plans, nobody)) };
   const alerts = await plantAlerts(counted, prices.counted);
   const favourites = await plantFavourites(counted);
   const savings = await plantSaved();
@@ -5058,7 +5070,7 @@ export async function plantWorld(
    * The shops' plans (`PlantedWorld["campaigns"]`), as publishBranchCampaign writes one, with their units, on the
    * database's clock; and « Plans d'offre » switched on in the world's locality, by an operator who isn't one of its.
    */
-  async function plantCampaigns(): Promise<PlantedWorld["campaigns"]> {
+  async function plantCampaigns(): Promise<Omit<PlantedWorld["campaigns"], "places" | "strangersQuote">> {
     const by = random("usr");
     const { target: pack } = await plantPair();
     const [granted] = await sql<{ id: string }[]>`
@@ -5071,7 +5083,7 @@ export async function plantWorld(
     const registration = random("bpr");
     await sql.begin(async (tx) => {
       await nextVersion(tx, pack, { by, at: AT, imageId: images.approved });
-      await switchedOn(tx, "offer_plans", locality, by);
+      for (const key of ["offer_plans", "paid_joins"]) await switchedOn(tx, key, locality, by);
       await tx`
         INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
                                         registered_at, updated_at, version)
@@ -5100,6 +5112,7 @@ export async function plantWorld(
         const hash = randomBytes(32).toString("hex");
         sentinels.push(high, low, deposit, inPublic(shopSentinel(`${label}'s id`, [ids[which]], readers)), {
           ...shopSentinel(`${label}'s terms' hash`, [hash], []),
+          ...(shown ? { alsoTo: PLAN_QUOTED } : {}),
         });
         const line = await lockLine(tx, { branchId: keeper.branch, variantId: pack, condition: "new" });
         await plantCampaign(tx, {
@@ -5126,11 +5139,11 @@ export async function plantWorld(
       }
     });
     const now = await sql.begin((tx) => clock.sample(tx));
-    const plain = (keeper: { user: string; branch: string }) =>
+    const plain = (keeper: { user: string; branch: string }, places = 2) =>
       plantedWithUnits(
         sql,
         {
-          ...{ branchId: keeper.branch, variantId: pack, imageId: images.approved, personId: keeper.user, places: 2 },
+          ...{ branchId: keeper.branch, variantId: pack, imageId: images.approved, personId: keeper.user, places },
           change: { simulated: true },
         },
         now,
@@ -5141,7 +5154,64 @@ export async function plantWorld(
     await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
     const [ended, leaving, again] = [await plain(owner), await plain(owner), await plain(owner)];
     await plantEnd(sql, { campaignId: ended, at, by: owner.user });
-    return { ...ids, over, ended, leaving, again, open: { branch: paid.branch, registration } };
+    const [joined, joining] = [await plain(owner, 4), await plain(owner, 200)];
+    return {
+      ...{ ...ids, over, ended, leaving, again, joined, joining },
+      open: { branch: paid.branch, registration },
+    };
+  }
+
+  /**
+   * The two buyers' places in the plan `joined`, as joinCampaign leaves one: the owning buyer's, which the partner's word
+   * then confirmed; the other's, still being paid. Each is its buyer's alone (T9), its payment Studio's finance's too.
+   * And a quote of `quoted` that `stranger`, who's no role, holds.
+   */
+  async function plantPlaces(
+    { joined, shown: quoted }: Readonly<Record<"joined" | "shown", string>>,
+    stranger: string,
+  ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote">> {
+    const partner = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
+    const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean) => {
+      const label = `${role}'s place`;
+      const { place, theirs } = await sql.begin(async (tx) => {
+        const now = await clock.sample(tx);
+        const made = await plantPlace(tx, { campaignId: joined, userId, partner }, now);
+        return { place: made, theirs: paid ? [await confirmPlace(tx, made.id, now)] : [] };
+      });
+      const [its] = await sql<{ payment: string; order: string }[]>`
+        SELECT p.reference AS payment, o.reference AS order
+        FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${place.paymentId}`;
+      if (its === undefined) throw new Error(`privacy: ${label} has no payment`);
+      const own = (values: readonly string[], onlyIn: readonly string[], what: string): Sentinel => ({
+        ...shopSentinel(`${label}: ${what}`, values, [role]),
+        ...{ onlyIn, alsoTo: PAYMENTS },
+      });
+      sentinels.push(
+        { ...shopSentinel(`${label}: its id`, [place.id], [role]), onlyIn: MY_PLACES },
+        own([place.paymentId], [...MY_PLACES, ...MY_PAYMENTS], "its payment's id"),
+        own([its.payment], MY_PAYMENTS, "its payment's reference"),
+        { ...shopSentinel(`${label}: its order`, [place.orderId, its.order, ...theirs], []), alsoTo: ONE_PAYMENT },
+        shopSentinel(`${label}: its quote`, [place.quoteId], []),
+      );
+      return { payment: place.paymentId };
+    };
+    const places = {
+      "buyer.owner": await planted("buyer.owner", owner, true),
+      "buyer.other": await planted("buyer.other", other, false),
+    };
+    const strangersQuote = random("cqt");
+    await sql.begin(async (tx) => {
+      const now = await clock.sample(tx);
+      const made = new Date(Number(now.epochMicroseconds / 1000n));
+      await tx`
+        INSERT INTO app.campaign_quote (id, campaign_id, user_id, terms_hash, maximum_xof, due_now_xof, buyer_fees_xof,
+                                        provisional_xof, networks, outside_zones, made_at, expires_at)
+        SELECT ${strangersQuote}, id, ${stranger}, terms_hash, (tiers -> 0 ->> 'price')::bigint, upfront_xof, 0,
+               (tiers -> 0 ->> 'price')::bigint, '{reseau_a}', false, ${made}, ${made}::timestamptz + interval '10 minutes'
+        FROM app.campaign WHERE id = ${quoted}`;
+    });
+    sentinels.push(shopSentinel("a stranger's quote", [strangersQuote], []));
+    return { places, strangersQuote };
   }
 
   /** Studio opened `key` in the locality `at`, the day before, by the operator `by`: its preview, its history, the switch. */

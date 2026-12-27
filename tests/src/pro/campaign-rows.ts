@@ -1,9 +1,21 @@
 // The rows of a Plan d'offre, for the tests that plant one: an approved photo of the catalogue's, as Studio and the
 // worker leave one (db/migrations/0017), a published plan, as publishBranchCampaign writes it (db/migrations/0080), and a
-// plan's end (db/migrations/0081).
+// plan's end (db/migrations/0081); a buyer's place in one, as joinCampaign leaves it, and what the partner's word makes of
+// it (db/migrations/0084).
 import { randomUUID } from "node:crypto";
-import { fillPool, lockLine, type ServerNow } from "@monbro/api/testing";
+import {
+  fillPool,
+  lockLine,
+  lockOrder,
+  openOrder,
+  recordDebit,
+  startPayment,
+  type OrderTerms,
+  type PartnerAdapter,
+  type ServerNow,
+} from "@monbro/api/testing";
 import type { ISql, Sql, TransactionSql } from "postgres";
+import { taken } from "../money/orders.ts";
 import { randomId } from "../random.ts";
 
 /** An approved photo and its squares, uploaded and approved by the operator `admin`: its id. */
@@ -164,4 +176,79 @@ export async function plantEnd(
     ...end.change,
   };
   await tx`INSERT INTO app.campaign_end ${tx(row)}`;
+}
+
+const instant = (epochMicroseconds: bigint) => new Date(Number(epochMicroseconds / 1000n)).toISOString();
+const MINUTE_US = 60_000_000n;
+
+/** A planted place, by its id and those of what it was taken with. */
+export interface PlantedPlace {
+  readonly id: string;
+  readonly quoteId: string;
+  readonly orderId: string;
+  readonly paymentId: string;
+}
+
+/** The place `userId` takes in the plan at `now`, at its terms, its payment asked of `partner`. */
+export async function plantPlace(
+  tx: TransactionSql,
+  of: { readonly campaignId: string; readonly userId: string; readonly partner: PartnerAdapter },
+  now: ServerNow,
+): Promise<PlantedPlace> {
+  const { campaignId, userId, partner } = of;
+  const [plan] = await tx<(Omit<OrderTerms, "source" | "buyerId"> & { readonly hash: string })[]>`
+    SELECT branch_id AS "branchId", variant_id AS "variantId", catalog_version AS "catalogVersion", condition,
+           upfront AS "paymentModel", (tiers -> 0 ->> 'price')::int AS "maximumXof", upfront_xof::int AS "dueNowXof",
+           0 AS "buyerFeesXof", terms_hash AS hash
+    FROM app.campaign WHERE id = ${campaignId} FOR UPDATE`;
+  const [network] = partner.collectionNetworks;
+  if (plan === undefined || network === undefined)
+    throw new Error("campaign-rows: no such plan, or nothing to pay with");
+  const { hash, ...terms } = plan;
+  const [id, quoteId, at] = [randomId("par"), randomId("cqt"), instant(now.epochMicroseconds)];
+  await tx`INSERT INTO app.campaign_quote ${tx({
+    ...{ id: quoteId, campaign_id: campaignId, user_id: userId, terms_hash: hash, maximum_xof: terms.maximumXof },
+    ...{ due_now_xof: terms.dueNowXof, buyer_fees_xof: 0, provisional_xof: terms.maximumXof, networks: [network.id] },
+    ...{ outside_zones: false, made_at: at, expires_at: instant(now.epochMicroseconds + 10n * MINUTE_US) },
+  })}`;
+  // Its order is opened at the place's own instant, which the database holds them to.
+  const then = { ...now, epochMicroseconds: BigInt(Date.parse(at)) * 1000n };
+  const orderId = await openOrder(tx, { ...terms, source: "campaign", buyerId: userId }, then);
+  await tx`INSERT INTO app.participation ${tx({
+    ...{ id, campaign_id: campaignId, user_id: userId, quote_id: quoteId, network: network.id, order_id: orderId },
+    ...{ taken_at: at, held_until: instant(now.epochMicroseconds + 5n * MINUTE_US), version: 1, updated_at: at },
+  })}`;
+  const started = await startPayment(tx, await lockOrder(tx, orderId), partner, now);
+  if (started.outcome !== "started") throw new Error("campaign-rows: a new order already had a payment");
+  return { id, quoteId, orderId, paymentId: started.paymentId };
+}
+
+/** The partner took what it was asked for: the place's order is paid, and it isn't confirmed yet. Its own reference of it. */
+export async function payPlace(tx: TransactionSql, placeId: string, now: ServerNow): Promise<string> {
+  const [its] = await tx<{ order_id: string; campaign_id: string }[]>`
+    SELECT order_id, campaign_id FROM app.participation WHERE id = ${placeId}`;
+  if (its === undefined) throw new Error("campaign-rows: no such place");
+  await tx`SELECT 1 FROM app.campaign WHERE id = ${its.campaign_id} FOR NO KEY UPDATE`;
+  const order = await lockOrder(tx, its.order_id);
+  const debit = taken(now, order.dueNowXof + order.buyerFeesXof);
+  const paid = await recordDebit(tx, order, debit, now);
+  if (paid.outcome !== "pays") throw new Error(`campaign-rows: the payment ${paid.outcome}`);
+  const at = instant(now.epochMicroseconds + 999n);
+  await tx`
+    UPDATE app.payment SET state = 'confirmed', debit_id = ${paid.debitId}, settled_at = ${at}, updated_at = ${at},
+                           provider_reference = ${debit.providerReference}, version = version + 1
+    WHERE order_id = ${its.order_id}`;
+  return debit.providerReference;
+}
+/** The place alone is confirmed. */
+export async function givePlace(tx: ISql, placeId: string, now: ServerNow): Promise<void> {
+  const at = instant(now.epochMicroseconds + 999n);
+  await tx`
+    UPDATE app.participation SET confirmed_at = ${at}, updated_at = ${at}, version = version + 1 WHERE id = ${placeId}`;
+}
+/** Both, as the partner's word gives a place (T34). */
+export async function confirmPlace(tx: TransactionSql, placeId: string, now: ServerNow): Promise<string> {
+  const reference = await payPlace(tx, placeId, now);
+  await givePlace(tx, placeId, now);
+  return reference;
 }

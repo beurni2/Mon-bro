@@ -91,6 +91,8 @@ export interface OrderRow {
   readonly branch_name: string;
   readonly zone_id: string;
   readonly zone_name: string;
+  /** The Plan d'offre it's a place in; null for one the script `money` made. */
+  readonly campaign_id: string | null;
   readonly product: VersionJson;
 }
 /** A payment, as of a moment. */
@@ -179,10 +181,11 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
            ${us(tx, tx`o.handed_over_at`)} AS handed_over_us, u.reference AS account_reference,
            o.variant_id, o.catalog_version, o.condition, o.branch_id, b.merchant_id, o.branch_name, o.zone_id,
-           o.zone_name, accepted.version AS product
+           o.zone_name, joined.campaign_id, accepted.version AS product
     FROM app.payment p
     LEFT JOIN app.debit d ON d.id = p.debit_id
     LEFT JOIN app.paid_order o ON o.id = p.order_id
+    LEFT JOIN app.participation joined ON joined.order_id = o.id
     LEFT JOIN app.app_user u ON u.id = o.user_id
     LEFT JOIN app.branch b ON b.id = o.branch_id
     LEFT JOIN LATERAL (${versionNumbered(tx, tx`o.variant_id`, tx`o.catalog_version`)}) accepted ON true
@@ -303,6 +306,7 @@ async function myPayment(tx: Tx, deps: Pick<Deps, "storage">, paymentId: string,
     refunds: row.refunds.map(buyersRefund),
     problems: problemsOf(row),
     ...(caseId === undefined ? {} : { case_id: caseId }),
+    ...(order.campaign_id === null ? {} : { campaign_id: order.campaign_id }),
     can_check: canCheck(row),
     server_time: contractInstant(now.epochMicroseconds),
   };
