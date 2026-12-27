@@ -64,22 +64,23 @@ function iso(us: bigint): string {
   return new Date(Number(us / 1000n)).toISOString().replace("Z", `${rest}Z`);
 }
 
-/** A ready upload of the shop's owner, made ready at `readyUs`, with its checked copy and a pending object. */
+/** A ready upload of the shop's owner, made ready at `readyUs`, with its checked copy, a pending object and, for an offer's photo, its small copy. */
 async function plantReady(
   at: Shop,
   readyUs: bigint,
-  purpose: "branch_photo" | "verification_document" = "branch_photo",
+  purpose: "branch_photo" | "offer_photo" | "verification_document" = "branch_photo",
 ): Promise<string> {
   const id = uid("upl");
+  const small = purpose === "offer_photo";
   const pdf = purpose === "verification_document";
   const created = readyUs - 60_000_000n;
   await kit.sql`
     INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
-                            ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+                            ready_byte_size, width, height, small_copy, url_expires_at, created_at, ready_at, updated_at)
     VALUES (${id}, ${at.merchantId}, ${at.owner.id}, ${purpose}, ${pdf ? "application/pdf" : "image/jpeg"}, 120000,
-            'ready', 98000, ${pdf ? null : 1200}, ${pdf ? null : 900}, ${iso(created + 2n * HOUR_US)}, ${iso(created)},
-            ${iso(readyUs)}, ${iso(readyUs)})`;
-  for (const place of ["checked", "pending"]) {
+            'ready', 98000, ${pdf ? null : 1200}, ${pdf ? null : 900}, ${small}, ${iso(created + 2n * HOUR_US)},
+            ${iso(created)}, ${iso(readyUs)}, ${iso(readyUs)})`;
+  for (const place of ["checked", "pending", ...(small ? ["small"] : [])]) {
     kit.storage.objects.set(`${PRIVATE}/${place}/${id}`, {
       bytes: new Uint8Array([1, 2, 3]),
       contentType: pdf ? "application/pdf" : "image/jpeg",
@@ -105,7 +106,7 @@ async function state(id: string): Promise<UploadState | undefined> {
 }
 
 const objects = (id: string) =>
-  ["checked", "pending"].filter((place) => kit.storage.objects.has(`${PRIVATE}/${place}/${id}`));
+  ["checked", "pending", "small"].filter((place) => kit.storage.objects.has(`${PRIVATE}/${place}/${id}`));
 
 /** The open retention jobs, with how long after the clock's time each is due. */
 async function retentionJobs(): Promise<{ id: string; state: string; last_error: string | null; after_ms: number }[]> {
@@ -181,7 +182,7 @@ describe("the upload.retention job (FQ40)", () => {
     await sweepAll();
     const boutique = await newShop();
     const due = await plantReady(boutique, nowUs() - DAY_US);
-    const early = await plantReady(boutique, nowUs() - DAY_US + 1n);
+    const early = await plantReady(boutique, nowUs() - DAY_US + 1n, "offer_photo");
     await dueNow();
     await drain();
     expect(await state(due)).toEqual({
@@ -191,7 +192,7 @@ describe("the upload.retention job (FQ40)", () => {
     });
     expect(objects(due)).toEqual([]);
     expect(await state(early)).toEqual({ status: "ready", discarded_us: null, removed_us: null });
-    expect(objects(early)).toEqual(["checked", "pending"]);
+    expect(objects(early)).toEqual(["checked", "pending", "small"]);
     // Due again in an hour, with nothing failed.
     expect(await retentionJobs()).toMatchObject([{ state: "queued", last_error: null, after_ms: RETENTION_EVERY_MS }]);
     const line = JSON.parse(logs.at(-1) ?? "{}") as Json;
@@ -468,6 +469,23 @@ describe("the database's backstops (FQ40)", () => {
     await expect(kit.sql`UPDATE app.upload SET width = 11 WHERE id = ${gone}`).rejects.toThrow(
       /keeps its checked copy's facts/u,
     );
+    // Its small copy (T52) is such a fact, and only a private photo's, once it's ready.
+    const private_ = await plantReady(boutique, nowUs(), "offer_photo");
+    await expect(kit.sql`UPDATE app.upload SET small_copy = false WHERE id = ${private_}`).rejects.toThrow(
+      /keeps its checked copy's facts/u,
+    );
+    await expect(kit.sql`UPDATE app.upload SET small_copy = true WHERE id = ${pending}`).rejects.toThrow(
+      /upload_small_copy/u,
+    );
+    await expect(
+      kit.sql`
+        INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+                                ready_byte_size, width, height, small_copy, url_expires_at, created_at, ready_at,
+                                updated_at)
+        SELECT ${uid("upl")}, merchant_id, uploader_id, 'branch_photo', content_type, byte_size, status, ready_byte_size,
+               width, height, true, url_expires_at, created_at, ready_at, updated_at
+        FROM app.upload WHERE id = ${private_}`,
+    ).rejects.toThrow(/upload_small_copy/u);
     await expect(kit.sql`UPDATE app.upload SET removed_at = ${iso(nowUs() + 1n)} WHERE id = ${gone}`).rejects.toThrow(
       /keeps when it was discarded and removed/u,
     );

@@ -20,6 +20,7 @@ import {
   PLANTED_PDF,
   PLANTED_TEXTS,
   plantedJpeg,
+  plantedPhoto,
   plantedPng,
   runWorker,
   URL_LIFE_US,
@@ -104,6 +105,18 @@ async function ticketFor(overrides: Json = {}, key: string = randomUUID()): Prom
 async function arrived(bytes: Uint8Array, contentType = "image/jpeg", purpose = "branch_photo"): Promise<Ticket> {
   const ticket = await ticketFor({ content_type: contentType, byte_size: bytes.length, purpose });
   expect(kit.storage.arrive(ticket.upload_url, bytes, contentType)).toBe(true);
+  return ticket;
+}
+
+/** The same for a buyer's own request photo. */
+async function arrivedOfBuyer(bytes: Uint8Array): Promise<Ticket> {
+  const answer = await call(kit, "POST", "/v1/me/uploads", await owner(), {
+    payload: { content_type: "image/jpeg", byte_size: bytes.length, purpose: "request_photo" },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  if (answer.statusCode !== 201) throw new Error(`worker: the buyer's upload answered ${answer.body}`);
+  const ticket = answer.json<Ticket>();
+  expect(kit.storage.arrive(ticket.upload_url, bytes, "image/jpeg")).toBe(true);
   return ticket;
 }
 
@@ -251,6 +264,49 @@ describe("the upload.check job (T14)", () => {
     expect(object(`checked/${pdf.upload_id}`)?.bytes).toEqual(PLANTED_PDF);
     expect(object(`pending/${png.upload_id}`)).toBeUndefined();
     expect(object(`pending/${pdf.upload_id}`)).toBeUndefined();
+  });
+
+  it("puts a small copy beside each private photo's, whole and upright, at most 640 pixels, with none of its metadata; none for a public photo's or a document (T52)", async () => {
+    const [jpeg, png] = [await plantedPhoto(2400, 1600, "jpeg"), await plantedPhoto(300, 900, "png")];
+    const offered = await arrived(jpeg, "image/jpeg", "offer_photo");
+    const proof = await arrived(png, "image/png", "case_evidence");
+    // Taken sideways, 40 by 20 with the phone's note of how it was held: smaller than 640, so not made larger.
+    const asked = await arrivedOfBuyer(await plantedJpeg());
+    const others = [
+      await arrived(await plantedPhoto(1200, 900, "jpeg")),
+      await arrived(await plantedJpeg(), "image/jpeg", "verification_document"),
+    ];
+    await drain();
+    const kept = async (id: string) =>
+      (await kit.sql<{ small_copy: boolean }[]>`SELECT small_copy FROM app.upload WHERE id = ${id}`)[0]?.small_copy;
+    for (const [ticket, width, height] of [
+      [offered, 640, 427],
+      [proof, 213, 640],
+      [asked, 20, 40],
+    ] as const) {
+      const small = object(`small/${ticket.upload_id}`);
+      if (!small) throw new Error("no small copy");
+      expect(await imageFacts(small.bytes)).toEqual({
+        format: "jpeg",
+        width,
+        height,
+        exif: false,
+        xmp: false,
+        icc: false,
+        iptc: false,
+        orientation: undefined,
+      });
+      for (const text of PLANTED_TEXTS) expect(contains(small.bytes, text), text).toBe(false);
+      expect([small.contentType, small.cacheControl]).toEqual(["image/jpeg", "no-store"]);
+      expect(await kept(ticket.upload_id)).toBe(true);
+    }
+    // The upload's own facts stay its checked copy's.
+    expect(await upload(offered.upload_id)).toMatchObject({ width: 2400, height: 1600 });
+    for (const other of others) {
+      expect(await upload(other.upload_id)).toMatchObject({ status: "ready" });
+      expect(object(`small/${other.upload_id}`)).toBeUndefined();
+      expect(await kept(other.upload_id)).toBe(false);
+    }
   });
 
   it("rejects another size, another type, a cut file and a file too large, with their kinds, and removes each", async () => {
@@ -402,6 +458,26 @@ describe("a retry after a crash ends where an unbroken run would (T55)", () => {
     await drain();
     expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
     expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
+  });
+
+  it("after a private photo's checked copy was put but not its small one: not ready until both are (T52)", async () => {
+    const ticket = await arrived(await plantedJpeg(), "image/jpeg", "offer_photo");
+    const put = kit.storage.put.bind(kit.storage);
+    kit.storage.put = async (...args) => {
+      if (args[1].startsWith("small/")) {
+        kit.storage.put = put;
+        throw new Error("the process stopped here");
+      }
+      await put(...args);
+    };
+    await drain();
+    expect(object(`checked/${ticket.upload_id}`)).toBeDefined();
+    expect(await upload(ticket.upload_id)).toMatchObject({ status: "processing" });
+    expect(object(`small/${ticket.upload_id}`)).toBeUndefined();
+    kit.clock.advance(backoffMs(1, () => 0));
+    await drain();
+    expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
+    expect(object(`small/${ticket.upload_id}`)).toBeDefined();
   });
 
   it("after the upload was decided but before the original was removed: removed, then done", async () => {

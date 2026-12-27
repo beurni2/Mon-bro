@@ -20,11 +20,13 @@ import { jobDue } from "./jobs.ts";
 import { branchPhotoPath, PRIVATE_BUCKET, PUBLIC_BUCKET } from "./storage/buckets.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { pgInstant } from "./time/instants.ts";
-import { checkedPath } from "./uploads.ts";
+import { contractInstant, pgInstant } from "./time/instants.ts";
+import { checkedPath, smallPath } from "./uploads.ts";
 
 /** How long a photo's signed read URL works: long enough to show a screen, short enough to stay private. */
 export const PHOTO_URL_SECONDS = 3600;
+/** Taken off a private photo's `url_expires_at`, for the clocks between the database and Storage. */
+export const PRIVATE_PHOTO_MARGIN_SECONDS = 30;
 
 /** A photo's facts as the database has them: the contract's PublicPhoto, before its URL is signed. */
 export interface PhotoFacts {
@@ -116,6 +118,40 @@ export async function signPhotos(
     const url = typeof photo["id"] === "string" ? signed.get(checkedPath(photo["id"])) : undefined;
     if (url === undefined) throw new Error("photos: a photo's read URL wasn't signed");
     photo["url"] = url;
+  }
+}
+
+/**
+ * The contract's PrivatePhoto for each `{ id }` in `photos` (a request's, an offer's, a case's evidence), once the
+ * transaction is over with no lock held (T24): its two read URLs, an hour long (T14), signed in one call to Storage,
+ * and until when they work, by the server's clock before the signature (`now`, or read here), less a margin.
+ * `small_url` is the worker's small copy (T52), or the full one for a photo checked before there was any. Who may read
+ * them is the caller's to have asked, and nothing here is ever kept: a receipt stores the answer without it.
+ */
+export async function signPrivatePhotos(
+  deps: Pick<Deps, "storage" | "sql" | "clock">,
+  photos: readonly Record<string, unknown>[],
+  now?: ServerNow,
+): Promise<void> {
+  if (photos.length === 0) return;
+  const at = now ?? (await deps.sql.begin((tx) => deps.clock.sample(tx)));
+  const ids = photos.map((photo) => photo["id"]).filter((id): id is string => typeof id === "string");
+  const rows = await deps.sql<{ id: string }[]>`SELECT id FROM app.upload WHERE id = ANY(${ids}) AND small_copy`;
+  const small = new Set(rows.map((row) => row.id));
+  const paths = ids.flatMap((id) => (small.has(id) ? [checkedPath(id), smallPath(id)] : [checkedPath(id)]));
+  const signed = await deps.storage.signReads(PRIVATE_BUCKET.id, paths, PHOTO_URL_SECONDS);
+  const expires = contractInstant(
+    at.epochMicroseconds + BigInt(PHOTO_URL_SECONDS - PRIVATE_PHOTO_MARGIN_SECONDS) * 1_000_000n,
+  );
+  for (const photo of photos) {
+    const id = typeof photo["id"] === "string" ? photo["id"] : "";
+    const url = signed.get(checkedPath(id));
+    const smallUrl = small.has(id) ? signed.get(smallPath(id)) : url;
+    if (url === undefined || smallUrl === undefined)
+      throw new Error("photos: a private photo's read URL wasn't signed");
+    photo["url"] = url;
+    photo["small_url"] = smallUrl;
+    photo["url_expires_at"] = expires;
   }
 }
 
