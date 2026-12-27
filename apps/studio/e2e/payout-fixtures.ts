@@ -65,6 +65,74 @@ const refusedThenPaid = {
   },
 };
 const paidThenDenied = heardSince(paid, { status: "failed", heard_at: "2026-12-07T09:30:00Z" });
+/** Two minutes after it left, the partner says it never had it: the very same one leaves once more, an hour after it did. */
+const goesAgain = {
+  ...sent,
+  partner: { status: "not_received", heard_at: "2026-12-08T10:07:00Z" },
+  next_sending: "again",
+  history: [...(sent["history"] as object[]), { kind: "answered", at: "2026-12-08T10:07:00Z", said: "not_received" }],
+  server_time: "2026-12-08T10:07:00Z",
+};
+/** A day later, the partner says it never had it, and never said another word of it. Two things keep it here since: a case
+ * about its sale, and a movement of the partner's statement that may be it. */
+const keptNotReceived = {
+  ...without(toVerify, "case", "provider_reference"),
+  partner: { status: "not_received", heard_at: "2026-12-09T09:58:00Z" },
+  history: [
+    ...(toVerify["history"] as { readonly kind: string }[]).filter(({ kind }) => kind === "created" || kind === "sent"),
+    { kind: "answered", at: "2026-12-08T09:00:00Z", said: "not_received" },
+  ],
+  next_sending: "kept",
+  kept_by: [
+    { reason: "dispute", since: "2026-12-08T09:20:00Z", followed_in: { id: "cas_kit", reference: "C7JY-4RTP" } },
+    {
+      reason: "partner_difference",
+      since: "2026-12-09T01:10:00Z",
+      followed_in: { id: "dif_versement", reference: "Q4MB-6TWK" },
+    },
+  ],
+  server_time: "2026-12-09T10:00:00Z",
+};
+/** It left a second time by itself, an hour after the first, and was never asked about since: it may have arrived. */
+const sentAgain = {
+  ...without(keptNotReceived, "next_sending"),
+  partner: { status: "not_received", heard_at: "2026-12-08T10:00:00Z" },
+  history: [
+    ...keptNotReceived.history,
+    { kind: "sent", at: "2026-12-08T10:00:30Z" },
+    { kind: "no_answer", at: "2026-12-08T10:00:30Z" },
+  ],
+  kept_by: [],
+};
+/** The partner still says it never had it: Mon Bro sends it no more. */
+const twiceNotReceived = { ...sentAgain, partner: keptNotReceived.partner, next_sending: "none" };
+/** The partner told of it a moment after it left, and has no trace of it since: Mon Bro never sends it again. */
+const toldOf = {
+  ...keptNotReceived,
+  provider_reference: toVerify["provider_reference"],
+  trouble: "mismatch",
+  no_trace: true,
+  history: [
+    ...keptNotReceived.history.slice(0, -1),
+    { kind: "heard", at: "2026-12-08T09:00:20Z", said: "pending", amount_xof: toVerify["amount_xof"] },
+    { kind: "answered", at: "2026-12-08T09:10:00Z", said: "not_received" },
+  ],
+  next_sending: "none",
+  kept_by: [],
+};
+/** Closed: its record has had nothing of it for two days, nor have the statements of those days. Its sales are free for
+ * another payout. */
+const neverHad = {
+  ...without(twiceNotReceived, "trouble", "next_sending"),
+  state: "refused",
+  refusal: "other",
+  no_trace: true,
+  partner: { status: "not_received", heard_at: "2026-12-10T10:05:00Z" },
+  history: [...twiceNotReceived.history, { kind: "failed", at: "2026-12-10T10:05:00Z" }],
+  branch_money: refused["branch_money"],
+  can_check: false,
+  server_time: "2026-12-10T16:00:00Z",
+};
 const toSend = contractExample("listStudioPayouts", "to_send");
 const trouble = contractExample("listStudioPayouts", "trouble");
 const [, awaRow] = toSend["items"] as [object, object];
@@ -243,15 +311,27 @@ export const PAYOUT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       history: [...paidThenDenied.history, { kind: "no_answer", at: "2026-12-07T09:31:00Z" }],
     },
   },
-  "web-payout-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_payout_missing") },
-  "web-payout-check-not-received": {
-    ...reconcile,
-    status: 200,
+  "web-payout-sent-then-not-received": { ...read, body: goesAgain, inTurn: [sent, goesAgain] },
+  "web-payout-kept-not-received": { ...read, body: keptNotReceived },
+  // Its shop holds it: an account that serves later, and a restriction.
+  "web-payout-kept-by-shop": {
+    ...read,
     body: {
-      reply: "answered",
-      payout: { ...sent, partner: { status: "not_received", heard_at: "2026-12-08T10:05:00Z" } },
+      ...keptNotReceived,
+      kept_by: [
+        { reason: "account_not_verified", since: "2026-12-08T09:20:00Z", until: "2026-12-11T09:20:00Z" },
+        { reason: "shop_restricted", since: "2026-12-08T09:30:00Z" },
+      ],
     },
   },
+  // A case about its sale was just decided for the shop: it only waits its 48 hours again.
+  "web-payout-kept-waiting": { ...read, body: { ...keptNotReceived, kept_by: [] } },
+  "web-payout-sent-again": { ...read, body: sentAgain },
+  "web-payout-twice-not-received": { ...read, body: twiceNotReceived },
+  "web-payout-told-of": { ...read, body: toldOf },
+  "web-payout-never-had": { ...read, body: neverHad },
+  "web-payout-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_payout_missing") },
+  "web-payout-check-not-received": { ...reconcile, status: 200, body: { reply: "answered", payout: goesAgain } },
   "web-payout-check-asked-recently": { ...reconcile, status: 200, body: { reply: "asked_recently", payout: toVerify } },
   "web-payout-check-nothing-to-ask": { ...reconcile, status: 200, body: { reply: "nothing_to_ask", payout: paid } },
   "web-payout-check-gone": { ...reconcile, status: 404, body: error("NOT_FOUND", "req_web_payout_gone") },

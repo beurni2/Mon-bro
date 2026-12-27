@@ -94,11 +94,11 @@ export async function lockRefunds(tx: Tx, debitId: string): Promise<readonly Hel
 export const isOwed = ({ state }: HeldRefund): boolean =>
   state === "due" || state === "submitted" || state === "exception";
 /**
- * Whether the partner may still give it back: sent, and neither refused nor said never to have reached it, or
- * something heard since is still to be asked about.
+ * Whether the partner may still give it back: it was sent and isn't closed as refused, even one its record says it never
+ * had and that goes again (T41), or something heard since is still to be asked about.
  */
 export const mayBePaid = (refund: HeldRefund): boolean =>
-  isOwed(refund) && (refund.askSince !== null || (!refund.toSend && refund.trouble !== "refused"));
+  isOwed(refund) && (refund.askSince !== null || (refund.sentAt !== null && refund.trouble !== "refused"));
 /**
  * Whether more may have left for it than we count: the partner's record says otherwise than what we hold, or has
  * something to say of it still. No other refund of its debit leaves meanwhile (T39, T41).

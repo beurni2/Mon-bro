@@ -1,7 +1,8 @@
 // Two things at once around a payout (spec §13, §16, §19; T1, T24, T34, T42, T54; F14; FQ124; ADR-077;
 // docs/plans/stage-4-settlements.md sections 3 to 5), on connections of their own: whatever would hold a sale, a second
-// sending or the daily preparation, against a sending; and a message against a question. Whichever comes first, the
-// partner is never told to pay a sale that something held, and never twice.
+// sending or the daily preparation, against a sending, or against one that goes again since the partner never had it
+// (docs/plans/stage-4-never-had.md); and a message against a question. Whichever comes first, the partner is never told to
+// pay a sale that something held, and never twice.
 import { lockSwitches, PartnerUnreachable, type Heard } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -29,7 +30,10 @@ import {
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(12);
-beforeAll(() => newBooks(sql));
+beforeAll(async () => {
+  await removeOrders(sql, []);
+  await newBooks(sql);
+});
 // The preparation reads every shop, and each test starts its clock again: the next one finds no other's sales.
 afterEach(async () => {
   await sql`DELETE FROM app.job`;
@@ -152,6 +156,47 @@ describe("whatever would hold a sale, against a sending (F14)", () => {
         { id: its.payout.id, state: "confirmed", amount: 15_000 },
       ]);
       expect(sendsOf(world, its.payout)).toBe(1);
+    })(),
+  );
+});
+
+describe("whatever would hold a sale, against a payout about to go again, since the partner never had it (T41, T42)", () => {
+  // What the partner takes back is heard by the worker, which would send it as well.
+  const holding = HOLDS.filter(([what]) => !what.startsWith("the partner"));
+  /** Sent, and never had: the worker's next turn sends it again. */
+  const due = async (world: PaymentWorld): Promise<Its> => {
+    const its = await previewed(world);
+    recordPayout(world);
+    await its.sending();
+    await world.work();
+    world.clock.advance(HOUR);
+    const path = `/v1/studio/payouts/${its.payout.id}/reconcile`;
+    await answered(world, its.finance, "reconcileStudioPayout", path, { reason: "Cet argent est attendu." });
+    expect([sendsOf(world, its.payout), await onlyPayout(world, its.shop)]).toMatchObject([1, { sends: true }]);
+    return its;
+  };
+  it.each(holding)("%s first: it doesn't leave again", (_, table, holds) =>
+    scripted(async (world) => {
+      const its = await due(world);
+      await inTurn(world, row(table, its), [() => holds(world, its), () => world.work()]);
+      await world.pass(HOUR);
+      expect([sendsOf(world, its.payout), await onlyPayout(world, its.shop)]).toMatchObject([
+        1,
+        { state: "submitted", sends: false },
+      ]);
+    })(),
+  );
+  it.each(holding)("it leaves first, then %s: the sale has left, and is paid once", (_, table, holds) =>
+    scripted(async (world) => {
+      const its = await due(world);
+      await inTurn(world, row(table, its), [() => world.work(), () => holds(world, its)]);
+      expect(sendsOf(world, its.payout)).toBe(2);
+      recordPayout(world, payoutMovement(world, { ...its.payout, amount: 15_000 }, its.shop.merchant));
+      await world.pass(HOUR);
+      expect(sendsOf(world, its.payout)).toBe(2);
+      expect(await payoutsOf(world, its.shop)).toMatchObject([
+        { id: its.payout.id, state: "confirmed", trouble: null },
+      ]);
     })(),
   );
 });

@@ -13,7 +13,15 @@ import { lockOrder, type PaidOrder } from "./paid-orders.ts";
 import type { Word } from "./partner-talk.ts";
 import { changePayment, deniedUnasked, lockPayments, type Partner, type Payment } from "./payments.ts";
 import { mayBePaidOut } from "./payouts.ts";
-import { addRefundStep, changeRefund, isOwed, lockRefunds, mayBePaid, type HeldRefund } from "./refunds.ts";
+import {
+  addRefundStep,
+  changeRefund,
+  isOwed,
+  lockRefunds,
+  mayBePaid,
+  mayHaveLeft,
+  type HeldRefund,
+} from "./refunds.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -74,6 +82,22 @@ const named = (refunds: readonly HeldRefund[], refundId: string) => {
   if (its === undefined) throw new Error("refund-word: the refund went missing");
   return { its, refunds };
 };
+
+/**
+ * Whether money may leave the payment for this refund. Not while it's in doubt, since what the partner may never have
+ * taken isn't given back; nor while more may have left it than we count, for the buyer or for the shop, since what's left
+ * may then not be there; nor while a difference says so, whatever the partner's record answers (F13); nor before the money
+ * its shop had been paid is all back (FQ128): another buyer's would pay it.
+ */
+export const mayLeave = ({
+  its,
+  paymentDoubted,
+  paidOut,
+  lacking,
+  refunds,
+}: Pick<RefundCase, "its" | "paymentDoubted" | "paidOut" | "lacking" | "refunds">): boolean =>
+  !its.awaitsRecovery && !paymentDoubted && !paidOut && !lacking && !refunds.some(mayHaveLeft);
+
 /** What's a refund's own when the partner's word is applied to it (./instruction-word.ts). */
 export const REFUND: InstructionKind<RefundCase> = {
   table: "refund",
@@ -91,6 +115,13 @@ export const REFUND: InstructionKind<RefundCase> = {
   // It stays owed: finance has another made, or the partner's word changes.
   refuse: (tx, { its, now }, columns) =>
     changeRefund(tx, its, now, { ...columns, state: "exception", trouble: "refused", to_send: false }),
+  // As before it first left. What was heard of this one itself is settled by the answer that says it never had it. A buyer
+  // who has all their money again, since the partner took the payment back, waits for none of its shop's.
+  mayGoAgain: (_tx, held) => {
+    const others = held.refunds.filter(({ id }) => id !== held.its.id);
+    const may = mayLeave({ ...held, refunds: others }) ? "goes" : "held";
+    return Promise.resolve(held.its.awaitsRecovery && held.payment.state !== "reversed" ? "waits" : may);
+  },
   concluded: closeTakenBack,
 };
 
@@ -105,8 +136,8 @@ export const askRefundRecord = (tx: Tx, refund: HeldRefund, now: ServerNow, afte
 
 /**
  * Takes what the partner took back out of what the debit still holds. A refund that nobody can still be given is
- * cancelled first: never sent, refused, or never received. One on its way keeps its sum until it ends. Gives what's
- * left for someone to bear.
+ * cancelled first: never sent, refused, or closed as one the partner never had. One on its way keeps its sum until it
+ * ends. Gives what's left for someone to bear.
  */
 export async function coverTakenBack(
   tx: Tx,

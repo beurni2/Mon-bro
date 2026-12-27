@@ -4,7 +4,7 @@
 // answer applied (./instruction-word.ts).
 //
 // Only the worker sends. A call without an answer is asked about, never sent as another; and when the partner says it
-// never had the instruction, the very same one goes again, under the same reference.
+// never had the instruction, the very same one goes again, once, under the same reference, if nothing holds it by then.
 
 import type { Deps } from "../deps.ts";
 import type postgres from "postgres";
@@ -13,7 +13,7 @@ import { jobAt, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import type { Clock } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
 import { applyInstructionWord, type InstructionCase, type InstructionKind } from "./instruction-word.ts";
-import { addInstructionStep, type HeldInstruction } from "./instructions.ts";
+import { addInstructionStep } from "./instructions.ts";
 import {
   ASKED_RECENTLY_MS,
   askAgain,
@@ -31,10 +31,6 @@ type Tx = postgres.TransactionSql;
 /** Who asks: the worker, which alone sends the instruction, or an operator, with their reason. */
 export type Asker = "worker" | { readonly operatorId: string; readonly reason: string };
 
-/** Whether there's something to hear of one: how it ends, or what its record says of something heard since. */
-export const waitsForPartner = ({ state, trouble, askSince }: HeldInstruction): boolean =>
-  state === "submitted" || trouble === "unknown_status" || askSince !== null;
-
 /** How a refund, or a payout, is sent and asked about. */
 export interface AskedKind<Case extends InstructionCase> extends InstructionKind<Case> {
   /** Locks what decides about it, and reads the clock after. Only one of this partner's (T34). */
@@ -43,8 +39,8 @@ export interface AskedKind<Case extends InstructionCase> extends InstructionKind
   waits(its: Case["its"]): boolean;
   /** Whether a person may ask about it. */
   canAsk(its: Case["its"]): boolean;
-  /** What has to be done before it leaves; false when it can't leave yet. */
-  leaves(tx: Tx, held: Case): Promise<boolean>;
+  /** What has to be done before it leaves; or whether it's `held` until something ends, or only asked about. */
+  leaves(tx: Tx, held: Case): Promise<"leaves" | "held" | "asks">;
   /** What its row says once it leaves, at `at`. */
   sending(its: Case["its"], at: string): Columns;
   /** The two calls: neither has a transaction open. */
@@ -65,8 +61,9 @@ export async function askInstruction<Case extends InstructionCase>(
     const held = await kind.lock(tx, deps.clock, partner, id);
     const { its, now } = held;
     if (asker === "worker" ? !kind.waits(its) : !kind.canAsk(its)) return "nothing_to_ask";
-    const send = asker === "worker" && its.toSend;
-    if (send && !(await kind.leaves(tx, held))) return "held";
+    const turn = asker === "worker" && its.toSend ? await kind.leaves(tx, held) : "asks";
+    if (turn === "held") return "held";
+    const send = turn === "leaves";
     if (!send && its.askedAt !== null && now.epochMicroseconds < later(its.askedAt, ASKED_RECENTLY_MS))
       return "asked_recently";
     const at = pgInstant(now.epochMicroseconds);
