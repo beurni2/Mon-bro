@@ -38,7 +38,7 @@ function moneyAt(state: ShareState, more: Partial<MoneySide["sale"]> = {}): Mone
   if (side.sale === null) throw new Error("the case should have a sale");
   return { ...side, sale: { ...side.sale, ...more, share: { ...side.sale.share, state } } };
 }
-const said = (preview: Preview, side: MoneySide, contested: Parameters<typeof offersOf>[2] = null) =>
+const said = (preview: Preview, side: MoneySide, contested = false) =>
   Object.fromEntries(offersOf(preview, side, contested).map(({ choice, lines }) => [choice, lines]));
 const enumOf = (schema: unknown) => (schema as { readonly enum: readonly string[] }).enum;
 const amount = (words: string) =>
@@ -133,6 +133,31 @@ describe("what each choice says it moves", () => {
     ]);
   });
 
+  it("changes nothing of the shop's money, decided on a sale reported again that held none (FQ145)", () => {
+    const again = pickMoneySide((contractExample("updateStudioSupportCase", "taken_again") as Body)["money"]);
+    expect([again.holdsShare, again.sale?.share.state]).toEqual([false, "waiting"]);
+    const preview = read("reported_again");
+    const nothing = [t("cases.decide.noRefund"), t("cases.decide.shopUnchanged")];
+    expect(said(preview, again)).toEqual({ supplied_as_agreed: nothing });
+    // Contested in its turn, the same: never the hours of a decision that held nothing.
+    expect(said(read("appeal_shop_not_asked"), again, true)).toEqual({ keep: nothing });
+    // Another case holds it, and is said to be another.
+    const [agreed] = preview.ends;
+    if (agreed === undefined) throw new Error("one end should be open");
+    const held = [t("cases.decide.noRefund"), t("cases.decide.shopHeld"), t("cases.money.otherCase")];
+    expect(said({ ...preview, ends: [{ ...agreed, stillHeldBy: ["dispute"] }] }, again)).toEqual({
+      supplied_as_agreed: held,
+    });
+    const beside = { ...moneyAt("held"), holdsShare: false };
+    expect(beside.sale?.share.reasons).toEqual(["dispute"]);
+    expect(said(read("appeal_shop_not_asked"), beside, true)).toEqual({ keep: held });
+    // Once it left with a payout, what's said of any other.
+    expect(said(preview, { ...moneyAt("paid"), holdsShare: false })["supplied_as_agreed"]).toEqual([
+      t("cases.decide.noRefund"),
+      t("cases.decide.shopPaid"),
+    ]);
+  });
+
   it("once the shop was paid: it keeps that money, or owes it, and the refund waits for it (FQ128)", () => {
     expect(said(read("after_payout"), moneyAt("paid"))).toEqual({
       supplied_as_agreed: [t("cases.decide.noRefund"), t("cases.decide.shopPaid")],
@@ -156,7 +181,7 @@ describe("what each choice says it moves", () => {
   });
 
   it("a payout confirmed, then said otherwise of: neither end says that the shop was paid (T34)", () => {
-    const lines = said(read("payout_on_its_way"), moneyAt("paid"), { decidedAt: "2026-12-05T10:00:00Z" });
+    const lines = said(read("payout_on_its_way"), moneyAt("paid"), true);
     expect(lines["supplied_as_agreed"]).toEqual([t("cases.decide.noRefund"), t("cases.decide.shopInPayout")]);
     expect(lines["keep"]).toEqual([t("cases.decide.noRefund"), t("cases.decide.shopInPayout")]);
     expect(lines["given_back"]).toContain(t("cases.decide.shopMayOwe", { amount: TEN }));
@@ -169,23 +194,25 @@ describe("what each choice says it moves", () => {
       ends: preview.ends.map((end) => ({ ...end, refundXof: 0, shopLosesXof: 0 })),
     };
     expect(said(nothing, moneyAt("held"))["given_back"]).toEqual([t("cases.decide.nothingLeft")]);
+    // Nor promises it twice, while a decision made before about that sale waits for the same payout to give it (FQ145).
+    const waits = read("payout_on_its_way");
+    const twice = { ...waits, ends: waits.ends.map((end) => ({ ...end, refundXof: 0, shopOwesXof: 0 })) };
+    expect(said(twice, moneyAt("in_payout"))["given_back"]).toEqual([t("cases.decide.waitsAfterAnother")]);
   });
 
   it("offers a buyer who contests: the first decision kept, or the money given back once the shop was heard", () => {
-    const first = { decidedAt: "2026-12-10T11:00:00Z" };
-    const offers = said(read("appeal"), moneyAt("held", { collectedAt: "2026-12-07T10:00:00Z" }), first);
+    const offers = said(read("appeal"), moneyAt("held", { collectedAt: "2026-12-07T10:00:00Z" }), true);
     expect(Object.keys(offers)).toEqual(["keep", "given_back"]);
-    // The case's own hold ends with the answer: it isn't named as another.
-    // Its 48 hours run from the first decision: the answer starts none.
+    // The case's own hold ends with the answer: it isn't named as another. The answer starts no 48 hours; from when they
+    // run, it doesn't say: another decision since, or the pickup, may have been later.
     expect(offers["keep"]).toEqual([t("cases.decide.noRefund"), t("cases.decide.shopFreeKept")]);
-    // Or from the pickup, when the buyer collected the product after it.
-    for (const collectedAt of ["2026-12-11T10:00:00Z", null]) {
-      expect(said(read("appeal"), moneyAt("held", { collectedAt }), first)["keep"]).toEqual([
-        t("cases.decide.noRefund"),
-        t("cases.decide.shopFreeAfterPickup"),
-      ]);
-    }
-    expect(Object.keys(said(read("appeal_shop_not_asked"), moneyAt("held"), first))).toEqual(["keep"]);
+    expect(t("cases.decide.shopFreeKept")).toMatch(/ne fait pas repartir les 48\sheures/u);
+    // They run from a pickup still to come.
+    expect(said(read("appeal"), moneyAt("held", { collectedAt: null }), true)["keep"]).toEqual([
+      t("cases.decide.noRefund"),
+      t("cases.decide.shopFreeAfterPickup"),
+    ]);
+    expect(Object.keys(said(read("appeal_shop_not_asked"), moneyAt("held"), true))).toEqual(["keep"]);
     expect(Object.keys(said(read("too_early"), moneyAt("held")))).toEqual(["supplied_as_agreed"]);
   });
 });

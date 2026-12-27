@@ -74,7 +74,7 @@ export const BranchFinances = named(
       "In a payout that reads `sent` or `to_verify`, which the partner may have paid already: whatever blocks one of its sales since, it counts here, not as blocked. A payout the partner refused and may have paid after all isn't in it: its sales are blocked (`partner_difference`).",
     ),
     waiting_xof: totalXof(
-      "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125).",
+      "Waiting for the pickup, or for the 48 hours after it, or after a case that held it was decided for the shop (FQ125, FQ145).",
     ),
     blocked_xof: totalXof(
       "Blocked: `listBranchBlockedSales` says each sale's reasons. A sale with a reason of its own counts here until its payout is sent; one with only a branch-wide reason, once it would be ready.",

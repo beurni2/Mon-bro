@@ -20,8 +20,15 @@ function shareWhy({ share, collectedAt }: Sale, when: When, otherCase: boolean):
 }
 
 /** `takenBack`: the partner took back what was paid, or some of it: nothing left then doesn't mean that all of it goes
- * back to the buyer. `otherCase`: read from a case that isn't the one holding it (FQ130). */
-export function shareFact(sale: Sale, when: When, takenBack: boolean, otherCase = false): Fact {
+ * back to the buyer. `otherCase`: read from a case that isn't the one holding it (FQ130). `more`: what that case says of
+ * it besides. */
+export function shareFact(
+  sale: Sale,
+  when: When,
+  takenBack: boolean,
+  otherCase = false,
+  more: readonly string[] = [],
+): Fact {
   const { share } = sale;
   return {
     label: t("payments.page.share"),
@@ -32,7 +39,7 @@ export function shareFact(sale: Sale, when: When, takenBack: boolean, otherCase 
             ? t(share.state === "none" && takenBack ? "payments.shareTakenBack" : `payments.share.${share.state}`)
             : `${formatAmount(share.amountXof)} · ${t(`payments.share.${share.state}`)}`}
         </span>
-        <Lines lines={shareWhy(sale, when, otherCase)} />
+        <Lines lines={[...shareWhy(sale, when, otherCase), ...more]} />
       </>
     ),
   };

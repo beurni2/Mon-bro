@@ -10,7 +10,7 @@
 import type postgres from "postgres";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
-import { finishJob, jobAt, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
+import { finishJob, jobAt, jobDue, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { openDebtCase } from "./money-recovery.ts";
 import { giveBack, lockOrder, wouldGiveBack, type GivesBack, type PaidOrder } from "./money/paid-orders.ts";
 import { bornByShare } from "./money/payment-word.ts";
@@ -173,6 +173,15 @@ export async function applyWaiting(deps: WorkerDeps, job: ClaimedJob): Promise<s
   });
 }
 
+/** The case of a sale whose decision to give back waits, the first made of them (FQ145). */
+export async function firstWaiting(tx: Tx, orderId: string): Promise<string | undefined> {
+  const [first] = await tx<{ case_id: string }[]>`
+    SELECT w.case_id FROM app.waiting_decision w JOIN app.branch_case b ON b.case_id = w.case_id
+    WHERE b.order_id = ${orderId} AND w.applied_at IS NULL ORDER BY w.decided_at, w.case_id COLLATE "C" LIMIT 1
+  `;
+  return first?.case_id;
+}
+
 async function applyOnceKnown(tx: Tx, deps: WorkerDeps, caseId: string): Promise<"over" | "waits" | "applied"> {
   const held = await lockCaseAndOrder(tx, caseId);
   const [waiting] = await tx<
@@ -187,7 +196,8 @@ async function applyOnceKnown(tx: Tx, deps: WorkerDeps, caseId: string): Promise
   if (side?.orderId == null) throw new Error("case-decisions: a decision that waits on a case without its sale");
   const order = await lockOrder(tx, side.orderId);
   const back = await backNow(tx, order);
-  if (back.waits) return "waits";
+  // In the order they were made: the first gives the money back, as each was previewed.
+  if (back.waits || (await firstWaiting(tx, order.id)) !== caseId) return "waits";
   const now = await deps.clock.sample(tx);
   const { operator_id: operatorId, product, message, shop_message: shopMessage, reason } = waiting;
   // The decision is what gives all of it back, wherever it is; its sums are those of now.
@@ -197,5 +207,7 @@ async function applyOnceKnown(tx: Tx, deps: WorkerDeps, caseId: string): Promise
   await tx`
     UPDATE app.waiting_decision SET applied_at = ${pgInstant(now.epochMicroseconds)} WHERE case_id = ${caseId}
   `;
+  const next = await firstWaiting(tx, order.id);
+  if (next !== undefined) await jobDue(tx, "case_decision.apply", next, newId("job"), now);
   return "applied";
 }

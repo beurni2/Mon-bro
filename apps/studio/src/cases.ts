@@ -618,9 +618,16 @@ const decides = ({ kind, money }: Pick<SupportCase, "kind" | "money">): boolean 
   kind === "payment_problem" && reportsTheShop(money);
 
 /** Whether a case that holds the shop's money is this one: about what the shop supplied, and not decided yet. A
- * payment may have another beside it (FQ130). */
+ * payment may have another beside it (FQ130), and a sale reported again holds nothing by itself (FQ145). */
 export const holdsTheShare = (c: Pick<SupportCase, "kind" | "money" | "state">): boolean =>
-  decides(c) && c.state !== "resolved";
+  decides(c) && c.state !== "resolved" && c.money?.holdsShare !== false;
+
+/** Whether the shop's money goes its way beside this case, which would hold it once the shop is asked about it: a sale
+ * reported again (FQ145), whose money no payout took yet (F14). */
+export const freesTheShare = ({ money }: Pick<SupportCase, "money">): boolean => {
+  const state = money?.holdsShare === false ? money.sale?.share.state : undefined;
+  return state === "waiting" || state === "held" || state === "payable";
+};
 
 /** Whether its money is the simulated partner's (T44): the payment's, or, for a shop's own question, the shop's. */
 export const simulatedCase = ({ money, shop }: Pick<SupportCase, "money" | "shop">): boolean =>

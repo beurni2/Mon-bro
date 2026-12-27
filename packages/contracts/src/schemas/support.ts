@@ -124,7 +124,7 @@ export const SupportCaseMessageCreate = named(
 
 export const SupportCaseAppeal = named(
   "SupportCaseAppeal",
-  'Contest a resolution once (B30 "Contester cette décision"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal holds its money again, and may turn the decision around (FQ128).',
+  'Contest a resolution once (B30 "Contester cette décision"; spec §17: an appeal route), with why. The case and its evidence are kept. Nothing done is undone (FQ72), but for a paid sale found supplied as agreed: before the shop is paid, the appeal may hold its money again (FQ145) and turn the decision around (FQ128).',
   input({ statement: noteText(1000, "Why the buyer contests it.") }),
 );
 
@@ -556,7 +556,13 @@ export const StudioCaseMoney = named(
     decision: opt(
       Type.Enum(["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop"], {
         description:
-          "What was last decided about the shop for this payment (FQ128), by this case or a later one, a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127). This case's own is in its `resolution`.",
+          "What was last decided about the shop for this payment (FQ128), by this case or another, a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127). This case's own is in its `resolution`.",
+      }),
+    ),
+    holds_share: opt(
+      Type.Boolean({
+        description:
+          "Whether this case holds the sale's money, while what the shop supplied is to decide, or looked at again, and until a payout leaves with it (the sale's `share` says where it is). false once the product was found supplied as agreed on another report, made since the pickup, for one that comes after that: a later report, or an earlier one contested since. It's read and decided like any other, and holds nothing unless the shop is asked a question about it since, or a decision to give the money back waits on it (FQ145). Absent once it's decided, and on any other case.",
       }),
     ),
     decision_waiting: opt(
@@ -787,7 +793,7 @@ export const StudioSupportCaseDecision = tagged(
 
 export const StudioCaseShopWriting = named(
   "StudioCaseShopWriting",
-  "Write to the shop, which reads it in its own case. As a question, it has two days to answer (FQ128), which the server counts.",
+  "Write to the shop, which reads it in its own case. As a question, it has two days to answer (FQ128), which the server counts; a case that held nothing (`holds_share` false) holds the sale's money from then on (FQ145).",
   input({
     text: noteText(1000, "What the shop reads: never the buyer's words, photos, name or number (T9)."),
     question: Type.Boolean({ description: "true: an answer is waited for." }),
@@ -820,7 +826,7 @@ export const StudioCaseEnd = named(
   Type.Object({
     decision: Type.Enum(["supplied_as_agreed", "given_back"]),
     refund_xof: amountXof(
-      "What the buyer would be owed back: what they paid through the partner, fees apart, less what went back, what the partner took back, and every refund not settled, sent or not, so nothing goes back twice (T38, T39). 0 for supplied_as_agreed.",
+      "What the buyer would be owed back: what they paid through the partner, fees apart, less what went back, what the partner took back, and every refund not settled, sent or not, so nothing goes back twice (T38, T39). 0 for supplied_as_agreed; and with `waits_for_payout`, when another decision about the same sale, made before, waits to give all of it (FQ145).",
     ),
     shop_loses_xof: amountXof("What would be taken out of the shop's share still at the partner."),
     shop_owes_xof: amountXof(
@@ -828,12 +834,12 @@ export const StudioCaseEnd = named(
     ),
     waits_for_payout: Type.Boolean({
       description:
-        "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about, or whose difference isn't settled), so the decision is recorded now, and applied once it has said, or that difference is settled (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed.",
+        "With given_back: only the partner can say whether the shop was paid for this sale (a payout on its way, or one it contradicted itself about, or whose difference isn't settled), so the decision is recorded now, and applied once it has said, or that difference is settled (`StudioCaseMoney.decision_waiting`). The sums are those if it's paid; if it's refused, the share is still at the partner, and is taken out there instead of owed. Two that wait about one sale are applied in the order they were made.",
     }),
     still_held_by: Type.Array(HoldReason, {
       uniqueItems: true,
       description:
-        "With supplied_as_agreed: the other reasons that would still hold the shop's money. Empty when none would: its share then waits for the pickup, and for 48 hours from the decision (FQ125).",
+        "With supplied_as_agreed: the other reasons that would still hold the shop's money, `dispute` for another case about the same sale. Empty when none of that sale's own would: its share then waits for the pickup, and for 48 hours from the decision (FQ125); a decision on a case that held none of it changes none of that (FQ145).",
     }),
   }),
 );
@@ -862,7 +868,7 @@ export const StudioCaseDecisionPreview = named(
 
 export const StudioCaseDecision = named(
   "StudioCaseDecision",
-  "Decide a case that holds a shop's money, as previewed (S07; FQ128): supplied_as_agreed, and it no longer holds it; or given_back, and what's left of what the buyer paid through the partner is owed back, with `product` when the sale was handed over. No amount is typed (T43).",
+  "Decide a case about a shop's money, as previewed (S07; FQ128): supplied_as_agreed, and it holds none of it any more; or given_back, and what's left of what the buyer paid through the partner is owed back, with `product` when the sale was handed over. No amount is typed (T43).",
   input({
     preview_id: id("From `previewStudioCaseDecision`."),
     decision: Type.Enum(["supplied_as_agreed", "given_back"]),

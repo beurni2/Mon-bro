@@ -1656,6 +1656,7 @@
       "shopHelp": "N’écrivez ni le nom, ni le numéro, ni les mots de l’acheteur, et ne parlez pas de ses photos : la boutique ne les voit pas.",
       "shopNoQuestion": "Une décision est en attente. La boutique recevra un message, pas une question.",
       "shopAsks": "J’attends une réponse : la boutique a deux jours.",
+      "shopAsksHolds": "Une question bloque l’argent de cet achat jusqu’à la décision.",
       "shopSubmit": "Envoyer à la boutique",
       "doneShop": "Message envoyé à la boutique",
       "newsOpen": "Donner une date à l’acheteur",
@@ -1715,6 +1716,9 @@
       "loss_not_to_shop": "La perte est pour Mon Bro",
       "shared": "La boutique paie une partie, Mon Bro paie le reste"
     },
+    "money": {
+      "otherCase": "Un autre dossier est ouvert sur cet achat."
+    },
     "proofs": {
       "title": "Preuves",
       "private": "Pour l’équipe Mon Bro seulement.",
@@ -1761,11 +1765,12 @@
       "keep": "Garder « Remis comme convenu »",
       "noRefund": "Cette décision ne rend pas d’argent à l’acheteur.",
       "shopFree": "L’argent de la boutique pourra être versé 48 heures après la décision.",
-      "shopFreeKept": "L’argent de la boutique pourra être versé 48 heures après la première décision.",
+      "shopFreeKept": "Garder la décision ne fait pas repartir les 48 heures : l’argent de la boutique pourra être versé dès qu’elles seront passées, si rien d’autre ne le bloque.",
       "shopFreeAfterPickup": "L’argent de la boutique pourra être versé 48 heures après le retrait du produit.",
       "shopHeld": "L’argent de la boutique reste bloqué pour une autre raison :",
       "shopPaid": "La boutique garde l’argent qu’elle a déjà reçu.",
       "shopInPayout": "Cette décision ne change rien au versement de la boutique.",
+      "shopUnchanged": "Cette décision ne change rien à l’argent de la boutique.",
       "refund": "{amount} à rendre à l’acheteur.",
       "nothingLeft": "Il ne reste rien à rendre à l’acheteur.",
       "shopLoses": "{amount} en moins pour la boutique, qui n’a pas encore été payée.",
@@ -1773,6 +1778,7 @@
       "refundWaits": "Le remboursement partira quand cet argent sera revenu chez le partenaire.",
       "shopMayOwe": "On ne sait pas encore si la boutique a été payée. Si oui, elle devra rendre {amount} ; sinon, cette somme sera retirée de son argent.",
       "waitsForPayout": "La décision s’appliquera dès qu’on le saura. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
+      "waitsAfterAnother": "Une autre décision, déjà prise, rend tout cet argent. Celle-ci s’appliquera juste après, dès qu’on saura si la boutique a été payée. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
       "askFirst": "Pour décider « Pas fourni comme convenu », posez d’abord une question à la boutique, dans le dossier. Elle a deux jours pour répondre.",
       "askAgain": "Pour décider « Pas fourni comme convenu », posez de nouveau la question à la boutique, dans le dossier. Elle a deux jours pour répondre.",
       "waitForShop": "Pour décider « Pas fourni comme convenu », attendez la réponse de la boutique, ou la fin de ses deux jours.",
