@@ -68,7 +68,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/refresh",
     summary: "Refresh a session",
     description:
-      "Swaps a refresh token for a new session, bound to the same installation. The old refresh token stops working. An installation that never had the answer, as on a weak connection, may ask again with it until the new session's tokens are used: it gets the same ones, or others once their access token has expired. Any other reuse later than 30 seconds, or a use from another installation, revokes the whole session and answers UNAUTHENTICATED (ADR-008, ADR-080). A Studio session can't be refreshed past its 12 hours.",
+      "Swaps a refresh token for a new session, bound to the same installation. The old refresh token stops working. An installation that never had the answer, as on a weak connection, may ask again with it: within 30 seconds it gets the same tokens; later, others, as long as nobody has used those, which then stop working. Any other reuse, or a use from another installation, revokes the whole session and answers UNAUTHENTICATED (ADR-008, ADR-080). A Studio session can't be refreshed past its 12 hours.",
     public: true,
     body: s.RefreshRequest,
     ok: { status: 200, json: s.Session },

@@ -1083,13 +1083,13 @@ Links: spec §9, §11, §12, §31, §33; `docs/INVARIANTS.md` T1, T24, T34 to T3
 ## ADR-080 · A renewal whose answer was lost may be asked again until its tokens are used · 2026-12-28 · approved
 Context: ADR-008's refresh tokens are rotated on use. A phone that never had the answer still has the spent one alone: shown again within 30 seconds it got the same tokens, and later it ended the session, as a stolen one does. An access token lives 15 minutes, so nearly each opening of the app renews, and on a weak connection people were signed out with their drafts gone (T52).
 Decision: The founder's answer to FQ147, 27 December 2026: « Yes, let the phone retry ».
-- **The same installation may ask again with its spent token until the tokens that followed are used.** It gets the same ones, or another pair once their access token has expired; the pair replaced never works, and ends the session if it's ever shown.
+- **The same installation may ask again with its spent token until the tokens that followed are used.** Within 30 seconds it gets the same ones, as before. Later it gets others, and those it never had stop: the access token opens nothing, and the refresh token ends the session if it's ever shown. So two holders never keep the same working tokens.
 - **Used** means that the access token opened a request, or that the refresh token was itself renewed. The first is now kept (`app.session_token.used_at`).
 - **After that, a spent token ends the whole session,** as before; except within 30 seconds of the renewal while the next refresh token is unspent, as before, for two pages asked at once.
 - Another installation, a token past its 30 days and a Studio session past its 12 hours: as before.
 Alternatives:
 - **A longer window than 30 seconds:** a phone cut off for longer is still signed out, and a copied token works all that time even beside a phone that renewed.
 - **The app keeps the draft for whoever signs in again with the same number:** it saves the draft alone, and each lost answer still costs a code by SMS.
-- **The spent token always gives the same pair again:** simplest, but past the access token's 15 minutes that pair needs a renewal of its own, and the token never had by the phone would stay good for 30 days.
-Consequences: one write for each access token, at its first request. Somebody with a copy of both the refresh token and the installation's id may renew for as long as the phone hasn't used its new tokens; the session ends for both when the phone comes back. To undo: refuse the pair whose 30 seconds are over (`refreshSession`), and leave the column.
+- **The same tokens again, whenever it asks:** simplest, but whoever else has a copy of the key would hold the very tokens the phone uses, and nothing would tell them apart. Found by the review.
+Consequences: one write for each access token, at its first request. Somebody with a copy of a key already renewed, and of the installation's id, may renew with it for as long as the phone hasn't used its new tokens, instead of for 30 seconds; the session ends for both once the phone is back. To undo: end the session once the 30 seconds are over (`refreshSession`), and leave the column.
 Links: ADR-008; spec §32; T13, T21, T52; FQ147; `docs/plans/stage-4-session-renewal.md`.

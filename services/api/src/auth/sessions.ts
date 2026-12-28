@@ -82,11 +82,10 @@ export type RefreshOutcome =
 const REFUSED: RefreshOutcome = Object.freeze({ kind: "refused" });
 
 /**
- * Swaps a refresh token for the next pair (the contract's refreshSession; ADR-080). A phone that asks again with the
- * same token, from the same installation, never had the answer, and gets one: the same pair, whenever it asks, until
- * that pair is used; or another when its access token ended meanwhile, and the first then never works. Within 30
- * seconds of the swap it's the same pair even if its access token was used, for two pages of Studio asked at once. Any
- * other reuse, or a use from another installation, revokes the whole session.
+ * Swaps a refresh token for the next pair (the contract's refreshSession; ADR-080). An installation that asks again
+ * with the same token within 30 seconds gets the same pair. Later, it never had that pair if nobody has used it: it
+ * gets another, and the one it never had works no more, so no two holders ever keep one pair. Any other reuse, or a
+ * use from another installation, revokes the whole session.
  */
 export async function refreshSession(
   deps: Deps,
@@ -129,32 +128,34 @@ export async function refreshSession(
     if (spentAt !== null) {
       if (token.seed === null) return revoke();
       const given = successorTokens(deps.auth.sessionKey, refreshToken, token.seed);
+      const givenAccess = tokenHash(deps.auth.sessionKey, given.access);
       const givenRefresh = tokenHash(deps.auth.sessionKey, given.refresh);
+      // Locked, so its first use is before this renewal or refused after it (`authenticate`).
       const [successor] = await tx<{ refresh_expires_us: string; access_expires_us: string; used: boolean }[]>`
         SELECT (EXTRACT(EPOCH FROM r.expires_at) * 1000000)::int8::text AS refresh_expires_us,
                (EXTRACT(EPOCH FROM a.expires_at) * 1000000)::int8::text AS access_expires_us,
                a.used_at IS NOT NULL AS used
         FROM app.session_token r, app.session_token a
-        WHERE r.token_hash = ${givenRefresh} AND r.spent_at IS NULL
-          AND a.token_hash = ${tokenHash(deps.auth.sessionKey, given.access)}
+        WHERE r.token_hash = ${givenRefresh} AND r.spent_at IS NULL AND a.token_hash = ${givenAccess}
+        FOR UPDATE
       `;
-      const atOnce = now - spentAt <= BigInt(LIMITS.refreshRetry) * 1000n;
-      if (!successor || (successor.used && !atOnce)) return revoke();
-      const accessExpiresAt = BigInt(successor.access_expires_us);
-      if (now < accessExpiresAt) {
+      if (!successor) return revoke();
+      if (now - spentAt <= BigInt(LIMITS.refreshRetry) * 1000n) {
         return {
           kind: "refreshed",
           session: {
             accessToken: given.access,
-            accessExpiresAt,
+            accessExpiresAt: BigInt(successor.access_expires_us),
             refreshToken: given.refresh,
             refreshExpiresAt: BigInt(successor.refresh_expires_us),
             now,
           },
         };
       }
-      // The pair nobody used has no working access token left. The one that replaces it is the token's only successor:
-      // spent with a seed that nothing follows, this one's refresh token revokes the session if it ever comes.
+      if (successor.used) return revoke();
+      // The pair nobody used stops: its access token goes, and its refresh token, spent with a seed that nothing
+      // follows, revokes the session if it ever comes.
+      await tx`DELETE FROM app.session_token WHERE token_hash = ${givenAccess}`;
       await tx`
         UPDATE app.session_token SET spent_at = ${pgInstant(now)}, successor_seed = ${newSeed()}
         WHERE token_hash = ${givenRefresh}
@@ -216,7 +217,12 @@ export async function authenticate(deps: Deps, header: string | undefined): Prom
     `;
     if (!row) return null;
     if (!row.used) {
-      await tx`UPDATE app.session_token SET used_at = GREATEST(issued_at, ${at}) WHERE token_hash = ${hash} AND used_at IS NULL`;
+      const kept = await tx`
+        UPDATE app.session_token SET used_at = coalesce(used_at, GREATEST(issued_at, ${at}))
+        WHERE token_hash = ${hash}
+      `;
+      // A renewal replaced it meanwhile.
+      if (kept.count === 0) return null;
     }
     if (row.client === "app") {
       const grants = await grantsOf(tx, row.user_id, sampled);

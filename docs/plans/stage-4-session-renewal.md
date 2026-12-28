@@ -10,23 +10,24 @@ An access token lives 15 minutes, so nearly each opening of the app begins by re
 
 | The first token is shown again, by the same installation | |
 |---|---|
-| **Nobody has used the pair that followed it,** and its access token still works | The same pair |
-| **Nobody has used it,** and its access token has ended | Another pair. The one never had works no more: its refresh token, if it ever comes, ends the session |
-| **Its access token was used,** at most 30 seconds after the renewal | The same pair, as before: Studio may ask for two pages at once |
-| **Its access token was used,** later than that; or its refresh token was, whenever | The session ends (`refresh_reuse`) |
+| **At most 30 seconds after the renewal** | The same pair, as before, used or not: Studio may ask for two pages at once |
+| **Later, and nobody has used the pair that followed it** | Another pair. The one never had stops at once: its access token opens nothing, and its refresh token, if it ever comes, ends the session |
+| **Later, and its access token was used** | The session ends (`refresh_reuse`) |
+| **Its refresh token was renewed in its turn,** whenever | The session ends |
 | **The first token's own 30 days are over,** or a Studio session's 12 hours | Refused |
 
 Shown by another installation, any refresh token of the session ends it, as before.
 
-**What it costs in safety.** Somebody who copied both a phone's refresh token and its installation's id could renew in its place for 30 seconds after a renewal; they now can until the phone uses its new pair, which it does at once when it had the answer. When it hadn't, they can until the phone comes back. Either way one side then shows a pair the other has used, and the session ends for both.
+**What keeps a copied key caught.** Two holders never keep the same working pair: past those 30 seconds, whoever comes second gets another, and the first one's stops. So as soon as the phone comes back and either side goes on, one of them shows a key that was replaced or used, and the session ends for both. What changes is that a copy of a key already renewed works for longer than 30 seconds, until the phone uses its new pair: at once when it had the answer, else when it comes back.
 
 ## 2. How
 
-- **« Used » is kept** (`app.session_token.used_at`, migration `session_token_used`): when an access token first opens a request. `authenticate` writes it once for each token, so about once every 15 minutes a phone is in use, and reads it in the question it already asks. A token that's refused is never marked.
-- **A renewal asked again** (`services/api/src/auth/sessions.ts`, `refreshSession`), under the session's lock, as before. The same pair is worked out again from the first token, the server's key and a random seed kept beside it, since the database holds only hashes.
-- **Another pair** takes the place of the one never had: the first token gets a new seed, so only the last pair follows it, and the refresh token that's replaced counts as spent.
+- **« Used » is kept** (`app.session_token.used_at`, migration `session_token_used`): when an access token first opens a request. `authenticate` writes it once for each token, so about once every 15 minutes a phone is in use. A token that's refused is never marked.
+- **A renewal asked again** (`services/api/src/auth/sessions.ts`, `refreshSession`), under the session's lock, as before. Within 30 seconds the same pair is worked out again from the first token, the server's key and a random seed kept beside it, since the database holds only hashes.
+- **Another pair** takes the place of the one never had: the first token gets a new seed, so only the last pair follows it; the access token that's replaced is deleted; the refresh token that's replaced counts as spent, so it's known if it comes.
+- **A first use and a renewal at the same moment** go one after the other, on the access token's own row: either the token is used and the session ends, or it's replaced and that use is refused.
 - **Tokens issued before the migration** count as used: nothing kept whether they were, so a renewal of before is as it was then, for its 30 seconds.
-- **An older server** beside this one leaves the mark empty (T59). For the minutes of a deploy, a pair used only on the older one could be given again; the phone, coming back, still ends the session.
+- **An older server** beside this one leaves the mark empty (T59). For the minutes of a deploy, a pair used only on the older one could be replaced; the phone, coming back, still ends the session.
 
 ## 3. What it doesn't change
 
@@ -37,6 +38,6 @@ Shown by another installation, any refresh token of the session ends it, as befo
 
 ## 4. Tests first
 
-- `tests/src/identity/sessions.test.ts`, "a phone that never had the answer to its renewal": the same pair for as long as it isn't used, another once its access token has ended, days later too, and after 29 lost answers; two requests at once have one pair; the pair never had ends the session, whoever shows it; so does a use by somebody else, or another installation; a signed-out session stays so. "two pages that renew one session at once"; "an access token's first use", kept once; Studio's 12 hours.
+- `tests/src/identity/sessions.test.ts`, "a phone that never had the answer to its renewal": another pair 30 seconds after, a minute, 15 minutes or days later, each time it asks, and after 29 lost answers; the pair replaced opens nothing, and ends the session if it's renewed; no pair is shared with whoever else has the key; a use by somebody else, or another installation, ends the session; two requests at once have one pair; a first use at the same moment; a signed-out session stays so. "two pages that renew one session at once"; "an access token's first use", kept once; a clock that steps back; Studio's 12 hours.
 - `tests/src/db/upgrade.test.ts`: the tokens of before count as used.
-- Twelve deliberate breaks of the rule, one at a time: ten are noticed, and the two others only write the mark twice.
+- Sixteen deliberate breaks of the rule, one at a time: fourteen are noticed, and the two others only write the mark twice.

@@ -25,6 +25,6 @@ export const LIMITS = {
   appRefreshLife: 30 * 24 * HOUR,
   /** A Studio session, from its second factor, refresh or not. */
   studioSessionLife: 12 * HOUR,
-  /** A refresh asked again this soon, by the same installation, gets the same answer even if the pair was used (ADR-080). */
+  /** A refresh asked again this soon, by the same installation, gets the same answer; later, another pair (ADR-080). */
   refreshRetry: 30_000,
 } as const;
