@@ -30,6 +30,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person, StaffRole } from "./authz/actor.ts";
 import { CAPABILITIES_BY_ROLE } from "./authz/capabilities.ts";
+import { campaignPart, fromPlan, ofPlan, paymentPart, type PlanPart } from "./campaign-purchases.ts";
 import { versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outcome, type Receipt } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -39,7 +40,7 @@ import type { Fee } from "./offer-states.ts";
 import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { secondsLeft } from "./read-limits.ts";
-import { releaseLapsed } from "./reservation-holds.ts";
+import { heldAt, releaseLapsed } from "./reservation-holds.ts";
 import { agreedVariant, agreedVersion, offerAgreed, type SourceType } from "./reservation-making.ts";
 import { myReviewOf, reviewsOfPurchases, type ReviewRow } from "./review-reads.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
@@ -88,7 +89,7 @@ export const ACCOUNT_ATTEMPTS = { attempts: 30, window: 15 * MINUTE } as const;
 // ---- Reading a purchase.
 
 /** A purchase with its reservation's terms (T72), its branch now and its redemption, if any. */
-interface PurchaseRow {
+interface PurchaseRow extends PlanPart {
   readonly id: string;
   readonly reference: string;
   readonly reservation_id: string;
@@ -134,12 +135,12 @@ interface PurchaseRow {
 
 /**
  * A purchase's state at `at` (T1), on its reservation `r` and redemption `d`: collected once redeemed; ready
- * while its reservation reads reserved (held by a case, or before its deadline); cancelled otherwise, a
- * reservation past its deadline included, whatever the release has done (./reservation-holds.ts).
+ * while its reservation reads reserved (./reservation-holds.ts `heldAt`); cancelled otherwise, one past its deadline
+ * included, whatever the release has done.
  */
 const readState = (tx: postgres.TransactionSql, at: string) => tx`
   (CASE WHEN d.id IS NOT NULL THEN 'collected'
-        WHEN r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at}) THEN 'ready'
+        WHEN ${heldAt(tx, at)} THEN 'ready'
         ELSE 'cancelled' END)`;
 
 /** The purchases `rest` selects (a fragment after `WHERE`, on `p`, `r` and `d`, with its order and limit), at `now`. */
@@ -152,7 +153,7 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
            (CASE WHEN ${readState(tx, at)} = 'ready' THEN p.amount_due_xof ELSE 0 END)::int4 AS amount_due_xof,
            ${us(tx, tx`r.deadline`)} AS deadline_us, ${us(tx, tx`p.created_at`)} AS created_us,
            ${readState(tx, at)} AS state, r.on_hold, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
-           z.name AS zone_name, snapshot.version AS product,
+           z.name AS zone_name, ${ofPlan(tx, at)}, snapshot.version AS product,
            CASE WHEN d.id IS NULL THEN NULL ELSE ${us(tx, tx`d.handed_over_at`)} END AS handed_over_us,
            d.branch_name AS receipt_branch_name, d.zone_id AS receipt_zone_id, d.zone_name AS receipt_zone_name,
            d.paid_at_counter_xof::int4 AS paid_at_counter_xof, d.paid_online_xof::int4 AS paid_online_xof,
@@ -165,6 +166,7 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
     LEFT JOIN app.redemption d ON d.purchase_id = p.id
     JOIN app.branch b ON b.id = r.branch_id
     JOIN app.zone z ON z.id = b.zone_id
+    ${fromPlan(tx)}
     ${offerAgreed(tx)}
     JOIN LATERAL (${versionNumbered(tx, agreedVariant(tx), agreedVersion(tx))}) snapshot ON true
     WHERE ${rest}
@@ -232,6 +234,7 @@ function fieldsOf(row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow)
     on_hold: row.on_hold,
     reservation_id: row.reservation_id,
     deadline: instant(row.deadline_us),
+    ...campaignPart(row),
     ...(receipt === undefined ? {} : { receipt }),
     server_time: contractInstant(now.epochMicroseconds),
   };
@@ -248,6 +251,7 @@ const reviewable = (row: PurchaseRow, review?: ReviewRow) =>
 /** The contract's Purchase, for its buyer: its review once written; never who confirmed the handover. */
 const purchaseOf = (row: PurchaseRow, review: ReviewRow | undefined, deps: Pick<Deps, "storage">, now: ServerNow) => ({
   ...fieldsOf(row, deps, now),
+  ...paymentPart(row),
   ...(review === undefined ? {} : { review: myReviewOf(review) }),
   reviewable: reviewable(row, review),
 });
@@ -269,6 +273,7 @@ const summaryOf = (row: PurchaseRow) => ({
   ...(row.handed_over_us === null ? {} : { handed_over_at: instant(row.handed_over_us) }),
   on_hold: row.on_hold,
   reviewable: reviewable(row),
+  ...campaignPart(row),
 });
 
 /** The contract's BranchPurchaseSummary: its product built as the BranchPurchase's (`productOf`). */
@@ -282,6 +287,7 @@ const branchSummaryOf = (row: PurchaseRow, deps: Pick<Deps, "storage">) => ({
   amount_due_xof: row.amount_due_xof,
   on_hold: row.on_hold,
   deadline: instant(row.deadline_us),
+  ...campaignPart(row),
   ...(row.handed_over_us === null ? {} : { handed_over_at: instant(row.handed_over_us) }),
 });
 
@@ -544,8 +550,11 @@ export async function listBranchPurchases(
     if ("refusal" in who) return who;
     const at = pgInstant(who.now.epochMicroseconds);
     const reference = query.reference === undefined ? tx`true` : tx`p.reference = ${query.reference}`;
-    // No purchase comes from a Plan d'offre yet: `api/st6-purchase` makes them (docs/plans/stage-6-api.md section 9).
-    const plan = query.campaign_id === undefined ? tx`true` : tx`false`;
+    // Another branch's plan, or none, lists nothing: the page is the branch's whatever the plan (T7).
+    const plan =
+      query.campaign_id === undefined
+        ? tx`true`
+        : tx`r.participation_id IN (SELECT q.id FROM app.participation q WHERE q.campaign_id = ${query.campaign_id})`;
     const page = await pageOf(
       tx,
       tx`r.branch_id = ${branchId}`,
@@ -602,6 +611,7 @@ async function mayRedeem(
 
 /** What the contract's refusals before the code read: the reservation as stored, its hold and deadline, the amount. */
 interface BeforeCode {
+  readonly source: SourceType;
   readonly stored: string;
   readonly on_hold: boolean;
   readonly deadline_us: string;
@@ -610,11 +620,11 @@ interface BeforeCode {
 
 /**
  * The contract's refusals before the code, in its order, at `now` (T1): handed over or cancelled,
- * STATE_CONFLICT; held by a case, PURCHASE_ON_HOLD; past its deadline, STATE_CONFLICT; another expected
- * amount, BALANCE_CHANGED; money due without the shop's receipt number, INVALID_REQUEST naming it.
+ * STATE_CONFLICT, and so is a plan's until `api/st6-counter` hands it over; held by a case, PURCHASE_ON_HOLD; past its
+ * deadline, STATE_CONFLICT; another expected amount, BALANCE_CHANGED; money due without the shop's receipt number, INVALID_REQUEST naming it.
  */
 function beforeCode(facts: BeforeCode, body: RedeemBody, now: ServerNow): Refused | undefined {
-  if (facts.stored !== "reserved") return CONFLICT;
+  if (facts.stored !== "reserved" || facts.source === "campaign") return CONFLICT;
   if (facts.on_hold) return { refusal: "PURCHASE_ON_HOLD" };
   if (now.epochMicroseconds >= (fromMicros(facts.deadline_us) ?? 0n)) return CONFLICT;
   if (body.expected_balance_xof !== facts.amount_due_xof) return { refusal: "BALANCE_CHANGED" };
@@ -660,7 +670,7 @@ async function attemptTurn(
     await tx`SELECT 1 FROM app.purchase WHERE id = ${purchaseId} FOR NO KEY UPDATE`;
     const now = await deps.clock.sample(tx);
     const [facts] = await tx<BeforeCode[]>`
-      SELECT r.state AS stored, r.on_hold, ${us(tx, tx`r.deadline`)} AS deadline_us,
+      SELECT r.source, r.state AS stored, r.on_hold, ${us(tx, tx`r.deadline`)} AS deadline_us,
              p.amount_due_xof::int4 AS amount_due_xof
       FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id
       WHERE p.id = ${purchaseId}

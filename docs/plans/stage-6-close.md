@@ -75,5 +75,5 @@ By hand, not by a test: a plan of a thousand places, all paid, was decided in un
 
 - **7b, the purchase:** `allot` takes each kept unit out of the plan's pool. `check_campaign_move` lets a plan give back only what nobody will collect: it changes there.
 - **7c, each buyer's money:** a job for each place that counted, which none has yet (`endCampaign`, `goesOn`): the order's final price, what a full payment has above it, the purchase.
-- **7d:** what ends such a purchase; the unit of a buyer whose money went back between the close and their purchase; and the shop's `result` (M15).
+- **7d:** what ends such a purchase, and the shop's `result` (M15). The unit of a buyer whose money went back between the close and their purchase is 7b's.
 - **9, Studio:** the close's delay, the list and the check on S06.

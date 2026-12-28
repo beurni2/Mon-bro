@@ -12,7 +12,9 @@
 // A release gives its units back to the line's uncovered units first, then to free stock (spec §9;
 // ./stock-ledger.ts `covering`): units a count didn't find were never there to come back.
 //
-// A reservation made at a price has no request and no offer (ADR-072): only its ids differ here.
+// A reservation made at a price has no request and no offer (ADR-072): only its ids differ here. One a Plan d'offre made
+// (./campaign-purchases.ts) has no hold to lapse: its buyer paid online, so it waits for them past its last day too, and
+// nothing here ever ends it by itself (T43; FQ135; `lapsedAt`).
 //
 // A release at the deadline never touches the request: its lock comes before the line's (ADR-042), so a
 // command holding a line can't take it. A request whose hold has passed reads as it would unreserved
@@ -24,6 +26,17 @@ import { newId } from "./ids.ts";
 import { covering, move, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
+
+/**
+ * Whether the reservation `r` ended at its deadline, as of `at` (T1): stored reserved, past it, and kept by no case. Never
+ * one a plan made.
+ */
+export const lapsedAt = (tx: postgres.TransactionSql, at: string) =>
+  tx`(r.state = 'reserved' AND NOT r.on_hold AND r.source <> 'campaign' AND r.deadline <= ${at})`;
+
+/** Whether the reservation `r` is there to collect at `at`: stored reserved, and not `lapsedAt`. */
+export const heldAt = (tx: postgres.TransactionSql, at: string) =>
+  tx`(r.state = 'reserved' AND (r.on_hold OR r.source = 'campaign' OR r.deadline > ${at}))`;
 
 /** A reservation still reserved, as a release reads it under its lock. */
 export interface Held {
@@ -104,9 +117,9 @@ export async function endHold(
 export async function releaseLapsed(tx: postgres.TransactionSql, line: Line, now: ServerNow): Promise<Line> {
   const at = pgInstant(now.epochMicroseconds);
   const lapsed = await tx<Held[]>`
-    SELECT id, user_id, intent_id, offer_id, branch_id, quantity, version FROM app.reservation
+    SELECT id, user_id, intent_id, offer_id, branch_id, quantity, version FROM app.reservation r
     WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
-      AND state = 'reserved' AND NOT on_hold AND deadline <= ${at}
+      AND ${lapsedAt(tx, at)}
     ORDER BY id COLLATE "C"
     FOR NO KEY UPDATE
   `;
@@ -115,10 +128,10 @@ export async function releaseLapsed(tx: postgres.TransactionSql, line: Line, now
   return after;
 }
 
-/** The variant's reservations held at `at`, by a case or before their deadline (T1), as one count for Studio's archive. */
+/** The variant's reservations there to collect at `at` (`heldAt`; T1), as one count for Studio's archive. */
 export const heldReservations = (tx: postgres.TransactionSql, variantId: string, at: string) => tx`
   SELECT count(*)::int FROM app.reservation r
-  WHERE r.variant_id = ${variantId} AND r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})
+  WHERE r.variant_id = ${variantId} AND ${heldAt(tx, at)}
 `;
 
 /**

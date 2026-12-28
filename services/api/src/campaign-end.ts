@@ -119,7 +119,8 @@ export async function endCampaign(
     payload: { branch_id: plan.branchId },
   });
   await jobDue(tx, "campaign.units", plan.id, newId("job"), now);
-  // What a buyer who counted in a plan that succeeded collects comes with `api/st6-purchase`, before « Paid joins » is on.
+  // What a buyer who counted in a plan that succeeded collects is made by itself (./campaign-purchases.ts `makePurchase`),
+  // from the worker's own job once `api/st6-close-money` has it, before « Paid joins » is on.
   const goesOn = ({ counted }: PlaceAtEnd) => counted && end.outcome === "successful";
   const over = places.filter((place) => place.open && !goesOn(place));
   await jobsDue(tx, "campaign.place", ids(over), now);
@@ -225,8 +226,8 @@ export type UnitsOutcome = "returned" | "gone" | "superseded";
 /**
  * The worker's `campaign.units` job, once a plan has ended: the units nobody will collect go back to its branch's free
  * stock, covering first what the line is short of (./campaign-pool.ts). A plan that succeeded keeps one for each buyer who
- * counted. It takes them once: a second run finds none. And what someone was quoted there without joining goes: it says who
- * looked at the plan, and nothing any more.
+ * counted, until their reservation holds it. A second run finds none to give back. And what someone was quoted there
+ * without joining goes: it says who looked at the plan, and nothing any more.
  */
 export async function returnUnits(deps: WorkerDeps, job: ClaimedJob): Promise<UnitsOutcome> {
   return deps.sql.begin(async (tx): Promise<UnitsOutcome> => {
@@ -243,12 +244,8 @@ export async function returnUnits(deps: WorkerDeps, job: ClaimedJob): Promise<Un
       variantId: plan.variant_id,
       condition: plan.condition,
     });
-    const [end] = await tx<{ kept: number }[]>`
-      SELECT CASE outcome WHEN 'successful' THEN confirmed ELSE 0 END AS kept
-      FROM app.campaign_end WHERE campaign_id = ${job.subjectId}`;
-    if (end === undefined) throw new Error("campaign-end: a plan that runs keeps its units");
     const now = await deps.clock.sample(tx);
-    await drainPool(tx, line, job.subjectId, end.kept, now);
+    await drainPool(tx, line, job.subjectId, now);
     await tx`
       DELETE FROM app.campaign_quote q
       WHERE q.campaign_id = ${job.subjectId}

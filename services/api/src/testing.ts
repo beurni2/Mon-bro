@@ -180,6 +180,7 @@ export { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-aler
 export { CHECKS_A_DAY, DRAW_HOUR, DRAW_SUBJECT, drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
 export { lapseReservation } from "./reservation-lapse.ts";
 export { drainPool, fillPool } from "./campaign-pool.ts";
+export { makePurchase } from "./campaign-purchases.ts";
 export { lockLine, lockVariants, type Line } from "./stock-ledger.ts";
 export { pickupCodeMatches, pickupDigest, pickupKeys, sealPickupCode } from "./pickup-codes.ts";
 export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";

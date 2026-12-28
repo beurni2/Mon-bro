@@ -368,6 +368,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "refund_owed_xof",
       "refunded_xof",
       "refund_state",
+      "reservation_id",
+      "purchase_id",
     ],
     // What joining would commit them to (B17; T33), and what came of « Payer » (T34).
     CampaignQuote: [
@@ -679,6 +681,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "pickup:PickupPlace",
       "server_time",
     ],
+    // What a plan adds to what it made (B23, M12, M16; ADR-078): the plan, the final price, what of it was paid online.
+    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late"],
     Reservation: [
       "id",
       "source",
@@ -692,12 +696,14 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "deadline",
       "on_hold",
       "stock_exception",
+      "campaign:CampaignPurchase",
       "purchase_id",
       "created_at",
       "version",
       "intent_id",
       "offer_id",
       "offer_version",
+      "payment_id",
       "unit_price_xof",
       "fees:OfferFee[]",
       "pickup:PickupPlace",
@@ -720,6 +726,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "deadline",
       "on_hold",
       "stock_exception",
+      "campaign:CampaignPurchase",
       "ended_at",
     ],
     PickupCode: ["reservation_id", "code", "expires_at", "server_time"],
@@ -738,8 +745,10 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "on_hold",
       "reservation_id",
       "deadline",
+      "campaign:CampaignPurchase",
       "receipt:Receipt",
       "server_time",
+      "payment_id",
       "review:MyReview",
       "reviewable",
     ],
@@ -817,6 +826,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "problems[]",
       "case_id",
       "campaign_id",
+      "purchase_id",
       "pay_url",
       "can_check",
       "server_time",
@@ -845,6 +855,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "handed_over_at",
       "on_hold",
       "reviewable",
+      "campaign:CampaignPurchase",
     ],
     // The buyer's own cases (B30; spec §14, §17; slice 8): the reference, what it's about by its reference,
     // title and branch, the statement and evidence (short-lived signed URLs, T14), the hold, the buyer's
@@ -1126,6 +1137,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "version_after",
       "note",
       "recorded_by:StockMovement.recorded_by",
+      "campaign_id",
       "recorded_at",
     ],
     "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
@@ -1184,6 +1196,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchProductChanged: ["outcome", "registration_id", "registration:BranchProduct"],
     BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration:BranchProduct"],
     BranchProductRejected: ["outcome", "variant_id", "condition", "registration_id", "reason"],
+    // What a plan adds to what it made (B23, M12, M16; ADR-078): the plan, the final price, what of it was paid online.
+    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late"],
     // The branch's reservations (M12; spec §14; FQ45, FQ48; T8, T13): each by its purchase's reference, the
     // product as reserved, the quantity, what the counter collects and the deadline, its state now. Never
     // a code, the buyer, the request or its budget.
@@ -1201,6 +1215,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "deadline",
       "on_hold",
       "stock_exception",
+      "campaign:CampaignPurchase",
       "purchase_id",
       "created_at",
     ],
@@ -1218,6 +1233,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "on_hold",
       "reservation_id",
       "deadline",
+      "campaign:CampaignPurchase",
       "receipt:Receipt",
       "server_time",
       "handed_over_by",
@@ -1249,6 +1265,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "amount_due_xof",
       "on_hold",
       "deadline",
+      "campaign:CampaignPurchase",
       "handed_over_at",
     ],
     // The branch's reviews (spec §20; FQ44, FQ70; T8, T13): as public, with whether it reported one and
