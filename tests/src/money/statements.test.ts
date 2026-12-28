@@ -162,9 +162,11 @@ describe("a day of the partner's account (spec §16; T40, T42)", () => {
       const asked = world.askedDays.length;
       await world.pass(3 * HOUR);
       expect(world.askedDays.slice(asked)).toEqual([first, first, first]);
+      expect(await world.late()).toEqual(["statements 1"]);
       said.clear();
       await world.pass(HOUR);
       expect(await daysKept(world)).toEqual([first, second]);
+      expect(await world.late()).toEqual([]);
       expect(await compared(world, first)).toEqual({ lines: 1, same: 1, theirs: 15_000, ours: 15_000, compared: true });
       expect(await differencesOf(world)).toEqual([]);
     }),

@@ -132,6 +132,40 @@ export const StudioFinanceWork = named(
   }),
 );
 
+export const LateWork = named(
+  "LateWork",
+  "One kind of work that Mon Bro should have done by itself and hasn't (spec §33): how much of it waits, and since when.",
+  Type.Object({
+    work: Type.Enum(
+      [
+        "photos",
+        "search",
+        "alerts",
+        "price_checks",
+        "reservations",
+        "payments",
+        "refunds",
+        "payouts",
+        "statements",
+        "plans",
+        "cleanup",
+      ],
+      {
+        description:
+          "`photos`, photos and documents sent, to check or to show; `search`, the catalog's search by meaning; `alerts`, the buyers' price alerts; `price_checks`, the week's prices to check; `reservations`, those nobody collected, whose units go back on sale; `payments`, what the partner says of a payment; `refunds`, money to give back; `payouts`, what's paid to shops; `statements`, the partner's daily statements; `plans`, the close of a plan and what follows it for its buyers; `cleanup`, what Mon Bro must delete.",
+      },
+    ),
+    waiting: count("How many of them wait."),
+    since: instant("Since when the oldest one has been due, or has failed."),
+  }),
+);
+
+export const StudioServiceHealth = named(
+  "StudioServiceHealth",
+  "What Mon Bro does by itself and hasn't done, half an hour after it was due, began to fail or first met the partner's silence, the oldest first; empty when all goes on. Never a name, an id or an error's words (T13). Mon Bro tries each again by itself.",
+  Type.Object({ late: Type.Array(LateWork), server_time: serverTime() }),
+);
+
 export const StudioOverview = named(
   "StudioOverview",
   "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues their roles may list. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98). From Stage 4, `finance`, for them alone.",
@@ -152,6 +186,11 @@ export const StudioOverview = named(
     }),
     ai_spending: opt(StudioAiSpendingLine),
     finance: opt(StudioFinanceWork),
+    late_since: opt(
+      instant(
+        "Since when something Mon Bro does by itself has been late (`getStudioServiceHealth`), for administrators alone. Absent while nothing is.",
+      ),
+    ),
     server_time: serverTime(),
   }),
 );
@@ -644,7 +683,7 @@ export const BranchCheckDecision = tagged(
 
 export const FeatureKey = named(
   "FeatureKey",
-  "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the five AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search and the private offer's guidance; `ai_price_guidance`, Le Prix du Jour's search in the buyer's words; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
+  "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the five AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search, the private offer's guidance and a plan's terms in one sentence (M13); `ai_price_guidance`, Le Prix du Jour's search in the buyer's words; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
   Type.Enum([
     "requests",
     "daily_prices",

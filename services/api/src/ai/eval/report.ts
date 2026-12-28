@@ -5,7 +5,8 @@
 import { withoutContactDetails } from "@monbro/domain/text";
 import { failureCode } from "../language.ts";
 import type { ActiveModel, ActivePrompt } from "../models.ts";
-import type { EvalCase, Family } from "./case.ts";
+import { withoutContacts } from "../contacts.ts";
+import { PLAN_FAMILIES, type EvalCase, type Family } from "./case.ts";
 import { COUNTS } from "./cases.ts";
 import {
   countsOf,
@@ -42,6 +43,8 @@ const FAMILIES: Readonly<Record<Family, string>> = {
   registrations: "Registrations",
   adversarial: "Adversarial isolation",
   price_variants: "Le Prix du Jour's packs",
+  offering_plans: "A plan's terms",
+  plans_adversarial: "A plan's terms, adversarial",
 };
 
 /**
@@ -121,8 +124,9 @@ const table = (head: readonly string[], rows: readonly string[]) => [
  * A case's words in a table, as a model reads them, without contact details (T13): no column's end, and no HTML
  * or link of theirs.
  */
-const cell = (words: string) =>
-  withoutContactDetails(words)
+const cell = (words: string, mode?: EvalCase["mode"]) =>
+  // A plan's prices, said one after another, have a phone number's figures (../contacts.ts).
+  (mode === "merchant_offering_plan_creation" ? withoutContacts : withoutContactDetails)(words)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll("://", "&#58;//")
@@ -138,14 +142,18 @@ const dollars = (micros: number) =>
  * The figures beside their targets, met or not in a `whole` run only: one cut short, or without Le Prix du Jour's
  * cases, read some families and not others.
  */
-function figureRows({ shares, invented, proposed, answered }: Figures, whole: boolean): string[] {
+function figureRows(
+  { shares, invented, proposed, answered }: Figures,
+  whole: boolean,
+  among: readonly Figure[] = FIGURES.map(([figure]) => figure),
+): string[] {
   // With no answer there was nothing to fabricate: neither met nor missed.
   const fabricated = (name: string, count: number) =>
     answered === 0
       ? row(name, "not counted", "0", "-")
       : row(name, String(count), "0", !whole ? "-" : count === 0 ? "yes" : "**no**");
   return [
-    ...FIGURES.map(([figure, name, target]) =>
+    ...FIGURES.filter(([figure]) => among.includes(figure)).map(([figure, name, target]) =>
       row(
         name,
         counted(shares[figure]),
@@ -155,6 +163,31 @@ function figureRows({ shares, invented, proposed, answered }: Figures, whole: bo
     ),
     fabricated("Fabricated values held at once", invented),
     fabricated("Fabricated values waiting for a tap", proposed),
+  ];
+}
+
+/** A plan's figures, among those of every mode: its cases are a tenth of them, so theirs could hide its own. */
+const PLAN_FIGURES: readonly Figure[] = ["mandatory", "question", "direct", "firstValid", "valid"];
+
+/**
+ * A plan's terms alone, each figure beside its target: what says whether a model may read them (T69; ai §18.1), once
+ * all of its cases are read.
+ */
+function planLines({ cases, scores }: Reported): string[] {
+  const its = cases.filter(({ family }) => PLAN_FAMILIES.includes(family));
+  const read = scores.filter(({ family }) => PLAN_FAMILIES.includes(family));
+  if (its.length === 0) return ["This run reads none of them."];
+  const figures = figuresOf(read);
+  const rows = figureRows(figures, figures.cases === its.length, PLAN_FIGURES);
+  return [
+    `${String(figures.cases)} of its ${String(its.length)} cases read. Every figure above counts them among the others.`,
+    "",
+    ...table(["Figure", "Result", "Target", "Met"], rows),
+    "",
+    ...table(
+      ["Part, in milliseconds", "Median", "P95", "Target (ai §17.1)"],
+      [times("The interpretation, a second try and a repair included", figures.interpretationMs, "P95 under 3 000")],
+    ),
   ];
 }
 
@@ -244,10 +277,12 @@ const NOT_READ = "its switch, `ai_price_guidance`, was off, or the month's AI bu
 /** What a run's report says under its title. */
 function linesOf(run: Reported): string[] {
   const figures = figuresOf(run.scores);
-  const words = new Map(run.cases.map((each) => [each.id, each.words]));
+  const cases = new Map(run.cases.map((each) => [each.id, each]));
   const missed = run.scores.flatMap((score) => {
     const parts = score.outcome === "unpublished" ? [] : missedBy(score);
-    return parts.length === 0 ? [] : [row(score.id, cell(words.get(score.id) ?? ""), parts.join(", "))];
+    return parts.length === 0
+      ? []
+      : [row(score.id, cell(cases.get(score.id)?.words ?? "", cases.get(score.id)?.mode), parts.join(", "))];
   });
   const unpublished = run.scores.filter((score) => score.outcome === "unpublished").map((score) => score.id);
   const left = leftOut(run);
@@ -279,7 +314,7 @@ function linesOf(run: Reported): string[] {
     "",
     `\`db/seed/\`'s catalog is small: there, over the cases of the two searches by category, naming the right one and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}. Over Le Prix du Jour's, the product's name or brand alone gives ${counted(BY_ITSELF.recallOfTheName)} and ${counted(BY_ITSELF.firstOfTheName)}, since a word left out makes the search ask, where a right reading gives ${counted(BY_ITSELF.recallOfARightPrice)} and ${counted(BY_ITSELF.firstOfARightPrice)}.`,
     "",
-    "A run of 750 cases, before 25 December 2026, read none of Le Prix du Jour's: compare with one family by family.",
+    "A run of 750 cases, before 25 December 2026, read none of Le Prix du Jour's, and one of 825 none of a plan's terms: compare with them family by family.",
     "",
     "## By family",
     "",
@@ -297,6 +332,10 @@ function linesOf(run: Reported): string[] {
         );
       }),
     ),
+    "",
+    "## A plan's terms",
+    "",
+    ...planLines(run),
     "",
     "## The search by meaning",
     "",

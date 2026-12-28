@@ -1,6 +1,6 @@
 # Stage 6: money taken for another shop, and a day that can't be read
 
-`claude/money-nobody-asked-17984627188927`, on 28 December 2026. Migration `0100_money_elsewhere.sql`; no route. Its sources: spec §15, §16, §17; T13, T34, T35, T38, T39, T56, T59; F13; S09, S12.
+`claude/money-nobody-asked-17984627188927`, on 28 December 2026. Migration `0101_money_elsewhere.sql`; no route. Its sources: spec §15, §16, §17; T13, T34, T35, T38, T39, T56, T59; F13; S09, S12.
 
 ## 1. Money the partner took for another shop goes back
 

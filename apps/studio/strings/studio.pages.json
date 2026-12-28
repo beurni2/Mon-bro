@@ -1234,6 +1234,33 @@
       "link": "Voir le budget IA"
     }
   },
+  "service": {
+    "title": "Travail automatique",
+    "loading": "Chargement de ce que Mon Bro fait tout seul…",
+    "unavailableTitle": "Page indisponible",
+    "well": "Tout avance normalement.",
+    "lateTitle": "Ce qui attend",
+    "waiting": "{count} en attente depuis le {time}",
+    "goesOn": "Mon Bro réessaie tout seul. Si rien n’a bougé dans une heure, signalez-le à la personne qui s’occupe de la technique.",
+    "work": {
+      "photos": "Photos et documents envoyés",
+      "search": "Produits à ajouter à la recherche",
+      "alerts": "Alertes de prix aux acheteurs",
+      "price_checks": "Choix des prix à contrôler",
+      "reservations": "Réservations finies, produits à remettre en vente",
+      "payments": "Paiements à confirmer",
+      "refunds": "Remboursements",
+      "payouts": "Versements aux boutiques",
+      "statements": "Relevés du partenaire",
+      "plans": "Fin des Plans d’offre",
+      "cleanup": "Anciennes données à supprimer",
+      "other": "Autre travail de Mon Bro"
+    },
+    "line": {
+      "title": "Mon Bro a du retard depuis le {time}",
+      "link": "Voir ce qui attend"
+    }
+  },
   "usage": {
     "period": {
       "label": "Période",

@@ -151,7 +151,7 @@ export const MARKET_PAGES: Group = {
   ],
 };
 
-/** Réglages → Technique (ADR-073): the pages about how the AI and the search by meaning run, which daily
+/** Réglages → Technique (ADR-073): the pages about what Mon Bro does by itself, the AI and the search by meaning, which daily
  * work never needs. */
 export const AI_PAGES: Group = {
   key: "ai",
@@ -159,6 +159,13 @@ export const AI_PAGES: Group = {
   label: "nav.ai",
   opens: "list",
   pages: [
+    {
+      key: "service",
+      href: "/reglages/ia/service",
+      label: "nav.service",
+      about: "nav.about.service",
+      operation: "getStudioServiceHealth",
+    },
     {
       key: "aiBudget",
       href: "/reglages/ia/budget",

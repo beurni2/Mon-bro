@@ -1697,8 +1697,12 @@ const AUDIENCES: Readonly<
       "environment",
       "ai_spending",
       "finance",
+      "late_since",
       "server_time",
     ],
+    // What Mon Bro does by itself and hasn't done, for administrators alone: counts and times.
+    StudioServiceHealth: ["late", "server_time"],
+    LateWork: ["work", "waiting", "since"],
     "StudioOverview.localities": ["active", "inactive"],
     StudioQueue: ["queue", "open"],
     // S01's AI spending line, admin and finance alone (FQ98): no amount.
@@ -2680,12 +2684,15 @@ const AUDIENCES: Readonly<
 };
 
 /**
- * What Studio answers only to admin and finance: S01's AI spending line (FQ98), and all of a payment, a refund or a
+ * What Studio answers only to admin and finance, or to admin alone (what Mon Bro does by itself and hasn't done, spec §33):
+ * S01's AI spending line (FQ98), and all of a payment, a refund or a
  * payout (FQ71, FQ124), but for the sale and its shop's share, which support reads in a case about it (S07); and the file of a proof on such a
  * case, which may name the payer: support reads that it's there.
  */
 const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
-  StudioOverview: ["ai_spending", "finance"],
+  StudioOverview: ["ai_spending", "finance", "late_since"],
+  StudioServiceHealth: ["late", "server_time"],
+  LateWork: ["work", "waiting", "since"],
   StudioProof: ["url", "url_expires_at"],
   StudioCaseMoney: ["correction_options", "options_wait_for", "corrections"],
   StudioSupportCaseSummary: ["correction_waits"],

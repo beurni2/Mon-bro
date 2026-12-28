@@ -16,6 +16,17 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     ok: { status: 200, json: s.Health },
   },
   {
+    id: "getWorkHealth",
+    method: "get",
+    path: "/v1/health/work",
+    summary: "Check that Mon Bro's own work goes on",
+    description:
+      "Answers 200 while everything Mon Bro does by itself goes on, and 503 with no body when some of it has been late for half an hour (`getStudioServiceHealth` says what, to administrators), or when the database doesn't answer. For whoever watches from outside; the API itself still answers. Public, and carries nothing but the server's clock.",
+    public: true,
+    unavailable: true,
+    ok: { status: 200, json: s.Health },
+  },
+  {
     id: "requestSignInCode",
     method: "post",
     path: "/v1/auth/code",

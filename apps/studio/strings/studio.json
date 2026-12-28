@@ -47,6 +47,7 @@
     "switches": "Fonctions",
     "ai": "Technique",
     "aiModels": "Modèles et consignes",
+    "service": "Travail automatique",
     "aiBudget": "Budget IA",
     "aiUsage": "Usage IA",
     "about": {
@@ -56,7 +57,8 @@
       "measures": "Ce que le catalogue contient, et ce qui lui manque.",
       "aiModels": "Le modèle actif pour chaque rôle, et les versions de consigne.",
       "aiBudget": "Les dépenses d’IA du mois, la limite et les seuils d’alerte.",
-      "aiUsage": "Les requêtes, les erreurs et le coût par mode, sur une période."
+      "aiUsage": "Les requêtes, les erreurs et le coût par mode, sur une période.",
+      "service": "Ce que Mon Bro fait tout seul, et ce qui attend."
     },
     "inArea": "{area} · ",
     "category": "Catégorie",

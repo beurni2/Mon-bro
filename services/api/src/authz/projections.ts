@@ -1805,8 +1805,12 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "environment",
       "ai_spending:StudioAiSpendingLine",
       "finance:StudioFinanceWork",
+      "late_since",
       "server_time",
     ],
+    // What Mon Bro does by itself and hasn't done (spec §33), for administrators alone: counts and times.
+    StudioServiceHealth: ["late:LateWork[]", "server_time"],
+    LateWork: ["work", "waiting", "since"],
     "StudioOverview.localities": ["active", "inactive"],
     StudioQueue: ["queue", "open"],
     // S01's AI spending line (FQ98), for admin and finance alone: the month, the highest threshold crossed,

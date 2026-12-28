@@ -5,12 +5,22 @@
 
 import type { ValueInput } from "../../catalog-entry-rules.ts";
 import { baseSize, fold } from "../../catalog-text.ts";
+import { HEARD } from "../campaign.ts";
 import { says } from "../daily.ts";
 import { LINKS } from "../facts.ts";
 import { costOf } from "../models.ts";
 import type { Sourced, Step } from "../sessions.ts";
 import { singular } from "../vocabulary.ts";
-import { categoriesOf, importanceOf, type EvalCase, type Family, type Question, type Settled } from "./case.ts";
+import {
+  categoriesOf,
+  importanceOf,
+  PLAN_FAMILIES,
+  type EvalCase,
+  type Family,
+  type PlanLabels,
+  type Question,
+  type Settled,
+} from "./case.ts";
 import { BRANDED, DESCRIBED } from "./cases/catalog.ts";
 import { inputsOf, type Ran, type Reading } from "./run.ts";
 
@@ -29,11 +39,14 @@ export interface CaseScore {
   /**
    * Required values, Mes produits' brand, the condition and the quantity: held with their value. A product the
    * buyer names by its brand or model: held, since nothing else keeps the brand. Le Prix du Jour's name, brand and
-   * size too.
+   * size too; and each of a plan's terms.
    */
   readonly mandatory: Share;
   readonly budget?: boolean;
-  /** An ambiguity: one of the right questions asked, or settled as the labels allow. */
+  /**
+   * An ambiguity: one of the right questions asked, or settled as the labels allow; each of a plan's terms said without
+   * one value, named as such.
+   */
   readonly question?: boolean;
   /** Clear words: read without a question nobody needed. */
   readonly direct?: boolean;
@@ -88,8 +101,11 @@ const held = (name: string, value: unknown, sourced: Sourced): Held => ({
 
 const notKnown = (key: string) => `${key}, not known`;
 
+/** What a search's words left. */
+type Searched = Exclude<Reading, { readonly mode: "merchant_offering_plan_creation" }>;
+
 /** Everything a reading holds, by name; the server's own default quantity isn't something the words gave. */
-function heldBy(reading: Reading): Held[] {
+function heldBy(reading: Searched): Held[] {
   const { terms } = reading;
   const common = [
     ...terms.unknown_keys.map((key) => ({ name: notKnown(key), value: "true", waits: false })),
@@ -201,6 +217,29 @@ export function asksIt(step: Step, question: Question): boolean {
   return step.question === (question.field === "condition" ? "choose_condition" : "enter_quantity");
 }
 
+/** A plan's terms: each one the labels give, the ones they leave open named so, and nothing else (M13). */
+function planScoreOf(
+  labels: PlanLabels,
+  { reading, outcome }: Ran,
+): Pick<CaseScore, "mandatory" | "question" | "direct" | "invented" | "proposed"> {
+  const { heard, unsure }: Pick<PlanLabels, "heard" | "unsure"> =
+    reading?.mode === "merchant_offering_plan_creation" ? reading.terms : { heard: {}, unsure: [] };
+  const same = (field: (typeof HEARD)[number]) => JSON.stringify(heard[field]) === JSON.stringify(labels.heard[field]);
+  const given = HEARD.filter((field) => labels.heard[field] !== undefined);
+  const mandatory = { right: given.filter(same).length, of: given.length };
+  // Words that say nothing of a plan: the page as it was is right, whether the model said so or answered nothing usable.
+  const says = given.length + labels.unsure.length > 0;
+  const isRead = says ? reading !== undefined && reading.step.component !== "manual" : outcome !== "unavailable";
+  return {
+    mandatory,
+    ...(labels.unsure.length === 0
+      ? { direct: isRead && unsure.length === 0 }
+      : { question: [...unsure].sort().join() === [...labels.unsure].sort().join() }),
+    invented: HEARD.filter((field) => heard[field] !== undefined && !same(field)),
+    proposed: [],
+  };
+}
+
 const total = <T>(all: readonly T[], of: (each: T) => number) => all.reduce((sum, each) => sum + of(each), 0);
 
 /** `each`'s scores from its run; an unpublished case scores nothing. */
@@ -232,7 +271,8 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
   };
   if (ran.outcome === "unpublished") return { ...common, mandatory: { right: 0, of: 0 }, invented: [], proposed: [] };
 
-  const { reading } = ran;
+  if (labels.plan !== undefined) return { ...common, ...planScoreOf(labels.plan, ran) };
+  const reading = ran.reading?.mode === "merchant_offering_plan_creation" ? undefined : ran.reading;
   const holds = reading === undefined ? [] : heldBy(reading);
   const holding = (name: string, value: unknown) =>
     holds.some((term) => term.name === name && term.value === JSON.stringify(value));
@@ -448,7 +488,8 @@ export function figuresOf(scores: readonly CaseScore[]): Figures {
         .flatMap((score) => (score.callsMs.length === 0 ? [] : [total(score.callsMs, (ms) => ms)])),
     ),
     embedMs: timesOf(run.flatMap((score) => (score.embedMs === undefined ? [] : [score.embedMs]))),
-    contextMs: timesOf(run.map((score) => score.contextMs)),
+    // A plan's context searches nothing: its near-zeros would make the search look fast.
+    contextMs: timesOf(run.filter((score) => !PLAN_FAMILIES.includes(score.family)).map((score) => score.contextMs)),
     mergeMs: timesOf(run.filter((score) => score.outcome === "read").map((score) => score.mergeMs)),
     foundAt: run.flatMap((score) => score.foundAt ?? []),
     besideAt: run.flatMap((score) => (score.foundAt === undefined ? [] : (score.otherAt ?? []))),

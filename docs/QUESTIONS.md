@@ -837,3 +837,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - While the founder is alone in Studio, nobody can approve that money (FQ127), so such a shop waits for a second person.
     - The other readings: Mon Bro always keeps a sum at the partner, so that no shop waits; or the shop is paid as soon as the loss is approved, and Mon Bro makes up for it within a time to choose, other people's money paying meanwhile.
     - Needed by: a real partner (FQ21), Stage 8. Until then the simulated one holds no real money.
+- **FQ152. How Mon Bro warns the founder when something it does by itself has stopped.**
+    - Spec §33 asks for alerts and §34 for someone who watches; neither says how the founder is told. Studio now says it (« À traiter », then « Réglages › Technique › Travail automatique »), but only to whoever opens it. Raised by the repair of what's built (`docs/plans/stage-6-service-page.md`); reserved through the coordinator, 2026-12-28.
+    - **Default,** as built: Studio alone says it, and no message leaves by itself.
+    - The other readings: GitHub, which already builds Mon Bro, asks the server every so often whether something is late and sends the founder its own e-mail when it is, at no cost and with nothing in it but that, once and not at each look, since it stays late until it's repaired; or an outside service that watches sites, with an account of its own.
+    - Needed by: the pilot, when a stopped refund or an unclosed Plan d'offre concerns real people.

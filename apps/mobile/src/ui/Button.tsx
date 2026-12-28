@@ -5,6 +5,7 @@
 import type { ComponentRef, Ref } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
+import { aloud } from "./aloud.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { color, radius, touch } from "./theme.ts";
 import { HANG, Txt } from "./Txt.tsx";
@@ -55,8 +56,8 @@ export function Button({
       // as a button at all (and the testing library, like the phone, presses nothing through it).
       disabled={inactive}
       accessibilityRole="button"
-      accessibilityLabel={busy && busyLabel ? busyLabel : (spoken ?? label)}
-      accessibilityHint={hint}
+      accessibilityLabel={aloud(busy && busyLabel ? busyLabel : (spoken ?? label))}
+      accessibilityHint={hint === undefined ? undefined : aloud(hint)}
       accessibilityState={{ disabled: inactive, busy: Boolean(busy), ...(expanded === undefined ? {} : { expanded }) }}
       style={({ pressed }) => [
         styles.base,

@@ -1,4 +1,4 @@
--- 0100: money taken for another shop, and a day of the partner's that can't be read (spec §16; S09, S12; F13; T13, T34, T56;
+-- 0101: money taken for another shop, and a day of the partner's that can't be read (spec §16; S09, S12; F13; T13, T34, T56;
 -- docs/plans/stage-6-money-elsewhere.md). A new column, two new tables and an index; expansion only (T59).
 
 -- The partner says it took it under our reference for another shop than its order's, or for one it doesn't name: it pays

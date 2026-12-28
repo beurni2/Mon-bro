@@ -47,6 +47,7 @@ import {
   type FakeLead,
   type Variant,
 } from "./fake-api.ts";
+import { forgetLayout, laidOut } from "./laid-out.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -320,6 +321,20 @@ test("a value taken from the shop's words that the server refuses says so under 
   );
 });
 
+test("a price taken from the shop's words that makes the total too high says so under its card, the amount in full (T48)", async () => {
+  await compose();
+  await prefill();
+  for (const field of ["registration", "unitPrice", "warranty", "validity"])
+    await press(`offer-proposal-confirm-${field}`);
+  await press("offer-options-open");
+  await fireEvent.changeText(screen.getByTestId("offer-fees"), "1000000000");
+  await press("offer-confirm");
+  await press("offer-preview");
+  const refused = screen.getByTestId("offer-error-unitPrice");
+  expect(refused).toHaveTextContent(tp("offers.compose.errors.total", { amount: formatAmount(1_000_000_000) }));
+  expect(refused.props.accessibilityLabel).toBe("Le total ne peut pas dépasser 1000000000 francs CFA.");
+});
+
 test("a warranty the shop said beyond the five choices is offered and sent as said", async () => {
   const lead = await compose();
   world.offerGuide.next.push({
@@ -363,6 +378,8 @@ test("« Remplir le formulaire » opens the form as built, discards the session 
   reply(`POST ${MESSAGES}`, on.reply);
   await prefill();
   expect(screen.getByTestId("offer-guide-reading")).toBeTruthy();
+  // Nothing moves under the shop's fingers when a try fails: its words are still while they're read.
+  expect(screen.getByTestId("offer-guide-words").props.editable).toBe(false);
   // A second press while the words are on their way sends nothing more.
   await press("offer-guide-prefill");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
@@ -617,6 +634,18 @@ test("RATE_LIMITED says the server's wait in vous, nothing sent, the words kept"
   expect(screen.getByTestId("offer-describe")).toBeTruthy();
   expect(screen.getByTestId("offer-guide-line")).toHaveTextContent(tooManyPro(30));
   expect(screen.getByTestId("offer-guide-words").props.value).toBe("TCL à 145 000");
+});
+
+test("what a try came to is brought into view each time: on a small phone it's under the bar", async () => {
+  await compose();
+  const scrolls = laidOut("offer-describe");
+  for (const nth of [1, 2]) {
+    reply(`POST ${MESSAGES}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+    await prefill("TCL à 145 000");
+    expect(screen.getByTestId("offer-guide-line")).toBeTruthy();
+    expect(scrolls()).toHaveLength(nth);
+  }
+  forgetLayout();
 });
 
 test("a lost answer keeps the words; « Préremplir mon offre » sends them again under the same key (T54)", async () => {
