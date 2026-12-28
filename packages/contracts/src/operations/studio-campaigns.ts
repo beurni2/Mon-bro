@@ -47,7 +47,7 @@ export const STUDIO_CAMPAIGN_OPERATIONS: Operation[] = [
     path: "/v1/studio/campaigns/{campaign_id}/decisions",
     summary: "Stop, resume or cancel a plan",
     description:
-      "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. A shop's activity and the switches have their own pages (S03, S14).",
+      "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. For whoever holds a role at its shop or has a place there, FORBIDDEN naming `campaign_id`: another person decides (FQ150; `your_part`). A shop's activity and the switches have their own pages (S03, S14).",
     studioRoles: ["admin"],
     idempotent: true,
     body: c.StudioCampaignDecision,

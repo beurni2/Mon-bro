@@ -12,7 +12,9 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { mayPublish } from "./authz/campaigns.ts";
 import { previewOf, publisher, soldBy } from "./campaign-drafts.ts";
+import { decisionsOf } from "./campaign-decisions.ts";
 import { closeAt, endCampaign, lockCampaign } from "./campaign-end.ts";
+import { campaignPage } from "./campaign-list.ts";
 import { fillPool } from "./campaign-pool.ts";
 import { resultOf } from "./campaign-result.ts";
 import { unreadable, type Draft } from "./campaign-terms.ts";
@@ -211,9 +213,8 @@ export async function publishBranchCampaign(
 async function pageOf(deps: Deps, tx: Tx, branchId: string, campaignId: string, now: ServerNow): Promise<Outcome> {
   const row = await campaignAt(tx, branchId, campaignId, now);
   if (row === undefined) throw new Error("branch-campaigns: a plan went missing in its own transaction");
-  return {
-    ok: { status: 201, audience: "branch", schema: "BranchCampaign", value: branchCampaignOf(row, deps, now), now },
-  };
+  const value = branchCampaignOf(row, deps, now, { decisions: await decisionsOf(tx, campaignId) });
+  return { ok: { status: 201, audience: "branch", schema: "BranchCampaign", value, now } };
 }
 
 /**
@@ -280,20 +281,16 @@ export async function getBranchCampaign(
     );
     const [row] = rows;
     if (row === undefined) return { refusal: "NOT_FOUND" } as const;
-    return { view: branchCampaignOf(row, deps, now, await resultOf(tx, row, now)) };
+    const story = { decisions: await decisionsOf(tx, id), result: await resultOf(tx, row, now) };
+    return { view: branchCampaignOf(row, deps, now, story) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   return send(reply, 200, "branch", "BranchCampaign", answer.view);
 }
 
-/** The last plan a page showed: `r` while it ran, `e` once it had ended, then its id. */
-const CURSOR = /^([re])\.([A-Za-z0-9_-]{1,64})$/u;
-
 /**
- * The branch's plans (listBranchCampaigns; M14, M18): those still running, the soonest to close first, then id; then those
- * that have ended, the last first, then id. `view` keeps one of the two. A plan's close never moves, nor does its end,
- * so the cursor finds its place even when its plan ended since: none is missed, and one that ended between two pages may
- * be there twice. A cursor that names none of the branch's answers INVALID_REQUEST, whatever it names (T7).
+ * The branch's plans (listBranchCampaigns; M14, M18): those still running, then those that have ended (./campaign-list.ts);
+ * `view` keeps one of the two. A cursor that names none of the branch's answers INVALID_REQUEST, whatever it names (T7).
  */
 export async function listBranchCampaigns(
   deps: Deps,
@@ -305,40 +302,14 @@ export async function listBranchCampaigns(
   const answer = await deps.sql.begin(async (tx) => {
     const who = await follower(deps, tx, request);
     if ("refusal" in who) return who;
-    let after = tx`true`;
-    if (cursor !== undefined) {
-      const [, kind, id = ""] = CURSOR.exec(cursor) ?? [];
-      const [from] = await tx<{ ended: boolean }[]>`
-        SELECT e.campaign_id IS NOT NULL AS ended
-        FROM app.campaign c LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
-        WHERE c.id = ${id} AND c.branch_id = ${branchId}`;
-      if (from === undefined || (kind === "e" && !from.ended)) {
-        return { refusal: "INVALID_REQUEST", facts: { param: "cursor" } } as const;
-      }
-      const running = tx`(c.closes_at, c.id COLLATE "C") >
-        (SELECT f.closes_at, f.id COLLATE "C" FROM app.campaign f WHERE f.id = ${id})`;
-      const last = tx`(SELECT f.ended_at FROM app.campaign_end f WHERE f.campaign_id = ${id})`;
-      after =
-        kind === "r"
-          ? tx`(e.campaign_id IS NOT NULL OR ${running})`
-          : tx`(e.ended_at < ${last} OR (e.ended_at = ${last} AND c.id COLLATE "C" > ${id} COLLATE "C"))`;
-    }
-    const kept = view === undefined ? tx`true` : tx`(e.campaign_id IS NOT NULL) = ${view === "ended"}`;
-    const { rows, now } = await campaignsAt(
-      deps.clock,
-      tx,
-      who.now,
-      () => tx`c.branch_id = ${branchId} AND ${kept} AND ${after}
-        ORDER BY e.ended_at DESC NULLS FIRST, CASE WHEN e.campaign_id IS NULL THEN c.closes_at END, c.id COLLATE "C"
-        LIMIT ${limit + 1}`,
-    );
-    const shown = rows.slice(0, limit);
-    const last = rows.length > limit ? shown.at(-1) : undefined;
+    const of = tx`c.branch_id = ${branchId}`;
+    const page = await campaignPage(deps.clock, tx, who.now, { of, view, cursor, limit });
+    if (page === null) return { refusal: "INVALID_REQUEST", facts: { param: "cursor" } } as const;
     return {
       page: {
-        items: shown.map((row) => branchCardOf(row, deps)),
-        ...(last === undefined ? {} : { next_cursor: `${last.ended_us === null ? "r" : "e"}.${last.id}` }),
-        server_time: contractInstant(now.epochMicroseconds),
+        items: page.rows.map((row) => branchCardOf(row, deps)),
+        ...(page.next === undefined ? {} : { next_cursor: page.next }),
+        server_time: contractInstant(page.now.epochMicroseconds),
       },
     };
   });

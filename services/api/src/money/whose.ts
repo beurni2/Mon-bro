@@ -54,6 +54,18 @@ export const moneyOfPayout = (tx: Tx, payoutId: string): Promise<MoneyFacts> =>
   factsOf(tx`SELECT NULL AS buyer, p.merchant_id AS merchant FROM app.payout p WHERE p.id = ${payoutId}`);
 
 /**
+ * A Plan d'offre's (S06): its shop's, whose sales it makes or ends, and the operator's own when they have a place there,
+ * paid or being paid, whose price and money a decision may change. Read once the plan's lock is held: nobody takes a place
+ * without it (ADR-079).
+ */
+export const moneyOfPlan = (tx: Tx, campaignId: string, operatorId: string): Promise<MoneyFacts> =>
+  factsOf(tx`
+    SELECT (SELECT p.user_id FROM app.participation p
+            WHERE p.campaign_id = c.id AND p.user_id = ${operatorId} AND p.ended_at IS NULL) AS buyer,
+           c.merchant_id AS merchant
+    FROM app.campaign c WHERE c.id = ${campaignId}`);
+
+/**
  * What a difference with the partner is about. A movement that's about nothing asked for here is of whoever's payment the
  * partner named for it, if it named one, and nobody's otherwise.
  */

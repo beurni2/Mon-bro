@@ -50,10 +50,12 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
     const line = [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
       ...["provisional_xof", "maximum_xof", "final_xof", "opens_at", "stops", "closes_at", "branch", "late"],
+      "cancelled_at",
     ];
     const page = [
       ...["published_at", "warranty_months", "tiers", "upfront", "cancel_before", "pickup", "next"],
       ...["result_expected_at", "stock", "close", "pickups", "if_cancelled", "back_xof", "cancelled", "decisions"],
+      ...["unsettled", "your_part"],
       ...["at", "by", "act", "reason", "server_time"],
     ];
     expect(own("listStudioCampaigns", "StudioCampaignSummary")).toEqual([...line].sort());
@@ -209,22 +211,43 @@ describe("a plan's figures (T22, T31, T36, T37)", () => {
   });
 
   it("says what a cancellation gives back before it, and after it what goes back and who decided", () => {
+    let fewer = 0;
     for (const { where, value } of pages()) {
       const all = num(value, "confirmed") * num(value.upfront as JsonObject, "amount_xof");
       const running = RUNNING.includes(value.state as string);
-      expect(value.if_cancelled, where).toEqual(running ? { buyers: value.confirmed, back_xof: all } : undefined);
+      const { buyers = 0, back_xof: back = 0 } = (value.if_cancelled ?? {}) as { buyers?: number; back_xof?: number };
+      expect("if_cancelled" in value, where).toBe(running);
+      // Between its close and its decision, one of those who count may have their money already (T36).
+      if (value.state === "verifying") {
+        expect(buyers, where).toBeLessThanOrEqual(num(value, "confirmed"));
+        if (buyers < num(value, "confirmed")) fewer += 1;
+      } else expect(buyers, where).toBe(running ? value.confirmed : 0);
+      expect(back, where).toBe(buyers * num(value.upfront as JsonObject, "amount_xof"));
       expect(value.back_xof, where).toBe(
         ["unsuccessful", "cancelled"].includes(value.state as string) ? all : undefined,
       );
       const last = (value.decisions as JsonObject[])[0];
       const byMonBro = (value.cancelled as JsonObject | undefined)?.by === "mon_bro";
       expect("cancelled" in value, where).toBe(value.state === "cancelled");
+      expect(value.cancelled_at, where).toBe((value.cancelled as JsonObject | undefined)?.at);
       expect(last?.act === "cancel", where).toBe(byMonBro);
       if (["scheduled", "open"].includes(value.state as string))
         expect((value.stops as string[]).includes("stopped"), where).toBe(last?.act === "stop");
       const times = (value.decisions as JsonObject[]).map((decision) => decision.at as string);
       expect(times, where).toEqual([...times].sort().reverse());
     }
+    expect(fewer).toBeGreaterThan(0);
+  });
+
+  it("says how many places the end of the plan hasn't settled yet, and only once it has ended (T42)", () => {
+    const left = pages().map(({ where, value }) => {
+      const ended = !RUNNING.includes(value.state as string) && value.state !== "verifying";
+      expect("unsettled" in value, where).toBe(ended);
+      const unsettled = (value.unsettled ?? 0) as number;
+      expect(unsettled, where).toBeLessThanOrEqual(num(value, "places"));
+      return unsettled;
+    });
+    expect(Math.max(...left)).toBeGreaterThan(0);
   });
 
   it("is on its line as on its page", () => {

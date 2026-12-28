@@ -32,7 +32,7 @@
 - `services/api/src/money/whose.ts`: whose money a case, a refund, a payout or a difference is about, read from the sale itself, and the roles the operator holds at shops, read as they are then (`services/api/src/grants.ts`). Nothing is written anywhere: a role given or ended counts at the next step, even one that waits for its locks.
 - Each step asks it **once the locks are held**, in the transaction that would decide: `studio-support.ts` `caseActor`, for every step on a case; `studio-refunds.ts`, `studio-payouts.ts`, `studio-differences.ts`, `studio-corrections.ts`. The refusal is `FORBIDDEN`, naming the record.
 - **Among the payouts of the day,** those of their shops stay behind with that reason, `your_shop`, and the others leave. A preview made before they joined the shop sends nothing: it's asked for again (`PREVIEW_STALE`).
-- **`your_part`,** `buyer` or `shop`, in `StudioSupportCase`, `StudioRefund`, `StudioPayout` and `StudioDifference`, to that operator alone; absent for everybody else. No other answer has it: no shop, buyer or colleague learns who works where (T9).
+- **`your_part`,** `buyer` or `shop`, in `StudioSupportCase`, `StudioRefund`, `StudioPayout` and `StudioDifference`, and since Stage 6's slice 9 in `StudioCampaign` (`docs/plans/stage-6-studio.md`), to that operator alone; absent for everybody else. No other answer has it: no shop, buyer or colleague learns who works where (T9).
 
 ## 3. Studio
 
@@ -48,13 +48,13 @@ In place of the steps, one panel, and nothing to press: « Une autre personne do
 
 - `services/api/src/authz/decide.test.ts`: each part, each shop role, a role that ended or belongs to another shop, both parts at once, every Studio role.
 - `tests/src/support/own-money.test.ts`, on Postgres: each step of section 1, refused to the buyer and to somebody of the shop, then done by another person; what they still read and may still ask; the day's payouts with one of their shop among them, and one joined between the preview and the sending; a role ended, or given while the step waited for its locks: a case, a refund, a payout, a correction, a difference; money taken unasked that the partner then named for somebody's payment, up to its refund.
-- The contract: an example of each answer, `your_part` in those four alone, its field pinned; the leak scanner's whitelists.
+- The contract: an example of each answer, `your_part` in those alone, its field pinned; the leak scanner's whitelists.
 - Studio: `src/cases.test.ts`'s siblings for each reader; `e2e/another-person.spec.ts` at 320, 390 and 1280 points and at 200%, with axe, and nothing asked of the API but to read.
 
 ## 5. Not in it
 
 - **A shop's verification, its restriction, a price or a product** decided by somebody who works there; a case about a reservation, where the money is paid at the counter. FQ150 is about money that Mon Bro holds. To ask, if it matters.
-- **Cancelling a Plan d'offre from Studio** (S06): the api lane covers it with the same action, for whoever works in the shop.
+- **Stopping, resuming and cancelling a Plan d'offre from Studio** (S06): covered since Stage 6's slice 9 with the same action, for whoever works in the shop or has a place in the plan (`docs/plans/stage-6-studio.md`).
 - **Stage 6's case about a purchase nobody collected** (FQ135) gives money back: it joins the kinds covered when its slice merges.
 - **Mon Bro's own money** (FQ149): saying that some money at the partner is what Mon Bro put there is about nobody's sale, so it's nobody's part, though a sale may wait for it. Two people say it, on a proof, as for any correction.
 - **What was decided before** stands.

@@ -613,7 +613,9 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
     const says = Object.keys(schemas).filter(
       (name) => "your_part" in ((schemas[name]?.properties ?? {}) as JsonObject),
     );
-    expect(says.sort()).toEqual(["StudioDifference", "StudioPayout", "StudioRefund", "StudioSupportCase"]);
+    expect(says.sort()).toEqual([
+      ...["StudioCampaign", "StudioDifference", "StudioPayout", "StudioRefund", "StudioSupportCase"],
+    ]);
   });
 
   it("shows support that a proof is there, never the file (T13, T56)", () => {

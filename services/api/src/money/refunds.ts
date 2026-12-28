@@ -30,6 +30,7 @@ export type RefundReason =
   | "price_difference"
   | "minimum_not_met"
   | "seller_cancelled"
+  | "plan_cancelled"
   | "buyer_cancelled"
   | "not_supplied"
   | "no_place"

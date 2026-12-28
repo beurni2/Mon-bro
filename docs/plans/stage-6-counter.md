@@ -63,4 +63,4 @@ For the other reservations nothing changes.
 ## 7. What the next slices take from here
 
 - **8b, `api/st6-not-supplied`:** « Je ne peux pas fournir » (M16; done, `docs/plans/stage-6-not-supplied.md`); then what a plan saved its buyer, and what that says once money went back (B27; done, `docs/plans/stage-6-savings.md`); then a piece nobody collected.
-- **9, `api/st6-studio`:** S06 reads the sales handed over with the plan.
+- **9, `api/st6-studio`** (`docs/plans/stage-6-studio.md`)**:** S06 reads the sales handed over with the plan.

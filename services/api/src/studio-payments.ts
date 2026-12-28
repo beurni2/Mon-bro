@@ -193,8 +193,7 @@ export async function listStudioPaymentsToCheck(
                  > (${mark === "p" ? 1 : 0}::int4, ${pgInstant(BigInt(since))}::timestamptz, ${id}::text COLLATE "C")`;
     }
     const at = pgInstant(now.epochMicroseconds);
-    // No payment comes from a Plan d'offre yet: `api/st6-studio` reads its own (docs/plans/stage-6-api.md section 9).
-    const plan = query.campaign_id === undefined ? tx`true` : tx`false`;
+    const plan = query.campaign_id === undefined ? tx`true` : tx`joined.campaign_id = ${query.campaign_id}`;
     const rows = await paymentRows(
       tx,
       tx`${toSettle(tx, at)} AND ${plan} AND ${after}
