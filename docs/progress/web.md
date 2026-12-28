@@ -145,7 +145,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #496, merged on 2026-12-28 (`e588f53ad`): what Studio says of Plans d'offre on a shop's page and before a switch is turned off.
     - PR #511, merged on 2026-12-28 (`4c4bdce07`): Studio's words for the AI that will fill in a Plan d'offre's conditions.
     - PR #515, merged on 2026-12-28 (`94e235b55`): when a Plan d'offre was cancelled, its places not dealt with yet, and who may not decide about it (S06).
-- **In progress:** `web/st6-case-kinds`: the two cases about a Plan d'offre's purchase in the list's filter, their pages' browser tests, and S14's words for the guided conditions; its PR to open.
+- **In progress:** `web/st6-case-kinds`: the two cases about a Plan d'offre's purchase in the list's filter, their pages' browser tests, and S14's words for the guided conditions; PR #520, waiting for its approval.
 - **Next:** slice 7's other words about plans, which wait for the api lane; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
