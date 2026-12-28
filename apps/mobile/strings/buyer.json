@@ -319,6 +319,8 @@
     },
     "cancelled": "Ce Plan d’offre a été annulé",
     "termsTitle": "Les conditions du plan",
+    "share": "Partager",
+    "shareLess": "Partager pour payer moins",
     "terms": {
       "maximum": {
         "title": "Le maximum",
@@ -1477,6 +1479,7 @@
     "open": "Voir la boutique",
     "place": "{zone} · {city}",
     "change": "Changer de succursale",
+    "allPlansSpoken": "Voir tous les Plans d’offre de la boutique",
     "standing": {
       "verified": {
         "title": "Boutique vérifiée",

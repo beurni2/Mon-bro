@@ -8,6 +8,8 @@
 // while the page is open.
 // Its prices of the day (Stage 3, slice 4b) come with the page: each leaves at its last instant by the
 // server's clock (T1, T2), and « Comparer » opens that pack in Le Prix du Jour, in the buyer's own zones.
+// Its Plans d'offre (Stage 6, slice 11) come with it too, a section apart (T66): each opens its own page, and leaves at
+// its end. Others pay meanwhile, so while there's one the page is read again as a plan's is.
 // Its heart keeps the branch in Favoris (Stage 3, slice 9; src/saved/SavedFlow.tsx).
 // « Changer de succursale » opens another branch over this one, naming the branch it came from (`de`),
 // so Android's Back leads there (F57's note), and choosing the branch under this one goes back to it.
@@ -21,6 +23,8 @@ import { useOnline } from "../api/online.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import { shopQuery, shopReviewsQuery } from "../api/storefront.ts";
 import { useReadAtEnd } from "../daily/read.ts";
+import { agedOf, FOLLOW_MS } from "../plans/follow.ts";
+import { endsOfPlan, pastOfPlan } from "../plans/planWords.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { ShopPage, type ShopReviewsProps } from "../screens/Shop.tsx";
 import { useHeart } from "../saved/SavedFlow.tsx";
@@ -47,6 +51,7 @@ export function ShopPageScreen() {
     // may have changed (« Comparer » reads them too).
     enabled: focused && publicId !== "",
     refetchOnMount: "always",
+    refetchInterval: ({ state }) => (state.data?.data?.plans.length ? FOLLOW_MS : false),
   });
   const reviews = useQuery({
     queryKey: keys.shopReviews(publicId),
@@ -56,20 +61,27 @@ export function ShopPageScreen() {
   });
   const [listed, setListed] = useState(false);
   const [allPrices, setAllPrices] = useState(false);
+  const [allPlans, setAllPlans] = useState(false);
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
 
   const heart = useHeart({ type: "shop", id: publicId }, `/boutique/${publicId}`);
 
   const shop = page.data?.data ?? null;
   const gone = publicId === "" || page.data?.data === null;
-  const now = useServerNow(
-    shop?.serverTime,
-    page.dataUpdatedAt,
-    (shop?.prices ?? []).map((one) => one.expiresAt),
-  );
+  const readAt = shop?.serverTime ?? "";
+  const plans = shop?.plans ?? [];
+  const now = useServerNow(shop?.serverTime, page.dataUpdatedAt, [
+    ...(shop?.prices ?? []).map((one) => one.expiresAt),
+    ...plans.flatMap((one) => endsOfPlan(one, readAt)),
+  ]);
   const view = shop && !gone ? shopViewOf(shop, now) : null;
-  // A price of the day past its last instant leaves the page, which then reads the server again (T2).
-  useReadAtEnd(client, keys.shop(publicId), view && shop ? shop.prices.length - view.prices.length : 0, focused);
+  // A price of the day past its last instant, or a plan past its end, leaves the page, which then reads the server
+  // again (T1, T2).
+  const over =
+    view && shop
+      ? shop.prices.length - view.prices.length + plans.reduce((sum, one) => sum + pastOfPlan(one, readAt, now), 0)
+      : 0;
+  useReadAtEnd(client, keys.shop(publicId), over, focused);
   const offline = !online || page.fetchStatus === "paused";
   const unread = page.error !== null && page.fetchStatus !== "fetching";
   /** The page under this one. */
@@ -81,6 +93,17 @@ export function ShopPageScreen() {
     void page.refetch();
     void reviews.refetch();
   };
+
+  // Its plans' prices move as others pay: with one, the page says its age as a plan's own page does (T52).
+  const aged = shop && plans.length > 0 ? agedOf(page, readAt, now, online, retry) : null;
+  const old =
+    shop && (offline || unread)
+      ? {
+          reason: offline ? ("offline" as const) : ("failed" as const),
+          refreshedAt: refreshedOf(page.data?.at ?? shop.serverTime),
+          onRetry: retry,
+        }
+      : null;
 
   const read = reviews.data?.data;
   const reviewsProps: ShopReviewsProps = read
@@ -115,6 +138,15 @@ export function ShopPageScreen() {
           else router.push({ pathname: "/prix-du-jour/[id]", params: { id } });
         },
       }}
+      plans={{
+        all: allPlans,
+        onAll: () => {
+          setAllPlans(true);
+        },
+        onOpen: (id) => {
+          router.push({ pathname: "/plans-d-offre/[id]", params: { id } });
+        },
+      }}
       stopped={
         gone
           ? { kind: "gone" }
@@ -126,15 +158,7 @@ export function ShopPageScreen() {
                 ? { kind: "failed", onRetry: retry }
                 : { kind: "loading" }
       }
-      stale={
-        shop && (offline || unread)
-          ? {
-              reason: offline ? "offline" : "failed",
-              refreshedAt: refreshedOf(page.data?.at ?? shop.serverTime),
-              onRetry: retry,
-            }
-          : null
-      }
+      stale={old ?? aged}
       heart={heart}
       changed={changed}
       categories={categoryLine(

@@ -11,77 +11,17 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { MyPlanView, PlanLineView } from "../plans/planWords.ts";
-import { StatusCard, useStacked } from "../ui/Card.tsx";
+import { StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, hairline, radius, touch } from "../ui/theme.ts";
-import { Room, Txt } from "../ui/Txt.tsx";
+import { color, radius, touch } from "../ui/theme.ts";
+import { Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
-import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 import { MyPlanLines } from "./MyPlans.tsx";
 import { Simulated } from "./Payments.tsx";
+import { PlanLine } from "./PlanLine.tsx";
 
 export type PlanKind = "offers" | "buying";
-
-/** « Prix collectif provisoire » and its amount: side by side, one over the other at large text. */
-function Amount({
-  label,
-  amount,
-  strong = false,
-  stacked,
-}: {
-  label: string;
-  amount: string;
-  strong?: boolean;
-  stacked: boolean;
-}) {
-  return (
-    <View style={stacked ? undefined : styles.amount}>
-      <Txt variant={strong ? "strong" : "body"} style={stacked ? undefined : styles.grow}>
-        {label}
-      </Txt>
-      <Txt variant="strong">
-        {amount}
-        <Room />
-      </Txt>
-    </View>
-  );
-}
-
-/** One plan, the whole line its target. At large text its photo's place goes: its page has it. */
-function PlanLine({ plan, onOpen }: { plan: PlanLineView; onOpen: (id: string) => void }) {
-  const stacked = useStacked();
-  return (
-    <Pressable
-      onPress={() => {
-        onOpen(plan.id);
-      }}
-      accessibilityRole="link"
-      accessibilityLabel={[plan.spoken, entryPhotoSpoken(plan.entry)].filter(Boolean).join(". ")}
-      testID={`plan-${plan.id}`}
-      style={({ pressed }) => [styles.line, pressed && styles.pressed]}
-    >
-      {stacked ? null : <EntryPhoto entry={plan.entry} size="row" />}
-      <View style={styles.words}>
-        <View style={styles.name}>
-          <Txt variant="strong" style={styles.fill}>
-            {plan.entry.title}
-            <Room />
-          </Txt>
-          <Icon name="forward" color={color.ink} />
-        </View>
-        {plan.exact ? <Txt variant="sub">{plan.exact}</Txt> : null}
-        <Txt variant="sub">{plan.shop}</Txt>
-        <Amount label={tb("plan.price.provisional")} amount={plan.price} stacked={stacked} />
-        <Amount label={tb("plan.maximum")} amount={plan.maximum} strong stacked={stacked} />
-        <Txt>{plan.upfront}</Txt>
-        <Txt>{plan.count}</Txt>
-        {plan.held ? <Txt variant="strong">{plan.held}</Txt> : null}
-        <Txt variant="sub">{plan.when}</Txt>
-      </View>
-    </Pressable>
-  );
-}
 
 export type PlansProps = {
   kind: PlanKind;
@@ -203,22 +143,4 @@ const styles = StyleSheet.create({
   },
   on: { backgroundColor: color.forest },
   label: { fontFamily: "SourceSans3_600SemiBold", textAlign: "center", flexShrink: 1 },
-  // F02's lines: no card, a rule after each, the photo's box at the top of the words. The chevron sits by the
-  // title, so the amounts have the words' whole width.
-  line: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    minHeight: touch,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: hairline.row,
-  },
-  pressed: { opacity: 0.7 },
-  words: { flex: 1, gap: 2 },
-  name: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  fill: { flex: 1 },
-  grow: { flexShrink: 1 },
-  // On a narrow phone an amount goes under its label, whole, rather than break the label's words.
-  amount: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 },
 });

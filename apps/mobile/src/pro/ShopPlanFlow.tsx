@@ -30,6 +30,8 @@ import type { Stopped } from "../screens/Register.tsx";
 import { ShopPlanPage, type ShopPlansProps } from "../screens/ShopPlan.tsx";
 import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
+import { SITE_URL } from "../session/site.ts";
+import { sharePlan } from "../plans/share.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useProContext } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
@@ -328,6 +330,21 @@ function OnePlan({ planId }: { planId: string }) {
         handsOver && plan?.result && plan.result.toHandOver > 0
           ? () => {
               router.push({ pathname: PLAN_SALES, params: { id: plan.id } });
+            }
+          : null
+      }
+      onShare={
+        view && SITE_URL !== null
+          ? () => {
+              // What anyone reads of it, nothing of what the shop alone does (T9).
+              const { name, zone } = active.branch;
+              sharePlan({
+                id: planId,
+                title: view.title,
+                exact: view.exact,
+                shop: tp("branches.scope", { business: name, zone: zone.name }),
+                simulated: view.simulated,
+              });
             }
           : null
       }
