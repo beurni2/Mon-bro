@@ -21,6 +21,7 @@ import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { forgetDrafts } from "../src/pro/drafts.ts";
 import { CATALOG_TASKS } from "../src/pro/words.ts";
+import { readToTheEnd } from "./body.ts";
 import {
   addMerchant,
   app,
@@ -258,6 +259,7 @@ test("a product counted past the first hundred lines isn't said to be uncounted:
   signIn();
   await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
   expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  await readToTheEnd("stock-list");
   expect(listed()).toHaveLength(101);
   expect(listed().at(-1)).toBe(`${TV.label}. ${freeLine("Neuf", 7)}`);
   expect(sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf)).toEqual([

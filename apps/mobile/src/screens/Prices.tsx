@@ -21,6 +21,7 @@ import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
+import { Growing } from "../ui/Growing.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField, TextField } from "../ui/TextField.tsx";
@@ -294,9 +295,15 @@ export function Prices(props: PricesProps) {
       ) : null}
       {lines.length > 0 ? (
         <View>
-          {lines.map((line) => (
-            <Line key={line.id} line={line} form={form?.id === line.id ? form : null} props={props} />
-          ))}
+          <Growing total={lines.length} least={lines.findIndex(({ id }) => id === form?.id) + 1}>
+            {(shown) =>
+              lines
+                .slice(0, shown)
+                .map((line) => (
+                  <Line key={line.id} line={line} form={form?.id === line.id ? form : null} props={props} />
+                ))
+            }
+          </Growing>
         </View>
       ) : props.none ? null : (
         <Txt variant="sub" testID="prices-no-match">

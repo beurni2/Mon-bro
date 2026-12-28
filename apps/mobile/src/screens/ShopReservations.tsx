@@ -21,6 +21,7 @@ import type { ReleasedView, ShopCardView, ShopFilter } from "../pro/reservationW
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
+import { firstOf, Growing } from "../ui/Growing.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -120,6 +121,11 @@ export type ShopReservationsProps = {
 
 /** F28 · Liste. */
 export function ShopReservations(props: ShopReservationsProps) {
+  // Said of a whole section, whatever part of it is drawn.
+  const sections = (props.sections ?? []).map((section) => ({
+    ...section,
+    simulated: allSimulated(section.cards),
+  }));
   return (
     <Screen testID="shop-reservations" tabbed header={props.header}>
       <Txt variant="title" accessibilityRole="header">
@@ -169,22 +175,26 @@ export function ShopReservations(props: ShopReservationsProps) {
               {props.none}
             </Txt>
           ) : null}
-          {props.sections.map((section) => (
-            <View key={section.state} style={styles.section} testID={`shop-reservations-${section.state}`}>
-              <Txt variant="section" accessibilityRole="header">
-                {section.title}
-              </Txt>
-              {allSimulated(section.cards) ? <Simulated /> : null}
-              {section.cards.map((card) => (
-                <ShopReservationCard
-                  key={card.id}
-                  card={card}
-                  onOpen={props.onOpen}
-                  simulationSaid={allSimulated(section.cards)}
-                />
-              ))}
-            </View>
-          ))}
+          <Growing total={sections.reduce((sum, { cards }) => sum + cards.length, 0)}>
+            {(shown) =>
+              firstOf(sections, shown).map((section) => (
+                <View key={section.state} style={styles.section} testID={`shop-reservations-${section.state}`}>
+                  <Txt variant="section" accessibilityRole="header">
+                    {section.title}
+                  </Txt>
+                  {section.simulated ? <Simulated /> : null}
+                  {section.cards.map((card) => (
+                    <ShopReservationCard
+                      key={card.id}
+                      card={card}
+                      onOpen={props.onOpen}
+                      simulationSaid={section.simulated}
+                    />
+                  ))}
+                </View>
+              ))
+            }
+          </Growing>
         </>
       ) : null}
     </Screen>

@@ -28,6 +28,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BringToTop } from "./a11y.ts";
+import { Foot, useFoot } from "./Growing.tsx";
 import { Icon } from "./Icon.tsx";
 import { color, hairline, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -129,6 +130,7 @@ export function Screen({
   const bring = useCallback((block: Host) => {
     place(scroll, { inner, anchor: { current: block } });
   }, []);
+  const { watching, listen, measured } = useFoot();
   const foot = useRef<{ room: number | null; y: number }>({ room: null, y: 0 });
   /** The body's new room: what sat at its foot kept there (`keepsFoot`). */
   const resized = (room: number) => {
@@ -179,33 +181,42 @@ export function Screen({
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={hold === null}
-        onContentSizeChange={follow}
+        onContentSizeChange={(_, height) => {
+          follow();
+          measured({ height });
+        }}
         onLayout={(event) => {
           toPlace?.();
-          if (keepsFoot !== undefined) resized(event.nativeEvent.layout.height);
+          const room = event.nativeEvent.layout.height;
+          if (keepsFoot !== undefined) resized(room);
+          measured({ room });
         }}
-        {...(keepsFoot !== undefined
+        {...(keepsFoot !== undefined || watching
           ? {
               onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-                foot.current.y = event.nativeEvent.contentOffset.y;
+                const { y } = event.nativeEvent.contentOffset;
+                foot.current.y = y;
+                measured({ y });
               },
               scrollEventThrottle: 16,
             }
           : {})}
       >
-        <BringToTop.Provider value={bring}>
-          {anchored && hold !== null ? (
-            <AnchorSink.Provider
-              value={(node) => {
-                anchor.current = node;
-              }}
-            >
-              {children}
-            </AnchorSink.Provider>
-          ) : (
-            children
-          )}
-        </BringToTop.Provider>
+        <Foot.Provider value={listen}>
+          <BringToTop.Provider value={bring}>
+            {anchored && hold !== null ? (
+              <AnchorSink.Provider
+                value={(node) => {
+                  anchor.current = node;
+                }}
+              >
+                {children}
+              </AnchorSink.Provider>
+            ) : (
+              children
+            )}
+          </BringToTop.Provider>
+        </Foot.Provider>
       </ScrollView>
       {dock ? (
         <View style={[styles.dock, { paddingBottom: 12 + (tabbed ? 0 : insets.bottom) }]}>{dock}</View>

@@ -38,6 +38,7 @@ const ben = {
 };
 
 type Grown = (width: number, height: number) => void;
+type Laid = (event: { nativeEvent: { layout: { height: number } } }) => void;
 type Host = { type: unknown; props: Record<string, unknown>; children: (Host | string)[] };
 
 /** A screen's scrolling body, the host scroll view inside the frame with this testID. */
@@ -426,7 +427,7 @@ test('a "-bas" Lab state is marked ready only once its body has stopped changing
   });
   expect(mark()).toBeNull();
   await act(() => {
-    (body().onLayout as () => void)();
+    (body().onLayout as Laid)({ nativeEvent: { layout: { height: 640 } } });
     jest.advanceTimersByTime(STILL_MS - 1);
   });
   expect(mark()).toBeNull();
