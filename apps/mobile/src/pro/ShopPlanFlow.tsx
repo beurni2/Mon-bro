@@ -30,6 +30,8 @@ import type { Stopped } from "../screens/Register.tsx";
 import { ShopPlanPage, type ShopPlansProps } from "../screens/ShopPlan.tsx";
 import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
+import { SITE_URL } from "../session/site.ts";
+import { sharePlan } from "../plans/share.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useProContext } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
@@ -67,12 +69,6 @@ export function usePlanRights() {
     handsOver: may || holds("confirm_pickups"),
   };
 }
-
-/** Nothing typed waits on these pages: only the connection, or the server, is said. */
-const stoppedAt = (query: Parameters<typeof stopOf>[0], retry: () => void): Stopped | null => {
-  const stopped = stopOf(query, retry);
-  return stopped && { ...stopped, nothingKept: true };
-};
 
 const NO_LIST = new FailureError({ kind: "missing", param: null });
 
@@ -124,7 +120,7 @@ export function useShopPlans(): {
     if (reads) readAgain(client, queryKey, queryFn);
   };
   if (!reads) return { plans: null, known: true, stopped: null, read: null, retry };
-  if (!read) return { plans: null, known: false, stopped: stoppedAt(query, retry), read: null, retry };
+  if (!read) return { plans: null, known: false, stopped: stopOf(query, retry), read: null, retry };
   const running = items.filter(isRunning);
   const over = items.filter((one) => !isRunning(one));
   const shown = [...running, ...(older === branchId ? over : over.slice(0, LAST))];
@@ -313,7 +309,7 @@ function OnePlan({ planId }: { planId: string }) {
             }
           : null
       }
-      stopped={gone || plan ? null : stoppedAt(query, retry)}
+      stopped={gone || plan ? null : stopOf(query, retry)}
       stale={stale}
       since={stale || (plan && moves(plan) && isAged(readAt, now)) ? at : null}
       offline={!online}
@@ -328,6 +324,21 @@ function OnePlan({ planId }: { planId: string }) {
         handsOver && plan?.result && plan.result.toHandOver > 0
           ? () => {
               router.push({ pathname: PLAN_SALES, params: { id: plan.id } });
+            }
+          : null
+      }
+      onShare={
+        view && SITE_URL !== null
+          ? () => {
+              // What anyone reads of it, nothing of what the shop alone does (T9).
+              const { name, zone } = active.branch;
+              sharePlan({
+                id: planId,
+                title: view.title,
+                exact: view.exact,
+                shop: tp("branches.scope", { business: name, zone: zone.name }),
+                simulated: view.simulated,
+              });
             }
           : null
       }

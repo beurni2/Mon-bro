@@ -160,7 +160,7 @@ import {
   writeToSide,
 } from "@monbro/api/testing";
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
-import { removeAccounts, removeCategories, removePaidOrders, removeSwitches } from "../accounts.ts";
+import { removeAccounts, removeCategories, removeDifferences, removePaidOrders, removeSwitches } from "../accounts.ts";
 import { sendOut, verifiedAccount } from "../money/payout-rows.ts";
 import {
   confirmPlace,
@@ -323,7 +323,7 @@ export interface OwnZones {
 
 /** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
 export type PlantedPlan =
-  "first" | "competitor" | "over" | "shown" | "ended" | "leaving" | "again" | "joined" | "joining";
+  "first" | "competitor" | "over" | "shown" | "ended" | "sold" | "leaving" | "again" | "joined" | "joining";
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
 export type PaymentOf =
@@ -381,9 +381,9 @@ export type RefundOf = "given" | "refused" | "others" | "waiting";
 export type PayoutOf =
   "kept" | "finance" | "admin" | "emptied" | "sent" | "doubtful" | "refused" | "paid" | ShopsPayoutOf;
 /** Which planted difference with the partner (`PlantedWorld["differences"]`). */
-export type DifferenceOf = "held" | "fee" | "wrong" | "unasked" | "refund" | "payout";
+export type DifferenceOf = "held" | "fee" | "wrong" | "unasked" | "refund" | "payout" | "began" | "left" | "put";
 /** Which planted correction of one, or of a case (`PlantedWorld["corrections"]`). */
-export type CorrectionOf = "refused" | "waiting" | "onCase";
+export type CorrectionOf = "refused" | "waiting" | "ours" | "onCase";
 /** Those of the owner's shop that's paid (M18). */
 export type ShopsPayoutOf = "received" | "returned" | "leaving" | "prepared" | "recorded";
 /** A payment, by its id and each reference Studio may search it by. */
@@ -675,9 +675,25 @@ export interface PlantedWorld extends World {
    */
   readonly campaigns: Readonly<Record<PlantedPlan, string>> & {
     readonly open: { readonly branch: string; readonly registration: string };
-    readonly places: Readonly<Record<"buyer.owner" | "buyer.other", { readonly payment: string }>>;
+    /**
+     * The two buyers' places in `joined`; the owning buyer's in `ended`, whose shop then cancelled it; and in `sold`,
+     * which was decided, the owning buyer's, who counted, and the other's, whose money never came.
+     */
+    readonly places: Readonly<
+      Record<
+        "buyer.owner" | "buyer.other" | "cancelled" | "counted" | "late",
+        { readonly id: string; readonly payment: string }
+      >
+    >;
     /** What someone who's no role read of `shown` before « Payer ». */
     readonly strangersQuote: string;
+    /** What the owning buyer collects from `sold` (0091), at the counter of the branch that published it. */
+    readonly collected: {
+      readonly reservation: string;
+      readonly purchase: string;
+      readonly branch: string;
+      readonly plan: string;
+    };
   };
   /** A registration's version now. */
   registrationVersion(id: string): Promise<number>;
@@ -920,16 +936,19 @@ export interface PlantedWorld extends World {
   /**
    * Differences with the partner (`plantDifferences`; S12; 0070): `held`, a sale of the owner's shop that's paid, handed
    * over, which its day's statement doesn't have, so its share is held; `fee`, which that statement has and nothing here
-   * explains; two found in the partner's own words, of the payments `wrong` and `unasked`; and a `refund` and a `payout`
-   * that moved twice, the refund's settled since. Finance and the admin asked about `held`, follow it and attached a proof.
+   * explains; two found in the partner's own words, of the payments `wrong` and `unasked`; a `refund` and a `payout`
+   * that moved twice, the refund's settled since; and those that no line tells of (0085): what the partner held as the
+   * account `began`, the day before, what `left` between that day's end and the next's start, and what Mon Bro `put` in
+   * another account, of which nothing else is open. Finance and the admin asked about `held`, follow it and attached a
+   * proof.
    */
   readonly differences: Readonly<Record<DifferenceOf, string>>;
-  /** That day's statement, of an account of this world's own. */
+  /** That day's statement, of an account of this world's own: its second. */
   readonly statement: string;
   /**
-   * Two corrections of the `fee`, which finance proposed (0072): one the admin refused, and one that waits. And one that
-   * waits on the case `borne`, `onCase` (0073); the case `bearing` has one that the admin refused, and `settled` two that
-   * they approved.
+   * Two corrections of the `fee`, which finance proposed (0072): one the admin refused, and one that waits; and one that
+   * waits of what `left`, `ours`. And one that waits on the case `borne`, `onCase` (0073); the case `bearing` has one
+   * that the admin refused, and `settled` two that they approved.
    */
   readonly corrections: Readonly<Record<CorrectionOf, string>>;
   /** A difference's version now. */
@@ -1576,6 +1595,10 @@ export const PRICE_CHECK = inS05("getStudioPriceCheck", "recordStudioPriceCheck"
 /** Where a buyer reads their own payments (B28); one of them, with what was taken and its final price. */
 const MY_PAYMENTS = ["listMyPayments", "getPaymentAttempt", "checkPaymentAttempt"];
 const MY_PAYMENT = ["getPaymentAttempt", "checkPaymentAttempt"];
+/** A branch's staff, in the history of its stock alone (M11): which plan moved a unit, and who published it. */
+const inStockHistory = (roles: readonly Role[]): Reading => ({ roles, onlyIn: ["listStockMovements"] });
+/** Where a purchase a plan made names its payment (B23; ADR-078). */
+const MY_COLLECTED = ["getReservation", "getPurchase"];
 const PAYERS: Reading = { roles: ["buyer.owner", "buyer.other"], onlyIn: MY_PAYMENTS };
 /** Where Studio's finance and administration read money (S09, S10, S11): payments first, all of them, then one. */
 const inS09 = (...operations: readonly string[]): Reading => ({
@@ -1655,6 +1678,10 @@ const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
 /** When the addresses with their own check were added: after their shops' files (FQ146). */
 const ADDED_AT = "2026-12-02T09:00:00Z";
+/** `now`, `hours` hours earlier; and an instant of the server's as text. */
+const hoursAgo = (now: ServerNow, hours: number): ServerNow =>
+  Object.assign({}, now, { epochMicroseconds: now.epochMicroseconds - BigInt(hours * 3_600_000_000) });
+const isoOf = (now: ServerNow) => new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
 /** When the owning buyer reserved at the first branch's price of the day (`plantPriced`). */
 const PRICED_AT = "2026-12-03T14:00:00Z";
 /**
@@ -1958,8 +1985,8 @@ const PLAN_PICKUP = {
 const PLAN_QUOTED: Reading = { roles: PERSON_ROLES, onlyIn: ["createCampaignQuote"] };
 /** Whoever signed in to the app and joined one, in the plans they're in (B04, B20). */
 const PLACES_TAKEN: Reading = { roles: PERSON_ROLES, onlyIn: ["listMyParticipations"] };
-/** Where a buyer reads their own place in a plan (B17, B20, B04; T9). */
-const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign"];
+/** Where a buyer reads their own place in a plan, or gives it back (B17, B20, B04; T9). */
+const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign", "cancelParticipation"];
 
 /** Everyone, in the two reads that compare prices: a price that counts names its branch (B10, B11; spec §5, §6). */
 const PRICED_BRANCH = {
@@ -2452,7 +2479,14 @@ export async function plantWorld(
       // The owner's receives the codes that change a payout account, so its code is fixed and planted as a sign-in's is.
       const phone = who === "staff.owner" ? signInNumber(`${who}'s number`) : phoneSentinel(`${who}'s number`);
       // An account's own id is in its own Me (getMe), and no one else's answer.
-      sentinels.push(name, phone, shopSentinel(`${who}'s id`, [id], who.includes(".") ? [who as Role] : []));
+      // The owner received the units the shop's plans are made of, and its finance reads the stock's history too: a unit
+      // received names who said so. A plan's own movements name nobody.
+      const published = who === "staff.owner" ? { alsoTo: inStockHistory(["staff.finance"]) } : {};
+      sentinels.push(
+        { ...name, ...published },
+        phone,
+        shopSentinel(`${who}'s id`, [id], who.includes(".") ? [who as Role] : []),
+      );
       phones.push(phone.e164);
       await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
                VALUES (${id}, ${name.name}, 1, ${AT}, ${AT})`;
@@ -2636,15 +2670,16 @@ export async function plantWorld(
 
   // The owner's third merchant, approved, and paid on an account the partner checked (0065). Studio wrote its owner's
   // name down, which no answer about the account says. The owning buyer paid there too (`paidOut`), so they read its name
-  // and ids as their payment's branch, and as their case's; the other buyer as the branch of their payment for a place in
-  // its plan; and finance and administration as a payment's and a refund's.
+  // and ids as their payment's branch, and as their case's, and where they collect what its plan sold them; the other
+  // buyer as the branch of their payment for a place in its plan; and finance and administration as a payment's and a
+  // refund's.
   const paid = await plantShop({
     label: "the owner's shop that's paid",
     owner: staffUsers["staff.owner"],
     readers: ["staff.owner", "staff.finance"],
     status: "approved",
     activities: ["offer_plans"],
-    branchTo: [PAYOUTS, HELD_SALES, DIFFERENCES, MONEY_CASES, PAYMENTS, REFUNDS, PAYERS, OWNER_CASES],
+    branchTo: [PAYOUTS, HELD_SALES, DIFFERENCES, MONEY_CASES, PAYMENTS, REFUNDS, PAYERS, OWNER_CASES, OWNERS_RESERVED],
     // The one shop here whose plans are public, as its page is.
     published: true,
   });
@@ -3013,7 +3048,7 @@ export async function plantWorld(
   const { sessions: priceGuidance, recordings: priceVoice } = await plantPriceGuidance(counted, countedWord);
   const { inquiries, askers, answered } = await plantInquiries(counted);
   const nobody = await plantNobody();
-  const campaigns = { ...plans, ...(await plantPlaces(plans, nobody)) };
+  const campaigns = { ...plans, ...(await plantPlaces(plans, nobody, staffUsers["staff.owner"])) };
   const alerts = await plantAlerts(counted, prices.counted);
   const favourites = await plantFavourites(counted);
   const savings = await plantSaved();
@@ -5070,7 +5105,7 @@ export async function plantWorld(
    * The shops' plans (`PlantedWorld["campaigns"]`), as publishBranchCampaign writes one, with their units, on the
    * database's clock; and « Plans d'offre » switched on in the world's locality, by an operator who isn't one of its.
    */
-  async function plantCampaigns(): Promise<Omit<PlantedWorld["campaigns"], "places" | "strangersQuote">> {
+  async function plantCampaigns(): Promise<Omit<PlantedWorld["campaigns"], "places" | "strangersQuote" | "collected">> {
     const by = random("usr");
     const { target: pack } = await plantPair();
     const [granted] = await sql<{ id: string }[]>`
@@ -5110,7 +5145,10 @@ export async function plantWorld(
         const [high, low] = prices as [Sentinel & { amount: number }, Sentinel & { amount: number }];
         const upfront = Math.min(deposit.amount, low.amount);
         const hash = randomBytes(32).toString("hex");
-        sentinels.push(high, low, deposit, inPublic(shopSentinel(`${label}'s id`, [ids[which]], readers)), {
+        // Its branch's whole staff reads the stock's history, which says which plan moved a unit: a plan's id is public.
+        const staff = which === "competitor" ? C_STAFF : FIRST_BRANCH_STAFF;
+        const itsId = shopSentinel(`${label}'s id`, [ids[which]], readers);
+        sentinels.push(high, low, deposit, shown ? inPublic(itsId) : { ...itsId, alsoTo: inStockHistory(staff) }, {
           ...shopSentinel(`${label}'s terms' hash`, [hash], []),
           ...(shown ? { alsoTo: PLAN_QUOTED } : {}),
         });
@@ -5139,12 +5177,12 @@ export async function plantWorld(
       }
     });
     const now = await sql.begin((tx) => clock.sample(tx));
-    const plain = (keeper: { user: string; branch: string }, places = 2) =>
+    const plain = (keeper: { user: string; branch: string }, places = 2, change = {}) =>
       plantedWithUnits(
         sql,
         {
           ...{ branchId: keeper.branch, variantId: pack, imageId: images.approved, personId: keeper.user, places },
-          change: { simulated: true },
+          change: { simulated: true, ...change },
         },
         now,
       );
@@ -5153,29 +5191,39 @@ export async function plantWorld(
     const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
     await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
     const [ended, leaving, again] = [await plain(owner), await plain(owner), await plain(owner)];
-    await plantEnd(sql, { campaignId: ended, at, by: owner.user });
     const [joined, joining] = [await plain(owner, 4), await plain(owner, 200)];
+    // One that closed an hour ago, after an hour.
+    const [opened, closed] = [isoOf(hoursAgo(now, 2)), isoOf(hoursAgo(now, 1))];
+    const hour = { published_at: opened, opens_at: opened, closes_at: closed, cancel_before: closed };
+    const sold = await plain(owner, 2, hour);
     return {
-      ...{ ...ids, over, ended, leaving, again, joined, joining },
+      ...{ ...ids, over, ended, sold, leaving, again, joined, joining },
       open: { branch: paid.branch, registration },
     };
   }
 
   /**
    * The two buyers' places in the plan `joined`, as joinCampaign leaves one: the owning buyer's, which the partner's word
-   * then confirmed; the other's, still being paid. Each is its buyer's alone (T9), its payment Studio's finance's too.
+   * then confirmed; the other's, still being paid. And the owning buyer's, paid, in `ended`, which its shop then cancels
+   * (`by`), its worker still to come; and both in `sold`, decided since: the owning buyer's counted, the other's payment
+   * never came. Each is its buyer's alone (T9), its payment Studio's finance's too.
    * And a quote of `quoted` that `stranger`, who's no role, holds.
    */
   async function plantPlaces(
-    { joined, shown: quoted }: Readonly<Record<"joined" | "shown", string>>,
+    { joined, ended, sold, shown: quoted }: Readonly<Record<"joined" | "ended" | "sold" | "shown", string>>,
     stranger: string,
-  ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote">> {
+    by: string,
+  ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote" | "collected">> {
     const partner = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
-    const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean) => {
-      const label = `${role}'s place`;
+    const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean, campaignId = joined) => {
+      const since = { [joined]: "", [ended]: " in a plan since cancelled", [sold]: " in a plan since decided" };
+      const label = `${role}'s place${since[campaignId] ?? ""}`;
+      // The one that counted has a purchase, which names its payment to its buyer alone (0091).
+      const collects = paid && campaignId === sold;
       const { place, theirs } = await sql.begin(async (tx) => {
-        const now = await clock.sample(tx);
-        const made = await plantPlace(tx, { campaignId: joined, userId, partner }, now);
+        const sampled = await clock.sample(tx);
+        const now = campaignId === sold ? hoursAgo(sampled, 1.5) : sampled;
+        const made = await plantPlace(tx, { campaignId, userId, partner }, now);
         return { place: made, theirs: paid ? [await confirmPlace(tx, made.id, now)] : [] };
       });
       const [its] = await sql<{ payment: string; order: string }[]>`
@@ -5199,7 +5247,7 @@ export async function plantWorld(
       });
       sentinels.push(
         { ...shopSentinel(`${label}: its id`, [place.id], [role]), onlyIn: MY_PLACES },
-        own([place.paymentId], [...MY_PLACES, ...MY_PAYMENTS], "its payment's id"),
+        own([place.paymentId], [...MY_PLACES, ...MY_PAYMENTS, ...(collects ? MY_COLLECTED : [])], "its payment's id"),
         own([its.payment], MY_PAYMENTS, "its payment's reference"),
         { ...shopSentinel(`${label}: its order`, [place.orderId, its.order, ...theirs], []), alsoTo: ONE_PAYMENT },
         shopSentinel(`${label}: its quote`, [place.quoteId], []),
@@ -5207,12 +5255,25 @@ export async function plantWorld(
           ? shopSentinel(`${label}: the partner's page, answered`, [token], [])
           : { ...shopSentinel(`${label}: the partner's page`, [token], [role]), onlyIn: MY_PAYMENT },
       );
-      return { payment: place.paymentId };
+      return { id: place.id, payment: place.paymentId };
     };
     const places = {
       "buyer.owner": await planted("buyer.owner", owner, true),
       "buyer.other": await planted("buyer.other", other, false),
+      cancelled: await planted("buyer.owner", owner, true, ended),
+      counted: await planted("buyer.owner", owner, true, sold),
+      late: await planted("buyer.other", other, false, sold),
     };
+    await sql.begin(async (tx) => {
+      const at = isoOf(await clock.sample(tx));
+      await plantEnd(tx, { campaignId: ended, at, by, change: { confirmed: 1 } });
+      const change = { outcome: "successful", confirmed: 1, final_xof: 15_000 };
+      await plantEnd(tx, { campaignId: sold, at, change });
+      await tx`
+        INSERT INTO app.campaign_roll (campaign_id, participation_id, listed, counted, because)
+        SELECT ${sold}, participation_id, listed, counted, because FROM app.places_at_close(${sold})`;
+    });
+    const collected = await plantCollected(sold, places.counted.id);
     const strangersQuote = random("cqt");
     await sql.begin(async (tx) => {
       const now = await clock.sample(tx);
@@ -5225,7 +5286,65 @@ export async function plantWorld(
         FROM app.campaign WHERE id = ${quoted}`;
     });
     sentinels.push(shopSentinel("a stranger's quote", [strangersQuote], []));
-    return { places, strangersQuote };
+    return { places, strangersQuote, collected };
+  }
+
+  /**
+   * What the owning buyer collects from `planId`, whose place `placeId` counted (`PlantedWorld["campaigns"]`; B23, M16;
+   * ADR-078; 0091), as `makePurchase` writes it: the reservation at the final price, its unit from the plan's pool, the
+   * purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's counter's; its code the
+   * buyer's alone, in getPickupCode alone (T13).
+   */
+  async function plantCollected(planId: string, placeId: string): Promise<PlantedWorld["campaigns"]["collected"]> {
+    const keys = pickupKeys(auth.pickupKey);
+    const label = "buyer.owner's purchase from a plan";
+    const readers: Role[] = ["buyer.owner", "staff.owner"];
+    const [id, purchase, code] = [random("rsv"), random("pur"), plantedCode()];
+    const reference = referenceSentinel(`${label}: its reference`, readers);
+    sentinels.push(
+      shopSentinel(`${label}: its reservation`, [id], readers),
+      shopSentinel(`${label}: its id`, [purchase], readers),
+      reference,
+      { label: `${label}: its pickup code`, forms: [code], visibleTo: ["buyer.owner"], onlyIn: ["getPickupCode"] },
+    );
+    const branchId = await sql.begin(async (tx) => {
+      const [plan] = await tx<{ branch_id: string; variant_id: string; person: string; due: number }[]>`
+        SELECT c.branch_id, c.variant_id, c.published_by AS person, (e.final_xof - c.upfront_xof)::int AS due
+        FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id WHERE c.id = ${planId}`;
+      if (plan === undefined) throw new Error("privacy: the plan with a purchase wasn't decided");
+      const line = await lockLine(tx, { branchId: plan.branch_id, variantId: plan.variant_id, condition: "new" });
+      const at = isoOf(await clock.sample(tx));
+      await tx`
+        INSERT INTO app.reservation (id, user_id, source, participation_id, branch_id, registration_id, variant_id,
+                                     catalog_version, condition, alternative, quantity, unit_price_xof, fees, total_xof,
+                                     deadline, pickup_address, pickup_landmark, pickup_hours, state, on_hold, version,
+                                     created_at, updated_at)
+        SELECT ${id}, ${owner}, 'campaign', ${placeId}, c.branch_id, c.registration_id, c.variant_id, c.catalog_version,
+               c.condition, false, 1, e.final_xof, '[]'::jsonb, e.final_xof, c.pickup_until, c.pickup_address,
+               c.pickup_landmark, c.pickup_hours, 'reserved', false, 1, ${at}, ${at}
+        FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id WHERE c.id = ${planId}`;
+      await tx`
+        INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                    reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after,
+                                    pooled_after, version_after, source, recorder_id, campaign_id, reservation_id,
+                                    request_id, recorded_at)
+        VALUES (${random("smv")}, ${plan.branch_id}, ${plan.variant_id}, 'new', 'allot', 0, 0, 1, -1, ${line.on_hand},
+                ${line.free}, ${line.reserved + 1}, ${line.pooled - 1}, ${line.version + 1}, 'campaign', ${plan.person},
+                ${planId}, ${id}, ${`req_${letters(11)}`}, ${at})`;
+      await tx`
+        UPDATE app.branch_stock
+        SET reserved = ${line.reserved + 1}, pooled = ${line.pooled - 1}, version = ${line.version + 1}, updated_at = ${at}
+        WHERE branch_id = ${plan.branch_id} AND variant_id = ${plan.variant_id} AND condition = 'new'`;
+      await tx`
+        INSERT INTO app.purchase (id, reservation_id, reference, amount_due_xof, state, created_at)
+        VALUES (${purchase}, ${id}, ${reference.reference}, ${plan.due}, 'pending', ${at})`;
+      await tx`
+        INSERT INTO app.pickup_credential (id, reservation_id, digest, sealed, issued_by, request_id, issued_at)
+        VALUES (${random("pkc")}, ${id}, ${pickupDigest(keys, id, code)}, ${sealPickupCode(keys, id, code)}, ${owner},
+                ${`req_${letters(11)}`}, ${at})`;
+      return plan.branch_id;
+    });
+    return { reservation: id, purchase, branch: branchId, plan: planId };
   }
 
   /** Studio opened `key` in the locality `at`, the day before, by the operator `by`: its preview, its history, the switch. */
@@ -7049,11 +7168,13 @@ export async function plantWorld(
     };
     /**
      * The partner's statement of the day of a sale it doesn't have, with a fee of its own (`PlantedWorld["differences"]`;
-     * S12; 0070), kept and compared by the server's own code: of an account of this world's own, since a day has one
-     * statement for every world here.
+     * S12; 0070), and that of the day before, the account's first, which ends with more than the next begins with; and the
+     * two of another account: kept and compared by the server's own code, of accounts of this world's own, since a day
+     * has one statement for every world here.
      */
     const plantDifferences = async () => {
-      const partner = { ...adapter, environment: `matrix_${String(share.part)}_${letters(8).toLowerCase()}` };
+      const account = () => ({ ...adapter, environment: `matrix_${String(share.part)}_${letters(8).toLowerCase()}` });
+      const [partner, another] = [account(), account()];
       const theirs = { ...whose, clock: threeDaysAgo, partner };
       const held = await pays(
         "the payment its day's statement lacks",
@@ -7074,23 +7195,37 @@ export async function plantWorld(
       const fee = priceSentinel("a fee of the partner's", []);
       // The day ends with what's between the two. A few digits alone would be in some request's random id by chance, so it
       // has seven at least; eight is more than some parts' share of the amounts leaves room for.
-      const startsAt = () => {
+      const apartFrom = (label: string, other: number) => () => {
         for (let tries = 0; tries < 1_000; tries += 1) {
-          const drawn = priceSentinel("what the partner held at the start of that day", []);
-          if (Math.abs(drawn.amount - fee.amount) >= 1_000_000) return drawn;
+          const drawn = priceSentinel(label, []);
+          if (Math.abs(drawn.amount - other) >= 1_000_000) return drawn;
         }
-        throw new Error("privacy: no sum far enough from the partner's fee");
+        throw new Error(`privacy: no sum far enough for ${label}`);
       };
-      const opening = drawnBeside(
-        () => drawnBeside(startsAt, (amount) => Math.abs(amount - fee.amount)),
-        (amount) => Math.abs(amount - fee.amount - held.asked),
-      );
+      const startsAt = apartFrom("what the partner held at the start of that day", fee.amount);
+      // And the day before began and ended with another: what's between that and this start, no line tells.
+      const drawnDays = () => {
+        const start = drawnBeside(
+          () => drawnBeside(startsAt, (amount) => Math.abs(amount - fee.amount)),
+          (amount) => Math.abs(amount - fee.amount - held.asked),
+        );
+        const dayBefore = drawnBeside(apartFrom("what the partner held the day before", start.amount), (amount) =>
+          Math.abs(amount - start.amount),
+        );
+        return [start, dayBefore] as const;
+      };
+      let [opening, before] = drawnDays();
+      // It left: what comes in waits for the sale that the partner lacks (FQ149).
+      while (before.amount < opening.amount) [opening, before] = drawnDays();
       const closing = opening.amount - fee.amount;
+      const put = priceSentinel("what Mon Bro put in an account of its own", []);
       const feesOwn = `SIM-${letters(16)}`;
       sentinels.push(
         ...[
           { ...fee, alsoTo: [DIFFERENCES, CORRECTIONS, ONE_STATEMENT] },
           { ...opening, alsoTo: ONE_STATEMENT },
+          { ...before, alsoTo: DIFFERENCES },
+          { ...put, alsoTo: [DIFFERENCES, CORRECTIONS] },
         ],
         { ...shopSentinel("the partner's reference of its fee", [feesOwn], []), alsoTo: DIFFERENCES },
       );
@@ -7102,29 +7237,48 @@ export async function plantWorld(
           ...shopSentinel(`what the partner held that day, ${label}`, [String(Math.abs(sum))], []),
           alsoTo: ONE_STATEMENT,
         });
+      const between = String(before.amount - opening.amount);
+      sentinels.push({
+        ...shopSentinel("what no line tells of, between the two days", [between], []),
+        alsoTo: [DIFFERENCES, CORRECTIONS, ONE_STATEMENT],
+      });
       const deps = { sql, clock, storage, embedding: fakeEmbedding() };
       const at = Number(epochMicroseconds / 1000n);
       const line: StatementLine = {
         ...{ kind: "fee", direction: "out", currency: "XOF", merchant: null, reference: null },
         ...{ providerReference: feesOwn, amount: fee.amount, effectiveAt: epochMicroseconds },
       };
-      const day = new Date(at).toISOString().slice(0, 10);
-      const its = { day, opening: opening.amount, closing, lines: [line], raw };
-      await sql.begin((tx) => keepStatement(tx, clock, partner, its));
-      const [job] = await sql<{ id: string; subject_id: string }[]>`
-        UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
-        FROM app.partner_statement s
-        WHERE s.id = j.subject_id AND j.kind = 'statement.compare' AND s.environment = ${partner.environment}
-        RETURNING j.id, j.subject_id`;
-      if (job === undefined) throw new Error("privacy: no job for the partner's statement");
-      const { id, subject_id: subjectId } = job;
-      await compareStatement(deps, {
-        ...{ id, kind: "statement.compare", subjectId, claim: 1, attempt: 1, crashes: 0 },
-      });
-      sentinels.push({
-        ...shopSentinel("the statement's id", [subjectId], []),
-        alsoTo: [STATEMENTS, DIFFERENCES, MEASURES],
-      });
+      const kept = async (
+        label: string,
+        daysBefore: number,
+        [opening, closing]: readonly [number, number],
+        lines: readonly StatementLine[],
+        its = partner,
+      ) => {
+        const day = new Date(at - daysBefore * 24 * 3_600_000).toISOString().slice(0, 10);
+        await sql.begin((tx) => keepStatement(tx, clock, its, { day, opening, closing, lines, raw }));
+        const [job] = await sql<{ id: string; subject_id: string }[]>`
+          UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
+          FROM app.partner_statement s
+          WHERE s.id = j.subject_id AND j.kind = 'statement.compare' AND s.environment = ${its.environment}
+            AND s.day = ${day}
+          RETURNING j.id, j.subject_id`;
+        if (job === undefined) throw new Error("privacy: no job for the partner's statement");
+        const { id, subject_id: subjectId } = job;
+        await compareStatement(deps, {
+          ...{ id, kind: "statement.compare", subjectId, claim: 1, attempt: 1, crashes: 0 },
+        });
+        sentinels.push({
+          ...shopSentinel(`${label}'s id`, [subjectId], []),
+          alsoTo: [STATEMENTS, DIFFERENCES, MEASURES],
+        });
+        return subjectId;
+      };
+      await kept("the day before's statement", 1, [before.amount, before.amount], []);
+      const subjectId = await kept("the statement", 0, [opening.amount, closing], [line]);
+      // Nobody pays in the other account, which holds nothing at first.
+      await kept("the other account's first statement", 1, [0, 0], [], another);
+      await kept("the other account's second statement", 0, [put.amount, put.amount], [], another);
 
       /** That a refund or a payout moved twice, as a statement would show it; the refund's is settled since. */
       const twice = async (table: "refund" | "payout", its: string) => {
@@ -7190,6 +7344,22 @@ export async function plantWorld(
           sql`f.id = ${await twice("payout", payouts.paid.id)}`,
           ONE_PAYOUT,
         ),
+        ...(await Promise.all(
+          (
+            [
+              ["began", "the account's first day's difference", before.amount, partner],
+              ["left", "the difference between the two days", before.amount - opening.amount, partner],
+              ["put", "the other account's difference", put.amount, another],
+            ] as const
+          ).map(([of, label, xof, { environment }]) =>
+            difference(
+              of,
+              label,
+              sql`f.environment = ${environment} AND f.movement = 'off_statement' AND f.partner_xof = ${xof}`,
+              CORRECTIONS,
+            ),
+          ),
+        )),
       ]) as Record<DifferenceOf, string>;
       // What each says of its payment: its ids and references, and the sum on each side.
       const shown = [held, wrong, unasked].flatMap(({ id: payment, reference, theirs: own }) => [
@@ -7224,13 +7394,26 @@ export async function plantWorld(
           await changeDifference(tx, { id: found.held, version: row.version }, now, { assignee_id: operator });
         });
       }
+      // And finance has the partner's answer about each that no line tells of: it may be settled.
+      for (const which of ["began", "left", "put"] as const) {
+        const operatorId = studioUsers["studio.finance"];
+        const { name: note, ...words } = nameSentinel(`what finance wrote with the proof of what ${which}`, []);
+        sentinels.push({ ...words, alsoTo: ONE_DIFFERENCE });
+        const proof = await plantProof("studio.finance", "application/pdf", true, ONE_DIFFERENCE);
+        await sql.begin(async (tx) => {
+          const now = await clock.sample(tx);
+          const its = { kind: "proof_added", byOperator: operatorId, note, proofs: 1 } as const;
+          const eventSeq = await addDifferenceStep(tx, found[which], its, now);
+          await attachDifferenceProofs(tx, found[which], [proof], { eventSeq, operatorId }, now);
+        });
+      }
       // One of more than was asked may pay for its order after all: that correction names it.
       const [order] = await sql<[{ id: string; reference: string }]>`
         SELECT o.id, o.reference FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${wrong.id}`;
       for (const value of Object.values(order)) alsoRead(value, ONE_DIFFERENCE);
 
       // Proposed by the server's own code, by finance; the admin refused the first.
-      const corrected = async (of: CorrectionOf, kind: "loss" | "partner_fee") => {
+      const corrected = async (of: CorrectionOf, about: DifferenceOf, kind: "loss" | "partner_fee" | "keep_ours") => {
         const written = (what: string) => {
           const words = nameSentinel(`what's said of the ${of} correction: ${what}`, []);
           sentinels.push({ ...words, alsoTo: [ONE_DIFFERENCE, CORRECTIONS] });
@@ -7239,8 +7422,8 @@ export async function plantWorld(
         const [its, asked] = await sql.begin(async (tx) => {
           const now = await clock.sample(tx);
           const by = { operatorId: studioUsers["studio.finance"], reason: written("why") };
-          const made = await proposeCorrection(tx, await differenceRow(tx, found.fee, now), kind, by, now);
-          if (made === null) throw new Error("privacy: the fee's difference has no such correction");
+          const made = await proposeCorrection(tx, await differenceRow(tx, found[about], now), kind, by, now);
+          if (made === null) throw new Error(`privacy: the difference ${about} has no such correction`);
           const [row] = await tx<[{ id: string; reference: string }]>`
             SELECT id, reference FROM app.correction WHERE id = ${made}`;
           return [row, now] as const;
@@ -7260,8 +7443,9 @@ export async function plantWorld(
         return its.id;
       };
       const corrections = {
-        refused: await corrected("refused", "partner_fee"),
-        waiting: await corrected("waiting", "loss"),
+        refused: await corrected("refused", "fee", "partner_fee"),
+        waiting: await corrected("waiting", "fee", "loss"),
+        ours: await corrected("ours", "left", "keep_ours"),
       };
       return { held, found, corrections, statement: subjectId };
     };
@@ -8507,6 +8691,9 @@ export async function plantWorld(
     images,
     async remove() {
       await sql.begin((tx) => removePaidOrders(tx, tx`SELECT NULL::text WHERE false`, [payments.unasked.id]));
+      // Those about nothing here: no order takes them with it, and their proofs keep their operators' files.
+      const ofNothing = [differences.fee, differences.began, differences.left, differences.put];
+      await sql.begin((tx) => removeDifferences(tx, tx`SELECT id FROM app.difference WHERE id = ANY(${ofNothing})`));
       await removeAccounts(sql, phones, installations);
       if (guidanceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", false));
       if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));

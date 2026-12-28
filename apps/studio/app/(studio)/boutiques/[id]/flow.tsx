@@ -20,7 +20,6 @@ import {
   blankDraft,
   cleanOwner,
   decisionsOn,
-  holdsMoney,
   ITEMS_OF,
   OWNER_MAX,
   type Draft,
@@ -61,8 +60,8 @@ export interface VerificationFacts {
   readonly several: boolean;
   /** The addresses approved by their own check, which the shop's approval opens too, said in one line. */
   readonly opensToo?: string | null;
-  /** The Plans d'offre's own checks are done. */
-  readonly plansChecked: boolean;
+  /** What the shop still needs to publish a Plan d'offre once approved for it, in one sentence. */
+  readonly plansNote: string | null;
   /** The shop is restricted and its online sales' money waits. */
   readonly moneyWaits: boolean;
   /** The owner's name can be written down, over the one there, if any; null when it can't. */
@@ -315,8 +314,8 @@ function VerificationFields({
         <input type="hidden" name="reason" value={draft.reason} />
         <DecisionReview
           facts={checkFacts(record, view, draft)}
-          {...(draft.activities.includes("offer_plans") && !record.plansChecked
-            ? { note: t("verification.decide.plansApart") }
+          {...(view === "approve" && draft.activities.includes("offer_plans") && record.plansNote !== null
+            ? { note: record.plansNote }
             : {})}
           confirm={t(view === "owner_name" ? "verification.owner.confirm" : `verification.decide.confirm.${view}`)}
           disabled={forms.pending}
@@ -595,7 +594,14 @@ function checkFacts(
                   : "verification.decide.published",
             ),
             ...(view === "reject" || record.opensToo == null ? [] : [record.opensToo]),
-            ...waits({ moneyWaits: holdsMoney(view === "restrict", draft.activities) }),
+            // Kept, that activity still waits: a restricted shop publishes no plan (the contract's CampaignEligibility).
+            ...(view === "restrict" && draft.activities.includes("offer_plans")
+              ? [t("verification.decide.noPlans")]
+              : []),
+            // Studio decides a file that waits for it, and no other: what's left out here can't be added later.
+            ...(view === "approve" && draft.activities.length < ACTIVITIES.length
+              ? [t("verification.decide.noAdd")]
+              : []),
             // Studio decides a file that waits for it, and no other: a restricted shop's never does again.
             ...(view === "restrict" ? [t("verification.decide.noLift")] : []),
           ]}

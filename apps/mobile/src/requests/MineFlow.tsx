@@ -18,7 +18,7 @@
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
-import { BackHandler, type Pressable } from "react-native";
+import type { Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useAlertsLine } from "../daily/AlertFlow.tsx";
@@ -30,6 +30,7 @@ import { mySuggestionsQuery } from "../api/suggestions.ts";
 import { intentThreads } from "../api/threads.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { ManageAsk, type RequestManage } from "../screens/Manage.tsx";
@@ -206,16 +207,7 @@ export function MineDetailScreen() {
   const asking = manage.ask !== null;
   const { dismiss } = manage;
   // Android's Back closes the question (nothing while its command is out), never the request.
-  useEffect(() => {
-    if (!asking) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      dismiss();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [asking, dismiss]);
+  useAndroidBack(asking ? dismiss : null);
   // The button that opened the question has the reader's focus again once it closes.
   const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
   useFocusOnClose(asking, opener);

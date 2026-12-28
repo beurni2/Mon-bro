@@ -5,7 +5,7 @@
 //   price, until when. Decided: « Prix final », its buyers, what was paid online, what's left to collect, the pickup.
 // - What stops it, and what became of it, is said first. No buyer is named, nor their network (T9, T10).
 // - « Annuler le plan », quietly, last; asked in a sheet with what goes back, as an offer's withdrawal is.
-// - « Partager le plan » comes with W01 (slice 11), « Voir les réservations à remettre » with the counter (slice 9).
+// - Its button is « Partager le plan » while buyers can join it; « Voir les réservations à remettre » is the counter's.
 // Every word comes from src/pro/shopPlanWords.ts; the flow is src/pro/ShopPlanFlow.tsx.
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { StyleSheet, View, type Pressable } from "react-native";
@@ -54,6 +54,8 @@ export type ShopPlanPageProps = {
   onStock: () => void;
   /** « Voir les réservations à remettre », while some are left and for whoever may read them. */
   onSales: (() => void) | null;
+  /** « Partager le plan »; null without a public page to send. */
+  onShare: (() => void) | null;
   again: {
     /** One is being written for that product: it's taken up again as it was typed. */
     resume: boolean;
@@ -226,7 +228,11 @@ export function ShopPlanPage(props: ShopPlanPageProps) {
       tabbed
       header={header}
       dock={
-        view?.again ? (
+        view?.shared && props.onShare ? (
+          <Dock>
+            <Button label={tp("plans.own.share")} onPress={props.onShare} testID="shop-plan-share" />
+          </Dock>
+        ) : view?.again ? (
           <Dock>
             {again.full ? <Txt variant="sub">{tp("plans.full")}</Txt> : null}
             <Button

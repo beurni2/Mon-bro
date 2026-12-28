@@ -498,7 +498,10 @@ export function holdWords(
 ): string {
   if (until !== null) return t("payouts.held.accountFrom", { when: when(until) });
   if (reason === "partner_difference" && followedIn !== null) return t("payouts.held.difference");
-  if (of === "payout" && (reason === "dispute" || reason === "refund_open" || reason === "payment_reversed"))
+  if (
+    of === "payout" &&
+    (reason === "dispute" || reason === "refund_open" || reason === "payment_reversed" || reason === "loss_to_cover")
+  )
     return t(`payouts.held.ofItsSales.${reason}`);
   return t(`payments.hold.${reason}`);
 }

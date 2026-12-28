@@ -306,9 +306,9 @@
     },
     "effect": {
       "activate_zone": "La zone sera proposée pour les nouvelles recherches et la découverte. Les boutiques autorisées pourront être trouvées dans cette zone.",
-      "archive_zone": "La zone sera retirée de la nouvelle découverte et des choix pour de nouvelles recherches. Ses boutiques ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs. Les retraits déjà acceptés et les dossiers en cours restent accessibles.",
+      "archive_zone": "La zone sera retirée de la nouvelle découverte et des choix pour de nouvelles recherches. Ses boutiques ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs. Personne ne pourra plus rejoindre leurs Plans d’offre. Les retraits déjà acceptés et les dossiers en cours restent accessibles.",
       "activate_locality": "Les zones déjà actives de la localité deviendront disponibles pour la découverte et les nouvelles recherches.",
-      "deactivate_locality": "La découverte et les nouvelles activités seront arrêtées. Les boutiques de la localité ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs. Les transactions existantes conservent leurs enregistrements et leur accès de service."
+      "deactivate_locality": "La découverte et les nouvelles activités seront arrêtées. Les boutiques de la localité ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs. Personne ne pourra plus rejoindre leurs Plans d’offre. Les transactions existantes conservent leurs enregistrements et leur accès de service."
     },
     "replacement": "Les acheteurs concernés se verront proposer d’autres zones.",
     "inPlace": {
@@ -383,7 +383,8 @@
       "moneyWaits": "L’argent des ventes en ligne attend tant que la boutique est restreinte : aucun versement ne part.",
       "noLift": "Studio ne permet pas encore de lever une restriction.",
       "rejected": "La boutique ne pourra pas renvoyer ce dossier. Si un élément est à corriger, demandez-le plutôt.",
-      "plansApart": "Les Plans d’offre demandent en plus des vérifications à part.",
+      "noPlans": "La boutique ne pourra pas publier de Plan d’offre tant qu’elle est restreinte.",
+      "noAdd": "Studio ne permet pas encore d’ajouter une activité plus tard.",
       "askedShop": "La boutique peut compléter son dossier et le renvoyer.",
       "changedTitle": "Le dossier a changé",
       "changed": "Il a changé depuis votre lecture et a été relu. Votre texte est conservé : relisez le dossier, puis vérifiez votre décision à nouveau.",
@@ -1368,13 +1369,14 @@
         "requests": "Les nouvelles demandes seront suspendues. Les boutiques concernées ne pourront plus répondre aux demandes ouvertes, et leurs offres en cours ne pourront plus être réservées. Les réservations déjà faites continuent.",
         "daily_prices": "Les nouvelles publications seront suspendues. Les acheteurs ne verront plus les prix en cours des boutiques concernées, ni leurs réponses aux prix demandés. Les réservations déjà faites continuent.",
         "buying_plans": "Les nouveaux Plans d’achat seront suspendus.",
-        "offer_plans": "Les nouveaux Plans d’offre seront suspendus.",
-        "paid_joins": "Les nouvelles participations payantes seront suspendues."
+        "offer_plans": "Les boutiques concernées ne pourront plus publier de Plan d’offre, et personne ne pourra plus rejoindre leurs plans.",
+        "paid_joins": "Personne ne pourra plus rejoindre un Plan d’offre ici. Les boutiques pourront encore en publier."
       },
       "offKept": "Les enregistrements historiques restent consultables.",
-      "offKeptPaid": "Les suivis, retours et obligations existantes restent accessibles.",
+      "offKeptPlans": "Les plans déjà publiés vont jusqu’à leur date de fin avec les acheteurs qui ont payé. Si le minimum n’est pas atteint, leur argent leur revient. Les retraits et les remboursements continuent.",
       "on": "La fonction sera ouverte ici, sauf là où une portée plus étroite la ferme.",
       "onNarrow": "Cet interrupteur ne fermera plus la fonction ici.",
+      "onPlans": "Les acheteurs ne pourront rejoindre un plan que si la fonction « Participations payantes » est activée aussi.",
       "onAi": "Ce traitement sera activé pour tout Mon Bro. Sur dev, seuls les cas synthétiques de l’évaluation atteignent le modèle ; les essais faits dans l’app reçoivent des réponses simulées. Une fois le budget IA du mois atteint, aucun modèle n’est appelé avant le mois suivant.",
       "stopsTitle": "Ce qui s’arrête",
       "stops": {
@@ -2499,6 +2501,7 @@
     "hold": {
       "dispute": "Un dossier est ouvert sur cet achat.",
       "partner_difference": "Nos comptes et ceux du partenaire diffèrent, ou une de ses réponses reste à vérifier.",
+      "loss_to_cover": "Mon Bro a perdu de l’argent de cet achat. Il doit d’abord le remettre chez le partenaire.",
       "account_not_verified": "La boutique n’a pas de compte de versement utilisable pour l’instant.",
       "shop_restricted": "Les activités de la boutique sont limitées ou suspendues.",
       "refund_open": "Un remboursement de cet achat n’est pas terminé.",
@@ -2695,6 +2698,7 @@
       "difference": "Nos comptes et ceux du partenaire diffèrent.",
       "ofItsSales": {
         "dispute": "Un dossier est ouvert sur un achat de ce versement.",
+        "loss_to_cover": "Mon Bro a perdu de l’argent d’un achat de ce versement. Il doit d’abord le remettre chez le partenaire.",
         "refund_open": "Le remboursement d’un achat de ce versement n’est pas terminé.",
         "payment_reversed": "Le partenaire a repris le paiement d’un achat de ce versement."
       },
@@ -2724,14 +2728,14 @@
   "corrections": {
     "question": "Comment régler cette différence ?",
     "missingKind": "Choisissez comment régler cette différence.",
-    "needsProof": "Il faut d’abord joindre la réponse écrite du partenaire.",
     "freesTitle": "Une fois la correction approuvée",
     "propose": "Proposer la correction",
     "effect": {
       "title": "Ce qui change",
-      "keep_ours": "Nos comptes ne changent pas : c’est au partenaire de corriger son côté.",
+      "keep_ours": "Nos comptes ne changent pas. Si le partenaire s’est trompé, c’est à lui de corriger son côté.",
       "confirms": "{amount} comptent comme envoyés.",
       "partner_fee": "Mon Bro paie {amount} de frais.",
+      "own_money": "La preuve montre que ces {amount} viennent du compte de Mon Bro, pas d’un acheteur ni d’une boutique. Ils remplacent l’argent de ses pertes et de ses frais, en commençant par les plus anciens.",
       "match_payment": "Ce paiement de {amount} compte pour l’achat {order}.",
       "matchNoOrder": "Ce paiement de {amount} compte pour son achat.",
       "refund": "{amount} de trop sont à rendre à l’acheteur.",
@@ -2740,7 +2744,9 @@
       "lost": "Mon Bro perd {amount}. Ni l’acheteur ni la boutique ne les paient.",
       "left": "{amount} resteront à régler par une autre correction.",
       "frees": "Achat {order} : {amount} pour {shop} ne seront plus bloqués.",
-      "stillHeld": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison."
+      "stillHeld": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison.",
+      "stillHeldByLoss": "Achat {order} : {amount} pour {shop} resteront bloqués jusqu’à ce que Mon Bro remette l’argent perdu chez le partenaire.",
+      "stillHeldByLossToo": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison. Mon Bro doit aussi remettre l’argent perdu chez le partenaire."
     },
     "decide": {
       "what": "Correction",

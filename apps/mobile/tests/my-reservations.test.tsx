@@ -160,6 +160,32 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   ]);
 });
 
+test("Android's Back on another page leaves the question of the page behind as it is", async () => {
+  signIn();
+  const due = reserved();
+  await open(`/reservations/${due.id}`);
+  await press("reservation-cancel");
+  expect(screen.getByTestId("reservation-cancel-confirm")).toBeTruthy();
+  await act(() => {
+    void testRouter.navigate("/moi/reservations");
+  });
+  await settle();
+  // Back is the page in view's own: it leaves that page, then its tabs.
+  await pressBack();
+  await settle();
+  expect(screen).toHavePathname("/accueil");
+  await pressBack();
+  await settle();
+  expect(screen).toHavePathname(`/reservations/${due.id}`);
+  expect(screen.getByTestId("reservation-cancel-confirm")).toBeTruthy();
+  // The question in view again: Back closes it, and the page stays.
+  await pressBack();
+  await settle();
+  expect(screen).toHavePathname(`/reservations/${due.id}`);
+  expect(screen.queryByTestId("reservation-cancel-confirm")).toBeNull();
+  expect(sent("POST", `/v1/reservations/${due.id}/cancellation`)).toHaveLength(0);
+});
+
 test("a card to collect opens « Ma réservation »; cancelled there, the list reads it in the history", async () => {
   signIn();
   const due = reserved();

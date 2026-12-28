@@ -148,7 +148,7 @@ export const StudioHold = named(
       ),
     ),
     followed_in: record(
-      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch.",
+      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch, and with `loss_to_cover`: `listStudioStatements` says what Mon Bro has to put back.",
     ),
   }),
 );
@@ -319,7 +319,7 @@ const statementFields = {
   received_at: instant("When it was fetched from the partner."),
   state: Type.Enum(["checking", "agrees", "differs", "settled"], {
     description:
-      "checking: its lines are being compared with ours; agrees: nothing on either side lacks its equal; differs: a difference it showed isn't settled; settled: each is.",
+      "checking: its lines are being compared with ours; agrees: it showed no difference, so nothing on either side lacks its equal, and it began with what the day before had ended with, once that day's statement is here too; differs: a difference it showed isn't settled; settled: each is.",
   }),
   lines: count("The partner's lines."),
   same: count("Those that agree with ours."),
@@ -344,6 +344,11 @@ export const StudioStatementPage = named(
       description:
         "Every day over, since the first payment was asked for or taken, whose statement isn't here, the last first, on every page. The server keeps asking, and a day stays until its statement comes.",
     }),
+    to_cover_xof: opt(
+      totalXof(
+        "What Mon Bro has to put at the partner now, on every page: the fees and the losses approved so far, less what it already put in (`own_money`). Absent when that's nothing.",
+      ),
+    ),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
     server_time: serverTime(),
   }),
@@ -357,12 +362,17 @@ export const StudioStatement = named(
     currency: currency(),
     partner: StatementSide,
     ours: StatementSide,
-    opening_gap_xof: signedXof("The partner's opening sum less ours: what earlier days left."),
+    opening_gap_xof: signedXof("The partner's opening sum less ours: what earlier days left, and `off_statement_xof`."),
+    off_statement_xof: opt(
+      signedXof(
+        "What it began with more than the day before had ended with, or the first day with more than nothing; less, below 0. No line says it: a difference about `off_statement` does. Absent when it began as it should, and while the statement of the day before isn't here.",
+      ),
+    ),
     gap_xof: signedXof(
       "The partner's closing sum less ours: `opening_gap_xof`, and what that day changed. Money the partner took by mistake is in both sums, so its difference changes neither.",
     ),
     to_cover_xof: totalXof(
-      "The fees the partner kept and the losses, approved up to that day: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes.",
+      "The fees the partner kept and the losses, approved up to that day, less what Mon Bro had put in by then: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes.",
     ),
     server_time: serverTime(),
   }),
@@ -378,16 +388,16 @@ export const DifferenceKind = named(
 
 export const MovementKind = named(
   "MovementKind",
-  "What moved: payment, a buyer's; refund, to a buyer; payout, to a shop; taken_back, a payment the partner took back; shop_return, what a shop gave back; fee, one the partner names as its own; other, one nothing explains.",
-  Type.Enum(["payment", "refund", "payout", "taken_back", "shop_return", "fee", "other"]),
+  "What moved: payment, a buyer's; refund, to a buyer; payout, to a shop; taken_back, a payment the partner took back; shop_return, what a shop gave back; fee, one the partner names as its own; other, one nothing explains; off_statement, money that came in or left with no line at all: a day began with more or less than the day before had ended with, and the account's first day with anything but nothing.",
+  Type.Enum(["payment", "refund", "payout", "taken_back", "shop_return", "fee", "other", "off_statement"]),
 );
 
 const sideFields = {
-  reference: opt(partnerReference("The partner's reference for it, as this side has it.")),
+  reference: opt(partnerReference("The partner's reference for it, as this side has it. None for `off_statement`.")),
   direction: Type.Enum(["in", "out"], { description: "in: into the account at the partner; out: out of it." }),
   amount_xof: totalXof("Its sum, each time.", 1),
   times: Type.Integer({ minimum: 1, maximum: 100, description: "How many times it's there: 1 but with `twice`." }),
-  at: instant("When it moved, as this side has it."),
+  at: instant("When it moved, as this side has it; for `off_statement`, the start of the day that shows it."),
 };
 
 export const DifferenceSide = named("DifferenceSide", "What the partner says moved.", Type.Object(sideFields));
@@ -488,6 +498,12 @@ export const StudioDifference = named(
   Type.Object({
     ...differenceFields,
     currency: currency(),
+    first_day: opt(
+      Type.Literal(true, {
+        description:
+          "Of an `off_statement` whose day is the account's first: it should have begun with nothing, as no payment came before. Absent of any other.",
+      }),
+    ),
     payment: record("The payment it's about, its refund's too (S09). Absent when none is known."),
     refund: record("The refund it's about, or the one that gives its money back (S10)."),
     payout: record("The payout it's about (S11)."),
@@ -502,7 +518,7 @@ export const StudioDifference = named(
     corrections: Type.Array(StudioCorrection, { description: "Every one proposed, the last first." }),
     options: Type.Array(CorrectionOption, {
       description:
-        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny.",
+        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart, and no refund or payout sent before still waits for its answer: until then it may be counted already, or be that one's, and keep_ours alone is there; so it is of money on a line that's nothing of ours, while something kept as ours may be that very sum. With no line to say what that money was, each of the three needs the partner's written answer. For money that came in for nothing of ours, none is there until every statement is here and compared, and no payment our accounts have is missing there: then keep_ours and own_money, and its proof says which.",
     }),
     options_wait_for: opt(CorrectionWait),
     give_back_xof: opt(

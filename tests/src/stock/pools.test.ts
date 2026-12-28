@@ -212,7 +212,7 @@ describe("giving a plan's units back", () => {
   it("gives back its own units alone, on their own line", async () => {
     const [fan, lamp] = [await article(10), await article(5)];
     const [mine] = [await plan(fan, 4), await plan(fan, 5), await plan(lamp, 5)];
-    await expect(ends(lamp, mine.campaignId)).rejects.toThrow("all the units of its own pool");
+    await expect(ends(lamp, mine.campaignId)).rejects.toThrow("the units of its own pool");
     const nobodys = onLine(fan, (tx, line) => drainPool(tx, line, randomId("pl"), kit.clock.peek()));
     await expect(nobodys).rejects.toThrow("no units set aside");
     await ends(fan, mine.campaignId);

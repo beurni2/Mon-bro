@@ -13,13 +13,14 @@
 // under its key, replaced once, and only then reads the code.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
-import { BackHandler, type Pressable } from "react-native";
+import type { Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { pickupCodeQuery, reissuePickupCode } from "../api/reservations.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import type { CodeProps } from "../screens/Pickup.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
@@ -106,16 +107,13 @@ export function usePickupCode({
   useAnnounce(open ? "ask" : null, `${tb("pickup.reissueTitle")} ${tb("pickup.reissueBody")}`);
   useAnnounce(notice ? `notice:${notice.text}` : null, notice?.text ?? "");
   useAnnounce(unconfirmed ? `unconfirmed:${String(lost)}` : null, tb("pickup.reissueUnconfirmed"));
-  useEffect(() => {
-    if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setAsking(false);
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [open]);
+  useAndroidBack(
+    open
+      ? () => {
+          setAsking(false);
+        }
+      : null,
+  );
 
   async function reissue() {
     if (flying.current || !online || !ready) return;

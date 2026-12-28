@@ -592,6 +592,14 @@ const joinerCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Ce
   ...byKind(UNAUTHENTICATED, people, UNAUTHENTICATED),
   ...{ "buyer.owner": placed, "buyer.other": placed },
 });
+/** A place in a plan (B20), and the cells of `whose` it is: to anyone else signed in to the app it isn't there (T7). */
+const placeAt = (which: keyof PlantedWorld["campaigns"]["places"]) => (world: World) => ({
+  participation_id: planted(world).campaigns.places[which].id,
+});
+const placeCells = (whose: "buyer.owner" | "buyer.other", its: Cell): Record<ActiveRole, Cell> => ({
+  ...byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+  [whose]: its,
+});
 const buyersPlan = (which: PlantedPlan | "unknown") => (world: World) => ({
   campaign_id: which === "unknown" ? unknownId("pl") : planted(world).campaigns[which],
 });
@@ -2991,6 +2999,18 @@ function pickupCells(allowed: Cell): Record<ActiveRole, Cell> {
     "seller.eligible_branch": FORBIDDEN_PRO,
   });
 }
+
+/**
+ * For who confirms pickups at the shop that's paid, where a plan made a purchase: its owner; its finance staff FORBIDDEN;
+ * anyone else NOT_FOUND.
+ */
+const collectingCells = (allowed: Cell): Record<ActiveRole, Cell> =>
+  shopCells({ "staff.owner": allowed, "staff.finance": FORBIDDEN_PRO });
+/** The branch of that purchase, and its own ids. */
+const collectedAt = (world: World) => {
+  const { branch, purchase } = planted(world).campaigns.collected;
+  return { branch_id: branch, purchase_id: purchase };
+};
 
 /**
  * A reissue of the held reservation's pickup code (reissuePickupCode; B23; T13), each person's account set
@@ -5393,6 +5413,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
+        name: "the owning buyer's, of a place that counted, which became a purchase",
+        database: "answers",
+        params: (world) => ({ payment_id: planted(world).campaigns.places.counted.payment }),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "a debit nobody asked for",
         database: "answers",
         params: paymentAt("unasked"),
@@ -5882,7 +5908,7 @@ export const MATRIX: readonly Row[] = [
     // One difference (S12; T7, T9, T14): its proofs' files, for these two alone, each reading in the trail.
     operationId: "getStudioDifference",
     states: [
-      ...(["held", "fee", "wrong", "unasked", "refund", "payout"] as const).map((which) => ({
+      ...(["held", "fee", "wrong", "unasked", "refund", "payout", "began", "left", "put"] as const).map((which) => ({
         name: `the difference: ${which}`,
         database: "answers" as const,
         params: differenceAt(which),
@@ -5900,7 +5926,7 @@ export const MATRIX: readonly Row[] = [
     // « Vérifier auprès du partenaire » (S12; T34, T41): this server has no partner here, so nothing answers.
     operationId: "reconcileStudioDifference",
     states: [
-      ...(["held", "fee", "wrong", "refund", "payout"] as const).map((which) => ({
+      ...(["held", "fee", "wrong", "refund", "payout", "left"] as const).map((which) => ({
         name: `the difference: ${which}`,
         database: "answers" as const,
         params: differenceAt(which),
@@ -6077,6 +6103,8 @@ export const MATRIX: readonly Row[] = [
           ["one that its difference doesn't have", "held", "loss"],
           ["about one that's settled", "refund", "loss"],
           ["while another waits", "fee", "partner_fee"],
+          ["a loss of money that our books don't miss", "began", "loss"],
+          ["money that came in, while the partner lacks a sale that our books have", "began", "own_money"],
         ] as const
       ).map(([name, which, kind]) => ({
         name,
@@ -6085,17 +6113,22 @@ export const MATRIX: readonly Row[] = [
         request: correcting(which, kind),
         cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
       })),
-      {
-        name: "our side of the sale it holds, which finance proposes before the admin tries",
-        database: "answers",
-        params: differenceAt("held"),
-        request: correcting("held", "keep_ours"),
+      ...(
+        [
+          ["our side of the sale it holds", "held", "keep_ours"],
+          ["what Mon Bro put in itself", "put", "own_money"],
+        ] as const
+      ).map(([name, which, kind]) => ({
+        name: `${name}, which finance proposes before the admin tries`,
+        database: "answers" as const,
+        params: differenceAt(which),
+        request: correcting(which, kind),
         cells: studioCells({
           finance: studio(201),
           admin: studio(409, "STATE_CONFLICT"),
           support: FORBIDDEN_STUDIO,
         }),
-      },
+      })),
       {
         name: "about an unknown difference",
         database: "answers",
@@ -6200,6 +6233,17 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: correctionAt("waiting"),
         request: decidingCorrection("waiting", "approve"),
+        cells: studioCells({
+          finance: { ...FORBIDDEN_STUDIO, beforeLookup: false },
+          admin: studio(201),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "our side of what no line tells of, which finance proposed and only the admin approves",
+        database: "answers",
+        params: correctionAt("ours"),
+        request: decidingCorrection("ours", "approve"),
         cells: studioCells({
           finance: { ...FORBIDDEN_STUDIO, beforeLookup: false },
           admin: studio(201),
@@ -9788,6 +9832,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "the history of the branch whose plan gave a buyer their unit: the plan, never the buyer",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).campaigns.collected.branch }),
+        cells: stockReaders(["staff.owner", "staff.finance"], ofBranch(200)),
       },
       {
         name: "one variant's history",
@@ -15517,6 +15567,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
+        name: "the one a plan made for its buyer, with their payment",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).campaigns.collected.reservation }),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "an unknown reservation",
         database: "answers",
         params: () => ({ reservation_id: unknownId("rsv") }),
@@ -15551,6 +15607,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: leadAt("first"),
         cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the branch whose plan made one: what was paid online, never the payment nor who paid",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).campaigns.collected.branch }),
+        cells: collectingCells(ofBranch(200)),
       },
       {
         name: "a cursor that isn't one",
@@ -15588,6 +15650,12 @@ export const MATRIX: readonly Row[] = [
         name: "the reservation made at a price of the day",
         database: "answers",
         params: (world) => ({ reservation_id: planted(world).priced.price.reservation }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the one a plan made for its buyer",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).campaigns.collected.reservation }),
         cells: buyerCells(self(200)),
       },
       {
@@ -15948,6 +16016,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
+        name: "the one a plan made for its buyer, with their payment",
+        database: "answers",
+        params: (world) => ({ purchase_id: planted(world).campaigns.collected.purchase }),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "an unknown purchase",
         database: "answers",
         params: () => ({ purchase_id: unknownId("pur") }),
@@ -16027,6 +16101,12 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({}),
       },
       {
+        name: "one its plan made: what was paid online, never the payment nor who paid",
+        database: "answers",
+        params: collectedAt,
+        cells: collectingCells(ofBranch(200)),
+      },
+      {
         name: "the counter purchase at the requests place's branch, where no role confirms pickups",
         database: "answers",
         params: counterAt("counter", "place"),
@@ -16071,6 +16151,20 @@ export const MATRIX: readonly Row[] = [
         params: leadAt("first"),
         request: ({ world }) =>
           Promise.resolve({ query: { reference: planted(world).requests.purchases.counter.reference } }),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "those one plan made, at the branch that published it",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).campaigns.collected.branch }),
+        request: ({ world }) => Promise.resolve({ query: { campaign_id: planted(world).campaigns.collected.plan } }),
+        cells: collectingCells(ofBranch(200)),
+      },
+      {
+        name: "another shop's plan, asked for at the first branch: nothing",
+        database: "answers",
+        params: leadAt("first"),
+        request: ({ world }) => Promise.resolve({ query: { campaign_id: planted(world).campaigns.collected.plan } }),
         cells: pickupCells(ofBranch(200)),
       },
       {
@@ -16400,6 +16494,12 @@ export const MATRIX: readonly Row[] = [
         params: planAt("first", "over"),
         cells: followerCells(ofBranch(200)),
       },
+      {
+        name: "one decided, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
     ],
   },
   {
@@ -16427,6 +16527,13 @@ export const MATRIX: readonly Row[] = [
         params: planAt("first", "over"),
         request: planCancelled("fresh"),
         cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one decided already, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        request: planCancelled("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
       },
       {
         name: "no Idempotency-Key",
@@ -16528,6 +16635,12 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        name: "one decided, at its final price",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "the first branch's, whose page isn't public",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.first }),
@@ -16561,6 +16674,18 @@ export const MATRIX: readonly Row[] = [
         name: "the one both buyers have a place in, each reading their own",
         database: "answers",
         params: buyersPlan("joined"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "one that shop cancelled, where the owning buyer had paid",
+        database: "answers",
+        params: buyersPlan("ended"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "one decided, where the owning buyer counted and the other's money never came",
+        database: "answers",
+        params: buyersPlan("sold"),
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
       {
@@ -16720,6 +16845,60 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: queried({ cursor: "nothing" }),
         cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // « Annuler ma participation » (B20; F06; T7, T9, T39, T54), for its buyer alone. Last: each of the two leaves.
+    operationId: "cancelParticipation",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        cells: placeCells("buyer.owner", self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: () => ({ participation_id: unknownId("par") }),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "in a plan its shop cancelled",
+        database: "answers",
+        params: placeAt("cancelled"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "that counted in a plan since decided",
+        database: "answers",
+        params: placeAt("counted"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "paid by the owning buyer",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(201)),
+      },
+      {
+        name: "being paid by the other buyer",
+        database: "answers",
+        params: placeAt("buyer.other"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.other", self(201)),
+      },
+      {
+        name: "the owning buyer's, who left",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
       },
     ],
   },

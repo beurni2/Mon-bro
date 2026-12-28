@@ -13,7 +13,8 @@
 // The session's entry changes one write at a time (`locked`), and each sign-in or sign-out starts a
 // new generation: a refresh's tokens are saved only into the session they renew, still stored and
 // of the same generation, so a sign-out during a refresh is never undone and another account's
-// session is never written over (src/api/session.ts).
+// session is never written over (src/api/session.ts). The entry of a session signed out and still to be
+// ended on the server changes the same way.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -139,7 +140,8 @@ async function read<T>(key: string, shape: (value: unknown) => value is T): Prom
 let generation = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Runs one change to the session's entry after the ones before it, never interleaved with them. */
+/** Runs one change to the session's entry, or to the signed-out one's, after the ones before it, never interleaved with
+ * them. */
 function locked<T>(work: () => Promise<T>): Promise<T> {
   const run = queue.then(work, work);
   queue = run.catch(() => undefined);
@@ -218,15 +220,26 @@ export async function readPending(now = Date.now()): Promise<Pending | null> {
 export const savePending = (pending: Pending) => SecureStore.setItemAsync(PENDING, JSON.stringify(pending), KEEP);
 export const clearPending = () => SecureStore.deleteItemAsync(PENDING);
 
-/** A signed-out session's tokens, kept until the server has ended it (`revoke`). */
-export const readRevocation = () => read(REVOKE, isTokens);
-export const saveRevocation = (tokens: Tokens) =>
+const writeRevocation = (tokens: Tokens) =>
   SecureStore.setItemAsync(
     REVOKE,
     JSON.stringify({ access_token: tokens.access_token, refresh_token: tokens.refresh_token, api: API_URL }),
     KEEP,
   );
-export const clearRevocation = () => SecureStore.deleteItemAsync(REVOKE);
+
+/** A signed-out session's tokens, kept until the server has ended it (`revoke`). */
+export const readRevocation = () => locked(() => read(REVOKE, isTokens));
+export const saveRevocation = (tokens: Tokens) => locked(() => writeRevocation(tokens));
+
+/** What became of the one the server was asked to end: gone, or the tokens to ask with next time. Only if it's still the
+ * one waiting: another session may have been signed out meanwhile, and that one still has to be told. */
+export const settleRevocation = (asked: Tokens, left: Tokens | null) =>
+  locked(async () => {
+    const waiting = await read(REVOKE, isTokens);
+    if (waiting?.refresh_token !== asked.refresh_token) return;
+    if (left) await writeRevocation(left);
+    else await SecureStore.deleteItemAsync(REVOKE);
+  });
 
 export const clearAccount = () =>
   locked(async () => {

@@ -23,6 +23,7 @@ import {
   type PaymentRow,
 } from "./money/payment-reads.ts";
 import { differencesOpen } from "./money/difference-reads.ts";
+import { toCoverXof } from "./money/own-funds.ts";
 import { caseShown, differenceShown, historyOf, instantOf, wordOf } from "./money/reads.ts";
 import { payoutsWaiting } from "./money/payout-reads.ts";
 import { refundRows, refundStateOf, refundSummary, refundToCheck } from "./money/refund-reads.ts";
@@ -228,8 +229,9 @@ export async function listStudioPaymentsToCheck(
 }
 
 /**
- * « Finances » in À traiter (getStudioOverview; S01): what waits for someone here, late refunds too; and the cases about
- * money, for whoever reads no other (`cases`), since support's count has them already. None without a partner.
+ * « Finances » in À traiter (getStudioOverview; S01): what waits for someone here, late refunds too; the cases about
+ * money, for whoever reads no other (`cases`), since support's count has them already; and what Mon Bro has to put at the
+ * partner, when that's something (FQ149). None without a partner.
  */
 export async function financeWork(
   tx: Tx,
@@ -238,6 +240,7 @@ export async function financeWork(
   cases: boolean,
 ): Promise<Record<string, unknown> | undefined> {
   if (deps.partner === undefined) return undefined;
+  const toCover = await toCoverXof(tx, deps.partner);
   const [counted] = await tx<{ payments: number; refunds: number; cases: number }[]>`
     SELECT (SELECT count(*) FROM app.payment WHERE trouble IS NOT NULL)::int4 AS payments,
            (SELECT count(*) FROM app.refund r
@@ -251,6 +254,7 @@ export async function financeWork(
     ...(await payoutsWaiting(tx, now)),
     differences_to_examine: await differencesOpen(tx),
     ...(cases ? { money_cases: counted?.cases ?? 0 } : {}),
+    ...(toCover === 0 ? {} : { to_cover_xof: toCover }),
     simulated: deps.partner.simulated,
   };
 }

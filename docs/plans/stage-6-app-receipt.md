@@ -11,7 +11,7 @@ Branch `app/st6-receipt`. Screens B24 (« Prépayé » and « Remboursement part
 - « Voir mon paiement » opens the payment. « Obtenir de l’aide pour cet achat » is about that payment, where the money is, as on « Ma réservation ».
 - « Simulation — aucun argent réel », while the partner is the simulated one.
 
-**Mes économies**, once money of a purchase came back after it was collected: « 1 000 F CFA remboursés », under what it saved. A part given back leaves the saving as it was; given back whole, the purchase stays in the list and says no saving any more.
+**Mes économies**, once money of a purchase came back after it was collected: « 1 000 F CFA remboursés ». A purchase whose money came back, a part as the whole, stays in the list and says no saving any more: after it was collected, money goes back only for a product returned or never received (the api lane's rule; corrected by `app/st6-around`: a part used to leave the saving as it was).
 
 ## How it holds
 
@@ -51,4 +51,4 @@ Two fresh reviews, one of the whole and one for privacy and money. No private da
 
 Left as it is: a payment the partner takes back after the handover. The receipt is what the counter recorded at the handover (spec §14); the payment's page, one press away, says what became of it.
 
-Mes économies was reviewed by a third on 27 December 2026. Corrected: it said « te sont revenus » and « Corrigé le … », which isn't true of a part given back, whose saving hasn't changed, and it's now a confirmed refund's own words; a doubled full stop heard by a screen reader. Still open: a saving doesn't say whether its money is the simulated partner's (T44). The api lane adds it before any plan's purchase can be in that list, and the page then says « Simulation ».
+Mes économies was reviewed by a third on 27 December 2026. Corrected: it said « te sont revenus » and « Corrigé le … », which isn't true of a part given back (whose saving hadn't changed then; `app/st6-around` corrects that since), and it's now a confirmed refund's own words; a doubled full stop heard by a screen reader. Still open: a saving doesn't say whether its money is the simulated partner's (T44). The api lane adds it before any plan's purchase can be in that list, and the page then says « Simulation ».

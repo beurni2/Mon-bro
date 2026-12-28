@@ -14,9 +14,12 @@ import { makeRefund, type RefundReason } from "./refunds.ts";
 type Tx = postgres.TransactionSql;
 
 /** The events of one debit's money. */
-export type DebitEvent = Exclude<MoneyEvent, { readonly kind: "partner_fee" | "money_out_unexplained" }>;
-/** Those of money that left what the partner holds, and that no debit is about. */
-export type OutsideEvent = Extract<MoneyEvent, { readonly kind: "partner_fee" | "money_out_lost" }>;
+export type DebitEvent = Exclude<
+  MoneyEvent,
+  { readonly kind: "partner_fee" | "money_out_unexplained" | "own_money_in" }
+>;
+/** Those that no debit is about: money that left what the partner holds, or that Mon Bro itself put there. */
+export type OutsideEvent = Extract<MoneyEvent, { readonly kind: "partner_fee" | "money_out_lost" | "own_money_in" }>;
 
 /** What says that a thing happened, and when: the partner's moment for money it moved, ours for a decision. */
 export interface Source {
@@ -68,8 +71,8 @@ export const post = (tx: Tx, debitId: string, event: DebitEvent, source: Source,
   postEach(tx, [{ debitId, event, source }], now);
 
 /**
- * Posts money that left the partner by no debit of ours: its own fee, or what it sent by mistake to someone else than a
- * buyer. Its caller holds the locks of what says so (./corrections.ts).
+ * Posts what no debit of ours is about: money that left the partner, its own fee or what it sent by mistake to someone else
+ * than a buyer; or what Mon Bro put there itself. Its caller holds the locks of what says so (./corrections.ts).
  */
 export async function postOutside(
   tx: Tx,

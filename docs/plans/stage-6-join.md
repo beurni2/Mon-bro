@@ -46,7 +46,7 @@ A quote is used once. Someone whose payment failed asks for another one, and rea
 - **After the close,** only a place whose five minutes went past it can still be confirmed (spec §12; T36, F15). One that ended by then isn't, though there's room: its payment goes back.
 - **A plan's order comes with its place,** at the commit.
 - **Money of the plan's own kind (T44):** the order of a plan that says it's a simulation is paid with made-up money alone, and a real plan's with real money alone. Stage 4's rule had only the first half.
-- **A plan doesn't end while someone has a place in it,** nor while someone is taking one: its end takes the plan's row too, so it waits for them. Both ends of slice 4c refuse one with buyers: « Annuler le plan » answers STATE_CONFLICT, and the job of the close waits. The slices that give each buyer their money or their purchase replace this (`api/st6-leave`, `api/st6-close`).
+- **A plan doesn't end while someone has a place in it,** nor while someone is taking one: its end takes the plan's row too, so it waits for them. Both ends of slice 4c refuse one with buyers: « Annuler le plan » answers STATE_CONFLICT, and the job of the close waits. The slices that give each buyer their money or their purchase replace this: `api/st6-leave` for the cancellation (`docs/plans/stage-6-leave.md`), `api/st6-close` for the close.
 
 ## 5. A place as its buyer reads it (B20)
 

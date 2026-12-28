@@ -28,14 +28,21 @@ import { t, type StringKey } from "./strings.ts";
 
 // ---- The contract's closed lists ----
 
-export const CORRECTION_KINDS = ["keep_ours", "match_payment", "partner_fee", "loss", "shop_bears"] as const;
+export const CORRECTION_KINDS = [
+  "keep_ours",
+  "match_payment",
+  "partner_fee",
+  "loss",
+  "own_money",
+  "shop_bears",
+] as const;
 export type CorrectionKind = (typeof CORRECTION_KINDS)[number];
 export const CORRECTION_STATES = ["proposed", "approved", "refused", "outdated"] as const;
 /** The contract's, and « annulée »: refused by whoever had proposed it. */
 export type CorrectionState = (typeof CORRECTION_STATES)[number] | "withdrawn";
 /** What may be proposed for a difference, and for a payment the partner took back. */
 export const KINDS_OF = {
-  difference: ["keep_ours", "match_payment", "partner_fee", "loss"],
+  difference: ["keep_ours", "match_payment", "partner_fee", "loss", "own_money"],
   case: ["shop_bears", "loss"],
 } as const satisfies Readonly<Record<string, readonly CorrectionKind[]>>;
 /** What a correction is about. */
@@ -101,7 +108,7 @@ function pickEffect(value: unknown): Effect {
 export interface Option {
   readonly kind: CorrectionKind;
   readonly effect: Effect;
-  /** The partner's written answer has to be attached first. */
+  /** What shows it has to be attached first: the partner's written answer, or whose money came in. */
   readonly needsProof: boolean;
 }
 export function pickOption(value: unknown): Option {
@@ -204,8 +211,8 @@ export function effectLines(kind: CorrectionKind, effect: Effect): readonly stri
       ? confirmsXof === null
         ? [t("corrections.effect.keep_ours")]
         : []
-      : kind === "partner_fee"
-        ? [t("corrections.effect.partner_fee", { amount: formatAmount(amountXof) })]
+      : kind === "partner_fee" || kind === "own_money"
+        ? [t(`corrections.effect.${kind}`, { amount: formatAmount(amountXof) })]
         : kind === "match_payment"
           ? [
               order === null
@@ -228,7 +235,9 @@ export function effectLines(kind: CorrectionKind, effect: Effect): readonly stri
 export const freedLines = ({ frees }: Effect): readonly string[] =>
   frees.map(({ reference, place, shareXof, stillHeldBy }) => {
     const about = { order: reference, shop: `${place.shop} · ${place.zone}`, amount: formatAmount(shareXof) };
-    return stillHeldBy.length === 0 ? t("corrections.effect.frees", about) : t("corrections.effect.stillHeld", about);
+    if (stillHeldBy.length === 0) return t("corrections.effect.frees", about);
+    if (!stillHeldBy.includes("loss_to_cover")) return t("corrections.effect.stillHeld", about);
+    return t(`corrections.effect.${stillHeldBy.length === 1 ? "stillHeldByLoss" : "stillHeldByLossToo"}`, about);
   });
 
 /** What every correction offered would free alike, said once; null when they differ, or free nothing. */

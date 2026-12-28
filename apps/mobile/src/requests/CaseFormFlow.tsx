@@ -25,7 +25,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import { AccessibilityInfo } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -47,6 +47,7 @@ import {
   type OwnCase,
 } from "../api/support.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import type { PhotoState } from "../screens/Compose.tsx";
 import { CaseForm, PhotoPending, type SendNotice } from "../screens/Support.tsx";
@@ -408,21 +409,8 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
       router.replace({ pathname: "/recherches/[id]", params: { id: about.id } }, { withAnchor: true });
     else router.replace("/moi/dossiers", { withAnchor: true });
   };
-  const leave = useRef(back);
-  useEffect(() => {
-    leave.current = back;
-  });
   // Android's Back from F52 goes to the case, which is open (the frame's note).
-  useEffect(() => {
-    if (caseId === null) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      leave.current();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [caseId]);
+  useAndroidBack(caseId === null ? null : back);
 
   const shownPhoto: PhotoState =
     adding === "busy" ? { kind: "sending" } : adding === "failed" ? { kind: "failed" } : evidence.photo;

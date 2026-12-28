@@ -436,7 +436,7 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
     }
   }, 90_000);
 
-  it("and its cancellation by the shop: whichever comes first, the other is refused", async () => {
+  it("and its cancellation by the shop: a place taken just before ends with the plan, and none is after", async () => {
     const [first, second] = [await joining.plan(at), await joining.plan(at)];
     const [one, two] = [await joining.quoted(first, awa()), await joining.quoted(second, awa())];
     const [paid, kept] = await counter.inTurn(
@@ -444,7 +444,8 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
       () => joining.pay(first, awa(), joining.accepts(one)),
       () => cancelled(first),
     );
-    expect([paid.statusCode, said(kept)]).toEqual([202, [409, "STATE_CONFLICT"]]);
+    expect([paid.statusCode, kept.statusCode]).toEqual([202, 201]);
+    expect(place(await joining.mine(first, awa()))).toMatchObject({ state: "ended", ended_because: "plan_cancelled" });
     const [gone, late] = await counter.inTurn(
       theRow(second),
       () => cancelled(second),
@@ -807,20 +808,6 @@ describe("the places that are paid (T28, T37)", () => {
     if (paying === undefined) throw new Error("campaign-join: nobody paid");
     expect(said(await paying)).toEqual([409, "STATE_CONFLICT"]);
     expect(await written(planId)).toEqual([0, 0, 0]);
-  });
-
-  it("keep the plan from ending until its end counts them", async () => {
-    const own = await planning.ready(40);
-    const planId = await joining.plan(own);
-    const buyer = place(await joining.joins(planId, awa()));
-    expect(said(await cancelled(planId, own))).toEqual([409, "STATE_CONFLICT"]);
-    await until((await page(planId))["closes_at"]);
-    const owner = await counter.again(own.owner);
-    expect(await closes(planId)).toBe("buyers");
-    expect((await page(planId))["state"]).toBe("verifying");
-    await joining.ended(idOf(buyer), "payment_failed");
-    expect((await cancelled(planId, { ...own, owner })).statusCode).toBe(201);
-    expect((await page(planId))["state"]).toBe("cancelled");
   });
 });
 

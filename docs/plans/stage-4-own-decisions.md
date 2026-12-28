@@ -56,6 +56,7 @@ In place of the steps, one panel, and nothing to press: « Une autre personne do
 - **A shop's verification, its restriction, a price or a product** decided by somebody who works there; a case about a reservation, where the money is paid at the counter. FQ150 is about money that Mon Bro holds. To ask, if it matters.
 - **Cancelling a Plan d'offre from Studio** (S06): the api lane covers it with the same action, for whoever works in the shop.
 - **Stage 6's case about a purchase nobody collected** (FQ135) gives money back: it joins the kinds covered when its slice merges.
+- **Mon Bro's own money** (FQ149): saying that some money at the partner is what Mon Bro put there is about nobody's sale, so it's nobody's part, though a sale may wait for it. Two people say it, on a proof, as for any correction.
 - **What was decided before** stands.
 - **Another account of the same person's.** The rule goes by accounts: a purchase, or a role at a shop, under a second number gives no part. Nothing ties two numbers to one person.
 - **An invitation to a shop that isn't accepted yet** gives no role there, so no part.

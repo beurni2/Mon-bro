@@ -18,10 +18,13 @@ import {
   lastEvent,
   maskedPhone,
   sizeWords,
+  plansLack,
+  plansLackAfter,
+  plansStanding,
   submittedAt,
-  type Eligibility,
   type HistoryEvent,
   type Judged,
+  type PlansLack,
   type VerificationStatus,
 } from "../../../../src/verification.ts";
 import { Icon } from "../../../icons.tsx";
@@ -59,9 +62,6 @@ export const branchFile = ({ state, branch, documents, requested_items, history 
 });
 
 const LIST = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
-
-/** Words inside a sentence keep no capital of their own. */
-const lower = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
 /** "Maison Awa · Gounghin" for a shop of one branch; the shop's name alone for any other. */
 function titleOf(name: string, [branch, ...others]: readonly Parameters<typeof branchName>[0][]): string {
@@ -201,10 +201,13 @@ export function ShopRecord({
             permitted === null
               ? null
               : { label: t("verification.decide.activities"), value: <Lines lines={activityWords(permitted)} /> },
-            {
-              label: t("verification.dossier.plans"),
-              value: <Plans eligibility={verification.campaign_eligibility} />,
-            },
+            // A shop refused has nothing to publish.
+            verification.status === "rejected"
+              ? null
+              : {
+                  label: t("verification.dossier.plans"),
+                  value: <Plans file={verification} addresses={shop.branches.length} />,
+                },
             note === undefined
               ? null
               : {
@@ -224,19 +227,34 @@ export function ShopRecord({
   );
 }
 
-/** The Plans d'offre are checked apart from the shop (spec §18): their state, and what they lack. */
-function Plans({ eligibility }: { readonly eligibility: Eligibility }) {
-  const missing = eligibility.missing.map((one) => lower(t(`verification.eligibility.missing.${one}`)));
+/** Whether the shop may publish a Plan d'offre, checked apart from its approval (spec §18), and what it lacks. What one
+ * of its addresses has, the shop has: each is asked again when it publishes. */
+function Plans({ file, addresses }: { readonly file: VerificationBody; readonly addresses: number }) {
+  const standing = plansStanding(file);
+  const lacks = standing === "pending" ? plansLack(file) : [];
   return (
     <>
-      <span className="block">{t(`verification.eligibility.status.${eligibility.status}`)}</span>
-      {missing.length === 0 ? null : (
-        <span className="secondary block">
-          {t("verification.eligibility.toCheck", { items: LIST.format(missing) })}
-        </span>
+      <span className="block">
+        {t(
+          standing === "eligible" && addresses > 1
+            ? "verification.plans.eligible_somewhere"
+            : `verification.plans.${standing}`,
+        )}
+      </span>
+      {lacks.length === 0 ? null : (
+        <span className="secondary block">{t("verification.plans.lacks", { items: lackWords(lacks) })}</span>
       )}
     </>
   );
+}
+
+const lackWords = (lacks: readonly PlansLack[]): string =>
+  LIST.format(lacks.map((one) => t(`verification.plans.lack.${one}`)));
+
+/** Said before an approval that permits Plans d'offre: what the shop still needs to publish one, if anything. */
+export function plansAfter(verification: VerificationBody): string | null {
+  const lacks = plansLackAfter(verification);
+  return lacks.length === 0 ? null : t("verification.plans.afterwards", { items: lackWords(lacks) });
 }
 
 /** The words for each file type the contract accepts (UploadContentType). */

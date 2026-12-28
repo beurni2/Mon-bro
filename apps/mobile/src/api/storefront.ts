@@ -11,11 +11,13 @@
 //   buyer (FQ44; docs/plans/stage-2-app-storefront.md).
 import type { Failure } from "./failures.ts";
 import { keys } from "./keys.ts";
+import { card, type PlanCard } from "./plans.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Ratings } from "./receipt.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
+  isCampaignCard,
   isPublicStorefront,
   isStorefrontPreview,
   isStorefrontReviews,
@@ -85,8 +87,15 @@ export type OtherBranch = { publicId: string; name: string; zone: string; standi
 export type FrontPrice = { id: string; entry: BuyerEntry; amount: number; confirmedAt: string; expiresAt: string };
 
 /** B31's page: the branch's projection, its prices of the day (the latest confirmed first; none before the
- * server gives them), the other branches, and the server's time (T1). */
-export type Shop = { front: PublicFront; prices: FrontPrice[]; others: OtherBranch[]; serverTime: string };
+ * server gives them), its Plans d'offre that run (the soonest to close first; none before the server gives them), the
+ * other branches, and the server's time (T1). */
+export type Shop = {
+  front: PublicFront;
+  prices: FrontPrice[];
+  plans: PlanCard[];
+  others: OtherBranch[];
+  serverTime: string;
+};
 
 export const shopOf = (body: StorefrontBody): Shop => ({
   front: publicFront(body.storefront),
@@ -97,6 +106,10 @@ export const shopOf = (body: StorefrontBody): Shop => ({
     confirmedAt: one.confirmed_at,
     expiresAt: one.expires_at,
   })),
+  // Its own alone; and one this version can't read doesn't take the shop's page away.
+  plans: (body.campaigns ?? [])
+    .filter((one) => isCampaignCard(one) && one.shop.public_id === body.storefront.public_id)
+    .map(card),
   others: body.other_branches.map((one) => ({
     publicId: one.public_id,
     name: one.name,

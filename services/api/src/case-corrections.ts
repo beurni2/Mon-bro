@@ -32,10 +32,11 @@ import {
 } from "./money/correction-records.ts";
 import { lockSubject } from "./money/difference-subjects.ts";
 import { heldOf, post } from "./money/journal.ts";
+import { coversMore } from "./money/own-funds.ts";
 import { bornByShare } from "./money/payment-word.ts";
 import type { Partner } from "./money/payments.ts";
 import { unsurePayout } from "./money/payouts.ts";
-import { reasonsOf, saleMoney } from "./money/shares.ts";
+import { reasonsOf, saleMoney, withReason } from "./money/shares.ts";
 import { keptOf, makeDebt } from "./money/shop-debts.ts";
 import { branchOf } from "./reservations.ts";
 import { decideSide, sideOf, writeToSide } from "./shop-side.ts";
@@ -49,7 +50,7 @@ type Tx = postgres.TransactionSql;
 export type CaseCorrectionKind = Extract<CorrectionKind, "shop_bears" | "loss">;
 
 /** The payment taken back that a case is about, while it goes on. */
-interface TakenBack {
+interface TakenBack extends Partner {
   readonly debit_id: string;
   readonly payment: { readonly id: string; readonly reference: string };
   /** The sale that debit paid for; none for a second debit, or one nobody asked for: no shop had anything of it. */
@@ -65,7 +66,7 @@ interface TakenBack {
 }
 async function takenBack(tx: Tx, caseId: string): Promise<TakenBack | undefined> {
   const [row] = await tx<TakenBack[]>`
-    SELECT p.debit_id, json_build_object('id', p.id, 'reference', p.reference) AS payment,
+    SELECT d.provider, d.environment, d.simulated, p.debit_id, json_build_object('id', p.id, 'reference', p.reference) AS payment,
            (SELECT json_build_object('id', o.id, 'reference', o.reference, 'branch_id', b.id, 'merchant_id', b.merchant_id,
                                      'branch_name', o.branch_name, 'zone_id', o.zone_id, 'zone_name', o.zone_name)
             FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id WHERE o.paid_by = p.debit_id) AS sale,
@@ -113,7 +114,7 @@ export async function correctingCase(tx: Tx, caseId: string, now: ServerNow): Pr
       offer("shop_bears", left, { shop_loses_xof: bears - owes, shop_owes_xof: owes, left_xof: left - bears }),
     );
   }
-  const frees = share === 0 || its.sale === null ? [] : [await freed(tx, its.sale, share, now)];
+  const frees = share === 0 || its.sale === null ? [] : [await freed(tx, its, its.sale, share, left, now)];
   offers.push(offer("loss", left, { lost_xof: left, frees }));
   return { offers, waitsFor, proposed: standing(its.proposal, offers) };
 }
@@ -148,20 +149,26 @@ const offer = (kind: CaseCorrectionKind, amount: number, effect: Partial<Effect>
   needs_proof: false,
 });
 
-/** The sale whose share its shop keeps, with what still holds it once that payment doesn't. */
+/**
+ * The sale whose share its shop keeps, with what still holds it once that payment doesn't: its money left the partner, so
+ * it waits until Mon Bro has put enough there for the `lost` it then bears too (FQ149).
+ */
 async function freed(
   tx: Tx,
+  partner: Partner,
   sale: NonNullable<TakenBack["sale"]>,
   share: number,
+  lost: number,
   now: ServerNow,
 ): Promise<Effect["frees"][number]> {
   const { own_holds: own, shop_holds: shops } = await saleMoney(tx, sale.id, now);
+  const others = reasonsOf([...own, ...shops]).filter((reason) => reason !== "payment_reversed");
   return {
     sale_id: sale.id,
     reference: sale.reference,
     branch: branchOf(sale),
     share_xof: share,
-    still_held_by: reasonsOf([...own, ...shops]).filter((reason) => reason !== "payment_reversed"),
+    still_held_by: (await coversMore(tx, partner, lost)) ? others : withReason(others, "loss_to_cover"),
   };
 }
 

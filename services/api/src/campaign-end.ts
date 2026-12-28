@@ -1,17 +1,22 @@
-// How a Plan d'offre ends (spec §12; F07; T1, T3, T22, T24, T36, T55; docs/plans/stage-6-end.md): once, by its close or by
-// a cancellation, whichever takes its row's lock first (ADR-079). Its end is a row of its own that nothing changes
-// (db/migrations/0081), written with the event that tells of it and the job that gives its units back.
+// How a Plan d'offre ends (spec §12; F07, F08, F10, F15; T1, T3, T22, T24, T34, T36, T55; docs/plans/stage-6-end.md,
+// stage-6-close.md): once, by its close or by a cancellation, whichever takes its row's lock first (ADR-079). Its end is a
+// row of its own that nothing changes (db/migrations/0081, 0090), written with the event that tells of it, the job that
+// gives back the units nobody will collect, and one job for each place that ends with it.
 //
-// Neither end counts anyone yet. A plan in which someone has a place doesn't end (db/migrations/0084): « Annuler le plan »
-// refuses it, and its close waits (docs/plans/stage-6-join.md section 4). So one that closes here had no buyer left: it's
-// unsuccessful at once, with no payment to wait for (FQ142), and no money moves. The slices that give each buyer their
-// money or their purchase replace that (`api/st6-leave`, `api/st6-close`).
+// At its close a plan has a list: the places paid, and those whose five minutes still ran. The partner is asked about the
+// payments it hasn't settled, for ten minutes at most; then how many count decides, and sets the one final price. Either
+// end is decided whole in its row: every page reads from it at once what became of each place and what comes back. Then
+// each place's job ends it and its order, which owes that money.
 
+import { closeOutcome, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
+import { settlePlace } from "./campaign-places.ts";
 import { drainPool } from "./campaign-pool.ts";
+import { VERIFICATION_US } from "./campaign-terms.ts";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
-import { finishJob, jobAt, jobDue, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
+import { lockOrder } from "./money/paid-orders.ts";
+import { finishJob, jobAt, jobDue, jobsDue, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { lockLine, lockVariants, type Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { fromMicros, pgInstant } from "./time/instants.ts";
@@ -51,22 +56,59 @@ export async function lockCampaign(tx: Tx, campaignId: string): Promise<LockedCa
   return { branchId: plan.branch_id, closes: fromMicros(plan.closes_us) ?? 0n, ended: end !== undefined };
 }
 
+/** A place of the plan: still open, or on its list at its close. */
+interface PlaceAtEnd {
+  readonly id: string;
+  /** Its buyer had paid (T34), and nothing before the close undid it (F10). */
+  readonly counted: boolean;
+  readonly open: boolean;
+  /** On the list, and the partner hasn't answered for its payment. */
+  readonly to_check: boolean;
+}
+
+/** The plan's places from its close on: those of its list, and any still open, by what each keeps (0090). */
+const placesAtClose = (tx: Tx, campaignId: string) => tx<PlaceAtEnd[]>`
+  SELECT participation_id AS id, counted, still_open AS open, listed AND still_open AND NOT counted AS to_check
+  FROM app.places_at_close(${campaignId})`;
+
+/** The plan's places still open, those that are paid counted: what a cancellation ends, and gives back. */
+const openPlaces = (tx: Tx, campaignId: string) => tx<PlaceAtEnd[]>`
+  SELECT id, confirmed_at IS NOT NULL AS counted, true AS open, false AS to_check
+  FROM app.participation WHERE campaign_id = ${campaignId} AND ended_at IS NULL`;
+
+/** What ends a plan: how many bought it, at which price or too few; or someone of its shop who cancels it. */
+type End =
+  | { readonly outcome: "successful"; readonly finalXof: number }
+  | { readonly outcome: "unsuccessful" }
+  | { readonly outcome: "cancelled"; readonly cancelledBy: string };
+
 /**
- * Ends the plan at `now`: decided, or cancelled by `cancelledBy` of its shop. The caller holds its lock, found it
- * running, and read `now` after its locks (T1).
+ * Ends the plan at `now`, with how many had paid by then (T37): decided, or cancelled. A decision says of each place
+ * whether it counted, and why not (T36). The caller holds its lock, found it running, and read `now` after its locks (T1).
  */
 export async function endCampaign(
   tx: Tx,
   plan: { readonly id: string; readonly branchId: string },
-  end: { readonly outcome: "unsuccessful" } | { readonly outcome: "cancelled"; readonly cancelledBy: string },
+  end: End,
   requestId: string,
   now: ServerNow,
 ): Promise<void> {
+  const places = await (end.outcome === "cancelled" ? openPlaces : placesAtClose)(tx, plan.id);
   await tx`
-    INSERT INTO app.campaign_end (id, campaign_id, outcome, confirmed, rules, cancelled_by, ended_at)
-    VALUES (${newId("cen")}, ${plan.id}, ${end.outcome}, 0, ${CLOSING_RULES},
-            ${end.outcome === "cancelled" ? end.cancelledBy : null}, ${pgInstant(now.epochMicroseconds)})
-  `;
+    INSERT INTO app.campaign_end ${tx({
+      id: newId("cen"),
+      campaign_id: plan.id,
+      outcome: end.outcome,
+      confirmed: places.filter(({ counted }) => counted).length,
+      final_xof: end.outcome === "successful" ? end.finalXof : null,
+      rules: CLOSING_RULES,
+      cancelled_by: end.outcome === "cancelled" ? end.cancelledBy : null,
+      ended_at: pgInstant(now.epochMicroseconds),
+    })}`;
+  if (end.outcome !== "cancelled")
+    await tx`
+      INSERT INTO app.campaign_roll (campaign_id, participation_id, listed, counted, because)
+      SELECT ${plan.id}, participation_id, listed, counted, because FROM app.places_at_close(${plan.id})`;
   await outbox(tx, {
     type: end.outcome === "cancelled" ? "campaign.cancelled" : "campaign.decided",
     aggregateType: "campaign",
@@ -77,24 +119,68 @@ export async function endCampaign(
     payload: { branch_id: plan.branchId },
   });
   await jobDue(tx, "campaign.units", plan.id, newId("job"), now);
+  // What a buyer who counted in a plan that succeeded collects is made by itself (./campaign-purchases.ts `makePurchase`),
+  // from the worker's own job once `api/st6-close-money` has it, before « Paid joins » is on.
+  const goesOn = ({ counted }: PlaceAtEnd) => counted && end.outcome === "successful";
+  const over = places.filter((place) => place.open && !goesOn(place));
+  await jobsDue(tx, "campaign.place", ids(over), now);
 }
+const ids = (places: readonly PlaceAtEnd[]) => places.map(({ id }) => id);
+
+/** What ending one of its places ended with, for its log line. `settled`: it had ended already. */
+export type PlaceOutcome = "ended" | "settled" | "gone" | "superseded";
 
 /**
- * Whether someone has a place in the plan, held or paid. Such a plan can't end yet, nor be cancelled: what each buyer is
- * then owed or collects comes with `api/st6-leave` and `api/st6-close`, before « Paid joins » is ever on
- * (docs/plans/stage-6-join.md). The database refuses it too (0084).
+ * The worker's `campaign.place` job, for each place still open when its plan ended and that ends with it: ends it, with its
+ * order, whose money is then owed back (T39). The partner's word may have come first and done it (./campaign-places.ts
+ * `settlePlace`).
  */
-export async function hasBuyers(tx: Tx, campaignId: string): Promise<boolean> {
-  const [place] =
-    await tx`SELECT 1 FROM app.participation WHERE campaign_id = ${campaignId} AND ended_at IS NULL LIMIT 1`;
-  return place !== undefined;
+export async function endPlace(deps: WorkerDeps, job: ClaimedJob): Promise<PlaceOutcome> {
+  return deps.sql.begin(async (tx): Promise<PlaceOutcome> => {
+    const [place] = await tx<{ campaign_id: string; order_id: string }[]>`
+      SELECT campaign_id, order_id FROM app.participation WHERE id = ${job.subjectId}`;
+    if (place !== undefined) {
+      // Shared: its plan has ended, and nothing changes that.
+      await tx`SELECT 1 FROM app.campaign WHERE id = ${place.campaign_id} FOR SHARE`;
+      await lockOrder(tx, place.order_id);
+    }
+    const now = await deps.clock.sample(tx);
+    const did = place === undefined ? "gone" : (await settlePlace(tx, place.order_id, now)) ? "ended" : "settled";
+    return (await finishJob(tx, job, now)) ? did : "superseded";
+  });
 }
 
-/** What the close ended with, for its log line. `buyers`: it waits, someone being in it. */
-export type CloseOutcome = "unsuccessful" | "ended" | "early" | "buyers" | "gone" | "superseded";
+/**
+ * When the last payments have been checked long enough: ten minutes after the partner is first asked about them all at
+ * once (FQ25, FQ142), here if it wasn't yet. A worker that wakes late gives them their ten minutes all the same.
+ */
+async function checkedAt(tx: Tx, campaignId: string, places: readonly PlaceAtEnd[], now: ServerNow): Promise<bigint> {
+  const [begun] = await tx<{ ends_us: string }[]>`
+    SELECT (EXTRACT(EPOCH FROM ends_at) * 1000000)::int8::text AS ends_us
+    FROM app.campaign_check WHERE campaign_id = ${campaignId}`;
+  if (begun !== undefined) return BigInt(begun.ends_us);
+  const ends = now.epochMicroseconds + VERIFICATION_US;
+  await tx`
+    INSERT INTO app.campaign_check (campaign_id, started_at, ends_at)
+    VALUES (${campaignId}, ${pgInstant(now.epochMicroseconds)}, ${pgInstant(ends)})`;
+  const payments = await tx<{ id: string }[]>`
+    SELECT p.id FROM app.participation r JOIN app.payment p ON p.order_id = r.order_id AND p.repeats IS NULL
+    WHERE r.id = ANY (${ids(places)})`;
+  await jobsDue(
+    tx,
+    "payment.follow",
+    payments.map(({ id }) => id),
+    now,
+  );
+  return ends;
+}
+
+/** What the close ended with, for its log line. `checking`: the last payments are being checked. */
+export type CloseOutcome = "successful" | "unsuccessful" | "ended" | "early" | "checking" | "gone" | "superseded";
 
 /**
- * The worker's `campaign.close` job, due at a plan's close: decides it, unless it was cancelled meanwhile. A page reads
+ * The worker's `campaign.close` job, due at a plan's close: checks its last payments, then decides it, unless it was
+ * cancelled meanwhile. Each of them that has its answer has it due again at once (./campaign-places.ts). A page reads
  * the plan as closed from that instant whatever this job has done (T1), and nobody joins or leaves after it (T3).
  */
 export async function closeCampaign(deps: WorkerDeps, job: ClaimedJob): Promise<CloseOutcome> {
@@ -108,10 +194,29 @@ export async function closeCampaign(deps: WorkerDeps, job: ClaimedJob): Promise<
       const wait = Math.min(MAX_WAIT_MS, Math.ceil(Number(plan.closes - now.epochMicroseconds) / 1000));
       return (await waitJob(tx, job, now, wait)) ? "early" : "superseded";
     }
-    if (await hasBuyers(tx, job.subjectId)) return (await waitJob(tx, job, now, MAX_WAIT_MS)) ? "buyers" : "superseded";
-    const ended = { id: job.subjectId, branchId: plan.branchId };
-    await endCampaign(tx, ended, { outcome: "unsuccessful" }, newId("req"), now);
-    return (await finishJob(tx, job, now)) ? "unsuccessful" : "superseded";
+    const its = { id: job.subjectId, branchId: plan.branchId };
+    const places = await placesAtClose(tx, its.id);
+    const toCheck = places.filter((place) => place.to_check);
+    if (toCheck.length > 0) {
+      const until = await checkedAt(tx, its.id, toCheck, now);
+      if (now.epochMicroseconds < until) {
+        const wait = Math.ceil(Number(until - now.epochMicroseconds) / 1000);
+        return (await waitJob(tx, job, now, wait)) ? "checking" : "superseded";
+      }
+    }
+    const [terms] = await tx<{ tiers: Tier[]; places: number; minimum: number }[]>`
+      SELECT tiers, places, minimum FROM app.campaign WHERE id = ${its.id}`;
+    if (terms === undefined) throw new Error("campaign-end: a plan went missing under its own lock");
+    const decided = closeOutcome(
+      { tiers: terms.tiers, capacity: terms.places, minimum: terms.minimum, allocated: terms.places },
+      places.filter(({ counted }) => counted).length,
+    );
+    const end: End =
+      decided.outcome === "successful"
+        ? { outcome: "successful", finalXof: decided.finalPrice }
+        : { outcome: "unsuccessful" };
+    await endCampaign(tx, its, end, newId("req"), now);
+    return (await finishJob(tx, job, now)) ? end.outcome : "superseded";
   });
 }
 
@@ -120,7 +225,9 @@ export type UnitsOutcome = "returned" | "gone" | "superseded";
 
 /**
  * The worker's `campaign.units` job, once a plan has ended: the units nobody will collect go back to its branch's free
- * stock, covering first what the line is short of (./campaign-pool.ts). It takes them once: a second run finds none.
+ * stock, covering first what the line is short of (./campaign-pool.ts). A plan that succeeded keeps one for each buyer who
+ * counted, until their reservation holds it. A second run finds none to give back. And what someone was quoted there
+ * without joining goes: it says who looked at the plan, and nothing any more.
  */
 export async function returnUnits(deps: WorkerDeps, job: ClaimedJob): Promise<UnitsOutcome> {
   return deps.sql.begin(async (tx): Promise<UnitsOutcome> => {
@@ -139,6 +246,10 @@ export async function returnUnits(deps: WorkerDeps, job: ClaimedJob): Promise<Un
     });
     const now = await deps.clock.sample(tx);
     await drainPool(tx, line, job.subjectId, now);
+    await tx`
+      DELETE FROM app.campaign_quote q
+      WHERE q.campaign_id = ${job.subjectId}
+        AND NOT EXISTS (SELECT 1 FROM app.participation r WHERE r.quote_id = q.id)`;
     return (await finishJob(tx, job, now)) ? "returned" : "superseded";
   });
 }

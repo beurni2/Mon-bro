@@ -381,7 +381,7 @@ function Member({ context, active, grantId }: { context: ProContextState; active
         onConfirm={() => void revoke()}
         onCancel={cancel}
         busy={busy}
-        stopped={stopped ? { kind: stopped, retry: () => void revoke() } : null}
+        stopped={stopped ? { kind: stopped, retry: () => void revoke(), nothingKept: true } : null}
         refusal={refusal}
         offline={!online}
       />
@@ -516,7 +516,7 @@ function Invitation({
         router.dismissTo("/moi");
       }}
       busy={busy || accepted}
-      stopped={stopped ? { kind: stopped, retry: () => void accept() } : null}
+      stopped={stopped ? { kind: stopped, retry: () => void accept(), nothingKept: true } : null}
       refusal={gone ? tp("staff.errors.invitationEnded") : refusal}
       ended={gone}
       offline={!online}

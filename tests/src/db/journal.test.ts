@@ -722,6 +722,7 @@ describe("the journal (app.journal_entry, app.journal_line; T40)", () => {
       partner_fee: true,
       money_out_unexplained: true,
       money_out_lost: true,
+      own_money_in: true,
     };
     const allowed = async (table: string, column: string) => {
       const [check] = await sql<[{ def: string }]>`

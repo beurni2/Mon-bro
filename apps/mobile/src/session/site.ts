@@ -1,5 +1,6 @@
 // The public site's pages the app opens in the phone's browser: the terms, the privacy policy and
-// the help page, at FQ28's default places (`/conditions`, `/confidentialite`, `/aide`; apps/site).
+// the help page, at FQ28's default places (`/conditions`, `/confidentialite`, `/aide`; apps/site); and the page of a
+// Plan d'offre, whose address « Partager » sends.
 // `dev`'s site by default, over https only (`addressOf`).
 import { Linking } from "react-native";
 
@@ -11,6 +12,10 @@ export const SITE_URL: string | null = addressOf(
 );
 
 export type SitePage = "conditions" | "confidentialite" | "aide";
+
+/** A Plan d'offre's public page (W01; apps/site), which anyone opens without an account; null without a site. */
+export const planAddress = (planId: string): string | null =>
+  SITE_URL === null ? null : `${SITE_URL}/plan-offre/${encodeURIComponent(planId)}`;
 
 export function openSite(page: SitePage) {
   if (SITE_URL === null) return;

@@ -24,7 +24,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keepsKey } from "../api/commands.ts";
@@ -35,6 +34,7 @@ import { retryable } from "../api/query.ts";
 import { buyerImage, buyerSearchQuery, categorySchemaQuery, composeEntryQuery, familyQuery } from "../api/requests.ts";
 import type { IntentBody, IntentChangeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import { ComposeForm, ComposeWaiting, type ComposeStopped, type PhotoState } from "../screens/Compose.tsx";
 import {
@@ -299,35 +299,17 @@ export function EditScreen() {
 
   // Android's Back: the question closes, the review goes back to the form, the form asks before
   // dropping changes.
-  const backRef = useRef<() => boolean>(() => false);
-  useEffect(() => {
-    backRef.current = () => {
-      if (busy) return true;
-      if (leaving) {
-        setLeaving(false);
-        return true;
-      }
-      if (step === "review") {
-        back();
-        return true;
-      }
-      if (step === "product" || step === "family") {
-        setStep("form");
-        return true;
-      }
-      if (step === "form" && unsaved) {
-        askLeave();
-        return true;
-      }
-      return false;
-    };
-  });
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => backRef.current());
-    return () => {
-      sub.remove();
-    };
-  }, []);
+  useAndroidBack(
+    busy || leaving || (step === "form" ? unsaved : step !== "done")
+      ? () => {
+          if (busy) return;
+          if (leaving) setLeaving(false);
+          else if (step === "review") back();
+          else if (step === "form") askLeave();
+          else setStep("form");
+        }
+      : null,
+  );
   // iOS's swipe back would drop the edit: only once nothing would be lost.
   const options = <Stack.Screen options={{ gestureEnabled: step === "done" || (step === "form" && !unsaved) }} />;
 

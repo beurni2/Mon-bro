@@ -11,13 +11,14 @@ import type { StringKey } from "./page-strings.ts";
 type FinanceBody = NonNullable<OverviewBody["finance"]>;
 /** The overview's `finance`: an older API leaves out a count it doesn't make. */
 type Finance = Partial<FinanceBody> & Pick<FinanceBody, "simulated">;
-/** The queues that come in the overview's `finance`: finance's own counts, one a list. */
+/** The queues that come in the overview's `finance`: finance's own counts, one a list, and the one sum among them. */
 const FINANCE_QUEUES = [
   "payments_to_check",
   "refunds_to_check",
   "payouts_to_send",
   "payouts_to_check",
   "differences_to_examine",
+  "to_cover_xof",
   "money_cases",
 ] as const satisfies readonly (keyof Finance)[];
 type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
@@ -95,6 +96,12 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     action: "overview.examine",
     operation: "listStudioDifferences",
   },
+  // Mon Bro's own to put at the partner (FQ149): a sum. S12's first page says how.
+  to_cover_xof: {
+    href: "/finances/releves",
+    action: "overview.open",
+    operation: "listStudioStatements",
+  },
   money_cases: {
     href: "/assistance/dossiers",
     action: "overview.open",
@@ -112,7 +119,9 @@ const GROUPS = [
 export interface QueueRow {
   readonly queue: QueueName;
   readonly title: StringKey;
+  /** What waits: how many, or how much for the one that's a sum. */
   readonly waiting: number;
+  readonly isSum: boolean;
   /** What to do with it; null while nothing waits. */
   readonly link: { readonly href: string; readonly label: StringKey } | null;
 }
@@ -143,7 +152,10 @@ export function workGroups(
       const { href, action, operation, financeAlone: whose } = QUEUES[queue];
       if (waiting === undefined || !allows(roles, operation)) return [];
       if (whose !== undefined && whose !== financeAlone(roles)) return [];
-      return [{ queue, title: `overview.queue.${queue}`, waiting, link: waiting > 0 ? { href, label: action } : null }];
+      const isSum = queue === "to_cover_xof";
+      if (isSum && waiting === 0) return [];
+      const link = waiting > 0 ? { href, label: action } : null;
+      return [{ queue, title: `overview.queue.${queue}`, waiting, isSum, link }];
     });
     return rows.length === 0
       ? []

@@ -282,11 +282,13 @@ describe("a plan's end (0081; T22, T36)", () => {
       const by = "usr_awa";
       expect(await ends({ at: day(5, -1) })).toBe(REFUSED);
       expect(await ends({ at: day(0, -1), by })).toBe(REFUSED);
-      expect(await ends({ campaignId: id("pl") })).toBe(REFUSED);
-      // Enough of them; and none is counted yet, since nobody could take a place.
+      expect(await ends({ campaignId: id("pl") })).toBe("23503");
+      // Enough of them; and one who isn't there (./participations.test.ts counts those who are).
       expect(await ends({ change: { confirmed: 2 } })).toBe(REFUSED);
-      expect(await ends({ change: { confirmed: 1 } })).toBe(CHECK);
-      expect(await ends({ change: { outcome: "successful" } })).toBe(CHECK);
+      expect(await ends({ change: { confirmed: 1 } })).toBe(REFUSED);
+      expect(await ends({ by, change: { confirmed: 1 } })).toBe(REFUSED);
+      expect(await ends({ change: { outcome: "successful" } })).toBe(REFUSED);
+      expect(await ends({ by, change: { final_xof: 15_000 } })).toBe(CHECK);
       expect(await ends({ change: { cancelled_by: by } })).toBe(CHECK);
       expect(await ends({ by, change: { cancelled_by: null } })).toBe(CHECK);
       expect(await ends({ change: { rules: 0 } })).toBe(CHECK);
@@ -305,7 +307,8 @@ describe("a plan's end (0081; T22, T36)", () => {
       expect(await sqlState(tx, (sp) => plantEnd(sp, { campaignId, at: day(6), by: "usr_awa" }))).toBe("23505");
       expect(await sqlState(tx, (sp) => sp`UPDATE app.campaign_end SET ended_at = ${day(6)}`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.campaign_end`)).toBe(REFUSED);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.campaign_end`)).toBe(REFUSED);
+      await tx`SET CONSTRAINTS app.campaign_end_has_its_roll IMMEDIATE`;
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.campaign_end CASCADE`)).toBe(REFUSED);
     });
   });
 

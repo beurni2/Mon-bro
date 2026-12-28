@@ -136,7 +136,7 @@ Eighteen operations, all Studio's, for finance and administration alone:
 - **One a day,** fetched by the server. `missing_days` names those that should be here and aren't, until they come. Nobody uploads one.
 - **Two sides next to each other,** each opening, in, out, corrections and closing, with the gap each day opened and closed with. They stay what they were (T40): a correction counts on the day it's approved, and so does a movement we learn of once its day was compared. So the 7th keeps its gap and the 8th closes it. The statement's state says whether its differences are settled.
 - **`agrees`** means that nothing on either side lacks its equal, whatever gap earlier days left.
-- **`to_cover_xof`** adds up the partner's fees and the losses approved. The shop's sale is freed and no buyer pays them: they're Mon Bro's to put back at the partner. How and when, and whether the partner lets an account run short meanwhile, is for its contract (FQ21), before any real money (T44).
+- **`to_cover_xof`** adds up the partner's fees and the losses approved, less what Mon Bro has put back (`stage-4-own-money.md`). No buyer and no shop pays them: they're Mon Bro's to put back at the partner, and a sale whose own payment was lost waits until it has. Whether the partner lets an account run short meanwhile is for its contract (FQ21), before any real money (T44).
 
 **Differences (F13)**
 - **A difference is a record of its own,** with who follows it, when to look again, proofs and history, so no case is opened beside it. It names in `blocks` the sale it holds, and no other.
@@ -165,6 +165,8 @@ Eighteen operations, all Studio's, for finance and administration alone:
 | … it has more | | `partner_fee`, `loss`, `keep_ours` |
 | … it sent it twice | | `loss`, `keep_ours` |
 | Its own fee, or money out that nothing of ours explains | | `partner_fee`, `loss`, `keep_ours`, the first two once a statement has it |
+| Money out with no line at all: a day that began with less than the one before had ended with (`off_statement`, `stage-4-off-statement.md`) | | `keep_ours`; and `partner_fee`, `loss` once our books miss all of it and it can't be a refund's or a payout's that waits for its answer |
+| … money in | | `keep_ours` |
 | What a shop gave back: only the partner has it, ¹ or for more | Recorded as it came, when it's no more than the debt; ¹ else up to it | |
 | … it has less, or doesn't have it | When a message says it, the debt and its case are open again for the whole of it; ¹ when only the statement does, or for a part | `keep_ours` |
 

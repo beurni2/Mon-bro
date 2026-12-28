@@ -15,8 +15,7 @@
 // the request from the dock (F35), one opened by its thread under « Envoyer » too (F39).
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { BackHandler } from "react-native";
+import { useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keepsKey, useCommand } from "../api/commands.ts";
@@ -38,6 +37,7 @@ import {
   type ThreadPage,
 } from "../api/threads.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import { tooManyTitle } from "../screens/failures.ts";
 import type { NoticeView } from "../screens/Report.tsx";
@@ -191,7 +191,6 @@ export function BuyerThreadScreen() {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
-  const focused = useIsFocused();
   const { id, offre, fil } = useLocalSearchParams<{ id?: string; offre?: string; fil?: string }>();
   const intentId = typeof id === "string" ? id : "";
   const offerId = typeof offre === "string" ? offre : "";
@@ -290,17 +289,7 @@ export function BuyerThreadScreen() {
     else router.dismissTo({ pathname: "/recherches/[id]", params: { id: intentId } });
   };
   // F35: a conversation not there goes back to the request, by the top bar and by Android's Back.
-  const goneBack = gone && focused;
-  useEffect(() => {
-    if (!goneBack) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      toRequest();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  });
+  useAndroidBack(gone ? toRequest : null);
   const back = () => {
     if (router.canGoBack()) router.back();
     else toOffer();

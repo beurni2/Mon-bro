@@ -74,6 +74,7 @@ export { askPartner } from "./money/payment-jobs.ts";
 export { askRefund } from "./money/refund-jobs.ts";
 export { askPayout, ensurePayouts } from "./money/payout-jobs.ts";
 export { addDifferenceStep, changeDifference } from "./money/differences.ts";
+export { accountLock } from "./money/partner-account.ts";
 export { differenceRow } from "./money/difference-reads.ts";
 export { lockCorrection } from "./money/correction-records.ts";
 export { propose as proposeCorrection } from "./money/corrections.ts";
@@ -157,7 +158,15 @@ export {
 } from "./media/testing.ts";
 export { mp4LengthMs } from "./media/mp4.ts";
 export { marginOf, SQUARE_SIDES } from "./media/squares.ts";
-export { failureKind, isTransient, runWorker, workOnce, type LogSink, type WorkerDeps } from "./worker-loop.ts";
+export {
+  failureKind,
+  isTransient,
+  PAYERS_AT_ONCE,
+  runWorker,
+  workOnce,
+  type LogSink,
+  type WorkerDeps,
+} from "./worker-loop.ts";
 export {
   ensureRetention,
   RETENTION_BATCH,
@@ -171,6 +180,7 @@ export { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-aler
 export { CHECKS_A_DAY, DRAW_HOUR, DRAW_SUBJECT, drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
 export { lapseReservation } from "./reservation-lapse.ts";
 export { drainPool, fillPool } from "./campaign-pool.ts";
+export { makePurchase } from "./campaign-purchases.ts";
 export { lockLine, lockVariants, type Line } from "./stock-ledger.ts";
 export { pickupCodeMatches, pickupDigest, pickupKeys, sealPickupCode } from "./pickup-codes.ts";
 export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";

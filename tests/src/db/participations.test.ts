@@ -146,6 +146,14 @@ describe("what a buyer read before paying (app.campaign_quote; T33)", () => {
     });
   });
 
+  it("is emptied by nobody, nor are the places taken with it", async () => {
+    // In a transaction of its own: a row written before it in the same one would answer first.
+    await rolledBack(sql, async (tx) => {
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.campaign_quote CASCADE`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.participation CASCADE`)).toBe(REFUSED);
+    });
+  });
+
   it("is never changed, dropped only while no place was taken with it", async () => {
     await rolledBack(sql, async (tx) => {
       const [plan, userId] = [await planned(tx), await buyer(tx)];
@@ -154,7 +162,6 @@ describe("what a buyer read before paying (app.campaign_quote; T33)", () => {
       expect(await sqlState(tx, (sp) => sp`UPDATE app.campaign_quote SET outside_zones = true`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.campaign_quote WHERE id = ${used}`)).toBe(FOREIGN);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.campaign_quote WHERE id = ${unused}`)).toBe(TAKEN);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.campaign_quote CASCADE`)).toBe(REFUSED);
     });
   });
 });
@@ -280,7 +287,6 @@ describe("a place (app.participation; T32 to T35)", () => {
     await rolledBack(sql, async (tx) => {
       const [plan, userId] = [await planned(tx), await buyer(tx)];
       const placeId = await takes(tx, plan, userId);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.participation`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => confirms(sp, placeId, after(MINUTE)))).toBe(REFUSED);
       await pays(tx, placeId, after(MINUTE));
       for (const change of [
@@ -301,8 +307,10 @@ describe("a place (app.participation; T32 to T35)", () => {
       await confirms(tx, placeId, after(MINUTE));
       expect(await sqlState(tx, (sp) => confirms(sp, placeId, after(2 * MINUTE)))).toBe(REFUSED);
       // A place that's paid doesn't end as one that never was; nor by a word the contract doesn't have.
-      for (const because of ["payment_failed", "not_confirmed", "no_place", "amount_mismatch", "bored"])
+      for (const because of ["payment_failed", "no_place", "amount_mismatch", "bored"])
         expect(await sqlState(tx, (sp) => ends(sp, placeId, after(2 * MINUTE), because)), because).toBe(CHECK);
+      // That's what a plan's end alone says (./campaign-close.test.ts).
+      expect(await sqlState(tx, (sp) => ends(sp, placeId, after(2 * MINUTE), "not_confirmed"))).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => ends(sp, placeId, after(0), "buyer_cancelled"))).toBe(REFUSED);
       await ends(tx, placeId, after(2 * MINUTE), "buyer_cancelled");
       expect(await sqlState(tx, (sp) => ends(sp, placeId, after(3 * MINUTE), "buyer_cancelled"))).toBe(REFUSED);
@@ -321,16 +329,57 @@ describe("a place (app.participation; T32 to T35)", () => {
     });
   });
 
-  it("isn't taken in a plan that has ended, which doesn't end while someone has one", async () => {
+  it("isn't taken in a plan that has ended, nor confirmed there", async () => {
     await rolledBack(sql, async (tx) => {
       const [plan, userId, other] = [await planned(tx), await buyer(tx), await buyer(tx)];
       const placeId = await takes(tx, plan, userId);
-      const end = (sp: TransactionSql) =>
-        plantEnd(sp, { campaignId: plan.planId, at: after(2 * MINUTE), by: "usr_awa" });
-      expect(await sqlState(tx, end)).toBe(REFUSED);
-      await ends(tx, placeId, after(MINUTE), "not_confirmed");
-      expect(await sqlState(tx, end)).toBe(TAKEN);
+      const at = after(2 * MINUTE);
+      expect(await sqlState(tx, (sp) => plantEnd(sp, { campaignId: plan.planId, at, by: "usr_awa" }))).toBe(TAKEN);
       expect(await sqlState(tx, (sp) => takes(sp, plan, other, after(3 * MINUTE)))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => confirms(sp, placeId, after(3 * MINUTE)))).toBe(REFUSED);
+    });
+  });
+});
+
+describe("a plan's end with people in it (app.campaign_end; T36, T37)", () => {
+  it("counts those who had paid, and ends everyone in it (its close: ./campaign-close.test.ts)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const plan = await planned(tx, { minimum: 2 });
+      const [one, two, gone] = [
+        await takes(tx, plan, await buyer(tx)),
+        await takes(tx, plan, await buyer(tx)),
+        await takes(tx, plan, await buyer(tx)),
+      ];
+      for (const placeId of [one, gone]) {
+        await pays(tx, placeId, after(MINUTE));
+        await confirms(tx, placeId, after(MINUTE));
+      }
+      await ends(tx, gone, after(2 * MINUTE), "payment_taken_back");
+      const at = after(3 * MINUTE);
+      const ending = (confirmed: number) =>
+        sqlState(tx, (sp) => plantEnd(sp, { campaignId: plan.planId, at, by: "usr_awa", change: { confirmed } }));
+      for (const wrong of [0, 2, 3]) expect(await ending(wrong), String(wrong)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => ends(sp, two, at, "plan_cancelled"))).toBe(REFUSED);
+      expect(await ending(1)).toBe(TAKEN);
+      for (const because of ["payment_failed", "no_place"])
+        expect(await sqlState(tx, (sp) => ends(sp, two, at, because)), because).toBe(REFUSED);
+      // Each then ends by that alone, whatever came since, and whoever had left stays as they were.
+      for (const because of ["payment_failed", "no_place", "dispute", "payment_taken_back", "buyer_cancelled"])
+        expect(await sqlState(tx, (sp) => ends(sp, one, at, because)), because).not.toBe(TAKEN);
+      for (const placeId of [one, two])
+        expect(await sqlState(tx, (sp) => ends(sp, placeId, at, "plan_cancelled"))).toBe(TAKEN);
+    });
+  });
+
+  it("comes before or after a buyer leaves, who leaves before the hour the plan gave for it (T3)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const plan = await planned(tx, { cancel_before: after(10 * MINUTE) });
+      const [one, two] = [await takes(tx, plan, await buyer(tx)), await takes(tx, plan, await buyer(tx))];
+      const leaves = (placeId: string, at: string) => sqlState(tx, (sp) => ends(sp, placeId, at, "buyer_cancelled"));
+      expect(await leaves(one, after(10 * MINUTE))).toBe(REFUSED);
+      expect(await leaves(one, after(10 * MINUTE - 1))).toBe(TAKEN);
+      await plantEnd(tx, { campaignId: plan.planId, at: after(MINUTE), by: "usr_awa" });
+      expect(await leaves(two, after(2 * MINUTE))).toBe(REFUSED);
     });
   });
 });

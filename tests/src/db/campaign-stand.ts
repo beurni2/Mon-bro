@@ -1,8 +1,10 @@
 // What a Plan d'offre rests on, for the database's own tests (./campaigns.test.ts, ./participations.test.ts): a shop with
 // six units of a published product, its line moved by hand, and a plan's row as ../pro/campaign-rows.ts plants it.
 import { randomUUID } from "node:crypto";
+import type { ServerNow } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
-import { approvedImage, plantCampaign } from "../pro/campaign-rows.ts";
+import { approvedImage, confirmPlace, plantCampaign, plantEnd, plantPlace } from "../pro/campaign-rows.ts";
+import { SIMULATED } from "../pro/planning.ts";
 import { randomId as id } from "../random.ts";
 import { AT, branch, variant } from "./pack-rows.ts";
 
@@ -81,3 +83,53 @@ export const published = (
     ...{ id: plan, branchId: at.brn, variantId: at.vrt, imageId: at.imageId, personId: "usr_awa" },
     ...{ places: PLACES, at: AT, change },
   });
+
+export const MINUTE = 60_000;
+
+/** `ms` milliseconds from the close of a planted plan. */
+export const close = (ms = 0) => day(5, ms);
+export const clock = (at: string) => ({ epochMicroseconds: BigInt(Date.parse(at)) * 1000n }) as ServerNow;
+
+export interface Plan extends Stand {
+  readonly planId: string;
+}
+/** A plan of four places, from 15 000, 12 000 at two. */
+export async function planned(tx: TransactionSql, change: Readonly<Record<string, unknown>> = {}): Promise<Plan> {
+  const [at, planId] = [await stand(tx), id("pl")];
+  await published(tx, at, { simulated: true, ...change }, planId);
+  return { ...at, planId };
+}
+/** Someone's place, taken at `from` with its five minutes; paid and confirmed at `paid` if given. Its id. */
+export async function placed(tx: TransactionSql, { planId }: Plan, from: string, paid?: string): Promise<string> {
+  const userId = id("usr");
+  await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${userId}, 1, ${AT}, ${AT})`;
+  // A quote lasts ten minutes, all before the close.
+  const read = clock(from < close(-10 * MINUTE) ? from : close(-10 * MINUTE));
+  const place = await plantPlace(tx, { campaignId: planId, userId, partner: SIMULATED, read }, clock(from));
+  if (paid !== undefined) await confirmPlace(tx, place.id, clock(paid));
+  return place.id;
+}
+/** The place ends `at`; its order isn't looked at (./participations.test.ts holds them to each other). */
+export const ends = (tx: TransactionSql, placeId: string, at: string, because: string) => tx`
+  UPDATE app.participation SET ended_at = ${at}, ended_because = ${because}, updated_at = ${at}, version = version + 1
+  WHERE id = ${placeId}`;
+/** The plan decided `at`: `confirmed` counted, at `price`, or too few. */
+export const decided = (tx: TransactionSql, { planId }: Plan, at: string, confirmed: number, price: number | null) =>
+  plantEnd(tx, {
+    ...{ campaignId: planId, at },
+    change: { confirmed, final_xof: price, outcome: price === null ? "unsuccessful" : "successful" },
+  });
+/** What's said of each place, as its list does. */
+export const rolled = (tx: TransactionSql, { planId }: Plan) => tx`
+  INSERT INTO app.campaign_roll (campaign_id, participation_id, listed, counted, because)
+  SELECT ${planId}, participation_id, listed, counted, because FROM app.places_at_close(${planId})`;
+/** Decided whole, as at a commit. */
+export async function wholly(
+  tx: TransactionSql,
+  ...its: Parameters<typeof decided> extends [unknown, ...infer R] ? R : never
+) {
+  await decided(tx, ...its);
+  await rolled(tx, its[0]);
+  await tx`SET CONSTRAINTS app.campaign_end_has_its_roll IMMEDIATE`;
+  await tx`SET CONSTRAINTS app.campaign_end_has_its_roll DEFERRED`;
+}
