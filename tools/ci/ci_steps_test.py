@@ -76,6 +76,10 @@ class FakeShell:
     def run(self, cmd, env=None):
         self.commands.append(cmd)
         self.envs.append(env)
+        for word in cmd:
+            if word.startswith(("--outputFile=", "--outputFile.json=")):  # a runner that found no test file
+                with open(word.split("=", 1)[1], "w", encoding="utf-8") as f:
+                    json.dump({"testResults": []}, f)
         return self.codes.get(cmd[-1], 0) if cmd else 0
 
     def output(self, cmd, env=None):
@@ -322,8 +326,9 @@ class PnpmSettingsTest(StepsTest):
                 shell = FakeShell(pnpm_reading=pnpm_reading)
                 code, out = self.step(step, shell=shell)
                 self.assertEqual(code, 0, out)
-                # audit asks pnpm twice: the production dependencies, then the whole tree.
-                self.assertEqual(len(shell.commands), 2 if step == "audit" else 1)
+                # audit asks pnpm twice: the production dependencies, then the whole tree. unit and privacy ask
+                # git for the repository's test files first.
+                self.assertEqual(len(shell.commands), 2 if step in {"audit", "unit", "privacy"} else 1)
                 # Each step asked pnpm for its own reading of the three settings first.
                 self.assertEqual(shell.queries, self.QUERIES)
 
@@ -624,22 +629,24 @@ class PackageScriptStepsTest(StepsTest):
         self.assertEqual(self.shell.commands, [])
 
     def test_each_runs_its_script_once_a_package_has_it(self):
-        # Without --if-present, so pnpm fails if it finds no package with the script.
-        # The database steps run one package at a time: every package gets the same database.
-        one_at_a_time = {"db-tests", "privacy"}
+        # Without --if-present, so pnpm fails if it finds no package with the script. Those that count
+        # their tests run package by package (CountedStepsTest).
+        # The database's tests run one package at a time: every package gets the same database.
         for step, script in self.CASES:
+            if step in {"unit", "privacy", "app"}:
+                continue
             with self.subTest(step=step):
                 self.repo.package("packages/contracts", **{script: "true"})
                 shell = FakeShell()
                 code, out = self.step(step, shell=shell)
                 self.assertEqual(code, 0)
-                flags = ["--workspace-concurrency=1"] if step in one_at_a_time else []
+                flags = ["--workspace-concurrency=1"] if step == "db-tests" else []
                 self.assertEqual(shell.commands, [["pnpm", "-r", *flags, "run", script]])
                 self.assertIn("packages/contracts", out)
 
     def test_a_failing_script_fails_the_step(self):
-        self.repo.package("packages/domain", test="vitest run")
-        code, _ = self.step("unit", shell=FakeShell(codes={"test": 1}))
+        self.repo.package("packages/domain", **{"test:smoke": "x"})
+        code, _ = self.step("web-smoke", shell=FakeShell(codes={"test:smoke": 1}))
         self.assertEqual(code, 1)
 
     def test_database_steps_get_both_urls(self):
@@ -651,6 +658,153 @@ class PackageScriptStepsTest(StepsTest):
                 self.assertEqual(shell.envs[0]["DATABASE_URL"], ci_steps.APP_URL)
                 self.assertEqual(shell.envs[0]["DATABASE_ADMIN_URL"], ci_steps.ADMIN_URL)
                 self.assertIn("monbro_app:", ci_steps.APP_URL)
+
+
+class CountedStepsTest(StepsTest):
+    """The steps whose runner says which tests ran, held to the test files in the repository (T58)."""
+
+    FILES = {
+        "unit": ["packages/domain/src/money.test.ts", "packages/domain/src/copy/lint.test.ts",
+                 "services/api/src/app.test.ts"],
+        "privacy": ["tests/src/privacy/matrix.test.ts"],
+        "db-tests": ["tests/src/db/upgrade.test.ts"],
+        "app": ["apps/mobile/tests/place.test.ts", "apps/mobile/tests/screens.test.tsx"],
+        "web-smoke": ["apps/site/e2e/plan.spec.ts"],
+    }
+    PACKAGES = ["apps/*", "packages/domain", "services/api", "tests"]
+
+    def setUp(self):
+        super().setUp()
+        self.repo.write("pnpm-workspace.yaml", "packages:\n" + "".join(f"  - {p}\n" for p in self.PACKAGES))
+        self.repo.package("apps/mobile", **{"test:app": "node scripts/test-app.mts"})
+        self.repo.package("apps/site", test="vitest run", **{"test:smoke": "node scripts/smoke.ts"})
+        self.repo.package("packages/domain", test="vitest run")
+        self.repo.package("services/api", test="vitest run")
+        self.repo.package("tests", **{"test:db": "vitest run --config a.ts", "test:privacy": "vitest run --config b.ts"})
+        self.files = [f for files in self.FILES.values() for f in files] + ["apps/site/src/api.test.ts"]
+        for file in self.files:
+            self.repo.write(file, "")
+
+    def run_step(self, step, ran=None, status="passed", codes=None, environ=None, more=()):
+        """`step`, where each package's runner reports the files `ran` gives for it (all of them, when it
+        gives none), the last one's second test with this status."""
+        ran, codes, root = ran or {}, codes or {}, os.path.realpath(self.repo.root)
+        listing = "\0".join([*self.files, *more, "packages/domain/src/money.ts", "gone.test.ts", ""])
+
+        class Runner(FakeShell):
+            def run(shell, cmd, env=None):
+                super().run(cmd, env)
+                package = cmd[2].removeprefix("./")
+                mine = [f for f in self.files if f.startswith(package + "/") and f"/e2e/" not in f
+                        and ("/privacy/" in f) == (step == "privacy")]
+                report = ran.get(package, mine)
+                if report is not None:
+                    document = report if isinstance(report, dict) else {"testResults": [
+                        {"name": f"{root}/{file}", "assertionResults": [
+                            {"status": "passed"}, {"status": status if file == report[-1] else "passed"}]}
+                        for file in report]}
+                    with open(cmd[-1].split("=", 1)[1], "w", encoding="utf-8") as f:
+                        json.dump(document, f)
+                return codes.get(package, 0)
+        self.shell = Runner(pnpm_reading={"packages": self.PACKAGES}, outputs={"git": (0, listing)})
+        return self.step(step, require=False, environ=environ, shell=self.shell)
+
+    def runs(self):
+        return [c for c in self.shell.commands if c[0] == "pnpm"]
+
+    def test_each_runs_its_script_package_by_package_and_passes_when_every_file_ran(self):
+        for step, script, packages, words in [
+                ("unit", "test", ["apps/site", "packages/domain", "services/api"], ["--reporter=default", "--reporter=json"]),
+                ("privacy", "test:privacy", ["tests"], ["--reporter=default", "--reporter=json"]),
+                ("app", "test:app", ["apps/mobile"], ["--json"])]:
+            with self.subTest(step=step):
+                code, out = self.run_step(step)
+                self.assertEqual(code, 0, out)
+                self.assertEqual([c[:-1] for c in self.runs()],
+                                 [["pnpm", "--filter", f"./{p}", "--fail-if-no-match", "run", script, *words]
+                                  for p in packages])
+                self.assertEqual({c[-1].split("=")[0] for c in self.runs()},
+                                 {"--outputFile" if step == "app" else "--outputFile.json"})
+                for package in packages:
+                    self.assertRegex(out, rf"{step}: {package}: each of its \d test files ran, whole")
+
+    def test_github_s_own_notes_on_a_failure_stay(self):
+        self.run_step("unit", environ={"GITHUB_ACTIONS": "true"})
+        self.assertEqual({tuple(c[6:9]) for c in self.runs()},
+                         {("--reporter=default", "--reporter=github-actions", "--reporter=json")})
+
+    def test_a_file_that_never_ran_fails(self):
+        # As if a settings file named fewer of them.
+        for step, package in (("unit", "packages/domain"), ("privacy", "tests"), ("app", "apps/mobile")):
+            with self.subTest(step=step):
+                *some, last = [f for f in self.FILES[step] if f.startswith(package)]
+                code, out = self.run_step(step, ran={package: some})
+                self.assertEqual(code, 1)
+                self.assertIn(f"in the repository, and never run (T58): {last}\n", out)
+                self.assertIn(f"{step}: failed in {package}\n", out)
+
+    def test_a_test_that_was_skipped_fails(self):
+        for step, file in (("unit", "packages/domain/src/copy/lint.test.ts"), ("privacy", self.FILES["privacy"][-1]),
+                           ("app", self.FILES["app"][-1])):
+            for status in ("skipped", "pending", "todo"):
+                with self.subTest(step=step, status=status):
+                    code, out = self.run_step(step, status=status)
+                    self.assertEqual(code, 1)
+                    self.assertRegex(out, rf"skipped, not run \(T58\): .*{re.escape(file.rsplit('/', 1)[1])}")
+
+    def test_a_file_that_ran_no_test_or_isn_t_the_package_s_fails(self):
+        root = os.path.realpath(self.repo.root)
+        empty = {"testResults": [{"name": f"{root}/tests/src/privacy/matrix.test.ts", "assertionResults": []}]}
+        for ran, message in ((empty, "skipped, not run (T58): tests/src/privacy/matrix.test.ts"),
+                             (["tests/src/privacy/matrix.test.ts", "tests/src/db/upgrade.test.ts"],
+                              "not among tests's test files (T58): tests/src/db/upgrade.test.ts")):
+            with self.subTest(message=message):
+                code, out = self.run_step("privacy", ran={"tests": ran})
+                self.assertEqual(code, 1)
+                self.assertIn(message, out)
+
+    def test_a_script_that_fails_or_doesn_t_say_what_ran_fails_and_the_others_still_run(self):
+        for given in ({"codes": {"packages/domain": 1}}, {"ran": {"packages/domain": None}},
+                      {"ran": {"packages/domain": {"testResults": 1}}}, {"ran": {"packages/domain": {}}}):
+            with self.subTest(given=given):
+                code, out = self.run_step("unit", **{"ran": {"packages/domain": None}, **given})
+                self.assertEqual(code, 1)
+                self.assertEqual(len(self.runs()), 3)
+                self.assertIn("unit: failed in packages/domain\n", out)
+                self.assertIn("services/api: each of its 1 test files ran, whole", out)
+
+    def test_a_script_that_fails_fails_whatever_its_report_says(self):
+        # The app's goes on after its tests: a build that fails then shows in the script's end alone.
+        for step, package in (("unit", "packages/domain"), ("privacy", "tests"), ("app", "apps/mobile")):
+            with self.subTest(step=step):
+                code, out = self.run_step(step, codes={package: 1})
+                self.assertEqual(code, 1)
+                self.assertIn(f"{step}: failed in {package}\n", out)
+
+    def test_a_test_file_that_no_step_runs_fails_each_of_them(self):
+        for file in ("packages/domain/e2e/x.spec.ts", "tools/lint/x.test.ts", "root.test.ts"):
+            self.repo.write(file, "")
+            for step in ("unit", "privacy", "app"):
+                with self.subTest(file=file, step=step):
+                    code, out = self.run_step(step, more=[file])
+                    if file.startswith("packages/"):
+                        # A package that has `test` alone: its unit tests don't reach that folder.
+                        self.assertEqual(code, int(step == "unit"))
+                        continue
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"{step}: no step of ci runs {file} (T58)", out)
+                    self.assertEqual(self.runs(), [])
+
+    def test_the_repository_s_own_files_are_each_one_step_s(self):
+        root = os.path.dirname(os.path.dirname(HERE))
+        steps = ci_steps.Steps(root, ci_steps.Shell(root))
+        found = {step: steps.test_files(step) for step, _ in ci_steps.TESTS}
+        self.assertEqual({step: sorted(files) for step, files in found.items()} | {"unit": None}, {
+            "web-smoke": ["apps/site", "apps/studio"], "privacy": ["tests"], "db-tests": ["tests"],
+            "app": ["apps/mobile"], "unit": None})
+        self.assertTrue(all(all(files.values()) for files in found.values()))
+        self.assertIn("tests/src/privacy/matrix.test.ts", found["privacy"]["tests"])
+        self.assertNotIn("tests/src/privacy/matrix.test.ts", found["db-tests"]["tests"])
 
 
 class RequiredPackagesTest(StepsTest):
@@ -699,7 +853,7 @@ class RequiredPackagesTest(StepsTest):
         self.repo.package("apps/mobile", **{"test:app": "x"})
         self.repo.package("apps/site", build="x", **{"test:smoke": "x"})
         self.repo.package("apps/studio", build="x", **{"test:smoke": "x"})
-        for step, script in [("app", "test:app"), ("web", "build"), ("web-smoke", "test:smoke")]:
+        for step, script in [("web", "build"), ("web-smoke", "test:smoke")]:
             with self.subTest(step=step):
                 shell = self.fake()
                 code, out = self.step(step, require=True, shell=shell)
@@ -1858,24 +2012,33 @@ class PartStepTest(StepsTest):
         self.repo.write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - tests\n")
         self.repo.package("apps/site", **{"test:smoke": "node scripts/smoke.ts"})
         self.repo.package("apps/studio", **{"test:smoke": "node scripts/smoke.ts"})
-        self.repo.package("tests", **{"test:db": "vitest run --config vitest.db.config.ts"})
+        self.repo.package("tests", **{"test:db": "vitest run --config vitest.db.config.ts", "test:privacy": "x"})
+        self.on_disk("apps/site/e2e/plan.spec.ts", "tests/src/a.test.ts", "tests/src/b.test.ts")
         self.output = os.path.join(self.repo.top, "github-output")
         patcher = unittest.mock.patch.object(ci_steps, "PARTS", self.PARTS)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def playwright(self, tests, results=True):
-        """Playwright's JSON report: a file's suite holding a describe's, as it nests them. A test with a
-        capital letter for its id was skipped."""
-        spec = [{"id": t, "tests": [{"projectId": "chromium",
-                                     "results": [{"status": "skipped" if t.isupper() else "passed"}] if results else []}]}
+    def playwright(self, tests, results=True, package="apps/site"):
+        """Playwright's JSON report: a file's suite holding a describe's, as it nests them, and tests that a
+        helper writes. A test with a capital letter for its id was skipped."""
+        spec = [{"id": t, "file": "shared.ts", "tests": [
+            {"projectId": "chromium", "results": [{"status": "skipped" if t.isupper() else "passed"}] if results else []}]}
                 for t in tests]
-        return {"suites": [{"specs": spec[:1], "suites": [{"specs": spec[1:]}]}]}
+        return {"config": {"rootDir": os.path.join(os.path.realpath(self.repo.root), package, "e2e")},
+                "suites": [{"file": "plan.spec.ts", "specs": spec[:1],
+                            "suites": [{"file": "shared.ts", "specs": spec[1:]}]}]}
 
     def vitest(self, *files, status="passed"):
         """Vitest's JSON report of these files, the last one's second test with this status."""
         return {"testResults": [{"name": file, "status": "passed", "assertionResults": [
             {"status": "passed"}, {"status": status if file == files[-1] else "passed"}]} for file in files]}
+
+    def on_disk(self, *files):
+        """The repository's test files: these alone."""
+        for file in files:
+            self.repo.write(file, "")
+        self.files = files
 
     def part(self, step, package, part, listed, report, codes=None, environ=None):
         root = os.path.realpath(self.repo.root)
@@ -1891,7 +2054,7 @@ class PartStepTest(StepsTest):
                     with open(path, "w", encoding="utf-8") as f:
                         json.dump(document, f)
                 return (codes or {}).get("list" if listing else "run", code)
-        self.shell = Runner(pnpm_reading={"packages": self.PACKAGES})
+        self.shell = Runner(pnpm_reading={"packages": self.PACKAGES}, outputs={"git": (0, "\0".join(self.files))})
         self.root = root
         steps = ci_steps.Steps(self.repo.root, self.shell, require_targets=True,
                                environ={"GITHUB_OUTPUT": self.output} if environ is None else environ)
@@ -1900,6 +2063,9 @@ class PartStepTest(StepsTest):
             code = steps.part(step, package, part)
         return code, out.getvalue()
 
+    def runs(self):
+        return [c for c in self.shell.commands if c[0] == "pnpm"]
+
     def written(self):
         with open(self.output, encoding="utf-8") as f:
             line, = f.read().splitlines()
@@ -1907,11 +2073,12 @@ class PartStepTest(StepsTest):
         return json.loads(line[len("part="):])
 
     def test_a_smoke_part_runs_its_share_and_says_which_tests_ran(self):
-        code, out = self.part("web-smoke", "apps/studio", 2, self.playwright("abcd", results=False),
-                              self.playwright("bc"))
+        self.on_disk("apps/studio/e2e/plan.spec.ts", "apps/site/e2e/shop.spec.ts")
+        code, out = self.part("web-smoke", "apps/studio", 2, self.playwright("abcd", False, "apps/studio"),
+                              self.playwright("bc", package="apps/studio"))
         self.assertEqual(code, 0, out)
         only = ["pnpm", "--filter", "./apps/studio", "--fail-if-no-match"]
-        self.assertEqual(self.shell.commands, [
+        self.assertEqual(self.runs(), [
             only + ["exec", "playwright", "test", "--list", "--reporter=json"],
             only + ["run", "test:smoke", "--shard=2/4", "--reporter=list,json"]])
         self.assertEqual(self.written(), a_part(part=2, of=4, tests=[f"chromium {t}" for t in "abcd"],
@@ -1920,6 +2087,7 @@ class PartStepTest(StepsTest):
 
     def test_a_database_part_runs_its_share_of_the_files_with_both_urls(self):
         root = os.path.realpath(self.repo.root)
+        self.on_disk(*[f"tests/src/{n}.test.ts" for n in "abc"], "tests/src/privacy/matrix.test.ts")
         files = [f"{root}/tests/src/{n}.test.ts" for n in "abc"]
         for on_github, reporter in (({}, []), ({"GITHUB_ACTIONS": "true"}, ["--reporter=github-actions"])):
             with self.subTest(on_github=on_github):
@@ -1929,7 +2097,7 @@ class PartStepTest(StepsTest):
                                       self.vitest(files[0], files[2]),
                                       environ={"GITHUB_OUTPUT": self.output, **on_github})
                 self.assertEqual(code, 0, out)
-                every, run = self.shell.commands
+                every, run = self.runs()
                 only = ["pnpm", "--filter", "./tests", "--fail-if-no-match"]
                 self.assertEqual(every[:7], only + ["exec", "vitest", "list"])
                 self.assertEqual(every[7:8] + every[9:], ["--filesOnly", "--config", "vitest.db.config.ts"])
@@ -1940,6 +2108,23 @@ class PartStepTest(StepsTest):
                 self.assertEqual(self.written(), a_part("db-tests", "tests", 1, 2,
                                                         [f"tests/src/{n}.test.ts" for n in "abc"],
                                                         [f"tests/src/{n}.test.ts" for n in "ac"]))
+
+    def test_a_file_in_the_repository_that_the_runner_doesn_t_list_fails_the_part(self):
+        # As if the settings file named fewer: then neither the list nor the parts would miss it.
+        root = os.path.realpath(self.repo.root)
+        self.on_disk("apps/site/e2e/plan.spec.ts", "apps/site/e2e/shop.spec.ts", "tests/src/a.test.ts",
+                     "tests/src/money/b.test.ts")
+        for given, gone in (
+                (("web-smoke", "apps/site", self.playwright("ab", results=False), self.playwright("ab")),
+                 "apps/site/e2e/shop.spec.ts"),
+                (("db-tests", "tests", [{"file": f"{root}/tests/src/a.test.ts"}],
+                  self.vitest(f"{root}/tests/src/a.test.ts")), "tests/src/money/b.test.ts")):
+            with self.subTest(gone=gone):
+                step, package, listed, report = given
+                code, out = self.part(step, package, 1, listed, report)
+                self.assertEqual(code, 1)
+                self.assertIn(f"in the repository, and never run (T58): {gone}\n", out)
+                self.assertFalse(os.path.exists(self.output))
 
     def test_a_failing_run_or_list_fails_and_says_nothing_ran(self):
         for codes in ({"run": 1}, {"list": 1}):
