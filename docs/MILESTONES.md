@@ -325,10 +325,14 @@ The store switch (ADR-007). It needs from the founder: the domain (FQ15), the bu
     - Preview and store builds from `app-release`. Previews take EAS Updates on their own channel, and production builds take none.
     - Push registration and preferences; universal links and Android App Links for the site's hosts, opening the same authorized object (T16); "Continuer dans Mon Bro".
     - The Expo Go rule lifts (T61), and every native module still needs the founder's approval when it sees personal data (T63).
+    - An older version stays on phones from here on: a row with a value it doesn't know is left out and said, and the rest of its list shows (`apps/mobile/src/api/shapes.ts`, where one such value refuses the whole list today).
+    - What the phone keeps (a draft and its budget, the pages read offline) stays out of the backup the phone makes of itself (T8, T13), tried on a real one.
+    - One page with the notices of the open-source packages and of the font, generated from the lockfile.
     - On-device speech recognition, used only where the device reports support, with consented cloud transcription otherwise (ADR-049; T70); the voice states on the store builds.
 - **api:**
     - Push from the worker through FCM and APNs: one intent per recipient, event and purpose, attempts recorded, nothing private in a payload (T46).
     - Device token registration and removal; spec §21's event families for requests, inquiries and merchant work.
+    - The contract says how an app treats a value it doesn't know, and whether the server can ask for a newer app: a question for the founder first.
 - **web:**
     - The app-linking files on the domain.
     - Share images made from the brand's templates, starting with the storefront (W03).
@@ -375,7 +379,8 @@ The spec's milestone 4 exit: "Demonstrate 47 interests, three proposals, zero au
 
 - **api:** spec §19's remaining queues, §32, §33, §35 and §39.
     - Account deletion and retention, telling the user what remains and until when; the data inventory (spec §32).
-    - The restore drill (RPO and RTO), the load rehearsal, and the incident dashboard.
+    - The restore drill (RPO and RTO; the files, the roles' passwords and the keys too, `docs/TECH-DESIGN.md` section 8), the load rehearsal, and the incident dashboard.
+    - A quick way back to the version before, tried once on `dev` (T59), and the log kept for longer than Fly keeps it, with the founder's approval if another service keeps it (T63; `docs/plans/stage-6-service-page.md`, section 5).
     - The measurement events and the pilot report.
     - The real partner's adapter, if one is contracted (FQ21): its sandbox scenarios, then a controlled live debit, full refund, partial refund and settlement.
     - `prod`, and the threat review.
