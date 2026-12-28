@@ -2456,6 +2456,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "subject:StudioSupportSubject",
       "money:StudioCaseMoney",
       "shop:StudioCaseShop",
+      "not_supplied:StudioNotSupplied",
       "statement",
       "evidence:PrivatePhoto[]",
       "proofs:StudioProof[]",
@@ -2473,6 +2474,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "updated_at",
       "server_time",
     ],
+    StudioNotSupplied: ["reason", "said_by", "said_at"],
     StudioSupportSubject: [
       "type",
       "id",

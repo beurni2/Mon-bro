@@ -61,5 +61,5 @@ One row for each place that ends so, with its purchase, at the instant it ends. 
 
 ## 7. What the next slices take from here
 
-- **The rest of 8b:** Mon Bro's own case for each piece not supplied or not collected (FQ135, FQ140), whose new kinds the web and app lanes must read before a page can show them. What a saving says once money went back (B27) is done: `docs/plans/stage-6-savings.md`. Until that case exists, nobody at Mon Bro reads the reason, who gave it or when, but in the database: it comes before « Paid joins » opens to real buyers.
+- **The rest of 8b:** Mon Bro's own case for each piece not supplied or not collected (FQ135, FQ140) is `api/st6-purchase-cases`, after 9 (`docs/plans/stage-6-purchase-cases.md`): from there Mon Bro reads the reason, who gave it and when. What a saving says once money went back (B27) is done: `docs/plans/stage-6-savings.md`.
 - **9, `api/st6-studio`** (`docs/plans/stage-6-studio.md`)**:** S06 counts the pieces not supplied apart from the other ends.

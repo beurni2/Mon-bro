@@ -163,16 +163,16 @@ describe("the authorization module", () => {
   });
 
   describe("a branch's own cases (spec §17, §18; M19; T7, T20)", () => {
-    const KINDS = ["dispute", "sale", "restriction", "payment_taken_back", "payout"] as const;
+    const KINDS = ["dispute", "sale", "restriction", "payment_taken_back", "not_collected", "payout"] as const;
     const branch = { id: GOUNGHIN, merchantId: BOUTIQUE };
     /** The kinds `actor` may read and open there; each other's refusal. */
     const read = (actor: Person | StudioStaff, where = branch) =>
       KINDS.map((kind) => decide(actor, { action: "branch.case", branch: where, kind }, NOW));
 
     it("are its owner's; a manager's but for a payout; its finance's about a payout alone; and refused to its counter", () => {
-      expect(read(owner)).toEqual([ALLOW, ALLOW, ALLOW, ALLOW, ALLOW]);
-      expect(read(at("manager"))).toEqual([ALLOW, ALLOW, ALLOW, ALLOW, FORBIDDEN]);
-      expect(read(at("finance"))).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, ALLOW]);
+      expect(read(owner)).toEqual([ALLOW, ALLOW, ALLOW, ALLOW, ALLOW, ALLOW]);
+      expect(read(at("manager"))).toEqual([ALLOW, ALLOW, ALLOW, ALLOW, ALLOW, FORBIDDEN]);
+      expect(read(at("finance"))).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, ALLOW]);
       for (const role of ["cashier", "sales_clerk"] as const)
         expect(read(at(role)), role).toEqual(KINDS.map(() => FORBIDDEN));
     });
@@ -186,9 +186,12 @@ describe("the authorization module", () => {
   });
 
   describe("a case in Studio, by its kind (S04, S07; spec §32; FQ71; T7)", () => {
+    const MONEY = [
+      ...["shop_sale", "shop_payout", "money_recovery", "purchase_not_collected", "purchase_not_supplied"],
+    ];
     const EVERY = [
-      ...["pickup_problem", "purchase_problem", "payment_problem", "account_recovery", "deletion_request", "other"],
-      ...["shop_sale", "shop_payout", "shop_restriction", "money_recovery"],
+      ...["pickup_problem", "purchase_problem", "account_recovery", "deletion_request", "other", "shop_restriction"],
+      ...["payment_problem", ...MONEY],
     ];
     const read = (actor: Person | StudioStaff) =>
       EVERY.filter((kind) => decide(actor, { action: "case.studio", kind }, NOW).allowed);
@@ -196,7 +199,7 @@ describe("the authorization module", () => {
     it("is support's and administration's, whatever it's about; finance's about money alone, and any other missing to it", () => {
       expect(read(studio(["support"]))).toEqual(EVERY);
       expect(read(studio(["admin"]))).toEqual(EVERY);
-      expect(read(studio(["finance"]))).toEqual(["payment_problem", "shop_sale", "shop_payout", "money_recovery"]);
+      expect(read(studio(["finance"]))).toEqual(["payment_problem", ...MONEY]);
       expect(read(studio(["finance", "support"]))).toEqual(EVERY);
       for (const kind of ["pickup_problem", "a kind that doesn't exist yet"])
         expect(decide(studio(["finance"]), { action: "case.studio", kind }, NOW), kind).toEqual(NOT_FOUND);

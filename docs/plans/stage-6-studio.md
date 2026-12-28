@@ -67,4 +67,4 @@ A plan its shop can't sell any more, because the shop is restricted or a switch 
 
 - The shop is told of a stop or a cancellation by an event (`campaign.stopped`, `campaign.resumed`, `campaign.cancelled`); the message it makes comes with Stage 5's notifications.
 - `plan_cancelled` is a new word in a list that Studio's pages and the app read as closed: both read it before this slice merges (the web lane's PR #485, the app lane's `app/st6-follow-ups`). They must also accept a cancellation that gives back to fewer buyers than have paid, while a plan is being checked.
-- Mon Bro's own cases for a piece not collected or not supplied (FQ135, FQ140) come next: `purchase_not_collected` and `purchase_not_supplied`.
+- Mon Bro's own cases for a piece not collected or not supplied (FQ135, FQ140): `api/st6-purchase-cases` (`docs/plans/stage-6-purchase-cases.md`).

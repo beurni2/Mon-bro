@@ -128,9 +128,12 @@ export async function buyer(kit: Kit): Promise<{ access: string; id: string; pho
   return { access, id, phone };
 }
 
-/** Studio staff holding `role`, enrolled, with a Studio session (the second factor verified). */
-export async function operator(kit: Kit, role: StudioRole = "admin"): Promise<{ access: string; id: string }> {
-  const phone = kit.number();
+/** Studio staff holding `role`, enrolled, with a Studio session (the second factor verified): somebody new, or `phone`'s. */
+export async function operator(
+  kit: Kit,
+  role: StudioRole = "admin",
+  phone = kit.number(),
+): Promise<{ access: string; id: string }> {
   const secret = await kit.enrolledStaff(phone, role);
   const installation = kit.installation();
   const { token } = await kit.studioToken(phone, installation);

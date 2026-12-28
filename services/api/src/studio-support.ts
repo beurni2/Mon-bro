@@ -43,6 +43,7 @@ import { caseMoney, paymentOfCase } from "./money/case-money.ts";
 import { holdStill } from "./money/payment-reads.ts";
 import { moneyOfCase, ownMoney, partOf, yourPart } from "./money/whose.ts";
 import { operatorOf } from "./operators.ts";
+import { saidOf } from "./purchase-cases.ts";
 import { endHold, idsOf, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { readBranchRef, reservationAt } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -80,6 +81,7 @@ import {
   type CaseOutcome,
   type CaseRow,
   type LockedCase,
+  type LockedWithOrder,
 } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -98,11 +100,16 @@ const KINDS: readonly CaseKind[] = [
   "shop_payout",
   "shop_restriction",
   "money_recovery",
+  "purchase_not_collected",
+  "purchase_not_supplied",
 ];
 
-/** The account as a case shows it: masked (the contract's StudioCaseAccount; T13). A case without a buyer has none. */
+/**
+ * The account as a case shows it: masked (the contract's StudioCaseAccount; T13). A case without a buyer has none, nor
+ * has a sample buyer's of `dev`, who has no number (./ops/sample-buyers.ts): Studio opens no account without one.
+ */
 const accountOf = (row: CaseRow) =>
-  row.user_id === null
+  row.user_id === null || row.phone_suffix === null
     ? {}
     : { account: { account_id: row.user_id, reference: row.account_reference, phone_suffix: row.phone_suffix } };
 
@@ -143,6 +150,9 @@ export async function studioCase(
     ...accountOf(row),
     ...(subject === null ? {} : { subject }),
     ...(money === null ? {} : { money: { ...money, ...corrections } }),
+    ...(row.kind === "purchase_not_supplied" && row.payment_id !== null
+      ? { not_supplied: await saidOf(tx, row.payment_id) }
+      : {}),
     ...(side === undefined
       ? {}
       : { shop: await shopOfCase(tx, deps, its, now, follows), can_ask_shop: mayAsk(side, its !== caseId) }),
@@ -159,20 +169,18 @@ export async function studioCase(
       caseId,
       "refusal" in studioActor(request, "openStudioAccount", now) ? "studio" : "studio_accounts",
     ),
-    ...(row.outcome === null ||
-    row.resolution_message === null ||
-    row.resolution_reason === null ||
-    row.resolved_by === null
+    ...(row.outcome === null || row.resolution_reason === null || row.resolved_by === null
       ? {}
       : {
           resolution: {
             outcome: row.outcome,
             ...(row.decision === null ? {} : { decision: row.decision }),
             ...(row.decision === "loss_to_shop" && (await restIsLost(tx, caseId)) ? { rest_lost: true } : {}),
-            // One without a buyer says it in `message`.
-            ...(row.decision === null || row.opened_by !== "buyer" ? {} : await toShop(tx, caseId)),
+            // One about money to get back says it in `message`.
+            ...(row.decision === null || row.kind === "money_recovery" ? {} : await toShop(tx, caseId)),
             ...(row.product === null ? {} : { product: row.product }),
-            message: row.resolution_message,
+            // None for one that nobody outside Studio reads the end of.
+            ...(row.resolution_message === null ? {} : { message: row.resolution_message }),
             reason: row.resolution_reason,
             by: operatorOf(row.resolved_by, row.resolver_name),
             decided_at: instantOf(row.resolved_us),
@@ -190,17 +198,25 @@ export async function studioCase(
 
 /**
  * Whether a decision about the shop's money is open (StudioSupportCase.can_decide; FQ128): a problem with the shop that
- * nothing decided, or that was found supplied as agreed and that its buyer contests; and no decision waits there.
+ * nothing decided, or that was found supplied as agreed and that its buyer contests, and no decision waits there; or a
+ * purchase nobody collected, that nothing else decides (FQ135).
  */
 export const mayDecide = ({
+  kind,
   problem,
   state,
   decision,
   decision_waits: waits,
-}: Pick<LockedCase, "problem" | "state" | "decision" | "decision_waits">): boolean =>
-  !waits &&
-  aboutShop(problem) &&
-  (state === "open" || state === "in_review" || (state === "appealed" && decision === "supplied_as_agreed"));
+  decided_elsewhere: elsewhere,
+}: Pick<
+  LockedWithOrder,
+  "kind" | "problem" | "state" | "decision" | "decision_waits" | "decided_elsewhere"
+>): boolean => {
+  if (kind === "purchase_not_collected") return (state === "open" || state === "in_review") && !elsewhere;
+  const undecided =
+    state === "open" || state === "in_review" || (state === "appealed" && decision === "supplied_as_agreed");
+  return !waits && aboutShop(problem) && undecided;
+};
 
 /** What a case's money says of who bears a payment taken back, for whoever may settle it (`caseCorrections`). */
 const CORRECTING: ReadonlySet<string> = new Set(["correction_options", "options_wait_for", "corrections"]);
@@ -505,7 +521,7 @@ type Action =
   | { readonly action: "message"; readonly text: string };
 
 type Decision =
-  | { readonly action: "resolve"; readonly outcome: CaseOutcome; readonly message: string; readonly reason: string }
+  | { readonly action: "resolve"; readonly outcome: CaseOutcome; readonly message?: string; readonly reason: string }
   | { readonly action: "answer_appeal"; readonly message: string; readonly reason: string };
 
 function studioRefusal(deps: Deps, request: FastifyRequest, operationId: string, caseId: string) {
@@ -750,9 +766,14 @@ export async function resolveStudioSupportCase(
       }
 
       if (locked.state !== "open" && locked.state !== "in_review") return { refusal: "STATE_CONFLICT" };
-      // About the shop of a payment, it's decided instead, as previewed (./studio-decisions.ts; FQ128); and money to get
-      // back ends by itself (./money-recovery.ts).
-      if (aboutShop(locked.problem) || locked.kind === "money_recovery") return { refusal: "STATE_CONFLICT" };
+      // About the shop of a payment, it's decided instead, as previewed (./studio-decisions.ts; FQ128); money to get back
+      // ends by itself (./money-recovery.ts); and what nobody collected, either way (./purchase-cases.ts).
+      if (aboutShop(locked.problem) || locked.kind === "money_recovery" || locked.kind === "purchase_not_collected")
+        return { refusal: "STATE_CONFLICT" };
+      // What the shop couldn't supply is closed for Studio alone: nobody else reads it (FQ140).
+      const { message = null } = body;
+      if ((locked.kind === "purchase_not_supplied") !== (message === null))
+        return { refusal: "INVALID_REQUEST", facts: { param: "message" } };
       const holding = held !== undefined && held.stored === "reserved" && held.on_hold;
       const fits = holding ? body.outcome !== "closed" : body.outcome === "closed";
       if (!fits) return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
@@ -782,19 +803,20 @@ export async function resolveStudioSupportCase(
           }
         }
       }
-      await addEvent(tx, caseId, { kind: "resolved", text: body.message, photos: 0, operatorId: operator.userId }, now);
+      await addEvent(tx, caseId, { kind: "resolved", text: message, photos: 0, operatorId: operator.userId }, now);
       const version = await bumpCase(
         tx,
         caseId,
         now,
-        tx`state = 'resolved', outcome = ${body.outcome}, resolution_message = ${body.message},
+        tx`state = 'resolved', outcome = ${body.outcome}, resolution_message = ${message},
            resolution_reason = ${body.reason}, resolved_by = ${operator.userId}, resolved_at = ${at},
            new_deadline = ${newDeadline === null ? null : pgInstant(newDeadline)}, next_news_at = NULL`,
       );
       // The shop's own case: what it reads is what's written here.
       const side = await sideOf(tx, caseId);
-      const words = { message: body.message, operatorId: operator.userId, requestId: request.id };
-      if (side !== undefined) await decideSide(tx, side, { outcome: "closed" }, words, now);
+      const by = { operatorId: operator.userId, requestId: request.id };
+      if (side !== undefined && message !== null)
+        await decideSide(tx, side, { outcome: "closed" }, { message, ...by }, now);
       await decided(tx, request, operator.userId, locked, caseId, "support_case.resolve", body.reason, version, now);
       const value = await studioCase(tx, deps, request, caseId, now);
       return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };

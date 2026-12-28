@@ -138,8 +138,9 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 7c | `api/st6-close-money` | Each buyer's final price, what's above it back, and their purchase, in one transaction by the worker's `campaign.place` (`docs/plans/stage-6-close-money.md`) | F09, F11, F16's plan half | |
 | 7d | `api/st6-purchase-ends` | What ends a purchase with its money: a case's decision, a payment taken back; its cases | F10's second half, F14's plan half | B17 to B21, B23, B28, M15 |
 | 8a | `api/st6-counter` | The counter with a deposit or a full payment, the receipt, FQ125's hours (`docs/plans/stage-6-counter.md`) | A10 for a plan's purchase | B24, M16, M17 |
-| 8b | `api/st6-not-supplied` | A piece the shop can't supply (`docs/plans/stage-6-not-supplied.md`), and what a plan saved its buyer (`docs/plans/stage-6-savings.md`); then, apart, Mon Bro's case for a piece not supplied or not collected | F12, A13 | M16, B27 |
+| 8b | `api/st6-not-supplied` | A piece the shop can't supply (`docs/plans/stage-6-not-supplied.md`), and what a plan saved its buyer (`docs/plans/stage-6-savings.md`) | F12, A13 | M16, B27 |
 | 9 | `api/st6-studio` | S06, its three acts, the close's delay; the refund's word when Mon Bro cancels; a payment's plan, an archived product's plans, and the cases and payments to check of one plan (`docs/plans/stage-6-studio.md`) | FQ143 | S06 |
+| 9b | `api/st6-purchase-cases` | Mon Bro's own cases for a piece nobody collected, or that the shop can't supply (`docs/plans/stage-6-purchase-cases.md`) | FQ135, FQ140 | S07, M19 |
 | 10 | `api/st6-guided-terms` | Guided terms for a plan (ai §10.1), evaluated before its switch | ai's gate | M13 |
 | 11 | `api/st6-dev-plans` | Three acts of the script `money` that fill a plan on `dev` with sample buyers, for the tries (`docs/plans/stage-6-sample-buyers.md`) | | All of it |
 

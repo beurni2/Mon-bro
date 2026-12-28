@@ -311,8 +311,11 @@ describe("a case about a sale not handed over yet (F14; spec §17; T25, T42)", (
     const admin = await operator(kit, "admin");
     const first = await reads("/v1/studio/support-cases?limit=1", admin);
     expect(first["items"]).toMatchObject([{ id: mine?.["id"], on_hold: true }]);
-    const next = await reads(`/v1/studio/support-cases?limit=1&cursor=${String(first["next_cursor"])}`, admin);
-    expect(next["items"]).toMatchObject([{ id: idOf(older.json<Json>()), on_hold: false }]);
+    // After it, those that hold nothing: Moussa's, and what earlier tests left uncollected (FQ135).
+    const next = await reads(`/v1/studio/support-cases?limit=50&cursor=${String(first["next_cursor"])}`, admin);
+    const rest = next["items"] as Json[];
+    expect(rest.map((one) => one["on_hold"])).toEqual(rest.map(() => false));
+    expect(rest.map((one) => one["id"])).toContain(idOf(older.json<Json>()));
     expect(await result(its)).toEqual([
       [12_000, 6_000, 18_000, 18_000],
       [2, 2, 0, 0, 1, 0],
