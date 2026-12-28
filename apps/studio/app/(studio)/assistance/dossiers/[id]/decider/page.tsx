@@ -126,11 +126,12 @@ export default async function DecidePage({
       />
     );
   }
-  if (c.yourPart !== null) return <CaseOfYours title={t("cases.decide.pageTitle")} part={c.yourPart} back={back} />;
-
   const when: When = (at) => formatDateTime(at, { now: c.serverTime });
   let preview: Preview | null = null;
   let closed: Closed | null = closedBy(c);
+  // What was decided is read by everyone; what's still to decide is another person's (FQ150), and isn't even asked for.
+  if (closed === null && c.yourPart !== null)
+    return <CaseOfYours title={t("cases.decide.pageTitle")} part={c.yourPart} back={back} />;
   if (closed === null) {
     const asked = await call<CaseDecisionPreviewBody>("previewStudioCaseDecision", {
       method: "post",

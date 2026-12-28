@@ -27,7 +27,12 @@ const ofOrder = (tx: Tx, orderId: Sql) =>
   factsOf(tx`
     SELECT o.user_id AS buyer, b.merchant_id AS merchant
     FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id WHERE o.id = ${orderId}`);
-const orderOfDebit = (tx: Tx, debitId: Sql) => tx`(SELECT d.order_id FROM app.debit d WHERE d.id = ${debitId})`;
+/** The order of the payment `p`: the one it was asked for; else, of money nobody asked for, the one the partner named since. */
+const orderOf = (tx: Tx, p: Sql) =>
+  tx`coalesce(${p}.order_id, ${orderNamedFor(tx, tx`(${p}.provider, ${p}.environment)`, tx`${p}.provider_reference`)})`;
+const orderOfDebit = (tx: Tx, debitId: Sql) =>
+  tx`(SELECT coalesce(d.order_id, ${orderOf(tx, tx`p`)})
+      FROM app.debit d LEFT JOIN app.payment p ON p.debit_id = d.id WHERE d.id = ${debitId})`;
 
 /** A case's: its sale's, whether its payment or its shop's side names it; else the shop's alone, whose own case it is. */
 export const moneyOfCase = (tx: Tx, caseId: string): Promise<MoneyFacts> =>
@@ -36,11 +41,11 @@ export const moneyOfCase = (tx: Tx, caseId: string): Promise<MoneyFacts> =>
     FROM app.support_case c
     LEFT JOIN app.branch_case s ON s.case_id = c.id
     LEFT JOIN app.payment p ON p.id = c.payment_id
-    LEFT JOIN app.paid_order o ON o.id = coalesce(p.order_id, s.order_id)
+    LEFT JOIN app.paid_order o ON o.id = coalesce(${orderOf(tx, tx`p`)}, s.order_id)
     LEFT JOIN app.branch b ON b.id = o.branch_id
     WHERE c.id = ${caseId}`);
 
-/** A refund's: the sale its debit paid for, or none. */
+/** A refund's: the sale its payment was asked for, or that the partner named for it since; or none. */
 export const moneyOfRefund = (tx: Tx, refundId: string): Promise<MoneyFacts> =>
   ofOrder(tx, orderOfDebit(tx, tx`(SELECT r.debit_id FROM app.refund r WHERE r.id = ${refundId})`));
 
@@ -62,7 +67,7 @@ export async function moneyOfDifference(tx: Tx, id: string): Promise<MoneyFacts>
     return ofOrder(tx, orderOfDebit(tx, tx`(SELECT t.debit_id FROM app.shop_debt t WHERE t.id = ${subject.id})`));
   if (subject.kind === "payment" && subject.asked)
     return ofOrder(tx, tx`(SELECT p.order_id FROM app.payment p WHERE p.id = ${subject.id})`);
-  return ofOrder(tx, orderNamedFor(tx, its, its.provider_reference));
+  return ofOrder(tx, orderNamedFor(tx, tx`(${its.provider}, ${its.environment})`, tx`${its.provider_reference}`));
 }
 
 /** The operator before that money, with the roles they hold at shops as they are now: read once the locks are held. */

@@ -231,6 +231,11 @@ export const pickDifference = (value: unknown): Difference | null =>
     };
   });
 
+/** Whether it waits for somebody: what whoever has a part in it leaves to another person (FQ150). Not once it's settled, nor
+ * while nothing may settle it yet. */
+export const differenceWaits = ({ state, options, giveBackXof }: Difference): boolean =>
+  state === "correction_proposed" || (state === "open" && (options.length > 0 || giveBackXof !== null));
+
 /** How long the server may take, once it has asked the partner, to say again what may go back. */
 const ASKED_LATELY_MS = 10 * 60 * 1000;
 /** Whether what may be done about it may come some minutes from now: a payment took another sum than asked, and its partner

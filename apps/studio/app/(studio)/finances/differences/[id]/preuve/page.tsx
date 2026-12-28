@@ -67,6 +67,7 @@ export default async function DifferenceProofPage({
   const goneHead = <PageHead title={t("cases.proofs.pageTitle")} />;
   const back = differenceHref(differenceId, ...place);
   if (difference !== null && difference.yourPart !== null) {
+    if (difference.state === "settled") redirect(back);
     return (
       <>
         {goneHead}

@@ -5,6 +5,7 @@
 import type postgres from "postgres";
 import type { InstructionTable } from "./instructions.ts";
 import type { Partner } from "./payments.ts";
+import type { Sql } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -46,13 +47,13 @@ export async function paymentAbout(
 }
 
 /**
- * The order whose payment the partner named last for a movement that isn't that payment's debit: one nobody asked for, whose
- * record may say later that it paid for that order (./give-back.ts). A value to select, null where it named none.
+ * The order whose payment the partner named last for the movement `theirs` (a value, `partner` a row of two) that isn't that
+ * payment's debit: one nobody asked for, whose record may say later that it paid for that order (./give-back.ts). A value to
+ * select, null where it named none.
  */
-export const orderNamedFor = (tx: Tx, { provider, environment }: Partner, theirs: string) => tx`(
-  SELECT p.order_id FROM app.payment_event e JOIN app.payment p ON p.id = e.payment_id
-  WHERE e.provider_reference = ${theirs} AND p.provider = ${provider} AND p.environment = ${environment}
-    AND p.order_id IS NOT NULL
+export const orderNamedFor = (tx: Tx, partner: Sql, theirs: Sql) => tx`(
+  SELECT n.order_id FROM app.payment_event e JOIN app.payment n ON n.id = e.payment_id
+  WHERE e.provider_reference = ${theirs} AND (n.provider, n.environment) = ${partner} AND n.order_id IS NOT NULL
   ORDER BY e.seq DESC LIMIT 1)`;
 
 /**

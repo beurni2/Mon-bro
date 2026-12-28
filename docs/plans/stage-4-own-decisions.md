@@ -22,7 +22,7 @@
 - **Why every step of a case is refused:** what's written to its shop, when it's asked and what proof is kept all weigh on the decision.
 - **The shop's money is every role's:** a cashier isn't paid by a payout, but works for whoever is. A role that ended gives no part any more.
 - **A payout has no buyer.** Whoever bought something in it may send it: they receive nothing of it.
-- **A difference that's about nothing of ours** (money the partner has and we don't know, or moved with no line) is nobody's: it's settled as before. Once the partner names somebody's payment for such money, it's theirs, as that payment is: giving it back ends their payment.
+- **A difference that's about nothing of ours** (money the partner has and we don't know, or moved with no line) is nobody's: it's settled as before. Once the partner names somebody's payment for such money, it's theirs, as that payment is: giving it back ends their payment. Its refund is theirs too, and so is the case about it.
 
 **What Studio needs, then:** a second person with the right role whenever the one who's there has a part in the money. Nothing waits in silence: the page says so in place of the button.
 
@@ -40,13 +40,14 @@ In place of the steps, one panel, and nothing to press: « Une autre personne do
 
 - `app/(studio)/another-person.tsx`, on the four records; and on the pages of one step each, opened by their address: « Décider de ce dossier », « Décider qui paie », « Joindre une preuve », « Corriger nos comptes », « Rendre cet argent ». The first doesn't even ask for the decision's preview.
 - **A case that waits for nobody** says « Rien à faire sur ce dossier. » instead: once it's resolved, or while its decision waits for a payout. One that ends by itself says so, as to everybody, unless who bears it is still to settle.
-- A difference's page says neither what may be chosen soon, nor how to join a proof, to whoever won't choose.
+- **A difference that waits for nobody** asks for nobody: once it's settled, or while nothing may settle it yet. Its page says neither what may be chosen soon, nor how to join a proof, to whoever won't choose.
+- **The pages of one step, opened by their address once nothing is left to do,** show what was decided or go back to the record, as to everybody.
 - An operator who joins a shop between reading a page and pressing its button gets the usual refusal, then this panel once the page is read again.
 
 ## 4. Tests first
 
 - `services/api/src/authz/decide.test.ts`: each part, each shop role, a role that ended or belongs to another shop, both parts at once, every Studio role.
-- `tests/src/support/own-money.test.ts`, on Postgres: each step of section 1, refused to the buyer and to somebody of the shop, then done by another person; what they still read and may still ask; the day's payouts with one of their shop among them, and one joined between the preview and the sending; a role ended.
+- `tests/src/support/own-money.test.ts`, on Postgres: each step of section 1, refused to the buyer and to somebody of the shop, then done by another person; what they still read and may still ask; the day's payouts with one of their shop among them, and one joined between the preview and the sending; a role ended, or given while the step waited for its locks: a case, a refund, a payout, a correction, a difference; money taken unasked that the partner then named for somebody's payment, up to its refund.
 - The contract: an example of each answer, `your_part` in those four alone, its field pinned; the leak scanner's whitelists.
 - Studio: `src/cases.test.ts`'s siblings for each reader; `e2e/another-person.spec.ts` at 320, 390 and 1280 points and at 200%, with axe, and nothing asked of the API but to read.
 

@@ -115,7 +115,6 @@ export default async function CorrectCasePage({
       />
     );
   }
-  if (c.yourPart !== null) return <CaseOfYours title={t("corrections.case.pageTitle")} part={c.yourPart} back={back} />;
   const when = (at: string) => formatDateTime(at, { now: c.serverTime });
   const correcting = c.money?.correcting ?? null;
   const takenBackXof = c.money?.takenBackXof ?? null;
@@ -132,6 +131,8 @@ export default async function CorrectCasePage({
           viewer: await viewerName(),
           when,
         });
+  if (c.yourPart !== null && job.act !== "none")
+    return <CaseOfYours title={t("corrections.case.pageTitle")} part={c.yourPart} back={back} />;
   return (
     <CorrectFlow
       // Another case's page starts anew: the state of one never stands on another.

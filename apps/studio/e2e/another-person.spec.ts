@@ -103,6 +103,18 @@ test("S12: whoever made the purchase reads the difference, and neither settles i
     await link(page, "Revenir à la différence").click();
     await expect(page).toHaveURL(`${BASE}${DIFFERENCE}?curseur=page-2`);
   }
+
+  // While nothing may settle it yet, and once it's settled, nobody is asked for; a proof of it isn't theirs to join.
+  for (const example of ["web-difference-yours-paused", "web-difference-yours-settled"]) {
+    await mock(context, { getStudioDifference: `example=${example}` });
+    await page.goto(DIFFERENCE);
+    await expect(page.getByRole("heading", { name: "Les deux côtés" })).toBeVisible();
+    await expect(another(page, SETTLE)).toHaveCount(0);
+    await expect(link(page, "Joindre une preuve")).toHaveCount(0);
+    await accessible(page);
+  }
+  await page.goto(`${DIFFERENCE}/preuve?curseur=page-2`);
+  await expect(page).toHaveURL(`${BASE}${DIFFERENCE}?curseur=page-2`);
   expect(await onlyRead()).toEqual([]);
 });
 
@@ -118,14 +130,15 @@ test("S07: whoever works in the shop reads the case whole, and takes no step on 
   await shoot(page, "S07-dossier-autre-personne");
 
   // Its pages of one step each, opened by their address.
-  for (const [step, name] of [
-    ["decider", "Décider de ce dossier"],
-    ["corriger", "Décider qui paie"],
-    ["preuve", "Joindre une preuve"],
+  for (const [step, name, example, part] of [
+    ["decider", "Décider de ce dossier", "web-money-case-yours", SHOP],
+    ["preuve", "Joindre une preuve", "web-money-case-yours", SHOP],
+    ["corriger", "Décider qui paie", "web-correct-case-yours", BUYER],
   ] as const) {
+    await mock(context, { getStudioSupportCase: `example=${example}` });
     await page.goto(`${CASE}/${step}`);
     await expect(title(page)).toHaveText(name);
-    await expect(another(page, HANDLE).locator("p")).toHaveText([SHOP]);
+    await expect(another(page, HANDLE).locator("p")).toHaveText([part]);
     await expect(page.locator("main").getByRole("button")).toHaveCount(0);
     await accessible(page);
     await shoot(page, `S07-${step}-autre-personne`, ["390"]);
@@ -147,6 +160,14 @@ test("S07: of a case that waits for nobody, whoever has a part in it reads that 
   await expect(actions.locator("p")).toHaveText(["Rien à faire sur ce dossier."]);
   await accessible(page);
   await shoot(page, "S07-dossier-autre-personne-decide", ["390", "1280"]);
+  // Nor do its pages, opened by their address, ask for somebody.
+  for (const step of ["decider", "corriger"]) {
+    await page.goto(`${CASE}/${step}`);
+    await expect(link(page, "Revenir au dossier")).toBeVisible();
+    await expect(another(page, HANDLE)).toHaveCount(0);
+    await expect(page.locator("main").getByRole("button")).toHaveCount(0);
+    await accessible(page);
+  }
 
   // One that ends once the shop has given the money back says so.
   await mock(context, { getStudioSupportCase: "example=web-money-recovery-yours" });

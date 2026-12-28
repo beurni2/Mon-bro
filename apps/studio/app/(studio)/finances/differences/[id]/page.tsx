@@ -18,6 +18,7 @@ import {
   differenceProofHref,
   differenceReturnHref,
   differenceStepWords,
+  differenceWaits,
   kindWords,
   listOf,
   meaningWords,
@@ -136,8 +137,10 @@ export default async function DifferencePage({
       }}
       goneHead={<PageHead title={t("differences.page.pageTitle")} />}
       correcting={
-        difference.yourPart !== null && difference.state !== "settled" ? (
-          <AnotherPerson to="difference" part={difference.yourPart} />
+        difference.yourPart !== null ? (
+          !differenceWaits(difference) ? null : (
+            <AnotherPerson to="difference" part={difference.yourPart} />
+          )
         ) : (
           <CorrectLinks
             about="difference"

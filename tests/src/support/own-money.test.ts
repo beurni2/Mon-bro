@@ -312,45 +312,89 @@ describe("who bears a payment taken back, and what a shop owes (S07; FQ127, FQ15
   );
 });
 
+const readRefund = (world: PaymentWorld, who: string, id: string) =>
+  answered(world, who, "getStudioRefund", `/v1/studio/refunds/${id}`);
+/** « Relancer » a refund that was refused. */
+async function relaunch(world: PaymentWorld, who: string, id: string) {
+  const { version } = await readRefund(world, who, id);
+  const body = { reason: "Refusé par le réseau." };
+  return send(world, who, `/v1/studio/refunds/${id}/relaunches`, body, { version: Number(version) });
+}
+const OWN_REFUND = ["FORBIDDEN", "refund_id"];
+/** The partner refuses a payment's one refund: its id. */
+async function refundRefused(world: PaymentWorld, debit: string, merchant: string): Promise<string> {
+  const [refund] = await world.refunds(debit);
+  if (refund === undefined) throw new Error("no refund");
+  world.recordRefund(world.refundMovement(refund, merchant, { status: "failed", effectiveAt: null }));
+  await world.pass(MINUTE);
+  world.holdRefunds();
+  return refund.id;
+}
+/** Runs `step` for `who`, who is given a role at the shop while it waits for the row `locks` holds. */
+async function joinsMeanwhile(
+  world: PaymentWorld,
+  who: string,
+  shop: Shop,
+  locks: (tx: postgres.TransactionSql) => PromiseLike<unknown>,
+  step: () => Promise<Answer>,
+): Promise<Answer> {
+  let answer: Answer | undefined;
+  await onceWaiting(
+    world.sql,
+    async (tx) => {
+      await locks(tx);
+      await joinsShop({ sql: tx }, who, shop);
+    },
+    async () => {
+      answer = await step();
+    },
+  );
+  if (answer === undefined) throw new Error("no answer");
+  return answer;
+}
+
 describe("a refund (S10; FQ150)", () => {
-  const read = (world: PaymentWorld, who: string, id: string) =>
-    answered(world, who, "getStudioRefund", `/v1/studio/refunds/${id}`);
   it(
     "is made again by another person than its buyer or its shop's people, who may still follow it and ask about it",
     scripted(async (world) => {
       const sale = await paid(world);
       await sale.price(10_000);
       const shop = await shopOf(world, sale.order);
-      const [refund] = await world.refunds(sale.payment.debit ?? "");
-      if (refund === undefined) throw new Error("no refund");
-      world.recordRefund(world.refundMovement(refund, shop.merchant, { status: "failed", effectiveAt: null }));
-      await world.pass(MINUTE);
-      world.holdRefunds();
+      const id = await refundRefused(world, sale.payment.debit ?? "", shop.merchant);
       await joinsStudio(world, sale.buyer, "finance");
       const [clerk, finance] = [await insider(world, shop, "finance"), await someone(world, "finance")];
-      const again = async (who: string) => {
-        const { version } = await read(world, who, refund.id);
-        const body = { reason: "Refusé par le réseau." };
-        return send(world, who, `/v1/studio/refunds/${refund.id}/relaunches`, body, { version: Number(version) });
-      };
       for (const [who, part] of [
         [sale.buyer, "buyer"],
         [clerk, "shop"],
       ] as const) {
-        expect(await read(world, who, refund.id)).toMatchObject({ your_part: part, can_resend: true });
-        expect(await refused(again(who))).toEqual(["FORBIDDEN", "refund_id"]);
+        expect(await readRefund(world, who, id)).toMatchObject({ your_part: part, can_resend: true });
+        expect(await refused(relaunch(world, who, id))).toEqual(OWN_REFUND);
       }
       expect(await world.refunds(sale.payment.debit ?? "")).toHaveLength(1);
       const next = { next_check_at: after(world, DAY) };
-      const { version } = await read(world, sale.buyer, refund.id);
-      const followed = await ask(world, sale.buyer, "POST", `/v1/studio/refunds/${refund.id}/follow-ups`, next, {
+      const { version } = await readRefund(world, sale.buyer, id);
+      const followed = await ask(world, sale.buyer, "POST", `/v1/studio/refunds/${id}/follow-ups`, next, {
         "if-match": `"${String(version)}"`,
       });
       expect(readAs("followStudioRefund", followed)).toMatchObject({ your_part: "buyer" });
 
-      expect(await read(world, finance, refund.id)).not.toHaveProperty("your_part");
-      expect(readAs("relaunchStudioRefund", await again(finance))).not.toHaveProperty("your_part");
+      expect(await readRefund(world, finance, id)).not.toHaveProperty("your_part");
+      expect(readAs("relaunchStudioRefund", await relaunch(world, finance, id))).not.toHaveProperty("your_part");
       expect(await world.refunds(sale.payment.debit ?? "")).toHaveLength(2);
+    }),
+  );
+  it(
+    "nor by someone who came to work at the shop while that waited",
+    scripted(async (world) => {
+      const sale = await paid(world);
+      await sale.price(10_000);
+      const shop = await shopOf(world, sale.order);
+      const id = await refundRefused(world, sale.payment.debit ?? "", shop.merchant);
+      const who = await someone(world, "finance");
+      const locks = (tx: postgres.TransactionSql) => tx`SELECT id FROM app.refund WHERE id = ${id} FOR UPDATE`;
+      const answer = await joinsMeanwhile(world, who, shop, locks, () => relaunch(world, who, id));
+      expect(answer.json()).toMatchObject({ code: "FORBIDDEN", param: "refund_id" });
+      expect(await world.refunds(sale.payment.debit ?? "")).toHaveLength(1);
     }),
   );
 });
@@ -572,7 +616,7 @@ describe("a difference with the partner (S12; F13; FQ127, FQ150)", () => {
     }),
   );
   it(
-    "about a debit nobody asked for, which the partner then named for someone's payment, is another person's to give back",
+    "about a debit nobody asked for, which the partner then named for someone's payment, is another person's to give back, and its refund too",
     scripted(async (world) => {
       const { order, say } = await asked(world);
       const theirs = await world.plays.debitUnasked(null, 15_000);
@@ -599,7 +643,56 @@ describe("a difference with the partner (S12; F13; FQ127, FQ150)", () => {
       const read = await readDifference(world, author, id);
       expect(read).not.toHaveProperty("your_part");
       expect((await giveBack(world, author, id, read["version"])).statusCode).toBe(201);
+
+      const [payment] = await world.payments(null);
+      const refund = await refundRefused(world, payment?.debit ?? "", await world.merchantOf(order));
+      for (const [who, part] of [
+        [buyer, "buyer"],
+        [clerk, "shop"],
+      ] as const) {
+        expect(await readRefund(world, who, refund)).toMatchObject({ your_part: part, can_resend: true });
+        expect(await refused(relaunch(world, who, refund))).toEqual(OWN_REFUND);
+      }
+      expect((await relaunch(world, author, refund)).statusCode).toBe(201);
     }),
+  );
+  it.each([
+    [
+      "proposing its correction",
+      (world: PaymentWorld, who: string, id: string, version: unknown) => () =>
+        proposing(world, who, id, "match_payment", version),
+      "difference_id",
+    ] as const,
+    [
+      "giving it back",
+      (world: PaymentWorld, who: string, id: string, version: unknown) => () => giveBack(world, who, id, version),
+      "difference_id",
+    ] as const,
+    [
+      "approving its correction",
+      async (world: PaymentWorld, who: string, id: string) => {
+        const { id: correction } = await proposed(world, await someone(world, "finance"), id, "match_payment");
+        return () => deciding(world, who, correction, "approve");
+      },
+      "correction_id",
+    ] as const,
+  ])("isn't settled by someone who came to work at the shop while that waited: %s", (_, prepared, param) =>
+    scripted(async (world) => {
+      const its = await asked(world);
+      world.record(its.say({ amount: 16_000 }));
+      await world.tell(its.say({ amount: 16_000 }));
+      await world.pass(MINUTE);
+      const { id } = await onlyDifference(world);
+      const who = await operator(world, "admin");
+      const { version } = await readDifference(world, who, id);
+      const step = await prepared(world, who, id, version);
+      const answer = await joinsMeanwhile(
+        ...([world, who, await shopOf(world, its.order)] as const),
+        (tx) => tx`SELECT id FROM app.difference WHERE id = ${id} FOR UPDATE`,
+        step,
+      );
+      expect(answer.json()).toMatchObject({ code: "FORBIDDEN", param });
+    })(),
   );
   it(
     "about money nobody asked for is nobody's here: whoever works at some shop gives it back",
