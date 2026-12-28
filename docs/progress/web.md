@@ -147,7 +147,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #515, merged on 2026-12-28 (`94e235b55`): when a Plan d'offre was cancelled, its places not dealt with yet, and who may not decide about it (S06).
     - PR #520, merged on 2026-12-28 (`9c16d81d2`): the two cases about a Plan d'offre's purchase in the list's filter, their pages' browser tests, and S14's words for the guided conditions.
 - **In progress:** `web/st6-web-row`: `docs/TECH-DESIGN.md`'s row for the `web` workflow; its PR to open. Then slice 8, once a first Plan d'offre is on `dev`.
-- **Next:** slice 7's other words about plans, which wait for the api lane; the founder's signed-in checks of earlier pages on `dev` when they do them.
+- **Next:** slice 8, the plan's pages tried on `dev`, once a first Plan d'offre is published there; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
     - **api**, with no hurry: `listStudioCatalog`'s `state=draft` leaves out a draft marked for review before ADR-073, though Studio now shows it as a draft; it should answer both (`docs/plans/studio-plain-words.md`, section 3).
