@@ -37,6 +37,7 @@ import {
   world,
   type Entry,
 } from "./fake-api.ts";
+import { forgetLayout, laidOut } from "./laid-out.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -311,6 +312,19 @@ test("too many tries say how long to wait", async () => {
   reply(`POST ${MESSAGES}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 60 }));
   await say();
   expect(screen.getByTestId("plan-describe-line")).toHaveTextContent(tooManyPro(60));
+});
+
+test("what a try came to is brought into view each time: on a small phone it's under the bar", async () => {
+  await open();
+  await type("plan-describe-words", WORDS);
+  const scrolls = laidOut("plan-describe");
+  for (const nth of [1, 2]) {
+    reply(`POST ${MESSAGES}`, network);
+    await press("plan-describe-fill");
+    expect(screen.getByTestId("plan-describe-line")).toHaveTextContent(tp("plans.say.lostOffline"));
+    expect(scrolls()).toHaveLength(nth);
+  }
+  forgetLayout();
 });
 
 test("an ended session gives way to a new one, once", async () => {

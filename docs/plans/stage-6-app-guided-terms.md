@@ -39,6 +39,8 @@ Two fresh reviews, one of the whole and one of privacy alone (28 December 2026).
 
 A third fresh review, of the whole slice on `main`'s contract (28 December 2026), found two faults in how a second sentence joins the first, and both are corrected with their tests: the line still said « acompte » after « tout payé d'avance »; the days to collect said before were emptied by another end, and still named as filled. Corrected too: the page of the words, left waiting for an answer nobody would give after a trip to another branch and back; and four guards that no test held (another branch's answer, a reading that failed, the line held back on another tab, a deposit asked for beside a full payment). Left as is: the waiting and failure lines are said by TalkBack and not by VoiceOver, as on M06 / Décrire l'offre, for one follow-up on both; the line isn't rewritten while the shop corrects a field by hand, because it stands above that field.
 
+Found on the first pictures, at 320 points and at 200 % text (28 December 2026): when a try fails, the line that says so was under the page's bar, so nothing seemed to have happened. It's now brought into view each time, as the buyer's pages do it (`src/ui/News.tsx`), here and on M06's page of the words, which had the same fault. A fresh review of that correction found one point more: M06's words could still be edited while they were read, so the page could move as the shop typed. They're held still now, as M13's are.
+
 ## Tests
 
 - `tests/plan-said.test.ts`: each field heard, to the page and back to the same terms; every extreme the contract allows is written or named; the prices joined; a sentence that undoes an earlier one; each page's line.

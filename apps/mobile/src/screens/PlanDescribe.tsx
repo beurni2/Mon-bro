@@ -9,6 +9,7 @@ import { MOST_MESSAGE } from "../api/guidance.ts";
 import { tp } from "../copy/index.ts";
 import type { DescribeLine } from "../pro/offerGuide.ts";
 import { Button } from "../ui/Button.tsx";
+import { News } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
@@ -76,11 +77,11 @@ export function PlanDescribe(props: PlanDescribeProps) {
           {tp("plans.say.reading")}
         </Txt>
       ) : null}
-      {failed ? (
+      <News said={failed ?? null}>
         <Txt tone="critical" accessibilityLiveRegion="polite" testID="plan-describe-line">
           {failed}
         </Txt>
-      ) : null}
+      </News>
       <Offline offline={props.offline} />
     </Screen>
   );
