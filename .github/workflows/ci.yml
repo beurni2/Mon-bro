@@ -48,10 +48,10 @@ jobs:
         timeout-minutes: 3
         with:
           persist-credentials: false
-      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      # The release is tools/ci/toolchain.py's NODE_VERSION; setup-pnpm fails on an older one.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -83,7 +83,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -112,7 +112,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -144,7 +144,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -173,7 +173,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -202,7 +202,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -231,7 +231,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -280,7 +280,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -325,7 +325,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -370,7 +370,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -415,7 +415,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
@@ -458,7 +458,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
