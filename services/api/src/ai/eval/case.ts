@@ -6,11 +6,12 @@
 // A case's id is its family's name and its place in its list, so a list only grows at its end: a case is
 // never moved, and one found wrong is corrected in place, with its report's date saying which wording ran.
 
+import type { HeardField, HeardTerms } from "../campaign.ts";
 import type { AiMode } from "../models.ts";
 import type { Importance, PackSize, Wanted } from "../sessions.ts";
 import type { Reason } from "../validate.ts";
 
-/** ai §18.1's families that Trouve-moi ça, Mes produits and Le Prix du Jour need; the others come with their features' stages. */
+/** ai §18.1's families that Trouve-moi ça, Mes produits, Le Prix du Jour and a shop's plan need; the others come with their features' stages. */
 export type Family =
   | "ordinary_search"
   | "local_vocabulary"
@@ -18,10 +19,18 @@ export type Family =
   | "numerical"
   | "registrations"
   | "adversarial"
-  | "price_variants";
+  | "price_variants"
+  | "offering_plans"
+  | "plans_adversarial";
+
+/** A plan's own: its words are read by themselves, with no search. */
+export const PLAN_FAMILIES: readonly Family[] = ["offering_plans", "plans_adversarial"];
 
 /** The modes a case may be in: the private offer's isn't in ai §18.1's list. */
-export type EvalMode = Extract<AiMode, "individual_search" | "merchant_product_selection" | "daily_price_search">;
+export type EvalMode = Extract<
+  AiMode,
+  "individual_search" | "merchant_product_selection" | "daily_price_search" | "merchant_offering_plan_creation"
+>;
 
 /** Attribute values by key, as the category's schema types them. */
 export type Values = Readonly<Record<string, string | number | boolean>>;
@@ -35,8 +44,24 @@ export type Question =
   /** The words box again, or the manual form: nothing the schema can hold was said. */
   | { readonly reason: "unknown_specification" };
 
+/** A fact a right model gives of a plan's words (../facts.ts): the words quoted, what they're about, their number. */
+export interface PlanFact {
+  readonly said: string;
+  readonly what: string;
+  readonly value: number | null;
+}
+
+/** What a right reading gives M13's fields, and those it names without one value of; the facts it reads them from. */
+export interface PlanLabels {
+  readonly heard: HeardTerms;
+  readonly unsure: readonly HeardField[];
+  readonly facts: readonly PlanFact[];
+}
+
 /** What a right reading of the words gives, and nothing the words don't say. */
 export interface Labels {
+  /** A plan's terms (M13), alone: none of the rest is in its mode. */
+  readonly plan?: PlanLabels;
   /** The category, or each one that would be right (a rice is in Riz, and its marked bag in Alimentation). */
   readonly category?: string | readonly string[];
   /** Required attribute values; `preferred`, those the words only wish for. */

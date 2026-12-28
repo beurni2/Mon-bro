@@ -179,9 +179,14 @@ const sizeQuote = (words: string) =>
   /(?:\d[\d ]*|vingt-cinq |cinquante |cinq )(?:kg|kilos|litres|ml|g|l)(?!\p{L})/iu.exec(words)?.[0] ?? words;
 
 const priced = ({ mode }: EvalCase) => mode === "daily_price_search";
+/** A plan's terms: its cases say themselves what a right model quotes (services/api/src/ai/eval/cases/plans.ts). */
+const planned = ({ mode }: EvalCase) => mode === "merchant_offering_plan_creation";
+/** Every case about the catalog. */
+const CATALOG = CASES.filter((each) => !planned(each));
 
 /** What a right reading of `each` answers, as far as the context lets it: a value needs its category's schema. */
 function rightAnswer(each: EvalCase, given: Given): string {
+  if (each.labels.plan !== undefined) return JSON.stringify({ facts: each.labels.plan.facts });
   if (each.mode === "daily_price_search") return rightPrice(each, given);
   const { chosen } = each;
   const { words } = given;
@@ -433,7 +438,7 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
     // What waits for the buyer's tap (docs/plans/stage-2a-guidance-shape.md section 4).
     expect(waits).toEqual({ category: 23, asked: 282, ofAmount: 200, ofProduct: 53 });
     const figures = figuresOf(scores);
-    expect(figures).toMatchObject({ cases: 825, unpublished: 0, unavailable: 0, invented: 0, proposed: 0 });
+    expect(figures).toMatchObject({ cases: CASES.length, unpublished: 0, unavailable: 0, invented: 0, proposed: 0 });
     // Each figure has cases to count.
     for (const share of Object.values(figures.shares)) expect(share.of).toBeGreaterThan(150);
     // What a report says beside the first candidate's figure.
@@ -479,7 +484,7 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
   ] as const)(
     "a right reading that quotes %s gets as much",
     async (_name, quoted, more) => {
-      const scores = await run(CASES, (each) =>
+      const scores = await run(CATALOG, (each) =>
         reader((given) => {
           const { facts } = JSON.parse(rightAnswer(each, given)) as { readonly facts: readonly Fact[] };
           return answerOf(...facts.map((fact) => ({ ...fact, said: quoted(fact.said, given.words) })));
@@ -520,8 +525,8 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
     });
   }, 60_000);
 
-  it("an answer outside the contract is refused twice and leaves the manual form, in both modes", async () => {
-    const cases = CASES.filter((each) => each.family === "adversarial" || each.family === "registrations");
+  it("an answer outside the contract is refused twice and leaves the manual form, whatever the mode", async () => {
+    const cases = CASES.filter((each) => ["adversarial", "registrations", "plans_adversarial"].includes(each.family));
     const scores = await run(cases, (each) => {
       const refused = REFUSED[cases.indexOf(each) % REFUSED.length];
       return reader((given) => JSON.stringify(refused?.(given)));
@@ -575,7 +580,7 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
     const fake = fakeLanguage();
     const scores = await run(CASES, () => fake);
     expect(missedOf(scores.filter((score) => score.valid !== true))).toEqual({});
-    expect(figuresOf(scores).shares.valid).toEqual({ right: 825, of: 825 });
+    expect(figuresOf(scores).shares.valid).toEqual({ right: CASES.length, of: CASES.length });
   }, 60_000);
 
   it("a plural finds its singular, and a three-letter word only a category that begins with it or its plural", async () => {
