@@ -64,20 +64,13 @@ import {
   type StockCounts,
   type StockLineItem,
 } from "../screens/Stock.tsx";
-import {
-  grouped,
-  movementUnits,
-  movementWord,
-  promisedUnits,
-  recordedBy,
-  settleFirst,
-  unitsWord,
-} from "./catalogWords.ts";
+import { grouped, promisedUnits, settleFirst, unitsWord } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
 import { earliest, HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
+import { historyOf } from "./stockHistory.ts";
 import { useProHeader } from "./header.tsx";
 import { hasCapability } from "./words.ts";
 
@@ -327,20 +320,7 @@ function History({ readOnly }: { readOnly: boolean }) {
       label={line.variant.label}
       condition={conditionWord(condition)}
       counts={line.counts}
-      movements={
-        movements.data
-          ? read.items.map((movement) => ({
-              id: movement.id,
-              reason: movementWord(movement),
-              units: movementUnits(movement),
-              by: recordedBy(movement),
-              at: movement.recorded_at,
-              ...(movement.note ? { note: movement.note } : {}),
-            }))
-          : movementsStopped
-            ? "unread"
-            : null
-      }
+      movements={movements.data ? historyOf(read.items, read.more !== undefined) : movementsStopped ? "unread" : null}
       older={read.more}
       now={nowOf(fresh.data?.at, stock.data?.at, movements.data?.at)}
       offline={offline}

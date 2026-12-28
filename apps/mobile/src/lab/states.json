@@ -1178,6 +1178,9 @@
     "id": "B27-corrigee-ou-remboursee"
   },
   {
+    "id": "B27-achat-simule"
+  },
+  {
     "id": "B28-mes-paiements",
     "reference": "design/reference/screens/B28-mes-paiements.png"
   },
@@ -2390,6 +2393,9 @@
   },
   {
     "id": "M11-historique-plan"
+  },
+  {
+    "id": "M11-historique-plan-partie"
   },
   {
     "id": "M11-comptage",
