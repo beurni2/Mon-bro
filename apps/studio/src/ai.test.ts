@@ -9,8 +9,9 @@ import { contractExample } from "./contract-examples.ts";
 
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
-/** Le Prix du Jour's mode, whether the contract's examples have it yet or not. */
+/** Le Prix du Jour's mode and a Plan d'offre's conditions, whether the contract's examples have them yet or not. */
 const DAILY = "daily_price_search";
+const PLAN = "merchant_offering_plan_creation";
 
 const models = (name: string) => contractExample("getStudioAiModels", name) as unknown as AiModelsBody;
 const spending = (name: string) => contractExample("getStudioAiBudget", name) as unknown as AiSpendingBody;
@@ -106,7 +107,7 @@ describe("the models and prompt versions", () => {
     };
     const view = picked(pickModels(planted));
     const modes = view.prompts.map((row) => row.mode);
-    expect(modes.filter((mode) => mode !== DAILY)).toEqual([
+    expect(modes.filter((mode) => mode !== DAILY && mode !== PLAN)).toEqual([
       "individual_search",
       "merchant_product_selection",
       "merchant_private_offer",
@@ -119,7 +120,7 @@ describe("the models and prompt versions", () => {
 
   it("names Le Prix du Jour's consignes, after Trouve-moi ça's, once the API lists them (ai §3, §8.1)", () => {
     const body = models("live");
-    const others = body.prompts.filter((row) => (row.mode as string) !== DAILY);
+    const others = body.prompts.filter((row) => (row.mode as string) !== DAILY && (row.mode as string) !== PLAN);
     const view = picked(pickModels({ ...body, prompts: [...others, { ...others[0], mode: DAILY }] }));
     expect(view.prompts.map((row) => modeWords(row.mode))).toEqual([
       "Trouve-moi ça",
@@ -127,6 +128,15 @@ describe("the models and prompt versions", () => {
       "Recherche dans Mes produits",
       "Offre privée",
     ]);
+  });
+
+  it("names the conditions of a Plan d'offre, last, once the API lists them (ai §3, §10.1)", () => {
+    const body = models("live");
+    const others = body.prompts.filter((row) => (row.mode as string) !== PLAN);
+    const view = picked(pickModels({ ...body, prompts: [{ ...others[0], mode: PLAN }, ...others] }));
+    const names = view.prompts.map((row) => modeWords(row.mode));
+    expect(names.slice(-2)).toEqual(["Offre privée", "Conditions d’un Plan d’offre"]);
+    expect(names).toHaveLength(others.length + 1);
   });
 
   it("says when the test adapter answers", () => {

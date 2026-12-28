@@ -502,6 +502,16 @@ html:has(.drawer[open]) {
   .worklist :is(.when, .figure) {
     white-space: nowrap;
   }
+
+  /* S13's measures, up to seven columns of figures: closer together, and « moins de 0,01 $ US » takes two lines
+     rather than push the page sideways (a figure's own spaces never break). */
+  .datatable.measures :is(th, td) {
+    padding-inline: var(--mon_bro-space-2);
+  }
+
+  .measures .figure {
+    white-space: normal;
+  }
 }
 
 .worklist q {
