@@ -342,6 +342,69 @@ const offerExplain = {
   ...at("2026-12-02T09:07:00Z"),
 };
 
+// ── Boutique A's plan for its fan, said in a sentence (./branch-campaigns.ts) ──
+const PLAN_AT = "2026-12-01T08:55:00Z";
+const planBase = {
+  id: "aig_boutique_a_plan",
+  mode: "merchant_offering_plan_creation",
+  branch: branches.boutiqueAGounghin,
+  voice_available: false,
+  created_at: PLAN_AT,
+};
+const planCreated = {
+  ...planBase,
+  version: 1,
+  status: "created",
+  step: step("describe", "describe_terms"),
+  heard: {},
+  unsure: [],
+  messages_left: 30,
+  ...at(PLAN_AT),
+};
+const planHeard = {
+  ...planBase,
+  version: 2,
+  status: "ready_for_review",
+  step: step("confirm_values", "confirm_values"),
+  heard: {
+    places: 30,
+    minimum: 10,
+    warranty_months: 6,
+    tiers: [
+      { from: 1, unit_xof: 15_000 },
+      { from: 10, unit_xof: 13_500 },
+      { from: 20, unit_xof: 12_000 },
+    ],
+    upfront: "deposit",
+    deposit_xof: 3_000,
+    closes_on: "2026-12-04",
+    closes_time: "18:00",
+    pickup_from: "2026-12-05",
+    pickup_until: "2026-12-11",
+  },
+  unsure: [],
+  messages_left: 29,
+  ...at("2026-12-01T08:56:00Z"),
+};
+const planAdded = {
+  ...planHeard,
+  version: 3,
+  heard: { tiers: [{ from: 30, unit_xof: 10_000 }] },
+  messages_left: 28,
+  ...at("2026-12-01T08:57:00Z"),
+};
+const planUnsure = {
+  ...planHeard,
+  heard: { places: 30 },
+  unsure: ["tiers", "closes_on"],
+};
+const planManual = {
+  ...planHeard,
+  status: "awaiting_clarification",
+  step: step("manual", "manual_form"),
+  heard: {},
+};
+
 // ── Voice ──
 const consentNone = { state: "none", disclosure_version: 1, current: false, server_time: SERVER_TIME };
 const consentGiven = {
@@ -367,7 +430,12 @@ const ticket = (recordingId: string) => ({
 const granite = "@cf/ibm-granite/granite-4.0-h-micro";
 const gemma = "@cf/google/embeddinggemma-2";
 const whisper = "@cf/openai/whisper-large-v3-turbo";
-const prompts = ["individual_search", "merchant_product_selection", "merchant_private_offer"].map((mode) => ({
+const prompts = [
+  "individual_search",
+  "merchant_product_selection",
+  "merchant_private_offer",
+  "merchant_offering_plan_creation",
+].map((mode) => ({
   mode,
   prompt_version: 1,
   response_version: 1,
@@ -565,6 +633,29 @@ export const AI_EXAMPLES: Record<string, Examples> = {
     discarded: {
       summary: "M06 closes",
       value: { ...offerConfirmed, version: 4, status: "discarded", ...at("2026-12-02T09:08:00Z") },
+    },
+  },
+  createCampaignGuidance: {
+    created: { summary: "Boutique A chooses to say its plan's terms", value: planCreated },
+  },
+  getCampaignGuidance: { heard: { summary: "What its last message said", value: planHeard } },
+  sendCampaignGuidanceMessage: {
+    heard: {
+      summary:
+        "« 30 pièces, au moins 10 acheteurs, 15 000 au début, 13 500 à partir de 10, 12 000 à partir de 20, acompte 3 000, garantie 6 mois, ça finit vendredi à 18 h, retrait du 5 au 11 décembre »",
+      value: planHeard,
+    },
+    added: { summary: "« Et 10 000 à partir de 30 »: one more price, beside those on the page", value: planAdded },
+    unsure: {
+      summary: "« 30 pièces, entre 12 000 et 15 000, ça finit la semaine prochaine »: the prices and the day are left",
+      value: planUnsure,
+    },
+    manual: { summary: "Nothing about a plan's terms: the page's own fields", value: planManual },
+  },
+  discardCampaignGuidance: {
+    discarded: {
+      summary: "The plan is published, or M13 closes",
+      value: { ...planAdded, version: 4, status: "discarded", ...at("2026-12-01T09:05:00Z") },
     },
   },
   getStudioAiModels: {

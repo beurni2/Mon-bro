@@ -98,6 +98,7 @@ const MODES = [
   "merchant_product_selection",
   "merchant_private_offer",
   "daily_price_search",
+  "merchant_offering_plan_creation",
 ] as const;
 const ROLES = ["language", "embedding", "speech"] as const;
 

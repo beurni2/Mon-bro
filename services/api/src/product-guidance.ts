@@ -72,16 +72,14 @@ import {
   written,
   type Change,
   type MessageMode,
-  type Allowed,
-  type SessionPolicy,
   type SessionRow,
 } from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
 import { branchRef } from "./leads.ts";
-import { allowed, branchFacts } from "./pro.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
+import { mayAtShop, shopPlace, shopPolicy } from "./shop-guidance.ts";
 import { createRecording, transcribeRecording } from "./voice.ts";
 
 const MODE = "merchant_product_selection";
@@ -106,68 +104,6 @@ interface Kept {
 type ShopRow = SessionRow<Filters, Kept>;
 
 const sessionRows = (tx: postgres.TransactionSql, id: string, lock: boolean) => rowsOf<Filters, Kept>(tx, id, lock);
-
-// ---- Who may (docs/plans/stage-2a-merchant.md section 2).
-
-/**
- * The policy at the path's branch, on Mes produits' route (`guidance.branch`): a missing branch NOT_FOUND;
- * the branch's staff without a catalog task FORBIDDEN whatever the session; then, with `sessionId`, the
- * session as the database has it, its account, branch and mode, which never change
- * (`app.keep_ai_session`): another's, or none, NOT_FOUND alike (T7, T66). With `hold`, after the command's
- * locks: the caller's grants held, so a revocation under way is waited for, and the clock read after them
- * (./pro.ts `caller`; T1, T20, T54).
- */
-async function shopPolicy(
-  deps: Deps,
-  tx: postgres.TransactionSql,
-  request: FastifyRequest,
-  branchId: string,
-  sessionId: string | null,
-  hold: boolean,
-): Promise<Allowed> {
-  const branch = await branchFacts(tx, branchId);
-  if (branch === null) return { refusal: "NOT_FOUND" };
-  const [row] =
-    sessionId === null
-      ? []
-      : await tx<{ user_id: string; branch_id: string | null; mode: string }[]>`
-          SELECT user_id, branch_id, mode FROM app.ai_session WHERE id = ${sessionId}`;
-  const session =
-    row === undefined ? {} : { session: { ownerId: row.user_id, branchId: row.branch_id ?? "", mode: row.mode } };
-  const who = await allowed(
-    deps,
-    tx,
-    request,
-    { action: "guidance.branch", branch, routeMode: MODE, ...session },
-    hold,
-  );
-  if ("refusal" in who) return who;
-  return sessionId !== null && row === undefined ? { refusal: "NOT_FOUND" } : who;
-}
-
-/** `shopPolicy` before any lock, and for a replay: its refusal alone. */
-async function mayAtShop(
-  deps: Deps,
-  tx: postgres.TransactionSql,
-  request: FastifyRequest,
-  branchId: string,
-  sessionId: string | null,
-): Promise<Refusing> {
-  const who = await shopPolicy(deps, tx, request, branchId, sessionId, false);
-  return "refusal" in who ? who : undefined;
-}
-
-/** The path's branch and session, and the policy on them for this request, before and after the locks. */
-function placeOf(deps: Deps, request: FastifyRequest): { sessionId: string; policy: SessionPolicy } {
-  const { branch_id: branchId, guidance_id: sessionId } = request.params as { branch_id: string; guidance_id: string };
-  return {
-    sessionId,
-    policy: {
-      first: (tx) => mayAtShop(deps, tx, request, branchId, sessionId),
-      locked: (tx) => shopPolicy(deps, tx, request, branchId, sessionId, true),
-    },
-  };
-}
 
 // ---- The catalog, as the filters read it.
 
@@ -387,7 +323,7 @@ export async function createProductSelectionGuidance(
   const { branch_id: branchId } = request.params as { branch_id: string };
   const body = request.body as { readonly category_id?: string };
   const key = idempotencyKey(request.headers["idempotency-key"]);
-  const before = await deps.sql.begin((tx) => mayAtShop(deps, tx, request, branchId, null));
+  const before = await deps.sql.begin((tx) => mayAtShop(MODE, deps, tx, request, branchId, null));
   if (before) return problem(reply, before.refusal, before.facts);
   if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
   const receipt = {
@@ -397,7 +333,7 @@ export async function createProductSelectionGuidance(
     hash: requestHash(request.method, request.url, body),
     mayReplay: (tx: postgres.TransactionSql, answer: string): Promise<Refusing> => {
       const made = (JSON.parse(answer) as { id?: unknown }).id;
-      return mayAtShop(deps, tx, request, branchId, typeof made === "string" ? made : null);
+      return mayAtShop(MODE, deps, tx, request, branchId, typeof made === "string" ? made : null);
     },
   };
   const turn = await turnAt(deps, receipt.callerId, ["guidance_sessions"], receipt);
@@ -405,7 +341,7 @@ export async function createProductSelectionGuidance(
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
     await lockGeography(tx, "shared");
     await lockSwitches(tx, "shared");
-    const who = await shopPolicy(deps, tx, request, branchId, null, true);
+    const who = await shopPolicy(MODE, deps, tx, request, branchId, null, true);
     if ("refusal" in who) return who;
     const now = who.now;
     if (!(await available(tx, SWITCH, now))) return { refusal: "AI_UNAVAILABLE" };
@@ -444,7 +380,7 @@ export async function getProductSelectionGuidance(
 ): Promise<FastifyReply> {
   const { branch_id: branchId, guidance_id: sessionId } = request.params as { branch_id: string; guidance_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const who = await shopPolicy(deps, tx, request, branchId, sessionId, false);
+    const who = await shopPolicy(MODE, deps, tx, request, branchId, sessionId, false);
     if ("refusal" in who) return who;
     const [row] = await sessionRows(tx, sessionId, false);
     if (row === undefined) return { refusal: "NOT_FOUND" as const };
@@ -469,7 +405,7 @@ export async function answerProductSelectionGuidance(
 ): Promise<FastifyReply> {
   const answer = request.body as SelectionAnswer;
   const expected = ifMatch(request.headers["if-match"]);
-  const { sessionId, policy } = placeOf(deps, request);
+  const { sessionId, policy } = shopPlace(MODE, deps, request);
   const command = { operationId: "answerProductSelectionGuidance", sessionId, policy, limited: null };
   return sessionCommand<Filters, Kept>(deps, request, reply, command, async (tx, row, now) => {
     if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
@@ -518,7 +454,7 @@ export async function discardProductSelectionGuidance(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const { sessionId, policy } = placeOf(deps, request);
+  const { sessionId, policy } = shopPlace(MODE, deps, request);
   const command = { operationId: "discardProductSelectionGuidance", sessionId, policy, limited: null };
   return sessionCommand<Filters, Kept>(deps, request, reply, command, async (tx, row, now) => {
     const status = statusAt(row, now);
@@ -715,7 +651,7 @@ export async function sendProductSelectionGuidanceMessage(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const { sessionId, policy } = placeOf(deps, request);
+  const { sessionId, policy } = shopPlace(MODE, deps, request);
   return sendGuidanceMessage(deps, request, reply, sessionId, SELECTION_WORDS, policy);
 }
 
@@ -727,7 +663,7 @@ export async function createProductSelectionRecording(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const { sessionId, policy } = placeOf(deps, request);
+  const { sessionId, policy } = shopPlace(MODE, deps, request);
   return createRecording(deps, request, reply, {
     mode: MODE,
     operationId: "createProductSelectionRecording",
@@ -742,7 +678,7 @@ export async function transcribeProductSelectionRecording(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const { sessionId, policy } = placeOf(deps, request);
+  const { sessionId, policy } = shopPlace(MODE, deps, request);
   return transcribeRecording(deps, request, reply, {
     mode: MODE,
     operationId: "transcribeProductSelectionRecording",

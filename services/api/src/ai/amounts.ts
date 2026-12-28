@@ -234,6 +234,18 @@ export const inFigures = (words: string): string =>
     return parts.length === 1 && /^(?:neuf|une?)$/u.test(parts[0] ?? "") ? run : String(valueOf(parts));
   });
 
+/** `words`, each whole number as its digits alone: « 15 000 », « 15 mille » and « quinze mille » are « 15000 ». */
+export function inPlainFigures(words: string): string {
+  const text = spaced(inFigures(words));
+  let read = "";
+  let from = 0;
+  for (const { value, at, end } of scaledIn(text)) {
+    read += `${text.slice(from, at)}${String(value)} `;
+    from = end;
+  }
+  return `${read}${text.slice(from)}`.replaceAll(new RegExp(GROUPED, "giu"), (number) => number.replaceAll(/\D/gu, ""));
+}
+
 /** The whole numbers `words` hold, in digits, in words or both (« 150 mille »). */
 export const numbersHeard = (words: string): Set<number> => wholeNumbersIn(inFigures(words));
 

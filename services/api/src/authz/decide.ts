@@ -168,7 +168,8 @@ export type Request =
    * A shop's guidance session at the path's branch (Mes produits' search, M07; the private offer's
    * guidance, M06; ai §3.1, §7.2, §19), on the route of `routeMode`, needing that mode's task there: a
    * catalog task for Mes produits (`CATALOG_TASKS`, as `catalog.register`: the owner, a manager, a sales
-   * clerk; FQ41), `answer_requests` for the private offer (as `createOffer`). The branch's other staff are
+   * clerk; FQ41), `answer_requests` for the private offer (as `createOffer`), `publish_offers` for a plan's
+   * terms (M13; ai §10.1; as `previewBranchCampaign`). The branch's other staff are
    * refused; to anyone else the branch doesn't exist (T7, T20). With `session`, an existing one's account,
    * branch and mode as the database has them: its maker alone, at that branch, on its own mode's route. A
    * colleague's session, another branch's or another mode's is missing, exactly as one that isn't there
@@ -300,8 +301,8 @@ export type Request =
       readonly uploaderId: string;
     };
 
-/** A shop's guidance mode (ai §3): Mes produits' search, or the private offer's guidance. */
-export type ShopMode = "merchant_product_selection" | "merchant_private_offer";
+/** A shop's guidance mode (ai §3): Mes produits' search, the private offer's guidance, or a plan's terms. */
+export type ShopMode = "merchant_product_selection" | "merchant_private_offer" | "merchant_offering_plan_creation";
 
 /** What a buyer's own upload is for (the contract's BuyerUploadPurpose). */
 export const BUYER_UPLOADS: readonly string[] = ["request_photo", "case_evidence"];
@@ -343,6 +344,12 @@ export const CATALOG_TASKS: readonly Capability[] = [
   "publish_offers",
   "adjust_stock",
 ];
+/** The tasks a shop's guidance mode needs one of (`guidance.branch`). */
+const MODE_TASKS: Readonly<Record<ShopMode, readonly Capability[]>> = {
+  merchant_product_selection: CATALOG_TASKS,
+  merchant_private_offer: ["answer_requests"],
+  merchant_offering_plan_creation: ["publish_offers"],
+};
 
 const ALLOW: Decision = Object.freeze({ allowed: true });
 const refuse = (refusal: Refusal): Decision => Object.freeze({ allowed: false, refusal });
@@ -574,10 +581,7 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "guidance.branch": {
       const roles = rolesAt(actor.grants, request.branch, now);
       const held = capabilitiesOf(roles);
-      const may =
-        request.routeMode === "merchant_product_selection"
-          ? held.some((capability) => CATALOG_TASKS.includes(capability))
-          : held.includes("answer_requests");
+      const may = held.some((capability) => MODE_TASKS[request.routeMode].includes(capability));
       if (!may) return roles.size > 0 ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
       const session = request.session;
       if (session === undefined) return ALLOW;

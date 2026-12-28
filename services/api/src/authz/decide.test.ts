@@ -289,7 +289,12 @@ describe("the authorization module", () => {
     it("shows a guidance session to its buyer alone, on its own mode's route: to anyone else, or on another mode's route, it's missing (T7, T66)", () => {
       const own = { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search" } as const;
       expect(decide(ben, { ...own, routeMode: "individual_search" }, NOW)).toEqual(ALLOW);
-      for (const routeMode of ["merchant_product_selection", "merchant_private_offer", ""]) {
+      for (const routeMode of [
+        "merchant_product_selection",
+        "merchant_private_offer",
+        "merchant_offering_plan_creation",
+        "",
+      ]) {
         expect(decide(ben, { ...own, routeMode }, NOW), routeMode).toEqual(NOT_FOUND);
       }
       for (const actor of [owner, at("sales_clerk"), competitor, competitorStaff, person("usr_debby")]) {
@@ -298,10 +303,11 @@ describe("the authorization module", () => {
       expect(decide(studio(["admin"]), { ...own, routeMode: "individual_search" }, NOW)).toEqual(UNAUTHENTICATED);
     });
 
-    it("starts a shop's Mes produits search for whoever holds a catalog task at the branch, and an offer's guidance for `answer_requests`: its other staff refused, anyone else answered as missing (T7, T20; FQ41)", () => {
+    it("starts a shop's Mes produits search for whoever holds a catalog task at the branch, an offer's guidance for `answer_requests` and a plan's terms for `publish_offers`: its other staff refused, anyone else answered as missing (T7, T20; FQ41)", () => {
       const branch = { id: GOUNGHIN, merchantId: BOUTIQUE };
       const search = { action: "guidance.branch", branch, routeMode: "merchant_product_selection" } as const;
       const offer = { action: "guidance.branch", branch, routeMode: "merchant_private_offer" } as const;
+      const plan = { action: "guidance.branch", branch, routeMode: "merchant_offering_plan_creation" } as const;
       for (const actor of [owner, at("manager"), at("sales_clerk")]) {
         expect(decide(actor, search, NOW), actor.userId).toEqual(ALLOW);
         expect(decide(actor, offer, NOW), actor.userId).toEqual(ALLOW);
@@ -309,11 +315,16 @@ describe("the authorization module", () => {
       for (const actor of [at("cashier"), at("finance")]) {
         expect(decide(actor, search, NOW), actor.userId).toEqual(FORBIDDEN);
         expect(decide(actor, offer, NOW), actor.userId).toEqual(FORBIDDEN);
+        expect(decide(actor, plan, NOW), actor.userId).toEqual(FORBIDDEN);
       }
+      // A plan is published by the owner or a manager.
+      for (const actor of [owner, at("manager")]) expect(decide(actor, plan, NOW), actor.userId).toEqual(ALLOW);
+      expect(decide(at("sales_clerk"), plan, NOW)).toEqual(FORBIDDEN);
       // A manager of the other branch, the competitor, a buyer: the branch doesn't exist for them.
       for (const actor of [at("manager", PISSY), competitor, competitorStaff, ben]) {
         expect(decide(actor, search, NOW), actor.userId).toEqual(NOT_FOUND);
         expect(decide(actor, offer, NOW), actor.userId).toEqual(NOT_FOUND);
+        expect(decide(actor, plan, NOW), actor.userId).toEqual(NOT_FOUND);
       }
       // A grant that ended: no longer staff there.
       expect(decide(at("sales_clerk", GOUNGHIN, { endsAt: NOW_US - 1n }), search, NOW)).toEqual(NOT_FOUND);

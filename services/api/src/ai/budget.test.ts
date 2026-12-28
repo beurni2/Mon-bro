@@ -89,6 +89,7 @@ describe("the AI spending's arithmetic", () => {
       ["merchant_product_selection", 5, 4],
       ["merchant_private_offer", 1, 1],
       ["daily_price_search", 1, 4],
+      ["merchant_offering_plan_creation", 1, 4],
     ]);
   });
 });

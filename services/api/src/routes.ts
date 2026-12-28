@@ -221,6 +221,12 @@ import {
   transcribeDailyPriceGuidanceRecording,
 } from "./price-guidance.ts";
 import {
+  createCampaignGuidance,
+  discardCampaignGuidance,
+  getCampaignGuidance,
+  sendCampaignGuidanceMessage,
+} from "./campaign-guidance.ts";
+import {
   answerOfferGuidance,
   createOfferGuidance,
   discardOfferGuidance,
@@ -487,6 +493,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   sendOfferGuidanceMessage,
   answerOfferGuidance,
   discardOfferGuidance,
+  createCampaignGuidance,
+  getCampaignGuidance,
+  sendCampaignGuidanceMessage,
+  discardCampaignGuidance,
   createMyUpload,
   getMyUpload,
   listLeads,

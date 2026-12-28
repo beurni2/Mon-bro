@@ -37,6 +37,9 @@ const OFFER =
 const OFFER_READ =
   "For staff of the branch holding `answer_requests` while it can read the lead, as `getLead` is (T20, T65): otherwise NOT_FOUND (T7); others of its staff get FORBIDDEN.";
 
+const PLAN =
+  "For its maker, while they hold `publish_offers` at the branch (T20), as `previewBranchCampaign` is: other staff there get FORBIDDEN, anyone else NOT_FOUND, as for another's session (T7, T66).";
+
 export const AI_OPERATIONS: Operation[] = [
   // ── Trouve-moi ça's guidance, for the buyer (Stage 2A slice 2; B05 to B07) ──
   {
@@ -385,6 +388,48 @@ export const AI_OPERATIONS: Operation[] = [
     description: `When M06 closes, on a branch switch or at sign-out, a lead ended or revised. ${DISCARD} ${OFFER_READ}`,
     idempotent: true,
     ok: { status: 201, json: a.OfferGuidance },
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
+  },
+  // ── A Plan d'offre's terms, for a branch (Stage 6; M13) ──
+  {
+    id: "createCampaignGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/campaign-guidance",
+    summary: "Start a shop's guidance on a plan's terms",
+    description: `From M13, when the shop chooses to say its terms (ai §10.1): a session in this mode, bound to the branch, whatever the plan sells. ${PLAN} With \`ai_merchant_guidance\` off or inference stopped, AI_UNAVAILABLE before anything is kept, and the page's own fields work as they do without it (T69). It takes no voice.`,
+    idempotent: true,
+    ok: { status: 201, json: a.CampaignGuidance },
+    errors: ["FORBIDDEN", "AI_UNAVAILABLE"],
+  },
+  {
+    id: "getCampaignGuidance",
+    method: "get",
+    path: "/v1/branches/{branch_id}/campaign-guidance/{guidance_id}",
+    summary: "Read a shop's guidance on a plan's terms",
+    description: `As it stands, with no new model call. ${PLAN}`,
+    ok: { status: 200, json: a.CampaignGuidance },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "sendCampaignGuidanceMessage",
+    method: "post",
+    path: "/v1/branches/{branch_id}/campaign-guidance/{guidance_id}/messages",
+    summary: "Send a shop's words about a plan's terms",
+    description: `Reads the shop's words (« 30 pièces, 15 000 au début, 12 000 à partir de 10 acheteurs, acompte 3 000, ça finit vendredi à 18 h ») into M13's fields: \`heard\` holds what this message says and nothing an earlier one did, \`unsure\` the fields it names without one value. A day is read by the server's clock, at the branch (T1); nothing is published, checked or kept as a plan (T67). ${PLAN} ${MESSAGE} An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT.`,
+    idempotent: true,
+    versioned: true,
+    body: a.GuidanceMessageCreate,
+    ok: { status: 201, json: a.CampaignGuidance },
+    errors: ["FORBIDDEN", "AI_UNAVAILABLE", "SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "discardCampaignGuidance",
+    method: "post",
+    path: "/v1/branches/{branch_id}/campaign-guidance/{guidance_id}/discard",
+    summary: "Discard a shop's guidance on a plan's terms",
+    description: `When M13 closes or its plan is published, on a branch switch or at sign-out. ${DISCARD} ${PLAN}`,
+    idempotent: true,
+    ok: { status: 201, json: a.CampaignGuidance },
     errors: ["FORBIDDEN", "STATE_CONFLICT"],
   },
   // ── Studio (Stage 2A slices 2 and 6; S01, S02, S13, S14) ──
