@@ -16,7 +16,7 @@
 # checked by services/api/src/image.test.ts. There is no `# syntax=` line: it would pull a floating
 # frontend image at every build. The `# check=` line above, a parser directive that must come first,
 # silences the builder's warning against a fixed `--platform`: the fixed platform is the point.
-ARG NODE_IMAGE=node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+ARG NODE_IMAGE=node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 FROM --platform=linux/amd64 ${NODE_IMAGE} AS deps
 WORKDIR /app
