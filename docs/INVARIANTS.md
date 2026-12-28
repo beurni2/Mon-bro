@@ -417,7 +417,9 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     6. write, with the outbox events in the same transaction;
     7. store the receipt and commit.
 
-    The same key with the same body returns the original answer; the same key with a changed body answers 409. Two exceptions, whose receipts keep no answer: a retry of asking a pack's price (`createPriceInquiry`) answers with the same question as it reads now, so a private price its shop took back since isn't shown again; and a retry in Le Prix du Jour's search in words (its start, a message, a tap or its end) answers with the search as it reads now, so an old price isn't shown as today's and the buyer's words aren't kept. (spec §28, §31)
+    The same key with the same body returns the original answer; the same key with a changed body answers 409. Two exceptions, whose receipts keep no answer: a retry of asking a pack's price (`createPriceInquiry`) answers with the same question as it reads now, so a private price its shop took back since isn't shown again; and a retry in Le Prix du Jour's search in words (its start, a message, a tap or its end) answers with the search as it reads now, so an old price isn't shown as today's and the buyer's words aren't kept.
+
+    Every receipt, those two exceptions' included, is kept for 30 days after its command, or for one day when the command is a guided session's (FQ151, FQ98). An hourly job then deletes it, and from then on the same key is a new command. So whatever keeps a key on the phone longer needs its own guard against counting twice, as a conversation's message has, which keeps its key for good; and the 30 days stay longer than a Plan d'offre may run, 28 days (`docs/plans/stage-6-records-sweep.md`). (spec §28, §31, §32)
 - **T55. Jobs are idempotent and never decide access.**
     - Each event carries `event_id`, type, aggregate id and version, `occurred_at`, correlation id and schema version.
     - Consumers record processed ids in the same transaction as their work. Jobs are claimed with leases and retried safely, and lag is measured.
