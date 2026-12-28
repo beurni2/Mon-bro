@@ -40,8 +40,9 @@ const SINCE = "2026-12-19T00:00:00Z";
 const FACTS_SINCE = "2026-12-24T08:00:00Z";
 // Le Prix du Jour's own (api/st3-price-guidance; docs/plans/stage-3-price-guidance.md).
 const DAILY_SINCE = "2026-12-25T01:00:00Z";
-// A plan's terms (api/st6-guided-terms; docs/plans/stage-6-guided-terms.md).
-const TERMS_SINCE = "2026-12-28T12:00:00Z";
+// A plan's terms (api/st6-guided-terms), and what a shop says vaguely of them (api/st6-terms-words;
+// docs/plans/stage-6-guided-terms.md section 6).
+const TERMS_SINCE = "2026-12-28T21:00:00Z";
 
 export const ACTIVE_MODELS: readonly ActiveModel[] = [
   { role: "language", provider: "fake", model: "fake", since: SINCE, prices: FREE },
@@ -87,7 +88,7 @@ export const LANGUAGE_CANDIDATES = [
 
 /**
  * What `dev`'s evaluation reads, and nothing else (FQ59, FQ93; docs/plans/stage-2a-live.md): the language model
- * chosen, alone, so all 825 cases and the recordings. The embedding's and the speech model's prices, from the
+ * chosen, alone, so every case and the recordings. The embedding's and the speech model's prices, from the
  * same page on 22 December 2026: US$0.0017 a million tokens, rounded up to whole micro-dollars a thousand, and
  * US$0.000513 a minute of audio, rounded up to whole micro-dollars a second.
  */
@@ -114,7 +115,7 @@ export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
   { mode: "merchant_product_selection", promptVersion: 5, responseVersion: 4, since: FACTS_SINCE },
   { mode: "merchant_private_offer", promptVersion: 1, responseVersion: 1, since: SINCE },
   { mode: "daily_price_search", promptVersion: 1, responseVersion: 4, since: DAILY_SINCE },
-  { mode: "merchant_offering_plan_creation", promptVersion: 1, responseVersion: 4, since: TERMS_SINCE },
+  { mode: "merchant_offering_plan_creation", promptVersion: 2, responseVersion: 4, since: TERMS_SINCE },
 ];
 
 /** The active model for `role`. */

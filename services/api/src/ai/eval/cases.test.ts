@@ -174,7 +174,7 @@ describe("the cases", () => {
         (labels.plan !== undefined && Object.keys(labels).length > 1),
     );
     expect(mixed.map((each) => each.id)).toEqual([]);
-    expect(CASES.length - CATALOG.length).toBe(95);
+    expect(CASES.length - CATALOG.length).toBe(115);
   });
 
   it("are named by their place", () => {

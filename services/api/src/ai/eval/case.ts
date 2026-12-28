@@ -21,10 +21,11 @@ export type Family =
   | "adversarial"
   | "price_variants"
   | "offering_plans"
-  | "plans_adversarial";
+  | "plans_adversarial"
+  | "plans_vague";
 
 /** A plan's own: its words are read by themselves, with no search. */
-export const PLAN_FAMILIES: readonly Family[] = ["offering_plans", "plans_adversarial"];
+export const PLAN_FAMILIES: readonly Family[] = ["offering_plans", "plans_adversarial", "plans_vague"];
 
 /** The modes a case may be in: the private offer's isn't in ai §18.1's list. */
 export type EvalMode = Extract<
