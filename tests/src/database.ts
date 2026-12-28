@@ -51,12 +51,15 @@ export function adminUrl(): string {
   return url;
 }
 
-/** A pool as `monbro_app`, READ COMMITTED as the API's (services/api/src/db/connection.ts), with a test's own `settings`. */
+/**
+ * A pool as `monbro_app`, READ COMMITTED and compiling nothing, as the API's (services/api/src/db/connection.ts), with
+ * a test's own `settings`.
+ */
 export function appSql(max = 4, settings: Readonly<Record<string, string>> = {}): Sql {
   return postgres(databaseUrl(), {
     max,
     onnotice: () => undefined,
-    connection: { default_transaction_isolation: "read committed", ...settings },
+    connection: { default_transaction_isolation: "read committed", jit: "off", ...settings },
   });
 }
 

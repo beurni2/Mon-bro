@@ -27,11 +27,11 @@ afterEach(async () => {
 /** A wait for a connection takes in the time it needs to open: only the test about it makes it short. */
 const SHORT: DatabaseLink = { connections: 1, statement: 300, lock: 150, silence: 300, queue: 5_000 };
 
-/** The limits as the server holds them now, in `tx`. */
-async function limitsIn(tx: Sql | TransactionSql): Promise<Record<string, string>> {
+/** What the server is told now, in `tx`: the limits, and whether it compiles a question before it answers it. */
+async function settingsIn(tx: Sql | TransactionSql): Promise<Record<string, string>> {
   const rows = await tx<{ name: string; setting: string }[]>`
     SELECT name, setting FROM pg_catalog.pg_settings
-    WHERE name IN ('statement_timeout', 'lock_timeout', 'idle_in_transaction_session_timeout')`;
+    WHERE name IN ('statement_timeout', 'lock_timeout', 'idle_in_transaction_session_timeout', 'jit')`;
   return Object.fromEntries(rows.map((row) => [row.name, row.setting]));
 }
 
@@ -66,11 +66,17 @@ describe("a transaction's limits", () => {
       [SCRIPT_LINK, "0", "0", "60000"],
     ] as const) {
       const sql = pool({ ...link, connections: 1 });
-      const want = { statement_timeout: statement, lock_timeout: lock, idle_in_transaction_session_timeout: silence };
-      expect(await sql.begin((tx) => limitsIn(tx))).toEqual(want);
-      expect(await sql.begin("isolation level read committed read only", (tx) => limitsIn(tx))).toEqual(want);
+      const came = await settingsIn(sql);
+      const want = {
+        statement_timeout: statement,
+        lock_timeout: lock,
+        idle_in_transaction_session_timeout: silence,
+        jit: "off",
+      };
+      expect(await sql.begin((tx) => settingsIn(tx))).toEqual(want);
+      expect(await sql.begin("isolation level read committed read only", (tx) => settingsIn(tx))).toEqual(want);
       // The one connection, after them: as it came.
-      expect(await limitsIn(sql)).toEqual(await limitsIn(other));
+      expect(await settingsIn(sql)).toEqual(came);
     }
   });
 
