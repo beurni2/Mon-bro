@@ -1,6 +1,6 @@
 # Stage 6, app lane: a plan's buyers on one line, and « Simulation » on a saving
 
-Branch `app/st6-plan-lines`. Screens M11 (« Historique ») and B27 (« Mes économies »). Small follow-ups of `stage-6-app-pay.md` and `stage-6-app-receipt.md`, each waiting for a field the api lane's slices bring: `campaign_id` on a stock movement (`api/st6-purchase`), `simulated` on a saving (`api/st6-counter`) and the saving's example once money came back (`api/st6-not-supplied`).
+Branch `app/st6-plan-lines`. Screens M11 (« Historique ») and B27 (« Mes économies »). Small follow-ups of `stage-6-app-pay.md` and `stage-6-app-receipt.md`, each waiting for a field the api lane's slices bring: `campaign_id` on a stock movement (`api/st6-purchase`), `simulated` on a saving (`api/st6-counter`), the saving's example once money came back (`api/st6-not-supplied`) and `plan_cancelled` among a refund's reasons (`api/st6-studio`).
 
 ## What a shop sees
 
@@ -17,7 +17,7 @@ The history of a product's stock has one line for all of a plan's buyers: « Ré
 - **No buyer is named** (T9, FQ48): the line knows the plan, which is the branch's own, and no one in it.
 - **A total is real money's** (T44, T45): « Mes économies »'s total, which « Moi » shows too, leaves out what was paid with the simulated partner's money. The server does it, agreed with the api lane (`api/st6-not-supplied`).
 - **A purchase whose money came back saved nothing** (A13, T45): the app now refuses an answer that says otherwise, since the contract's own example no longer does.
-- **The app's own list of a movement's reasons goes,** now that the contract's has them all. A refund's stays for `plan_cancelled`, until `api/st6-studio` brings it.
+- **The app's own lists of words go** now that the contract's have them all: a movement's reasons and a refund's.
 
 ## New words
 
