@@ -34,6 +34,9 @@ const CASE = "cas_debby_a";
 const READ = "2026-12-03T11:20:00Z";
 const NOTE = "Boutique appelée : le modèle offert n’est plus en rayon.";
 
+type Case = Readonly<Record<string, unknown>>;
+const without = (value: unknown, ...names: readonly string[]): Case =>
+  Object.fromEntries(Object.entries(value as Case).filter(([name]) => !names.includes(name)));
 const ok = (data: unknown): ApiResult<never> => ({ ok: true, status: 201, data: data as never });
 const refusal = (status: number, code: string, param?: string): ApiResult<never> => ({
   ok: false,
@@ -53,6 +56,15 @@ const noted = contractExample("updateStudioSupportCase", "noted");
 const resolvedCase = contractExample("resolveStudioSupportCase", "resolved");
 const askedCase = contractExample("writeToStudioCaseShop", "asked");
 const promisedCase = contractExample("promiseStudioCaseNews", "promised");
+/** A purchase its shop can't supply (FQ140), made of the contract's example until it has that kind. */
+const unsuppliedCase: Case = {
+  ...without(askedCase, "shop", "statement", "can_decide", "can_ask_shop"),
+  kind: "purchase_not_supplied",
+  state: "in_review",
+  opened_by: "studio",
+  money: without((askedCase as Case)["money"], "problem"),
+  not_supplied: { reason: "Le dernier est cassé.", said_at: "2026-12-07T08:00:00Z" },
+};
 
 const typed = (fields: Partial<Typed>): Typed => ({ ...NOTHING_TYPED, ...fields });
 const run = (
@@ -121,6 +133,53 @@ describe("a step on the case", () => {
       ifMatch: 5,
     });
     expect(resultIn(outcome)).toEqual({ kind: "done", version: 6 });
+  });
+
+  it("closes a purchase its shop can't supply with the reason alone: nobody is written to (FQ140)", async () => {
+    // The case Studio asks back is the contract's: the answer that it's made is what's tested here.
+    called.mockResolvedValueOnce(ok(resolvedCase));
+    const reason = "Vu avec la boutique.";
+    const outcome = await run(UNSENT, "resolve", { outcome: "closed", message: null, reason });
+    expect(sentWith()).toMatchObject({ path: "/v1/studio/support-cases/cas_debby_a/resolution" });
+    expect(sentWith()?.body).toEqual({ action: "resolve", outcome: "closed", reason });
+    expect(resultIn(outcome)).toEqual({ kind: "done", version: 6 });
+    // Any other form asks for the words: empty, they're missing.
+    const lacks = await run(UNSENT, "resolve", { outcome: "closed", message: "", reason });
+    expect(resultIn(lacks)).toEqual({ kind: "missing", fields: ["message"] });
+    expect(called).toHaveBeenCalledOnce();
+    // The API naming words that the form doesn't ask for: a refusal is said, never a field that isn't there.
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "message"));
+    const refused = await run(UNSENT, "resolve", { outcome: "closed", message: null, reason });
+    expect(resultIn(refused)).toEqual({ kind: "refused", reference: "req_invalid_request" });
+  });
+
+  it("finds a silent closing whose answer was lost in the case itself, and never makes it twice (T54)", async () => {
+    const fields = { outcome: "closed", message: null, reason: "Vu avec la boutique." } as const;
+    called.mockResolvedValueOnce(unreachable);
+    const lost = stateIn(await run(UNSENT, "resolve", fields));
+    called.mockResolvedValueOnce(unreachable);
+    const again = stateIn(await run(lost, "resolve", fields));
+    expect(sentWith(1)?.idempotencyKey).toBe(sentWith(0)?.idempotencyKey);
+    // Read again since: the case says it's closed, for that reason, by nobody's words.
+    const closed = {
+      ...unsuppliedCase,
+      state: "resolved",
+      version: 6,
+      resolution: {
+        outcome: "closed",
+        reason: "Vu avec la boutique.",
+        by: { user_id: "usr_founder" },
+        decided_at: "2026-12-07T09:10:00Z",
+      },
+    };
+    called.mockResolvedValueOnce(ok(closed));
+    const found = await run(again, "resolve", fields, 6);
+    expect(called.mock.calls.map(([operation]) => operation)).toEqual([
+      "resolveStudioSupportCase",
+      "resolveStudioSupportCase",
+      "getStudioSupportCase",
+    ]);
+    expect(resultIn(found)).toMatchObject({ kind: "done" });
   });
 
   it("writes to a case's shop, a question or a message, by its own operation (S07)", async () => {
@@ -390,7 +449,7 @@ describe("what the browser sends back", () => {
       typedOf({ text: "x".repeat(2000), message: 3, reason: "r", outcome: "refund", question: "yes", look: "soon" }),
     ).toEqual({
       text: "x".repeat(1100),
-      message: "",
+      message: null,
       reason: "r",
       outcome: null,
       question: true,

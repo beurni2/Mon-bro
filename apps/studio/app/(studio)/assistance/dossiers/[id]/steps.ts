@@ -136,7 +136,8 @@ export function typedOf(fields: {
 }): Typed {
   return {
     text: textIn(fields.text, KEPT_TEXT),
-    message: textIn(fields.message, KEPT_TEXT),
+    // A form that doesn't ask for it has no such field.
+    message: typeof fields.message === "string" ? textIn(fields.message, KEPT_TEXT) : null,
     reason: textIn(fields.reason, KEPT_REASON),
     outcome: outcomeOf(fields.outcome),
     question: fields.question === true || fields.question === "yes",
@@ -338,7 +339,8 @@ async function send(
     case "INVALID_REQUEST":
       if (param === "outcome") return settle({ kind: "outcome" }, true);
       if (param === "next_news_at") return settle({ kind: "past" }, true);
-      if (param === "text" || param === "message" || param === "reason") {
+      // Words the form doesn't ask for aren't missing from it.
+      if (param === "text" || (param === "message" && typed.message !== null) || param === "reason") {
         return settle({ kind: "missing", fields: [param] }, false);
       }
       return settle({ kind: "refused", reference }, false);

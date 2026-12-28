@@ -874,7 +874,10 @@
       "unanswered": "Restée sans réponse",
       "photosOnly": "Des photos, sans texte",
       "photoLabel": "Photo {number} de la boutique, s’ouvre dans un nouvel onglet",
-      "sale": "Vente"
+      "sale": "Vente",
+      "notSupplied": "Pourquoi la boutique ne peut pas fournir ce produit",
+      "said": "Dit le {when}",
+      "saidBy": "Dit le {when} par {name}"
     }
   },
   "reviews": {

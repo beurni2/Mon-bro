@@ -96,6 +96,7 @@ export default async function DecidePage({
         caseId={caseId}
         version={1}
         handedOver={false}
+        uncollected={false}
         back={back}
         head={goneHead}
         goneHead={goneHead}
@@ -147,6 +148,11 @@ export default async function DecidePage({
     if (preview === null && closed === null) closed = { kind: "unread", reference: null };
   }
   const contested = c.state === "appealed";
+  const asked = preview === null ? null : askedOf(preview, c, contested, when);
+  // Nothing to choose until the shop was asked and had its time (FQ135).
+  if (asked !== null && asked.offers.length === 0) {
+    closed = asked.notYet === null ? { kind: "nothing" } : { kind: "notYet", words: asked.notYet };
+  }
   return (
     <DecideFlow
       // Another case's page starts anew: the state of one never stands on another.
@@ -154,8 +160,9 @@ export default async function DecidePage({
       caseId={c.id}
       version={c.version}
       handedOver={c.money?.sale?.collectedAt != null}
+      uncollected={uncollectedOf(c)}
       back={back}
-      asked={preview === null ? null : askedOf(preview, c, contested, when)}
+      asked={asked}
       closed={closed}
       goneHead={goneHead}
       head={
@@ -172,27 +179,39 @@ export default async function DecidePage({
   );
 }
 
+/** Whether it's about a purchase nobody collected (FQ135): its money goes back or nothing is decided, and its buyer isn't
+ * written to. */
+const uncollectedOf = (c: SupportCase): boolean => c.kind === "purchase_not_collected";
+
 /** Why the case has nothing to decide now; null while it has. */
 function closedBy(c: SupportCase): Closed | null {
   if (c.canDecide) return null;
   if (waitingDecision(c) !== null) return { kind: "waits" };
-  return { kind: c.state === "resolved" ? "decided" : "nothing" };
+  // One that ended by itself has no decision to read.
+  return { kind: c.state === "resolved" && c.resolution !== null ? "decided" : "nothing" };
 }
 
 function askedOf(preview: Preview, c: SupportCase, contested: boolean, when: When): Asked {
   const question = c.shop?.question ?? null;
   const answerBy = question?.answerBy ?? null;
+  const uncollected = uncollectedOf(c);
+  const its = uncollected ? "cases.decide.uncollected" : "cases.decide";
   return {
     id: preview.id,
-    offers: offersOf(preview, { sale: c.money?.sale ?? null, holdsShare: c.money?.holdsShare ?? null }, contested),
+    offers: offersOf(
+      preview,
+      { sale: c.money?.sale ?? null, holdsShare: c.money?.holdsShare ?? null },
+      contested,
+      uncollected,
+    ),
     notYet:
       preview.givenBackWaitsFor === null
         ? null
         : preview.givenBackWaitsFor === "shop_question"
-          ? t(question === null ? "cases.decide.askFirst" : "cases.decide.askAgain")
+          ? t(question === null ? `${its}.askFirst` : `${its}.askAgain`)
           : answerBy === null
-            ? t("cases.decide.waitForShop")
-            : t("cases.decide.waitForShopUntil", { when: when(answerBy) }),
+            ? t(`${its}.waitForShop`)
+            : t(`${its}.waitForShopUntil`, { when: when(answerBy) }),
     seconds: secondsLeft({ expires_at: preview.expiresAt, server_time: preview.serverTime }),
   };
 }

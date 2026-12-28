@@ -217,6 +217,44 @@ describe("what each choice says it moves", () => {
   });
 });
 
+describe("a purchase nobody collected (FQ135)", () => {
+  const alone = () => {
+    const preview = read("appeal");
+    return { ...preview, ends: preview.ends.filter(({ decision }) => decision === "given_back") };
+  };
+
+  it("gives the money back or nothing: what the shop loses, and that the piece may be sold again", () => {
+    const side = moneyAt("undecided", { collectedAt: null });
+    const [offer, ...others] = offersOf(alone(), side, false, true);
+    expect(others).toEqual([]);
+    expect(offer?.choice).toBe("given_back");
+    expect(offer?.lines).toEqual([...(said(alone(), side)["given_back"] ?? []), t("cases.decide.soldAgain")]);
+    // Its shop is asked first: nothing to choose until then.
+    expect(offersOf({ ...alone(), ends: [], givenBackWaitsFor: "shop_question" }, side, false, true)).toEqual([]);
+  });
+
+  it("writes to its shop alone, and asks nothing for its buyer", () => {
+    const typed: Typed = { ...TYPED, message: null, product: null };
+    const built = decisionBody(typed, "prv_1", false);
+    if (!built.ok) throw new Error("nothing should be missing");
+    expect(built.value).toEqual({
+      operation: "decideStudioCase",
+      body: {
+        preview_id: "prv_1",
+        decision: "given_back",
+        shop_message: "Le produit remis était défectueux.",
+        reason: "Photos et réponse concordent.",
+      },
+    });
+    expect(decisionBody({ ...typed, shopMessage: " ", reason: "" }, "prv_1", false)).toEqual({
+      ok: false,
+      missing: ["shopMessage", "reason"],
+    });
+    // Answering a buyer who contests always writes to them.
+    expect(decisionBody({ ...typed, choice: "keep" }, "prv_1", false)).toEqual({ ok: false, missing: ["message"] });
+  });
+});
+
 describe("what a choice sends", () => {
   it("is the previewed decision by its id, with the words of each side, and no sum (T43)", () => {
     expect(decisionBody(TYPED, "prv_1", true)).toEqual({
@@ -276,8 +314,10 @@ describe("what a choice sends", () => {
     });
     expect(long.message).toHaveLength(1_100);
     expect(decisionBody(long, "prv_1", true)).toEqual({ ok: false, missing: ["message", "shopMessage", "reason"] });
-    expect(typedOf({ choice: "refund", product: 1, message: null, shopMessage: undefined, reason: {} })).toEqual(
+    expect(typedOf({ choice: "refund", product: 1, message: "", shopMessage: undefined, reason: {} })).toEqual(
       NOTHING_TYPED,
     );
+    // A form that doesn't ask for the buyer's words has no such field: that isn't one left empty.
+    expect(typedOf({ choice: null, product: null, message: null, shopMessage: "", reason: "" }).message).toBeNull();
   });
 });
