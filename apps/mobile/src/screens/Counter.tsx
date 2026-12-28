@@ -289,7 +289,6 @@ export function HandoverForm(props: HandoverFormProps) {
             disabled={!props.ready || props.busy}
             busy={props.busy}
             busyLabel={tp("counter.handover.sending")}
-            {...(props.offline ? { hint: tp("stopped.offlineReason") } : {})}
             testID="handover-confirm"
           />
         </Dock>
@@ -756,7 +755,6 @@ export function CounterSearch(props: CounterSearchProps) {
             busy={props.busy}
             busyLabel={tp("counter.search.searching")}
             disabled={props.busy || props.offline || props.value.trim() === ""}
-            {...(props.offline ? { hint: tp("stopped.offlineReason") } : {})}
             testID="counter-search-send"
           />
         </Dock>

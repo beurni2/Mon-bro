@@ -65,7 +65,7 @@ import { useProContext, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import type { Draft } from "./kept.ts";
 import { pickDocument, pickPhoto } from "./picked.ts";
-import { isTaken, standingShops, type Shop } from "./place.ts";
+import { isTaken, shopPlace, standingShops, type Shop } from "./place.ts";
 import { documentsAsked, useSending, type Saved } from "./sending.ts";
 import { oneLine, parseTime, periodsFor, rolesLine, timeWord } from "./words.ts";
 
@@ -385,7 +385,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   const chosenZone = zone && places.zoneList?.some((one) => one.id === zone.id) ? zone : null;
   // A further branch isn't one yet: "Aucune boutique" until it's made, whatever the zone chosen (F49).
   const headerZone = current
-    ? current.zone.name
+    ? shopPlace(current, context.pro)
     : further
       ? tp("header.none")
       : (chosenZone?.name ?? tp("header.firstBranch"));
@@ -405,7 +405,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
           : // Two shops of the business in one zone: only their names tell them apart (T20).
             mode.kind === "add" &&
               chosenZone &&
-              isTaken(branchName, { merchantId: mode.merchantId, zoneId: chosenZone.id }, others)
+              isTaken(branchName, { merchantId: mode.merchantId, zone: chosenZone, business }, others)
             ? tp("storefront.errors.sameName", { zone: chosenZone.name })
             : undefined,
     };
@@ -717,7 +717,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       onCity={(one) => {
         places.pickCity(one);
         setZone(null);
-        setErrors((now) => ({ ...now, city: undefined, zone: undefined }));
+        setErrors((now) => ({ ...now, city: undefined, zone: undefined, name: undefined }));
       }}
       cityError={errors.city}
       zones={places.zoneList}
@@ -729,7 +729,8 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       onZone={(one) => {
         setZone({ id: one.id, name: one.name });
         setZonesOpen(false);
-        setErrors((now) => ({ ...now, zone: undefined }));
+        // A name taken is taken in a zone.
+        setErrors((now) => ({ ...now, zone: undefined, name: undefined }));
       }}
       zoneError={errors.zone}
       noPlace={places.active?.length === 0 ? "city" : city && places.cityClosed ? "zone" : null}

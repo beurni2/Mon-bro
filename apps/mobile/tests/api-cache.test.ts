@@ -283,7 +283,7 @@ test("one conversation, sale or request of a branch not found is that one alone:
   let asked = 0;
   const shops = {
     merchants: [{ id: "m-1" }],
-    branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }],
+    branches: [{ branch: { id: "b-1" }, capabilities: ["answer_requests", "confirm_pickups"] }],
   };
   const own = new QueryObserver(client, {
     queryKey: keys.pro(),
@@ -312,6 +312,7 @@ test("one conversation, sale or request of a branch not found is that one alone:
     expect(asked).toBe(1);
     // Asked again with nothing left of it: nothing more to learn, so no loop.
     await gone();
+    await answered();
     expect(asked).toBe(1);
   }
   stop();
@@ -319,6 +320,21 @@ test("one conversation, sale or request of a branch not found is that one alone:
 
 test("a conversation not found takes what's kept of requests with it, one by one, and leaves the lists and the sales (T7)", async () => {
   const client = newClient();
+  const own = new QueryObserver(client, {
+    queryKey: keys.pro(),
+    queryFn: () =>
+      Promise.resolve(
+        fetched({
+          merchants: [],
+          branches: ["b-1", "b-2"].map((id) => ({
+            branch: { id },
+            capabilities: ["answer_requests", "confirm_pickups", "manage_branches"],
+          })),
+        }),
+      ),
+  });
+  const leave = own.subscribe(() => undefined);
+  await answered();
   const ofRequests = [
     keys.branch("b-1", "lead", "int-1"),
     keys.branch("b-1", "offer", "off-1"),
@@ -355,20 +371,58 @@ test("a conversation not found takes what's kept of requests with it, one by one
   for (const key of ofRequests.slice(1)) expect(client.getQueryData(key)).toBeUndefined();
   for (const key of kept) expect(client.getQueryData(key)).toEqual(fetched({ of: key.join("/") }));
   stop();
+  leave();
 });
 
-test("a conversation not found because the shop is no longer the person's: their own shops, read again, drop it whole (T7, T20)", async () => {
+// What's opened may never have been held: a sale from the board, a conversation from a push.
+test.each([
+  ["held", true],
+  ["opened for the first time", false],
+])(
+  "a conversation %s, not found because the shop is no longer the person's: their own shops, read again, drop it whole (T7, T20)",
+  async (_, held) => {
+    const client = newClient();
+    let branches = [{ branch: { id: "b-1" }, capabilities: ["answer_requests"] }];
+    const own = new QueryObserver(client, {
+      queryKey: keys.pro(),
+      queryFn: () => Promise.resolve(fetched({ merchants: [], branches })),
+    });
+    const stop = own.subscribe(() => undefined);
+    await answered();
+    client.setQueryData(keys.branch("b-1", "leads"), fetched({ items: [1] }));
+    if (held) client.setQueryData(keys.branch("b-1", "thread", "int-1"), fetched({ id: "one" }));
+    branches = [];
+    await client
+      .query({
+        queryKey: keys.branch("b-1", "thread", "int-1"),
+        queryFn: failing({ kind: "missing", param: null }),
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+    await answered();
+    expect(client.getQueryData(keys.branch("b-1", "leads"))).toBeUndefined();
+    stop();
+  },
+);
+
+test("their own shops can't be read after a conversation not found: nobody knows, so the branch goes whole (T7, T20)", async () => {
   const client = newClient();
-  let branches = [{ branch: { id: "b-1" }, capabilities: ["answer_requests"] }];
+  let works = true;
   const own = new QueryObserver(client, {
     queryKey: keys.pro(),
-    queryFn: () => Promise.resolve(fetched({ merchants: [], branches })),
+    queryFn: () =>
+      works
+        ? Promise.resolve(
+            fetched({ merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["answer_requests"] }] }),
+          )
+        : failing({ kind: "unavailable" })(),
+    retry: false,
   });
   const stop = own.subscribe(() => undefined);
   await answered();
   client.setQueryData(keys.branch("b-1", "leads"), fetched({ items: [1] }));
-  client.setQueryData(keys.branch("b-1", "thread", "int-1"), fetched({ id: "one" }));
-  branches = [];
+  client.setQueryData(keys.branch("b-2", "leads"), fetched({ items: [2] }));
+  works = false;
   await client
     .query({
       queryKey: keys.branch("b-1", "thread", "int-1"),
@@ -383,6 +437,16 @@ test("a conversation not found because the shop is no longer the person's: their
 
 test("a conversation answered FORBIDDEN still takes the rest of its branch with it (T20)", async () => {
   const client = newClient();
+  // Their own shops still list this one: a refusal empties it all the same.
+  const own = new QueryObserver(client, {
+    queryKey: keys.pro(),
+    queryFn: () =>
+      Promise.resolve(
+        fetched({ merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["answer_requests"] }] }),
+      ),
+  });
+  const stop = own.subscribe(() => undefined);
+  await answered();
   client.setQueryData(keys.branch("b-1", "leads"), fetched({ items: [1] }));
   client.setQueryData(keys.branch("b-1", "thread", "int-1"), fetched({ id: "one" }));
   await client
@@ -393,7 +457,9 @@ test("a conversation answered FORBIDDEN still takes the rest of its branch with 
       staleTime: 0,
     })
     .catch(() => undefined);
+  await answered();
   expect(client.getQueryData(keys.branch("b-1", "leads"))).toBeUndefined();
+  stop();
 });
 
 test("a query answered FORBIDDEN loses its data, so none of it is saved", async () => {

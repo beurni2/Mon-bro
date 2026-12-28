@@ -45,7 +45,7 @@ import { toE164 } from "../ui/fields.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
-import { shopPlace } from "./place.ts";
+import { shopIn, shopPlace } from "./place.ts";
 import { staleOf } from "./ProductsFlow.tsx";
 import { failureOf, stopKind, stopOf, useLost } from "./StorefrontFlow.tsx";
 import { capabilityWords, mayManageStaff, memberName, notGrantedWords, roleWord, type Invitable } from "./words.ts";
@@ -81,7 +81,7 @@ function useTeam(merchantId: string) {
 
 const placeOf = (context: ProContextState, active: BranchAccess, grant?: OwnGrant) => ({
   business: context.merchant?.business_name ?? active.branch.name,
-  zone: shopPlace(grant?.branch ?? active.branch, context.pro),
+  zone: shopIn(grant?.branch ?? active.branch, context.pro),
 });
 
 /** Who shows in the team: the owner's own grant apart, each grant at this branch someone holds or

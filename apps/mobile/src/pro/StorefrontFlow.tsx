@@ -299,7 +299,11 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
     const { merchant_id: merchantId, zone } = active.branch;
     const taken =
       next.name !== start.name &&
-      isTaken(next.name, { id: branchId, merchantId, zoneId: zone.id }, standingShops(context.pro));
+      isTaken(
+        next.name,
+        { id: branchId, merchantId, zone, business: context.merchant?.business_name ?? "" },
+        standingShops(context.pro),
+      );
     const missing = {
       ...(next.name === "" ? { name: tp("storefront.errors.name") } : {}),
       ...(taken ? { name: tp("storefront.errors.sameName", { zone: zone.name }) } : {}),

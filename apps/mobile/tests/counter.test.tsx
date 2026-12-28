@@ -410,6 +410,106 @@ test("« Remise confirmée » is said once, and so is a sale a case stopped as i
   expect(told()).toEqual([tp("counter.suspended.title")]);
 });
 
+const noAnswer = () => Promise.reject(new TypeError("Network request failed"));
+
+test("a try with no answer, then a check that finds the sale past its time or gone: what's shown is what's said (ux §22)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  const other = at(BRANCH, "pur_other");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, noAnswer);
+  await press("handover-confirm");
+  told();
+  // Past its time meanwhile: M12 opens, and nobody hears that the form is back.
+  one.deadline = "2026-12-09T07:00:00.000Z";
+  await press("handover-check");
+  expect(screen).toHavePathname("/pro/ventes/reservation");
+  expect(told()).not.toContain(tp("counter.handover.title"));
+  await act(() => {
+    navigation.replace("/pro/ventes/remise?id=pur_other");
+  });
+  await settle();
+  await fill(world.pickupCodes[other.id] ?? PICKUP_CODE);
+  reply(`POST /v1/purchases/pur_other/redeem`, noAnswer);
+  await press("handover-confirm");
+  told();
+  reply(`GET ${BOARD}/pur_other`, refusal(404, "NOT_FOUND"));
+  await press("handover-check");
+  expect(screen.getByText(tp("counter.missing.title"))).toBeTruthy();
+  expect(told()).toEqual([tp("counter.missing.title")]);
+});
+
+test("a handover answered while another tab is in front is said back on its page, not over the other (ux §22)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  await fill();
+  let answer: () => void = () => undefined;
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  reply(`POST /v1/purchases/pur_ready/redeem`, async (next) => {
+    await waiting;
+    return next();
+  });
+  await press("handover-confirm");
+  await act(() => {
+    navigation.navigate("/pro/accueil");
+  });
+  await settle();
+  told();
+  await act(async () => {
+    answer();
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(told()).not.toContain(tp("counter.receipt.done"));
+  await act(() => {
+    navigation.navigate("/pro/ventes/remise?id=pur_ready");
+  });
+  await settle();
+  expect(screen.getByTestId("handover-receipt")).toBeTruthy();
+  expect(told()).toContain(tp("counter.receipt.done"));
+});
+
+test("a changed amount ticked again after a check says nothing twice (ux §22)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  await fill();
+  reply(`POST /v1/purchases/pur_ready/redeem`, noAnswer);
+  await press("handover-confirm");
+  told();
+  await press("handover-check");
+  expect(told()).toEqual([tp("counter.handover.title")]);
+  await act(async () => {
+    queryClient.setQueryData<{ data: { amountDue: number } }>(
+      keys.branch(BRANCH, "purchase", "pur_ready"),
+      (kept) => kept && { ...kept, data: { ...kept.data, amountDue: 90_000 } },
+    );
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(told()).toEqual([tp("counter.handover.balanceChanged")]);
+  await press("handover-ack");
+  expect(told()).toEqual([]);
+});
+
+test("a sale opened by someone who no longer works at the shop: nothing of the shop stays on the phone (T7, T20)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open();
+  expect(persisted()).toContain(one.reference);
+  world.pro.branches = [];
+  reply(`GET ${BOARD}/pur_ready`, refusal(404, "NOT_FOUND"));
+  await press("counter-card-pur_ready-open");
+  await tick(30);
+  expect(persisted()).not.toContain(one.reference);
+});
+
 test("offline, the counter's form and its search say why their buttons wait, in words on the page (T52)", async () => {
   awa();
   as(["cashier"], ["confirm_pickups"]);
@@ -538,6 +638,17 @@ test("the counter's search finds the branch's order by its reference, typed in a
   await type("counter-search-reference", one.reference.toLowerCase().replace("-", " "));
   await press("counter-search-send");
   expect(told()).toEqual([expect.stringContaining(`${TITLE}, ${tp("counter.badges.ready")}`)]);
+  // One off the board opens straight away: the last search's answer isn't said again over it.
+  const past = at(BRANCH, "pur_past", { deadline: "2026-12-09T07:00:00.000Z" });
+  await type("counter-search-reference", past.reference);
+  await press("counter-search-send");
+  expect(told()).toEqual([]);
+  await act(() => {
+    navigation.navigate("/pro/ventes/comptoir");
+  });
+  await settle();
+  await type("counter-search-reference", one.reference);
+  await press("counter-search-send");
   expect(sent("GET", BOARD).map((call) => call.query)).toContain(`?reference=${one.reference}&limit=1`);
   await press("counter-card-pur_ready-open");
   expect(screen).toHavePathname("/pro/ventes/remise");

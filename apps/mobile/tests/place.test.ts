@@ -4,7 +4,7 @@ import type { OwnProposal } from "../src/api/proposals.ts";
 import type { ProBody } from "../src/api/shapes.ts";
 import { tp } from "../src/copy/index.ts";
 import type { ProContextState } from "../src/pro/context.tsx";
-import { isTaken, shopPlace, standingShops, type Shop } from "../src/pro/place.ts";
+import { isTaken, shopIn, shopPlace, standingShops, type Shop } from "../src/pro/place.ts";
 import { proposalPlace } from "../src/pro/proposalWords.ts";
 
 const zone = (id: string, name: string) => ({ id, name });
@@ -48,6 +48,18 @@ test("two shops of a business in one zone read by their own names, without the b
   ]);
 });
 
+test("in a sentence, after « à » or « pour », the zone comes first and the shop's own name beside it", () => {
+  const market = shop("b-2", "Maison Awa · Marché");
+  const road = shop("b-3", "Maison Awa (Rue 13.12)");
+  const all = pro([shop("b-1", "Maison Awa"), market, road, shop("b-4", "Maison Awa", PISSY)]);
+  expect(all.branches.map((one) => shopIn(one.branch, all))).toEqual([
+    "Gounghin",
+    "Gounghin (Marché)",
+    "Gounghin (Rue 13.12)",
+    "Pissy",
+  ]);
+});
+
 test("a shop this person is only invited to counts too", () => {
   const mine = shop("b-1", "Maison Awa · Marché");
   const invited = shop("b-2", "Maison Awa · Route de Pô");
@@ -82,20 +94,46 @@ test("the names taken are those of the shops that stand: one refused may be adde
 });
 
 test("the business's name is left out as whole words only", () => {
-  const one = shop("b-1", "Awadi");
-  const two = shop("b-2", "Awa Marché");
-  const all = pro([one, two], [], "Awa");
-  expect(shopPlace(one, all)).toBe("Awadi");
-  expect(shopPlace(two, all)).toBe("Marché");
+  const label = (name: string, business: string) => {
+    const one = shop("b-1", name);
+    return shopPlace(one, pro([one, shop("b-2", "Le Dépôt")], [], business));
+  };
+  expect(label("Awadi", "Awa")).toBe("Awadi");
+  expect(label("Awa Marché", "Awa")).toBe("Marché");
+  expect(label("Maison Awa & Fils", "Maison Awa")).toBe("Maison Awa & Fils");
+  expect(label("Maison Awa / Marché", "Maison Awa")).toBe("Marché");
+  expect(label("Maison Awa, Rue 12", "Maison Awa")).toBe("Rue 12");
+  expect(label("Maison Awa - ", "Maison Awa")).toBe("Gounghin");
+  expect(label("Marché", "")).toBe("Marché");
 });
 
-test("a name is taken by another shop of the business in the same zone, however it's typed", () => {
+test("two shops named alike before it was refused read by their whole names, when those differ", () => {
+  const first = shop("b-1", "Maison Awa");
+  const zoned = shop("b-2", "Maison Awa · Gounghin");
+  const all = pro([first, zoned]);
+  expect([first, zoned].map((one) => shopPlace(one, all))).toEqual(["Maison Awa", "Maison Awa · Gounghin"]);
+  const market = shop("b-3", "Marché");
+  const same = shop("b-4", "Maison Awa ·  marché");
+  const both = pro([market, same]);
+  expect([market, same].map((one) => shopPlace(one, both))).toEqual(["Marché", "Maison Awa · marché"]);
+  // The very same name twice: nothing on them tells them apart.
+  const twin = shop("b-5", "MAISON AWA");
+  expect([first, twin].map((one) => shopPlace(one, pro([first, twin])))).toEqual(["Gounghin", "Gounghin"]);
+});
+
+test("a name is taken when a page would show it as it shows another shop of the business in the zone", () => {
   const shops = [shop("b-1", "Maison Awa"), shop("b-2", "Maison Awa", PISSY), shop("b-3", "Marché", GOUNGHIN, "m-2")];
-  const here = { merchantId: "m-1", zoneId: GOUNGHIN.id };
+  const here = { merchantId: "m-1", zone: GOUNGHIN, business: "Maison Awa" };
   expect(isTaken(" maison AWA ", here, shops)).toBe(true);
+  // Shown « Gounghin », as the first one is.
+  expect(isTaken("Maison Awa · Gounghin", here, shops)).toBe(true);
+  expect(isTaken("gounghin", here, shops)).toBe(true);
   expect(isTaken("Maison Awa · Marché", here, shops)).toBe(false);
+  expect(isTaken("Marché", here, [shop("b-4", "Maison Awa · Marché")])).toBe(true);
+  // An accent written in two parts is the same letter.
+  expect(isTaken("Marche\u0301", here, [shop("b-4", "Marché")])).toBe(true);
   // Its own name kept, another zone, another business.
   expect(isTaken("Maison Awa", { ...here, id: "b-1" }, shops)).toBe(false);
-  expect(isTaken("Maison Awa", { ...here, zoneId: "z-3" }, shops)).toBe(false);
+  expect(isTaken("Maison Awa", { ...here, zone: zone("z-3", "Tampouy") }, shops)).toBe(false);
   expect(isTaken("Marché", here, shops)).toBe(false);
 });

@@ -227,11 +227,24 @@ const lostAccess = (error: unknown): error is FailureError =>
  * about isn't in its key (T7). */
 const OF_A_REQUEST: ReadonlySet<unknown> = new Set(["lead", "offer", "thread"]);
 
+/** The things of a branch found missing that the person's own shops were already read again for. */
+const askedFor = new WeakSet<Query>();
+
+/** Everything of a branch or a merchant goes, and what's on the screen shows `error`. Nothing is fetched again by this,
+ * so a screen can't loop on it. */
+function forgetAll(client: QueryClient, failed: Query, error: FailureError): void {
+  for (const query of client.getQueryCache().findAll({ queryKey: failed.queryKey.slice(0, 2) })) {
+    if (query === failed || query.state.data === undefined) continue;
+    if (query.getObserversCount() === 0) client.getQueryCache().remove(query);
+    else query.setState({ data: undefined, dataUpdatedAt: 0, status: "error", error, errorUpdatedAt: Date.now() });
+  }
+}
+
 /** One thing of a branch's (`["branch", id, "purchase", …]`) not found: it can end while the shop goes on, so the lists
- * stay (T52), and what's on the screen of the same request is read again. Only the person's own shops say whether this
- * one is still theirs: read again too, they drop it if not (`purgeLostAccess`; T20). Each is forgotten before it's read,
- * and one with nothing left asks for nothing, so a screen can't loop on it. */
-function forgetOne(client: QueryClient, failed: Query): void {
+ * stay (T52), and what's on the screen of the same request is read again. The same answer comes to someone who no longer
+ * works there (T7): their own shops, read again at once, say so and drop the branch (`purgeLostAccess`; T20). When they
+ * can't be read, nobody knows, and the branch goes as for a list. */
+function forgetOne(client: QueryClient, failed: Query, error: FailureError): void {
   const [, id, what] = failed.queryKey;
   if (OF_A_REQUEST.has(what))
     void client.resetQueries({
@@ -242,26 +255,26 @@ function forgetOne(client: QueryClient, failed: Query): void {
         OF_A_REQUEST.has(query.queryKey[2]) &&
         query.state.data !== undefined,
     });
-  void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+  void client.refetchQueries({ queryKey: keys.pro(), exact: true }).then(() => {
+    if (client.getQueryState(keys.pro())?.status !== "success") forgetAll(client, failed, error);
+  });
 }
 
 /** A query answered NOT_FOUND or FORBIDDEN: its data goes, and with it every other query of the same
- * branch or merchant, which then shows the same failure. Nothing of these is fetched again by this, so a
- * screen can't loop on it. One thing of a branch's that isn't found goes alone (`forgetOne`). */
+ * branch or merchant (`forgetAll`), unless it's one thing of a branch's that isn't found (`forgetOne`), asked about once
+ * while it stays missing. */
 function forget(client: QueryClient, failed: Query, error: FailureError): void {
   const held = failed.state.data !== undefined;
   failed.setState({ data: undefined, dataUpdatedAt: 0 });
-  const [kind, id, , one] = failed.queryKey;
+  const [kind, , , one] = failed.queryKey;
   if (kind !== "branch" && kind !== "merchant") return;
-  if (kind === "branch" && one !== undefined && error.failure.kind === "missing") {
-    if (held) forgetOne(client, failed);
+  if (kind === "merchant" || one === undefined || error.failure.kind !== "missing") {
+    forgetAll(client, failed, error);
     return;
   }
-  for (const query of client.getQueryCache().findAll({ queryKey: [kind, id] })) {
-    if (query === failed || query.state.data === undefined) continue;
-    if (query.getObserversCount() === 0) client.getQueryCache().remove(query);
-    else query.setState({ data: undefined, dataUpdatedAt: 0, status: "error", error, errorUpdatedAt: Date.now() });
-  }
+  if (!held && askedFor.has(failed)) return;
+  askedFor.add(failed);
+  forgetOne(client, failed, error);
 }
 
 export function createQueryClient(): QueryClient {

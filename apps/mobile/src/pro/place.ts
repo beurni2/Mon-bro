@@ -4,21 +4,40 @@
 import type { ProBody } from "../api/shapes.ts";
 
 export type Shop = ProBody["branches"][number]["branch"];
+type Zone = Pick<Shop["zone"], "id" | "name">;
 
-const plain = (text: string) => text.trim().toLocaleLowerCase("fr");
+const clean = (text: string) => text.normalize("NFC").trim().replace(/\s+/gu, " ");
+/** As two names are compared: capitals, spaces and how an accent is written don't tell them apart. */
+const plain = (text: string) => clean(text).toLocaleLowerCase("fr");
 
-/** Whether `name` is already one of the business's other shops' in the same zone: nothing would tell the two apart. */
+/** What stands between a business's name and what its shop adds to it. */
+const BETWEEN = /^\s*[·–—,:/|-]+\s*|^\s+(?=[\p{L}\p{N}(])/u;
+
+/** What a shop's name adds to its business's, « Marché » for « Maison Awa · Marché », or its whole name; its zone when it
+ * adds nothing. */
+function labelOf(name: string, business: string, zone: Zone): string {
+  const whole = clean(name);
+  const start = clean(business);
+  if (start === "" || !plain(whole).startsWith(plain(start))) return whole === "" ? zone.name : whole;
+  const rest = whole.slice(start.length);
+  if (rest === "") return zone.name;
+  // Whole words only: « Awa » isn't the start of « Awadi », and « Maison Awa & Fils » is a name of its own.
+  const added = rest.replace(BETWEEN, "");
+  return added === rest ? whole : added === "" ? zone.name : added;
+}
+
+/** Whether a page would name `name` as it already names another of the business's shops in the same zone. */
 export const isTaken = (
   name: string,
-  shop: { id?: string; merchantId: string; zoneId: string },
+  shop: { id?: string; merchantId: string; zone: Zone; business: string },
   shops: readonly Shop[],
 ) =>
   shops.some(
     (one) =>
       one.id !== shop.id &&
       one.merchant_id === shop.merchantId &&
-      one.zone.id === shop.zoneId &&
-      plain(one.name) === plain(name),
+      one.zone.id === shop.zone.id &&
+      plain(labelOf(one.name, shop.business, shop.zone)) === plain(labelOf(name, shop.business, shop.zone)),
   );
 
 /** The shops this person knows of: those where they work and those they're invited to. */
@@ -31,18 +50,22 @@ export const standingShops = (pro: ProBody | null | undefined): Shop[] =>
 
 /** What says which shop `shop` is among `pro`'s. */
 export function shopPlace(shop: Shop, pro: ProBody | null | undefined): string {
-  const shared = shopsOf(pro).some(
+  const others = shopsOf(pro).filter(
     (one) => one.id !== shop.id && one.merchant_id === shop.merchant_id && one.zone.id === shop.zone.id,
   );
-  if (!shared) return shop.zone.name;
+  if (others.length === 0) return shop.zone.name;
   const merchants = pro ? [...pro.merchants, ...pro.invitations.map((one) => one.merchant)] : [];
-  const business = plain(merchants.find((one) => one.id === shop.merchant_id)?.business_name ?? "");
-  const name = shop.name.trim();
-  const rest = name.slice(business.length);
-  // The business's name as whole words: « Awa » isn't the start of « Awadi ».
-  const own =
-    business !== "" && plain(name).startsWith(business) && !/^[\p{L}\p{N}]/u.test(rest)
-      ? rest.replace(/^[\s·–—,:-]+/u, "")
-      : name;
-  return own === "" ? shop.zone.name : own;
+  const business = merchants.find((one) => one.id === shop.merchant_id)?.business_name ?? "";
+  const label = labelOf(shop.name, business, shop.zone);
+  // Named before a second name like it was refused: their whole names tell them apart, when they differ.
+  const alike = others.some(
+    (one) => plain(labelOf(one.name, business, one.zone)) === plain(label) && plain(one.name) !== plain(shop.name),
+  );
+  return alike ? clean(shop.name) : label;
+}
+
+/** The same in a sentence after « à » or « pour »: « Gounghin », or « Gounghin (Marché) » beside another shop there. */
+export function shopIn(shop: Shop, pro: ProBody | null | undefined): string {
+  const label = shopPlace(shop, pro);
+  return label === shop.zone.name ? label : `${shop.zone.name} (${label.replace(/^\((.*)\)$/u, "$1")})`;
 }

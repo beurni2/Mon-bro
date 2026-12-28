@@ -85,15 +85,18 @@ import { saleMoved } from "./saleMoved.ts";
 import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
 
-/** The title of the page that takes the form's place once the sale is no longer to hand over; null while it still is. */
-const endedBy = (purchase: CounterPurchase, now: number): string | null =>
-  purchase.state === "collected"
-    ? tp("counter.receipt.already")
-    : overOf(purchase)
-      ? tp("counter.over.title")
-      : boardStateAt(purchase, now) === "held"
-        ? tp("counter.suspended.title")
-        : null;
+/** Where a sale just read stands, at the time it was read (T1). */
+const stateNow = (purchase: CounterPurchase) => boardStateAt(purchase, Date.parse(purchase.serverTime));
+
+/** The title of the page a sale just read shows here: the form, while it's still to hand over. Null for one whose
+ * reservation has a page of its own (M12), which says so itself. */
+function titleOf(purchase: CounterPurchase): string | null {
+  if (purchase.state === "collected") return tp("counter.receipt.already");
+  if (overOf(purchase)) return tp("counter.over.title");
+  const state = stateNow(purchase);
+  if (state === "held") return tp("counter.suspended.title");
+  return state === "ready" ? tp("counter.handover.title") : null;
+}
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
@@ -291,20 +294,24 @@ function Handover({
   // Ticked at one amount and read again at another: the tick no longer holds, and the page says why.
   const moved = purchase?.state === "ready" && ackedAmount !== null && ackedAmount !== purchase.amountDue;
   const why = notice ?? (moved ? tp("counter.handover.balanceChanged") : null);
-  /** The page that took the form's place after a try or a check, by its title: a screen reader stays where the form
-   * was, and would say nothing (ux §22). */
+  // Another tab in front: nothing is said over it, and what happened meanwhile is said back here.
+  const focused = useIsFocused();
+  /** The page a try or a check led to, by its title: a screen reader stays where the form was, and would say nothing
+   * (ux §22). */
   const [ending, setEnding] = useState<string | null>(null);
-  const told = phase === "unconfirmed" ? tp("counter.unconfirmed.lead") : (why ?? ending);
+  const after = readKind === "missing" ? (tries > 0 ? tp("counter.missing.title") : null) : ending;
+  useAnnounce(after ? `${String(tries)}:${after}` : null, after ?? undefined, focused);
+  const told = readKind === "missing" ? null : phase === "unconfirmed" ? tp("counter.unconfirmed.lead") : why;
   // Said once by a screen reader as it appears, never again as its wait counts down.
   useAnnounce(
     tooMany ? `${String(tries)}:wait` : told ? `${String(tries)}:${told}` : null,
     tooMany ? tooManyOf(waitLeft) : (told ?? undefined),
+    focused,
   );
   const [lastTry, setLastTry] = useState(0);
   const sending = useRef(false);
   // Another tab chosen: the code and the tick go (T13). A handover on its way keeps them until its
   // answer, which forgets the code or keeps it for the same try.
-  const focused = useIsFocused();
   useEffect(() => {
     if (focused || sending.current) return;
     setCode("");
@@ -425,9 +432,10 @@ function Handover({
       if (failure.kind === "stateConflict" || failure.kind === "missing" || failure.kind === "rule") {
         // Handed over meanwhile, ended, held by a case, or short on the shelf: the purchase says which.
         const fresh = await readNow();
-        if (fresh) setEnding(endedBy(fresh, now));
         if (fresh?.state === "collected") setOutcome("met");
-        else if (fresh && boardStateAt(fresh, now) === "ready") setNotice(tp("counter.handover.stock"));
+        // Still to hand over: the form stays, and says what's short.
+        if (fresh && stateNow(fresh) === "ready") setNotice(tp("counter.handover.stock"));
+        else setEnding(fresh && titleOf(fresh));
         return;
       }
       setNotice(tp("counter.handover.failed"));
@@ -447,7 +455,7 @@ function Handover({
       forgetCode();
       setOutcome("met");
     }
-    setEnding(endedBy(fresh, now) ?? tp("counter.handover.title"));
+    setEnding(titleOf(fresh));
     setPhase("form");
   }
 
@@ -664,7 +672,7 @@ function Search({ context }: { context: ProContextState }) {
   const found: BoardCardView | "none" | null = hit === "none" ? "none" : card;
   // The answer comes under the field: said once for each search (ux §22). A refusal is the field's own.
   const answered = busy ? null : hit === "none" ? tp("counter.search.none") : (card?.spoken ?? null);
-  useAnnounce(answered, answered ?? undefined);
+  useAnnounce(answered, answered ?? undefined, useIsFocused());
   const gate = useGate(context, "counter-search-waiting");
   const active = context.active;
   if (gate || !active) return gate;
@@ -684,6 +692,8 @@ function Search({ context }: { context: ProContextState }) {
     }
     setBusy(true);
     setError(null);
+    // What the last search found isn't this one's answer.
+    setHit(null);
     try {
       const answer = await client.query({
         queryKey: keys.branch(branchId, "purchase-reference", reference),

@@ -141,7 +141,9 @@ test("withdrawing an access, changing with a draft open, a stock count and a con
   };
   await go("/pro/boutique/membre?grant=grt_2");
   await press("staff-revoke");
-  expect(screen.getByText(tp("staff.askBody", { name: "Awa", business: "Maison Awa", zone: "Marché" }))).toBeTruthy();
+  expect(
+    screen.getByText(tp("staff.askBody", { name: "Awa", business: "Maison Awa", zone: "Gounghin (Marché)" })),
+  ).toBeTruthy();
   await go(`/pro/boutique/comptage?variant=${RIZ.id}&condition=new`);
   expect(screen.getByText(/Maison Awa · Marché/u)).toBeTruthy();
   await go("/pro/ventes/remise?id=pur_ready");
@@ -152,7 +154,7 @@ test("withdrawing an access, changing with a draft open, a stock count and a con
   await go("/pro/boutique/changer");
   await press("switch-branch-brn_mer_1_1");
   await press("switch-open");
-  expect(screen.getByText(tp("branches.keepTitle", { zone: "Marché" }))).toBeTruthy();
+  expect(screen.getByText(tp("branches.keepTitle", { zone: "Gounghin (Marché)" }))).toBeTruthy();
   await act(() => {
     forget();
   });
@@ -171,10 +173,40 @@ test("two shops of one business someone is invited to are told apart on Boutique
   }));
   await open("/pro/boutique");
   for (const name of ["Marché", "Gare"])
-    expect(screen.getByLabelText(tp("staff.openInvitationSpoken", { business: "Wend", zone: name }))).toBeTruthy();
+    expect(
+      screen.getByLabelText(tp("staff.openInvitationSpoken", { business: "Wend", zone: `Pissy (${name})` })),
+    ).toBeTruthy();
   await press("invitation-grt_Gare");
   expect(screen.getByTestId("staff-invitation")).toHaveTextContent(/Gare/u);
   expect(screen.getByTestId("staff-invitation")).not.toHaveTextContent(/Pissy|Marché/u);
+});
+
+test("the application as it was sent names the shop it's about", async () => {
+  business({ name: "Maison Awa" }, { name: "Maison Awa · Marché" });
+  await open("/pro/boutique/changer");
+  await press(`switch-branch-${MARKET}`);
+  await press("switch-open");
+  await act(() => {
+    navigation.push("/pro/boutique/dossier");
+  });
+  await settle();
+  expect(within(screen.getByTestId("file-view")).getByLabelText(`${tp("file.branch")}, Marché`)).toBeTruthy();
+});
+
+test("a shop completed before its file goes is named the same way over its form", async () => {
+  business({ name: "Maison Awa" }, { name: "Maison Awa · Marché" });
+  const merchant = world.merchants.get("mer_1");
+  if (!merchant) throw new Error("no business");
+  merchant.verification = { ...merchant.verification, status: "draft" };
+  await open("/pro/boutique/changer");
+  await press(`switch-branch-${MARKET}`);
+  await press("switch-open");
+  await act(() => {
+    navigation.push("/inscription/boutique");
+  });
+  await settle();
+  expect(screen.getByTestId("register-branch")).toBeTruthy();
+  expect(proBranch()).toBe("Marché");
 });
 
 test("one shop in each zone reads by its zone, whatever its name", async () => {
@@ -250,4 +282,26 @@ test("a shop's fiche refuses the name of another in its zone, and keeps its own"
   await type("fiche-name", "MAISON AWA");
   await press("fiche-save");
   expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.body)).toEqual([{ name: "MAISON AWA" }]);
+});
+
+test("two shops that already share a name: another change of the fiche goes, the name alone is asked about", async () => {
+  business({ name: "Maison Awa" }, { name: "maison awa" });
+  await open("/pro/boutique/fiche");
+  await type("fiche-address", "Rue 14.20");
+  await press("fiche-save");
+  expect(screen.queryByText(SAME())).toBeNull();
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.body)).toEqual([{ address: "Rue 14.20" }]);
+});
+
+test("a name refused in one zone goes in another: choosing the zone takes the refusal away", async () => {
+  business({ name: "Maison Awa" });
+  await adding("Maison Awa · Gounghin");
+  await press("register-add-branch");
+  expect(screen.getByText(SAME())).toBeTruthy();
+  await press("register-zone");
+  await press(`register-zone-${pissy.id}`);
+  expect(screen.queryByText(SAME())).toBeNull();
+  await press("register-add-branch");
+  await settle(3_000);
+  expect(sent("POST", "/v1/merchants/mer_1/branches")).toHaveLength(1);
 });
