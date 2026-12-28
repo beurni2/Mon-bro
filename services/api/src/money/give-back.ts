@@ -1,7 +1,7 @@
 // Money the partner took and we can't match, given back to whoever paid it (spec §16, §17; S12; F13; T34, T35, T38 to T41,
-// T43; docs/plans/stage-4-corrections.md section 2): a debit nobody asked for, or of another sum than asked. Someone looked
-// into its difference, and nobody types a sum: all that the debit took goes back, by the refund its entry makes
-// (./journal.ts), which leaves as any other does (./refund-jobs.ts).
+// T43; docs/plans/stage-4-corrections.md section 2): a debit nobody asked for, of another sum than asked, or for another
+// shop. Someone looked into its difference, and nobody types a sum: all that the debit took goes back, by the refund its
+// entry makes (./journal.ts), which leaves as any other does (./refund-jobs.ts).
 
 import type postgres from "postgres";
 import { settlePlace } from "../campaign-places.ts";
@@ -27,7 +27,7 @@ export const givesBackXof = (tx: Tx) => tx`(
   SELECT d.taken_xof::float8 FROM app.debit d LEFT JOIN app.paid_order o ON o.id = d.order_id
   WHERE d.id = p.debit_id AND f.settled_at IS NULL AND f.movement = 'payment' AND f.ours_recorded IS NOT TRUE
     AND f.partner_xof = d.taken_xof AND f.partner_times = 1
-    AND p.state = 'to_verify' AND p.trouble IN ('wrong_amount', 'not_asked') AND NOT ${deniedUnasked(tx)}
+    AND p.state = 'to_verify' AND p.trouble IN ('wrong_amount', 'not_asked', 'mismatch') AND NOT ${deniedUnasked(tx)}
     -- Its record is asked under the first payment's reference.
     AND NOT EXISTS (SELECT 1 FROM app.payment asked WHERE asked.id IN (p.id, p.repeats) AND asked.ask_since IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM app.difference f WHERE ${lacksFor(tx)})
@@ -60,7 +60,8 @@ export async function giveBack(
   const payment = (await lockPayments(tx, row.first)).find(({ id }) => id === row.payment);
   if (payment === undefined) throw new Error("give-back: a difference's payment went missing");
 
-  const because = payment.orderId === null ? "not_asked" : "amount_mismatch";
+  // Nobody asked for one taken for another shop either.
+  const because = payment.orderId === null || payment.forAnotherShop ? "not_asked" : "amount_mismatch";
   const source = { id: its.id, happenedAt: now.epochMicroseconds, because } as const;
   await post(tx, row.debit, { kind: "unexplained_owed_back" }, source, now);
   await confirmTaken(tx, payment, takenAt, now);

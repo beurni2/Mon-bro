@@ -92,6 +92,7 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
     simulated: row.simulated,
     currency: "XOF",
     ...received(row),
+    ...(row.for_another_shop ? { for_another_shop: true } : {}),
     ...(row.network === null ? {} : { network: row.network }),
     ...wordOf(row),
     has_place: row.has_place,

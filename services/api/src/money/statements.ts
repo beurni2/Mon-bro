@@ -20,7 +20,13 @@ import { aboutSubject, lockSubject, subjectOf, type MovementNamed } from "./diff
 import { addDifferenceStep, changeDifference, ofNothing } from "./differences.ts";
 import { keepLine } from "./partner-messages.ts";
 import { accountLock, firstDay } from "./partner-account.ts";
-import { PartnerUnreachable, PartnerUnreadable, type Statement, type StatementLine } from "./partner.ts";
+import {
+  PartnerUnreachable,
+  PartnerUnreadable,
+  type Statement,
+  type StatementLine,
+  type UnreadableWhy,
+} from "./partner.ts";
 import type { Partner } from "./payments.ts";
 import { us } from "./reads.ts";
 
@@ -94,8 +100,10 @@ export async function fetchStatements(deps: WorkerDeps, job: ClaimedJob): Promis
       } catch (error) {
         // One without an answer is asked for again; one that can't be read leaves its day missing, for a person.
         if (error instanceof PartnerUnreachable) silent += 1;
-        else if (!(error instanceof PartnerUnreadable))
-          failure ??= error instanceof Error ? error : new Error("statements: a day's statement wasn't kept");
+        else {
+          const failed = await notKept(deps, partner, day, error);
+          failure ??= failed;
+        }
       }
     }
   }
@@ -108,6 +116,57 @@ export async function fetchStatements(deps: WorkerDeps, job: ClaimedJob): Promis
     const waited = await waitJob(tx, job, now, more ? 0 : LOOKS_EVERY_MS, heard);
     return !waited ? "superseded" : kept > 0 ? "kept" : "nothing";
   });
+}
+
+/** Keeps what's to be known of a day's statement that wasn't kept: undefined when it can't be read, else what failed. */
+async function notKept(
+  { sql, clock }: WorkerDeps,
+  partner: Partner,
+  day: string,
+  error: unknown,
+): Promise<Error | undefined> {
+  const failed = (its: unknown) =>
+    its instanceof Error ? its : new Error("statements: a day's statement wasn't kept");
+  if (!(error instanceof PartnerUnreadable)) return failed(error);
+  try {
+    await sql.begin((tx) => keepUnread(tx, clock, partner, day, error));
+    return undefined;
+  } catch (its) {
+    return failed(its);
+  }
+}
+
+/** Keeps the last text of a day's statement that can't be read, as evidence (T56), and why it can't. */
+async function keepUnread(
+  tx: Tx,
+  clock: Clock,
+  { provider, environment }: Partner,
+  day: string,
+  { raw: text, why }: PartnerUnreadable,
+): Promise<void> {
+  const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
+  const raw = Buffer.from(text, "utf8");
+  const digest = createHash("sha256").update(raw).digest("hex");
+  await tx`
+    INSERT INTO app.unread_statement ${tx({ provider, environment, day, why, raw, digest, first_heard_at: at, heard_at: at })}
+    ON CONFLICT (provider, environment, day)
+    DO UPDATE SET why = excluded.why, raw = excluded.raw, digest = excluded.digest,
+                  heard_at = greatest(unread_statement.heard_at, excluded.heard_at)
+  `;
+}
+
+/** Of the days that miss their statement, those whose own came and can't be read, with why and when it last came. */
+export async function unreadDays(
+  tx: Tx,
+  { provider, environment }: Partner,
+  missing: readonly string[],
+): Promise<{ readonly day: string; readonly why: UnreadableWhy; readonly heardAt: bigint | null }[]> {
+  const rows = await tx<{ day: string; why: UnreadableWhy; heard_us: string }[]>`
+    SELECT u.day::text AS day, u.why, ${us(tx, tx`u.heard_at`)} AS heard_us FROM app.unread_statement u
+    WHERE u.provider = ${provider} AND u.environment = ${environment} AND u.day = ANY (${[...missing]}::date[])
+    ORDER BY u.day DESC
+  `;
+  return rows.map(({ day, why, heard_us }) => ({ day, why, heardAt: fromMicros(heard_us) }));
 }
 
 /** Keeps a day's statement whole, with its bytes and its lines, and has it compared; false when it was there already. */

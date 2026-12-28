@@ -26,6 +26,10 @@ import { t } from "./page-strings.ts";
 export const STATEMENT_STATES = ["checking", "agrees", "differs", "settled"] as const;
 export type StatementState = (typeof STATEMENT_STATES)[number];
 
+/** Why a day's statement that came can't be read (T56). */
+export const UNREAD_WHY = ["another_day", "sums", "lines", "text"] as const;
+export type UnreadWhy = (typeof UNREAD_WHY)[number];
+
 /** The contract's most days without their statement. */
 const DAYS_MAX = 366;
 
@@ -61,6 +65,8 @@ export interface StatementPage {
   readonly items: readonly StatementRow[];
   /** The days over whose statement hasn't come, the last first. */
   readonly missing: readonly string[];
+  /** Of those, the days whose statement came and can't be read, with why. */
+  readonly unread: ReadonlyMap<string, UnreadWhy>;
   /** What Mon Bro has to put back at the partner now; null for nothing. */
   readonly toCoverXof: number | null;
   readonly next: string | null;
@@ -71,8 +77,15 @@ export const pickStatementPage = (value: unknown): StatementPage | null =>
   whole(() => ({
     ...must(value, (v) => pickPage(v, pickRow)),
     missing: each(record(value)["missing_days"], (day) => must(day, dayOf), DAYS_MAX),
+    unread: new Map(
+      each(record(value)["unread_days"] ?? [], pickUnread, DAYS_MAX).map(({ day, why }) => [day, why] as const),
+    ),
     toCoverXof: may(record(value)["to_cover_xof"], amount),
   }));
+const pickUnread = (value: unknown) => {
+  const its = record(value);
+  return { day: must(its["day"], dayOf), why: must(its["why"], oneOf(UNREAD_WHY)) };
+};
 
 /** A day of the account at the partner, as one side has it. */
 export interface Side {

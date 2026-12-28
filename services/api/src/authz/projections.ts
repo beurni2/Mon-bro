@@ -2738,6 +2738,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "amount_xof",
       "fees_xof",
       "received_xof",
+      "for_another_shop",
       "network",
       "partner:PartnerWord",
       "has_place",
@@ -2952,10 +2953,12 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     StudioStatementPage: [
       "items:StudioStatementSummary[]",
       "missing_days[]",
+      "unread_days:StudioStatementPage.unread_days[]",
       "to_cover_xof",
       "next_cursor",
       "server_time",
     ],
+    "StudioStatementPage.unread_days": ["day", "why", "heard_at"],
     StudioStatementSummary: [
       "id",
       "simulated",

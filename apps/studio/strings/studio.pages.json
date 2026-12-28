@@ -1477,6 +1477,7 @@
       "not_asked": "Aucun achat ne correspond à ce débit. Mon Bro doit voir avec le partenaire d’où il vient.",
       "unknown_status": "L’acheteur a peut-être été débité. Il ne doit pas payer une deuxième fois. Mon Bro doit demander au partenaire ce que sa réponse veut dire.",
       "mismatch": "La monnaie, la boutique ou la référence n’est pas celle de la demande. L’acheteur a peut-être été débité, et il ne doit pas payer une deuxième fois. Mon Bro doit voir avec le partenaire d’où vient la différence.",
+      "other_shop": "Le partenaire a pris cet argent pour une autre boutique, ou sans dire laquelle. Ce paiement ne valide pas l’achat, mais l’acheteur ne doit pas payer une deuxième fois. Mon Bro doit voir avec le partenaire d’où vient l’erreur.",
       "taken_back": "Le partenaire avait confirmé ce paiement, puis il a repris l’argent. Il reste à savoir qui supporte cette perte."
     },
     "waitsFor": {
@@ -1492,7 +1493,7 @@
       "not_supplied": "Produit non fourni",
       "no_place": "Paiement arrivé trop tard ou en double",
       "amount_mismatch": "Montant différent de la demande",
-      "not_asked": "Débit que Mon Bro n’a pas demandé",
+      "not_asked": "Débit qui ne payait aucun achat",
       "dispute": "Dossier décidé pour l’acheteur"
     },
     "order": {
@@ -1531,6 +1532,8 @@
       "asked": "Demandé pour le produit",
       "fees": "Frais",
       "received": "Reçu par le partenaire",
+      "takenFor": "Reçu pour",
+      "takenForAnother": "Une autre boutique, ou aucune",
       "notReceived": "Pas de confirmation",
       "notSaid": "Montant non indiqué",
       "lastWord": "Dernière réponse du partenaire",
@@ -1831,6 +1834,17 @@
       "more": "et {n} autres",
       "body": "Mon Bro le redemande au partenaire automatiquement.",
       "bodyMany": "Mon Bro les redemande au partenaire automatiquement."
+    },
+    "unread": {
+      "one": "Le relevé du {day} ne peut pas être lu",
+      "why": {
+        "another_day": "Il est daté d’un autre jour, ou une de ses lignes l’est.",
+        "sums": "Ses soldes manquent ou ne vont pas avec ses lignes.",
+        "lines": "Sa monnaie ou une de ses lignes n’est pas valable.",
+        "text": "Son contenu est illisible."
+      },
+      "next": "Demandez au partenaire de le corriger.",
+      "nextMany": "Demandez au partenaire de corriger ceux qui ne peuvent pas être lus."
     },
     "toCover": {
       "title": "Mon Bro doit remettre {amount} chez le partenaire",
@@ -2158,7 +2172,7 @@
     "stopsKept": "Les acheteurs qui ont payé gardent leur place, et le plan se termine à la date prévue.",
     "stopsBelow": "Les acheteurs qui ont payé gardent leur place jusqu’à la fin du plan. Si le minimum n’est pas atteint, leur argent leur revient.",
     "placeEnd": {
-      "payment_failed": "Paiement refusé",
+      "payment_failed": "Paiement non abouti",
       "not_confirmed": "Partenaire sans réponse à temps",
       "no_place": "Paiement arrivé trop tard",
       "amount_mismatch": "Montant différent du montant demandé",
