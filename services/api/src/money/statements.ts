@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
-import { finishJob, jobDue, waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
+import { finishJob, jobDue, LEASE_MS, waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { fromMicros, pgInstant } from "../time/instants.ts";
 import { aboutSubject, lockSubject, subjectOf, type MovementNamed } from "./difference-subjects.ts";
@@ -32,8 +32,10 @@ type Tx = postgres.TransactionSql;
 export const FETCH_SUBJECT = "statements";
 /** How often the partner is asked for the days that miss theirs. */
 export const LOOKS_EVERY_MS = 3_600_000;
-/** The days one look keeps at most, so it ends well within its lease; one that kept as many looks again at once. */
+/** The days one look keeps at most, and how long it asks for them, so it ends within its lease; one with more to keep looks
+ * again at once. */
 const MOST_KEPT = 31;
+const MOST_MS = LEASE_MS - 60_000;
 /** The days that miss their statement, at most: the contract's list. */
 export const MOST_MISSING = 366;
 
@@ -76,13 +78,16 @@ export async function fetchStatements(deps: WorkerDeps, job: ClaimedJob): Promis
   let kept = 0;
   let silent = 0;
   let failure: Error | undefined;
+  // The process's own time: another look would be let begin beside this one, once its lease has run out (T1 is about
+  // decisions).
+  const stopsAt = performance.now() + MOST_MS;
   if (partner !== undefined) {
     const asked = await sql.begin(async (tx) => {
       const now = await clock.sample(tx);
       return daysToAsk(await missingDays(tx, partner, now), now);
     });
     for (const day of asked) {
-      if (kept === MOST_KEPT || silent === MOST_SILENT) break;
+      if (kept === MOST_KEPT || silent === MOST_SILENT || performance.now() >= stopsAt) break;
       try {
         const statement = await partner.statement(day);
         if (statement !== null && (await sql.begin((tx) => keepStatement(tx, clock, partner, statement)))) kept += 1;
@@ -98,8 +103,9 @@ export async function fetchStatements(deps: WorkerDeps, job: ClaimedJob): Promis
   if (failure !== undefined) throw failure;
   return sql.begin(async (tx) => {
     const now = await clock.sample(tx);
+    const more = kept === MOST_KEPT || (kept > 0 && performance.now() >= stopsAt);
     const heard = silent > 0 && kept === 0 ? "silence" : "well";
-    const waited = await waitJob(tx, job, now, kept === MOST_KEPT ? 0 : LOOKS_EVERY_MS, heard);
+    const waited = await waitJob(tx, job, now, more ? 0 : LOOKS_EVERY_MS, heard);
     return !waited ? "superseded" : kept > 0 ? "kept" : "nothing";
   });
 }
@@ -179,7 +185,7 @@ export async function ensureStatements(deps: Pick<WorkerDeps, "sql" | "clock">):
 
 // ---- Compared.
 
-/** How long it waits for the lines it had heard. */
+/** How long it waits for the lines it had heard, or for the look that's under way. */
 const WAITS_MS = 5_000;
 /** How long it waits for an earlier day's comparison, whose end wakes it. */
 const WAITS_ITS_TURN_MS = 600_000;
@@ -204,6 +210,8 @@ export async function compareStatement(deps: WorkerDeps, job: ClaimedJob): Promi
     if (statement.compared) return (await finishJob(tx, job, now)) ? "handled" : "superseded";
     // The days are compared in their order, so what one leaves is there for the next.
     if (statement.waits) return (await waitJob(tx, job, now, WAITS_ITS_TURN_MS)) ? "waits" : "superseded";
+    // A look under way may still keep an earlier one: a day compared before it would have been closed without its lines.
+    if (await isLooking(tx, now)) return (await waitJob(tx, job, now, WAITS_MS)) ? "waits" : "superseded";
     if (await hearLines(tx, statement, now)) return (await waitJob(tx, job, now, WAITS_MS)) ? "waits" : "superseded";
     return statement;
   });
@@ -250,6 +258,15 @@ export async function compareStatement(deps: WorkerDeps, job: ClaimedJob): Promi
     if (next !== undefined) await jobDue(tx, "statement.compare", next.id, newId("job"), now);
     return "compared";
   });
+}
+
+/** Whether a worker is asking for the days that miss their statement; one that died isn't, once its lease has run out. */
+async function isLooking(tx: Tx, now: ServerNow): Promise<boolean> {
+  const rows = await tx`
+    SELECT 1 FROM app.job WHERE kind = 'statements.fetch' AND subject_id = ${FETCH_SUBJECT} AND state = 'running'
+      AND lease_until > ${pgInstant(now.epochMicroseconds)}
+  `;
+  return rows.length > 0;
 }
 
 /**

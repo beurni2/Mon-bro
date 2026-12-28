@@ -80,6 +80,25 @@ describe("a message of the partner's", () => {
     const [row] = await sql`SELECT outcome FROM app.partner_message WHERE raw = ${Buffer.from(body)}`;
     expect(row).toEqual({ outcome: "unread" });
   });
+  it("tells of no movement when its date can't be: before Mon Bro's first day, or over an hour ahead (T1, T56)", async () => {
+    const now = world.now().epochMicroseconds;
+    const [firstDay, hour, ms] = [BigInt(Date.UTC(2026, 11, 1)) * 1000n, 3_600_000_000n, 1000n];
+    const told = [];
+    for (const [effectiveAt, reversedAt] of [
+      ...[firstDay, firstDay - ms, now + hour, now + hour + ms].map((at) => [at, null] as const),
+      ...[now + hour, now + hour + ms, firstDay - ms].map((at) => [now, at] as const),
+    ]) {
+      const status = reversedAt === null ? ("confirmed" as const) : ("reversed" as const);
+      const movement = world.movement({ reference: "AAAA-BBBB" }, "nobody", { status, effectiveAt, reversedAt });
+      const id = await world.tell(movement);
+      const [row] = await sql<[{ whole: boolean; about: string }]>`
+        SELECT said IS NOT NULL AS whole, about_reference AS about FROM app.partner_message WHERE event_id = ${id}`;
+      expect(row.about).toBe("AAAA-BBBB");
+      told.push(row.whole);
+    }
+    expect(told).toEqual([true, false, true, false, true, false, false]);
+    await sql`DELETE FROM app.job`;
+  });
   it.each([
     ["refund", "unread"],
     ["payout", "unread"],

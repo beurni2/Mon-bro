@@ -1560,8 +1560,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...overview,
     body: { ...overviewBody(["support"]), ai_spending: { month: "2026-12", threshold: 80, stopped: false } },
   },
-  // Something late, sent to support, who may not read what (spec §33); and what's late with fields planted, among them
-  // work this Studio has no words for yet.
+  // Something late, sent to support, who may not read what (spec §33); and what's late with fields planted.
   "web-overview-late-support": {
     ...overview,
     body: { ...overviewBody(["support"]), late_since: "2026-12-02T06:10:00Z" },
@@ -1573,7 +1572,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     status: 200,
     body: {
       late: [
-        { work: "messages", waiting: 3, since: "2026-12-01T22:00:00Z", last_error: "PLANTED", subject_id: "PLANTED" },
+        { work: "refunds", waiting: 3, since: "2026-12-01T22:00:00Z", last_error: "PLANTED", subject_id: "PLANTED" },
         { work: "payouts", waiting: 1, since: "2026-12-02T08:00:00Z", kind: "PLANTED" },
       ],
       server_time: "2026-12-02T08:40:00Z",

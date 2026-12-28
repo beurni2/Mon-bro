@@ -448,6 +448,37 @@ describe("the partner's word (T34, T56; F03, F04)", () => {
     }),
   );
   it(
+    "that can't be read for a day, once we heard something else of it, is looked at by a person, and only until then (T56)",
+    scripted(async (world) => {
+      const { refund, look, say } = await sent(world);
+      world.recordRefund(say());
+      await world.pass(HOUR);
+      expect(await look()).toMatchObject({ state: "confirmed", trouble: null, asks: false });
+      await world.hint(refund, "refund");
+      world.script.refund = new PartnerUnreadable("a question", "<html>…</html>");
+      await world.pass(23 * HOUR);
+      expect(await look()).toMatchObject({ state: "confirmed", trouble: null, asks: true });
+      await world.pass(8 * HOUR);
+      expect(await look()).toMatchObject({ state: "confirmed", trouble: "mismatch", asks: true });
+      world.recordRefund(say());
+      await world.pass(DAY);
+      expect(await look()).toMatchObject({ state: "confirmed", trouble: null, asks: false });
+    }),
+  );
+  it(
+    "however long it can't be read, one the partner refused stays refused, and asked about",
+    scripted(async (world) => {
+      const { refund, look, say } = await sent(world);
+      world.recordRefund(say({ status: "failed", effectiveAt: null }));
+      await world.pass(HOUR);
+      expect(await look()).toMatchObject({ state: "exception", trouble: "refused", asks: false });
+      await world.hint(refund, "refund");
+      world.script.refund = new PartnerUnreadable("a question", "<html>…</html>");
+      await world.pass(DAY + 8 * HOUR);
+      expect(await look()).toMatchObject({ state: "exception", trouble: "refused", asks: true });
+    }),
+  );
+  it(
     "of two movements at once for one instruction, its first answer already says there's something to look at",
     scripted(async (world) => {
       const { order, look, say } = await sent(world);

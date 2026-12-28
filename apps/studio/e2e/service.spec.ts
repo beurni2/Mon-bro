@@ -75,7 +75,7 @@ test("finance doesn't see the page and is refused it, the session kept", async (
   await expect(page.getByRole("region", { name: "Cet écran est réservé aux administrateurs." })).toBeVisible();
 });
 
-test("the loading, the API not answering, and work this Studio has no words for yet", async ({ page, context }) => {
+test("the loading, the API not answering, and nothing planted shown (T9)", async ({ page, context }) => {
   await open(page, context, "/a-traiter", { getStudioServiceHealth: "wait=5" });
   const going = page.goto(ADDRESS);
   await expect(
@@ -90,6 +90,6 @@ test("the loading, the API not answering, and work this Studio has no words for 
   await shoot(page, "S14-service-indisponible", ["390"]);
   await mock(context, { getStudioServiceHealth: "example=web-service-planted" });
   await page.goto(ADDRESS);
-  await expect(page.getByRole("term")).toHaveText(["Autre travail de Mon Bro", "Versements aux boutiques"]);
+  await expect(page.getByRole("term")).toHaveText(["Remboursements", "Versements aux boutiques"]);
   expect(await sentHtml(page)).not.toContain("PLANTED");
 });

@@ -16,7 +16,7 @@ import {
   type Statement,
   type StatementLine,
 } from "@monbro/api/testing";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { appSql } from "../database.ts";
 import { operator } from "../support/money-cases.ts";
 import { debtOf, owing } from "../support/paid-cases.ts";
@@ -72,6 +72,11 @@ const daysKept = async (world: PaymentWorld): Promise<string[]> =>
   (await world.sql<{ day: string }[]>`SELECT day::text AS day FROM app.partner_statement ORDER BY day`).map(
     ({ day }) => day,
   );
+const comparedDays = async (world: PaymentWorld): Promise<string[]> =>
+  (
+    await world.sql<{ day: string }[]>`
+      SELECT day::text AS day FROM app.partner_statement WHERE compared_at IS NOT NULL ORDER BY day`
+  ).map(({ day }) => day);
 const lineOf = (lines: readonly StatementLine[], kind: StatementLine["kind"]): StatementLine => {
   const [first, ...others] = lines.filter((line) => line.kind === kind);
   if (first === undefined || others.length > 0) throw new Error(`${String(others.length + 1)} lines, or none`);
@@ -276,6 +281,63 @@ describe("a day of the partner's account (spec §16; T40, T42)", () => {
       await world.pass(HOUR);
       expect(await daysKept(world)).toEqual(days);
       expect(await differencesOf(world)).toEqual([]);
+    }),
+  );
+  it(
+    "isn't compared while the look goes on: an earlier day may still come, and its lines count first",
+    trial(async (world) => {
+      const [first, second] = [today(world), today(world, 1)];
+      await paid(world);
+      world.script.statement = () => null;
+      await nextDay(world);
+      await nextDay(world);
+      // At an odd hour, a look over two days starts from the later one (`daysToAsk`). While it asks for the earlier one,
+      // another turn of the worker goes by.
+      if ((world.now().epochMicroseconds / BigInt(HOUR * 1000)) % 2n === 0n) world.clock.advance(HOUR);
+      const looked: string[] = [];
+      const seen: string[] = [];
+      world.script.statement = async (its, day) => {
+        looked.push(day);
+        if (day === first) {
+          expect(await daysKept(world)).toEqual([second]);
+          await turn(world);
+          seen.push(...(await comparedDays(world)));
+        }
+        return its;
+      };
+      await lookIsDue(world);
+      await turn(world);
+      expect(looked).toEqual([second, first]);
+      expect(seen).toEqual([]);
+      world.script.statement = null;
+      await world.pass(MINUTE);
+      for (const day of [first, second])
+        expect(await compared(world, day)).toMatchObject({ theirs: 15_000, ours: 15_000, compared: true });
+    }),
+  );
+  it(
+    "ends its look before its lease does, and goes on at once with those left",
+    trial(async (world) => {
+      await paid(world);
+      world.script.statement = () => null;
+      for (let night = 0; night < 5; night += 1) await nextDay(world);
+      // Each answer takes 100 seconds of the worker's own time.
+      let took = 0;
+      const own = performance.now.bind(performance);
+      const time = vi.spyOn(performance, "now").mockImplementation(() => own() + took);
+      try {
+        world.script.statement = (its) => {
+          took += 100_000;
+          return its;
+        };
+        await lookIsDue(world);
+        await turn(world);
+        expect(await daysKept(world)).toHaveLength(3);
+        await world.work();
+        expect(await daysKept(world)).toHaveLength(5);
+      } finally {
+        time.mockRestore();
+      }
     }),
   );
   it("among many that miss, is one of the last, or one of the others when its hour comes", () => {
