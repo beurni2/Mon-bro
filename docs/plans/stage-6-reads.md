@@ -14,7 +14,7 @@ Stage 6's slice 5 (`docs/plans/stage-6-api.md` section 9), by the api thread, ov
 
 `listMyParticipations` answers an empty page now, so the app's Home and « Bons plans » can read it before the first place exists. `api/st6-join` fills it.
 
-The contract gains two optional fields on a saving, `refunded_xof` and `corrected_at` (A13), which the app reads for B27. No answer carries them before `api/st6-not-supplied`. The app refuses today a saving that isn't its reference less what was paid, which is what a purchase given back whole says (nothing saved). So the contract's example shows a part given back alone, and `api/st6-not-supplied` waits for an app that reads the other.
+The contract gains two optional fields on a saving, `refunded_xof` and `corrected_at` (A13), which the app reads for B27. No answer carries them before `api/st6-not-supplied`. A purchase whose money came back saved nothing. The app reads that since its own slice 10 (PR #482), so the contract's examples show it from `api/st6-not-supplied` on.
 
 ## 2. Which plans are listed
 

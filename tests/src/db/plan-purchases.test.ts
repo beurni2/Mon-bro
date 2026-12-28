@@ -1,11 +1,21 @@
 // What a buyer collects from a Plan d'offre that succeeded is held by db/migrations/0090_plan_purchase.sql, and to the
 // final price of their order by 0091_place_sold.sql (docs/plans/stage-6-close-money.md), and ends with their money by
 // 0092_purchase_ended.sql (docs/plans/stage-6-purchase-ends.md), or is handed over by 0093_plan_handover.sql
-// (docs/plans/stage-6-counter.md), whatever the API sends (spec §9, §13, §14; ADR-078; T22, T23, T36, T39; docs/plans/stage-6-purchase.md): one reservation for a place
-// that counted, at the plan's terms and its final price; its unit from the plan's pool, moved once; what's left to pay;
-// and no deadline that ends it. Each test writes its own rows, in a transaction that is rolled back.
+// (docs/plans/stage-6-counter.md), or is said not to be supplied by 0095_not_supplied.sql
+// (docs/plans/stage-6-not-supplied.md), whatever the API sends (spec §9, §13, §14; ADR-078; T22, T23, T36, T39;
+// docs/plans/stage-6-purchase.md): one reservation for a place that counted, at the plan's terms and its final price; its
+// unit from the plan's pool, moved once; what's left to pay; and no deadline that ends it. Each test writes its own rows,
+// in a transaction that is rolled back.
 import { randomBytes, randomUUID } from "node:crypto";
-import { drainPool, lockLine, lockOrder, makePurchase, pickupKeys, setFinalPrice } from "@monbro/api/testing";
+import {
+  drainPool,
+  fakeClock,
+  lockLine,
+  lockOrder,
+  makePurchase,
+  pickupKeys,
+  setFinalPrice,
+} from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -38,6 +48,7 @@ const CHECK = "23514";
 const TAKEN = "none";
 const KEYS = pickupKeys(randomBytes(32));
 const KEY = "00000000-0000-4000-8000-000000000000";
+type Json = Readonly<Record<string, unknown>>;
 /** When the purchases are made. */
 const THEN = close(2 * MINUTE);
 
@@ -53,7 +64,7 @@ const drains = async (tx: TransactionSql, plan: Plan) =>
   drainPool(tx, await lineOf(tx, plan), plan.planId, clock(THEN));
 /** The purchase of a place, as the server makes it. */
 const buys = async (tx: TransactionSql, plan: Plan, placeId: string) =>
-  makePurchase(tx, await lineOf(tx, plan), placeId, { keys: KEYS, now: clock(THEN) });
+  makePurchase(tx, await lineOf(tx, plan), placeId, { keys: KEYS, clock: fakeClock(THEN), now: clock(THEN) });
 
 interface Move {
   readonly reason?: string;
@@ -469,6 +480,51 @@ describe("a plan's purchase handed over at the counter (0095; M17; T25, T39, T42
       expect(await tried(tx, handed(its, { ended: close(MINUTE) })), "ended before").toBe(REFUSED);
       expect(await tried(tx, handed(its, { ended: THEN })), "ended at that instant").toBe(REFUSED);
       expect(await tried(tx, handed(its, { ended: LATER })), "ended since").toBe(TAKEN);
+    });
+  });
+});
+
+describe("a piece its shop can't supply (0096; F12; FQ140)", () => {
+  it("is said once, with why, of the place that ends so and of its own purchase, and is kept", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { plan, first, second } = await succeeded(tx);
+      const [mine, theirs] = [await buys(tx, plan, first), await buys(tx, plan, second)];
+      const says = (change: Json = {}, { reservation = mine, because = "not_supplied" } = {}) =>
+        tried(tx, async (sp) => {
+          if (because !== "goes on") await ends(sp, first, THEN, because);
+          const [purchase] = await sp<{ purchase_id: string }[]>`
+            SELECT id AS purchase_id FROM app.purchase WHERE reservation_id = ${reservation}`;
+          const word = {
+            ...{
+              ...purchase,
+              participation_id: first,
+              reason: "Cassé",
+              said_by: "usr_awa",
+              request_id: `req_${"e".repeat(22)}`,
+            },
+            ...{ said_at: THEN, ...change },
+          };
+          if (change["reason"] !== null) await sp`INSERT INTO app.not_supplied ${sp(word)}`;
+          await sp`SET CONSTRAINTS app.participation_unsupplied IMMEDIATE`;
+        });
+      expect(await says()).toBe(TAKEN);
+      expect(await says({ reason: null }), "without a word").toBe(REFUSED);
+      expect(await says({ reason: null }, { because: "dispute" }), "ended otherwise").toBe(TAKEN);
+      expect(await says({}, { because: "dispute" }), "ended otherwise, and said").toBe(REFUSED);
+      expect(await says({}, { because: "goes on" }), "a place that goes on").toBe(REFUSED);
+      expect(await says({}, { reservation: theirs }), "another's purchase").toBe(REFUSED);
+      expect(await says({ participation_id: second }, { reservation: theirs }), "another's place").toBe(REFUSED);
+      expect(await says({ said_at: close(MINUTE) }), "said at another time").toBe(REFUSED);
+      for (const reason of ["", " Cassé", "a".repeat(301)]) expect(await says({ reason }), reason).toBe(CHECK);
+      expect(await says({ request_id: "x" })).toBe(CHECK);
+
+      await ends(tx, first, THEN, "not_supplied");
+      await tx`INSERT INTO app.not_supplied (participation_id, purchase_id, reason, said_by, request_id, said_at)
+               SELECT ${first}, id, 'Cassé', 'usr_awa', ${`req_${"e".repeat(22)}`}, ${THEN}
+               FROM app.purchase WHERE reservation_id = ${mine}`;
+      expect(await tried(tx, (sp) => sp`UPDATE app.not_supplied SET reason = 'Perdu'`)).toBe(REFUSED);
+      expect(await tried(tx, (sp) => sp`DELETE FROM app.not_supplied`)).toBe(REFUSED);
+      expect(await tried(tx, (sp) => sp`TRUNCATE app.not_supplied`)).toBe(REFUSED);
     });
   });
 });

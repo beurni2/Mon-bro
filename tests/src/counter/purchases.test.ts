@@ -1469,10 +1469,19 @@ describe("the purchases as the buyer and the counter read them (B23, B24, M16, M
     const there = await cashier(other);
     expect(items(await board(there, other.branchId, `?reference=${reference}`))).toEqual([]);
     expect((await atCounter(there, other.branchId, late.purchaseId)).json<Json>()).toMatchObject({ code: "NOT_FOUND" });
-    // The branch's other staff FORBIDDEN; anyone else NOT_FOUND.
-    expect((await board(await clerk(at), at.branchId)).json<Json>()).toMatchObject({ code: "FORBIDDEN" });
-    expect((await atCounter(await manager(at), at.branchId, late.purchaseId)).json<Json>()).toMatchObject({
-      code: "FORBIDDEN",
+    // The branch's other staff FORBIDDEN; anyone else NOT_FOUND. Its manager reads those its plans made, and here there
+    // are none (FQ140): any other reads as one that isn't there.
+    const sells = await clerk(at);
+    for (const refused of [await board(sells, at.branchId), await atCounter(sells, at.branchId, late.purchaseId)])
+      expect(refused.json<Json>()).toMatchObject({ code: "FORBIDDEN" });
+    const manages = await manager(at);
+    for (const query of ["", `?reference=${reference}`])
+      expect(items(await board(manages, at.branchId, query))).toEqual([]);
+    expect(refusalOf(await atCounter(manages, at.branchId, late.purchaseId))).toBe(
+      refusalOf(await atCounter(manages, at.branchId, "pur_none")),
+    );
+    expect((await board(manages, at.branchId, `?cursor=${late.purchaseId}`)).json<Json>()).toMatchObject({
+      ...{ code: "INVALID_REQUEST", param: "cursor" },
     });
     expect((await board(late.awa, at.branchId)).json<Json>()).toMatchObject({ code: "NOT_FOUND" });
     // What the counter reads: no code, no buyer, no budget, no request (T8, T13; FQ48).

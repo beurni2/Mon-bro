@@ -71,12 +71,13 @@ export class Taking {
 
   /**
    * `its` buyer's case, answered by the shop, up to its decision, still to be sent (T43; F14): the one that gives
-   * everything back, unless `decision` says the shop was right.
+   * everything back, unless `decision` says the shop was right; with what became of a `product` already handed over.
    */
   async deciding(
     at: Ready,
     its: Taken,
     decision: "given_back" | "supplied_as_agreed" = "given_back",
+    product?: "returned" | "never_received",
   ): Promise<() => Promise<LightMyRequestResponse>> {
     const { kit } = this;
     const write = (who: { access: string }, path: string, payload?: Json, version?: number) =>
@@ -101,6 +102,7 @@ export class Taking {
     const said = {
       ...{ preview_id: preview["preview_id"], decision, message: "Nous avons lu ce que la boutique a écrit." },
       ...{ shop_message: "Le dossier est clos.", reason: "La boutique l’a écrit." },
+      ...(product === undefined ? {} : { product }),
     };
     return () => write(admin, `${path}/decision`, said, version);
   }

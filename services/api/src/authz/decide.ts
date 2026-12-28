@@ -262,6 +262,12 @@ export type Request =
    */
   | { readonly action: "branch.campaigns"; readonly branch: BranchFacts }
   /**
+   * The purchases at a branch's counter, read (listBranchPurchases, getBranchPurchase; M15 to M17; T20): whoever holds
+   * `confirm_pickups` there; or `publish_offers` alone, for those its plans made and no other (FQ140), which the read
+   * itself keeps to (./purchases.ts). The branch's other staff are refused; to anyone else it doesn't exist.
+   */
+  | { readonly action: "branch.purchases"; readonly branch: BranchFacts }
+  /**
    * A proposal of a missing product from a branch (proposeVariant; M07; spec §6): someone whose tasks
    * there name a variant (`CATALOG_TASKS`: the owner, a manager, a sales clerk). The branch's other
    * staff are refused; to anyone else the branch doesn't exist (T7, T20).
@@ -544,6 +550,10 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "branch.campaigns": {
       const publisher = capableAt(actor.grants, request.branch, "publish_offers", now);
       return publisher.allowed ? publisher : capableAt(actor.grants, request.branch, "view_settlements", now);
+    }
+    case "branch.purchases": {
+      const counter = capableAt(actor.grants, request.branch, "confirm_pickups", now);
+      return counter.allowed ? counter : capableAt(actor.grants, request.branch, "publish_offers", now);
     }
     case "branch.case":
       return capableAt(actor.grants, request.branch, CASE_CAPABILITY[request.kind], now);

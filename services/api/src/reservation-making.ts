@@ -242,7 +242,15 @@ export async function keepReservation(
     branch_id: terms.branchId,
   };
   await keepPurchase(tx, made, terms.totalXof, { keys: command.keys, requestId, now });
-  await keepReference(tx, { reservationId, buyerId, terms }, command.clock, now);
+  await keepReference(
+    tx,
+    {
+      ...{ reservationId, buyerId, intentId: made.intent_id },
+      ...{ branchId: terms.branchId, variantId: terms.variantId, condition: terms.condition },
+    },
+    command.clock,
+    now,
+  );
   await tx`
     INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
     VALUES (${newId("job")}, 'reservation.lapse', ${reservationId}, 'queued', 0, 0, 0, ${until}, ${at}, ${at})

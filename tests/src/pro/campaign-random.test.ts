@@ -1,8 +1,9 @@
 // A Plan d'offre from its first buyer to its last franc, in any order (spec §11 to §13; F07 to F11, F15; T22, T24, T34 to
 // T36, T39; docs/plans/stage-6-close-money.md). Buyers join, pay, are refused, leave or say nothing; the partner answers
-// late, only when asked, or takes money back, before the close and after it; the shop hands some of the purchases over; and
-// the worker does its jobs in whatever order they're drawn. Then, whatever happened: one final price for all who counted;
-// no order left open; each buyer's money with the shop up to that price, and the rest back once; and each piece in one place.
+// late, only when asked, or takes money back, before the close and after it; the shop hands some of the purchases over, and
+// can't supply others; and the worker does its jobs in whatever order they're drawn. Then, whatever happened: one final
+// price for all who counted; no order left open; each buyer's money with the shop up to that price, and the rest back
+// once; and each piece in one place.
 //
 // Each run is drawn from its number, so one that fails is played again by it: `PLAN_RUNS=17-17`.
 import { randomUUID } from "node:crypto";
@@ -155,14 +156,30 @@ class Run {
     await paying.works(kind, subject);
     return true;
   }
-  /** « Confirmer la remise » (M17) for one of the purchases made, with the code its buyer reads: none once it ended. */
-  async hands(): Promise<boolean> {
-    const waiting = await kit.sql<{ id: string; purchase: string; who: string; due: number }[]>`
-      SELECT v.id, b.id AS purchase, v.user_id AS who, b.amount_due_xof::int AS due
+  /** The purchases made and not handed over: some may have ended, and their unit not be back yet. */
+  private made() {
+    return kit.sql<{ id: string; purchase: string; who: string; due: number; ended: boolean }[]>`
+      SELECT v.id, b.id AS purchase, v.user_id AS who, b.amount_due_xof::int AS due, r.ended_at IS NOT NULL AS ended
       FROM app.reservation v JOIN app.purchase b ON b.reservation_id = v.id JOIN app.participation r ON r.id = v.participation_id
       JOIN app.payment its ON its.order_id = r.order_id AND its.repeats IS NULL
       WHERE r.campaign_id = ${this.planId} AND v.state = 'reserved'
       ORDER BY array_position(${this.references()}::text[], its.reference)`;
+  }
+  /** « Je ne peux pas fournir » (M16) for one of them, unless it has ended. */
+  async unsupplied(): Promise<boolean> {
+    const waiting = await this.made();
+    if (waiting.length === 0) return false;
+    const { purchase, ended } = this.draw.one(waiting);
+    const path = `/v1/branches/${this.at.branchId}/purchases/${purchase}/not-supplied`;
+    const said = await call(kit, "POST", path, this.at.owner.access, {
+      ...{ payload: { reason: "Le carton est vide." }, headers: keyed(randomUUID()) },
+    });
+    expect(said.statusCode).toBe(ended ? 409 : 201);
+    return !ended;
+  }
+  /** « Confirmer la remise » (M17) for one of them, with the code its buyer reads: none once it ended. */
+  async hands(): Promise<boolean> {
+    const waiting = await this.made();
     if (waiting.length === 0) return false;
     const { id, purchase, who, due } = this.draw.one(waiting);
     const shown = await call(kit, "GET", `/v1/reservations/${id}/pickup-code`, this.byId(who).access);
@@ -237,7 +254,7 @@ const debits = (planId: string) => kit.sql<
 /** How often the runs came to what they're drawn for. */
 const seen = {
   ...{ tooFew: 0, sold: 0, belowTheTop: 0, reversedOnceSold: 0, reversedBefore: 0, twice: 0, late: 0 },
-  ...{ handed: 0, reversedOnceHanded: 0 },
+  ...{ handed: 0, reversedOnceHanded: 0, unsupplied: 0 },
 };
 
 async function played(number: number): Promise<void> {
@@ -267,9 +284,12 @@ async function played(number: number): Promise<void> {
   }
   // Some come to the shop meanwhile.
   await run.again();
+  // In one run out of four, the shop surely lacks a piece that waits for its buyer.
+  let lacks = number % 4 === 2;
   for (let step = 0; step < 16; step += 1) {
     if (draw.chance(0.1)) await run.takesBack();
     if (draw.chance(0.2)) await paying.hearsFirst();
+    if (lacks || draw.chance(0.08)) lacks = !(await run.unsupplied()) && lacks;
     const handing = draw.chance(0.6) && (await run.hands());
     if (!handing && !(await run.job())) kit.clock.advance(draw.upTo(40) * SECOND);
   }
@@ -307,9 +327,10 @@ async function played(number: number): Promise<void> {
       expect([one.state, one.price]).toEqual(["cancelled", null]);
       continue;
     }
-    // It counted: the partner had its money by then, and only the partner can undo it (F10).
+    // It counted: the partner had its money by then, and only the partner can undo it (F10), or its shop (F12).
     expect(one.in_time, one.id).toBe(true);
-    if (one.state === "cancelled") {
+    if (one.ended === "not_supplied") expect([one.state, one.price], one.id).toEqual(["cancelled", end.final]);
+    else if (one.state === "cancelled") {
       expect(reversed.has(one.id), one.id).toBe(true);
       // The plan's word when it had already failed.
       expect(["payment_taken_back", ...(end.final === null ? ["minimum_not_met"] : [])]).toContain(one.ended);
@@ -340,7 +361,8 @@ async function played(number: number): Promise<void> {
   seen.tooFew += end.final === null ? 1 : 0;
   seen.sold += sold.size;
   seen.belowTheTop += end.final !== null && end.final < 15_000 ? 1 : 0;
-  seen.reversedOnceSold += all.filter(({ ended, bought }) => ended !== null && bought !== null).length;
+  seen.reversedOnceSold += all.filter(({ ended, bought }) => ended === "payment_taken_back" && bought !== null).length;
+  seen.unsupplied += all.filter(({ ended }) => ended === "not_supplied").length;
   seen.reversedBefore += all.filter(({ ended, bought }) => ended === "payment_taken_back" && bought === null).length;
   seen.twice += taken.filter(({ pays }) => !pays).length;
   seen.handed += handed.length;
