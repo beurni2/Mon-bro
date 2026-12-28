@@ -10,13 +10,15 @@
 // - zones added go alone, with no key and the version read; Mes zones never change (T17); a lost
 //   answer then VERSION_CONFLICT reads the request again to say whether they were added.
 import { formatDateTime } from "@monbro/domain/format";
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
+import type { IntentBody } from "../src/api/shapes.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
+import { keepAnswer } from "../src/requests/ManageFlow.tsx";
 import {
   app,
   ben,
@@ -394,6 +396,39 @@ test("Ajouter des zones: the request's zones fixed, others to tick; sent alone, 
   expect(within(screen.getByTestId("request-zones")).getByText(/Ouaga 2000/u)).toBeTruthy();
 });
 
+test("the request ends while its zones are being chosen: said at its last instant, and nothing goes (T1)", async () => {
+  signIn();
+  published({ expires_at: "2026-12-09T08:00:20.000Z" });
+  await open("/recherches/int_1/zones");
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  expect(screen.queryByText(tb("manage.zonesExpiredNowTitle"))).toBeNull();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(20_000);
+  });
+  expect(screen.getByText(tb("manage.zonesExpiredNowTitle"))).toBeTruthy();
+  expect(edits()).toHaveLength(0);
+});
+
+test("zones added whose answer was lost, then the request ends: « Réessayer » still finds that they were added (T54)", async () => {
+  signIn();
+  const intent = published({ expires_at: "2026-12-09T08:00:20.000Z" });
+  await open("/recherches/int_1/zones");
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  reply(`PATCH /v1/intents/${intent.id}`, (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await fireEvent.press(screen.getByTestId("manage-zones-send"));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(20_000);
+  });
+  expect(screen.getByTestId("manage-lost")).toBeTruthy();
+  await fireEvent.press(screen.getByText(tb("find.retry")));
+  await settle();
+  expect(edits()).toHaveLength(2);
+  expect(screen.getByTestId("manage-zones-added")).toBeTruthy();
+});
+
 test("zones added whose answer was lost: the retry's VERSION_CONFLICT reads the request, which holds them", async () => {
   signIn();
   published();
@@ -595,6 +630,20 @@ test("a question open while the request changes sends the version it asked about
   expect(await screen.findByTestId("manage-changed")).toBeTruthy();
   expect(screen.queryByTestId("manage-ask-reopen")).toBeNull();
   expect(screen.queryByTestId("manage-reopened-another")).toBeNull();
+});
+
+test("a command's answer older than the request as read leaves that read, and the time it came at, as they are (T1)", async () => {
+  const intent = published();
+  const client = new QueryClient();
+  const key = keys.intent(intent.id);
+  const version = (count: number) => ({ ...intent, version: count, server_time: SERVER_TIME }) as IntentBody;
+  const read = { data: version(3), at: "2026-12-09T08:00:00.000Z" };
+  client.setQueryData(key, read, { updatedAt: 1_000 });
+  await keepAnswer(client, { data: version(2), at: "2026-12-09T08:00:30.000Z" });
+  expect(client.getQueryState(key)).toMatchObject({ data: read, dataUpdatedAt: 1_000 });
+  await keepAnswer(client, { data: version(4), at: "2026-12-09T08:01:00.000Z" });
+  expect(client.getQueryData(key)).toMatchObject({ data: { version: 4 } });
+  client.clear();
 });
 
 test("a read still out when a command answers can't draw the request as it was", async () => {
