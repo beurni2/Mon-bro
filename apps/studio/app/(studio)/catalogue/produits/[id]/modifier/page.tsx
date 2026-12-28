@@ -1,36 +1,26 @@
-// S02 / Variante and S02 / Famille, changed (studio §6.3, §12 FS-04; cat §2.1, §2.2, §4.1, §8.2; T64,
-// T71; FQ53, FQ56): the fields of a product's next version, for an administrator, on a page of their
-// own (./flow.tsx), opened from the product's page. They come from its category's published schema,
-// and a variant's from its family's values too, as its family states them; without either, the page
-// says so and offers to read them again. The images offered are the newest 100 approved ones of the
-// library allowed on the entry (listStudioCatalogImages `state=approved`), and on `dev` the labelled
-// placeholder; the version's own is read with getStudioCatalogImage when they don't hold it, to say
-// when it was withdrawn. An entry missing, unreadable or refused says so as its own page does.
+// S02 / Variante and S02 / Famille, changed (studio §6.3, §12 FS-04; cat §2.1, §2.2, §8.2; T64; FQ53): the fields of
+// a product's next version, for an administrator, on a page of their own (./flow.tsx), opened from the product's page.
+// They come from its category's published schema, and a variant's from its family's values too, as its family states
+// them; without either, the page says so and offers to read them again. Its photo is changed on a page of its own
+// (../photo/page.tsx), first when the one it had was withdrawn. An entry missing, unreadable or refused says so as its
+// own page does.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import {
-  call,
-  type CatalogEntryBody,
-  type CatalogImageBody,
-  type CatalogImagePageBody,
-  type StudioCategoryListBody,
-} from "../../../../../../src/api.ts";
-import { storageOrigin } from "../../../../../../src/config.ts";
+import { call, type CatalogEntryBody, type StudioCategoryListBody } from "../../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { entryHref, entryIdOf, entryPlaceOf, kindWords, latest, titleOf } from "../../../../../../src/entries.ts";
 import { fixedOf, schemaOf, startOf } from "../../../../../../src/entry-form.ts";
-import { APPROVED_QUERY, choicesFor, currentImageOf, pickPhoto, pickPhotoPage } from "../../../../../../src/photos.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/page-strings.ts";
-import { environmentOf, viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { newFamilyHref, newVariantHref } from "../../links.ts";
+import { readPhoto } from "../read-photo.ts";
 import { EditorFlow } from "./flow.tsx";
-import type { EditorImages } from "./image-field.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.edit.titleNew") };
 
@@ -117,6 +107,8 @@ export default async function EditEntryPage({
   const schema = schemaOf(categories.data.items, entry.category_id);
   const listed = new Set(schema.map((attribute) => attribute.key));
   const archived = entry.state === "archived";
+  // A photo withdrawn since the version named it: the API refuses a draft that keeps it (cat §4.3).
+  const photo = archived || version.image === undefined ? null : await readPhoto(version.image.id, { token, mock });
   return (
     <EditorFlow
       // Only what the form is made from: nothing else of the entry, its operators least of all.
@@ -134,8 +126,7 @@ export default async function EditEntryPage({
       }}
       schema={schema}
       family={family}
-      image={version.image ?? null}
-      images={archived ? NO_IMAGES : await imagesFor(entry, token, mock)}
+      withdrawn={photo !== null && photo.state !== "approved"}
       head={head}
       place={place}
       another={
@@ -147,43 +138,4 @@ export default async function EditEntryPage({
       }
     />
   );
-}
-
-const NO_IMAGES: EditorImages = { choices: null, more: false, placeholder: false, withdrawn: false, current: null };
-
-async function imagesFor(entry: CatalogEntryBody, token: string, mock: string | undefined): Promise<EditorImages> {
-  const [listed, environment] = await Promise.all([
-    call<CatalogImagePageBody>("listStudioCatalogImages", {
-      method: "get",
-      path: `/v1/studio/catalog-images${APPROVED_QUERY}`,
-      token,
-      mock,
-    }),
-    environmentOf(),
-  ]);
-  if (!listed.ok && listed.kind === "error" && listed.error.code === "UNAUTHENTICATED") {
-    redirect("/deconnexion?motif=session");
-  }
-  const approved = listed.ok ? pickPhotoPage(listed.data, storageOrigin()) : null;
-  // The image the version names, when the approved images don't hold it: read on its own, as it may
-  // have been withdrawn since (a version keeps it, T64), and the API then refuses a draft that keeps it.
-  const current = latest(entry)?.image?.id;
-  let shown = approved?.items.find((photo) => photo.id === current) ?? null;
-  if (current !== undefined && shown === null) {
-    const read = await call<CatalogImageBody>("getStudioCatalogImage", {
-      method: "get",
-      path: `/v1/studio/catalog-images/${encodeURIComponent(current)}`,
-      token,
-      mock,
-    });
-    const photo = read.ok ? pickPhoto(read.data, storageOrigin()) : null;
-    if (photo?.id === current) shown = photo;
-  }
-  return {
-    choices: approved === null ? null : choicesFor(entry.id, approved.items),
-    more: (approved?.next ?? null) !== null,
-    placeholder: environment === "dev",
-    withdrawn: shown !== null && shown.state !== "approved",
-    current: shown === null ? null : currentImageOf(shown),
-  };
 }

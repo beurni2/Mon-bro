@@ -838,31 +838,73 @@ a.primary {
   border-top: 0;
 }
 
-/* A photo and what's beside it: its product in the library, its facts over its withdrawal. */
-.photo-line {
-  display: flex;
-  align-items: center;
-  gap: var(--mon_bro-space-3);
-}
-
-.photo-line .secondary {
-  font-weight: 400;
-}
-
-.photo-line > :is(.choicethumb, .thumb) {
-  width: 48px;
-  height: 48px;
-}
-
-.photo-facts {
+/* A product's photo beside what's said of it: the size of a card's, on every screen. What's said goes under it where
+   there's no room for both: on the narrowest phones, or when the text is large. */
+.photo-pick {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--mon_bro-space-4) var(--mon_bro-space-5);
+  gap: var(--mon_bro-space-4);
 }
 
-.photo-facts > .facts {
-  flex: 1 1 16rem;
+.photo-pick > :is(.photo-shown, .square-image) {
+  flex: none;
+}
+
+/* An image that can't be drawn keeps its square, whatever its description's length. */
+.photo-pick > .square-image {
+  height: 160px;
+  overflow: hidden;
+}
+
+.photo-pick > :last-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.photo-shown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 160px;
+  height: 160px;
+  padding: var(--mon_bro-space-2);
+  overflow: hidden;
+  text-align: center;
+  border: 1px solid var(--hairline);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
+}
+
+.photo-shown.none {
+  border-style: dashed;
+}
+
+/* The one a draft holds in its place, small, and what it is. */
+.photo-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-3);
+}
+
+.photo-next > p {
+  flex: 1 1 8rem;
+}
+
+/* What's typed of it needs more room: on a phone it always goes under. */
+.photo-fields > :last-child {
+  flex-basis: 16rem;
+}
+
+/* A list past a few: it scrolls by itself, under its search. */
+.long-list {
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: var(--mon_bro-space-1);
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
 }
 
 .fieldbox + .long-list {

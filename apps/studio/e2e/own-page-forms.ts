@@ -6,7 +6,6 @@ const PRODUCTS = "/catalogue/produits";
 const SCHEMAS = "/catalogue/schemas";
 const TYPES = "/catalogue/types";
 const WORDS = "/catalogue/vocabulaire";
-const PHOTOS = "/catalogue/photos";
 const PLAN = "/assistance/marche/plans-offre/pl_ventilateur_boutique_a";
 
 const text = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
@@ -211,34 +210,19 @@ export const FORMS: readonly Form[] = [
     after: ["Revenir au mot", `${WORDS}/voc_ventilo`],
   },
   {
-    name: "a new photo",
-    path: `${PHOTOS}/nouvelle`,
-    answers: {},
-    fill: async (page) => {
-      await page
-        .getByLabel(/^Photo/u)
-        .setInputFiles({ name: "telesahel.jpg", mimeType: "image/jpeg", buffer: Buffer.from("only bytes") });
-    },
-    send: "Envoyer la photo",
-    operation: "createStudioCatalogUpload",
-    cancel: PHOTOS,
-    after: ["Voir la photothèque", PHOTOS],
-  },
-  {
     name: "a photo to withdraw",
-    path: `${PHOTOS}/img_telesahel_43ts/retirer`,
+    path: `${PRODUCTS}/var_telesahel_43ts/photo/retirer`,
     answers: {
+      getStudioCatalogEntry: "example=web-entry-telesahel-photo",
       getStudioCatalogImage: "example=web-photo-approved",
-      listStudioCatalogImages: "example=web-photos-approved",
     },
     fill: async (page) => {
-      await text(page, "Motif").fill("Image inexacte : ce n’est pas ce modèle.");
-      await page.getByRole("radio", { name: /img_smart_tv_43/u }).check();
+      await text(page, "Motif").fill("Photo inexacte : ce n’est pas ce modèle.");
       await tick(page, "Je confirme le retrait de cette photo.");
     },
     send: "Retirer la photo",
     operation: "revokeCatalogImage",
-    cancel: `${PHOTOS}/img_telesahel_43ts`,
-    after: ["Voir la photo", `${PHOTOS}/img_telesahel_43ts`],
+    cancel: `${PRODUCTS}/var_telesahel_43ts`,
+    after: ["Voir le produit", `${PRODUCTS}/var_telesahel_43ts`],
   },
 ];

@@ -5,7 +5,7 @@
 import { cardImage, type Card } from "../../../../src/entries.ts";
 import { t } from "../../../../src/strings.ts";
 import { Icon } from "../../../icons.tsx";
-import { SquareImage } from "../photos/photo-square.tsx";
+import { SquareImage } from "../photo-square.tsx";
 
 export function CardPhoto({ image }: { readonly image: Card["image"] }) {
   const shown = cardImage(image);
@@ -19,7 +19,7 @@ export function CardPhoto({ image }: { readonly image: Card["image"] }) {
   }
   return (
     <div className="cardphoto">
-      <SquareImage square={shown} alt={shown.alt} />
+      <SquareImage square={shown} />
       <span className="secondary">{t(`catalog.entries.photo.kind.${shown.kind}`)}</span>
     </div>
   );

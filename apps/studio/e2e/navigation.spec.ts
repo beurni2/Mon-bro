@@ -36,7 +36,7 @@ const JOB = "/reglages/ia/indexation/idx_telesahel_43ts_2";
 const FAILED_JOB = { getStudioIndexingJob: "example=web-indexing-job-failed" } as const;
 const ADMIN_AREAS = ["À traiter", "Catalogue", "Boutiques", "Assistance", "Finances", "Réglages"];
 const SUPPORT_AREAS = ADMIN_AREAS.filter((area) => area !== "Finances");
-const CATALOG_PAGES = ["Propositions", "Produits", "Catégories", "Types de boutique", "Photothèque", "Recherches"];
+const CATALOG_PAGES = ["Propositions", "Produits", "Catégories", "Types de boutique", "Recherches"];
 
 test("the menu holds the areas, and an area's pages stand above its lists' titles", async ({ page, context }) => {
   await signedIn(context);
@@ -62,7 +62,7 @@ test("the menu holds the areas, and an area's pages stand above its lists' title
   const [forest, clear] = ["rgb(20, 83, 60)", "rgba(0, 0, 0, 0)"];
   const [tab, other] = [
     pages.getByRole("link", { name: "Produits" }),
-    pages.getByRole("link", { name: "Photothèque" }),
+    pages.getByRole("link", { name: "Types de boutique" }),
   ];
   expect(await marked(tab, "Bottom")).toEqual({ bar: "3px", colour: forest, weight: "700" });
   expect(await marked(other, "Bottom")).toEqual({ bar: "3px", colour: clear, weight: "400" });

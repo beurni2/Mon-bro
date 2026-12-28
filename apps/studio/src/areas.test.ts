@@ -84,10 +84,6 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/catalogue/fusion": "catalog/products",
   "/reglages/ia/indexation": "settings/ai/indexing",
   "/reglages/ia/indexation/x": "settings/ai/indexing",
-  "/catalogue/photos": "catalog/photos",
-  "/catalogue/photos/nouvelle": "catalog/photos",
-  "/catalogue/photos/x": "catalog/photos",
-  "/catalogue/photos/x/retirer": "catalog/photos",
   "/catalogue/produits": "catalog/products",
   "/catalogue/produits/nouveau": "catalog/products",
   "/catalogue/produits/nouvelle-famille": "catalog/products",
@@ -95,6 +91,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/catalogue/produits/x": "catalog/products",
   "/catalogue/produits/x/archiver": "catalog/products",
   "/catalogue/produits/x/modifier": "catalog/products",
+  "/catalogue/produits/x/photo": "catalog/products",
+  "/catalogue/produits/x/photo/retirer": "catalog/products",
   "/catalogue/produits/x/prix-du-jour": "catalog/products",
   "/catalogue/recherche": "catalog/search",
   "/catalogue/recherches-sans-resultat": "catalog/search/unmet",
@@ -163,7 +161,6 @@ describe("Studio's areas", () => {
       "Produits",
       "Catégories",
       "Types de boutique",
-      "Photothèque",
       "Recherches",
     ]);
     expect(labels("assistance", ["admin"])).toEqual(["Dossiers", "Signalements", "Comptes", "Activité du marché"]);
@@ -322,6 +319,9 @@ describe("where a page stands", () => {
       "/assistance/signalements/avis?boutique=b_1&etat=tous",
     );
     expect(back("/catalogue/produits/var_1/modifier", "q=riz&categorie=cat_1&curseur=2&proposition=cpr_1")).toBe(
+      "/catalogue/produits/var_1?categorie=cat_1&curseur=2&q=riz",
+    );
+    expect(back("/catalogue/produits/var_1", "q=riz&categorie=cat_1&curseur=2&photo=1")).toBe(
       "/catalogue/produits?categorie=cat_1&curseur=2&q=riz",
     );
   });

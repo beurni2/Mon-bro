@@ -130,13 +130,13 @@ export function entryPlaceOf(params: Readonly<Record<string, string | string[] |
   };
 }
 
-/** A product's page, or a step on it ("modifier", "archiver", "prix-du-jour"), from the same place; `said` is what
- * the page says once as it opens: the draft created, or saved. */
+/** A product's page, or a step on it ("modifier", "photo", "archiver", "prix-du-jour"), from the same place; `said` is
+ * what the page says once as it opens: the draft created, or saved; its photo put on it. */
 export function entryHref(
   id: string,
   place: EntryPlace = FROM_LIST,
-  step: "modifier" | "archiver" | "prix-du-jour" | null = null,
-  said: "cree" | "enregistre" | null = null,
+  step: "modifier" | "photo" | "photo/retirer" | "archiver" | "prix-du-jour" | null = null,
+  said: "cree" | "enregistre" | "photo" | null = null,
 ): string {
   const list = catalogHref(place.filters, place.cursor);
   const query = new URLSearchParams(list.split("?")[1] ?? "");
@@ -145,6 +145,12 @@ export function entryHref(
   const text = query.toString();
   const path = `/catalogue/produits/${encodeURIComponent(id)}${step === null ? "" : `/${step}`}`;
   return text === "" ? path : `${path}?${text}`;
+}
+
+/** Where a photo is withdrawn from: a product's page, which it returns to. */
+export function removalHref(id: string, place: EntryPlace, photo: string): string {
+  const href = entryHref(id, place, "photo/retirer");
+  return `${href}${href.includes("?") ? "&" : "?"}photo=${encodeURIComponent(photo)}`;
 }
 
 /** The API's query for the same filters and page (the contract's listStudioCatalog). */
@@ -236,28 +242,23 @@ export function attributesLine(attributes: readonly Attribute[]): string {
   return attributes.map(attributeText).join(" · ");
 }
 
-/** The image a version names, among what a new version changes: "Approuvée · img_x", `dev`'s
- * placeholder, or none. */
-export function imageText(version: EntryVersion): string {
-  if (version.image !== undefined) return t("catalog.entries.photo.approved", { id: version.image.id });
-  return t(version.placeholder === true ? "catalog.entries.photo.placeholder" : "catalog.entries.photo.noneShort");
-}
-
-/** The same image as the product's page says it, by its kind (T71): "Image exacte · img_x". */
-export function imageWords(version: EntryVersion): string {
-  return version.image === undefined
-    ? imageText(version)
-    : t(`catalog.entries.photo.words.${version.image.kind}`, { id: version.image.id });
-}
-
 const listed = (values: readonly string[]) => values.join(" · ");
+
+/** What a new version says of its photo when it isn't the published one's, or null. */
+function photoChange(before: EntryVersion, after: EntryVersion, withdrawn: boolean): string | null {
+  const photo = ({ image, placeholder }: EntryVersion) =>
+    `${image?.id ?? ""}/${image?.kind ?? ""}/${String(placeholder === true)}`;
+  if (photo(after) === photo(before)) return null;
+  if (after.image === undefined) return t("catalog.entries.change.photoNone");
+  return t(withdrawn ? "catalog.entries.change.photoWithdrawn" : "catalog.entries.change.photo");
+}
 
 /** What a new version changes from the published one, line by line, as Studio states it before and
  * after publishing (F21's "Changement publié"). After a first publication the contract lets only the
  * title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly
  * allowed condition change, and answers MATERIAL_CHANGE for the rest (T64; CAT-07). Studio still
- * compares every field of the content, so nothing it says is unchanged is assumed. An image withdrawn
- * since the new version named it is named, without "Approuvée" (cat §4.3). */
+ * compares every field of the content, so nothing it says is unchanged is assumed. A photo withdrawn
+ * since the new version named it is said so (cat §4.3). */
 export function changesOf(before: EntryVersion, after: EntryVersion, imageWithdrawn = false): readonly string[] {
   const lines: string[] = [];
   if (after.title !== before.title) lines.push(t("catalog.entries.change.title", { value: after.title }));
@@ -280,12 +281,8 @@ export function changesOf(before: EntryVersion, after: EntryVersion, imageWithdr
   if (added.length > 0) lines.push(t("catalog.entries.change.aliasesAdded", { values: listed(added) }));
   const removed = before.aliases.filter((a) => !after.aliases.includes(a));
   if (removed.length > 0) lines.push(t("catalog.entries.change.aliasesRemoved", { values: listed(removed) }));
-  const imageBefore = `${before.image?.id ?? ""}/${before.image?.kind ?? ""}/${String(before.placeholder === true)}`;
-  const imageAfter = `${after.image?.id ?? ""}/${after.image?.kind ?? ""}/${String(after.placeholder === true)}`;
-  if (imageAfter !== imageBefore) {
-    const value = imageWithdrawn && after.image !== undefined ? after.image.id : imageText(after);
-    lines.push(t("catalog.entries.change.image", { value }));
-  }
+  const photo = photoChange(before, after, imageWithdrawn);
+  if (photo !== null) lines.push(photo);
   if (after.gtin !== before.gtin) {
     lines.push(
       after.gtin === undefined
@@ -326,6 +323,13 @@ export function changesOf(before: EntryVersion, after: EntryVersion, imageWithdr
   if (withdrawn.length > 0)
     lines.push(t("catalog.entries.change.conditionsRemoved", { values: conditionWords(withdrawn) }));
   return lines;
+}
+
+/** Whether its photo is all that a draft changes from the published version: such a draft is published as the photo is
+ * put on the product (ADR-082). */
+export function photoAlone(published: EntryVersion, draft: EntryVersion): boolean {
+  const photo = photoChange(published, draft, false);
+  return changesOf(published, draft).every((line) => line === photo);
 }
 
 const sameSet = (a: readonly string[], b: readonly string[]) =>

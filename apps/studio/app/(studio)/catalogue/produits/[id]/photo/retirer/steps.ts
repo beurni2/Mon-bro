@@ -1,7 +1,7 @@
-// S02 / Photo retirée on Studio's server (handoff 3's F27; cat §4.3; ADR-046; T6, T54, T72): revoke an
-// approved image for its rights or its accuracy, with the operator's reason and what the entries that
-// show it show instead: an approved image allowed on each of them, or the labelled placeholder. The
-// server action (./actions.ts) runs it for the page's form (./flow.tsx).
+// S02 / Photo retirée on Studio's server (handoff 3's F27; cat §4.3; ADR-046, ADR-082; T6, T54, T72): revoke a
+// product's approved image for its rights or its accuracy, with the operator's reason. Each entry that shows it shows
+// the labelled missing-photo state until it's given another. The server action (./actions.ts) runs it for the page's
+// form (./flow.tsx).
 // - One command, `revokeCatalogImage`, with `If-Match` the image's version as the page read it, and an
 //   Idempotency-Key kept while the image, that version and the body are the same (src/command.ts
 //   keyFor): a double press or a retry after a lost answer gets the first receipt, never a second
@@ -9,19 +9,17 @@
 // - A revocation that got no answer may have been made: the page says so, and a retry with nothing
 //   changed sends the same key, whose answer settles it. Until then it stays in doubt (`unanswered`,
 //   src/command.ts unansweredAfter), and an image found revoked says it may be the operator's own.
-// - VERSION_CONFLICT (the image changed since the page read it) and INVALID_REQUEST naming
-//   `replacement_image_id` (the replacement no longer fits each entry) read the page again (`reread`),
-//   so the entries and the replacements shown are the API's now; what was typed is kept on every
-//   failure. STATE_CONFLICT (the image isn't approved now) ends the form; NOT_FOUND says the image is
-//   gone (T7); FORBIDDEN shows the refused state without signing out. 401 ends the session, which only
-//   the caller can act on.
-// - The revocation made shows F27 from its answer (src/revocation.ts pickRevocation): the image's
-//   record no longer lists the entries that showed it, so only the answer can say what each shows now.
+// - VERSION_CONFLICT (the image changed since the page read it) reads the page again (`reread`), so the
+//   entries shown are the API's now; what was typed is kept on every failure. STATE_CONFLICT (the image isn't
+//   approved now) ends the form; NOT_FOUND says the image is gone (T7); FORBIDDEN shows the refused state without
+//   signing out. 401 ends the session, which only the caller can act on.
+// - The revocation made shows F27 from its answer (src/revocation.ts pickRevocation): the image's record no longer
+//   lists the entries that showed it, so only the answer can name them.
 import { randomUUID } from "node:crypto";
 
 import { formatDateTime } from "@monbro/domain/format";
 
-import { call, type CatalogImageRevocationBody } from "../../../../../../src/api.ts";
+import { call, type CatalogImageRevocationBody } from "../../../../../../../src/api.ts";
 import {
   answerOf,
   type CommandKey,
@@ -33,21 +31,21 @@ import {
   unansweredAfter,
   unansweredOf,
   uncertainIf,
-} from "../../../../../../src/command.ts";
+} from "../../../../../../../src/command.ts";
 import {
   pickRevocation,
   revokeBody,
   type Revocation,
   type RevokeField,
   type RevokeTyped,
-} from "../../../../../../src/revocation.ts";
-import type { StudioRole } from "../../../../../../src/roles.ts";
-import { viewerRoles } from "../../../../../../src/viewer.ts";
+} from "../../../../../../../src/revocation.ts";
+import type { StudioRole } from "../../../../../../../src/roles.ts";
+import { viewerRoles } from "../../../../../../../src/viewer.ts";
 
 /** How the last send from the form ended, when the form stays. */
 export type Result =
-  /** Fields the send lacked; `replacementRefused` when the API refused the replacement chosen. */
-  | { readonly kind: "missing"; readonly fields: readonly RevokeField[]; readonly replacementRefused?: true }
+  /** Fields the send lacked. */
+  | { readonly kind: "missing"; readonly fields: readonly RevokeField[] }
   /** No answer: the revocation may have been made. */
   | { readonly kind: "unknown" }
   /** VERSION_CONFLICT: the image changed since the page read it, which is read again. */
@@ -71,13 +69,12 @@ export type RevokeState =
   /** STATE_CONFLICT: the image isn't approved any more; `uncertain` when an attempt of this page's got
    * no answer, so the revocation found may be the operator's own. */
   | { readonly view: "decided"; readonly image: string; readonly uncertain?: true }
-  /** The revocation made: its answer, as F27 shows it, or null when Studio couldn't read it; the
-   * replacement the operator named; and when it took effect, in words ("2 décembre à 11 h"). */
+  /** The revocation made: its answer, as F27 shows it, or null when Studio couldn't read it; and when it took
+   * effect, in words ("2 décembre à 11 h"). */
   | {
       readonly view: "revoked";
       readonly image: string;
       readonly revocation: Revocation | null;
-      readonly named: string | null;
       readonly at: string | null;
     }
   | {
@@ -169,7 +166,7 @@ export async function revoke(
       });
     }
     const at = revocation === null ? null : formatDateTime(revocation.revokedAt, { now: revocation.serverTime });
-    return next({ view: "revoked", image, revocation, named: body.replacement_image_id ?? null, at });
+    return next({ view: "revoked", image, revocation, at });
   }
   // A throttle comes before the key is looked up (src/command.ts answerOf): this attempt wasn't
   // made, and it says nothing of one in doubt before it, which stays so.
@@ -202,9 +199,6 @@ export async function revoke(
       return ending({ kind: "refused", reference }, false, { ...base, command: { key: randomUUID(), sentFor: null } });
     case "INVALID_REQUEST":
       if (result.error.param === "reason") return ending({ kind: "missing", fields: ["reason"] });
-      if (result.error.param === "replacement_image_id") {
-        return ending({ kind: "missing", fields: ["replacement"], replacementRefused: true }, true);
-      }
       return ending({ kind: "refused", reference });
     default:
       return ending({ kind: "refused", reference });

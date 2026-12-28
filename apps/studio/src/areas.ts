@@ -227,6 +227,7 @@ export const AREAS: readonly Area[] = [
           "/catalogue/fusion",
         ],
         under: ["/catalogue/produits", "/catalogue/fusion"],
+        record: "nav.product",
       },
       {
         key: "schemas",
@@ -243,15 +244,6 @@ export const AREAS: readonly Area[] = [
         operation: "listStudioShopTypes",
         apart: ["/catalogue/types/nouveau"],
         record: "nav.shopType",
-      },
-      {
-        key: "photos",
-        href: "/catalogue/photos",
-        label: "nav.photos",
-        operation: "listStudioCatalogImages",
-        keeps: ["etat", "curseur"],
-        apart: ["/catalogue/photos/nouvelle"],
-        record: "nav.photo",
       },
       SEARCH_PAGES,
     ],

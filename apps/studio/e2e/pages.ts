@@ -450,31 +450,23 @@ export const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioIntent: "example=web-intent" },
   },
+  // The photo's file needs the page's scripts: its button waits for them.
   {
-    path: "/catalogue/photos",
-    heading: "Photothèque",
-    forms: 2,
-    choices: { listStudioCatalogImages: "example=web-photos" },
-  },
-  // The upload needs the page's scripts: its button waits for them.
-  { path: "/catalogue/photos/nouvelle", heading: "Ajouter une photo", forms: 1 },
-  {
-    path: "/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel",
-    heading: "Photo sans produit",
-    forms: 3,
+    path: "/catalogue/produits/var_telesahel_43ts/photo",
+    heading: "Changer la photo",
+    forms: 1,
     choices: {
-      getStudioCatalogImage: "example=web-photo-to-review",
-      createCatalogImageReadUrl: "example=web-photo-original",
-      listStudioCatalog: "example=web-photo-variants",
+      getStudioCatalogEntry: "example=web-entry-telesahel-photo",
+      listStudioCatalogImages: "example=web-photos-approved",
     },
   },
   {
-    path: "/catalogue/photos/img_telesahel_43ts/retirer",
+    path: "/catalogue/produits/var_telesahel_43ts/photo/retirer",
     heading: "Retirer la photo",
     forms: 1,
     choices: {
+      getStudioCatalogEntry: "example=web-entry-telesahel-photo",
       getStudioCatalogImage: "example=web-photo-approved",
-      listStudioCatalogImages: "example=web-photos-approved",
     },
   },
   // S02 / Indexation: the states are links; a failed job's retry posts to Studio's server.

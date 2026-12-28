@@ -42,9 +42,6 @@ export interface FormValues {
   readonly conditions: readonly string[];
   readonly required: readonly string[];
   readonly aliases: string;
-  /** The image the version shows (cat §4.1): "library:<id>" for an approved image of the library,
-   * "placeholder" for `dev`'s labelled placeholder, "" for none. */
-  readonly image: string;
   /** The required attributes the form showed a tick for, as Studio's server got the form; undefined
    * when every attribute of the schema had one. A family's requirement without its tick keeps what
    * the entry says. */
@@ -71,7 +68,6 @@ export const EMPTY: FormValues = {
   conditions: ["new"],
   required: [],
   aliases: "",
-  image: "",
 };
 
 const TITLE_MAX = { family: 80, variant: 120 } as const;
@@ -82,28 +78,6 @@ const ALIASES_MAX = 30;
 const ATTRIBUTES_MAX = 40;
 const REQUIRED_MAX = 20;
 const GTIN = /^[0-9]{8,14}$/u;
-const IMAGE_ID = /^[A-Za-z0-9_-]{1,64}$/u;
-
-/** The image field's value for an approved image of the library. */
-export const libraryImage = (id: string): string => `library:${id}`;
-/** The image field's value for `dev`'s labelled placeholder (FQ56). */
-export const PLACEHOLDER_IMAGE = "placeholder";
-
-/** The image a version shows, as the image field holds it. */
-export function imageValueOf(version: EntryVersion): string {
-  if (version.image !== undefined) return libraryImage(version.image.id);
-  return version.placeholder === true ? PLACEHOLDER_IMAGE : "";
-}
-
-/** The contract's CatalogImageChoice for an image field's value, or null for one Studio wouldn't send
- * (none: the contract can't take an image away). */
-export function imageChoiceOf(
-  value: string,
-): { readonly source: "library"; readonly image_id: string } | { readonly source: "placeholder" } | null {
-  if (value === PLACEHOLDER_IMAGE) return { source: "placeholder" };
-  const id = value.startsWith("library:") ? value.slice("library:".length) : null;
-  return id !== null && IMAGE_ID.test(id) ? { source: "library", image_id: id } : null;
-}
 
 /** A number as the operator typed it, with a comma or a point ("1,5"), or null. */
 export function numberOf(typed: string): number | null {
@@ -152,7 +126,6 @@ export function valuesOf(version: EntryVersion): FormValues {
     conditions: version.conditions ?? [],
     required: version.required_attribute_keys ?? [],
     aliases: version.aliases.join(" · "),
-    image: imageValueOf(version),
   };
 }
 
@@ -580,14 +553,6 @@ export function changeBody(
   const aliases = aliasesCheck(values);
   if ("invalid" in aliases) invalid["aliases"] = aliases.invalid;
   else if (!sameSet(aliases.aliases, base.aliases)) body["aliases"] = aliases.aliases;
-  // The image: another approved one, or `dev`'s placeholder, which the API decides may go on this
-  // entry. None keeps the version's: the contract can't take an image away, so the form offers no way
-  // to, and a form that didn't show the field sends none.
-  if (values.image !== "" && values.image !== imageValueOf(base)) {
-    const choice = imageChoiceOf(values.image);
-    if (choice === null) invalid["image"] = "format";
-    else body["image"] = choice;
-  }
   // Studio no longer marks a draft ready for review (ADR-073). One marked before, or a new draft that
   // would take the published version's mark, is saved without it, so the list's "Brouillon" finds it.
   if (base.ready_for_review && Object.keys(body).length > 0) body["ready_for_review"] = false;
@@ -629,7 +594,6 @@ export function formValuesOf(form: FormData): FormValues {
     conditions: all("conditions"),
     required: all("required"),
     aliases: text("aliases", 4000),
-    image: text("image", 80),
     requiredListed: all("required_listed"),
   };
 }
@@ -670,7 +634,6 @@ function canonical(values: FormValues): Readonly<Record<string, string>> {
     conditions: set(values.conditions),
     required: set(values.required),
     aliases: set(aliasesOf(values.aliases)),
-    image: values.image,
   };
   for (const [key, value] of Object.entries(values.attributes)) {
     if (text(value) !== "") fields[`attribute_${key}`] = number(value);
@@ -701,7 +664,7 @@ export interface Rebased {
 
 const PACK = ["packCount", "packSize", "packUnit", "packContainer"] as const;
 const NOTHING_FIXED: Fixed = { identity: false, attributes: new Set(), conditions: new Set() };
-type Single = "title" | "brand" | "model" | "grade" | "gtin" | "generic" | "required" | "aliases" | "image";
+type Single = "title" | "brand" | "model" | "grade" | "gtin" | "generic" | "required" | "aliases";
 
 /**
  * The form once the entry was read again (a conflict, a save): the version now (`next`), with only
@@ -761,7 +724,6 @@ export function rebase(base: FormValues, edited: FormValues, next: FormValues, f
       conditions,
       required: one("required", fixed.identity),
       aliases: one("aliases"),
-      image: one("image"),
     },
     dropped,
     collided,

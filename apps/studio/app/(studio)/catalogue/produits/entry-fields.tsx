@@ -51,7 +51,7 @@ export function invalidText(name: string, why: Invalid): string {
       if (name === "gtin") return t("catalog.entries.edit.invalid.formatGtin");
       if (name === "pack_count") return t("catalog.entries.edit.invalid.formatCount");
       if (name === "pack_size") return t("catalog.entries.edit.invalid.formatNumber");
-      if (name === "image") return t("catalog.entries.edit.invalid.formatImage");
+      if (name === "image") return t("catalog.entries.edit.invalid.photoWithdrawn");
       return t("catalog.entries.edit.invalid.format");
     case "tooLong":
       return t("catalog.entries.edit.invalid.tooLong");
@@ -80,7 +80,6 @@ export const PLACED = new Set([
   "conditions",
   "required",
   "aliases",
-  "image",
 ]);
 export const placed = (name: string) => PLACED.has(name) || name.startsWith("attribute_");
 
@@ -528,7 +527,6 @@ export function EntryFields({
   stated = [],
   meanwhile = null,
   pending = false,
-  image,
 }: {
   readonly kind: EntryKind;
   /** For a variant: generic (no brand, no reference) or exact. */
@@ -550,8 +548,6 @@ export function EntryFields({
   readonly meanwhile?: { readonly values: FormValues; readonly collided: ReadonlySet<string> } | null;
   /** A step is running: nothing can be changed until it answers. */
   readonly pending?: boolean;
-  /** An existing entry's image. */
-  readonly image?: ReactNode;
 }) {
   const set = (patch: Partial<FormValues>) => {
     onChange({ ...values, ...patch });
@@ -768,7 +764,6 @@ export function EntryFields({
           wide
         />
       </div>
-      {image}
       <ReadOnly id="fixed" title={t("catalog.entries.edit.fixedTitle")} values={fixed} invalid={invalid}>
         {another === null ? null : (
           <>

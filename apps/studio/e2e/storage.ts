@@ -3,7 +3,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 
 import { BASE } from "./helpers.ts";
-import { PIXEL, STORAGE } from "./photo-fixtures.ts";
+import { STORAGE } from "./photo-fixtures.ts";
 
 /** What reached the storage host: each request, its method, headers and body. */
 interface StorageSeen {
@@ -13,12 +13,12 @@ interface StorageSeen {
   readonly bytes: number;
 }
 
-/** Answers the storage host: a `PUT` with `putStatus` (200 unless said); an original signed for
- * review, the pixel (or 404 with `originals: 404`); anything else 404, so no picture is ever served. */
+/** Answers the storage host: a `PUT` with the next of `putStatuses` (200 once there's none), and a derivative with
+ * `shown`, a plain ground (plainPhoto), or 404 without one: the page's `img` then shows its description. */
 export async function storage(
   context: BrowserContext,
   putStatuses: number[] = [],
-  { originals = 200 }: { readonly originals?: 200 | 404 } = {},
+  { shown }: { readonly shown?: Buffer } = {},
 ): Promise<StorageSeen[]> {
   const seen: StorageSeen[] = [];
   await context.route(`${STORAGE}/**`, async (route) => {
@@ -29,9 +29,8 @@ export async function storage(
       headers: await request.allHeaders(),
       bytes: request.postDataBuffer()?.length ?? 0,
     });
-    const signed = new URL(request.url()).pathname.startsWith("/storage/v1/object/sign/");
-    if (request.method() === "GET" && signed && originals === 200) {
-      await route.fulfill({ status: 200, headers: { "content-type": "image/png" }, body: PIXEL });
+    if (request.method() === "GET" && shown !== undefined) {
+      await route.fulfill({ status: 200, headers: { "content-type": "image/jpeg" }, body: shown });
       return;
     }
     const status = request.method() === "PUT" ? (putStatuses.shift() ?? 200) : 404;
@@ -42,6 +41,37 @@ export async function storage(
     });
   });
   return seen;
+}
+
+/** A file an operator could send, drawn here: a plain ground that says « PHOTO », and no picture of anything (FQ56). */
+export async function plainPhoto(
+  page: Page,
+  { width = 1200, height = 900, name = "telesahel-43ts.jpg" } = {},
+): Promise<{ readonly name: string; readonly mimeType: string; readonly buffer: Buffer }> {
+  const drawn = await page.evaluate(
+    ([w, h]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const pen = canvas.getContext("2d");
+      if (pen === null) return "";
+      pen.fillStyle = "#e9e4d8";
+      pen.fillRect(0, 0, w, h);
+      pen.fillStyle = "#6b6b6b";
+      pen.font = `${String(Math.round(h / 9))}px sans-serif`;
+      pen.textAlign = "center";
+      pen.fillText("PHOTO", w / 2, h / 2);
+      return canvas.toDataURL("image/jpeg");
+    },
+    [width, height] as const,
+  );
+  return { name, mimeType: "image/jpeg", buffer: Buffer.from(drawn.split(",")[1] ?? "", "base64") };
+}
+
+/** The storage host, each derivative a plain ground: the pages as an operator sees them. */
+export async function pictures(page: Page, putStatuses: number[] = []): Promise<StorageSeen[]> {
+  const { buffer } = await plainPhoto(page, { width: 320, height: 320 });
+  return storage(page.context(), putStatuses, { shown: buffer });
 }
 
 /** The next file the page reads can't be, as one moved on the computer since it was chosen. */

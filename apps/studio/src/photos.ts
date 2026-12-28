@@ -1,13 +1,11 @@
-// S02 / Photothèque on Studio's server and in its pages (cat §4.1, §4.2; ADR-046; T9, T14, T15, T71):
-// the fields the library and an image show, picked from the contract's answers
-// (listStudioCatalogImages, getStudioCatalogImage, decideCatalogImage), each checked, so a field the
-// contract adds later never reaches a page unread (T9); an original's read URL, kept only under the
-// project's storage origin (./storage.ts); the filters an address carries; the words; and the
-// decision's body. The file an upload sends is ./upload.ts's.
+// The products' photos on Studio's server and in its pages (cat §4.1, §4.2; ADR-046, ADR-082; T9, T15, T71): the
+// fields a photo shows, picked from the contract's answers (listStudioCatalogImages, getStudioCatalogImage), each
+// checked, so a field the contract adds later never reaches a page unread (T9); the approved ones a product may take;
+// and what the operator says of a photo before Mon Bro shows it, as its approval records it. The file an upload sends
+// is ./upload.ts's.
 // src/photos.test.ts tests it.
-import { cleanReason, clip } from "./command.ts";
-import { PUBLIC_PATH, READ_PATH, underStorage } from "./storage.ts";
-import { t } from "./strings.ts";
+import { clip } from "./command.ts";
+import { PUBLIC_PATH, underStorage } from "./storage.ts";
 import { foldPhrase } from "./term-form.ts";
 
 /** An image's state (the contract's CatalogImageState), read by the API, never stored twice. */
@@ -35,6 +33,8 @@ export const CONTENT_TYPES: readonly ContentType[] = ["image/jpeg", "image/png",
 /** The contract's limits on what an approval records. */
 export const SOURCE_MAX = 200;
 export const ALT_MAX = 160;
+/** The least a photo's short side may be, in pixels: the worker refuses a smaller one (`dimensions`). */
+export const MIN_SIDE = 320;
 /** The public derivatives' sides (cat §4.2). */
 export const SIDES = [160, 320, 640, 1200] as const;
 export type Side = (typeof SIDES)[number];
@@ -104,10 +104,8 @@ export interface PhotoSize {
 export interface Photo {
   readonly id: string;
   readonly state: PhotoState;
-  readonly contentType: ContentType;
   readonly width: number | null;
   readonly height: number | null;
-  readonly checksum: string | null;
   readonly refusal: Refusal | null;
   readonly kind: PhotoKind | null;
   readonly exactFor: PhotoEntry | null;
@@ -122,8 +120,6 @@ export interface Photo {
   readonly withheld: boolean;
   readonly usedBy: readonly PhotoEntry[];
   readonly reason: string | null;
-  readonly uploadedBy: string | null;
-  readonly uploadedAt: string;
   readonly decidedBy: string | null;
   readonly decidedAt: string | null;
   readonly version: number;
@@ -201,10 +197,8 @@ export function pickPhoto(value: unknown, storage: string | null): Photo | null 
   return {
     id: value["id"],
     state,
-    contentType,
     width,
     height,
-    checksum,
     refusal,
     kind,
     exactFor,
@@ -215,20 +209,19 @@ export function pickPhoto(value: unknown, storage: string | null): Photo | null 
     withheld: state === "approved" && sizes.length === 0 && Array.isArray(value["sizes"]) && value["sizes"].length > 0,
     usedBy,
     reason,
-    uploadedBy: uploadedBy.name,
-    uploadedAt: value["uploaded_at"],
     decidedBy: decidedBy?.name ?? null,
     decidedAt,
     version: value["version"],
   };
 }
 
+/** A page of approved photos. */
 export interface PhotoPage {
   readonly items: readonly Photo[];
   readonly next: string | null;
 }
 
-/** A page of the library, or null if any image can't be read: the library shows every image or none. */
+/** A page of photos, or null if any can't be read: every one is offered, or none. */
 export function pickPhotoPage(value: unknown, storage: string | null): PhotoPage | null {
   if (!isRecord(value) || !Array.isArray(value["items"])) return null;
   const items: Photo[] = [];
@@ -241,315 +234,132 @@ export function pickPhotoPage(value: unknown, storage: string | null): PhotoPage
   return next === undefined ? null : { items, next };
 }
 
-/** An original's short-lived read (ImageReadUrl), under the storage origin's signed path only. */
-export interface ReadUrl {
-  readonly url: string;
-  readonly expiresAt: string;
-  /** The API's clock when it answered, which the expiry is written against (T1). */
-  readonly serverTime: string;
-}
-
-export function pickReadUrl(value: unknown, storage: string | null): ReadUrl | null {
-  if (!isRecord(value) || !isInstant(value["expires_at"]) || !isInstant(value["server_time"])) return null;
-  const url = underStorage(value["url"], storage, READ_PATH);
-  return url === null ? null : { url, expiresAt: value["expires_at"], serverTime: value["server_time"] };
-}
-
 /** An image's id as the address or a form carries it, or null for anything Studio wouldn't send. */
 export function photoIdOf(value: unknown): string | null {
   return isId(value) ? value : null;
 }
 
-// The library's filter (ux §19: filters in the address): every state, or one.
-
-export interface PhotoFilter {
-  readonly state: PhotoState | null;
+/** A derivative as a page draws it, with the photo's description. */
+export interface Square {
+  readonly url: string;
+  readonly side: number;
+  readonly alt: string;
 }
 
-/** The filter an address carries: `?etat=<state>`, anything else every state. */
-export function photoFilterOf(params: { readonly etat?: string | readonly string[] | undefined }): PhotoFilter {
-  const value = typeof params.etat === "string" ? params.etat : undefined;
-  return { state: oneOf(PHOTO_STATES, value) };
+/** What a product shows of its photo: its square, or none, as it's being made or can't be shown. */
+export interface ShownPhoto {
+  readonly square: Square | null;
+  readonly preparing: boolean;
 }
 
-/** Where a photo was opened from: the library with its filter and, past the first page, the API's
- * cursor, which its address carries so the way back finds the list as it was. */
-export interface PhotoPlace {
-  readonly filter: PhotoFilter;
-  readonly cursor: string | null;
-}
-
-export function photoPlaceOf(params: Readonly<Record<string, string | string[] | undefined>>): PhotoPlace {
-  const cursor = params["curseur"];
+/** An approved photo as its product's page shows it (cat §4.2): the derivative its card draws, or the largest there is. */
+export function shownPhoto({ state, sizes, alt, withheld }: Photo): ShownPhoto {
+  const size = sizes.find(({ side }) => side >= 320) ?? sizes.at(-1);
   return {
-    filter: photoFilterOf({ etat: params["etat"] }),
-    cursor: typeof cursor === "string" && cursor.length >= 1 && cursor.length <= CURSOR_MAX ? cursor : null,
+    square: size === undefined || alt === null ? null : { url: size.url, side: size.side, alt },
+    preparing: state === "approved" && sizes.length === 0 && !withheld,
   };
 }
 
-/** What an address says of the place. */
-export function placeQuery({ filter, cursor }: PhotoPlace): readonly (readonly [string, string])[] {
-  return [
-    ...(filter.state === null ? [] : [["etat", filter.state] as const]),
-    ...(cursor === null ? [] : [["curseur", cursor] as const]),
-  ];
-}
-
-const addressOf = (path: string, query: readonly (readonly [string, string])[]): string =>
-  query.length === 0 ? path : `${path}?${new URLSearchParams(query.map(([name, value]) => [name, value])).toString()}`;
-
-/** A photo's page, from where it was opened: its own, with the product search's words, or its
- * withdrawal. */
-export function photoHref(
-  id: string,
-  place: PhotoPlace,
-  { below, words = null }: { readonly below?: "retirer"; readonly words?: string | null } = {},
-): string {
-  const path = `/catalogue/photos/${encodeURIComponent(id)}${below === undefined ? "" : `/${below}`}`;
-  return addressOf(path, [...placeQuery(place), ...(words === null ? [] : [["variante", words] as const])]);
-}
-
-/** The library's address with a filter and, past the first page, a cursor. */
-export function libraryHref(filter: PhotoFilter, cursor: string | null = null): string {
-  return addressOf("/catalogue/photos", placeQuery({ filter, cursor }));
-}
-
-/** The contract's query for a filter and a cursor. */
-export function libraryQuery(filter: PhotoFilter, cursor: string | null): string {
-  const query = new URLSearchParams();
-  if (filter.state !== null) query.set("state", filter.state);
-  if (cursor !== null) query.set("cursor", cursor);
-  const text = query.toString();
-  return text === "" ? "" : `?${text}`;
-}
-
-// The variant an exact image shows, found by its words (listStudioCatalog, `kind=variant`).
-
-/** A variant an image may be approved as exact for: not archived, not merged into another (cat
- * §4.1, §4.2). The API decides anyway: another answers INVALID_REQUEST naming `shows`. */
-export interface FoundVariant {
-  readonly id: string;
-  readonly title: string;
-  /** Never published yet. */
-  readonly draft: boolean;
-}
-
-/** The variants found, or null when the answer can't be read. */
-export function foundVariants(value: unknown): readonly FoundVariant[] | null {
-  if (!isRecord(value) || !Array.isArray(value["items"])) return null;
-  const found: FoundVariant[] = [];
-  for (const item of value["items"] as readonly unknown[]) {
-    if (!isRecord(item) || !isId(item["id"])) return null;
-    if (item["kind"] !== "variant" || item["state"] === "archived" || item["merged_into"] !== undefined) continue;
-    const version = isRecord(item["published"]) ? item["published"] : isRecord(item["draft"]) ? item["draft"] : null;
-    if (version === null || !isText(version["title"])) return null;
-    found.push({ id: item["id"], title: shortened(version["title"]), draft: !isRecord(item["published"]) });
-  }
-  return found;
-}
-
-/** More variants match than the first page holds (the answer's `next_cursor`): the search's words
- * should be narrowed, since an archived or merged one left out may have hidden one that's offered. */
-export function moreVariants(value: unknown): boolean {
-  return isRecord(value) && typeof value["next_cursor"] === "string" && value["next_cursor"] !== "";
-}
-
-/** The variant search's query for the contract: variants only, the words given, one page of 20. */
-export function variantSearchQuery(words: string): string {
-  return `?${new URLSearchParams({ kind: "variant", q: words, limit: "20" }).toString()}`;
-}
-
-/** The search's words as the address carries them (`?variante=`), or null for none or too many. */
-export function variantWordsOf(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const words = value.replace(/\s+/gu, " ").trim();
-  return words === "" || words.length > 100 ? null : words;
-}
-
-// The words, Studio's own for what the frames don't name (FQ34's default, added to).
-
-export const stateWords = (state: PhotoState): string => t(`photos.states.${state}`);
-export const refusalWords = (refusal: Refusal): string => t(`photos.refusals.${refusal}`);
-export const rightsWords = (rights: Rights): string => t(`photos.rights.${rights}`);
-export const kindWords = (kind: PhotoKind): string => t(`photos.kinds.${kind}`);
-
-/** The square a photo's page shows: the 320 px derivative, or the smallest above it, or none. */
-export function cardSquare(photo: Photo): PhotoSize | null {
-  return photo.sizes.find((size) => size.side >= 320) ?? photo.sizes.at(-1) ?? null;
-}
-
-/** The product a photo is named by: the variant it's exact for, else the first that shows it. */
-export function cardEntry(photo: Photo): PhotoEntry | null {
-  return photo.exactFor ?? photo.usedBy[0] ?? null;
-}
-
-// An approved image chosen to show: the editor's image field (cat §4.1, §8.2) and a revocation's
-// replacement (cat §4.3).
-
-/** The approved images a choice is made from: the newest 100 the library holds in that state. */
+/** The approved photos a product may choose from: the newest 100. */
 export const APPROVED_QUERY = "?state=approved&limit=100";
 
-/** An approved image as a choice shows it (T71): its id, its kind, the entry it's exact for or the
- * first that shows it, and its smallest derivative with its alt text, else none (the labelled box). */
+/** An approved photo as a choice shows it (T71): its description, what it shows, and its smallest derivative, or none
+ * when it can't be shown (the labelled box). */
 export interface PhotoChoice {
   readonly id: string;
   readonly kind: PhotoKind;
-  readonly entry: string | null;
-  readonly thumb: { readonly url: string; readonly alt: string } | null;
+  readonly alt: string;
+  readonly thumb: string | null;
 }
 
-/** The choice an image makes, or null for one that isn't approved. */
-export function choiceOf(photo: Photo): PhotoChoice | null {
-  if (photo.state !== "approved" || photo.kind === null) return null;
-  const smallest = photo.sizes[0];
-  return {
-    id: photo.id,
-    kind: photo.kind,
-    entry: cardEntry(photo)?.title ?? null,
-    thumb: smallest === undefined || photo.alt === null ? null : { url: smallest.url, alt: photo.alt },
-  };
-}
-
-/** The image a version shows, as the editor's field shows it (part 7's F59): the entry it's exact for
- * or the first that shows it, and, while it's approved, the derivative its square of up to 460 points
- * draws, with its alt text; else none (the labelled box). */
-export interface CurrentImage {
-  readonly entry: string | null;
-  readonly square: { readonly url: string; readonly side: number; readonly alt: string } | null;
-}
-
-export function currentImageOf(photo: Photo): CurrentImage {
-  const size = photo.sizes.find(({ side }) => side >= 640) ?? photo.sizes.at(-1);
-  const shown = photo.state === "approved" && size !== undefined && photo.alt !== null;
-  return {
-    entry: cardEntry(photo)?.title ?? null,
-    square: shown ? { url: size.url, side: size.side, alt: photo.alt } : null,
-  };
-}
-
-/** The approved images an entry may show (cat §4.1): any representative one, and an exact one only on
- * its own variant. The API still decides, answering INVALID_REQUEST naming `image`. */
+/** The approved photos a product may show (cat §4.1): any representative one, and an exact one only on its own variant.
+ * The API still decides, answering INVALID_REQUEST naming `image`. */
 export function choicesFor(entryId: string, photos: readonly Photo[]): readonly PhotoChoice[] {
-  return photos.flatMap((photo) => {
-    const choice = choiceOf(photo);
-    if (choice === null || (photo.kind === "exact" && photo.exactFor?.id !== entryId)) return [];
-    return [choice];
-  });
+  return photos.flatMap(({ id, state, kind, exactFor, alt, sizes }) =>
+    state !== "approved" || kind === null || alt === null || (kind === "exact" && exactFor?.id !== entryId)
+      ? []
+      : [{ id, kind, alt, thumb: sizes[0]?.url ?? null }],
+  );
 }
 
-/** The approved images that may replace `image` on every entry that shows it (cat §4.3): any
- * representative one, and an exact one only when they're its own variant alone; never the image
- * itself, and none when no entry shows it, since there's nothing to replace. The API still decides,
- * answering INVALID_REQUEST naming `replacement_image_id`. */
-export function replacementsFor(image: Photo, photos: readonly Photo[]): readonly PhotoChoice[] {
-  if (image.usedBy.length === 0) return [];
-  return photos.flatMap((photo) => {
-    const choice = photo.id === image.id ? null : choiceOf(photo);
-    if (choice === null) return [];
-    if (photo.kind === "exact" && !image.usedBy.every((entry) => entry.id === photo.exactFor?.id)) return [];
-    return [choice];
-  });
-}
-
-/** More replacements than this sit in a list of their own, with a search over it (part 7's R06). */
+/** More photos than this sit in a list of their own, with a search over it. */
 export const LONG_LIST = 4;
 
-/** The choices whose id or entry holds `words`, whatever their accents, case or punctuation; and the
- * one chosen, wherever the search leaves it, so what will be sent is never hidden. */
+/** The photos whose description holds `words`, whatever their accents, case or punctuation; and the one chosen,
+ * wherever the search leaves it, so what will be sent is never hidden. */
 export function matchingChoices(
   choices: readonly PhotoChoice[],
   words: string,
   chosen: string | null,
 ): readonly PhotoChoice[] {
   const wanted = foldPhrase(words);
-  if (wanted === "") return choices;
-  return choices.filter(
-    (choice) => choice.id === chosen || foldPhrase(`${choice.id} ${choice.entry ?? ""}`).includes(wanted),
-  );
+  return wanted === "" ? choices : choices.filter(({ id, alt }) => id === chosen || foldPhrase(alt).includes(wanted));
 }
 
-// The decision's body (CatalogImageDecision).
+// What the operator says of a photo (T71), and the approval it makes (the contract's CatalogImageDecision).
 
-/** What the decision's form held. */
-export interface DecisionTyped {
-  readonly outcome: "approve" | "reject" | null;
-  readonly identity: boolean;
+/** What the page's fields hold: what it shows once compared with the product, why Mon Bro may show it, who made it or
+ * its licence, and its description. */
+export interface PhotoWords {
   readonly kind: PhotoKind | null;
-  readonly variant: string | null;
   readonly rights: Rights | null;
   readonly source: string;
   readonly alt: string;
-  readonly reason: string;
+}
+export type WordField = keyof PhotoWords;
+
+/** The words as the browser sent them, checked for shape: a text kept to a little more than the contract takes, so one
+ * too long is refused rather than cut. */
+export function photoWordsOf(value: unknown): PhotoWords {
+  const from = isRecord(value) ? value : {};
+  const text = (field: unknown, max: number) => (typeof field === "string" ? clip(field, max + 100) : "");
+  return {
+    kind: oneOf(KINDS, from["kind"]),
+    rights: oneOf(RIGHTS, from["rights"]),
+    source: text(from["source"], SOURCE_MAX),
+    alt: text(from["alt"], ALT_MAX),
+  };
 }
 
-export type DecisionField = "identity" | "kind" | "variant" | "rights" | "source" | "alt" | "reason";
-
-export type DecisionBody =
-  | {
-      readonly outcome: "approve";
-      readonly shows: { readonly kind: "exact"; readonly variant_id: string } | { readonly kind: "representative" };
-      readonly rights_basis: Rights;
-      readonly source: string;
-      readonly alt_text: string;
-      readonly identity_checked: true;
-      readonly reason?: string;
-    }
-  | { readonly outcome: "reject"; readonly reason: string };
+export interface ApprovalBody {
+  readonly outcome: "approve";
+  readonly shows: { readonly kind: "exact"; readonly variant_id: string } | { readonly kind: "representative" };
+  readonly rights_basis: Rights;
+  readonly source: string;
+  readonly alt_text: string;
+  readonly identity_checked: true;
+}
 
 /** One line of text, its spaces and line breaks as single spaces. */
 const oneLine = (text: string): string => text.replace(/\s+/gu, " ").trim();
 
-/** The body the form's words make, or the fields it lacks. An approval needs the identity checked,
- * what it shows (and the variant, exact), the rights, the source and the alt text; the reason is
- * optional. A refusal needs the reason. A text too long is refused, never cut. */
-export function decisionBody(typed: DecisionTyped): { body: DecisionBody } | { missing: DecisionField[] } {
-  if (typed.outcome === "reject") {
-    const reason = cleanReason(typed.reason);
-    return reason === null ? { missing: ["reason"] } : { body: { outcome: "reject", reason } };
-  }
-  const missing: DecisionField[] = [];
-  if (!typed.identity) missing.push("identity");
-  if (typed.kind === null) missing.push("kind");
-  if (typed.kind === "exact" && (typed.variant === null || !isId(typed.variant))) missing.push("variant");
-  if (typed.rights === null) missing.push("rights");
-  const source = oneLine(typed.source);
-  if (source === "" || source.length > SOURCE_MAX) missing.push("source");
-  const alt = oneLine(typed.alt);
-  if (alt === "" || alt.length > ALT_MAX) missing.push("alt");
-  const reason = typed.reason.trim() === "" ? null : cleanReason(typed.reason);
-  if (typed.reason.trim() !== "" && reason === null) missing.push("reason");
-  if (missing.length > 0 || typed.kind === null || typed.rights === null) return { missing };
-  const shows =
-    typed.kind === "exact"
-      ? { kind: "exact" as const, variant_id: typed.variant ?? "" }
-      : { kind: "representative" as const };
+/** Whose photo it is when Mon Bro made it. */
+const OURS = "Mon Bro";
+
+/** The approval the words make for a photo of `entryId`, or the fields that lack something: a photo Mon Bro made is its
+ * own source, any other says whose it is. Saying what it shows is saying it was compared with the product. */
+export function approvalBody(
+  words: PhotoWords | null,
+  entryId: string,
+): { readonly body: ApprovalBody } | { readonly missing: readonly WordField[] } {
+  const { kind, rights, source, alt } = words ?? photoWordsOf(null);
+  const from = rights === "owned" ? OURS : oneLine(source);
+  const text = oneLine(alt);
+  const missing: WordField[] = [];
+  if (kind === null) missing.push("kind");
+  if (rights === null) missing.push("rights");
+  else if (from === "" || from.length > SOURCE_MAX) missing.push("source");
+  if (text === "" || text.length > ALT_MAX) missing.push("alt");
+  if (missing.length > 0 || kind === null || rights === null) return { missing };
   return {
     body: {
       outcome: "approve",
-      shows,
-      rights_basis: typed.rights,
-      source,
-      alt_text: alt,
+      shows: kind === "exact" ? { kind, variant_id: entryId } : { kind },
+      rights_basis: rights,
+      source: from,
+      alt_text: text,
       identity_checked: true,
-      ...(reason === null ? {} : { reason }),
     },
-  };
-}
-
-/** What the form sent, each field kept to a little more than the contract takes, so a text too long
- * is refused as such rather than cut. */
-export function decisionTypedOf(fields: Readonly<Record<string, unknown>>): DecisionTyped {
-  const text = (value: unknown, max: number) => (typeof value === "string" ? clip(value, max + 100) : "");
-  const outcome = oneOf(["approve", "reject"] as const, fields["outcome"]);
-  const variant = typeof fields["variant"] === "string" && isId(fields["variant"]) ? fields["variant"] : null;
-  return {
-    outcome,
-    identity: fields["identity"] === "on" || fields["identity"] === true,
-    kind: oneOf(KINDS, fields["kind"]),
-    variant,
-    rights: oneOf(RIGHTS, fields["rights"]),
-    source: text(fields["source"], SOURCE_MAX),
-    alt: text(fields["alt"], ALT_MAX),
-    reason: text(fields["reason"], 500),
   };
 }

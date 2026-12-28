@@ -1368,15 +1368,13 @@ h3 {
   display: block;
 }
 
-/* S02 / Photothèque, as handoff 3's F25 and F26 draw it. */
-
 /* An id breaks anywhere rather than push the card sideways. */
 .code {
   overflow-wrap: anywhere;
 }
 
-/* An approved image offered as a choice (a withdrawal's replacement, the editor's image field): its
-   smallest derivative whole on the neutral ground, or the labelled box, beside its line. */
+/* An approved photo offered as a choice, for a product: its smallest derivative whole on the neutral
+   ground, or the labelled box, beside its line. */
 .choicethumb,
 .photochoice .thumb {
   width: 64px;
@@ -1397,54 +1395,6 @@ h3 {
 
 .photochoice {
   padding-block: var(--mon_bro-space-1);
-}
-
-/* F26's "Aperçus carrés · fond neutre", at part 7's R04 and R05's sizes: the original whole in a
-   square of 320 points, and beside it, or under it where they don't fit, the app's 80 and 48, each
-   with its caption, which wraps rather than overflow. */
-.previewsquares {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--mon_bro-space-4);
-}
-
-.smallsquares {
-  display: flex;
-  flex: 1 1 5rem;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--mon_bro-space-3) var(--mon_bro-space-5);
-  min-width: 0;
-}
-
-.smallsquares > .previewsquare {
-  flex: 0 1 7rem;
-}
-
-.previewsquare {
-  display: grid;
-  justify-items: start;
-  gap: var(--mon_bro-space-1);
-  margin: 0;
-}
-
-.previewsquare img {
-  display: block;
-  aspect-ratio: 1;
-  object-fit: contain;
-  border: 1px dashed var(--mon_bro-control);
-  border-radius: 12px;
-  background: var(--mon_bro-cream);
-}
-
-.preview-large {
-  flex: 0 1 320px;
-  min-width: 0;
-}
-
-.preview-large img {
-  width: 100%;
 }
 
 /* The upload's file (part 7's F46): the browser's own field lies unseen over a button in French and
@@ -1499,21 +1449,6 @@ h3 {
 .link-button.of-choice {
   justify-self: start;
   margin-inline-start: calc(1.375rem + var(--mon_bro-space-3));
-}
-
-/* A withdrawal's replacements past a few: a list of their own that scrolls under the search. */
-.replacement-list.long-list {
-  max-height: 360px;
-  overflow-y: auto;
-  padding: var(--mon_bro-space-1);
-  border: 1px solid var(--mon_bro-control);
-  border-radius: var(--mon_bro-radius-control);
-}
-
-@media (max-width: 1023px) {
-  .replacement-list.long-list {
-    max-height: 420px;
-  }
 }
 
 /* A reason sent and still without an answer (part 7's F56): read, not typed. */

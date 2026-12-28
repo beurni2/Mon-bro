@@ -14,7 +14,7 @@
 // - The ticket lives only in this function's scope while the file is sent: never in the page's state, its address, a
 //   cookie or a log. All of it needs the page's scripts, so the button waits for them.
 import Link from "next/link";
-import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { TEXT_MAX } from "../../../../../../src/cases.ts";
@@ -25,9 +25,16 @@ import { useHydrated } from "../../../../../use-hydrated.ts";
 import { FileField } from "../../../../file-field.tsx";
 import { Leave } from "../../../../leave.tsx";
 import { Refused } from "../../../../refused.tsx";
-import { afterNoAnswer, factsFor, newCommand, putFile, stateToSend } from "../../../../send-file.ts";
+import {
+  afterNoAnswer,
+  asked,
+  askedUntil,
+  newCommand,
+  sendFile,
+  unsentFile,
+  type SentFile,
+} from "../../../../send-file.ts";
 import { StatusPanel } from "../../../../status.tsx";
-import type { UploadState } from "../../../../upload-steps.ts";
 import { TextField } from "../text-field.tsx";
 import { attachStep, fileStep, ticketStep } from "./actions.ts";
 import type { AttachOutcome, AttachState, RecordKind } from "./steps.ts";
@@ -83,13 +90,6 @@ type End =
   | { readonly kind: "refused"; readonly reference: string }
   | Omit<Extract<AttachOutcome, { readonly kind: "forbidden" }>, "state">;
 
-/** The file the last press sent: its facts, its upload's command, and its id once it arrived. */
-interface SentFile {
-  readonly state: UploadState;
-  readonly facts: string | null;
-  readonly arrived: string | null;
-}
-
 /** The proof as it was sent. */
 interface SentProof {
   readonly to: RecordKind;
@@ -97,20 +97,6 @@ interface SentProof {
   readonly version: number;
   readonly uploadId: string;
   readonly note: string;
-}
-
-const EVERY_MS = 2_000;
-const FOR_MS = 30_000;
-const pause = () => new Promise((resolve) => setTimeout(resolve, EVERY_MS));
-
-/** A step's answer from Studio's server: `lost` with none, `updated` when it no longer knows the page's steps, since
- * Studio was deployed again: nothing was asked then. */
-async function asked<T>(step: () => Promise<T>): Promise<T | "lost" | "updated"> {
-  try {
-    return await step();
-  } catch (error) {
-    return unstable_isUnrecognizedActionError(error) ? "updated" : "lost";
-  }
 }
 
 export function AttachProof({
@@ -154,10 +140,7 @@ export function AttachProof({
   const [doing, setDoing] = useState<Doing | null>(null);
   const [end, setEnd] = useState<End | null>(null);
   // The page makes each command's first key itself, once each time it's shown.
-  const [first] = useState(() => ({
-    file: { state: newCommand(), facts: null, arrived: null } satisfies SentFile,
-    proof: newCommand(),
-  }));
+  const [first] = useState(() => ({ file: unsentFile(), proof: newCommand() }));
   const file = useRef<SentFile>(first.file);
   const proof = useRef<AttachState>(first.proof);
   // The proof whose send is in doubt: it may be joined, and only the same send can tell.
@@ -201,115 +184,66 @@ export function AttachProof({
 
   /** Sends the file unless it has arrived: its upload's id, or null once the page says why not. */
   async function send(chosen: File): Promise<string | null> {
-    // Read at each press: a file moved or changed on the computer since it was chosen can't be.
-    const facts = await factsFor(chosen).catch(() => null);
-    if (facts === null) {
-      wrongFile("unreadable");
-      return null;
-    }
-    const now = JSON.stringify(facts);
-    if (file.current.facts === now && file.current.arrived !== null) return file.current.arrived;
-    file.current = { state: stateToSend(file.current.state, file.current.facts, now), facts: now, arrived: null };
-    const outcome = await asked(() => ticketStep(file.current.state, facts));
-    if (outcome === "updated") {
-      ends({ kind: "stop", why: "updated" });
-      return null;
-    }
-    if (left()) return null;
-    if (outcome === "lost") {
-      file.current = { ...file.current, state: afterNoAnswer(file.current.state) };
-      ends({ kind: "stop", why: "noAnswer" });
-      return null;
-    }
-    if (outcome.kind === "ended") {
-      signIn(outcome.to);
-      return null;
-    }
-    file.current = { ...file.current, state: outcome.state };
-    switch (outcome.kind) {
-      case "ticket": {
-        const took = await putFile(outcome.ticket, chosen);
-        if (took !== true) {
-          ends({ kind: "stop", why: took === null ? "noAnswer" : "notSent" });
-          return null;
-        }
-        file.current = { ...file.current, arrived: outcome.ticket.id };
-        return outcome.ticket.id;
-      }
+    const how = await sendFile(file, chosen, ticketStep, left);
+    switch (how.kind) {
       case "arrived":
-        if (outcome.made === null) {
-          again();
-          ends({ kind: "stop", why: "lost" });
-          return null;
-        }
-        file.current = { ...file.current, arrived: outcome.made };
-        return outcome.made;
+        return how.id;
+      case "left":
+        return null;
       case "file":
-        wrongFile(outcome.problem);
+        wrongFile(how.problem);
         return null;
-      case "unknown":
-        ends({ kind: "stop", why: "noAnswer" });
-        return null;
-      case "unconfigured":
-      case "mismatch":
-        ends({ kind: "stop", why: outcome.kind });
-        return null;
-      case "refused":
-        ends({ kind: "refused", reference: outcome.reference });
+      case "ended":
+        signIn(how.to);
         return null;
       case "forbidden":
-        ends({ kind: "forbidden", operation: PROOF_UPLOAD, roles: outcome.roles, reference: outcome.reference });
+        ends({ ...how, operation: PROOF_UPLOAD });
+        return null;
+      case "stop":
+      case "refused":
+        ends(how);
         return null;
     }
   }
   /** The next press sends the file anew, as another upload. */
   const again = () => {
-    file.current = { state: newCommand(), facts: null, arrived: null };
+    file.current = unsentFile();
   };
 
   /** Waits for the file's check: whether it can be attached, or false once the page says why not. */
   async function checked(upload: string): Promise<boolean> {
-    const start = performance.now();
-    for (;;) {
-      const outcome = await asked(() => fileStep(upload));
-      if (left()) return false;
-      if (outcome === "updated") {
-        ends({ kind: "stop", why: "updated" });
+    const outcome = await askedUntil(
+      () => fileStep(upload),
+      (one) => one === "lost" || (one !== "updated" && (one.kind === "waiting" || one.kind === "unknown")),
+      left,
+    );
+    if (outcome === null) return false;
+    if (outcome === "updated" || outcome === "lost") {
+      ends({ kind: "stop", why: outcome === "lost" ? "noAnswer" : "updated" });
+      return false;
+    }
+    switch (outcome.kind) {
+      case "ready":
+        return true;
+      case "waiting":
+      case "unknown":
+        ends({ kind: "stop", why: outcome.kind === "waiting" ? "checking" : "noAnswer" });
         return false;
-      }
-      const kind = outcome === "lost" ? "unknown" : outcome.kind;
-      if (outcome !== "lost") {
-        switch (outcome.kind) {
-          case "ready":
-            return true;
-          case "waiting":
-          case "unknown":
-            break;
-          case "ended":
-            signIn(outcome.to);
-            return false;
-          case "rejected":
-            again();
-            wrongFile(outcome.rejection);
-            return false;
-          case "lost":
-            again();
-            ends({ kind: "stop", why: "lost" });
-            return false;
-          case "refused":
-            ends({ kind: "refused", reference: outcome.reference });
-            return false;
-          case "forbidden":
-            ends(outcome);
-            return false;
-        }
-      }
-      if (performance.now() - start >= FOR_MS) {
-        ends({ kind: "stop", why: kind === "waiting" ? "checking" : "noAnswer" });
+      case "ended":
+        signIn(outcome.to);
         return false;
-      }
-      await pause();
-      if (left()) return false;
+      case "rejected":
+        again();
+        wrongFile(outcome.rejection);
+        return false;
+      case "lost":
+        again();
+        ends({ kind: "stop", why: "lost" });
+        return false;
+      case "refused":
+      case "forbidden":
+        ends(outcome);
+        return false;
     }
   }
 
