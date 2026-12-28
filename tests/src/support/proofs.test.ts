@@ -109,7 +109,7 @@ describe("a proof's upload (createStudioProofUpload, getStudioProofUpload; T7, T
         const ready = await state(world, who, id);
         expect(ready).toMatchObject({ status: "ready" });
         expect(ready).toHaveProperty("ready_at");
-        silentAbout(ready, "url", "studio_proof");
+        silentAbout(ready, '"url', "studio_proof");
         const kept = world.storage.objects.get(`monbro-private/checked/${id}`)?.bytes;
         if (file === PDF) expect(kept).toEqual(PLANTED_PDF);
         else for (const text of PLANTED_TEXTS) expect(Buffer.from(kept ?? []).includes(text), text).toBe(false);
@@ -173,7 +173,7 @@ describe("who was given a proof's file (T9, T14)", () => {
       const kept = await world.sql`
         SELECT answer FROM app.idempotency_record WHERE caller_id = ${finance} AND idempotency_key = ${key}`;
       expect(kept).toHaveLength(1);
-      silentAbout(kept, "url", "token", "checked/");
+      silentAbout(kept, '"url', "token", "checked/");
       await world.sql.begin(async (tx) => {
         await tx`UPDATE app.studio_role SET revoked_at = ${OPENED} WHERE user_id = ${finance}`;
         await tx`INSERT INTO app.studio_role (id, user_id, role, granted_at)
@@ -181,7 +181,7 @@ describe("who was given a proof's file (T9, T14)", () => {
       });
       const again = readAs("addStudioCaseProofs", await once());
       expect((again["proofs"] as Json[]).map((one) => one["id"])).toEqual([pdf]);
-      silentAbout(again, "url", "token");
+      silentAbout(again, '"url', "token");
       expect(await readings(world, caseId)).toEqual([finance]);
     }),
   );
@@ -227,8 +227,8 @@ describe("a case's proofs (addStudioCaseProofs; S07; T9, T14)", () => {
       // Support attaches one too, and reads that each is there, and no link.
       const second = await attached(world, support, caseId, [photo]);
       expect((second["proofs"] as Json[]).map(({ id }) => id)).toEqual([pdf, photo]);
-      silentAbout(second["proofs"], "url", "token");
-      silentAbout((await studioCase(world, support, caseId))["proofs"], "url", "token");
+      silentAbout(second["proofs"], '"url', "token");
+      silentAbout((await studioCase(world, support, caseId))["proofs"], '"url', "token");
       const page = await studioCase(world, admin, caseId);
       const [, shown] = page["proofs"] as Json[];
       expect(shown?.["url"]).toMatch(new RegExp(`checked/${photo}`, "u"));

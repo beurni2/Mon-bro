@@ -9,7 +9,8 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
 
 /**
  * The files that take 20 seconds or more on ci's machines, and how long, as run 52289789169's log says it on 28 December
- * 2026. A new long one goes here; one that's missing, or a time that has changed, only makes the parts less even.
+ * 2026. A new long one goes here; one that's missing, or a time that has changed, only makes the parts less even. One that
+ * goes away, or changes its name, leaves here too (./db/parts.test.ts).
  */
 export const SECONDS: Readonly<Record<string, number>> = {
   "src/money/never-had-statements.test.ts": 208,
