@@ -15,6 +15,7 @@ import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import type { PartnerAdapter } from "./money/partner.ts";
 import type { PayoutKeys } from "./money/payout-number.ts";
+import type { PickupKeys } from "./pickup-codes.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
@@ -59,6 +60,8 @@ export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
   readonly partner?: PartnerAdapter | undefined;
   /** What opens a payout account's number, to ask that partner about it (./money/account-check.ts; T13). */
   readonly payoutKeys?: PayoutKeys | undefined;
+  /** What seals the code of a purchase a plan gives its buyer (./campaign-end.ts `finishPlace`; T13): where there's a partner. */
+  readonly pickupKeys?: PickupKeys | undefined;
   /** The active embedding model's adapter (./ai/embedding.ts): the test adapter, `fake` (FQ93). */
   readonly embedding: EmbeddingAdapter;
 };

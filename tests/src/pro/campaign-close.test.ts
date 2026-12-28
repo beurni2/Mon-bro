@@ -120,12 +120,6 @@ async function silent(planId: string, who: Person, how: "no_message" | "late_suc
   await plays.play("collection", its.reference, how);
   return its;
 }
-/** The partner takes back what it took for this place, now by its clock; it says so when it's next heard. */
-async function takesBack({ reference }: Taken): Promise<void> {
-  const [movement] = await kit.sql<{ theirs: string }[]>`
-    SELECT provider_reference AS theirs FROM app.simulated_movement WHERE reference = ${reference}`;
-  await plays.takeBack(movement?.theirs ?? "");
-}
 const GONE = ["provisional_xof", "next", "balance", "back_xof", "if_cancelled"];
 const said = (its: Json) => Object.keys(its).filter((field) => GONE.includes(field));
 
@@ -461,9 +455,9 @@ describe("money the partner takes back (F10; T36, T39)", () => {
     const planId = await joining.plan(at, THREE);
     const [hers, his, , closes] = await paidTwo(planId);
     until(closes - 30 * SECOND);
-    await takesBack(hers);
+    await taking.takesBack(hers);
     until(closes + 1);
-    await takesBack(his);
+    await taking.takesBack(his);
     expect(await close(planId)).toBe("checking");
     expect(await says(planId)).toEqual(["verifying", 2, null]);
     kit.clock.advance(20 * SECOND);
@@ -489,7 +483,7 @@ describe("money the partner takes back (F10; T36, T39)", () => {
     const planId = await joining.plan(at, THREE);
     const [, his, , closes] = await paidTwo(planId);
     until(closes + 1);
-    await takesBack(his);
+    await taking.takesBack(his);
     expect(await close(planId)).toBe("checking");
     kit.clock.advance(20 * SECOND);
     await paying.heard();
@@ -516,7 +510,7 @@ describe("money the partner takes back (F10; T36, T39)", () => {
     await paying.worked(after.paymentId);
     const token = tokenOf((await paying.payment(after.paymentId, binta()))["pay_url"]);
     until(closes - MINUTE);
-    await takesBack(before);
+    await taking.takesBack(before);
     until(closes - 10 * SECOND);
     expect(await theirs.decide(token, "paid")).toMatchObject({ state: "paid" });
     until(closes);
@@ -528,7 +522,7 @@ describe("money the partner takes back (F10; T36, T39)", () => {
       return { ...heard, movements: heard.movements.map((each) => ({ ...each, amount: 5_000 })) };
     };
     until(closes + 30 * SECOND);
-    for (const its of [across, after, wrong]) await takesBack(its);
+    for (const its of [across, after, wrong]) await taking.takesBack(its);
     kit.clock.advance(20 * SECOND);
     await paying.heard();
     for (const its of [before, across, after, wrong])
@@ -547,7 +541,7 @@ describe("money the partner takes back (F10; T36, T39)", () => {
     until(closes + 10 * MINUTE);
     await again();
     expect(await close(planId)).toBe("successful");
-    await takesBack(hers);
+    await taking.takesBack(hers);
     kit.clock.advance(20 * SECOND);
     await paying.heard();
     expect(await says(planId)).toEqual(["successful", 2, 12_000]);
@@ -618,7 +612,7 @@ describe("one decision (T24, T36, T55)", () => {
       expect(await says(planId), first).toEqual(["successful", counted, counted === 2 ? 12_000 : 15_000]);
       await paying.heard();
       const [state, , owed] = await taking.booked(his);
-      expect([state, owed], first).toEqual(first === "word" ? ["open", []] : ["cancelled", ["3000 no_place"]]);
+      expect([state, owed], first).toEqual(first === "word" ? ["successful", []] : ["cancelled", ["3000 no_place"]]);
       kit.clock.advance(20 * MINUTE);
       await again();
     }

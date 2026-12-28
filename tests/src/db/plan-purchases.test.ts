@@ -1,9 +1,10 @@
-// What a buyer collects from a Plan d'offre that succeeded is held by db/migrations/0090_plan_purchase.sql, whatever the
+// What a buyer collects from a Plan d'offre that succeeded is held by db/migrations/0090_plan_purchase.sql, and to the
+// final price of their order by 0091_place_sold.sql (docs/plans/stage-6-close-money.md), whatever the
 // API sends (spec §9, §13, §14; ADR-078; T22, T23, T36, T39; docs/plans/stage-6-purchase.md): one reservation for a place
 // that counted, at the plan's terms and its final price; its unit from the plan's pool, moved once; what's left to pay;
 // and no deadline that ends it. Each test writes its own rows, in a transaction that is rolled back.
 import { randomBytes } from "node:crypto";
-import { drainPool, lockLine, makePurchase, pickupKeys } from "@monbro/api/testing";
+import { drainPool, lockLine, lockOrder, makePurchase, pickupKeys, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -281,6 +282,50 @@ describe("the purchase of a place that counted (T36, T39)", () => {
       ])
         expect(await change(to), JSON.stringify(to)).toBe(REFUSED);
       expect(await change({ state: "collected", ended_at: THEN })).toBe(TAKEN);
+    });
+  });
+});
+
+describe("a buyer's final price and their purchase (0092; F09, F11)", () => {
+  /** Their order's price is written. */
+  const priced = async (tx: TransactionSql, placeId: string, amount: number) => {
+    const [its] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
+    await setFinalPrice(tx, await lockOrder(tx, its?.order_id ?? ""), amount, clock(THEN));
+  };
+  /** What a commit would say of `run`. */
+  const committed = (tx: TransactionSql, run: (sp: TransactionSql) => Promise<unknown>) =>
+    tried(tx, async (sp) => {
+      await run(sp);
+      await sp`SET CONSTRAINTS app.paid_order_place_sold, app.reservation_place_sold IMMEDIATE`;
+    });
+
+  it("are committed together, at one price, whichever is written first", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { plan, first, second } = await succeeded(tx);
+      await drains(tx, plan);
+      const pricedFirst = async (sp: TransactionSql) => {
+        await priced(sp, first, 12_000);
+        await buys(sp, plan, first);
+      };
+      expect(await committed(tx, pricedFirst)).toBe(TAKEN);
+      const boughtFirst = async (sp: TransactionSql) => {
+        await buys(sp, plan, first);
+        await priced(sp, first, 12_000);
+      };
+      expect(await committed(tx, boughtFirst)).toBe(TAKEN);
+
+      expect(await committed(tx, (sp) => priced(sp, first, 12_000)), "a price and no purchase").toBe(REFUSED);
+      expect(await committed(tx, (sp) => buys(sp, plan, first)), "a purchase and no price").toBe(REFUSED);
+      const apart = async (sp: TransactionSql) => {
+        await priced(sp, first, 12_000);
+        await buys(sp, plan, second);
+      };
+      expect(await committed(tx, apart), "each to another buyer").toBe(REFUSED);
+      const dearer = async (sp: TransactionSql) => {
+        await priced(sp, first, 15_000);
+        await buys(sp, plan, first);
+      };
+      expect(await committed(tx, dearer), "at another price").toBe(REFUSED);
     });
   });
 });

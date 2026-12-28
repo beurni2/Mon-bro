@@ -135,7 +135,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 6d | `api/st6-leave` | Cancelling a place; a plan cancelled with places paid, by the shop (`docs/plans/stage-6-leave.md`) | F06 | |
 | 7a | `api/st6-close` | The roster, the check, the decision; payments followed several at once (`docs/plans/stage-6-close.md`) | F07, F08, F10's price, F15 | |
 | 7b | `api/st6-purchase` | The fourth source in the database and in every read of a reservation; the movement `allot`, from the plan's pool to the buyer's reservation, while the line is short of units too; an archived product still takes a loss while a buyer waits for a unit of it; the counter refuses such a purchase until 8a (`docs/plans/stage-6-purchase.md`) | T22, T23; a plan that succeeds with one unit uncovered | B23, B24, M12, M16 |
-| 7c | `api/st6-close-money` | Each buyer's money and purchase after the end | F09, F11, F16's plan half | |
+| 7c | `api/st6-close-money` | Each buyer's final price, what's above it back, and their purchase, in one transaction by the worker's `campaign.place` (`docs/plans/stage-6-close-money.md`) | F09, F11, F16's plan half | |
 | 7d | `api/st6-purchase-ends` | What ends a purchase with its money: a case's decision, a payment taken back; its cases | F10's second half, F14's plan half | B17 to B21, B23, B28, M15 |
 | 8a | `api/st6-counter` | The counter with a deposit or a full payment, the receipt, FQ125's hours | A10 for a plan's purchase | B24, M16, M17 |
 | 8b | `api/st6-not-supplied` | A piece the shop can't supply; one nobody collected; savings | F12, A13 | M16, B27 |

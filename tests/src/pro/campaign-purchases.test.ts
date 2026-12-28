@@ -1,9 +1,9 @@
 // What each buyer collects from a Plan d'offre that succeeded (spec §13, §14; ADR-078; B23, B24, M12, M16; T7, T9, T22, T36,
 // T39, T43; docs/plans/stage-6-purchase.md): a reservation and a purchase among their others and on the shop's boards, at
-// the final price, beside what was paid online. Over the routes, once the plan has closed with the worker's own jobs; the
-// purchases are made here as the worker will make them. What the database refuses is ../db/plan-purchases.test.ts's.
+// the final price, beside what was paid online. Over the routes, once the plan has closed with the worker's own jobs.
+// The money beside is ./campaign-money.test.ts's; what the database refuses, ../db/plan-purchases.test.ts's.
 import { randomUUID } from "node:crypto";
-import { lockLine, makePurchase, pickupKeys, type PartnerAdapter } from "@monbro/api/testing";
+import { finishPlace, type PartnerAdapter } from "@monbro/api/testing";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Counter, idOf, keyed, type Person, type Who } from "../counter/counter.ts";
@@ -72,22 +72,17 @@ async function again(): Promise<void> {
   moussa = await counter.again(moussa);
   at = { ...at, owner: await counter.again(at.owner) };
 }
-/** What the buyer of the place `id` collects, made behind the locks and the clock the worker's job will take. */
-const gives1 = (planId: string, id: string) =>
-  kit.sql.begin(async (tx) => {
-    await tx`SELECT 1 FROM app.campaign WHERE id = ${planId} FOR SHARE`;
-    await tx`SELECT 1 FROM app.variant WHERE id = ${fan()} FOR SHARE`;
-    const line = await lockLine(tx, { branchId: at.branchId, variantId: fan(), condition: "new" });
-    const now = await kit.clock.sample(tx);
-    return makePurchase(tx, line, id, { keys: pickupKeys(kit.auth.pickupKey), now });
-  });
-/** The purchases of the plan's buyers who counted, in the order of their places: their reservations' ids. */
+/** What the worker makes for each buyer who counted, in the order of their places: their reservations' ids. */
 async function gives(planId: string): Promise<string[]> {
   const counted = await kit.sql<{ id: string }[]>`
     SELECT p.id FROM app.campaign_roll w JOIN app.participation p ON p.id = w.participation_id
     WHERE w.campaign_id = ${planId} AND w.counted AND p.ended_at IS NULL ORDER BY p.taken_at`;
   const made: string[] = [];
-  for (const { id } of counted) made.push(await gives1(planId, id));
+  for (const { id } of counted) {
+    expect(await paying.works("campaign.place", id)).toBe("sold");
+    const [its] = await kit.sql<{ id: string }[]>`SELECT id FROM app.reservation WHERE participation_id = ${id}`;
+    made.push(its?.id ?? "");
+  }
   return made;
 }
 /** The plan's close, and what the worker does then: its price, and the units nobody will collect. */
@@ -371,38 +366,39 @@ describe("beside what they reserve at the shop's own price (FQ115, FQ117)", () =
   });
 });
 
+/** The worker's job for the place `id`, by a worker whose claim another took: what it does stands or falls by itself. */
+const another = (id: string) =>
+  finishPlace(paying.worker, {
+    ...{ id: "job_another", kind: "campaign.place", subjectId: id },
+    ...{ claim: 1, attempt: 1, crashes: 0 },
+  });
+
 describe("the unit kept for a buyer whose money goes back before it's made (T22, T39)", () => {
   it("is given back by the worker, whose purchase of the other changes nothing", async () => {
-    const before = await line();
     const { planId, hers, his } = await closed();
-    const [onHand = 0, free = 0, reserved = 0, pooled = 0] = before;
-    expect(await line()).toEqual([onHand, free - 2, reserved, pooled + 2]);
-    const [movement] = await kit.sql<{ theirs: string }[]>`
-      SELECT provider_reference AS theirs FROM app.simulated_movement WHERE reference = ${hers.reference}`;
-    await paying.plays.takeBack(movement?.theirs ?? "");
-    // The worker hears it, then gives the unit back.
-    await paying.heard();
+    const [onHand = 0, free = 0, reserved = 0, pooled = 0] = await line();
+    await taking.takesBack(hers);
+    await paying.hearsFirst();
     expect(place(await joining.mine(planId, awa))).toMatchObject({ ended_because: "payment_taken_back" });
-    expect(await line()).toEqual([onHand, free - 1, reserved, pooled + 1]);
-    await expect(gives1(planId, hers.placeId)).rejects.toMatchObject({ code: "23000" });
-    await gives1(planId, his.placeId);
-    expect(await line()).toEqual([onHand, free - 1, reserved + 1, pooled]);
+    expect(await line()).toEqual([onHand, free, reserved, pooled]);
+    expect(await paying.works("campaign.units", planId)).toBe("returned");
+    expect(await line()).toEqual([onHand, free + 1, reserved, pooled - 1]);
+    expect(await paying.works("campaign.place", hers.placeId)).toBe("settled");
+    expect(await listed("/v1/me/reservations", awa)).toEqual([]);
+    expect(await paying.works("campaign.place", his.placeId)).toBe("sold");
+    expect(await line()).toEqual([onHand, free + 1, reserved + 1, pooled - 2]);
   });
 });
 
 describe("once each (T22, T54)", () => {
-  it("whoever makes them, together or again", async () => {
+  it("whichever worker makes them, together or again", async () => {
     const { planId, hers, his } = await closed();
-    const made = await Promise.allSettled(
-      [hers, hers, his, hers, his].map(({ placeId }: Taken) => gives1(planId, placeId)),
-    );
-    expect(
-      made.map((one) => (one.status === "rejected" ? (one.reason as { code?: string }).code : "made")).sort(),
-    ).toEqual(["23505", "23505", "23505", "made", "made"]);
-    await expect(gives1(planId, hers.placeId)).rejects.toMatchObject({ code: "23505" });
+    const five = [hers, hers, his, hers, his].map(({ placeId }: Taken) => another(placeId));
+    expect(await Promise.all(five)).toEqual(five.map(() => "superseded"));
+    for (const { placeId } of [hers, his]) expect(await paying.works("campaign.place", placeId)).toBe("settled");
     const rows = await kit.sql<{ place: string }[]>`
       SELECT r.participation_id AS place FROM app.reservation r JOIN app.participation p ON p.id = r.participation_id
       WHERE p.campaign_id = ${planId}`;
-    expect(new Set(rows.map(({ place }) => place))).toEqual(new Set([hers, his].map(({ placeId }: Taken) => placeId)));
+    expect(rows.map(({ place }) => place).sort()).toEqual([hers, his].map(({ placeId }: Taken) => placeId).sort());
   });
 });

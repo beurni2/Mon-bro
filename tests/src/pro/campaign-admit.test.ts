@@ -544,33 +544,7 @@ describe("another sum than asked", () => {
 });
 
 describe("a case decided for the buyer", () => {
-  const write = (who: { access: string }, path: string, payload?: Json, version?: number) =>
-    call(kit, "POST", path, who.access, {
-      ...(payload === undefined ? {} : { payload }),
-      headers: { ...keyed(randomUUID()), ...(version === undefined ? {} : { "if-match": `"${String(version)}"` }) },
-    });
-  /** `its` buyer's case, answered by the shop, up to the decision that gives everything back, still to be sent. */
-  async function deciding(its: Taken): Promise<() => ReturnType<typeof write>> {
-    const report = { kind: "payment_problem", payment: { payment_id: its.paymentId, problem: "asked_more" } };
-    const opened = made(await write(its.who, "/v1/support-cases", { ...report, statement: "On me demande plus." }));
-    const admin = await operator(kit, "admin");
-    const path = `/v1/studio/support-cases/${idOf(opened)}`;
-    const standsAt = async () => answered(await call(kit, "GET", path, admin.access))["version"] as number;
-    const question = { text: "Avez-vous demandé plus que prévu ?", question: true };
-    made(await write(admin, `${path}/shop-messages`, question, await standsAt()));
-    const cases = `/v1/branches/${at.branchId}/support-cases`;
-    const sides = answered(await call(kit, "GET", cases, at.owner.access))["items"] as Json[];
-    // The newest first: a shop's earlier cases stay in its list.
-    const side = idOf(sides[0] ?? {});
-    made(await write(at.owner, `${cases}/${side}/messages`, { text: "C’est une erreur de notre part." }));
-    const version = await standsAt();
-    const preview = answered(await write(admin, `${path}/decision-previews`));
-    const decision = {
-      ...{ preview_id: preview["preview_id"], decision: "given_back", message: "La boutique a reconnu son erreur." },
-      ...{ shop_message: "Le dossier est clos.", reason: "La boutique l’a écrit." },
-    };
-    return () => write(admin, `${path}/decision`, decision, version);
-  }
+  const deciding = (its: Taken) => taking.deciding(at, its);
 
   it("before the close ends the place, and all of it goes back (T43; F14)", async () => {
     const planId = await joining.plan(at, PAIR);

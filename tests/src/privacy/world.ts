@@ -5206,7 +5206,8 @@ export async function plantWorld(
    * The two buyers' places in the plan `joined`, as joinCampaign leaves one: the owning buyer's, which the partner's word
    * then confirmed; the other's, still being paid. And the owning buyer's, paid, in `ended`, which its shop then cancels
    * (`by`), its worker still to come; and both in `sold`, decided since: the owning buyer's counted, the other's payment
-   * never came. Each is its buyer's alone (T9), its payment Studio's finance's too.
+   * never came. Each is its buyer's alone (T9), its payment Studio's finance's too; and the order of the one that counted,
+   * a sale since.
    * And a quote of `quoted` that `stranger`, who's no role, holds.
    */
   async function plantPlaces(
@@ -5240,16 +5241,26 @@ export async function plantWorld(
           WHERE id = ${place.paymentId}`;
       });
       // The one still being paid may be what has waited longest: planted before the payments' own.
-      const inStudio = paid ? PAYMENTS : [PAYMENTS, MEASURES];
-      const own = (values: readonly string[], onlyIn: readonly string[], what: string): Sentinel => ({
+      const inStudio = paid ? [PAYMENTS] : [PAYMENTS, MEASURES];
+      // A sale since its plan was decided (0092): finance reads its payment's id and its order among those whose money
+      // isn't its shop's yet (S11; T42), as any sale nobody has collected.
+      const asSale = collects ? [HELD_SALES] : [];
+      const own = (values: readonly string[], onlyIn: readonly string[], what: string, also = asSale): Sentinel => ({
         ...shopSentinel(`${label}: ${what}`, values, [role]),
-        ...{ onlyIn, alsoTo: inStudio },
+        ...{ onlyIn, alsoTo: [...inStudio, ...also] },
       });
       sentinels.push(
         { ...shopSentinel(`${label}: its id`, [place.id], [role]), onlyIn: MY_PLACES },
         own([place.paymentId], [...MY_PLACES, ...MY_PAYMENTS, ...(collects ? MY_COLLECTED : [])], "its payment's id"),
-        own([its.payment], MY_PAYMENTS, "its payment's reference"),
-        { ...shopSentinel(`${label}: its order`, [place.orderId, its.order, ...theirs], []), alsoTo: ONE_PAYMENT },
+        own([its.payment], MY_PAYMENTS, "its payment's reference", []),
+        {
+          ...shopSentinel(`${label}: its order`, [place.orderId, its.order], []),
+          alsoTo: [ONE_PAYMENT, ...asSale],
+        },
+        ...theirs.map((one) => ({
+          ...shopSentinel(`${label}: the partner's reference`, [one], []),
+          alsoTo: ONE_PAYMENT,
+        })),
         shopSentinel(`${label}: its quote`, [place.quoteId], []),
         paid
           ? shopSentinel(`${label}: the partner's page, answered`, [token], [])
@@ -5291,9 +5302,9 @@ export async function plantWorld(
 
   /**
    * What the owning buyer collects from `planId`, whose place `placeId` counted (`PlantedWorld["campaigns"]`; B23, M16;
-   * ADR-078; 0091), as `makePurchase` writes it: the reservation at the final price, its unit from the plan's pool, the
-   * purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's counter's; its code the
-   * buyer's alone, in getPickupCode alone (T13).
+   * ADR-078; 0091, 0092), as `finishPlace` writes it: their order's price, the reservation at that price, its unit from
+   * the plan's pool, the purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's
+   * counter's; its code the buyer's alone, in getPickupCode alone (T13).
    */
   async function plantCollected(planId: string, placeId: string): Promise<PlantedWorld["campaigns"]["collected"]> {
     const keys = pickupKeys(auth.pickupKey);
@@ -5308,12 +5319,18 @@ export async function plantWorld(
       { label: `${label}: its pickup code`, forms: [code], visibleTo: ["buyer.owner"], onlyIn: ["getPickupCode"] },
     );
     const branchId = await sql.begin(async (tx) => {
-      const [plan] = await tx<{ branch_id: string; variant_id: string; person: string; due: number }[]>`
-        SELECT c.branch_id, c.variant_id, c.published_by AS person, (e.final_xof - c.upfront_xof)::int AS due
+      const [plan] = await tx<{ branch_id: string; variant_id: string; person: string; price: number; due: number }[]>`
+        SELECT c.branch_id, c.variant_id, c.published_by AS person, e.final_xof::int AS price,
+               (e.final_xof - c.upfront_xof)::int AS due
         FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id WHERE c.id = ${planId}`;
       if (plan === undefined) throw new Error("privacy: the plan with a purchase wasn't decided");
       const line = await lockLine(tx, { branchId: plan.branch_id, variantId: plan.variant_id, condition: "new" });
-      const at = isoOf(await clock.sample(tx));
+      const [place] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
+      const order = await lockOrder(tx, place?.order_id ?? "");
+      const now = await clock.sample(tx);
+      const at = isoOf(now);
+      // Its price and the purchase together (0092).
+      await setFinalPrice(tx, order, plan.price, now);
       await tx`
         INSERT INTO app.reservation (id, user_id, source, participation_id, branch_id, registration_id, variant_id,
                                      catalog_version, condition, alternative, quantity, unit_price_xof, fees, total_xof,

@@ -32,7 +32,7 @@ The contract doesn't change: 2a and 2b declared every field.
 
 1. **At the close,** the worker looks at the list. If the partner hasn't answered for some of its payments, it's asked about all of them at once.
 2. **For ten minutes at most,** from that first question (FQ25). A worker that wakes late gives them their ten minutes all the same. As soon as the last one has its answer, the plan is decided (FQ142).
-3. **The decision,** in one transaction under the plan's lock: how many counted, successful or not, the final price, the version of the rules (1), and what's said of each place. It writes the job of the units and one for each place that ends. It takes no order's lock.
+3. **The decision,** in one transaction under the plan's lock: how many counted, successful or not, the final price, the version of the rules (1), and what's said of each place. It writes the job of the units and one for each place still open. It takes no order's lock.
 
 The final price is that of the greatest threshold reached by how many counted; below the minimum there's none. The database works both out again from the plan's own terms and refuses any other (`check_campaign_end`). It refuses a decision that comes before the close, or before those ten minutes while an answer is still missing, and a second one, whatever it says.
 
@@ -49,7 +49,7 @@ The final price is that of the greatest threshold reached by how many counted; b
 | A buyer who counted (B21) | `counted`: what's left to pay at the shop, or what comes back when they paid in full, « à venir » | ended, `minimum_not_met`, with what comes back |
 | One who didn't | ended, and why: not confirmed in time, refused, another sum… | the same |
 
-The place of a buyer who counted in a successful plan stays open in the books: 7c gives it its final price and its purchase. Any other ends by its own job, as a cancelled plan's do.
+The place of a buyer who counted in a successful plan stays open in the books until its own job gives it its final price and its purchase (7c, `docs/plans/stage-6-close-money.md`). Any other ends by its own job, as a cancelled plan's do.
 
 **The units:** a successful plan keeps one for each buyer who counted and gives the others back at once, covering first what the line is short of. A plan below its minimum gives them all back.
 
@@ -74,6 +74,6 @@ By hand, not by a test: a plan of a thousand places, all paid, was decided in un
 ## 8. What the next slices take from here
 
 - **7b, the purchase:** `allot` takes each kept unit out of the plan's pool. `check_campaign_move` lets a plan give back only what nobody will collect: it changes there.
-- **7c, each buyer's money:** a job for each place that counted, which none has yet (`endCampaign`, `goesOn`): the order's final price, what a full payment has above it, the purchase.
+- **7c, each buyer's money** (done, `docs/plans/stage-6-close-money.md`): a job for each place that counted: the order's final price, what a full payment has above it, the purchase.
 - **7d:** what ends such a purchase, and the shop's `result` (M15). The unit of a buyer whose money went back between the close and their purchase is 7b's.
 - **9, Studio:** the close's delay, the list and the check on S06.

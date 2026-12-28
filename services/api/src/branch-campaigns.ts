@@ -219,7 +219,7 @@ async function pageOf(deps: Deps, tx: Tx, branchId: string, campaignId: string, 
  * the policy, the plan's lock, the policy again at the clock after it (T1). One already decided or cancelled,
  * STATE_CONFLICT; another branch's, NOT_FOUND, with a key or without (T7). A shop that may publish no more may still
  * cancel. Whoever has a place in it gets back all they paid for the product. Its units go back by a job, and each of its
- * places ends by one (./campaign-end.ts `returnUnits`, `endPlace`).
+ * places ends by one (./campaign-end.ts `returnUnits`, `finishPlace`).
  */
 export async function cancelBranchCampaign(
   deps: Deps,

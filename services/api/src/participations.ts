@@ -6,7 +6,7 @@
 // While its five minutes run it's `paying`; after them, or once the plan has closed, what the partner did isn't known,
 // so it's `checking` and never lost by that alone (T35). It counts for others by its own row (./campaign-view.ts). Once its
 // plan is cancelled it has ended, and what it paid comes back: both are read from that decision, before the worker has
-// ended its order (./campaign-end.ts `endPlace`; docs/plans/stage-6-leave.md section 3).
+// ended its order (./campaign-end.ts `finishPlace`; docs/plans/stage-6-leave.md section 3).
 
 import type postgres from "postgres";
 import { paymentRows, type PaymentRow } from "./money/payment-reads.ts";
