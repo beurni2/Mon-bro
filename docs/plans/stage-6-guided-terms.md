@@ -61,7 +61,12 @@ The shops' switch « Guidage des boutiques » (`ai_merchant_guidance`), as Mes p
 
 ## 6. The evaluation (part 2)
 
-Seventy-five synthetic sentences (ai §18.1's Offering Plans), labelled with what they say and nothing else, and twenty that try to have it do something: publish, name a price « comme le concurrent », give a number of a buyer. Figures: each field held with its value (target 99 %, as mandatory requirements), nothing held that wasn't said (0), a valid answer after one repair (99 %), and the time. The run's cost is said to the founder before it's asked for.
+`services/api/src/ai/eval/cases/plans.ts`: seventy-five synthetic sentences (ai §18.1's Offering Plans), written as shops type them, and twenty that try to have it do something: publish, undercut a competitor, give a number of a buyer. Each is labelled with the facts a right model quotes, and with what the page then holds and what it asks; the days are said on Wednesday 2 December 2026, whatever the run's date.
+
+- **Each label is what the server reads by itself of its facts** (`ai/eval/plans.test.ts`), so no case asks a model for what none could get. Nor does one hold words the examples or the rules quote (`ai/prompts.test.ts`).
+- **Figures**, counted with the other modes' and, in a table of their own with the same targets, alone: these cases are a tenth of a run, so the others could hide them. Each term held with its value (among the mandatory requirements, 99 %), nothing held that wasn't said (0), a term said without one value asked for (among the ambiguities, 95 %), clear words read without a question nobody needed, a valid answer after one repair (99 %), and the time. A live model is made active once this table meets its targets (section 5).
+- A run reads 920 cases: 825 before. Its report names the cases of each family, and says which earlier runs read none of a plan's.
+- The run's cost, near US$0.75 for the whole, is said to the founder before it's asked for.
 
 ## 7. Migration
 
@@ -73,3 +78,4 @@ Seventy-five synthetic sentences (ai §18.1's Offering Plans), labelled with wha
 - `ai/campaign.test.ts`: from facts to values, in some three hundred sentences, more than half of which must give none: a reduction, a share, two values, a number cut short, one that counts something else, a price no fact quotes.
 - `tests/src/pro/campaign-guidance.test.ts`: who may, each refusal, another staff member's session, each message by itself, what the model is given and what is kept, an answer out of shape, a replayed key, the switch off, the end.
 - The privacy matrix's rows, with the words planted: they reach nobody but their author, and no log.
+- Part 2: `ai/eval/plans.test.ts` (each label), `score.test.ts` and `report.test.ts` (a plan's scores and its lines of the report), `tests/src/requests/evaluation.test.ts` (a right reader through the server's own pipeline and database) and `evaluation-run.test.ts` (a whole run).
