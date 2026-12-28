@@ -50,7 +50,7 @@ No screen changes in this slice, and no Lab state is added: the screens that rea
 - The server's `Date` header gives an answer's time when its body has no `server_time`, to the second.
 
 - The stored session gains `cache_tag`, a random id made at sign-in, optional so a session stored by a Stage 0 build stays signed in: it gets one at launch (`tagSession`).
-- A refresh lost twice (both tries offline) leaves the old refresh token; if the next try comes more than 30 seconds after the lost one reached the server, the contract treats it as reuse and ends the session (ADR-008), and the person signs in again. That is the contract's rule for a stolen token, kept as it is; the immediate retry makes it rarer.
+- A refresh lost twice (both tries offline) leaves the old refresh token, and the next try, whenever it comes, gets new ones: nobody has used those of the lost answer (ADR-080, FQ147, since 28 December 2026; before, only for 30 seconds, and the person signed in again).
 
 ## The review (8 December 2026)
 

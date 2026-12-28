@@ -63,9 +63,8 @@ export function newSeed(): Buffer {
 
 /**
  * The tokens that follow a refresh token, derived from it, the key and the random seed stored on the
- * spent token's row: a retry with the same refresh token within the contract's 30 seconds answers
- * the same pair, which the database can't give back since it keeps only hashes. Computing them takes
- * all three, so neither the key with an old token, nor a copy of the database, gives the chain.
+ * spent token's row: a retry with the same refresh token answers the same pair (ADR-080), which the
+ * database can't give back since it keeps only hashes. Computing them takes all three, so neither the key with an old token, nor a copy of the database, gives the chain.
  */
 export function successorTokens(
   key: Buffer,

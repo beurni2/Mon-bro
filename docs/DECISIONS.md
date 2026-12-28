@@ -93,6 +93,7 @@ Decision: The API is its own identity provider.
 Alternatives: Supabase Auth's phone sign-in, which would tie the provider to its list or a hook, and split identity across two systems beside the branch grants and Studio roles.
 Consequences: More identity code in Stage 0, covered by the privacy matrix. The provider's key lives only in Fly secrets.
 Links: spec §2, §18, §32; T21; FQ11.
+Update 2026-12-28 (`claude/session-renewal`): amended by ADR-080 for a renewal whose answer was lost.
 
 ## ADR-009 · A simulated partner until one is contracted · 2026-12-02 · decided
 Context: No payment partner or network is selected (spec §15, §40; FQ21). The spec allows ordinary shopping and synthetic financial fixtures to be tested internally meanwhile, labelled as such (spec §34).
@@ -1078,3 +1079,17 @@ Alternatives:
 - **Admit a payment in a job after the partner's word:** the word commits on the order, then a job takes the plan. Simpler to add, but « Tu participes ! » would come a moment after « Paiement confirmé », and a close could decide between the two while the money is already in our books.
 Consequences: joins of one plan go one after the other; slice 6a measures two hundred at once on a real database before the rest is built on it. Slice 6c first moves Stage 4's paths onto this order, with no other change. To undo: nothing is built on it before the founder's answer.
 Links: spec §9, §11, §12, §31, §33; `docs/INVARIANTS.md` T1, T24, T34 to T37, T42; ADR-042, ADR-077, ADR-078; F02 to F06, F10, F15; `docs/plans/stage-6-api.md` sections 2, 6 and 10.
+
+## ADR-080 · A renewal whose answer was lost may be asked again until its tokens are used · 2026-12-28 · approved
+Context: ADR-008's refresh tokens are rotated on use. A phone that never had the answer still has the spent one alone: shown again within 30 seconds it got the same tokens, and later it ended the session, as a stolen one does. An access token lives 15 minutes, so nearly each opening of the app renews, and on a weak connection people were signed out with their drafts gone (T52).
+Decision: The founder's answer to FQ147, 27 December 2026: « Yes, let the phone retry ».
+- **The same installation may ask again with its spent token until the tokens that followed are used.** It gets the same ones, or another pair once their access token has expired; the pair replaced never works, and ends the session if it's ever shown.
+- **Used** means that the access token opened a request, or that the refresh token was itself renewed. The first is now kept (`app.session_token.used_at`).
+- **After that, a spent token ends the whole session,** as before; except within 30 seconds of the renewal while the next refresh token is unspent, as before, for two pages asked at once.
+- Another installation, a token past its 30 days and a Studio session past its 12 hours: as before.
+Alternatives:
+- **A longer window than 30 seconds:** a phone cut off for longer is still signed out, and a copied token works all that time even beside a phone that renewed.
+- **The app keeps the draft for whoever signs in again with the same number:** it saves the draft alone, and each lost answer still costs a code by SMS.
+- **The spent token always gives the same pair again:** simplest, but past the access token's 15 minutes that pair needs a renewal of its own, and the token never had by the phone would stay good for 30 days.
+Consequences: one write for each access token, at its first request. Somebody with a copy of both the refresh token and the installation's id may renew for as long as the phone hasn't used its new tokens; the session ends for both when the phone comes back. To undo: refuse the pair whose 30 seconds are over (`refreshSession`), and leave the column.
+Links: ADR-008; spec §32; T13, T21, T52; FQ147; `docs/plans/stage-4-session-renewal.md`.

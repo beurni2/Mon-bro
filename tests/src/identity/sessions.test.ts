@@ -1,6 +1,6 @@
-// Sessions (ADR-008; T1, T13, T21; docs/plans/stage-0-identity.md, "Limits and lifetimes"), through
-// the API, with the fake clock: the access token's 15 minutes; refresh rotation, the 30-second retry,
-// reuse and another installation revoking the whole session; the app's 30 days; sign-out; a Studio
+// Sessions (ADR-008, ADR-080; T1, T13, T21; docs/plans/stage-0-identity.md, "Limits and lifetimes";
+// docs/plans/stage-4-session-renewal.md), through the API, with the fake clock: the access token's 15 minutes; refresh
+// rotation, the phone whose answer was lost, reuse and another installation revoking the whole session; the app's 30 days; sign-out; a Studio
 // session ending at its 12 hours, refresh or not; every refused token answering alike.
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, describe, expect, it } from "vitest";
@@ -21,8 +21,29 @@ function pair(answer: LightMyRequestResponse): { access: string; refresh: string
   return { access: body["access_token"] as string, refresh: body["refresh_token"] as string };
 }
 
+/** The clock's time, in milliseconds. */
+const now = () => Number(kit.clock.peek().epochMicroseconds / 1000n);
+
 async function status(token: string): Promise<number> {
   return (await kit.get("/v1/me", token)).statusCode;
+}
+
+/** Why the session of `phone`'s one sign-in was revoked, or null. */
+async function revokedBecause(phone: string): Promise<string | null | undefined> {
+  const rows = await kit.sql<{ because: string | null }[]>`
+    SELECT s.revoked_because AS because FROM app.session s JOIN app.user_phone p ON p.user_id = s.user_id
+    WHERE p.phone_e164 = ${phone}`;
+  expect(rows).toHaveLength(1);
+  return rows[0]?.because;
+}
+
+/** A session renewed once, whose answer the phone never had: the token it still has, and the pair it hasn't. */
+async function lost(phone = kit.number()) {
+  const installation = kit.installation();
+  const first = await kit.signIn(phone, installation);
+  expect(await status(first.access)).toBe(200);
+  const never = pair(await refresh(first.refresh, installation));
+  return { phone, installation, first, never, again: () => refresh(first.refresh, installation) };
 }
 
 describe("an access token", () => {
@@ -93,7 +114,7 @@ describe("an access token", () => {
   });
 });
 
-describe("refreshing (ADR-008)", () => {
+describe("refreshing (ADR-008, ADR-080)", () => {
   it("swaps the refresh token for a new pair, and a retry within 30 seconds gets the same pair", async () => {
     const installation = kit.installation();
     const first = await kit.signIn(kit.number(), installation);
@@ -110,30 +131,23 @@ describe("refreshing (ADR-008)", () => {
     expect(retried.json<Json>()["access_expires_at"]).toBe(swapped.json<Json>()["access_expires_at"]);
   });
 
-  it("revokes the whole session when a spent refresh token comes back after 30 seconds", async () => {
-    const installation = kit.installation();
-    const first = await kit.signIn(kit.number(), installation);
-    const next = pair(await refresh(first.refresh, installation));
+  it("revokes the whole session when a spent refresh token comes back 30 seconds after, its successors in use", async () => {
+    const { phone, installation, never: next, again } = await lost();
+    expect(await status(next.access)).toBe(200);
     kit.clock.advance(30_001);
-    expect((await refresh(first.refresh, installation)).statusCode).toBe(401);
+    expect((await again()).statusCode).toBe(401);
     expect(await status(next.access)).toBe(401);
     expect((await refresh(next.refresh, installation)).statusCode).toBe(401);
+    expect(await revokedBecause(phone)).toBe("refresh_reuse");
   });
 
   it("revokes the whole session when a spent refresh token comes back after its successor was used", async () => {
-    const phone = kit.number();
-    const installation = kit.installation();
-    const first = await kit.signIn(phone, installation);
-    const next = pair(await refresh(first.refresh, installation));
+    const { phone, installation, never: next, again } = await lost();
     const third = pair(await refresh(next.refresh, installation));
-    expect((await refresh(first.refresh, installation)).statusCode).toBe(401);
+    expect((await again()).statusCode).toBe(401);
     expect(await status(third.access)).toBe(401);
     expect((await refresh(third.refresh, installation)).statusCode).toBe(401);
-    const rows = await kit.sql<{ because: string | null }[]>`
-      SELECT s.revoked_because AS because FROM app.session s JOIN app.user_phone p ON p.user_id = s.user_id
-      WHERE p.phone_e164 = ${phone}
-    `;
-    expect(rows).toEqual([{ because: "refresh_reuse" }]);
+    expect(await revokedBecause(phone)).toBe("refresh_reuse");
   });
 
   it("revokes the whole session when its refresh token is used from another installation", async () => {
@@ -197,6 +211,145 @@ describe("refreshing (ADR-008)", () => {
   });
 });
 
+describe("a phone that never had the answer to its renewal (ADR-080, FQ147)", () => {
+  it("gets the same pair whenever it asks, until that pair is used", async () => {
+    const { never, again } = await lost();
+    for (const wait of [31_000, 9 * MINUTE, 5 * MINUTE]) {
+      kit.clock.advance(wait);
+      const answer = await again();
+      expect(answer.statusCode).toBe(200);
+      expect(pair(answer)).toEqual(never);
+    }
+    expect(await status(never.access)).toBe(200);
+    expect((await again()).statusCode).toBe(401);
+    expect(await status(never.access)).toBe(401);
+  });
+
+  it.each([
+    ["at the minute the access token it never had ends", 15 * MINUTE],
+    ["days later", 9 * DAY],
+  ])("gets another pair, which works, %s", async (_when, wait) => {
+    const { phone, installation, first, never, again } = await lost();
+    kit.clock.advance(wait);
+    const answer = await again();
+    expect(answer.statusCode).toBe(200);
+    const got = pair(answer);
+    expect(new Set([got.access, never.access, first.access]).size).toBe(3);
+    expect(new Set([got.refresh, never.refresh, first.refresh]).size).toBe(3);
+    const body = answer.json<Json>();
+    expect(Date.parse(body["access_expires_at"] as string)).toBe(now() + 15 * MINUTE);
+    expect(Date.parse(body["refresh_expires_at"] as string)).toBe(now() + 30 * DAY);
+    // That answer may be lost too.
+    expect(pair(await again())).toEqual(got);
+    expect(await status(got.access)).toBe(200);
+    kit.clock.advance(15 * MINUTE);
+    const next = await refresh(got.refresh, installation);
+    expect(next.statusCode).toBe(200);
+    expect(await status(pair(next).access)).toBe(200);
+    expect(await revokedBecause(phone)).toBeNull();
+  });
+
+  it("gets one however many answers are lost, and none past its own token's 30 days", async () => {
+    const { phone, again } = await lost();
+    for (let day = 0; day < 29; day += 1) {
+      kit.clock.advance(DAY);
+      expect((await again()).statusCode).toBe(200);
+    }
+    kit.clock.advance(DAY);
+    expect((await again()).statusCode).toBe(401);
+    expect(await revokedBecause(phone)).toBeNull();
+  });
+
+  it("has the only pair that works: the one it never had ends the session, whoever has it", async () => {
+    const { phone, installation, never, again } = await lost();
+    kit.clock.advance(16 * MINUTE);
+    const got = pair(await again());
+    expect(await status(got.access)).toBe(200);
+    expect(await status(never.access)).toBe(401);
+    expect(await revokedBecause(phone)).toBeNull();
+    expect((await refresh(never.refresh, installation)).statusCode).toBe(401);
+    expect(await revokedBecause(phone)).toBe("refresh_reuse");
+    expect(await status(got.access)).toBe(401);
+    expect((await refresh(got.refresh, installation)).statusCode).toBe(401);
+  });
+
+  it("is refused, and the session ends, once somebody used the pair it never had", async () => {
+    const { phone, never, again } = await lost();
+    kit.clock.advance(MINUTE);
+    expect(await status(never.access)).toBe(200);
+    kit.clock.advance(3 * DAY);
+    expect((await again()).statusCode).toBe(401);
+    expect(await revokedBecause(phone)).toBe("refresh_reuse");
+  });
+
+  it("is refused from another installation, whenever it asks, and the session ends", async () => {
+    const { phone, first, never } = await lost();
+    kit.clock.advance(16 * MINUTE);
+    expect((await refresh(first.refresh, kit.installation())).statusCode).toBe(401);
+    expect(await revokedBecause(phone)).toBe("refresh_reuse");
+    expect((await refresh(never.refresh, kit.installation())).statusCode).toBe(401);
+  });
+
+  it("gets one pair when it asks twice at once, both before and after the access token's end", async () => {
+    const { again } = await lost();
+    for (const wait of [MINUTE, 16 * MINUTE]) {
+      kit.clock.advance(wait);
+      const [one, other] = await Promise.all([again(), again()]);
+      expect([one.statusCode, other.statusCode]).toEqual([200, 200]);
+      expect(pair(one)).toEqual(pair(other));
+    }
+  });
+
+  it("stays signed out once it's signed out, or refused for good", async () => {
+    const { never, again } = await lost();
+    const out = { authorization: `Bearer ${never.access}` };
+    expect((await kit.app.inject({ method: "POST", url: "/v1/auth/sign-out", headers: out })).statusCode).toBe(204);
+    kit.clock.advance(MINUTE);
+    expect((await again()).statusCode).toBe(401);
+    kit.clock.advance(DAY);
+    expect((await again()).statusCode).toBe(401);
+  });
+});
+
+describe("two pages that renew one session at once, as Studio's may", () => {
+  it("have the same pair within 30 seconds, the first having used its access token already", async () => {
+    const { never, again } = await lost();
+    expect(await status(never.access)).toBe(200);
+    kit.clock.advance(30_000);
+    expect(pair(await again())).toEqual(never);
+    expect(await status(never.access)).toBe(200);
+  });
+});
+
+describe("an access token's first use", () => {
+  /** When each of the phone's access tokens was first used, in the order they were issued. */
+  const uses = async (phone: string) =>
+    kit.sql<{ used: string | null }[]>`
+      SELECT (EXTRACT(EPOCH FROM t.used_at) * 1000)::int8::text AS used
+      FROM app.session_token t JOIN app.session s ON s.id = t.session_id JOIN app.user_phone p ON p.user_id = s.user_id
+      WHERE p.phone_e164 = ${phone} AND t.kind = 'access' ORDER BY t.issued_at`;
+
+  it("is kept once, whatever it asks, and not when it's refused", async () => {
+    const phone = kit.number();
+    const session = await kit.signIn(phone, kit.installation());
+    expect(await uses(phone)).toEqual([{ used: null }]);
+    kit.clock.advance(MINUTE);
+    const used = String(now());
+    // A person's token on one of Studio's routes: refused there, and theirs all the same.
+    expect((await kit.get("/v1/studio/overview", session.access)).statusCode).toBe(403);
+    expect(await uses(phone)).toEqual([{ used }]);
+    kit.clock.advance(MINUTE);
+    expect(await status(session.access)).toBe(200);
+    expect(await uses(phone)).toEqual([{ used }]);
+
+    const late = kit.number();
+    const other = await kit.signIn(late, kit.installation());
+    kit.clock.advance(15 * MINUTE);
+    expect(await status(other.access)).toBe(401);
+    expect(await uses(late)).toEqual([{ used: null }]);
+  });
+});
+
 describe("signing out", () => {
   it("ends the session's access and refresh tokens together, and only that session", async () => {
     const phone = kit.number();
@@ -245,6 +398,29 @@ describe("a Studio session (spec §32)", () => {
     kit.clock.advance(5 * MINUTE);
     expect((await kit.get("/v1/studio/overview", next["access_token"] as string)).statusCode).toBe(401);
     expect((await refresh(next["refresh_token"] as string, installation)).statusCode).toBe(401);
+  });
+
+  it("renews again for a browser that never had the answer, and no longer than its 12 hours", async () => {
+    const staff = kit.number();
+    const secret = await kit.enrolledStaff(staff, "finance");
+    const installation = kit.installation();
+    const { token } = await kit.studioToken(staff, installation);
+    const answer = await kit.post("/v1/auth/second-factor/verify", {
+      second_factor_token: token,
+      totp_code: kit.totp(secret),
+      installation_id: installation,
+    });
+    const session = answer.json<{ session: Json }>().session;
+    const again = () => refresh(session["refresh_token"] as string, installation);
+    expect((await again()).statusCode).toBe(200);
+    kit.clock.advance(11 * 60 * MINUTE + 50 * MINUTE);
+    const late = await again();
+    expect(late.statusCode).toBe(200);
+    expect(late.json<Json>()["refresh_expires_at"]).toBe(session["refresh_expires_at"]);
+    expect(late.json<Json>()["access_expires_at"]).toBe(session["refresh_expires_at"]);
+    expect((await kit.get("/v1/studio/overview", pair(late).access)).statusCode).toBe(200);
+    kit.clock.advance(10 * MINUTE);
+    expect((await again()).statusCode).toBe(401);
   });
 
   it("opens Studio's routes and not the app's, and an app session opens the app's and not Studio's", async () => {
