@@ -588,7 +588,7 @@ test("what's typed while the photo is sent stays when it arrives; one arriving a
   expect(filesLeft()).toEqual([]);
 });
 
-test("a photo still being checked says so, keeps Continuer open, and Réessayer asks again", async () => {
+test("a photo still being checked says so and holds Continuer until the server's word, or until it's taken out: it never goes missing unsaid", async () => {
   signIn();
   await openWith({ terms: terms() });
   nextPhoto({ name: "tele.jpg" });
@@ -598,13 +598,29 @@ test("a photo still being checked says so, keeps Continuer open, and Réessayer 
   await act(async () => {
     await jest.advanceTimersByTimeAsync(65_000);
   });
+  const next = () => screen.getByTestId("compose-next").props.accessibilityState as { disabled: boolean };
   expect(await screen.findByTestId("compose-photo-checking")).toBeTruthy();
-  expect(screen.getByTestId("compose-next").props.accessibilityState).toMatchObject({ disabled: false });
+  expect(next()).toMatchObject({ disabled: true });
   readyNow("upl_1");
   await fireEvent.press(screen.getByTestId("compose-photo-retry"));
   await settle();
   expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  expect(next()).toMatchObject({ disabled: false });
   expect(sent("POST", "/v1/me/uploads")).toHaveLength(1);
+
+  // Another, checked for as long: without it, the request goes on.
+  await fireEvent.press(screen.getByTestId("compose-photo-remove"));
+  nextPhoto({ name: "tele-2.jpg" });
+  world.verdicts = ["processing"];
+  await fireEvent.press(screen.getByTestId("compose-photo-add"));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(65_000);
+  });
+  expect(await screen.findByTestId("compose-photo-checking")).toBeTruthy();
+  expect(next()).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("compose-photo-remove"));
+  await settle();
+  expect(next()).toMatchObject({ disabled: false });
 });
 
 test("a photo that couldn't be sent keeps the other fields, and goes again under the same key", async () => {

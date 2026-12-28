@@ -4,6 +4,7 @@
 //   (`openOfferThread`), then goes under its delivery id, the buyer naming no branch (T10, T54);
 // - a send whose answer was lost is retried with the same delivery id, and lands once (T10); its
 //   words and « Envoyer » wait for « Réessayer » meanwhile, held offline (handoff 4's part 3, F34);
+// - words not sent, and a send left in doubt, are there on return, in memory alone (T14, T52);
 // - too many messages says the server's wait, keeps the words and the key;
 // - F36's wait for a reply after the buyer's last message; the branch's reply by its name, never a
 //   person's (FQ48);
@@ -15,7 +16,7 @@
 import { formatAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 
 import { purgeLostAccess } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -244,6 +245,114 @@ test("a send whose answer was lost is tried again with the same delivery id, and
   expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
   // Sent: the field free again.
   expect(screen.getByTestId("thread-field").props.editable).toBe(true);
+});
+
+test("words written and not sent are there on return, from the offer or from the request, for that shop alone, and never on the phone (T14, T52)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY, [{ author: "branch", body: ANSWER }]);
+  const other = thread(intent.id, AWA_GOUNGHIN, [{ author: "branch", body: ANSWER }]);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  await screen.unmount();
+  await open(`/recherches/${intent.id}/conversation?fil=${thr.id}`);
+  expect(screen.getByTestId("thread-field").props.value).toBe(QUESTION);
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  await screen.unmount();
+  await open(`/recherches/${intent.id}/conversation?fil=${other.id}`);
+  expect(screen.getByTestId("thread-field").props.value).toBe("");
+  await screen.unmount();
+  expect(persisted()).not.toContain(QUESTION);
+
+  // Sent, they're gone from there too.
+  await open(`/recherches/${intent.id}/conversation?fil=${thr.id}`);
+  await press("thread-send");
+  expect(screen.getByTestId("thread-field").props.value).toBe("");
+  await screen.unmount();
+  await open(`/recherches/${intent.id}/conversation?fil=${thr.id}`);
+  expect(screen.getByTestId("thread-field").props.value).toBe("");
+  expect(sent("POST", `/v1/threads/${thr.id}/messages`)).toHaveLength(1);
+});
+
+test("a send whose answer was lost, then the page left: still said on return, and « Réessayer » sends it again under its delivery id, once (T10)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  reply(`POST /v1/threads/${thr.id}/messages`, (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await press("thread-send");
+  await screen.unmount();
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByText(tb("thread.lostTitle"))).toBeTruthy();
+  expect(say.mock.calls.filter(([words]) => words.startsWith(tb("thread.lostTitle")))).toHaveLength(1);
+  expect(screen.getByTestId("thread-field").props.value).toBe(QUESTION);
+  expect(screen.getByTestId("thread-field").props.editable).toBe(false);
+  expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("thread-retry");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).toBe(sends[0]?.key);
+  expect(thr.messages).toHaveLength(1);
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  expect(screen.getByTestId("thread-field").props).toMatchObject({ value: "", editable: true });
+});
+
+test("a send left in doubt in a conversation read-only since: once read again, nothing more to send there", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
+  await press("thread-send");
+  await screen.unmount();
+  thr.state = "read_only";
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(THREAD_REFRESH_MS + 1000);
+  });
+  await open(`/recherches/${intent.id}/conversation?fil=${thr.id}`);
+  expect(screen.getByTestId("thread-closed")).toBeTruthy();
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  expect(screen.queryByTestId("thread-field")).toBeNull();
+});
+
+test("the page left while a message goes: on return it may have arrived, until its answer comes (T10)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  const slow = held("answer");
+  reply(`POST /v1/threads/${thr.id}/messages`, slow.reply);
+  await press("thread-send");
+  // Under way on its own page: no doubt said.
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  await screen.unmount();
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.getByText(tb("thread.lostTitle"))).toBeTruthy();
+  await act(slow.release);
+  await settle();
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  expect(screen.getByTestId("thread-field").props).toMatchObject({ value: "", editable: true });
+  expect(sent("POST", `/v1/threads/${thr.id}/messages`)).toHaveLength(1);
+});
+
+test("a message refused on its merits keeps its words on return, with no doubt, and goes again under a new delivery id (T54)", async () => {
+  const { intent, offer } = asked();
+  const thr = thread(intent.id, WEND_PISSY);
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  await write(QUESTION);
+  reply(`POST /v1/threads/${thr.id}/messages`, refusal(422, "INVALID_REQUEST"));
+  await press("thread-send");
+  await screen.unmount();
+  await open(`/recherches/${intent.id}/conversation?offre=${offer.id}`);
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  expect(screen.getByTestId("thread-field").props).toMatchObject({ value: QUESTION, editable: true });
+  await press("thread-send");
+  const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).not.toBe(sends[0]?.key);
 });
 
 test("too many tries while a send is in doubt says the wait and keeps « Réessayer », the same delivery id (T10)", async () => {

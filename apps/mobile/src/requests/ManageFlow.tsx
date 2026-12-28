@@ -34,6 +34,7 @@ import { useBuyerScope } from "../prefs/scope.ts";
 import { AddZones, noticeWords, type ManageBusy, type ManageNotice } from "../screens/Manage.tsx";
 import { RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
+import { useServerNow } from "./CompareFlow.tsx";
 import { MOST_EXTRA_ZONES } from "./draft.ts";
 
 const LIST = "/recherches";
@@ -309,7 +310,10 @@ export function AddZonesScreen() {
   const pending = picked.filter((zone) => !own.some((one) => one.id === zone.id));
   const addedSince = said !== null && holdsTry(said.notice) && picked.length > 0 && pending.length === 0;
   const shownDone = done ?? (addedSince && found ? found.zones.map((zone) => zone.name) : null);
-  const state = found ? stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time) : null;
+  const now = useServerNow(found?.server_time, intent.dataUpdatedAt, found ? [found.expires_at] : []);
+  const state = found
+    ? stateNow({ state: found.state, expiresAt: found.expires_at }, new Date(now).toISOString())
+    : null;
   // Only an active request takes zones: an expired one says so, any other no longer takes them.
   const blocked: ManageNotice | null =
     state === null || state === "active" ? null : state === "expired" ? { kind: "expiredNow" } : { kind: "noZones" };

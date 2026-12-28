@@ -12,7 +12,8 @@
 // into it. A thread the list doesn't name reads as not there. Slice 8.3c (handoff 4's part 3, F34 and
 // F38): a send or a report nobody knows the end of holds its words as they were, and only its notice's
 // « Réessayer » sends it again under the same key, held offline; a conversation not there leads back to
-// the request from the dock (F35), one opened by its thread under « Envoyer » too (F39).
+// the request from the dock (F35), one opened by its thread under « Envoyer » too (F39). What's written and not sent, or
+// sent with no answer, is there on return (src/requests/keptWords.ts).
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -45,6 +46,7 @@ import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { seemsToHoldContact } from "./contact.ts";
+import { useKeptWords, type Try } from "./keptWords.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
 import { reportView, useReport } from "./reportFlow.ts";
 import { useSeen } from "./seen.ts";
@@ -229,18 +231,19 @@ export function BuyerThreadScreen() {
       : null;
   const thread = useThread(keys.thread(threadId ?? ""), threadId, expected);
   const page = thread.data ? foldPages(thread.data.pages.map((each) => each.data)) : null;
-  const sending = useCommand();
+  // Whom the conversation is with: the offer's branch, or the one the list names.
+  const who = mine ?? listed ?? null;
+  // Its words are the same conversation's, opened from the offer or from the request.
+  const words = useKeptWords(keys.threadDraft(intentId, who?.branch.id ?? ""));
+  // A send nobody knows the end of: its words and « Envoyer » wait for « Réessayer » (F34).
+  const { text, doubt } = words;
   const opening = useCommand();
   const flying = useRef(false);
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  // A send nobody knows the end of: its words and « Envoyer » wait for « Réessayer » (F34).
-  const [doubt, setDoubt] = useState(false);
+  const [said, setNotice] = useState<Notice | null>(null);
   const [closedNow, setClosedNow] = useState(false);
   const [goneNow, setGoneNow] = useState(false);
   const turns = useRef(0);
-  useAnnounce(notice ? `notice:${String(notice.turn)}` : null, notice ? `${notice.title}. ${notice.body}` : "");
   // The branch's messages that aren't hidden offer a report (the buyer's own never do).
   const reportable = (page?.items ?? []).filter((one) => one.author === "branch" && !one.hidden).map((one) => one.id);
   const report = useReport(keys.thread(threadId ?? ""), threadId !== null, reportable, (messageId, words, key) =>
@@ -248,7 +251,7 @@ export function BuyerThreadScreen() {
   );
   const [reported, setReported] = useState<Omit<Notice, "turn"> | null>(null);
   // Too many tries while in doubt: counted down, then « Réessayer » again (F34, F38).
-  const sendWait = useWaitDown(notice, (ended) => {
+  const sendWait = useWaitDown(said, (ended) => {
     turns.current += 1;
     const again = { ...sendLost(), turn: turns.current };
     setNotice((now) => (now === ended ? again : now));
@@ -277,8 +280,9 @@ export function BuyerThreadScreen() {
       : // Not named by the list as read now (a copy from before may miss a thread opened since).
         (list.isFetchedAfterMount && list.isSuccess && !listed) || (isMissing(list.error) && !list.data)) ||
     (threadId !== null && isMissing(thread.error) && !page);
-  // Whom the conversation is with: the offer's branch, or the one the list names.
-  const who = mine ?? listed ?? null;
+  // Left in doubt on an earlier visit: said again on return, with the same « Réessayer », where a message can be written.
+  const notice = said ?? (doubt && !busy && who && !closed && !gone ? { ...sendLost(), turn: 0 } : null);
+  useAnnounce(notice ? `notice:${String(notice.turn)}` : null, notice ? `${notice.title}. ${notice.body}` : "");
 
   const toOffer = () => {
     router.dismissTo({ pathname: "/recherches/[id]/offre", params: { id: intentId, offre: offerId } });
@@ -311,7 +315,7 @@ export function BuyerThreadScreen() {
     flying.current = true;
     setBusy(true);
     setNotice(null);
-    let step: "open" | "send" = "open";
+    let trying: Try | null = null;
     let into = threadId;
     try {
       if (into === null) {
@@ -332,21 +336,19 @@ export function BuyerThreadScreen() {
         );
         setOpenedId(made.id);
       }
-      step = "send";
-      const sent = await sendThreadMessage(send, sending.key(body), into, body);
-      sending.settle();
-      setDoubt(false);
-      setText("");
+      trying = words.attempt(body);
+      const sent = await sendThreadMessage(send, trying.key, into, body);
+      trying.sent();
       client.setQueryData<Pages>(keys.thread(into), (pages) => withSent(pages, sent.data));
       void client.invalidateQueries({ queryKey: keys.thread(into) });
       // B08's conversations: this one's last message, or this one new.
       void client.invalidateQueries({ queryKey: keys.intentThreads(intentId), exact: true });
     } catch (error) {
-      (step === "open" ? opening : sending).settle(error);
       const kind = failureOf(error).kind;
       // Only a message sent may have arrived; a thread not opened sent nothing yet.
-      const inDoubt = step === "send" && doubtAfter(error, doubt);
-      setDoubt(inDoubt);
+      const inDoubt = trying !== null && doubtAfter(error, doubt);
+      if (trying === null) opening.settle(error);
+      else trying.failed(error, inDoubt);
       if (kind === "stateConflict") {
         // The request ended for the branch meanwhile: the thread reads closed, still readable.
         setClosedNow(true);
@@ -360,7 +362,7 @@ export function BuyerThreadScreen() {
         return;
       }
       turns.current += 1;
-      setNotice({ ...sendNotice(error, step, inDoubt), turn: turns.current });
+      setNotice({ ...sendNotice(error, trying === null ? "open" : "send", inDoubt), turn: turns.current });
     } finally {
       flying.current = false;
       setBusy(false);
@@ -457,7 +459,7 @@ export function BuyerThreadScreen() {
               placeholder: tb("thread.placeholder", { branch: ready.branch.name }),
               value: text,
               onChange: (typed) => {
-                setText(typed);
+                words.write(typed);
                 setNotice(null);
               },
               sendLabel: tb("thread.send"),

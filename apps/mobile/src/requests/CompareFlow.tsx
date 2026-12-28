@@ -180,6 +180,7 @@ export function CompareScreen() {
     shownAt,
     (list?.items ?? []).map((one) => one.validUntil),
   );
+  const requestNow = useServerNow(found?.server_time, intent.dataUpdatedAt, found ? [found.expires_at] : []);
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.navigate({ pathname: "/recherches/[id]", params: { id: intentId } });
@@ -197,7 +198,9 @@ export function CompareScreen() {
     ready ? { offers: list.items.map(({ id, version }) => ({ id, version })) } : null,
     matches.dataUpdatedAt,
   );
-  const state = found ? stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time) : null;
+  const state = found
+    ? stateNow({ state: found.state, expiresAt: found.expires_at }, new Date(requestNow).toISOString())
+    : null;
   return (
     <CompareOffers
       onBack={back}

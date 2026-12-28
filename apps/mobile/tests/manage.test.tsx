@@ -394,6 +394,19 @@ test("Ajouter des zones: the request's zones fixed, others to tick; sent alone, 
   expect(within(screen.getByTestId("request-zones")).getByText(/Ouaga 2000/u)).toBeTruthy();
 });
 
+test("the request ends while its zones are being chosen: said at its last instant, and nothing goes (T1)", async () => {
+  signIn();
+  published({ expires_at: "2026-12-09T08:00:20.000Z" });
+  await open("/recherches/int_1/zones");
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  expect(screen.queryByText(tb("manage.zonesExpiredNowTitle"))).toBeNull();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(20_000);
+  });
+  expect(screen.getByText(tb("manage.zonesExpiredNowTitle"))).toBeTruthy();
+  expect(edits()).toHaveLength(0);
+});
+
 test("zones added whose answer was lost: the retry's VERSION_CONFLICT reads the request, which holds them", async () => {
   signIn();
   published();
