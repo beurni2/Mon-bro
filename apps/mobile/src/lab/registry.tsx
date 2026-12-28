@@ -1254,7 +1254,7 @@ const history = (offline: boolean) =>
     />,
   );
 
-/** Part 6's F34: that line with two reserved units missing. */
+/** A line a Plan d'offre moved, and the way to older movements. */
 const historyPlan = shop(
   <StockHistory
     header={awaHeader}
@@ -1262,6 +1262,7 @@ const historyPlan = shop(
     condition={conditionWord("new")}
     counts={labPlanStock.counts}
     movements={labPlanStock.movements.map(movementItem)}
+    older={{ reading: false, failed: false, offline: false, onMore: noop }}
     now={labServerTime}
     onCount={noop}
     onGap={noop}
@@ -1269,6 +1270,7 @@ const historyPlan = shop(
     stale={null}
   />,
 );
+/** Part 6's F34: that line with two reserved units missing. */
 const historyShort = shop(
   <StockHistory
     header={awaHeader}

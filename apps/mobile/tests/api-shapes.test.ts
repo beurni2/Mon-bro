@@ -123,6 +123,7 @@ import {
   isPriceInquiry,
   isPriceInquiryCount,
   isPriceInquiryPage,
+  REFUND_REASONS,
 } from "../src/api/shapes.ts";
 import { myReservationsQuery, reservationQuery } from "../src/api/reservations.ts";
 import { ownCase } from "../src/api/support.ts";
@@ -2005,6 +2006,8 @@ test("a shop's cases are read as the contract gives them: what Mon Bro asks and 
   const kept = shopCase(later as never);
   expect(kept).toMatchObject({ kind: null, problem: null, decision: { outcome: null } });
   expect(JSON.stringify(kept)).not.toContain("SENTINEL");
+  // A plan's buyer who didn't come (FQ135): read for what it is, before the contract has it.
+  expect(shopCase({ ...later, kind: "not_collected" } as never).kind).toBe("not_collected");
   // The shop's photos are a count, never an address (T14).
   const answered = read.find((one) => (one.evidence as unknown[]).length > 0);
   expect(JSON.stringify(shopCase(answered as never))).not.toMatch(/https?:|upl_/u);
@@ -2139,6 +2142,13 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
     await lineOf({ ...sums, refund_state: "cancelled" }),
     await lineOf(sums),
   ]).toEqual([{ state: "due", amount: 700 }, { state: "confirmed", amount: 300 }, null, null]);
+  // Every reason of the contract is one the app knows, so none of them is ever read as another.
+  for (const reason of openapi.components.schemas.RefundReason.enum) expect(REFUND_REASONS).toContain(reason);
+  // Mon Bro cancelled the plan: read for what it is, before the contract has it.
+  const cancelled = { ...paid, refunds: [{ ...given, reason: "plan_cancelled" }] };
+  expect((await paymentQuery(answering(cancelled), idOf(cancelled))()).data.refunds).toMatchObject([
+    { reason: "plan_cancelled" },
+  ]);
   // What this version of the app doesn't know yet is read as still being checked: never as confirmed, with no
   // place, no time and no reason of its own (T34).
   const later = { ...paid, state: "settled", has_place: true, refunds: [{ ...given, state: "sent", reason: "gift" }] };

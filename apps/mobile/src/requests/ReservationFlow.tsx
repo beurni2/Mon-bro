@@ -8,7 +8,7 @@
 // cancelled, or read otherwise than the buyer's list kept it, the list is read again
 // (src/requests/MyReservationsFlow.tsx), so Accueil and Mes réservations never keep it to collect.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { BackHandler, type Pressable } from "react-native";
 
@@ -28,6 +28,7 @@ import {
   type TheirReservation,
 } from "../api/reservations.ts";
 import { tb } from "../copy/index.ts";
+import { FOLLOW_MS } from "../plans/follow.ts";
 import { failureOf } from "../prefs/save.ts";
 import { ReservationPage, type CancelProps } from "../screens/Reservation.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
@@ -157,13 +158,17 @@ export function ReservationScreen() {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
+  const focused = useIsFocused();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const reservationId = typeof id === "string" ? id : "";
   const reservation = useQuery({
     queryKey: keys.reservation(reservationId),
     queryFn: reservationQuery(send, reservationId),
-    enabled: reservationId !== "",
+    // Read again as the page comes back in front, once its copy is half a minute old.
+    enabled: focused && reservationId !== "",
     refetchOnMount: "always",
+    // The shop hands it over, or a case holds it, meanwhile: the page in front finds out by itself.
+    refetchInterval: ({ state }) => (focused && state.data?.data?.state === "reserved" ? FOLLOW_MS : false),
   });
   // Mes réservations' copy, as kept on the phone: what shows when the reservation can't be read (F48).
   const list = useQuery({ queryKey: keys.myReservations(), queryFn: myReservationsQuery(send), enabled: false });
@@ -225,6 +230,14 @@ export function ReservationScreen() {
     return refetch();
   }, [paymentId, refetch, refetchPayment]);
 
+  // It has become something else while the page is open: so has what its payment says of its money (T41).
+  const state = mine?.state;
+  const wasState = useRef(state);
+  useEffect(() => {
+    if (wasState.current !== undefined && state !== wasState.current && paymentId !== "") void refetchPayment();
+    wasState.current = state;
+  }, [state, paymentId, refetchPayment]);
+
   const { code, openerRef: reissueRef } = usePickupCode({
     reservationId,
     token: source ? `${source.state} ${String(source.onHold)} ${source.deadline}` : "",
@@ -276,6 +289,11 @@ export function ReservationScreen() {
   const [wasInTime, setWasInTime] = useState(false);
   if (kind === "ready" && !late && !wasInTime) setWasInTime(true);
   useAnnounce(wasInTime && late ? "late" : null, late ? [late.title, late.body].filter(Boolean).join(". ") : "");
+  // Not to collect any more while the page is open (handed over, held by a case, ended): said once, as the page says it.
+  const [wasReady, setWasReady] = useState(false);
+  if (kind === "ready" && !wasReady) setWasReady(true);
+  const became = wasReady && kind !== "ready" ? kind : null;
+  useAnnounce(became, [view?.status?.title, view?.status?.body].filter(Boolean).join(". "), focused);
   const answeredAt = mine ? (reservation.data?.at ?? mine.serverTime) : (list.data?.at ?? list.data?.data.serverTime);
   const retry = () => {
     void readAgain();

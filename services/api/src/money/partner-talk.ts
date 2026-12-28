@@ -34,6 +34,8 @@ export interface Kept {
   readonly movements: readonly Movement[] | null;
   /** Its own code when it turned the instruction down as it was asked. */
   readonly declined: string | null;
+  /** Where its buyer pays, when it gave a page. */
+  readonly page?: string;
 }
 
 /** An answer to apply. */
@@ -122,7 +124,12 @@ export async function hearPartner(
       })}
     `;
   });
-  return { answerId, movements: read?.movements ?? null, declined: read?.declined ?? null };
+  return {
+    answerId,
+    movements: read?.movements ?? null,
+    declined: read?.declined ?? null,
+    ...(read?.page === undefined ? {} : { page: read.page }),
+  };
 }
 
 /** An answer that comes in time. One that comes later is let go. */

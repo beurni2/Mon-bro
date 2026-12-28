@@ -6,6 +6,7 @@
 // again (./differences.ts).
 
 import type postgres from "postgres";
+import { mayAdmit } from "../campaign-places.ts";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { fromMicros } from "../time/instants.ts";
@@ -44,7 +45,7 @@ import { post, postOutside } from "./journal.ts";
 import { mayBeGone } from "./kept-ours.ts";
 import { payWith } from "./payment-word.ts";
 import type { Partner } from "./payments.ts";
-import type { Sql } from "./reads.ts";
+import { us, type Sql } from "./reads.ts";
 import { reasonsOf, salesMoney, type Corrected, type SaleMoney } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
@@ -52,8 +53,13 @@ type Tx = postgres.TransactionSql;
 /** What says which corrections `f` has, beside what's read of it (./difference-reads.ts). */
 interface Facts extends Partner {
   readonly has_proof: boolean;
-  /** The order that a payment of another sum was asked for, while it still waits for one and no other may pay it. */
+  /**
+   * The order that a payment of another sum was asked for, while it still waits for one and no other may pay it; and while
+   * its place may still be given, for one of a Plan d'offre (F13).
+   */
   readonly order: Named | null;
+  /** When the partner took the money of the payment it's about, as our books have it. */
+  readonly taken_us: string | null;
   readonly waits_for: Correcting["waitsFor"];
   /** Whether another refund of the same debit is still owed: what left by mistake may then not be lost at all. */
   readonly owes_more: boolean;
@@ -72,7 +78,7 @@ interface Facts extends Partner {
   } | null;
   readonly proposal: Proposal | null;
 }
-async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
+async function factsOf(tx: Tx, { id }: DifferenceRead, now: ServerNow): Promise<Facts> {
   // Its answer has come, and says another sum than ours: that one waits for people too, and not for a word.
   const answered = (row: Sql) => tx`(${row}.trouble IS NOT DISTINCT FROM 'mismatch' AND ${row}.ask_since IS NULL)`;
   const instruction = (table: InstructionTable) => tx`
@@ -103,6 +109,7 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
             WHERE o.id = p.order_id AND p.repeats IS NULL AND o.state = 'open' AND o.paid_by IS NULL
               AND NOT EXISTS (SELECT 1 FROM app.payment x
                               WHERE x.order_id = o.id AND x.id <> p.id AND x.settled_at IS NULL)) AS order,
+           (SELECT ${us(tx, tx`d.taken_at`)} FROM app.debit d WHERE d.id = p.debit_id) AS taken_us,
            coalesce(
              (SELECT json_build_object('kind', 'refund', 'id', r.id, 'reference', r.reference) FROM app.refund r
               WHERE r.debit_id = p.debit_id AND r.id IS DISTINCT FROM f.refund_id
@@ -129,7 +136,9 @@ async function factsOf(tx: Tx, { id }: DifferenceRead): Promise<Facts> {
     WHERE f.id = ${id}
   `;
   if (facts === undefined) throw new Error("corrections: a difference went missing");
-  return facts;
+  const takenAt = fromMicros(facts.taken_us);
+  if (facts.order === null || (takenAt !== null && (await mayAdmit(tx, facts.order.id, takenAt, now)))) return facts;
+  return { ...facts, order: null };
 }
 
 /**
@@ -246,7 +255,7 @@ async function freed(
 /** What two people may do about `row` at `now`. Nothing, once it's settled. */
 export async function correcting(tx: Tx, row: DifferenceRead, now: ServerNow): Promise<Correcting> {
   if (row.settled_us !== null) return NOTHING_TO_CORRECT;
-  const facts = await factsOf(tx, row);
+  const facts = await factsOf(tx, row, now);
   const offers = await offersOf(tx, row, facts, now);
   return {
     offers,
@@ -317,7 +326,7 @@ export async function approve(
   by: Said,
   now: ServerNow,
 ): Promise<void> {
-  const facts = await factsOf(tx, row);
+  const facts = await factsOf(tx, row, now);
   const stated = row.direction === "out" && (await hasStated(tx, facts, row, facts.its));
   // The instruction moved the money, whatever sum the partner says: it's ours that's posted, at the partner's own moment.
   const movedAt = fromMicros(row.partner_us);

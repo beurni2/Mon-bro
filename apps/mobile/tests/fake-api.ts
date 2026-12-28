@@ -1751,7 +1751,12 @@ function catalogAnswer(
     return json(200, paged(found, query));
   }
   if (method === "GET") {
-    return json(200, { items: world.movements.filter((one) => one.branch_id === branchId && matches(one)) });
+    // The server's cursor is the last movement given: one recorded meanwhile moves nothing.
+    const found = world.movements.filter((one) => one.branch_id === branchId && matches(one));
+    const start = found.findIndex(({ id }) => id === query.get("cursor")) + 1;
+    const items = found.slice(start, start + Number(query.get("limit") ?? 20));
+    const last = items.at(-1)?.id;
+    return json(200, { items, ...(last === found.at(-1)?.id ? {} : { next_cursor: last }) });
   }
   if (method !== "POST") return null;
   if (!access.capabilities.includes("adjust_stock")) return refusal(403, "FORBIDDEN");
@@ -6758,14 +6763,32 @@ export function removeFakeApi(): void {
 export const reply = (route: string, ...answers: Reply[]) => {
   world.replies.set(route, [...(world.replies.get(route) ?? []), ...answers]);
 };
+/** The server's clock goes on with the phone's from here (`intentTime`), for a page read again as time passes; until a
+ * test sets it. */
+export function serverClockRuns() {
+  const ahead = Date.parse(world.intentTime) - Date.now();
+  Object.defineProperty(world, "intentTime", {
+    configurable: true,
+    enumerable: true,
+    get: () => new Date(Date.now() + ahead).toISOString(),
+    set: (value: string) => {
+      Object.defineProperty(world, "intentTime", { configurable: true, enumerable: true, writable: true, value });
+    },
+  });
+}
 /** An answer held until `release()`, so a test can act while a save is under way. */
-export function held(): { reply: Reply; release: () => Promise<void> } {
+export function held(slow: "request" | "answer" = "request"): { reply: Reply; release: () => Promise<void> } {
   let open: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     open = resolve;
   });
   return {
-    reply: (next) => gate.then(next),
+    // The server has it once released, or at once with its answer on the way until then.
+    reply: (next) => {
+      if (slow === "request") return gate.then(next);
+      const answer = next();
+      return gate.then(() => answer);
+    },
     release: async () => {
       await act(async () => {
         open();

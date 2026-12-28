@@ -64,8 +64,13 @@ export class Planning {
     this.daily = new DailyPrices(counter);
   }
 
-  /** The counter's city, « Plans d'offre » switched on there, a zone and a fan with its photo (beforeAll). */
+  /**
+   * The counter's city, « Plans d'offre » switched on there, a zone and a fan with its photo (beforeAll). What the files
+   * before this one left waiting for the worker is over: it would fall due as this clock moves on, and be done here.
+   */
   async setUp(): Promise<void> {
+    const { sql } = this.counter.kit;
+    await sql`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
     await this.counter.setUp();
     await this.counter.switched("offer_plans", "locality", this.counter.cityId(), true);
     this.zone = (await this.counter.area()).id;

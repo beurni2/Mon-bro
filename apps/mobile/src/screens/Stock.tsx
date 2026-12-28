@@ -26,13 +26,13 @@
 // - F39 · Allocation impossible: a Lab state until Plans d'offre allocate stock (Stage 6).
 // The free stock is the emphasised row, as the frames draw it; every count is a whole number of units.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 
 import type { LineCondition } from "../api/catalog.ts";
 import { tp } from "../copy/index.ts";
 import { countsWord, grouped, promisedUnits, unitsWord } from "../pro/catalogWords.ts";
-import { useAnnounce } from "../ui/a11y.ts";
+import { useAnnounce, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -237,6 +237,9 @@ export function StockList({ header, lines, stale, reading, stopped, onLine, onAd
 
 export type MovementItem = { id: string; reason: string; units: string; by: string; at: string; note?: string };
 
+/** « Voir les mouvements plus anciens »: being read, or not read at the last press. */
+export type OlderMovements = { reading: boolean; failed: boolean; offline: boolean; onMore: () => void };
+
 export type StockHistoryProps = {
   header: ReactNode;
   label: string;
@@ -245,6 +248,8 @@ export type StockHistoryProps = {
   counts: StockCounts;
   /** Newest first; null while they're read, "unread" when they couldn't be: no list then, rather than an empty one. */
   movements: readonly MovementItem[] | "unread" | null;
+  /** The way to older movements, while there are some. */
+  older?: OlderMovements | undefined;
   now: string;
   /** The person may move this branch's stock (`adjust_stock`). */
   onCount?: (() => void) | undefined;
@@ -256,13 +261,14 @@ export type StockHistoryProps = {
 };
 
 /** One movement: its reason and its units, then who recorded it and when, and why, read as one. */
-function Movement({ movement, now }: { movement: MovementItem; now: Date }) {
+function Movement({ movement, now, ref }: { movement: MovementItem; now: Date; ref: (row: Focusable | null) => void }) {
   const stacked = useStacked();
   const at = new Date(movement.at);
   const by = tp("stock.by", { who: movement.by, when: formatDateTime(at, { now }) });
   const spokenBy = tp("stock.by", { who: movement.by, when: formatFullDateTime(at) });
   return (
     <View
+      ref={ref}
       accessible
       accessibilityLabel={[`${movement.reason}, ${movement.units}`, spokenBy, movement.note].filter(Boolean).join(". ")}
       testID={`stock-movement-${movement.id}`}
@@ -280,6 +286,80 @@ function Movement({ movement, now }: { movement: MovementItem; now: Date }) {
       <Txt variant="sub">{by}</Txt>
       {movement.note ? <Txt variant="sub">{movement.note}</Txt> : null}
     </View>
+  );
+}
+
+/** At the list's end, the way further back; what it couldn't read is said over the button. */
+function Older({ older, onPress }: { older: OlderMovements; onPress: () => void }) {
+  useAnnounce(older.failed ? "older-failed" : null, tp("stock.olderUnread"));
+  return (
+    <>
+      {older.failed ? (
+        <Txt variant="sub" testID="stock-older-failed">
+          {tp("stock.olderUnread")}
+        </Txt>
+      ) : null}
+      <Button
+        kind="text"
+        label={older.failed ? tp("stopped.retry") : tp("stock.older")}
+        onPress={() => {
+          onPress();
+          older.onMore();
+        }}
+        disabled={older.offline || older.reading}
+        busy={older.reading}
+        testID="stock-older"
+      />
+    </>
+  );
+}
+
+/** The line's movements, newest first. Once older ones are read, a screen reader goes on at the first of them: the
+ * button it was on is further down, or gone. */
+function Movements({
+  movements,
+  older,
+  now,
+}: {
+  movements: readonly MovementItem[] | null;
+  older: OlderMovements | undefined;
+  now: Date;
+}) {
+  const rows = useRef<(Focusable | null)[]>([]);
+  const next = useRef<number | null>(null);
+  const count = movements?.length ?? 0;
+  const reading = older?.reading ?? false;
+  const stopped = older ? older.failed || older.offline : false;
+  useEffect(() => {
+    if (next.current === null || reading || stopped) return;
+    const row = rows.current[Math.min(next.current, count - 1)];
+    next.current = null;
+    if (row) AccessibilityInfo.sendAccessibilityEvent(row, "focus");
+  }, [reading, stopped, count]);
+  return (
+    <Card testID="stock-movements">
+      <Txt variant="section">{tp("stock.movements")}</Txt>
+      {movements === null ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {movements?.length === 0 ? <Txt variant="sub">{tp("stock.noMovements")}</Txt> : null}
+      {movements?.map((movement, at) => (
+        <Movement
+          key={movement.id}
+          movement={movement}
+          now={now}
+          ref={(row) => {
+            rows.current[at] = row;
+          }}
+        />
+      ))}
+      {older ? (
+        <Older
+          older={older}
+          onPress={() => {
+            next.current = count;
+          }}
+        />
+      ) : null}
+    </Card>
   );
 }
 
@@ -314,16 +394,7 @@ export function StockHistory(props: StockHistoryProps) {
       {props.stale ? <ProStalePanel stale={props.stale} id="stock-history" /> : null}
       {props.counts.uncovered ? <CheckPanel missing={props.counts.uncovered} id="stock-history" /> : null}
       <CountsCard counts={props.counts} testID="stock-counts" />
-      {props.movements === "unread" ? null : (
-        <Card testID="stock-movements">
-          <Txt variant="section">{tp("stock.movements")}</Txt>
-          {props.movements === null ? <Txt variant="sub">{tp("loading")}</Txt> : null}
-          {props.movements?.length === 0 ? <Txt variant="sub">{tp("stock.noMovements")}</Txt> : null}
-          {props.movements?.map((movement) => (
-            <Movement key={movement.id} movement={movement} now={now} />
-          ))}
-        </Card>
-      )}
+      {props.movements === "unread" ? null : <Movements movements={props.movements} older={props.older} now={now} />}
       <Problems stopped={props.stopped} id="stock-history" />
       {inPage ? count : null}
       {props.onGap ? (

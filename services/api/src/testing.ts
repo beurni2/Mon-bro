@@ -26,9 +26,11 @@ export { routeOf, runSender } from "./money/simulated-sender.ts";
 export {
   SIGNATURE_HEADER,
   signedAt,
+  simulatedPagesPresent,
   simulatedPartner,
   simulatedPartnerPresent,
   simulatedPlays,
+  type SimulatedPages,
   type SimulatedPartner,
   type SimulatedPlays,
 } from "./money/simulated-partner.ts";

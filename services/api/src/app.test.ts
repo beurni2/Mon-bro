@@ -11,6 +11,7 @@ import { fakeSpeech } from "./ai/speech.ts";
 import { fakeLanguage } from "./ai/language.ts";
 import { recordingSms, testAuth } from "./auth/testing.ts";
 import type { Pool } from "./db/connection.ts";
+import type { SimulatedPages } from "./money/simulated-partner.ts";
 import { fakeStorage } from "./storage/testing.ts";
 import { fakeClock } from "./time/testing.ts";
 
@@ -59,7 +60,8 @@ describe("the API's routes", () => {
     expect(Object.keys(PLANNED).filter((id) => !ids.includes(id))).toEqual([]);
   });
 
-  it("are registered exactly as openapi.json declares the built operations, and nothing else", async () => {
+  /** Every route such a server holds. */
+  async function routesOf(partnerPages?: SimulatedPages): Promise<string[]> {
     const instance = buildApp(
       {
         sql: pool(),
@@ -72,18 +74,11 @@ describe("the API's routes", () => {
         language: fakeLanguage(),
         embedding: fakeEmbedding(),
         speech: fakeSpeech(),
+        partnerPages,
       },
       { logLevel: "silent" },
     );
     await instance.ready();
-    const paths = (openapi as { paths: Record<string, Record<string, { operationId: string }>> }).paths;
-    const declared = new Map<string, string>();
-    for (const [path, methods] of Object.entries(paths)) {
-      for (const [method, operation] of Object.entries(methods)) {
-        declared.set(operation.operationId, `${method.toUpperCase()} ${path.replace(/\{([a-z_]+)\}/gu, ":$1")}`);
-      }
-    }
-    const want = Object.keys(HANDLERS).map((id) => declared.get(id) ?? `${id} is missing from openapi.json`);
     // Every route Fastify holds, from its own listing (HEAD comes with each GET). A route under
     // another route's path is printed as its child, four characters in, with only the text it adds:
     // a segment (`/v1/me`, then `└── /zones`), or the rest of one its parent's path begins
@@ -101,9 +96,34 @@ describe("the API's routes", () => {
       parents.push(path);
       for (const method of match?.[3]?.split(", ") ?? []) if (method !== "HEAD") registered.push(`${method} ${path}`);
     }
-    expect(registered.sort()).toEqual(want.sort());
+    return registered.sort();
+  }
+
+  it("are registered exactly as openapi.json declares the built operations, and nothing else", async () => {
+    const paths = (openapi as { paths: Record<string, Record<string, { operationId: string }>> }).paths;
+    const declared = new Map<string, string>();
+    for (const [path, methods] of Object.entries(paths)) {
+      for (const [method, operation] of Object.entries(methods)) {
+        declared.set(operation.operationId, `${method.toUpperCase()} ${path.replace(/\{([a-z_]+)\}/gu, ":$1")}`);
+      }
+    }
+    const want = Object.keys(HANDLERS).map((id) => declared.get(id) ?? `${id} is missing from openapi.json`);
+    const registered = await routesOf();
+    expect(registered).toEqual(want.sort());
     // An operation that isn't built answers as a path the API doesn't serve: the neutral 404.
     for (const id of Object.keys(PLANNED)) expect(registered, id).not.toContain(declared.get(id));
+  });
+
+  it("are those and four of the simulated partner's page, where that partner is, and no other", async () => {
+    const page = "/simulation/paiement/:token";
+    const nobodys = { open: () => Promise.resolve(null), decide: () => Promise.resolve(null) };
+    const ours = await routesOf();
+    expect((await routesOf(nobodys)).filter((route) => !ours.includes(route))).toEqual([
+      `GET ${page}`,
+      `GET ${page}/plus-tard`,
+      `POST ${page}/payer`,
+      `POST ${page}/refuser`,
+    ]);
   });
 });
 

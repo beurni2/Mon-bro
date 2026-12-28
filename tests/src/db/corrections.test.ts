@@ -1,5 +1,5 @@
 // A correction about a difference with the partner holds the shape db/migrations/0072_corrections.sql gives it, and
-// 0085_off_statement.sql for money that no line says, whatever the server does (spec §16; F13; T34, T38, T40, T43; FQ127;
+// 0087_off_statement.sql for money that no line says, whatever the server does (spec §16; F13; T34, T38, T40, T43; FQ127;
 // docs/plans/stage-4-corrections.md section 3): two people for each, and at the commit it posted what it says, once, and
 // settled its difference. Each test writes its own rows in a transaction that is rolled back.
 import { createHash } from "node:crypto";

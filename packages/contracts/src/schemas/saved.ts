@@ -181,7 +181,10 @@ export const Saving = named(
       ),
     ),
     refunded_xof: opt(
-      amountXof("What the buyer was given back since they collected it, all its refunds together (A13).", 1),
+      amountXof(
+        "What came back of `paid_xof` since it was collected, once the partner confirmed it, over all its refunds (A13, T34): never a price difference, nor anything else paid above the final price.",
+        1,
+      ),
     ),
     corrected_at: opt(instant("With `refunded_xof`: when it was last corrected, once for each refund (T45).")),
   }),

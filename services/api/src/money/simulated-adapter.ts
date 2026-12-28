@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 import { requestedInstant } from "../time/instants.ts";
 import {
+  isPageAddress,
   PartnerUnreadable,
   statementOf,
   type AccountAnswer,
@@ -132,9 +133,12 @@ function heard(raw: string, what: string): Heard {
   const answer = parsed(raw);
   const movements = isObject(answer) ? all(answer["transactions"], movementOf) : null;
   const declined = isObject(answer) ? (answer["declined"] ?? null) : null;
+  const page = isObject(answer) ? answer["page"] : undefined;
   if (movements === null || !isTextOrNone(declined)) throw new PartnerUnreadable(what, raw);
   if (declined !== null && movements.length > 0) throw new PartnerUnreadable(what, raw);
-  return { movements, declined, raw };
+  if (page === undefined) return { movements, declined, raw };
+  if (!isPageAddress(page)) throw new PartnerUnreadable(what, raw);
+  return { movements, declined, page, raw };
 }
 
 /** What it says of an account. Its text may hold the number, so one that can't be read is said without it (T13). */

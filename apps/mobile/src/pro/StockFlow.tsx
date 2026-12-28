@@ -27,7 +27,7 @@
 //   with a way to it: its stock moved there with the merge, so nothing is sent again for it.
 // Offline, the products, the lines and their history read from the phone with the time of their last
 // answer (T52), and the moves wait: nothing is queued.
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo } from "react-native";
@@ -41,6 +41,7 @@ import {
   variantQuery,
   type LineCondition,
   type MovementCreate,
+  type MovementPage,
   type OwnLine,
   type OwnMovement,
 } from "../api/catalog.ts";
@@ -59,6 +60,7 @@ import {
   StockGap,
   StockHistory,
   StockList,
+  type OlderMovements,
   type StockCounts,
   type StockLineItem,
 } from "../screens/Stock.tsx";
@@ -67,8 +69,8 @@ import {
   movementUnits,
   movementWord,
   promisedUnits,
-  settleFirst,
   recordedBy,
+  settleFirst,
   unitsWord,
 } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
@@ -299,6 +301,7 @@ function History({ readOnly }: { readOnly: boolean }) {
     enabled: allowed && branchId !== "" && variantId !== "",
   });
   useLost(movements.error);
+  const read = useMovements(branchId, variantId, condition, allowed, movements.data?.data);
   const gate = useGate(context, allowed, "stock-history-waiting");
   if (gate || !active) return gate;
   // The line as last read: alone if it has answered, else from the list kept on the phone.
@@ -325,15 +328,20 @@ function History({ readOnly }: { readOnly: boolean }) {
       condition={conditionWord(condition)}
       counts={line.counts}
       movements={
-        movements.data?.data.items.map((movement) => ({
-          id: movement.id,
-          reason: movementWord(movement),
-          units: movementUnits(movement),
-          by: recordedBy(movement),
-          at: movement.recorded_at,
-          ...(movement.note ? { note: movement.note } : {}),
-        })) ?? (movementsStopped ? "unread" : null)
+        movements.data
+          ? read.items.map((movement) => ({
+              id: movement.id,
+              reason: movementWord(movement),
+              units: movementUnits(movement),
+              by: recordedBy(movement),
+              at: movement.recorded_at,
+              ...(movement.note ? { note: movement.note } : {}),
+            }))
+          : movementsStopped
+            ? "unread"
+            : null
       }
+      older={read.more}
       now={nowOf(fresh.data?.at, stock.data?.at, movements.data?.at)}
       offline={offline}
       onCount={
@@ -354,6 +362,57 @@ function History({ readOnly }: { readOnly: boolean }) {
       stopped={stale || !movementsStopped ? null : { ...movementsStopped, nothingKept: true }}
     />
   );
+}
+
+/** A line's movements, with those older than the last fifty once asked for (« Voir les mouvements plus anciens »), a
+ * page at each press, kept while the page is open and never on the phone. A movement never changes once recorded
+ * (T22): a new one goes in front of those already read, which stay. Only when the last fifty no longer meet them
+ * does it start again from these, rather than leave a gap. */
+function useMovements(
+  branchId: string,
+  variantId: string,
+  condition: LineCondition,
+  allowed: boolean,
+  latest: MovementPage | undefined,
+): { items: OwnMovement[]; more: OlderMovements | undefined } {
+  const send = useApi();
+  const online = useOnline();
+  const line = `${branchId} ${variantId} ${condition}`;
+  /** The last fifty at the first press, with those recorded since in front: the older ones start where they ended. */
+  const [begun, setBegun] = useState<{ line: string; items: OwnMovement[]; start: string | undefined } | null>(null);
+  const first = begun?.line === line ? begun : null;
+  const older = useInfiniteQuery({
+    queryKey: keys.branch(branchId, "movements-older", variantId, condition, first?.start ?? ""),
+    queryFn: ({ pageParam }) => movementsQuery(send, branchId, variantId, condition, pageParam)(),
+    initialPageParam: first?.start,
+    getNextPageParam: (last) => last.data.next_cursor,
+    enabled: allowed && first !== null,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  useLost(older.error);
+  const newest = latest?.items ?? [];
+  const pages = older.data?.pages ?? [];
+  const known = first ? [...first.items, ...pages.flatMap((page) => page.data.items)] : [];
+  const ids = new Set(known.map(({ id }) => id));
+  const recorded = newest.filter(({ id }) => !ids.has(id));
+  if (first && recorded.length > 0)
+    setBegun(recorded.length === newest.length ? null : { ...first, items: [...recorded, ...first.items] });
+  const items = [...recorded, ...known];
+  if (first ? pages.length > 0 && !older.hasNextPage : latest?.next_cursor === undefined)
+    return { items, more: undefined };
+  return {
+    items,
+    more: {
+      reading: older.isFetching,
+      failed: older.isError && !older.isFetching,
+      offline: !online,
+      onMore: () => {
+        if (first) void older.fetchNextPage();
+        else setBegun({ line, items: newest, start: latest?.next_cursor });
+      },
+    },
+  };
 }
 
 /** The line as the count or the discrepancy started from: its article's name, its counts and its
@@ -384,12 +443,14 @@ function applyMovement(client: QueryClient, branchId: string, movement: OwnMovem
     data: line,
     at: at ?? now?.at ?? null,
   }));
-  client.setQueryData<Fetched<{ items: OwnMovement[] }>>(
-    keys.branch(branchId, "movements", variantId, condition),
-    (now) =>
-      now
-        ? { data: { items: [movement, ...now.data.items.filter((one) => one.id !== movement.id)] }, at: at ?? now.at }
-        : now,
+  client.setQueryData<Fetched<MovementPage>>(keys.branch(branchId, "movements", variantId, condition), (now) =>
+    now
+      ? {
+          // Older ones still start where they did.
+          data: { ...now.data, items: [movement, ...now.data.items.filter((one) => one.id !== movement.id)] },
+          at: at ?? now.at,
+        }
+      : now,
   );
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock"), exact: true });
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "movements", variantId, condition), exact: true });

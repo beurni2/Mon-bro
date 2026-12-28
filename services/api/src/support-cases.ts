@@ -36,6 +36,7 @@ import {
   type Outcome,
   type Refusing,
 } from "./command.ts";
+import { lockPlanOf } from "./campaign-places.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { drawReference, lockIntentOf, REFERENCE_DRAWS } from "./intents.ts";
@@ -1022,8 +1023,9 @@ export interface LockedCase {
 }
 
 /**
- * As `lockCase`, then the order the case is about, if any (T24, ADR-077): what decides about its money, and whether
- * another case may be about it. For a command that writes in the case or reads its money: the clock comes after (T1).
+ * As `lockCase`, then the plan the case is about a place of, and its order, if any (T24, ADR-077, ADR-079): what decides
+ * about its money, and whether another case may be about it. For a command that writes in the case or reads its money: the
+ * clock comes after (T1).
  *
  * A case that decided for its buyer once its shop was paid, and the one that follows what the shop owes, share that
  * shop's side, so both are locked, the decided one first.
@@ -1038,13 +1040,12 @@ export async function lockCaseAndOrder(tx: postgres.TransactionSql, caseId: stri
     SELECT 1 FROM app.support_case WHERE debt_id = (SELECT id FROM app.shop_debt WHERE decided_case_id = ${caseId})
     FOR UPDATE
   `;
-  await tx`
-    SELECT 1 FROM app.paid_order WHERE id = ANY (ARRAY(
-      SELECT p.order_id FROM app.support_case c JOIN app.payment p ON p.id = c.payment_id WHERE c.id = ${caseId}
-      UNION ALL
-      SELECT b.order_id FROM app.branch_case b WHERE b.case_id = ${caseId} AND b.order_id IS NOT NULL
-    )) FOR UPDATE
-  `;
+  const orders = tx`
+    SELECT p.order_id FROM app.support_case c JOIN app.payment p ON p.id = c.payment_id WHERE c.id = ${caseId}
+    UNION ALL
+    SELECT b.order_id FROM app.branch_case b WHERE b.case_id = ${caseId} AND b.order_id IS NOT NULL`;
+  await lockPlanOf(tx, orders);
+  await tx`SELECT 1 FROM app.paid_order WHERE id = ANY (ARRAY(${orders})) FOR UPDATE`;
   return held;
 }
 
