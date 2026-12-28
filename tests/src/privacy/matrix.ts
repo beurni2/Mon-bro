@@ -62,6 +62,7 @@ import {
   type Reading,
   type Requests,
   type OfferSessions,
+  type PlanSessions,
   type PlantedPlan,
   type ShopGuidance,
   type ShopVoice,
@@ -2556,6 +2557,88 @@ function offerDiscard(which: OfferSessionOf, kind: "fresh" | "replay") {
     return { body: {}, headers };
   };
 }
+
+/** A session on a plan's terms of the world's (`PlanSessions`; Stage 6; M13), at its own branch, for the path. */
+const planSessionAt = (which: keyof PlanSessions) => (world: World) => ({
+  branch_id: planted(world).shops.branch,
+  guidance_id: planted(world).planSessions[which],
+});
+
+/**
+ * The cells of an operation on a session on a plan's terms at the first branch (T7, T20, T66): its maker, the manager
+ * or the owner, `allowed`; the other of the two, who publishes too, NOT_FOUND, as for a missing one; the branch's
+ * staff without the task FORBIDDEN; anyone else NOT_FOUND.
+ */
+const planSessionCells = (maker: "staff.manager" | "staff.owner" | null, allowed: Cell): Record<ActiveRole, Cell> => ({
+  ...managerCells(NOT_FOUND_PRO),
+  ...(maker === null ? {} : { [maker]: allowed }),
+});
+
+/** A new session on a plan's terms at the first branch: fresh, the same key sent just before, or without a key. */
+function planStart(kind: "fresh" | "replay" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    if (isPerson(context.role)) await w.readLimit(context.role, 0, "guidance_sessions");
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && (context.role === "staff.owner" || context.role === "staff.manager")) {
+      await sentFirst(context, context.role, w.shops.branch, "", key, {}, {}, "branch", "campaign-guidance");
+    }
+    return { body: {}, headers };
+  };
+}
+
+/**
+ * The shop's words on a session on a plan's terms (sendCampaignGuidanceMessage; M13), at the version it has now, as
+ * `kind` names it, holding a number that is the caller's own sentinel: taken out before the model reads the words, and
+ * in no answer or log (T68).
+ */
+function planWords(which: keyof PlanSessions, kind: "fresh" | "replay" | "stale" | "unmatched" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const version = await w.guidanceVersion(w.planSessions[which]);
+    const phone = phoneSentinel(`the number in ${context.role}'s words on a plan's terms (${which}, ${kind})`);
+    const body = { text: `30 pièces, garantie 6 mois, appelez-nous au ${phone.e164}` };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay") {
+      const rest = `/${w.planSessions[which]}/messages`;
+      const [branch, route] = [w.shops.branch, "campaign-guidance"];
+      await sentFirst(context, "staff.manager", branch, rest, key, ifMatch, body, "branch", route);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [phone] };
+  };
+}
+
+/** A discard of a session on a plan's terms (discardCampaignGuidance), fresh or a replay. */
+function planDiscard(which: keyof PlanSessions, kind: "fresh" | "replay") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const { key, headers } = keyed(false);
+    if (kind === "replay") {
+      const rest = `/${w.planSessions[which]}/discard`;
+      const [branch, route] = [w.shops.branch, "campaign-guidance"];
+      await sentFirst(context, "staff.manager", branch, rest, key, {}, {}, "branch", route);
+    }
+    return { body: {}, headers };
+  };
+}
+
+/** The sessions no one at the first branch may use on this route: another shop's, another mode's, and none. */
+const planElsewhere = (request?: (which: keyof PlanSessions) => NonNullable<State["request"]>): State[] => [
+  ...(
+    [
+      ["the competitor's owner's session, at the first branch", (w) => w.planSessions.competitor],
+      ["a Mes produits session at the first branch, on this route", (w) => w.shopGuidance.read],
+      ["an unknown session", () => unknownId("aig")],
+    ] as readonly (readonly [string, (w: ReturnType<typeof planted>) => string])[]
+  ).map(([name, id]): State => ({
+    name,
+    database: "answers",
+    params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: id(planted(world)) }),
+    ...(request === undefined ? {} : { request: request("read") }),
+    cells: planSessionCells(null, NOT_FOUND_PRO),
+  })),
+];
 
 /** An offer of the world's (`Requests["offers"]`). */
 type OfferOf = keyof Requests["offers"];
@@ -14196,6 +14279,98 @@ export const MATRIX: readonly Row[] = [
         cells: offerSessionCells("stale", ofBranch(201)),
       },
       ...offerElsewhere((which) => offerDiscard(which, "fresh")),
+    ],
+  },
+  {
+    // A session on a plan's terms (M13; ai §10.1; T20, T66, T67): whoever publishes at the branch, its owner or a
+    // manager, with the shops' workflow on; its other staff FORBIDDEN; anyone else NOT_FOUND.
+    operationId: "createCampaignGuidance",
+    states: [
+      ...(
+        [
+          ["at the first branch", "fresh", ofBranch(201)],
+          ["the same key and body again", "replay", ofBranch(201)],
+          ["no Idempotency-Key", "keyless", ofBranch(422, "INVALID_REQUEST")],
+        ] as const
+      ).map(([name, kind, allowed]): State => ({
+        name,
+        database: "answers",
+        params: leadAt("first"),
+        request: planStart(kind),
+        cells: managerCells(allowed),
+      })),
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: planStart("fresh"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Read again (T7, T66): its maker alone, however it ended; what they said reaches nobody else.
+    operationId: "getCampaignGuidance",
+    states: [
+      ...(["read", "expired", "discarded"] as const).map((which): State => ({
+        name: `the manager's session (${which})`,
+        database: "answers",
+        params: planSessionAt(which),
+        cells: planSessionCells("staff.manager", ofBranch(200)),
+      })),
+      {
+        name: "the owner's session",
+        database: "answers",
+        params: planSessionAt("owner"),
+        cells: planSessionCells("staff.owner", ofBranch(200)),
+      },
+      ...planElsewhere(),
+    ],
+  },
+  {
+    // The shop's words (M13; T54, T67, T68): its maker alone, with a key and If-Match; anyone else refused before
+    // either is read (T7). The number in the words reaches no model, answer or log.
+    operationId: "sendCampaignGuidanceMessage",
+    states: [
+      ...(
+        [
+          ["words on the manager's session", "messaging", "fresh", ofBranch(201)],
+          ["the same key again", "messageReplay", "replay", ofBranch(201)],
+          ["a version the session hasn't reached", "read", "stale", ofBranch(409, "VERSION_CONFLICT")],
+          ["no If-Match", "read", "unmatched", ofBranch(422, "INVALID_REQUEST")],
+          ["no Idempotency-Key", "read", "keyless", ofBranch(422, "INVALID_REQUEST")],
+          ["a session past its expiry", "expired", "fresh", ofBranch(409, "SESSION_EXPIRED")],
+          ["a discarded session", "discarded", "fresh", ofBranch(409, "STATE_CONFLICT")],
+        ] as const
+      ).map(([name, which, kind, allowed]): State => ({
+        name,
+        database: "answers",
+        params: planSessionAt(which),
+        request: planWords(which, kind),
+        cells: planSessionCells("staff.manager", allowed),
+      })),
+      ...planElsewhere((which) => planWords(which, "fresh")),
+    ],
+  },
+  {
+    // Its end (T54): its maker alone, with a key; one already ended answers as it is.
+    operationId: "discardCampaignGuidance",
+    states: [
+      ...(
+        [
+          ["the manager's open session", "discarding", "fresh"],
+          ["the same key again", "discardReplay", "replay"],
+          ["a session already discarded", "discarded", "fresh"],
+          ["a session past its expiry, answered as it is", "expired", "fresh"],
+        ] as const
+      ).map(([name, which, kind]): State => ({
+        name,
+        database: "answers",
+        params: planSessionAt(which),
+        request: planDiscard(which, kind),
+        cells: planSessionCells("staff.manager", ofBranch(201)),
+      })),
+      ...planElsewhere((which) => planDiscard(which, "fresh")),
     ],
   },
   {

@@ -32,6 +32,7 @@ import {
   STILL_SAID_MS,
   unheard,
   UNHEARD_MS,
+  unreadForLong,
   type Answer,
   type LastSaid,
   type Word,
@@ -314,8 +315,11 @@ async function conclude<Case extends InstructionCase>(
   const { its, now } = held;
   const { movements, declined } = answer;
   if (movements === null) {
-    // A person looks. It says no more than no answer would, so it's still asked about.
+    // A person looks: at once at one that hasn't ended, and after a day at one we heard something else of since. It says no
+    // more than no answer would, so it's still asked about.
     if (its.state === "submitted") await write(tx, kind, held, doubtful(its, "unknown_status"));
+    else if (!kind.isOpen(its) && unreadForLong(its.askSince, now))
+      await write(tx, kind, held, { trouble: "mismatch" });
     return;
   }
   // What it lacks, or says against what we hold, proves nothing before its record had the time to catch up.

@@ -276,6 +276,17 @@ describe("workersAiLanguage", () => {
     });
   });
 
+  it("lets a plan's terms take twice the length, and charges them for it", async () => {
+    const context = JSON.stringify({ mode: "merchant_offering_plan_creation", locale: "fr", words: "30 pièces" });
+    const mode = "merchant_offering_plan_creation";
+    const call: LanguageCall = { mode, instructions: "Read.", context, shape: shapeOf(mode, context) };
+    const { sent, adapter } = on(answered(ANSWER, { prompt_tokens: 812, completion_tokens: 400 }));
+    expect(await adapter.interpret(call)).toEqual({ text: ANSWER, inputTokens: 812, outputTokens: 400 });
+    expect(bodyOf(sent[0])).toMatchObject({ max_tokens: 512 });
+    const unmet = on(refusedWith(5024, "AiError: JSON Mode couldn't be met"), 400);
+    expect(await unmet.adapter.interpret(call)).toMatchObject({ outputTokens: 512 });
+  });
+
   it("tells a call that never reached Cloudflare from one the server ended", async () => {
     const lost = workersAiLanguage(MODEL, KEYS, () => Promise.reject(new TypeError(`fetch failed: ${TOKEN}`)));
     const failure = await failureOf(lost.interpret(CALL));

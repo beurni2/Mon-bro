@@ -310,6 +310,7 @@ export function fakeAnswer(call: LanguageCall): string {
   if (call.mode === "merchant_product_selection") return fakeSelectionAnswer(call);
   if (call.mode === "merchant_private_offer") return fakeOfferAnswer(call);
   if (call.mode === "daily_price_search") return fakeDailyAnswer(call);
+  if (call.mode === "merchant_offering_plan_creation") return fakeTermsAnswer(call);
   const context = JSON.parse(call.context) as Context;
   const text = folded(context.words);
   const tokens = text.split(" ").filter(Boolean);
@@ -419,6 +420,36 @@ function fakeSelectionAnswer(call: LanguageCall): string {
     }
     sayValues(context, category, tokens, say);
     sayCondition(tokens, say);
+  });
+}
+
+/** What a plan's term is about, by the first of these its words hold; a price is an amount none of them is about. */
+const TERMS_SAID: readonly (readonly [what: string, words: RegExp])[] = [
+  ["PICKUP", /\b(?:retraits?|retirer|recuperer|recuperation|chercher|collecter?)\b/u],
+  ["DEPOSIT", /\b(?:acomptes?|avances?)\b/u],
+  ["WARRANTY", /\bgaranti(?:e|s|es)?\b/u],
+  ["END", /\b(?:fin|finit|finira|termine|ferme|cloture)\b/u],
+  ["FULL", /\b(?:tout payer|paie tout|payer tout|en entier|totalite|prix entier|paiement complet)\b/u],
+  ["MINIMUM", /\b(?:au moins|minimum)\b/u],
+];
+
+/** The fake's answer about a plan's terms: each part of the words, between two signs, by what it holds. */
+function fakeTermsAnswer(call: LanguageCall): string {
+  const { words } = JSON.parse(call.context) as { readonly words: string };
+  return factsBy((say) => {
+    for (const part of words.split(/[,;.:!?\n]+(?=\s|$)/u)) {
+      const text = folded(part);
+      const amounts = [...text.matchAll(new RegExp(String.raw`\b${AMOUNT}\b`, "gu"))].map(([, one = ""]) =>
+        amountOf(one),
+      );
+      const [what] = TERMS_SAID.find(([, holds]) => holds.test(text)) ?? [];
+      const most = Math.max(...amounts);
+      if (what === "END" || what === "PICKUP" || what === "FULL") say(part.trim(), what, null);
+      else if (what !== undefined) say(part.trim(), what, amounts[0] ?? null);
+      else if (amounts.length > 0 && /\b(?:pieces?|unites?)\b/u.test(text) && most < 500)
+        say(part.trim(), "PLACES", most);
+      else if (most >= 500) say(part.trim(), "PRICE", most);
+    }
   });
 }
 

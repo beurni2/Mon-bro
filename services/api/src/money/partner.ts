@@ -53,6 +53,17 @@ export interface Movement {
   readonly reversedAt: bigint | null;
 }
 
+/** No money moved for Mon Bro before that day: it had no account at any partner. */
+const FIRST_MOMENT = BigInt(Date.UTC(2026, 11, 1)) * 1000n;
+/** How far ahead of ours a partner's clock may be. */
+const AHEAD_US = 3_600_000_000n;
+/**
+ * Whether a movement happened when one can have, at `now`: one that says 1970, or next year, can't be read (T56). Its day
+ * would be asked for, and every day since, and what's reckoned from it (48 hours, a deadline) would be wrong.
+ */
+export const isDated = ({ effectiveAt, reversedAt }: Movement, now: bigint): boolean =>
+  [effectiveAt, reversedAt].every((at) => at === null || (at >= FIRST_MOMENT && at <= now + AHEAD_US));
+
 /** An answer of the partner's: what it holds, and its own words, kept as evidence and shown to nobody (T56). */
 export interface Heard {
   /** None: it holds nothing under this reference. Two for one collection: it debited the buyer twice. */

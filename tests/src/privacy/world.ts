@@ -79,6 +79,8 @@
 // sessions over the packs followed, in the zones of the planted prices, in each state a command meets
 // (`PriceGuidance`), each id for its buyer alone, with their recordings (`PriceVoice`), and the platform's
 // `ai_price_guidance` on.
+// A plan's terms in the shop's words (Stage 6; docs/plans/stage-6-guided-terms.md): the first branch's manager's and
+// owner's sessions and the competitor's owner's (`PlanSessions`), each id and price said for its maker alone.
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock, type ServerNow } from "@monbro/api";
 import {
@@ -601,6 +603,8 @@ export interface PlantedWorld extends World {
   readonly priceVoice: PriceVoice;
   /** Private offers' guidance sessions (`OfferSessions`; Stage 2A slice 5, part 2). */
   readonly offerSessions: OfferSessions;
+  /** Sessions on a plan's terms (`PlanSessions`; Stage 6). */
+  readonly planSessions: PlanSessions;
   /** The owning buyer's support cases (`Cases`; slice 8). */
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
@@ -1212,6 +1216,22 @@ export type ShopGuidance = Readonly<
  */
 export type ShopVoice = Readonly<
   Record<"ready" | "replay" | "unsent" | "transcribed" | "elsewhere" | "competitor", string>
+>;
+
+/** Sessions on a plan's terms (Stage 6; M13): the first branch's manager's in each state a command meets, its owner's, and a competitor's owner's at their own branch. */
+export type PlanSessions = Readonly<
+  Record<
+    | "read"
+    | "messaging"
+    | "messageReplay"
+    | "discarding"
+    | "discardReplay"
+    | "discarded"
+    | "expired"
+    | "owner"
+    | "competitor",
+    string
+  >
 >;
 
 /**
@@ -3077,6 +3097,7 @@ export async function plantWorld(
   const shopSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_merchant_guidance", true));
   const { sessions: shopGuidance, recordings: shopVoice } = await plantShopGuidance();
   const offerSessions = await plantOfferSessions();
+  const planSessions = await plantPlanSessions();
   const lacking = (await plantPair()).source;
   const shown = await plantFollowed(catalog.variant);
   sentinels.push(shown.sentinel);
@@ -5009,6 +5030,52 @@ export async function plantWorld(
                  ${which === "discarded" ? "discarded" : "awaiting_clarification"}, 1, ${tx.json(draft)},
                  ${tx.json({ component: "describe", question: "describe_offer", skippable: false })}, '[]'::jsonb,
                  '{}'::text[], 30, 1, 1, t.at, t.at, t.at + interval '24 hours'
+          FROM t`;
+      }
+    });
+    return ids;
+  }
+
+  /**
+   * Sessions on a plan's terms (`PlanSessions`), as createCampaignGuidance and one message write them
+   * (db/migrations/0099): the first branch's manager's, its owner's, and the competitor's owner's at their branch.
+   */
+  async function plantPlanSessions(): Promise<PlanSessions> {
+    const names = [
+      ...["read", "messaging", "messageReplay", "discarding", "discardReplay", "discarded", "expired"],
+      ...["owner", "competitor"],
+    ] as (keyof PlanSessions)[];
+    const ids = Object.fromEntries(names.map((which) => [which, random("aig")])) as Record<keyof PlanSessions, string>;
+    // What each said of a price is their own: no colleague's answer, no other shop's (T9, T10).
+    const said = {
+      manager: priceSentinel("the manager's price said for a plan", ["staff.manager"]),
+      owner: priceSentinel("the owner's price said for a plan", ["staff.owner"]),
+      competitor: priceSentinel("the competitor's price said for a plan", []),
+    };
+    sentinels.push(...Object.values(said));
+    await sql.begin(async (tx) => {
+      for (const which of names) {
+        const whose = which === "owner" || which === "competitor" ? which : "manager";
+        const maker = {
+          manager: { user: staffUsers["staff.manager"], role: ["staff.manager"] },
+          owner: { user: staffUsers["staff.owner"], role: ["staff.owner"] },
+          competitor: { user: competitorOwner, role: [] },
+        }[whose] as { user: string; role: Role[] };
+        sentinels.push(
+          shopSentinel(`the ${whose}'s session on a plan's terms (${which})'s id`, [ids[which]], maker.role),
+        );
+        const terms = { heard: { tiers: [{ from: 1, unit_xof: said[whose].amount }] }, unsure: ["places"] };
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() - ${which === "expired" ? tx`interval '2 days'` : tx`interval '0'`}
+                            AS at)
+          INSERT INTO app.ai_session (id, user_id, mode, branch_id, status, version, terms, step, candidates,
+                                      extra_zone_ids, messages_left, prompt_version, response_version, created_at,
+                                      updated_at, expires_at)
+          SELECT ${ids[which]}, ${maker.user}, 'merchant_offering_plan_creation',
+                 ${whose === "competitor" ? competitorBranch : branch},
+                 ${which === "discarded" ? "discarded" : "ready_for_review"}, 1, ${tx.json(terms)},
+                 ${tx.json({ component: "confirm_values", question: "confirm_values", skippable: false })}, '[]'::jsonb,
+                 '{}'::text[], 30, 1, 4, t.at, t.at, t.at + interval '24 hours'
           FROM t`;
       }
     });
@@ -8798,6 +8865,7 @@ export async function plantWorld(
     priceGuidance,
     priceVoice,
     offerSessions,
+    planSessions,
     async guidanceVersion(sessionId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.ai_session WHERE id = ${sessionId}`;
       return row?.version ?? 0;
