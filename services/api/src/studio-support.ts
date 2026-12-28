@@ -119,7 +119,7 @@ export async function studioCase(
   const row = await caseRow(tx, caseId);
   if (row === undefined) throw new Error("studio-support: a case went missing in its own transaction");
   const { subject, money: bought } = await subjectOf(tx, row, now, true);
-  const money = await caseMoney(tx, deps, row, now);
+  const money = await caseMoney(tx, deps, row, mayCorrect(request, now), now);
   const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
   const its = await sideCaseOf(tx, caseId);
   const follows = its === caseId ? undefined : { endedAt: fromMicros(row.resolved_us) };

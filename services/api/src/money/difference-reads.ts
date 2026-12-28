@@ -12,6 +12,7 @@ import { correctionsOf, optionsOf, type Correcting } from "./correction-records.
 import { correcting } from "./corrections.ts";
 import type { DifferenceKind, DifferenceMovement, SettledBy } from "./differences.ts";
 import { givesBackXof } from "./give-back.ts";
+import { toCoverXof } from "./own-funds.ts";
 import { changesOf } from "./partner-account.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
 import { salesMoney } from "./shares.ts";
@@ -105,14 +106,7 @@ export async function studioStatement(tx: Tx, statementId: string, now: ServerNo
       FROM app.statement_line l WHERE l.statement_id = s.id) moved
     WHERE s.id = ${statementId}
   `;
-  const [borne] = await tx<{ to_cover_xof: number }[]>`
-    SELECT coalesce(sum(app.journal_change(l.account, l.side, l.amount_xof)), 0)::float8 AS to_cover_xof
-    FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
-    WHERE j.provider = ${row.provider} AND j.environment = ${row.environment}
-      AND l.account IN ('partner_fees', 'losses_allocated')
-      AND j.posted_at < (${row.day}::date + 1)::timestamp AT TIME ZONE 'UTC'
-  `;
-  if (sums === undefined || borne === undefined) throw new Error("difference-reads: a statement went missing");
+  if (sums === undefined) throw new Error("difference-reads: a statement went missing");
   const { theirs, ours } = sums;
   const off = (await changesOf(tx, row)).find((change) => change.statementId === statementId);
   return {
@@ -123,7 +117,7 @@ export async function studioStatement(tx: Tx, statementId: string, now: ServerNo
     opening_gap_xof: theirs.opening_xof - ours.opening_xof,
     ...(off === undefined || off.xof === 0 ? {} : { off_statement_xof: off.xof }),
     gap_xof: theirs.closing_xof - ours.closing_xof,
-    to_cover_xof: borne.to_cover_xof,
+    to_cover_xof: await toCoverXof(tx, row, tx`(${row.day}::date + 1)::timestamp AT TIME ZONE 'UTC'`),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }

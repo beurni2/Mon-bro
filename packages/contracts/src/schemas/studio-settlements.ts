@@ -148,7 +148,7 @@ export const StudioHold = named(
       ),
     ),
     followed_in: record(
-      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch.",
+      "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch, and with `loss_to_cover`: `listStudioStatements` says what Mon Bro has to put back.",
     ),
   }),
 );
@@ -343,6 +343,11 @@ export const StudioStatementPage = named(
       description:
         "Every day over, since the first payment was asked for or taken, whose statement isn't here, the last first, on every page. The server keeps asking, and a day stays until its statement comes.",
     }),
+    to_cover_xof: opt(
+      totalXof(
+        "What Mon Bro has to put at the partner now, on every page: the fees and the losses approved so far, less what it already put in (`own_money`). Absent when that's nothing.",
+      ),
+    ),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
     server_time: serverTime(),
   }),
@@ -366,7 +371,7 @@ export const StudioStatement = named(
       "The partner's closing sum less ours: `opening_gap_xof`, and what that day changed. Money the partner took by mistake is in both sums, so its difference changes neither.",
     ),
     to_cover_xof: totalXof(
-      "The fees the partner kept and the losses, approved up to that day: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes.",
+      "The fees the partner kept and the losses, approved up to that day, less what Mon Bro had put in by then: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes.",
     ),
     server_time: serverTime(),
   }),
@@ -512,7 +517,7 @@ export const StudioDifference = named(
     corrections: Type.Array(StudioCorrection, { description: "Every one proposed, the last first." }),
     options: Type.Array(CorrectionOption, {
       description:
-        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart, and no refund or payout sent before still waits for its answer: until then it may be counted already, or be that one's, and keep_ours alone is there. With no line to say what that money was, each of the three needs the partner's written answer.",
+        "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart, and no refund or payout sent before still waits for its answer: until then it may be counted already, or be that one's, and keep_ours alone is there; so it is of money on a line that's nothing of ours, while something kept as ours may be that very sum. With no line to say what that money was, each of the three needs the partner's written answer. For money that came in for nothing of ours, none is there until every statement is here and compared, and no payment our accounts have is missing there: then keep_ours and own_money, and its proof says which.",
     }),
     options_wait_for: opt(CorrectionWait),
     give_back_xof: opt(

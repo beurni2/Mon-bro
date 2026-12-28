@@ -10,6 +10,7 @@ import { sideCounts } from "../side-state.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { paymentRows, problemsOf, studioOrder, type PaymentProblem, type PaymentRow } from "./payment-reads.ts";
 import { buyersRefund } from "./refund-reads.ts";
+import { saidToOthers } from "./shares.ts";
 import { debtColumns, debtShown, type DebtRow } from "./shop-debts.ts";
 
 type Tx = postgres.TransactionSql;
@@ -63,8 +64,17 @@ export async function paymentOfCase(tx: Tx, about: About, now: ServerNow) {
   };
 }
 
-/** « L'argent de ce dossier » (the contract's StudioCaseMoney; S07). Null for a case about no payment. */
-export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: About, now: ServerNow) {
+/**
+ * « L'argent de ce dossier » (the contract's StudioCaseMoney; S07), for finance and administration (`forFinance`) or for
+ * support. Null for a case about no payment.
+ */
+export async function caseMoney(
+  tx: Tx,
+  deps: Pick<Deps, "storage">,
+  about: About,
+  forFinance: boolean,
+  now: ServerNow,
+) {
   if (about.payment_id === null) return null;
   const row = await paymentAt(tx, about.payment_id, now);
   // The payment's last, which a later case may have made (StudioCaseMoney.decision).
@@ -85,6 +95,9 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     SELECT ${sideCounts(tx)} AS holds FROM app.branch_case b
     WHERE b.case_id = ${about.id} AND b.kind = 'dispute' AND b.state IN ('open', 'in_review')
   `;
+  const order = row.order === null ? null : await studioOrder(tx, deps, row.order, now);
+  const share =
+    order === null || forFinance ? {} : { share: { ...order.share, reasons: saidToOthers(order.share.reasons) } };
   return {
     payment_id: row.id,
     payment_reference: row.reference,
@@ -97,7 +110,7 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     refund_owed_xof: row.owed_xof,
     refunds: row.refunds.map(buyersRefund),
     ...((row.at_counter_xof ?? 0) === 0 ? {} : { at_counter_xof: row.at_counter_xof }),
-    ...(row.order === null ? {} : { order: await studioOrder(tx, deps, row.order, now) }),
+    ...(order === null ? {} : { order: { ...order, ...share } }),
     ...(side === undefined ? {} : { holds_share: side.holds }),
     ...(last === undefined ? {} : { decision: last.decision }),
     ...(about.decision_waits ? { decision_waiting: "given_back" } : {}),

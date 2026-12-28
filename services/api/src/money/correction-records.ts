@@ -22,7 +22,7 @@ import type { HoldReason } from "./shares.ts";
 type Tx = postgres.TransactionSql;
 
 /** The contract's CorrectionKind: `shop_bears` is a case's alone, and beside it a case has only `loss`. */
-export type CorrectionKind = "keep_ours" | "match_payment" | "partner_fee" | "loss" | "shop_bears";
+export type CorrectionKind = "keep_ours" | "match_payment" | "partner_fee" | "loss" | "own_money" | "shop_bears";
 /** What one is about: a difference, or the case of a payment taken back. */
 export type CorrectionAbout = { readonly difference: string } | { readonly case: string };
 

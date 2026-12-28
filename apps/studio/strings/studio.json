@@ -2501,6 +2501,7 @@
     "hold": {
       "dispute": "Un dossier est ouvert sur cet achat.",
       "partner_difference": "Nos comptes et ceux du partenaire diffèrent, ou une de ses réponses reste à vérifier.",
+      "loss_to_cover": "Mon Bro a perdu de l’argent de cet achat. Il doit d’abord le remettre chez le partenaire.",
       "account_not_verified": "La boutique n’a pas de compte de versement utilisable pour l’instant.",
       "shop_restricted": "Les activités de la boutique sont limitées ou suspendues.",
       "refund_open": "Un remboursement de cet achat n’est pas terminé.",
@@ -2697,6 +2698,7 @@
       "difference": "Nos comptes et ceux du partenaire diffèrent.",
       "ofItsSales": {
         "dispute": "Un dossier est ouvert sur un achat de ce versement.",
+        "loss_to_cover": "Mon Bro a perdu de l’argent d’un achat de ce versement. Il doit d’abord le remettre chez le partenaire.",
         "refund_open": "Le remboursement d’un achat de ce versement n’est pas terminé.",
         "payment_reversed": "Le partenaire a repris le paiement d’un achat de ce versement."
       },
@@ -2726,14 +2728,14 @@
   "corrections": {
     "question": "Comment régler cette différence ?",
     "missingKind": "Choisissez comment régler cette différence.",
-    "needsProof": "Il faut d’abord joindre la réponse écrite du partenaire.",
     "freesTitle": "Une fois la correction approuvée",
     "propose": "Proposer la correction",
     "effect": {
       "title": "Ce qui change",
-      "keep_ours": "Nos comptes ne changent pas : c’est au partenaire de corriger son côté.",
+      "keep_ours": "Nos comptes ne changent pas. Si le partenaire s’est trompé, c’est à lui de corriger son côté.",
       "confirms": "{amount} comptent comme envoyés.",
       "partner_fee": "Mon Bro paie {amount} de frais.",
+      "own_money": "La preuve montre que ces {amount} viennent du compte de Mon Bro, pas d’un acheteur ni d’une boutique. Ils remplacent l’argent de ses pertes et de ses frais, en commençant par les plus anciens.",
       "match_payment": "Ce paiement de {amount} compte pour l’achat {order}.",
       "matchNoOrder": "Ce paiement de {amount} compte pour son achat.",
       "refund": "{amount} de trop sont à rendre à l’acheteur.",
@@ -2742,7 +2744,9 @@
       "lost": "Mon Bro perd {amount}. Ni l’acheteur ni la boutique ne les paient.",
       "left": "{amount} resteront à régler par une autre correction.",
       "frees": "Achat {order} : {amount} pour {shop} ne seront plus bloqués.",
-      "stillHeld": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison."
+      "stillHeld": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison.",
+      "stillHeldByLoss": "Achat {order} : {amount} pour {shop} resteront bloqués jusqu’à ce que Mon Bro remette l’argent perdu chez le partenaire.",
+      "stillHeldByLossToo": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison. Mon Bro doit aussi remettre l’argent perdu chez le partenaire."
     },
     "decide": {
       "what": "Correction",

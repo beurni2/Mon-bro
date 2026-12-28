@@ -17,13 +17,17 @@ import { payoutHref } from "../../../../src/payouts.ts";
 import { refundHref } from "../../../../src/refunds.ts";
 import { t, type StringKey } from "../../../../src/page-strings.ts";
 
+/** What some corrections ask for first: the partner's written answer, or what shows whose money came in (FQ149). */
+const proofWords = (kinds: readonly CorrectionKind[]): string =>
+  t(`corrections.needsProof.${kinds.includes("own_money") ? "money" : "answer"}`);
+
 /** One correction offered: what happened, and what it would change. */
 export interface Choice {
   readonly kind: CorrectionKind;
   readonly name: string;
   readonly lines: readonly string[];
-  /** The partner's written answer has to be attached first. */
-  readonly needsProof: boolean;
+  /** What has to be attached first, in words; null when nothing has. */
+  readonly proof: string | null;
 }
 /** The refund, the payout or the payment the partner has to answer about first. */
 export interface WaitsFor {
@@ -37,9 +41,11 @@ export type Job =
       readonly act: "propose";
       readonly version: number;
       readonly choices: readonly Choice[];
+      /** The same, once for all of them, when each needs one. */
+      readonly proof: string | null;
       /** What each of them would free, when it's the same for all. */
       readonly freed: readonly string[];
-      /** Where the partner's written answer is attached. */
+      /** Where it's attached. */
       readonly proofHref: string;
       /** Whether a message goes with it: what the shop reads once it's approved, or the case's end when it has none. */
       readonly withMessage: boolean;
@@ -146,8 +152,9 @@ export function correctionJob(
       kind,
       name: t(`differences.correction.kind.${kind}`),
       lines: [...effectLines(kind, effect), ...(alike === null ? freedLines(effect) : [])],
-      needsProof,
+      proof: needsProof ? proofWords([kind]) : null,
     })),
+    proof: options.every(({ needsProof }) => needsProof) ? proofWords(options.map(({ kind }) => kind)) : null,
     freed: alike ?? [],
     proofHref,
     withMessage: about === "case",

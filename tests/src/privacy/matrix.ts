@@ -5908,7 +5908,7 @@ export const MATRIX: readonly Row[] = [
     // One difference (S12; T7, T9, T14): its proofs' files, for these two alone, each reading in the trail.
     operationId: "getStudioDifference",
     states: [
-      ...(["held", "fee", "wrong", "unasked", "refund", "payout", "began", "left"] as const).map((which) => ({
+      ...(["held", "fee", "wrong", "unasked", "refund", "payout", "began", "left", "put"] as const).map((which) => ({
         name: `the difference: ${which}`,
         database: "answers" as const,
         params: differenceAt(which),
@@ -6104,6 +6104,7 @@ export const MATRIX: readonly Row[] = [
           ["about one that's settled", "refund", "loss"],
           ["while another waits", "fee", "partner_fee"],
           ["a loss of money that our books don't miss", "began", "loss"],
+          ["money that came in, while the partner lacks a sale that our books have", "began", "own_money"],
         ] as const
       ).map(([name, which, kind]) => ({
         name,
@@ -6114,14 +6115,14 @@ export const MATRIX: readonly Row[] = [
       })),
       ...(
         [
-          ["our side of the sale it holds", "held"],
-          ["our side of what the account began with", "began"],
+          ["our side of the sale it holds", "held", "keep_ours"],
+          ["what Mon Bro put in itself", "put", "own_money"],
         ] as const
-      ).map(([name, which]) => ({
+      ).map(([name, which, kind]) => ({
         name: `${name}, which finance proposes before the admin tries`,
         database: "answers" as const,
         params: differenceAt(which),
-        request: correcting(which, "keep_ours"),
+        request: correcting(which, kind),
         cells: studioCells({
           finance: studio(201),
           admin: studio(409, "STATE_CONFLICT"),

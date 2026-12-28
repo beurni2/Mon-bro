@@ -585,21 +585,25 @@ export async function gapsOfPayments(
   return { gaps, names: names.filter(isTheirs) };
 }
 
+/** What a correction says of money that nothing of ours asked for: it left, a fee or a loss; or Mon Bro itself put it in. */
+const WRITTEN_OFF = ["partner_fee", "loss"] as const;
+const MON_BRO_S = ["own_money"] as const;
 /**
- * What two people wrote off of the movements of a kind that `which` chooses (a condition on `f`, of `app.difference`): what
- * left there and nothing of ours asked for, by the partner's references.
+ * What two people counted so of the movements of a kind that `which` chooses (a condition on `f`, of `app.difference`), by
+ * the partner's references: nothing of ours asked for it, and our books have it since.
  */
 async function writtenOff(
   tx: Tx,
   { provider, environment }: Partner,
   movement: DifferenceMovement,
   which: Sql,
+  kinds: typeof WRITTEN_OFF | typeof MON_BRO_S = WRITTEN_OFF,
 ): Promise<readonly { readonly reference: string; readonly amountXof: number; readonly at: bigint }[]> {
   const rows = await tx<{ reference: string; amount_xof: number; at_us: string | null }[]>`
     SELECT f.provider_reference AS reference, sum(c.amount_xof)::float8 AS amount_xof, ${us(tx, tx`min(f.partner_at)`)} AS at_us
     FROM app.difference f JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved'
     WHERE f.provider = ${provider} AND f.environment = ${environment} AND f.movement = ${movement}
-      AND c.kind IN ('partner_fee', 'loss') AND (${which})
+      AND c.kind = ANY (${[...kinds]}) AND (${which})
     GROUP BY f.provider_reference ORDER BY 1
   `;
   return rows.map(({ reference, amount_xof: amountXof, at_us: at }) => ({
@@ -876,13 +880,20 @@ export async function gapOfStray(
     words.flatMap((word) => told(kind === "reversal" ? "collection" : kind, word)),
   );
   const movement = MOVEMENT_OF[kind];
-  const off = await writtenOff(tx, partner, movement, tx`${ofNothing(tx)} AND f.provider_reference = ${reference}`);
-  const direction = its?.direction ?? "out";
-  // More came back than left: all that came is money in that nothing of ours asked for, what we wrote off as gone too.
-  const back = off.reduce((sum, { amountXof }) => sum + amountXof, 0);
+  const which = tx`${ofNothing(tx)} AND f.provider_reference = ${reference}`;
+  const [off, own] = [
+    await writtenOff(tx, partner, movement, which),
+    await writtenOff(tx, partner, movement, which, MON_BRO_S),
+  ];
+  const sum = (each: typeof off) => each.reduce((all, { amountXof }) => all + amountXof, 0);
+  const [gone, came] = [sum(off), sum(own)];
+  const direction = its?.direction ?? (came > gone ? "in" : "out");
+  // Our books have what was written off as gone, and what Mon Bro put in as come. Of what the partner has the other way,
+  // all that came is money in, what we have as gone too; and all that left is money out, with what we have as come.
+  const other = direction === "in" ? gone : came;
   const theirs =
-    its?.direction === "in" && back > 0 ? { ...its, amountXof: its.amountXof * its.times + back, times: 1 } : its;
-  const ours = direction === "in" ? [] : withWrittenOff([], off);
+    its === undefined || other === 0 ? its : { ...its, amountXof: its.amountXof * its.times + other, times: 1 };
+  const ours = withWrittenOff([], direction === "in" ? own : off);
   const gaps = await gapsOf(tx, partner, { movement, direction }, ours, theirs === undefined ? [] : [theirs]);
   return { gaps, names: [] };
 }
@@ -891,16 +902,15 @@ export async function gapOfStray(
 const startOf = (day: string): bigint => BigInt(Date.parse(`${day}T00:00:00Z`)) * 1000n;
 /**
  * What the account changed by with no line, night by night (./partner-account.ts), but for what two people wrote off, which
- * left our books too; with every day of which that can be said. The same sum the other way ends none by itself: in a
- * campaign everyone pays the same price, so it may be somebody else's money.
+ * left our books too, or said that Mon Bro put in, which came into them; with every day of which that can be said. The same
+ * sum the other way ends none by itself: in a campaign everyone pays the same price, so it may be somebody else's money.
  */
 export async function gapsOfAccount(tx: Tx, partner: Partner): Promise<Looked & { readonly days: readonly string[] }> {
   const changes = await changesOf(tx, partner);
   const off = await writtenOff(tx, partner, "off_statement", tx`true`);
-  const left = changes.map((its) => {
-    const gone = off.find(({ reference }) => reference === its.day);
-    return gone === undefined ? its : { ...its, xof: its.xof + gone.amountXof };
-  });
+  const own = await writtenOff(tx, partner, "off_statement", tx`true`, MON_BRO_S);
+  const of = (each: typeof off, day: string) => each.find(({ reference }) => reference === day)?.amountXof ?? 0;
+  const left = changes.map((its) => ({ ...its, xof: its.xof + of(off, its.day) - of(own, its.day) }));
   const gaps = left
     .filter(({ xof }) => xof !== 0)
     .map(({ day, statementId, xof }): Gap => {
@@ -1101,7 +1111,8 @@ export async function settledAsOurs(
   for (const gap of gaps) {
     if (gap.ours?.denied === true) continue;
     const { told: theirs, ours } = gap;
-    const more = theirs !== null && theirs.amountXof * theirs.times > (ours?.amountXof ?? 0);
+    const more =
+      gap.about.direction === "out" && theirs !== null && theirs.amountXof * theirs.times > (ours?.amountXof ?? 0);
     const its = rows.filter(before(gap)).find(({ stated }) => stated || !more || !gap.stated);
     if (its !== undefined) found.set(gap, its.id);
   }
@@ -1301,6 +1312,12 @@ export async function hasStated(
   return gaps.some((gap) => gap.stated && keyOf(gap.about.movement, referenceOf(gap)) === key);
 }
 
+/** Whether the statement of each day until that of `s` (a table's alias) is here and compared. */
+const eachDayCompared = (tx: Tx, partner: Partner) => tx`NOT EXISTS (
+  SELECT 1 FROM generate_series(${firstDay(tx, partner)}, s.day, interval '1 day') g (day)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM app.partner_statement w
+    WHERE w.provider = s.provider AND w.environment = s.environment AND w.day = g.day::date AND w.compared_at IS NOT NULL))`;
 /**
  * Whether the partner holds less than our books by all of what one says left with no line (T38, T40), so that writing it off
  * never brings them below what it holds: else they have it as gone already, by a refund it put on no statement for example.
@@ -1316,11 +1333,7 @@ export async function lacksIt(
 ): Promise<boolean> {
   const { provider, environment } = partner;
   const [row] = await tx<{ lacks: boolean }[]>`
-    SELECT NOT others.more AND NOT EXISTS (
-             SELECT 1 FROM generate_series(${firstDay(tx, partner)}, s.day, interval '1 day') g (day)
-             WHERE NOT EXISTS (
-               SELECT 1 FROM app.partner_statement w WHERE w.provider = s.provider AND w.environment = s.environment
-                 AND w.day = g.day::date AND w.compared_at IS NOT NULL))
+    SELECT NOT others.more AND ${eachDayCompared(tx, partner)}
            AND d.closing_xof - s.closing_xof + since.xof + others.less >= ${xof} AS lacks
     FROM (SELECT provider, environment, day, closing_xof FROM app.partner_statement
           WHERE provider = ${provider} AND environment = ${environment} ORDER BY day DESC LIMIT 1) s
@@ -1335,6 +1348,25 @@ export async function lacksIt(
       WHERE f.provider = s.provider AND f.environment = s.environment AND f.settled_at IS NULL AND f.id <> ${id}) others
   `;
   return row?.lacks === true;
+}
+
+/**
+ * Whether what came in for nothing of ours may be answered (T38, T40). Not before the statement of each day until the last
+ * one is here and compared, since one of them may explain it; nor while an open difference says that a payment our books
+ * have, or what a shop gave back, never came or not whole: it may be that very money. Once two people have settled that
+ * one, only a proof can tell whether this is that money or Mon Bro's own.
+ */
+export async function nothingElseCame(tx: Tx, partner: Partner): Promise<boolean> {
+  const { provider, environment } = partner;
+  const [row] = await tx<{ nothing_else: boolean }[]>`
+    SELECT ${eachDayCompared(tx, partner)} AND NOT EXISTS (
+             SELECT 1 FROM app.difference f
+             WHERE f.provider = s.provider AND f.environment = s.environment AND f.settled_at IS NULL
+               AND f.direction = 'in' AND NOT ${ofNothing(tx)} AND ${heldMore(tx)} < 0) AS nothing_else
+    FROM (SELECT provider, environment, day FROM app.partner_statement
+          WHERE provider = ${provider} AND environment = ${environment} ORDER BY day DESC LIMIT 1) s
+  `;
+  return row?.nothing_else === true;
 }
 
 /** A movement nothing here is about. */

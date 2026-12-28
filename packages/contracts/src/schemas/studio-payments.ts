@@ -106,7 +106,7 @@ export const MoneyEvent = named(
 
 export const HoldReason = named(
   "HoldReason",
-  "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back.",
+  "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back; loss_to_cover, its money left the partner by a loss that Mon Bro bears, and Mon Bro hasn't put as much back yet, the oldest first (FQ149). No shop reads that one: it reads partner_difference.",
   Type.Enum([
     "dispute",
     "partner_difference",
@@ -114,6 +114,7 @@ export const HoldReason = named(
     "shop_restricted",
     "refund_open",
     "payment_reversed",
+    "loss_to_cover",
   ]),
 );
 
