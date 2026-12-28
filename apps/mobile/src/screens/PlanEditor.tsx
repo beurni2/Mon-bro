@@ -123,7 +123,17 @@ type Page = {
   stopped: Stopped | null;
   refusal: string | undefined;
   offline: boolean;
+  /** What the shop's own words filled here, and what they left to write (src/pro/planSaid.ts). */
+  said: string | null;
 };
+
+/** The words' part of a page, once they've been read: before what it's about. */
+const FromWords = ({ said }: { said: string | null }) =>
+  said ? (
+    <Notice icon="info" testID="plan-said">
+      {said}
+    </Notice>
+  ) : null;
 
 const digits = (typed: string, most: number) => typed.replace(/\D/gu, "").slice(0, most);
 /** A sum as typed, its groups included; nine digits at most, which the contract takes. */
@@ -159,6 +169,10 @@ export type PlanPiecesProps = Page & {
   warranties: readonly { value: string; label: string }[];
   open: boolean;
   onOpen: (open: boolean) => void;
+  /** « Dire mes conditions avec mes mots ». */
+  onSay: () => void;
+  /** Whether the page is the one looked at: what the words did is said to nobody elsewhere. */
+  focused: boolean;
   onNext: () => void;
 };
 
@@ -166,6 +180,8 @@ export type PlanPiecesProps = Page & {
 export function PlanPieces(props: PlanPiecesProps) {
   const { card, condition, free, warranties, fields, errors, attempt, onChange } = props;
   const first = (["warranty", "places", "minimum"] as const).find((field) => errors[field] !== undefined);
+  // The words' answer, said as the page comes back.
+  useAnnounce(props.said, props.said ?? undefined, props.focused);
   return (
     <Screen testID="plan-pieces" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
       <Txt variant="title">{tp("plans.create")}</Txt>
@@ -175,6 +191,15 @@ export function PlanPieces(props: PlanPiecesProps) {
           {tp("plans.full")}
         </Notice>
       ) : null}
+      <Link
+        label={tp("plans.say.open")}
+        onPress={props.onSay}
+        disabled={props.offline || props.busy}
+        role="button"
+        chevron
+        testID="plan-say"
+      />
+      <FromWords said={props.said} />
       <Picker
         label={tp("plans.warranty")}
         value={fields.warranty}
@@ -323,6 +348,7 @@ export function PlanPrices(props: PlanPricesProps) {
     <Screen testID="plan-prices" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
       {props.simulated ? <Simulated /> : null}
       <Txt variant="title">{tp("plans.prices.title")}</Txt>
+      <FromWords said={props.said} />
       <View style={styles.stack}>
         {stacked ? null : (
           <View style={styles.columns}>
@@ -530,6 +556,7 @@ export function PlanPublish(props: PlanPublishProps) {
         </>
       ) : (
         <>
+          <FromWords said={props.said} />
           <Picker
             label={tp("plans.publish.endDay")}
             value={fields.endDay}

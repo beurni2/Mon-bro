@@ -80,7 +80,7 @@ export async function checkAccount(deps: WorkerDeps, job: ClaimedJob): Promise<s
       partner.provider !== account.provider ||
       partner.environment !== account.environment
     )
-      return (await waitJob(tx, job, now, NO_PARTNER_MS)) ? "no_partner" : "superseded";
+      return (await waitJob(tx, job, now, NO_PARTNER_MS, "silence")) ? "no_partner" : "superseded";
     await tx`
       UPDATE app.payout_account SET asked_at = ${pgInstant(now.epochMicroseconds)}, version = version + 1
       WHERE id = ${accountId}
@@ -115,7 +115,8 @@ export async function checkAccount(deps: WorkerDeps, job: ClaimedJob): Promise<s
     const now = await deps.clock.sample(tx);
     if (!account.stands) return (await finishJob(tx, job, now)) ? "nothing_to_ask" : "superseded";
     const waits = Number(now.epochMicroseconds - (fromMicros(account.since_us) ?? 0n)) / 1000;
-    if (typeof answer === "string") return (await waitJob(tx, job, now, gapMs(waits))) ? answer : "superseded";
+    if (typeof answer === "string")
+      return (await waitJob(tx, job, now, gapMs(waits), "silence")) ? answer : "superseded";
     const said = answer.status === "verified" || answer.status === "refused" ? answer.status : null;
     if (!(said === null ? await waitJob(tx, job, now, gapMs(waits)) : await finishJob(tx, job, now)))
       return "superseded";

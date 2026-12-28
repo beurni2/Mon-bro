@@ -176,7 +176,19 @@ export {
   retainUploads,
   UNATTACHED_KEEP_MS,
 } from "./upload-retention.ts";
-export { backoffMs, claimJob, finishJob, jobDue, LEASE_MS, MAX_ATTEMPTS, waitJob, type ClaimedJob } from "./jobs.ts";
+export {
+  backoffMs,
+  claimJob,
+  failJob,
+  finishJob,
+  jobDue,
+  LEASE_MS,
+  MAX_ATTEMPTS,
+  waitJob,
+  type ClaimedJob,
+  type JobKind,
+} from "./jobs.ts";
+export { ensureSecondTries, LATE_MS, lateWork } from "./late-work.ts";
 export { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 export { CHECKS_A_DAY, DRAW_HOUR, DRAW_SUBJECT, drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
 export { lapseReservation } from "./reservation-lapse.ts";

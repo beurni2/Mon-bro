@@ -60,12 +60,13 @@ describe("the leak scanner", () => {
   it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment, a refund, a payout or a difference (S09 to S12) or its corrections but the sale a case is about (S07), a proof's file, and who may bear what a case is about (FQ127)", () => {
     const { studio, "studio.support": support } = SCANNER_WHITELISTS;
     const LESS: Readonly<Record<string, readonly string[]>> = {
-      StudioOverview: ["ai_spending", "finance"],
+      StudioOverview: ["ai_spending", "finance", "late_since"],
       StudioProof: ["url", "url_expires_at"],
       StudioCaseMoney: ["correction_options", "options_wait_for", "corrections"],
       StudioSupportCaseSummary: ["correction_waits"],
     };
     const OF_PAYMENTS = [
+      ...["StudioServiceHealth", "LateWork"],
       ...["StudioFinanceWork", "StudioPaymentToCheckPage", "StudioPaymentToCheck", "StudioPaymentSearchResult"],
       ...["StudioPaymentFound", "StudioPaymentCheck", "StudioPayment", "StudioPayment.check", "PartnerWord"],
       ...["MoneyEvent", "StudioRefundPage", "StudioRefundSummary", "StudioRefund", "StudioRefundCheck"],

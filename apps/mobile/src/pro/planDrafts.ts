@@ -10,6 +10,8 @@
 //   session ended elsewhere delete them with the account (src/session/storage.ts); its publication deletes one. What the
 //   app didn't write is deleted, never trusted. A note the phone couldn't read is left alone, and nothing is written
 //   until it is read (`usePlansUnread`): it may hold a key.
+// - What the shop's own words filled (`fillPlan`; src/pro/planSaid.ts) is kept in memory alone, until the shop has gone past
+//   its pages or its draft goes: the values are on the phone, not where they came from.
 // - Each is registered with src/pro/drafts.ts under its branch, so M03's switch asks about it; one that was sent isn't,
 //   for it isn't a draft to give up.
 import * as SecureStore from "expo-secure-store";
@@ -17,7 +19,8 @@ import { useSyncExternalStore } from "react";
 
 import { KEEP, PRO_PLANS } from "../session/storage.ts";
 import { registerDraft } from "./drafts.ts";
-import { isDay, NEW_PLAN, type PlanFields } from "./planForm.ts";
+import { isDay, NEW_PLAN, type PlanFields, type PlanPage } from "./planForm.ts";
+import { joinSaid, type PlanFill, type PlanSaid } from "./planSaid.ts";
 
 /** The most kept, newest last, beside those sent: secure storage takes 2 KB. */
 const MOST = 3;
@@ -44,6 +47,8 @@ let noteTag: string | null = null;
 let unread: string | null = null;
 /** By "branch registration". */
 let drafts: ReadonlyMap<string, PlanDraft> = new Map();
+/** By the same: what the shop's words filled, and the pages it has gone past since. */
+const said = new Map<string, PlanSaid>();
 const registered = new Map<string, () => void>();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -204,7 +209,11 @@ export const usePlansUnread = (tag: string | null): boolean =>
 
 function put(key: string, draft: PlanDraft) {
   const next = kept([...[...drafts].filter(([other]) => other !== key), [key, draft]]);
-  for (const old of drafts.keys()) if (!next.has(old)) unregister(old);
+  for (const old of drafts.keys())
+    if (!next.has(old)) {
+      unregister(old);
+      said.delete(old);
+    }
   register(key, draft);
   hold(next);
 }
@@ -220,6 +229,28 @@ export function changePlan(tag: string | null, branchId: string, registration: s
   if (!next) return;
   put(key, { fields: next, sent });
   writeSoon();
+}
+
+/** What the shop's words filled of a plan, or null. */
+export const usePlanSaid = (branchId: string, registration: string): PlanSaid | null =>
+  useSyncExternalStore(subscribe, () => said.get(keyOf(branchId, registration)) ?? null);
+
+/** Writes what the shop's words said, as `changePlan` does what it types, and keeps which fields came from them. */
+export function fillPlan(tag: string | null, branchId: string, registration: string, fill: PlanFill) {
+  if (tag === null || tag !== noteTag || planDraft(branchId, registration).sent) return;
+  const key = keyOf(branchId, registration);
+  said.set(key, joinSaid(said.get(key) ?? null, fill));
+  if (Object.keys(fill.patch).length > 0) changePlan(tag, branchId, registration, fill.patch);
+  else hold(new Map(drafts));
+}
+
+/** The shop has gone past a page: what it says of the words isn't repeated there. */
+export function pastSaid(branchId: string, registration: string, page: PlanPage) {
+  const key = keyOf(branchId, registration);
+  const words = said.get(key);
+  if (!words || words.seen.includes(page)) return;
+  said.set(key, { ...words, seen: [...words.seen, page] });
+  hold(new Map(drafts));
 }
 
 /** Writes « Publier »'s key on the phone, with the terms as they go: before the command leaves (T54). Fails when it
@@ -260,6 +291,7 @@ export async function releaseSent(
 
 async function dropKey(key: string): Promise<void> {
   unregister(key);
+  said.delete(key);
   if (!drafts.has(key)) return;
   const next = new Map(drafts);
   next.delete(key);
@@ -281,5 +313,6 @@ export function forgetPlans(): void {
   if (timer) clearTimeout(timer);
   timer = null;
   for (const key of [...registered.keys()]) unregister(key);
+  said.clear();
   hold(new Map());
 }

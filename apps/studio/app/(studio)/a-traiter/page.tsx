@@ -9,7 +9,8 @@
 // with the way to the budget (FQ98: these alerts reach the founder in Studio alone; studio §5.1: "a
 // finance or safety incident banner may appear once"). It shows only to the roles that may read the
 // budget (FQ95), as the API sends it, and a line the contract doesn't allow is left out rather than
-// guessed (src/ai.ts).
+// guessed (src/ai.ts). One more, for administrators alone, when something Mon Bro does by itself is late (spec §33;
+// src/service.ts), with the way to what waits.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -18,6 +19,7 @@ import { redirect } from "next/navigation";
 import { spendingLine } from "../../../src/ai.ts";
 import { allows } from "../../../src/roles.ts";
 import { t } from "../../../src/page-strings.ts";
+import { lateLine } from "../../../src/service.ts";
 import { overview as askOverview } from "../../../src/viewer.ts";
 import { workGroups, type QueueRow } from "../../../src/work.ts";
 import { Icon } from "../../icons.tsx";
@@ -87,6 +89,9 @@ export default async function WorkPage() {
   const groups = workGroups(overview.queues, overview.viewer_roles, overview.finance);
   const waiting = groups.some((group) => group.rows.some((row) => row.waiting > 0));
   const spending = allows(overview.viewer_roles, "getStudioAiBudget") ? spendingLine(overview.ai_spending) : null;
+  const late = allows(overview.viewer_roles, "getStudioServiceHealth")
+    ? lateLine(overview.late_since, overview.server_time)
+    : null;
   const refreshed = formatDateTime(overview.server_time, { now: overview.server_time });
   return (
     <>
@@ -99,6 +104,15 @@ export default async function WorkPage() {
           </Link>
         </div>
       </PageHead>
+      {late === null ? null : (
+        <section className="message critical one-line" aria-labelledby="late-work">
+          <Icon name="warning" />
+          <p id="late-work">{late}</p>
+          <Link className="link-button" href="/reglages/ia/service" prefetch={false}>
+            {t("service.line.link")}
+          </Link>
+        </section>
+      )}
       {spending === null ? null : (
         <section className="message critical one-line" aria-labelledby="ai-spending">
           <Icon name="warning" />
