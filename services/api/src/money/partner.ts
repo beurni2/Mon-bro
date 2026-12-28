@@ -213,20 +213,19 @@ const isLineOfText = (value: string | null) => value === null || /^[^\p{Cc}\p{Cs
 export function statementOf(statement: Statement): Statement {
   const { day, opening, closing, lines, raw } = statement;
   const moved = lines.reduce((sum, { direction, amount }) => sum + (direction === "in" ? amount : -amount), 0);
-  const whole =
-    isHeld(opening) &&
-    isHeld(closing) &&
-    lines.every(
-      ({ kind, providerReference, reference, merchant, direction, amount, currency, effectiveAt }) =>
-        /^[^\s\p{Cc}\p{Cs}]{1,128}$/u.test(providerReference) &&
-        isLineOfText(reference) &&
-        isLineOfText(merchant) &&
-        (WAYS[kind] ?? direction) === direction &&
-        isSum(amount, 1) &&
-        currency === "XOF" &&
-        dayOf(effectiveAt) === day,
-    );
-  if (!whole || opening + moved !== closing) throw new PartnerUnreadable("a statement", raw);
+  const whole = lines.every(
+    ({ kind, providerReference, reference, merchant, direction, amount, currency }) =>
+      /^[^\s\p{Cc}\p{Cs}]{1,128}$/u.test(providerReference) &&
+      isLineOfText(reference) &&
+      isLineOfText(merchant) &&
+      (WAYS[kind] ?? direction) === direction &&
+      isSum(amount, 1) &&
+      currency === "XOF",
+  );
+  const no = (why: UnreadableWhy) => new PartnerUnreadable("a statement", raw, why);
+  if (!whole) throw no("lines");
+  if (lines.some(({ effectiveAt }) => dayOf(effectiveAt) !== day)) throw no("another_day");
+  if (!isHeld(opening) || !isHeld(closing) || opening + moved !== closing) throw no("sums");
   return statement;
 }
 
@@ -278,14 +277,21 @@ export class PartnerUnreachable extends Error {
   }
 }
 
+/**
+ * Why an answer can't be read: nothing in it can (`text`); or, of a day's statement, a line isn't one of a statement's, a
+ * line is dated another day, or its lines don't make its closing balance.
+ */
+export type UnreadableWhy = "text" | "lines" | "another_day" | "sums";
 /** An answer that can't be read. It says no more than none, and is kept so a person finds out why (T56). */
 export class PartnerUnreadable extends Error {
   /** Never in the message, which a log may carry (T57). */
   readonly raw: string;
-  constructor(what: string, raw: string) {
+  readonly why: UnreadableWhy;
+  constructor(what: string, raw: string, why: UnreadableWhy = "text") {
     super(`partner: the answer to ${what} can't be read`);
     this.name = "PartnerUnreadable";
     this.raw = raw;
+    this.why = why;
   }
 }
 

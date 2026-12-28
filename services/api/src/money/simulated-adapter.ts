@@ -16,6 +16,7 @@ import {
   type PartnerAdapter,
   type PartnerEvent,
   type StatementLine,
+  type UnreadableWhy,
 } from "./partner.ts";
 import {
   CODES,
@@ -186,11 +187,13 @@ export function simulatedAdapter(
       const raw = await partner.statement(day);
       if (raw === null) return null;
       const answer = parsed(raw);
-      const lines = isObject(answer) ? all(answer["lines"], lineOf) : null;
-      if (!isObject(answer) || lines === null || answer["day"] !== day || answer["currency"] !== "XOF")
-        throw new PartnerUnreadable("a statement", raw);
+      const no = (why?: UnreadableWhy) => new PartnerUnreadable("a statement", raw, why);
+      if (!isObject(answer)) throw no();
       const { opening, closing } = answer;
-      if (!isBalance(opening) || !isBalance(closing)) throw new PartnerUnreadable("a statement", raw);
+      const lines = all(answer["lines"], lineOf);
+      if (lines === null || answer["currency"] !== "XOF") throw no("lines");
+      if (answer["day"] !== day) throw no("another_day");
+      if (!isBalance(opening) || !isBalance(closing)) throw no("sums");
       return statementOf({ day, opening, closing, lines, raw });
     },
 

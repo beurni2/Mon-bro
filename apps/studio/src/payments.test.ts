@@ -94,7 +94,8 @@ describe("the contract's closed lists", () => {
     // The two steps that quote the partner have words with and without what it said.
     expect([...(named("MoneyEventKind").enum ?? [])].sort()).toEqual([...EVENT_KINDS].sort());
     expect(Object.keys(words.step).sort()).toEqual([...EVENT_KINDS, "heardSaid", "answeredSaid"].sort());
-    expect(Object.keys(words.meaning).sort()).toEqual([...TROUBLES].sort());
+    // Money taken for another shop than the sale's has its own.
+    expect(Object.keys(words.meaning).sort()).toEqual([...TROUBLES, "other_shop"].sort());
     expect(Object.keys(words.waitsFor).sort()).toEqual([...ACTORS].sort());
   });
 

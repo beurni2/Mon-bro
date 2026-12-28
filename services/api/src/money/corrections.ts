@@ -108,7 +108,7 @@ async function factsOf(tx: Tx, { id }: DifferenceRead, now: ServerNow): Promise<
     SELECT f.provider, f.environment, f.simulated,
            EXISTS (SELECT 1 FROM app.difference_proof x WHERE x.difference_id = f.id) AS has_proof,
            (SELECT json_build_object('id', o.id, 'reference', o.reference) FROM app.paid_order o
-            WHERE o.id = p.order_id AND p.repeats IS NULL AND o.state = 'open' AND o.paid_by IS NULL
+            WHERE o.id = p.order_id AND p.repeats IS NULL AND NOT p.for_another_shop AND o.state = 'open' AND o.paid_by IS NULL
               AND NOT EXISTS (SELECT 1 FROM app.payment x
                               WHERE x.order_id = o.id AND x.id <> p.id AND x.settled_at IS NULL)) AS order,
            (SELECT ${us(tx, tx`d.taken_at`)} FROM app.debit d WHERE d.id = p.debit_id) AS taken_us,

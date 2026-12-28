@@ -1245,6 +1245,15 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       summary: "Every day agrees, and Mon Bro has 1 700 to put at the partner",
       value: { items: [statement6, statement4], missing_days: [], to_cover_xof: 1_700, server_time: NOW },
     },
+    unread: {
+      summary: "A day's statement came, and one of its lines is dated another day",
+      value: {
+        items: [statement7, statement6, statement4],
+        missing_days: ["2026-12-05"],
+        unread_days: [{ day: "2026-12-05", why: "another_day", heard_at: NOW }],
+        server_time: NOW,
+      },
+    },
     none: { summary: "No statement yet", value: { items: [], missing_days: [], server_time: NOW } },
   },
   getStudioStatement: {

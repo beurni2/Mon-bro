@@ -171,6 +171,7 @@ const saidConfirmed = ({ partner, history }: Payment) =>
 /** What's wrong, what it means for the buyer, and who acts next. */
 function Trouble({ payment, when }: { readonly payment: Payment; readonly when: When }) {
   const { check, repeats, state } = payment;
+  const otherShop = payment.forAnotherShop && check?.trouble === "mismatch";
   // A second debit, said so only once the partner itself has said it took it.
   const twice =
     repeats !== null && (saidConfirmed(payment) || state === "confirmed" || state === "reversed") ? (
@@ -190,8 +191,9 @@ function Trouble({ payment, when }: { readonly payment: Payment; readonly when: 
         titleId="trouble-title"
       >
         {twice}
-        <p>{t(`payments.meaning.${check.trouble}`)}</p>
-        {(check.trouble === "not_asked" || check.trouble === "wrong_amount") && payment.difference !== null ? (
+        <p>{t(otherShop ? "payments.meaning.other_shop" : `payments.meaning.${check.trouble}`)}</p>
+        {(check.trouble === "not_asked" || check.trouble === "wrong_amount" || otherShop) &&
+        payment.difference !== null ? (
           <p>{t("payments.page.giveBack")}</p>
         ) : null}
         <p className="strong">{t(`payments.waitsFor.${check.waitsFor}`)}</p>
@@ -263,6 +265,9 @@ function Money({ payment, when }: { readonly payment: Payment; readonly when: Wh
             value: received(payment),
             figure: payment.receivedXof !== null,
           },
+          payment.forAnotherShop
+            ? { label: t("payments.page.takenFor"), value: t("payments.page.takenForAnother") }
+            : null,
           takenBackXof === null && takenBackAt === null
             ? null
             : {

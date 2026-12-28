@@ -11,7 +11,7 @@ import { applyInstructionWord, askItsRecord, type InstructionCase, type Instruct
 import { heldOf, post, type Source } from "./journal.ts";
 import { lockOrder, type PaidOrder } from "./paid-orders.ts";
 import type { Word } from "./partner-talk.ts";
-import { changePayment, deniedUnasked, lockPayments, type Partner, type Payment } from "./payments.ts";
+import { changePayment, deniedUnasked, lockPayments, shopNamed, type Partner, type Payment } from "./payments.ts";
 import { mayBePaidOut } from "./payouts.ts";
 import {
   addRefundStep,
@@ -55,9 +55,8 @@ export async function lockRefund(tx: Tx, clock: Clock, partner: Partner, refundI
     { debit_id: string; order_id: string | null; asked_for: string; collection: string; merchant: string | null }[]
   >`
     SELECT r.debit_id, d.order_id, coalesce(p.repeats, p.id) AS asked_for, d.provider_reference AS collection,
-           b.merchant_id AS merchant
+           ${shopNamed(tx, tx`d.id`)} AS merchant
     FROM app.refund r JOIN app.debit d ON d.id = r.debit_id JOIN app.payment p ON p.debit_id = d.id
-    LEFT JOIN app.paid_order o ON o.id = d.order_id LEFT JOIN app.branch b ON b.id = o.branch_id
     WHERE r.id = ${refundId} AND r.provider = ${partner.provider} AND r.environment = ${partner.environment}
   `;
   if (of === undefined) throw new Error("refund-word: no such refund at this partner");

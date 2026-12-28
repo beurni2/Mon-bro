@@ -309,7 +309,7 @@ test("S06 / Liste de clôture: being checked, late, then decided, its one final 
     "Places prises à la fin: 30",
     "Paiements confirmés: 28",
     "Paiements en vérification: 1",
-    "Places non comptées: Paiement refusé : 1",
+    "Places non comptées: Paiement non abouti : 1",
   ]);
   await accessible(page);
   await shoot(page, "S06-liste-de-cloture-en-retard");
@@ -360,7 +360,7 @@ test("S06 / Retraits: what became of the purchases, and the pieces that are shor
     "Prix final: 12 000 F CFA",
     "Places prises à la fin: 30",
     "Acheteurs comptés: 28",
-    "Places non comptées: Paiement refusé : 1 Partenaire sans réponse à temps : 1",
+    "Places non comptées: Paiement non abouti : 1 Partenaire sans réponse à temps : 1",
   ]);
   expect(await facts(page, "Retraits")).toEqual(["À retirer: 7", "Retirés: 20", "Terminés sans vente: 1"]);
   expect(await facts(page, "Stock du plan")).toEqual([
@@ -388,7 +388,7 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
     "Résultat fixé: 2 décembre à 18:04",
     "Places prises à la fin: 13",
     "Acheteurs comptés: 12",
-    "Places non comptées: Paiement refusé : 1",
+    "Places non comptées: Paiement non abouti : 1",
     "Argent qui revient aux acheteurs: 72 000 F CFA",
   ]);
   await expect(page.getByText(/Prix final|Prix provisoire/u)).toHaveCount(0);
@@ -429,7 +429,7 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
     "Par: Mon Bro",
     "Places prises à la fin: 30",
     "Acheteurs qui avaient payé: 28",
-    "Places non comptées: Paiement refusé : 1 Partenaire sans réponse avant l’annulation : 1",
+    "Places non comptées: Paiement non abouti : 1 Partenaire sans réponse avant l’annulation : 1",
     "Argent qui revient aux acheteurs: 84 000 F CFA",
   ]);
   await expect(

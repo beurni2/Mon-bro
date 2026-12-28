@@ -35,6 +35,8 @@ export interface Payment {
   readonly debitId: string | null;
   /** What the partner took for it, once we recorded it. */
   readonly takenXof: number | null;
+  /** Whether its debit was taken for another shop than its order's, or for one the partner doesn't name (F13). */
+  readonly forAnotherShop: boolean;
   /** The partner's own reference: its debit's once there is one, else the last it named. */
   readonly providerReference: string | null;
   readonly partnerStatus: PartnerStatus | null;
@@ -46,8 +48,8 @@ export interface Payment {
   readonly version: number;
 }
 
-const COLUMNS = `p.id, p.reference, p.order_id, p.state, p.trouble, p.debit_id, d.taken_xof, p.provider_reference,
-  p.partner_status, p.version, ${["sent_at", "asked_at", "settled_at", "ask_since"]
+const COLUMNS = `p.id, p.reference, p.order_id, p.state, p.trouble, p.debit_id, d.taken_xof, p.for_another_shop,
+  p.provider_reference, p.partner_status, p.version, ${["sent_at", "asked_at", "settled_at", "ask_since"]
     .map((column) => `(extract(epoch FROM p.${column}) * 1000000)::int8::text AS ${column}`)
     .join(", ")}`;
 
@@ -59,6 +61,7 @@ interface Row {
   trouble: StoredTrouble | null;
   debit_id: string | null;
   taken_xof: string | null;
+  for_another_shop: boolean;
   provider_reference: string | null;
   partner_status: PartnerStatus | null;
   version: number;
@@ -75,6 +78,7 @@ const paymentOf = (row: Row): Payment => ({
   trouble: row.trouble,
   debitId: row.debit_id,
   takenXof: row.taken_xof === null ? null : Number(row.taken_xof),
+  forAnotherShop: row.for_another_shop,
   providerReference: row.provider_reference,
   partnerStatus: row.partner_status,
   sentAt: fromMicros(row.sent_at),
@@ -111,6 +115,14 @@ export const waitsForPartner = ({ state, debitId, trouble, askSince }: Payment):
 export const partnerIsAskedOf = (tx: Tx) => tx`(
   w.state = 'pending' OR (w.state = 'to_verify' AND (w.debit_id IS NULL OR w.trouble = 'answers_disagree'))
   OR w.ask_since IS NOT NULL)`;
+
+/**
+ * The shop that a refund of `debit` names to the partner, and that its lines may name: its order's. None for a debit nobody
+ * asked for, nor for one taken for another shop than its order's (F13).
+ */
+export const shopNamed = (tx: Tx, debit: Sql) => tx`(
+  SELECT b.merchant_id FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id JOIN app.branch b ON b.id = o.branch_id
+  WHERE p.debit_id = ${debit} AND NOT p.for_another_shop)`;
 
 /**
  * Whether the partner's last word of a debit nobody asked for, `d` in the payment `p`, isn't what it took: it failed, or

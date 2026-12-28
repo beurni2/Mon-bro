@@ -127,6 +127,7 @@ export async function removePaidOrders(
            back AS (DELETE FROM app.refund_event WHERE refund_id = ANY(${ids})),
            given AS (DELETE FROM app.refund WHERE id = ANY(${ids})),
            steps AS (DELETE FROM app.payment_event WHERE payment_id = ANY(${ids})),
+           elsewhere AS (DELETE FROM app.payment_elsewhere WHERE payment_id = ANY(${ids})),
            paid AS (DELETE FROM app.payment WHERE id = ANY(${ids})),
            told AS (DELETE FROM app.partner_message WHERE about_reference = ANY(${references})),
            answered AS (DELETE FROM app.partner_answer WHERE reference = ANY(${references})),

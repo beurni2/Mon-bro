@@ -45,7 +45,7 @@ export const RefundState = named(
 
 export const RefundReason = named(
   "RefundReason",
-  "Why money goes back (spec §13): price_difference, paid more than the final price; minimum_not_met; seller_cancelled, the shop cancelled its Plan d’offre; plan_cancelled, Mon Bro cancelled it (S06); buyer_cancelled; not_supplied, the shop can't supply; no_place, a payment that came too late or twice; amount_mismatch, not the amount asked; not_asked, a debit Mon Bro never asked for, which no buyer reads; dispute, decided for the buyer (FQ128).",
+  "Why money goes back (spec §13): price_difference, paid more than the final price; minimum_not_met; seller_cancelled, the shop cancelled its Plan d’offre; plan_cancelled, Mon Bro cancelled it (S06); buyer_cancelled; not_supplied, the shop can't supply; no_place, a payment that came too late or twice; amount_mismatch, not the amount asked; not_asked, a debit Mon Bro never asked for, which no buyer reads, or one taken for another shop than its sale’s (F13); dispute, decided for the buyer (FQ128).",
   Type.Enum([
     "price_difference",
     "minimum_not_met",

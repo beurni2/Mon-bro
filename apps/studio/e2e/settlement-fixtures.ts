@@ -273,6 +273,14 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ],
     },
   },
+  "web-statements-some-unread": {
+    ...statements,
+    body: {
+      ...contractExample("listStudioStatements", "some"),
+      missing_days: ["2026-12-05", "2026-12-03"],
+      unread_days: [{ day: "2026-12-05", why: "sums", heard_at: "2026-12-08T09:40:00Z" }],
+    },
+  },
   "web-statements-eight-missing": {
     ...statements,
     body: {
