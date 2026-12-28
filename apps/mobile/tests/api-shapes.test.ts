@@ -110,6 +110,7 @@ import {
   isDailyPriceGuidance,
   isIntentGuidance,
   isProductSelectionGuidance,
+  isCampaignGuidance,
   isOfferGuidance,
   isVoiceConsent,
   isVoiceTicket,
@@ -1626,6 +1627,44 @@ test("slice 6: a shop's offer session is read as the contract gives it, in its o
   expect(with_("registration_id", { ...draft.registration_id, source: "guessed" })).toBe(false);
   expect(isOfferGuidance({ ...session, draft: {} })).toBe(true);
   expect(isOfferGuidance({ ...session, something_new: true })).toBe(true);
+});
+
+test("Stage 6, slice 12: a shop's session on its plan's terms is read as the contract gives it, in its own mode (M13; app/st6-guided-terms)", () => {
+  const sessions = [
+    "createCampaignGuidance",
+    "getCampaignGuidance",
+    "sendCampaignGuidanceMessage",
+    "discardCampaignGuidance",
+  ].flatMap((operation) => {
+    const found = examples(operation);
+    expect([operation, found.length > 0]).toEqual([operation, true]);
+    return found;
+  }) as Record<string, unknown>[];
+  for (const value of sessions) expect(isCampaignGuidance(value)).toBe(true);
+  const found = sessions.find((one) => Object.keys(one.heard as object).length === 10);
+  expect(found).toBeDefined();
+  const session = found as Record<string, unknown>;
+  const heard = session.heard as Record<string, unknown>;
+  for (const field of ["id", "version", "status", "step", "messages_left", "branch", "heard", "unsure"])
+    expect([field, isCampaignGuidance({ ...session, [field]: undefined })]).toEqual([field, false]);
+  // Another feature's session is never this one (T66), nor this one another's.
+  expect(isCampaignGuidance({ ...session, mode: "merchant_private_offer" })).toBe(false);
+  expect(isOfferGuidance(session)).toBe(false);
+  // Each field heard on its own: none is due, and each is of its kind.
+  for (const field of Object.keys(heard)) {
+    expect([field, isCampaignGuidance({ ...session, heard: { ...heard, [field]: undefined } })]).toEqual([field, true]);
+    for (const wrong of [-1, 1.5, "vendredi", {}, []])
+      expect([field, wrong, isCampaignGuidance({ ...session, heard: { ...heard, [field]: wrong } })]).toEqual([
+        field,
+        wrong,
+        false,
+      ]);
+  }
+  expect(isCampaignGuidance({ ...session, heard: { ...heard, tiers: [{ from: 1 }] } })).toBe(false);
+  // A field named later says nothing of the others.
+  expect(isCampaignGuidance({ ...session, unsure: ["colour"], heard: { ...heard, colour: "bleu" } })).toBe(true);
+  expect(isCampaignGuidance({ ...session, unsure: [1] })).toBe(false);
+  expect(isCampaignGuidance({ ...session, something_new: true })).toBe(true);
 });
 
 test("slice 4: the consent, a recording's ticket and its transcript are read as the contract gives them (B05, B29; app/st2a-voice)", () => {

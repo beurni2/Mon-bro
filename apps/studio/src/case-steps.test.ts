@@ -35,8 +35,6 @@ const READ = "2026-12-03T11:20:00Z";
 const NOTE = "Boutique appelée : le modèle offert n’est plus en rayon.";
 
 type Case = Readonly<Record<string, unknown>>;
-const without = (value: unknown, ...names: readonly string[]): Case =>
-  Object.fromEntries(Object.entries(value as Case).filter(([name]) => !names.includes(name)));
 const ok = (data: unknown): ApiResult<never> => ({ ok: true, status: 201, data: data as never });
 const refusal = (status: number, code: string, param?: string): ApiResult<never> => ({
   ok: false,
@@ -56,15 +54,8 @@ const noted = contractExample("updateStudioSupportCase", "noted");
 const resolvedCase = contractExample("resolveStudioSupportCase", "resolved");
 const askedCase = contractExample("writeToStudioCaseShop", "asked");
 const promisedCase = contractExample("promiseStudioCaseNews", "promised");
-/** A purchase its shop can't supply (FQ140), made of the contract's example until it has that kind. */
-const unsuppliedCase: Case = {
-  ...without(askedCase, "shop", "statement", "can_decide", "can_ask_shop"),
-  kind: "purchase_not_supplied",
-  state: "in_review",
-  opened_by: "studio",
-  money: without((askedCase as Case)["money"], "problem"),
-  not_supplied: { reason: "Le dernier est cassé.", said_at: "2026-12-07T08:00:00Z" },
-};
+/** A purchase its shop can't supply (FQ140). */
+const unsuppliedCase = contractExample("getStudioSupportCase", "not_supplied") as Case;
 
 const typed = (fields: Partial<Typed>): Typed => ({ ...NOTHING_TYPED, ...fields });
 const run = (

@@ -62,12 +62,12 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
     /^Recherche\ssémantique\s*@cf\/google\/embeddinggemma-2\s*Cloudflare\sWorkers\sAI\s*1er\sdécembre\sà\s10\sh$/u,
     /^Transcription\svocale\s*@cf\/openai\/whisper-large-v3-turbo\s*Cloudflare\sWorkers\sAI\s*1er\sdécembre\sà\s10\sh$/u,
   ]);
-  // Le Prix du Jour's mode and a Plan d'offre's conditions join these once the contract's example has them.
-  const coming = /Le Prix du Jour|Conditions d’un Plan d’offre/u;
-  await expect(rows(page, "Consignes par mode").filter({ hasNotText: coming })).toHaveText([
+  // Le Prix du Jour's mode joins these once the contract's example has it.
+  await expect(rows(page, "Consignes par mode").filter({ hasNotText: "Le Prix du Jour" })).toHaveText([
     /^Trouve-moi ça\s*Version \d+\s*Version \d+$/u,
     /^Recherche dans Mes produits\s*Version \d+\s*Version \d+$/u,
     /^Offre privée\s*Version \d+\s*Version \d+$/u,
+    /^Conditions d’un Plan d’offre\s*Version \d+\s*Version \d+$/u,
   ]);
   await expect(page.getByText(/^Lecture\sseule\s:\sun\schangement/u)).toContainText("évaluée puis approuvée");
   // The test adapter isn't answering here, the budget stopped nothing, and the page holds no control.
@@ -228,7 +228,7 @@ test("nothing the answers add beyond what the pages show reaches them: no accoun
 }) => {
   await open(page, context, "/reglages/ia/modeles", { getStudioAiModels: "example=web-ai-models-planted" });
   await expect(rows(page, "Modèles actifs")).toHaveCount(3);
-  await expect(rows(page, "Consignes par mode")).toHaveCount(3);
+  await expect(rows(page, "Consignes par mode")).toHaveCount(4);
   await nothingPlanted(page);
   await mock(context, { getStudioAiBudget: "example=web-ai-budget-planted" });
   await page.goto("/reglages/ia/budget");

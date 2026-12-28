@@ -241,17 +241,18 @@ test("Usage IA last month, chosen in the page: every mode, the indexing, and not
     "Le Prix du Jour",
     "Recherche dans Mes produits",
     "Offre privée",
+    "Conditions d’un Plan d’offre",
     "Indexation du catalogue",
   ]);
   const line = (measure: string) =>
     byMode(page)
       .getByRole("row")
       .filter({ has: page.getByRole("rowheader", { name: measure, exact: true }) });
-  await expect(line("Requêtes").getByRole("cell").first()).toHaveText(`1${NNBSP}694`);
-  await expect(line("Coût").getByRole("cell").first()).toHaveText(USD("0,51"));
+  await expect(line("Requêtes").getByRole("cell").first()).toHaveText(`1${NNBSP}736`);
+  await expect(line("Coût").getByRole("cell").first()).toHaveText(USD("0,53"));
   await expect(line("Coût").getByRole("cell").nth(2)).toHaveText(`moins de ${USD("0,01")}`);
   await expect(line("Réponses du cache")).toHaveText(
-    new RegExp(`23,8${NNBSP}%\\s*0${NNBSP}%\\s*23,07${NNBSP}%\\s*0${NNBSP}%\\s*Sans objet$`, "u"),
+    new RegExp(`23,8${NNBSP}%\\s*0${NNBSP}%\\s*23,07${NNBSP}%\\s*0${NNBSP}%\\s*0${NNBSP}%\\s*Sans objet$`, "u"),
   );
   await expect(line("Audio transcrit")).toContainText(`41${NBSP}min${NBSP}15${NBSP}s`);
   await expect(fact(adapter(page), "Requêtes")).toHaveText("40");

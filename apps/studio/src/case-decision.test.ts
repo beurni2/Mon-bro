@@ -17,7 +17,7 @@ import {
 } from "./case-decision.ts";
 import { pickMoneySide, type MoneySide } from "./case-money.ts";
 import { PRODUCT_ENDS } from "./cases.ts";
-import { contractExample } from "./contract-examples.ts";
+import { contractExample, contractExamples } from "./contract-examples.ts";
 import { HOLD_REASONS, type ShareState } from "./payments.ts";
 import { t } from "./page-strings.ts";
 
@@ -54,16 +54,16 @@ const TYPED: Typed = {
 
 describe("the preview", () => {
   it("is read from every example of the contract, with nothing it doesn't show", () => {
-    for (const name of ["before_payout", "after_payout", "payout_on_its_way", "too_early", "appeal"]) {
-      const body = example(name);
+    for (const [name, value] of Object.entries(contractExamples("previewStudioCaseDecision"))) {
+      const body = value as Body;
       const planted = {
         ...body,
         extra: SENTINEL,
         ends: (body["ends"] as Body[]).map((end) => ({ ...end, extra: SENTINEL })),
       };
       const preview = pickPreview(planted, idIn(body));
-      expect(preview?.ends).toHaveLength((body["ends"] as Body[]).length);
-      expect(JSON.stringify(preview)).not.toContain(SENTINEL);
+      expect(preview?.ends, name).toHaveLength((body["ends"] as Body[]).length);
+      expect(JSON.stringify(preview), name).not.toContain(SENTINEL);
     }
     expect(read("appeal_shop_not_asked").ends).toEqual([]);
   });

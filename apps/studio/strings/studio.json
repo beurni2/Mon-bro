@@ -1384,7 +1384,7 @@
       "stops": {
         "ai_request_guidance": "Les acheteurs ne pourront plus chercher un produit en le décrivant avec leurs mots ou au micro.",
         "ai_price_guidance": "Les acheteurs ne pourront plus chercher un prix en décrivant le produit avec leurs mots ou au micro.",
-        "ai_merchant_guidance": "Les boutiques ne pourront plus chercher un produit avec leurs mots ou au micro, ni préparer une offre avec leurs mots.",
+        "ai_merchant_guidance": "Les boutiques ne pourront plus décrire avec leurs mots un produit à chercher, une offre privée ou les conditions d’un Plan d’offre, ni chercher un produit au micro.",
         "ai_voice": "La transcription vocale sera suspendue. Les enregistrements vocaux en attente seront supprimés sans être transcrits.",
         "ai_embeddings": "La recherche sémantique et l’indexation du catalogue seront suspendues."
       },
@@ -1392,7 +1392,7 @@
       "stays": {
         "ai_request_guidance": "Les acheteurs termineront leur demande avec le formulaire, y compris une demande commencée avec le guidage.",
         "ai_price_guidance": "Les acheteurs cherchent toujours un produit au clavier, par mots-clés, et voient les mêmes prix.",
-        "ai_merchant_guidance": "Mes produits et les offres privées restent disponibles sans cette aide.",
+        "ai_merchant_guidance": "Mes produits, les offres privées et les Plans d’offre restent disponibles sans cette aide.",
         "ai_voice": "La saisie au clavier reste disponible.",
         "ai_embeddings": "La recherche exacte et par mots-clés continue, et les indexations en attente reprendront à la réactivation."
       },

@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { aloud } from "./aloud.ts";
 import { Icon } from "./Icon.tsx";
 import { color, hairline, touch } from "./theme.ts";
 import { Room, Txt } from "./Txt.tsx";
@@ -37,7 +38,7 @@ export function RowLink({
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={spoken ?? [title, detail, line, more].filter(Boolean).join(". ")}
+      accessibilityLabel={aloud(spoken ?? [title, detail, line, more].filter(Boolean).join(". "))}
       testID={testID}
       style={({ pressed }) => [styles.row, action ? styles.beside : styles.rule, pressed && styles.pressed]}
     >

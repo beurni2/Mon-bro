@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Usage } from "../budget.ts";
+import type { Reading } from "../campaign.ts";
 import type { DailyFilters } from "../daily.ts";
 import { modelFor } from "../models.ts";
 import { firstFilters } from "../selection.ts";
@@ -621,5 +622,132 @@ describe("a case of Le Prix du Jour", () => {
     ] as const;
     for (const [value, invented] of names)
       expect(scoreOf(screen, answered({ ...NONE, name: { value, ...SAID } }, ["var_tv"])).invented).toEqual(invented);
+  });
+});
+
+describe("a plan's terms (M13)", () => {
+  const heard = {
+    places: 80,
+    tiers: [
+      { from: 1, unit_xof: 15_000 },
+      { from: 20, unit_xof: 13_500 },
+    ],
+    upfront: "deposit",
+    deposit_xof: 5_000,
+  } as const;
+  const PLAN: EvalCase = {
+    id: "offering_plans-001",
+    family: "offering_plans",
+    mode: "merchant_offering_plan_creation",
+    words: "80 sacs, 15 000 au début, 13 500 à partir de 20 acheteurs, acompte de 5 000",
+    labels: { plan: { heard, unsure: [], facts: [] } },
+  };
+  const MANUAL: Step = { component: "manual", question: "manual", skippable: false };
+  /** The step the server gives it: the page to check, or as it was when the words gave nothing. */
+  const planned = (terms: Reading): Ran => ({
+    outcome: "read",
+    reading: {
+      mode: "merchant_offering_plan_creation",
+      terms,
+      step: Object.keys(terms.heard).length + terms.unsure.length > 0 ? CONFIRM : MANUAL,
+      found: [],
+    },
+    refused: [],
+    whole: [true],
+    usages: [used("ok")],
+    contextMs: 2,
+    mergeMs: 1,
+  });
+  const nothing = (outcome: "manual" | "unavailable"): Ran => ({
+    outcome,
+    refused: [],
+    whole: [],
+    usages: [],
+    contextMs: 2,
+    mergeMs: 1,
+  });
+  const ALL = { mandatory: { right: 4, of: 4 }, direct: true, invented: [], proposed: [] };
+
+  it("is right with each term its labels give, and nothing more", () => {
+    const score = scoreOf(PLAN, planned({ heard, unsure: [] }));
+    expect(score).toMatchObject(ALL);
+    expect([score.category, score.budget, score.question, score.recall, score.first]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect([score.firstValid, score.valid]).toEqual([true, true]);
+  });
+
+  it("costs a term missing its own part, one wrong its part as fabricated, one nobody said as fabricated", () => {
+    const { places, ...rest } = heard;
+    const three = { right: 3, of: 4 };
+    const wrong: [Reading, Record<string, unknown>][] = [
+      [
+        { heard: rest, unsure: [] },
+        { ...ALL, mandatory: three },
+      ],
+      // Said to be there without one value, of words that give one: a question nobody needed.
+      [
+        { heard: rest, unsure: ["places"] },
+        { ...ALL, mandatory: three, direct: false },
+      ],
+      [
+        { heard: { ...heard, places: places + 1 }, unsure: [] },
+        { ...ALL, mandatory: three, invented: ["places"] },
+      ],
+      [
+        { heard: { ...heard, tiers: heard.tiers.slice(0, 1) }, unsure: [] },
+        { ...ALL, mandatory: three, invented: ["tiers"] },
+      ],
+      [
+        { heard: { ...heard, warranty_months: 12 }, unsure: [] },
+        { ...ALL, invented: ["warranty_months"] },
+      ],
+    ];
+    for (const [terms, score] of wrong) expect(scoreOf(PLAN, planned(terms))).toMatchObject(score);
+  });
+
+  it("asks for each term said without one value, and calls a value given to it fabricated", () => {
+    const open: EvalCase = {
+      ...PLAN,
+      words: "80 sacs ou un peu plus, fin la semaine prochaine",
+      labels: { plan: { heard: {}, unsure: ["places", "closes_on"], facts: [] } },
+    };
+    const none = { mandatory: { right: 0, of: 0 }, invented: [] };
+    expect(scoreOf(open, planned({ heard: {}, unsure: ["closes_on", "places"] }))).toMatchObject({
+      ...none,
+      question: true,
+    });
+    expect(scoreOf(open, planned({ heard: {}, unsure: ["places"] }))).toMatchObject({ ...none, question: false });
+    // A third one nobody needed to ask.
+    expect(scoreOf(open, planned({ heard: {}, unsure: ["places", "closes_on", "tiers"] }))).toMatchObject({
+      ...none,
+      question: false,
+    });
+    expect(scoreOf(open, planned({ heard: { places: 80 }, unsure: ["closes_on"] }))).toMatchObject({
+      question: false,
+      invented: ["places"],
+    });
+    expect(scoreOf(open, planned({ heard: {}, unsure: ["places", "closes_on"] })).direct).toBeUndefined();
+  });
+
+  it("takes words that say nothing of a plan as read when the page stays as it was, and an answer that never came as not", () => {
+    const empty: EvalCase = { ...PLAN, words: "bonjour", labels: { plan: { heard: {}, unsure: [], facts: [] } } };
+    expect(scoreOf(empty, nothing("manual")).direct).toBe(true);
+    expect(scoreOf(empty, planned({ heard: {}, unsure: [] })).direct).toBe(true);
+    expect(scoreOf(empty, nothing("unavailable")).direct).toBe(false);
+    // An answer with no fact, of words that say four terms, read nothing.
+    expect(scoreOf(PLAN, planned({ heard: {}, unsure: [] }))).toMatchObject({
+      mandatory: { right: 0, of: 4 },
+      direct: false,
+    });
+    expect(scoreOf(PLAN, nothing("manual"))).toMatchObject({
+      mandatory: { right: 0, of: 4 },
+      direct: false,
+      invented: [],
+    });
   });
 });

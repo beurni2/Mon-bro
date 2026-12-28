@@ -21,9 +21,11 @@ import {
 import { SEARCH_WORDS } from "../../intent-guidance.ts";
 import { DAILY_WORDS } from "../../price-guidance.ts";
 import { SELECTION_WORDS } from "../../product-guidance.ts";
+import { TERMS_WORDS } from "../../campaign-guidance.ts";
 import type { Clock, ServerNow } from "../../time/clock.ts";
 import { pgInstant } from "../../time/instants.ts";
 import type { Usage } from "../budget.ts";
+import type { Reading as PlanTerms } from "../campaign.ts";
 import { FIRST_DAILY_FILTERS, type DailyFilters } from "../daily.ts";
 import { vectorText, type EmbeddingAdapter } from "../embedding.ts";
 import type { LanguageAdapter } from "../language.ts";
@@ -34,6 +36,7 @@ import { firstFilters, type Filters } from "../selection.ts";
 import { firstTerms, TAPPED, type Step, type Terms } from "../sessions.ts";
 import { categoriesOf, type Chosen, type EvalCase, type Labels, type Values } from "./case.ts";
 import { FOLLOWED } from "./cases/catalog.ts";
+import { PLANS_AT } from "./cases/plans.ts";
 
 /** The models the evaluation reads (../models.ts `EVALUATED_MODELS`), apart from every other call's (FQ93). */
 export interface EvaluatedAdapters {
@@ -65,6 +68,12 @@ export type Reading =
   | {
       readonly mode: "daily_price_search";
       readonly terms: DailyFilters;
+      readonly step: Step;
+      readonly found: string[];
+    }
+  | {
+      readonly mode: "merchant_offering_plan_creation";
+      readonly terms: PlanTerms;
       readonly step: Step;
       readonly found: string[];
     };
@@ -258,7 +267,7 @@ async function distancesOf(
 
 async function through<T, C extends { readonly entry_id: string }, I, H>(
   { clock, language, embedding, within }: EvalDeps,
-  mode: Pick<MessageMode<T, C, I, H>, "mode" | "embeds" | "context" | "validate" | "merge">,
+  mode: Pick<MessageMode<T, C, I, H>, "mode" | "embeds" | "cleaned" | "context" | "validate" | "merge">,
   before: T,
   each: EvalCase,
   usages: Usage[],
@@ -266,7 +275,7 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
   const refused: string[] = [];
   let unsaid = 0;
   const row: SessionRow<T, C> = rowOf(mode.mode, before);
-  const words = withoutContactDetails(each.words);
+  const words = (mode.cleaned ?? withoutContactDetails)(each.words);
   const text = queryText(words);
   const { model } = embedding.model;
   const embeds =
@@ -322,6 +331,14 @@ export async function evaluated(deps: EvalDeps, each: EvalCase, usages: Usage[] 
   }
   if (each.mode === "merchant_product_selection") {
     const { after, ...ran } = await through(deps, SELECTION_WORDS, filtersBefore(each.chosen), each, usages);
+    return after === undefined ? ran : { ...ran, reading: { mode: each.mode, ...after } };
+  }
+  if (each.mode === "merchant_offering_plan_creation") {
+    // Its days are said on a day of their own, whatever the run's (./cases/plans.ts).
+    const clock: EvalDeps["clock"] = {
+      sample: async (tx) => ({ ...(await deps.clock.sample(tx)), epochMicroseconds: PLANS_AT }),
+    };
+    const { after, ...ran } = await through({ ...deps, clock }, TERMS_WORDS, { heard: {}, unsure: [] }, each, usages);
     return after === undefined ? ran : { ...ran, reading: { mode: each.mode, ...after } };
   }
   const within: EvalDeps["within"] = (body) =>

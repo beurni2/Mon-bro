@@ -31,6 +31,7 @@ import type {
   Campaign,
   CampaignPage,
   CampaignJoined,
+  CampaignGuidance,
   CampaignPreview,
   CampaignPublication,
   CampaignQuote,
@@ -328,6 +329,8 @@ export type SelectionAnswerBody = Static<typeof ProductSelectionAnswer>;
 /** Slice 6 (M06): a shop's session on one lead's private offer, and the values its form confirms. */
 export type OfferGuidanceBody = Static<typeof OfferGuidance>;
 export type OfferGuidanceAnswerBody = Static<typeof OfferGuidanceAnswer>;
+/** Stage 6 (M13): a shop's session on one plan's terms. */
+export type CampaignGuidanceBody = Static<typeof CampaignGuidance>;
 /** Stage 3 (B10): a buyer's search in Le Prix du Jour, and a tap on it. */
 export type DailyPriceGuidanceBody = Static<typeof DailyPriceGuidance>;
 export type DailyPriceGuidanceCreateBody = Static<typeof DailyPriceGuidanceCreate>;
@@ -987,6 +990,7 @@ const GUIDANCE_QUESTIONS = [
   "review_offer",
   "no_match",
   "manual_form",
+  "describe_terms",
 ];
 const GUIDANCE_REASONS = [
   "ambiguous_term",
@@ -1109,6 +1113,43 @@ export const isOfferGuidance = (value: unknown): value is OfferGuidanceBody =>
   isText(value.intent_id) &&
   isWhole(value.intent_revision, 1) &&
   isOfferDraft(value.draft);
+
+const isPlanDay = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value);
+/** What a shop's sentence says of its plan: each field on its own, none of them due (ai §10.1). */
+const isTermsHeard = (value: unknown) =>
+  isObject(value) &&
+  isOptional(value.places, (one) => isWhole(one, 0)) &&
+  isOptional(value.minimum, (one) => isWhole(one, 0)) &&
+  isOptional(value.warranty_months, (one) => isWhole(one, 0)) &&
+  isOptional(
+    value.tiers,
+    (tiers) =>
+      Array.isArray(tiers) &&
+      tiers.length > 0 &&
+      isListOf(tiers, (one) => isObject(one) && isWhole(one.from, 0) && isWhole(one.unit_xof, 0)),
+  ) &&
+  isOptional(value.upfront, oneOf("deposit", "full")) &&
+  isOptional(value.deposit_xof, (one) => isWhole(one, 0)) &&
+  isOptional(value.closes_on, isPlanDay) &&
+  isOptional(value.closes_time, (one) => typeof one === "string" && /^\d{2}:\d{2}$/u.test(one)) &&
+  isOptional(value.pickup_from, isPlanDay) &&
+  isOptional(value.pickup_until, isPlanDay);
+
+/** `createCampaignGuidance`, a read, a message or a discard: a shop's session on one plan's terms, in that mode alone
+ * (T66), bound to one branch (T20). */
+export const isCampaignGuidance = (value: unknown): value is CampaignGuidanceBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  value.mode === "merchant_offering_plan_creation" &&
+  oneOf(...GUIDANCE_STATUSES)(value.status) &&
+  isGuidanceStep(value.step) &&
+  isWhole(value.messages_left, 0) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.server_time) &&
+  isBranchRef(value.branch) &&
+  isTermsHeard(value.heard) &&
+  isListOf(value.unsure, isText);
 
 /** `GET /v1/catalog/entries`, with how many entries match (F05's "Page 1 sur 2"). */
 export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBody =>
