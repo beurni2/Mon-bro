@@ -4,7 +4,7 @@
 // document pickers left in the app's cache (src/pro/picked.ts; T14: also at each launch) and the
 // cache, on the phone and at once (docs/TECH-DESIGN.md section 4), and ends the session on
 // the server (`revoke`); if the server can't be reached, the tokens are kept in secure storage and
-// the next launch tries again, until the server has ended it. Signing in empties the cache first, so
+// asked with again (`finishSignOut`), until the server has ended it. Signing in empties the cache first, so
 // an account never reads another's. When a refresh finds the session over (revoked, or recovered on
 // another phone: T21), the phone signs out the same way, without calling the server
 // (src/api/client.ts). Either way every open page closes with the session (src/nav/Pages.tsx), and nothing
@@ -18,6 +18,8 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 
 import { emptyCache } from "../api/cache.ts";
 import { onSessionEnded, queryClient } from "../api/client.ts";
+import { useInFront } from "../api/focus.ts";
+import { useOnline } from "../api/online.ts";
 import { closePartnerPage } from "../payments/partnerPage.ts";
 import { forgetDrafts } from "../pro/drafts.ts";
 import { forgetOffers } from "../pro/offerDrafts.ts";
@@ -28,24 +30,31 @@ import { API_URL, revoke } from "./api.ts";
 import { sessionGone, sessionOver, sessionStarted } from "./over.ts";
 import {
   clearAccount,
-  clearRevocation,
   installationId,
   readPending,
   readRevocation,
   readSession,
   saveRevocation,
   saveSession,
+  settleRevocation,
   tagSession,
   type StoredSession,
 } from "./storage.ts";
 
-/** Ends a signed-out session on the server, if one is waiting; keeps it for later if not. */
-export async function finishSignOut(): Promise<void> {
+async function endWaiting(): Promise<void> {
   const waiting = await readRevocation();
   if (!waiting) return;
   const result = await revoke(waiting, await installationId());
-  if (result.done) await clearRevocation();
-  else await saveRevocation(result.tokens);
+  await settleRevocation(waiting, result.done ? null : result.tokens);
+}
+
+let ending: Promise<void> = Promise.resolve();
+
+/** Ends a signed-out session on the server, if one is waiting; keeps it for later if it couldn't. One at a time: a
+ * second call finds what the first has left. */
+export function finishSignOut(): Promise<void> {
+  ending = ending.then(endWaiting, endWaiting);
+  return ending;
 }
 
 export type SessionState = { status: "loading" } | { status: "guest" } | { status: "signedIn"; phoneSuffix: string };
@@ -108,7 +117,6 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
     purgePicked();
     purgeRecordings();
     readPending().catch(() => undefined);
-    finishSignOut().catch(() => undefined);
     let live = true;
     tagSession(randomUUID).then(
       (stored) => {
@@ -127,6 +135,15 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
       live = false;
     };
   }, [initial, start, toGuest]);
+
+  // A session signed out while the server couldn't be told is ended there as soon as it can be: at launch, once the
+  // phone is online again, when the app comes back in front, and at the next sign-in, before another sign-out could
+  // take its place.
+  const online = useOnline();
+  const inFront = useInFront();
+  useEffect(() => {
+    if (!initial && online && inFront) finishSignOut().catch(() => undefined);
+  }, [initial, online, inFront]);
 
   useEffect(
     () =>
@@ -149,6 +166,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
       const tag = randomUUID();
       await saveSession({ ...stored, api: API_URL ?? "", cache_tag: tag });
       start(stored.phone_suffix, tag);
+      finishSignOut().catch(() => undefined);
     },
     [start],
   );

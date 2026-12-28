@@ -1,5 +1,6 @@
 // The worker's loop (ADR-024; docs/TECH-DESIGN.md section 6; docs/plans/stage-1-uploads.md section 1):
-// one job at a time, claimed under a lease (./jobs.ts), handled by its kind's handler with no
+// one job at a time, and beside it a few of those that follow a payment (`PAYERS_AT_ONCE`), each
+// claimed under a lease (./jobs.ts), handled by its kind's handler with no
 // transaction open (T24), and on a failure due again after a backoff, or dead after MAX_ATTEMPTS
 // failures of its own in a row. Storage or the database out of reach is never the job's own failure:
 // it waits and tries again, however long they take to answer.
@@ -25,7 +26,7 @@ import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./c
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
 import { databaseFailure, type DatabaseFailure } from "./db/failures.ts";
 import { errorKind } from "./health.ts";
-import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
+import { claimJob, failJob, type Claimable, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
 import { endRecovery } from "./money-recovery.ts";
 import { checkAccount } from "./money/account-check.ts";
 import { applyMessage } from "./money/partner-messages.ts";
@@ -174,9 +175,15 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
  * database unreachable); a handler's failure is recorded on the job and logged, never thrown.
  */
 export async function workOnce(deps: WorkerDeps, options: WorkerOptions = {}): Promise<"idle" | "worked"> {
-  const sink = options.log ?? process.stdout;
   const job = await claimJob(deps);
   if (!job) return "idle";
+  await handle(deps, job, options);
+  return "worked";
+}
+
+/** Does a claimed job, by its kind's handler, and logs what became of it. It never throws. */
+async function handle(deps: WorkerDeps, job: ClaimedJob, options: WorkerOptions): Promise<void> {
+  const sink = options.log ?? process.stdout;
   const started = performance.now();
   const fields = { kind: job.kind, job: job.id, attempt: job.attempt, crashes: job.crashes };
   try {
@@ -206,8 +213,14 @@ export async function workOnce(deps: WorkerDeps, options: WorkerOptions = {}): P
       ms: Math.round(performance.now() - started),
     });
   }
-  return "worked";
 }
+
+/**
+ * How many payments the worker follows side by side (spec §12; FQ25). The partner may take twenty seconds to answer for
+ * each, and a plan that closed gives the last ones ten minutes in all: one after the other, thirty silent ones would fill
+ * them, and nobody else could open a page to pay meanwhile. None keeps a connection while the partner thinks (T24).
+ */
+export const PAYERS_AT_ONCE = 8;
 
 /** Waits `ms`, or less if `signal` aborts first. */
 export function pause(ms: number, signal: AbortSignal): Promise<void> {
@@ -228,7 +241,7 @@ export function pause(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * Makes sure the recurring jobs exist (at the start, then every ENSURE_EVERY_MS), and works until
- * `signal` aborts: the job in hand is finished first (SIGTERM, ./worker.ts), within
+ * `signal` aborts, the jobs of those who pay beside the others: what's in hand is finished first (SIGTERM, ./worker.ts), within
  * Fly's `kill_timeout` (infra/api/fly.toml); a job cut short anyway (the Machine killed, or out of
  * memory) is taken again when its lease runs out, counted as a crash (./jobs.ts), and its handler's
  * steps are safe to run again.
@@ -256,7 +269,7 @@ export async function runWorker(
     { name: "payouts", run: ensurePayouts, at: performance.now() },
     { name: "statements", run: ensureStatements, at: performance.now() },
   ];
-  while (!signal.aborted) {
+  const ensure = async () => {
     for (const look of looks) {
       if (performance.now() < look.at) continue;
       try {
@@ -267,15 +280,30 @@ export async function runWorker(
         look.at = performance.now() + (options.claimRetryMs ?? CLAIM_RETRY_MS);
       }
     }
-    let worked: "idle" | "worked";
-    try {
-      worked = await workOnce(deps, options);
-    } catch (error) {
-      logLine(sink, "error", "claim_failed", { error: errorKind(error) });
-      await pause(options.claimRetryMs ?? CLAIM_RETRY_MS, signal);
-      continue;
+  };
+  /** Takes the due jobs among `which`, `atOnce` in hand at most, and finishes those once told to stop. */
+  const works = async (which: Claimable, atOnce: number, before?: () => Promise<void>) => {
+    const inHand = new Set<Promise<void>>();
+    while (!signal.aborted) {
+      await before?.();
+      let job: ClaimedJob | undefined;
+      try {
+        job = await claimJob(deps, which);
+      } catch (error) {
+        logLine(sink, "error", "claim_failed", { error: errorKind(error) });
+        await pause(options.claimRetryMs ?? CLAIM_RETRY_MS, signal);
+        continue;
+      }
+      if (job === undefined) {
+        await pause(options.idleMs ?? IDLE_MS, signal);
+        continue;
+      }
+      const one: Promise<void> = handle(deps, job, options).finally(() => inHand.delete(one));
+      inHand.add(one);
+      if (inHand.size >= atOnce) await Promise.race(inHand);
     }
-    if (worked === "idle") await pause(options.idleMs ?? IDLE_MS, signal);
-  }
+    await Promise.all(inHand);
+  };
+  await Promise.all([works("others", 1, ensure), works("payers", PAYERS_AT_ONCE)]);
   logLine(sink, "info", "stopped", {});
 }

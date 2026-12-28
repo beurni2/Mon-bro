@@ -100,14 +100,21 @@ export function backoffMs(attempt: number, random: () => number = Math.random): 
 }
 
 /**
- * How far ahead of the others go the jobs of someone who's paying: the question that opens the partner's page, within the
- * five minutes a place is held, and what the partner says of it (T35). A plan given back to its thousand buyers, or a
- * night's upkeep, leaves the worker many jobs due at once, and a payment waits only behind those an hour late or more.
+ * The jobs of someone who's paying: the question that opens the partner's page, within the five minutes a place is held,
+ * and those that ask what became of the money or hear it (T35, F15), and the close of a plan, which waits for those
+ * answers and has everyone wait for its price (FQ142). The worker takes them apart from the others (./worker-loop.ts), so
+ * none waits behind a plan given back to its thousand buyers, or a night's upkeep.
  */
-const PAYER_AHEAD = "1 hour";
+const PAYERS: readonly JobKind[] = ["payment.follow", "partner.message", "campaign.close"];
 
-/** Claims the next due job, or nothing when none is due. */
-export async function claimJob(deps: Pick<Deps, "sql" | "clock">): Promise<ClaimedJob | undefined> {
+/** Which jobs a claim takes: any, only payers' jobs, or only the others. */
+export type Claimable = "any" | "payers" | "others";
+
+/** Claims the next due job among those `which` names, or nothing when none is due. */
+export async function claimJob(
+  deps: Pick<Deps, "sql" | "clock">,
+  which: Claimable = "any",
+): Promise<ClaimedJob | undefined> {
   return deps.sql.begin(async (tx) => {
     // Due now: queued and its time come, or running with its lease run out (a worker that stopped).
     const before = await deps.clock.sample(tx);
@@ -115,8 +122,8 @@ export async function claimJob(deps: Pick<Deps, "sql" | "clock">): Promise<Claim
       SELECT id, kind, subject_id FROM app.job
       WHERE state IN ('queued', 'running') AND run_at <= ${at(before)}
         AND (lease_until IS NULL OR lease_until <= ${at(before)})
-      ORDER BY run_at - CASE WHEN kind IN ('payment.follow', 'partner.message') THEN ${PAYER_AHEAD}::interval
-                             ELSE interval '0' END, id
+        AND (${which === "any"} OR (kind = ANY (${PAYERS as JobKind[]})) = ${which === "payers"})
+      ORDER BY run_at, id
       LIMIT 1
       FOR UPDATE SKIP LOCKED
     `;
@@ -208,14 +215,18 @@ export async function jobAt(
   await tx`
     INSERT INTO app.job AS j (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
     VALUES (${newJobId}, ${kind}, ${subjectId}, 'queued', 0, 0, 0, ${due}, ${at(now)}, ${at(now)})
-    ON CONFLICT (kind, subject_id) WHERE state IN ('queued', 'running') DO UPDATE
-    SET claims = j.claims + CASE WHEN j.state = 'running' THEN 1 ELSE 0 END,
-        state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = EXCLUDED.run_at,
-        updated_at = GREATEST(j.updated_at, EXCLUDED.updated_at)
+    ${dueAgain(tx)}
   `;
 }
 
-/** One job of `kind`, due at `now`, for each of `subjectIds`, which have none yet. */
+/** What becomes of the open job `j` a new one meets: taken from its claim, if it has one, and queued afresh at the new time. */
+const dueAgain = (tx: postgres.TransactionSql) => tx`
+    ON CONFLICT (kind, subject_id) WHERE state IN ('queued', 'running') DO UPDATE
+    SET claims = j.claims + CASE WHEN j.state = 'running' THEN 1 ELSE 0 END,
+        state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = EXCLUDED.run_at,
+        updated_at = GREATEST(j.updated_at, EXCLUDED.updated_at)`;
+
+/** Makes the open job of `kind` for each of `subjectIds` due at `now`, or adds one, as `jobDue` does for one. */
 export async function jobsDue(
   tx: postgres.TransactionSql,
   kind: JobKind,
@@ -223,11 +234,14 @@ export async function jobsDue(
   now: ServerNow,
 ): Promise<void> {
   if (subjectIds.length === 0) return;
+  // In one order, so two transactions that share some never wait for each other (T24).
+  const sorted = [...subjectIds].sort();
   await tx`
-    INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
-    SELECT j.id, ${kind}, j.subject_id, 'queued', 0, 0, 0, due.at, due.at, due.at
+    INSERT INTO app.job AS j (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+    SELECT one.id, ${kind}, one.subject_id, 'queued', 0, 0, 0, due.at, due.at, due.at
     FROM (SELECT ${at(now)}::timestamptz AS at) due,
-         unnest(${subjectIds.map(() => newId("job"))}::text[], ${subjectIds as string[]}::text[]) AS j (id, subject_id)
+         unnest(${sorted.map(() => newId("job"))}::text[], ${sorted}::text[]) AS one (id, subject_id)
+    ${dueAgain(tx)}
   `;
 }
 

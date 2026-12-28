@@ -27,10 +27,12 @@ interface PlaceRow {
   /** Its five minutes run, and its plan hasn't closed. */
   readonly held: boolean;
   readonly held_us: string;
-  /** Why it ended, its plan's cancellation as soon as that's decided. */
+  /** Why it ended, as its plan's end says from its decision on (`app.campaign_says`, 0090). */
   readonly ended_because: string | null;
-  /** Its plan was cancelled, and its place hasn't ended yet: what it paid comes back. */
+  /** Its plan has ended, and the place hasn't yet: what it paid comes back, all of it or what's above the final price. */
   readonly comes_back: boolean;
+  /** « Prix final », for a place that counted in a plan that succeeded; null for any other. */
+  readonly final_xof: number | null;
   /** Its plan runs, and it's still before its `cancel_before`. */
   readonly leaves: boolean;
 }
@@ -46,12 +48,14 @@ export async function placesAt(tx: Tx, rest: Rest, now: ServerNow): Promise<Plac
   const rows = await tx<PlaceRow[]>`
     SELECT r.id, r.campaign_id, r.order_id, p.id AS payment_id, r.confirmed_at IS NOT NULL AS confirmed,
            (r.held_until > ${at} AND c.closes_at > ${at}) AS held, ${us(tx, tx`r.held_until`)} AS held_us,
-           COALESCE(r.ended_because, CASE WHEN e.outcome = 'cancelled' THEN 'plan_cancelled' END) AS ended_because,
-           COALESCE(r.ended_at IS NULL AND e.outcome = 'cancelled', false) AS comes_back,
+           COALESCE(r.ended_because, says.because) AS ended_because,
+           (r.ended_at IS NULL AND e.campaign_id IS NOT NULL) AS comes_back,
+           CASE WHEN r.ended_at IS NULL AND says.because IS NULL THEN e.final_xof END::int4 AS final_xof,
            (e.campaign_id IS NULL AND ${at}::timestamptz < c.cancel_before) AS leaves
     FROM app.participation r
     JOIN app.campaign c ON c.id = r.campaign_id
     LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
+    CROSS JOIN LATERAL (SELECT app.campaign_says(r.id) AS because) says
     -- The one it was asked for: a second debit the partner made by mistake has a payment of its own (T35).
     JOIN app.payment p ON p.order_id = r.order_id AND p.repeats IS NULL
     WHERE ${rest}
@@ -79,8 +83,9 @@ export async function lastPlace(tx: Tx, campaignId: string, userId: string, now:
 }
 
 /** Where it stands (the contract's ParticipationState). */
-function stateOf({ ended_because: ended, confirmed, held, payment }: Place) {
+function stateOf({ ended_because: ended, final_xof: final, confirmed, held, payment }: Place) {
   if (ended !== null) return "ended";
+  if (final !== null) return "counted";
   if (confirmed) return "confirmed";
   return held && payment.state === "pending" ? "paying" : "checking";
 }
@@ -96,8 +101,10 @@ export function participationOf(place: Place): Record<string, unknown> {
   const state = stateOf(place);
   // What it brought for the product: nothing until the partner confirmed it, and nothing once it took it back.
   const paid = payment.pays_its_order ? payment.order.due_now_xof : 0;
-  // Until its order ends, by the same read as what's owed: the worker may end the place between the two reads.
-  const comesBack = place.comes_back && payment.order.order_state === "open" ? paid : 0;
+  // Paid in full, what's above the final price comes back (T39): the rest of a deposit is paid at the shop.
+  const kept = Math.min(place.final_xof ?? 0, paid);
+  // Until its order says so itself, by the same read as what's owed: the worker may come between the two reads.
+  const comesBack = place.comes_back && payment.order.order_state === "open" ? paid - kept : 0;
   const canCancel = mayLeave(place);
   return {
     id: place.id,
@@ -111,6 +118,7 @@ export function participationOf(place: Place): Record<string, unknown> {
     fees_xof: paid === 0 ? 0 : payment.order.buyer_fees_xof,
     can_cancel: canCancel,
     ...(canCancel && state === "confirmed" && paid > 0 ? { back_if_cancelled_xof: paid } : {}),
+    ...(place.final_xof === null || paid === 0 ? {} : { pickup_balance_xof: place.final_xof - kept }),
     refund_owed_xof: payment.owed_xof + comesBack,
     refunded_xof: payment.back_xof,
     ...refundStateOf([...payment.refunds, ...(comesBack === 0 ? [] : [{ state: "due" } as const])]),

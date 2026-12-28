@@ -29,6 +29,7 @@ import {
 import type { ReservedSql, Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appSql } from "../database.ts";
+import { letters } from "../random.ts";
 import { runMatrix, type Target } from "./harness.ts";
 import { ACTIVE_ROLES, MATRIX, PARTNER_KEY, type Row } from "./matrix.ts";
 import { SharedObjects } from "./shared-objects.ts";
@@ -163,7 +164,12 @@ export function matrixPart(
         speech,
         partner,
       },
-      { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
+      {
+        logStream: { write: (line) => void logs.push(line.trimEnd()) },
+        // As long as the server's own, in letters alone: tens of thousands of random ids beside hundreds of planted
+        // six-digit codes, one of them held a code by chance about once in 150 runs (docs/LIMITATIONS.md).
+        requestId: () => `req_${letters(11)}`,
+      },
     );
     // Every model call: the language model's instructions and context, and each text embedded (T68).
     const calls = () => [
