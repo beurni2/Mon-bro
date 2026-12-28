@@ -497,6 +497,7 @@
       "handover": "Remis à un acheteur",
       "pool": "Mis de côté pour un Plan d’offre",
       "allot": "Réservé à un acheteur d’un Plan d’offre",
+      "allotAll": "Réservé aux acheteurs d’un Plan d’offre",
       "unpool": "Retour d’un Plan d’offre"
     },
     "units": "{n} unités",
@@ -514,6 +515,7 @@
       "poolMany": "{n} unités mises de côté",
       "allotOne": "{n} unité réservée",
       "allotMany": "{n} unités réservées",
+      "atLeast": "Au moins {units}",
       "unpoolOne": "{n} unité libérée",
       "unpoolMany": "{n} unités libérées"
     },
