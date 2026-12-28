@@ -96,7 +96,7 @@ test("S06 / Plans d'offre: those still to end, then those that ended, and the wa
   expect((await asked()).at(-1)).toBe(`${API}?view=ended`);
   await expect(rows(page, "Plans terminés")).toHaveText([
     /Réussi\s*Prix final\s*:\s*10\s+000\s+F\s+CFA\s*30 sur 30/su,
-    /Annulé\s*17 sur 30\s*Prévue le 4\s+décembre à 18\s+h/su,
+    /Annulé\s*17 sur 30\s*3\s+décembre à 15\s+h/su,
     /^Huile végétale.*Minimum non atteint\s*12 sur 40/su,
   ]);
   await expect(rows(page, "Plans terminés").first().getByRole("link")).toHaveAttribute(
@@ -444,6 +444,36 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
   await expect(page.getByText(/Prix final|Prix provisoire/u)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S06-annule-apres-la-fin");
+});
+
+test("S06 / Places en cours de traitement: how many, a moment after the end; what to do once that's too long", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioCampaign: "example=web-plan-settling" });
+  await page.goto(PLAN);
+  expect(await facts(page, "Annulation")).toContain("Places en cours de traitement: 17");
+  await mock(context, { getStudioCampaign: "example=web-plan-settling-result" });
+  await page.goto(PLAN);
+  expect(await facts(page, "Fin du plan")).toContain("Places en cours de traitement: 30");
+  const late = page.getByRole("region", { name: "Des acheteurs attendent peut-être" });
+  await expect(late).toHaveCount(0);
+
+  await mock(context, { getStudioCampaign: "example=web-plan-settling-late" });
+  await page.goto(PLAN);
+  await expect(late).toHaveText(
+    /^Des acheteurs attendent peut-être\s*2 places ne sont pas encore traitées\s: un achat ou un remboursement peut manquer\.\s*Signalez-le à la personne qui s’occupe de la technique\.$/u,
+  );
+  // Beside the pieces its shop lacks: each says its own thing.
+  await expect(page.getByRole("region", { name: "Il manque des pièces en boutique" })).toBeVisible();
+  expect((await facts(page, "Fin du plan")).join()).not.toContain("traitement");
+  await accessible(page);
+  await shoot(page, "S06-places-en-retard");
+  await mock(context, { getStudioCampaign: "example=web-plan-settling-one" });
+  await page.goto(PLAN);
+  await expect(late).toContainText(
+    /Une place n’est pas encore traitée\s: un achat ou un remboursement peut manquer\./u,
+  );
 });
 
 test("S06 / nobody in it: no money said to go back, nor pieces that others wait for", async ({ page, context }) => {

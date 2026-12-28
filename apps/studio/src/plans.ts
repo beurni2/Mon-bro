@@ -23,6 +23,8 @@ import {
   text,
   unread,
   whole,
+  yourPartIn,
+  type YourPart,
 } from "./reading.ts";
 import { t } from "./page-strings.ts";
 
@@ -76,6 +78,7 @@ export interface PlanLine {
   readonly stops: readonly Stop[];
   /** Its result is awaited past the time its last payments take to check (spec §33). */
   readonly late: boolean;
+  readonly cancelledAt: string | null;
 }
 
 /** One price of the plan: what everyone pays from that many buyers to that many (T31). */
@@ -143,11 +146,16 @@ export interface Plan extends PlanLine {
   readonly pickups: PlanPickups | null;
   /** What goes back to the buyers of a plan that failed or was cancelled. */
   readonly backXof: number | null;
+  /** Once it has ended, the places still to deal with: their purchase to make, their money to give back, or, when
+   * nobody paid, to close. A moment does it. */
+  readonly unsettled: number;
   readonly cancelled: { readonly at: string; readonly by: "shop" | "mon_bro" } | null;
   /** What cancelling it now would give back, and to how many: fewer than `confirmed` when the partner gave a payment
    * back after the close. Null once its result is fixed or it's cancelled. */
   readonly ifCancelled: { readonly buyers: number; readonly backXof: number } | null;
   readonly decisions: readonly PlanDecision[];
+  /** Whoever reads works at its shop or has a place in it: another person decides (FQ150). */
+  readonly yourPart: YourPart | null;
   readonly serverTime: string;
 }
 
@@ -160,6 +168,14 @@ export const isRunning = (state: PlanState): boolean => RUNNING.includes(state);
 /** What those who paid keep once nobody new may join: a plan still under its minimum may fail (T36). */
 export const keptKey = ({ confirmed, minimum }: Pick<PlanLine, "confirmed" | "minimum">) =>
   confirmed < minimum ? "plans.stopsBelow" : "plans.stopsKept";
+
+/** What its end leaves to do takes a moment, or a few minutes when a try fails; past this, someone should look. */
+const SETTLES_WITHIN = 10 * 60_000;
+/** Whether places are still to deal with long after the plan ended, by the server's clock (T1). */
+export function settlesLate({ unsettled, close, cancelled, serverTime }: Plan): boolean {
+  const ended = cancelled?.at ?? close?.decidedAt;
+  return unsettled > 0 && ended != null && Date.parse(serverTime) - Date.parse(ended) >= SETTLES_WITHIN;
+}
 
 /** Whether someone may still take part, or will: neither closed nor cancelled. */
 export const isBeforeEnd = (state: PlanState): boolean => state === "scheduled" || state === "open";
@@ -200,6 +216,7 @@ function pickLine(value: unknown): PlanLine {
     closesAt: must(plan["closes_at"], instant),
     stops: each(plan["stops"], (stop) => must(stop, oneOf(STOPS)), STOPS.length),
     late: must(plan["late"], flag),
+    cancelledAt: may(plan["cancelled_at"], instant),
   };
   // The three figures are the whole while places can be taken (T37); after, none is free.
   const { state, confirmed, beingPaid, free, places } = line;
@@ -208,6 +225,7 @@ function pickLine(value: unknown): PlanLine {
   agree(isRunning(state) || beingPaid === 0);
   agree((line.finalXof !== null) === (state === "successful"));
   agree(!line.late || state === "verifying");
+  agree((line.cancelledAt !== null) === (state === "cancelled"));
   return line;
 }
 
@@ -313,6 +331,7 @@ export const pickPlan = (value: unknown): Plan | null =>
     const close = plan["close"] === undefined ? null : pickClose(plan["close"], line);
     const pickups = plan["pickups"] === undefined ? null : pickPickups(plan["pickups"], line.confirmed);
     const backXof = may(plan["back_xof"], amount);
+    const unsettled = may(plan["unsettled"], count);
     const cancelled =
       plan["cancelled"] === undefined
         ? null
@@ -340,6 +359,8 @@ export const pickPlan = (value: unknown): Plan | null =>
     agree((pickups !== null) === (state === "successful"));
     agree((backXof !== null) === (state === "unsuccessful" || state === "cancelled"));
     agree((cancelled !== null) === (state === "cancelled"));
+    // May be more than its places: a payment without an answer gave its seat to another.
+    agree((unsettled === null) === isRunning(state));
     return {
       ...line,
       merchantId: must(record(plan["branch"])["merchant_id"], idOf),
@@ -359,9 +380,11 @@ export const pickPlan = (value: unknown): Plan | null =>
       close,
       pickups,
       backXof,
+      unsettled: unsettled ?? 0,
       cancelled,
       ifCancelled,
       decisions: each(plan["decisions"], pickDecision),
+      yourPart: yourPartIn(plan),
       serverTime: must(plan["server_time"], instant),
     };
   });

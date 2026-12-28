@@ -104,8 +104,8 @@ export const pickPage = <T>(
 export const operatorOf = (value: unknown): string | null =>
   isRecord(value) ? (text(value["display_name"]) ?? "") : null;
 
-/** The part whoever reads has in this money themselves (the contract's YourPart; FQ150): they made that purchase, or they
- * hold a role at that shop. They read it all, and another person decides. */
+/** The part whoever reads has in it themselves (the contract's YourPart; FQ150): they made that purchase or have a place in
+ * that plan, or they hold a role at that shop. They read it all, and another person decides. */
 export type YourPart = "buyer" | "shop";
 /** That part, null for nearly everyone. */
 export const yourPartIn = (value: Readonly<Record<string, unknown>>): YourPart | null =>
