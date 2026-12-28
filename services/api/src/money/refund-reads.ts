@@ -121,7 +121,9 @@ const sentAt = ({ state, sent_us }: { readonly state: RefundState; readonly sent
 
 const SETTLED_LAST: readonly RefundState[] = ["to_verify", "due", "in_progress", "confirmed"];
 /** The least settled of a payment's refunds, so a sum not sent is never said to be on its way (T34). */
-export function refundStateOf(refunds: readonly BuyersRefund[]): { readonly refund_state?: RefundState } {
+export function refundStateOf(refunds: readonly Pick<BuyersRefund, "state">[]): {
+  readonly refund_state?: RefundState;
+} {
   const least = SETTLED_LAST.find((state) => refunds.some((refund) => refund.state === state));
   return least === undefined ? {} : { refund_state: least };
 }

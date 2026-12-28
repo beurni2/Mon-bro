@@ -283,9 +283,10 @@ describe("a plan's end (0081; T22, T36)", () => {
       expect(await ends({ at: day(5, -1) })).toBe(REFUSED);
       expect(await ends({ at: day(0, -1), by })).toBe(REFUSED);
       expect(await ends({ campaignId: id("pl") })).toBe(REFUSED);
-      // Enough of them; and none is counted yet, since nobody could take a place.
+      // Enough of them; and one who isn't there (./participations.test.ts counts those who are).
       expect(await ends({ change: { confirmed: 2 } })).toBe(REFUSED);
-      expect(await ends({ change: { confirmed: 1 } })).toBe(CHECK);
+      expect(await ends({ change: { confirmed: 1 } })).toBe(REFUSED);
+      expect(await ends({ by, change: { confirmed: 1 } })).toBe(REFUSED);
       expect(await ends({ change: { outcome: "successful" } })).toBe(CHECK);
       expect(await ends({ change: { cancelled_by: by } })).toBe(CHECK);
       expect(await ends({ by, change: { cancelled_by: null } })).toBe(CHECK);
