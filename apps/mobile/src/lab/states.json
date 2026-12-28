@@ -128,6 +128,9 @@
     "reference": "design/reference/screens/B04-plan-en-cours.png"
   },
   {
+    "id": "B04-bons-plans-des-zones"
+  },
+  {
     "id": "B04-donnees-anciennes",
     "reference": "design/reference/screens/B04-donnees-anciennes.png"
   },
@@ -1418,6 +1421,9 @@
   },
   {
     "id": "B31-plusieurs-prix"
+  },
+  {
+    "id": "B31-plans-d-offre"
   },
   {
     "id": "B31-autre-succursale",

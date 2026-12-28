@@ -1438,7 +1438,13 @@ const awaGounghinShop = {
   zone: "Gounghin",
   standing: "verified" as const,
 };
-const awaShop = { front: awaFront, prices: [], others: [awaPissyShop], serverTime: "2026-12-02T08:40:00.000Z" };
+const awaShop = {
+  front: awaFront,
+  prices: [],
+  plans: [],
+  others: [awaPissyShop],
+  serverTime: "2026-12-02T08:40:00.000Z",
+};
 export const labShop = {
   shop: awaShop,
   /** F57: the Pissy branch, reached from Gounghin's page. */
@@ -2500,8 +2506,8 @@ export const labSaved = {
       reference: null,
     },
   ],
-  /** Money given back since (A13), the last collected first: a part of the rice's, whose saving stays; and all
-   * of the oil's, which saved nothing any more. */
+  /** Money given back since (A13), the last collected first: a part of the rice's, which saved nothing any more; and the
+   * oil, as it was. */
   givenBack: [
     {
       id: "pur_riz",
@@ -2518,7 +2524,7 @@ export const labSaved = {
         each: 14_300,
         total: 14_300,
         confirmedAt: "2026-12-03T09:20:00.000Z",
-        saved: 500,
+        saved: 0,
       },
     },
     {
@@ -2529,14 +2535,14 @@ export const labSaved = {
       zone: pissy.name,
       paid: 6_000,
       collectedAt: "2026-12-01T16:00:00.000Z",
-      givenBack: 6_000,
+      givenBack: null,
       reference: {
         shop: "Maison Awa",
         zone: gounghin.name,
         each: 6_500,
         total: 6_500,
         confirmedAt: "2026-12-01T09:00:00.000Z",
-        saved: 0,
+        saved: 500,
       },
     },
   ],
@@ -3503,6 +3509,18 @@ export const labPlans = {
       refund: { state: "due", amount: 3_000 },
     },
   }),
+};
+
+/** Maison Awa's page with its own Plans d'offre (B31; Stage 6, slice 11): two that take people, one that's full. */
+const ofAwa = { publicId: "bq_awa_gounghin", name: "Maison Awa", zone: gounghin.name, zoneId: gounghin.id };
+export const labShopWithPlans = {
+  ...labShop.shop,
+  plans: [
+    { ...labPlans.fan, shop: ofAwa },
+    { ...labPlans.rice, shop: ofAwa },
+    { ...labPlans.full, id: "cmp_lampe", entry: labSolar.entry, shop: ofAwa },
+  ],
+  serverTime: labPlans.now,
 };
 
 /** « Ma réservation » for what a plan sold (B23; Stage 6, slice 6), as handoff 8's F11 draws it: the fan at 10 000 F CFA,
