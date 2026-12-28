@@ -164,11 +164,12 @@ export const StockMovement = named(
     recorded_by: Type.Object({
       source: Type.Enum(["branch", "studio", "reservation", "campaign"], {
         description:
-          "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); campaign for a Plan d'offre's own three, which name no one either; branch for a handover, under the grant of the staff member who confirmed it at the counter.",
+          "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); campaign for a Plan d'offre's own three, which name no one either, but the plan (`campaign_id`); branch for a handover, under the grant of the staff member who confirmed it at the counter.",
       }),
       grant_id: opt(id("With branch: the staff grant it was recorded under.")),
       display_name: opt(Type.String({ description: "With branch, if the person has a name." })),
     }),
+    campaign_id: opt(id("With campaign: the plan whose units moved.")),
     recorded_at: instant("When it was recorded."),
   }),
 );

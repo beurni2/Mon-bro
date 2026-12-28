@@ -9,7 +9,7 @@
 //   the caller asks again about the same instruction and never sends another (T41). An answer that can't be
 //   read throws `PartnerUnreadable`, which says no more, and has the text for a person to look at.
 // - Each call goes over the network, so none is made with a transaction open (T24). An adapter gives one up after 20
-//   seconds, as unreachable: the worker does one job at a time, and holds it for longer than that.
+//   seconds, as unreachable: the worker has few places for its jobs, and holds each one for longer than that.
 // - What it tells fits our tables, or can't be read: a movement's reference is one word, a text one line, both of 128
 //   characters at most, and a sum at most a million million francs (db/migrations/0058_journal.sql, 0059_payments.sql).
 
@@ -188,9 +188,11 @@ const WAYS: Readonly<Record<StatementLine["kind"], StatementLine["direction"] | 
   fee: "out",
   withdrawal: null,
 };
-/** The largest sum and balance our tables take. */
+/** The largest sum our tables take; and the largest balance, half of it, so that what a night changed it by is one too. */
 const MOST_XOF = 1_000_000_000_000;
+const MOST_HELD_XOF = MOST_XOF / 2;
 const isSum = (value: number, least: number) => Number.isInteger(value) && value >= least && value <= MOST_XOF;
+const isHeld = (value: number) => Number.isInteger(value) && Math.abs(value) <= MOST_HELD_XOF;
 const isLineOfText = (value: string | null) => value === null || /^[^\p{Cc}\p{Cs}]{1,128}$/u.test(value);
 /**
  * A day's statement, as every adapter gives it once its text is read: each line fits our tables, goes its kind's way and
@@ -201,8 +203,8 @@ export function statementOf(statement: Statement): Statement {
   const { day, opening, closing, lines, raw } = statement;
   const moved = lines.reduce((sum, { direction, amount }) => sum + (direction === "in" ? amount : -amount), 0);
   const whole =
-    isSum(opening, -MOST_XOF) &&
-    isSum(closing, -MOST_XOF) &&
+    isHeld(opening) &&
+    isHeld(closing) &&
     lines.every(
       ({ kind, providerReference, reference, merchant, direction, amount, currency, effectiveAt }) =>
         /^[^\s\p{Cc}\p{Cs}]{1,128}$/u.test(providerReference) &&

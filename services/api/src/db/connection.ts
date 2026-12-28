@@ -68,7 +68,10 @@ export const HEALTH_LINK: DatabaseLink = {
   queue: 2_000,
 };
 
-/** The worker: one job at a time, beside the simulated partner's sender, one message at a time (../worker.ts). */
+/**
+ * The worker: one job at a time, a few payments beside it, which keep no connection while the partner thinks, and the
+ * simulated partner's sender, one message at a time (../worker.ts). What finds the four busy waits its turn.
+ */
 export const WORKER_LINK: DatabaseLink = { connections: 4, statement: 60_000, lock: 10_000, silence: 60_000 };
 
 /** A script (`ops`, a migration): a statement may take minutes, a transaction isn't left open. */
@@ -160,10 +163,17 @@ export function databaseTarget(url: string): DatabaseTarget {
 }
 
 /**
- * `sql`, each of whose transactions first tells the server `link`'s limits, for that transaction alone
- * (`SET LOCAL`). They aren't sent with the connection, because Supabase's pooler drops every setting a client
- * gives as it connects but the search path, and says nothing (docs/LIMITATIONS.md); told here, they hold on
- * every database alike. Awaited before the transaction's own work, so nothing of it runs without them.
+ * PostgreSQL 17 first compiles a question that it expects to be long, and expects so from the rows it last counted. One
+ * that reads a shop's shares, answered in a millisecond, so took four seconds each time it was asked. The versions
+ * after 18 compile nothing either, unless they're told to (docs/LIMITATIONS.md).
+ */
+const UNCOMPILED = "SET LOCAL jit = off";
+
+/**
+ * `sql`, each of whose transactions first tells the server `link`'s limits, and to compile nothing, for that
+ * transaction alone (`SET LOCAL`). They aren't sent with the connection, because Supabase's pooler drops every
+ * setting a client gives as it connects but the search path, and says nothing (docs/LIMITATIONS.md); told here,
+ * they hold on every database alike. Awaited before the transaction's own work, so nothing of it runs without them.
  */
 function limited(sql: Sql, link: DatabaseLink): Sql {
   const settings = [
@@ -171,10 +181,10 @@ function limited(sql: Sql, link: DatabaseLink): Sql {
     ["lock_timeout", link.lock],
     ["idle_in_transaction_session_timeout", link.silence],
   ] as const;
-  const limits = settings
-    .filter(([, ms]) => ms !== undefined)
-    .map(([name, ms]) => `SET LOCAL ${name} = ${String(ms)}`)
-    .join("; ");
+  const limits = [
+    ...settings.filter(([, ms]) => ms !== undefined).map(([name, ms]) => `SET LOCAL ${name} = ${String(ms)}`),
+    UNCOMPILED,
+  ].join("; ");
   const begin = sql.begin.bind(sql) as (mode: string, body: (tx: TransactionSql) => unknown) => Promise<unknown>;
   const within = (...given: readonly unknown[]): Promise<unknown> => {
     const body = given.at(-1) as (tx: TransactionSql) => unknown;

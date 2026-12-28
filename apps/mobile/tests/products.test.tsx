@@ -18,7 +18,7 @@ import { dehydrate, onlineManager } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router as navigation } from "expo-router";
 import { AccessibilityInfo } from "react-native";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -429,6 +429,23 @@ test("F05's Marque lists the brands the other filters leave, read when it opens,
   await fireEvent.changeText(screen.getByTestId("products-search-field"), "");
   await settle();
   expect(screen.getByTestId("products-page").props.children).toBe("Page 1 sur 2");
+});
+
+test("results that can't be read say that what's typed stays, and it does", async () => {
+  fillCatalog();
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  expect(await screen.findByTestId(`products-result-${TCL.id}`)).toBeTruthy();
+  // The read for the new words and its two retries fail.
+  const failed = () => refusal(500, "INTERNAL");
+  reply("GET /v1/catalog/entries", failed(), failed(), failed());
+  await fireEvent.changeText(screen.getByTestId("products-search-field"), "Hisense");
+  await settle();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(within(screen.getByTestId("products-search-stopped")).getByText(tp("stopped.keptUnavailable"))).toBeTruthy();
+  expect(screen.getByTestId("products-search-field").props.value).toBe("Hisense");
 });
 
 test("a brand list that can't be read says so under the open field, with Réessayer; offline, it says so too", async () => {

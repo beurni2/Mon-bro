@@ -46,6 +46,7 @@ A role taken back, or a refund gone, takes it off the screen (T6, T7).
 - **`still_refundable_xof` isn't shown.** It limits what the server may still give back (T39); nobody here acts on it, and one more sum would only confuse.
 - **The refund's own reference,** never a case's (the inventory's KD12). Its case joins with slice 4.
 - **No promised date** to the buyer or here (FQ126): only « Suivi »'s next look, for Studio.
+- **For whoever made the purchase, or works in its shop** (FQ150; `docs/plans/stage-4-own-decisions.md`): in place of « Relancer le remboursement », that another person must make the new one, and why. Following it and asking the partner stay.
 
 ## 5. Tests first
 

@@ -141,7 +141,8 @@ export const asAnyone = (read: Fetched<TheirPlan | null>): Fetched<TheirPlan | n
 
 export type PlanCards = { items: PlanCard[]; serverTime: string };
 
-const card = (body: CampaignPageBody["items"][number] | CampaignBody): PlanCard => ({
+/** Also a shop's page's (src/api/storefront.ts). */
+export const card = (body: CampaignPageBody["items"][number] | CampaignBody): PlanCard => ({
   id: body.id,
   simulated: body.simulated,
   state: body.state,

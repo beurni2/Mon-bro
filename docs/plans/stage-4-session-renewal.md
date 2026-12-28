@@ -18,7 +18,7 @@ An access token lives 15 minutes, so nearly each opening of the app begins by re
 
 Shown by another installation, any refresh token of the session ends it, as before.
 
-**What keeps a copied key caught.** Two holders never keep the same working pair: past those 30 seconds, whoever comes second gets another, and the first one's stops. So as soon as the phone comes back and either side goes on, one of them shows a key that was replaced or used, and the session ends for both. What changes is that a copy of a key already renewed works for longer than 30 seconds, until the phone uses its new pair: at once when it had the answer, else when it comes back.
+**What keeps a copied key caught.** Two holders never keep the same working pair: past those 30 seconds, whoever comes second gets another, and the first one's stops. So once the phone is back, a copy opens nothing, and as soon as either side shows a key that was replaced or used, the session ends for both. What changes is that a copy of a key already renewed works for longer than 30 seconds, until the phone uses its new pair: at once when it had the answer, else when it comes back.
 
 ## 2. How
 

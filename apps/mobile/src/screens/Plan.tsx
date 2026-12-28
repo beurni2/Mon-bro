@@ -7,7 +7,8 @@
 // - « Les conditions du plan » under them (D17), on a page of its own.
 // - What stops a plan is said first; what no longer holds goes with it.
 // - « Je participe » in the bar at the foot, for whoever may; a buyer who has a place reads where it stands instead,
-//   and what they paid and will pay, as F06 draws it (B20). « Partager » comes with W01 (slice 11).
+//   and what they paid and will pay, as F06 draws it (B20).
+// - « Partager » (slice 11): theirs is the bar's button; for anyone else it's a quiet line under the conditions.
 // - Once it's decided, a buyer who had a place in it reads what it means for them: src/screens/PlanOutcome.tsx (B21).
 // - « Annuler ma participation », quietly, last; asked in the page, with what comes back, as F08 has it and where B22
 //   asks it (D10).
@@ -17,6 +18,7 @@ import { StyleSheet, View, type Pressable } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { PlaceView, PlanOffer, PlanTerm, PlanView, TierView } from "../plans/planWords.ts";
+import type { SharedPlan } from "../plans/share.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Rows, StatusCard, useStacked } from "../ui/Card.tsx";
@@ -61,7 +63,15 @@ function Tier({ tier, stacked }: { tier: TierView; stacked: boolean }) {
   );
 }
 
-function Offer({ offer, onTerms }: { offer: PlanOffer; onTerms: () => void }) {
+function Offer({
+  offer,
+  onTerms,
+  share,
+}: {
+  offer: PlanOffer;
+  onTerms: () => void;
+  share: { label: string; onPress: () => void } | null;
+}) {
   return (
     <>
       <View style={styles.lines}>
@@ -82,6 +92,7 @@ function Offer({ offer, onTerms }: { offer: PlanOffer; onTerms: () => void }) {
         ))}
       </View>
       <Link label={tb("plan.termsTitle")} onPress={onTerms} testID="plan-terms" />
+      {share ? <Link label={share.label} role="button" onPress={share.onPress} testID="plan-share" /> : null}
     </>
   );
 }
@@ -212,6 +223,8 @@ export type PlanPageProps = {
   onPayment: (paymentId: string) => void;
   /** « Voir mon retrait »: the reservation the plan made (B22, B23). */
   onPickup: (reservationId: string) => void;
+  /** « Partager »; null without a public page to send. */
+  onShare: ((plan: SharedPlan) => void) | null;
   leave: LeaveProps | null;
   /** « Annuler ma participation »: where the reader goes back to once the question closes. */
   leaveRef?: LeaveRef;
@@ -229,6 +242,7 @@ export function PlanPage({
   join,
   onPayment,
   onPickup,
+  onShare,
   leave,
   leaveRef,
 }: PlanPageProps) {
@@ -236,6 +250,18 @@ export function PlanPage({
   const place = view?.place ?? null;
   const paymentId = place?.paymentId ?? leave?.payment ?? null;
   const outcome = view?.outcome ?? null;
+  const shared = view?.share ?? null;
+  const share =
+    shared && onShare
+      ? {
+          label: shared.label,
+          onPress: () => {
+            onShare(shared.plan);
+          },
+        }
+      : null;
+  // The question in the page has the filled button while it's asked (the handoff's D10).
+  const asked = leave !== null && leave.asking && leave.asked !== null;
   return (
     <Screen
       title={tb("plan.title")}
@@ -262,6 +288,8 @@ export function PlanPage({
               testID="plan-join"
             />
           </>
+        ) : share && shared?.first && !asked ? (
+          <Button label={share.label} onPress={share.onPress} testID="plan-share" />
         ) : undefined
       }
       testID={view ? "plan" : gone ? "plan-gone" : "plan-waiting"}
@@ -334,7 +362,7 @@ export function PlanPage({
               ))}
             </View>
           ) : null}
-          {view.offer ? <Offer offer={view.offer} onTerms={onTerms} /> : null}
+          {view.offer ? <Offer offer={view.offer} onTerms={onTerms} share={view.share?.first ? null : share} /> : null}
           {place?.paid ? <Sums place={place} /> : null}
           {paymentId !== null ? (
             <Link

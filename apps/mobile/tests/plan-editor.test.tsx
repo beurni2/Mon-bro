@@ -235,6 +235,19 @@ test("a check never carries a key, and every call names its branch (T20)", async
   expect(checks.at(-1)?.body).toMatchObject({ registration_id: PRODUCT, terms: { places: 30, minimum: 20 } });
 });
 
+test("a check that fails says that what's typed stays on the page", async () => {
+  boutique();
+  await open(from("pieces"));
+  await pieces();
+  await prices();
+  reply(`POST ${CHECKS}`, ...Array.from({ length: 6 }, () => refusal(503, "UNAVAILABLE")));
+  await days();
+  await settle(8_000);
+  expect(screen.getByTestId("plan-stopped")).toBeTruthy();
+  expect(says(tp("stopped.keptUnavailable"))).toBe(1);
+  expect(screen.getByTestId("plan-end-time").props.value).toBe("18 h");
+});
+
 test("typing asks once it rests, not at each figure", async () => {
   boutique();
   await open(from("pieces"));

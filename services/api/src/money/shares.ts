@@ -9,6 +9,7 @@ import { sideCounts, sideHolds, sideHoldsSince } from "../side-state.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
 import { heldOf } from "./journal.ts";
+import { notCovered } from "./own-funds.ts";
 import { accountHold } from "./payout-accounts.ts";
 import { leftWith, paidAfterAll, payoutStateAt } from "./payouts.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
@@ -23,6 +24,7 @@ const REASONS = [
   "dispute",
   "payment_reversed",
   "partner_difference",
+  "loss_to_cover",
   "refund_open",
   "account_not_verified",
   "shop_restricted",
@@ -38,7 +40,10 @@ export interface Hold {
   readonly since_us: string;
   /** With an account the partner has verified: when its 72 hours end. */
   readonly until_us: string | null;
-  /** The case, the refund or the difference it's followed in; null for a doubt none was found of, and for the whole shop's two. */
+  /**
+   * The case, the refund or the difference it's followed in; null for a doubt none was found of, for a loss that waits for
+   * Mon Bro's own money, and for the whole shop's two.
+   */
   readonly id: string | null;
   readonly reference: string | null;
 }
@@ -169,7 +174,13 @@ const ownHolds = (tx: Tx, corrected: Corrected | undefined) => {
   (SELECT 'refund_open', r.owed_since, NULL, r.id, r.reference FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
    WHERE x.order_id = o.id AND r.state IN ('due', 'submitted', 'exception')
      AND ${but(tx`r.id`, corrected?.confirms === true ? corrected.refund_id : null)}
-   ORDER BY r.owed_since, r.id LIMIT 1)`;
+   ORDER BY r.owed_since, r.id LIMIT 1)
+  UNION ALL
+  -- Mon Bro bears a loss of this very payment: its money has left the partner, and paying the shop from what's there would
+  -- use another buyer's, until Mon Bro has put as much back (T38; FQ128, FQ149).
+  SELECT 'loss_to_cover', min(j.posted_at), NULL, NULL, NULL FROM app.journal_entry j
+  WHERE j.debit_id = o.paid_by AND j.kind IN ('taken_back_lost', 'money_out_lost') AND ${notCovered(tx, tx`j`)}
+  HAVING count(*) > 0`;
 };
 
 /** A shop at one of its branches, and the partner that holds the money of its sales. */
@@ -224,6 +235,18 @@ export async function saleMoney(tx: Tx, orderId: string, now: ServerNow): Promis
 /** The reasons of `holds`, each said once and always in the same order. */
 export const reasonsOf = (holds: readonly Hold[]): readonly HoldReason[] =>
   REASONS.filter((reason) => holds.some((hold) => hold.reason === reason));
+
+/** The same with one more. */
+export const withReason = (reasons: readonly HoldReason[], more: HoldReason): readonly HoldReason[] =>
+  REASONS.filter((reason) => reason === more || reasons.includes(reason));
+
+/**
+ * Why, for whoever isn't finance or administration, its shop and support: what Mon Bro has still to put at the partner is
+ * between the two of them, so it's said as anything else they have to settle about that sale (T9, FQ127).
+ */
+export const saidToOthers = (reasons: readonly HoldReason[]): readonly HoldReason[] => [
+  ...new Set(reasons.map((reason) => (reason === "loss_to_cover" ? "partner_difference" : reason))),
+];
 
 /** What keeps here a payout sent that never left. */
 export interface Kept {

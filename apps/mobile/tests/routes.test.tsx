@@ -2,7 +2,8 @@
 // as a guest or signed in, browsing, signing in through B02 (with Android's Back on the code step),
 // Espace Pro open only to an account, leaving it back to Moi, signing out, and a Lab state at its
 // link.
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, renderRouter, screen, testRouter, waitFor } from "expo-router/testing-library";
 import { join } from "node:path";
 import { router as navigation } from "expo-router";
 import { BackHandler, Linking, ScrollView } from "react-native";
@@ -59,7 +60,7 @@ const urlOf = (input: string | URL | Request) =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
 let fetched: { url: string; headers: unknown; body: unknown }[];
-let answers: (Response | Error)[];
+let answers: (Response | Promise<Response> | Error)[];
 
 beforeEach(() => {
   SecureStore.__items.clear();
@@ -83,6 +84,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
+  focusManager.setFocused(undefined);
   expectNothingSaid([
     "00000027",
     "482916",
@@ -277,6 +280,105 @@ test("signing out offline signs out here at once, and the next launch ends the s
     ],
   ]);
   expect(SecureStore.__items.has("mb.signout.pending")).toBe(false);
+});
+
+const authorizations = () =>
+  fetched.map((call) => [new URL(call.url).pathname, (call.headers as Record<string, string>).authorization]);
+const told = (token: string) => ["/v1/auth/sign-out", `Bearer ${token}`];
+const signedOutBefore = { access_token: "access-before", refresh_token: "refresh-before", api: session.api };
+const waiting = () => {
+  const kept = SecureStore.__items.get("mb.signout.pending");
+  return kept === undefined ? null : (JSON.parse(kept) as { refresh_token: string }).refresh_token;
+};
+
+test("signing out offline is told to the server once the phone is online again, or the app back in front, still open", async () => {
+  signIn();
+  answers.push(new TypeError("Network request failed"));
+  await renderRouter(app, { initialUrl: "/moi" });
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.press(await screen.findByTestId("me-sign-out"));
+  expect(await screen.findByTestId("me-sign-in")).toBeTruthy();
+  expect(waiting()).toBe(session.refresh_token);
+  fetched = [];
+  // Online again, but the server doesn't answer yet; then the app comes back in front.
+  answers.push(new TypeError("Network request failed"));
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await waitFor(() => {
+    expect(authorizations()).toEqual([told(session.access_token)]);
+  });
+  expect(waiting()).toBe(session.refresh_token);
+  for (const inFront of [false, true])
+    await act(() => {
+      focusManager.setFocused(inFront);
+    });
+  await waitFor(() => {
+    expect(waiting()).toBeNull();
+  });
+  expect(authorizations()).toEqual([told(session.access_token), told(session.access_token)]);
+});
+
+test("signing in tells the server of a session signed out offline before, which the launch couldn't", async () => {
+  SecureStore.__items.set("mb.signout.pending", JSON.stringify(signedOutBefore));
+  answers.push(new TypeError("Network request failed"));
+  await renderRouter(app, { initialUrl: "/connexion" });
+  const number = await screen.findByTestId("signin-phone");
+  await waitFor(() => {
+    expect(authorizations()).toEqual([told("access-before")]);
+  });
+  expect(waiting()).toBe("refresh-before");
+  fetched = [];
+  const at = "2026-12-08T08:00:00.000Z";
+  const challenge = {
+    challenge_id: "00000000-0000-4000-8000-000000000001",
+    phone_suffix: "27",
+    expires_at: "2026-12-08T08:10:00.000Z",
+    resend_available_at: at,
+    server_time: at,
+  };
+  answers.push(json(202, challenge), json(200, { step: "signed_in", session }));
+  await fireEvent.changeText(number, "00 00 00 27");
+  await fireEvent.press(screen.getByTestId("signin-number-submit"));
+  await fireEvent.changeText(await screen.findByTestId("signin-code"), "482916");
+  await fireEvent.press(screen.getByTestId("signin-code-submit"));
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  await waitFor(() => {
+    expect(waiting()).toBeNull();
+  });
+  // The earlier session alone: the one just opened stays.
+  expect(authorizations().filter(([path]) => path === "/v1/auth/sign-out")).toEqual([told("access-before")]);
+  expect(SecureStore.__items.has("mb.session")).toBe(true);
+});
+
+test("a session signed out while another is being told keeps its place, and is told next", async () => {
+  signIn();
+  SecureStore.__items.set("mb.signout.pending", JSON.stringify(signedOutBefore));
+  // The first one's answer comes late: after the second's sign-out.
+  let answer: (response: Response) => void = () => undefined;
+  answers.push(
+    new Promise<Response>((resolve) => {
+      answer = resolve;
+    }),
+    new TypeError("Network request failed"),
+  );
+  await renderRouter(app, { initialUrl: "/moi" });
+  await fireEvent.press(await screen.findByTestId("me-sign-out"));
+  expect(await screen.findByTestId("me-sign-in")).toBeTruthy();
+  expect(waiting()).toBe(session.refresh_token);
+  // One at a time: the second waits for the first's answer.
+  await act(() => jest.advanceTimersByTimeAsync(1_000));
+  expect(authorizations()).toEqual([told("access-before")]);
+  await act(() => {
+    answer(new Response(null, { status: 204 }));
+  });
+  await waitFor(() => {
+    expect(authorizations()).toEqual([told("access-before"), told(session.access_token)]);
+  });
+  // That one couldn't be told: it waits, and the first is done with.
+  expect(waiting()).toBe(session.refresh_token);
 });
 
 test("someone signed in who opens sign-in goes to Accueil", async () => {

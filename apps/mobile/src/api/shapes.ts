@@ -821,11 +821,12 @@ const isFrontPrice = (value: unknown) =>
   isInstant(value.expires_at);
 
 /** `GET /v1/storefronts/{public_id}` (B31): the branch's public projection, the merchant's other
- * published branches and, once the server gives them, its prices of the day. */
+ * published branches and, once the server gives them, its prices of the day, and its plans (`shopOf` reads each). */
 export const isPublicStorefront = (value: unknown): value is StorefrontBody =>
   isObject(value) &&
   isPublicFront(value.storefront) &&
   (value.prices === undefined || isListOf(value.prices, isFrontPrice)) &&
+  (value.campaigns === undefined || Array.isArray(value.campaigns)) &&
   isListOf(
     value.other_branches,
     (one) =>
@@ -2167,8 +2168,8 @@ export const isFavouriteResult = (value: unknown): value is FavouriteResultBody 
   isObject(value) && isFavourite(value.favourite) && isInstant(value.server_time);
 
 /** A purchase and what it proves (B27; FQ109): saved is the reference less what was paid, never less than
- * nothing, and there's none without a reference. One whose price was given back since saved nothing, its fees given
- * back or not; a part given back leaves the saving as it was (A13, T45). */
+ * nothing, and there's none without a reference. One whose money came back since saved nothing, a part of it as the
+ * whole (A13, T45). The contract's own example still leaves the saving for a part, and is read too until it changes. */
 const isSaving = (value: unknown) =>
   isObject(value) &&
   isText(value.purchase_id) &&
@@ -2178,7 +2179,7 @@ const isSaving = (value: unknown) =>
   isBranchRef(value.branch) &&
   isWhole(value.paid_xof, 0) &&
   isInstant(value.collected_at) &&
-  isOptional(value.refunded_xof, (back) => isWhole(back, 1)) &&
+  isOptional(value.refunded_xof, (back) => isWhole(back, 1) && (back as number) <= (value.paid_xof as number)) &&
   (value.reference === undefined
     ? value.saved_xof === undefined
     : isObject(value.reference) &&
@@ -2569,7 +2570,7 @@ const isCampaignProduct = (value: unknown) =>
 
 /** A Plan d'offre as a line has it (B15; T28, T36 to T38, T44): one price at most, provisional or final, always
  * with its maximum and what is paid now, whose fees are apart. */
-const isCampaignCard = (value: unknown): value is Record<string, unknown> => {
+export const isCampaignCard = (value: unknown): value is Record<string, unknown> => {
   if (!isObject(value)) return false;
   const { product, shop, upfront } = value;
   return (
@@ -2988,7 +2989,8 @@ const isPlanResult = (value: unknown, { final_xof, confirmed }: Record<string, u
 
 /** `GET /v1/branches/{branch_id}/campaigns/{campaign_id}` and its cancellation (M14, M15): the plan with its terms; what a
  * cancellation gives back only while one is possible, what went back only when the money does, a result only with its
- * price (T36, T37). */
+ * price (T36, T37). A buyer whose payment the partner took back while the plan is checked still counts for its price,
+ * and has their money already; what goes back is always what each paid for the product. */
 export const isBranchPlan = (value: unknown): value is BranchCampaignBody => {
   if (!isBranchPlanCard(value) || !isObject(value.upfront)) return false;
   const { state, upfront, if_cancelled: stopped, cancelled } = value;
@@ -3004,9 +3006,17 @@ export const isBranchPlan = (value: unknown): value is BranchCampaignBody => {
     isObject(value.pickup) &&
     isPickupPlace(value.pickup.place) &&
     (undecided
-      ? isObject(stopped) && stopped.buyers === value.confirmed && isWhole(stopped.back_xof, 0)
+      ? isObject(stopped) &&
+        isWhole(stopped.buyers, 0) &&
+        (stopped.buyers === value.confirmed ||
+          (state === "verifying" && (stopped.buyers as number) < (value.confirmed as number))) &&
+        stopped.back_xof === (stopped.buyers as number) * (upfront.amount_xof as number)
       : stopped === undefined) &&
-    (state === "unsuccessful" || state === "cancelled" ? isWhole(value.back_xof, 0) : value.back_xof === undefined) &&
+    (state === "unsuccessful" || state === "cancelled"
+      ? isWhole(value.back_xof, 0) &&
+        (value.back_xof as number) % (upfront.amount_xof as number) === 0 &&
+        (value.back_xof as number) <= (value.confirmed as number) * (upfront.amount_xof as number)
+      : value.back_xof === undefined) &&
     (state === "successful" ? isPlanResult(value.result, value) : value.result === undefined) &&
     (state === "cancelled"
       ? isObject(cancelled) && isInstant(cancelled.at) && isText(cancelled.by) && isOptional(cancelled.reason, isText)

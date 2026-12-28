@@ -306,8 +306,8 @@ describe("what a case and a role allow", () => {
       expect(kindsFor(roles), String(roles)).toEqual(asked);
     }
     // The same kinds take proofs; a shop's question about its restriction doesn't, though it names no account.
-    expect(CASE_KINDS.filter((kind) => takesProofs({ kind }))).toEqual(money);
     const plans = ["purchase_not_collected", "purchase_not_supplied"];
+    expect(CASE_KINDS.filter((kind) => takesProofs({ kind }))).toEqual([...plans, ...money]);
     expect(CASE_KINDS.filter((kind) => aboutMoney({ kind }))).toEqual([...plans, ...money, "shop_restriction"]);
     // An address naming a kind the API can't be asked for is read without it.
     expect([...plans, ...asked].filter((kind) => caseKindOf(kind) !== null)).toEqual(asked);
@@ -328,8 +328,9 @@ describe("what a case and a role allow", () => {
       answerAppeal: false,
       answerShop: false,
       decide: false,
+      decideAfter: null,
       forAdmin: "decision",
-      endsAlone: false,
+      endsAlone: null,
     });
   });
 
@@ -374,8 +375,9 @@ describe("what a case and a role allow", () => {
       answerAppeal: false,
       answerShop: false,
       decide: false,
+      decideAfter: null,
       forAdmin: null,
-      endsAlone: false,
+      endsAlone: null,
     });
     expect(allowedFor(c, ["support"]).forAdmin).toBeNull();
   });

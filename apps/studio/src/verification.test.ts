@@ -20,12 +20,16 @@ import {
   lastEvent,
   isHttps,
   maskedPhone,
+  plansLack,
+  plansLackAfter,
+  plansStanding,
   sizeWords,
   STATUSES,
   statusOf,
   submittedAt,
   week,
   type Draft,
+  type PlansFacts,
 } from "./verification.ts";
 
 const contract = Schema.Compile(VerificationDecision);
@@ -75,6 +79,49 @@ describe("a restriction and the shop's money", () => {
     expect(holdsMoney(true, ["answer_requests", "offer_plans"])).toBe(true);
     expect(holdsMoney(true, ["answer_requests", "confirm_daily_prices"])).toBe(false);
     expect(holdsMoney(false, ["answer_requests", "confirm_daily_prices", "offer_plans"])).toBe(false);
+  });
+});
+
+describe("a shop and its Plans d'offre", () => {
+  const ALL = ["settlement_identity", "operational_readiness", "paid_feature"] as const;
+  type Eligibility = PlansFacts["campaign_eligibility"];
+  const shop = (fields: Partial<PlansFacts>, eligibility: Partial<Eligibility> = {}): PlansFacts => ({
+    status: "submitted",
+    permitted_activities: [],
+    ...fields,
+    campaign_eligibility: { status: "pending", missing: [...ALL], ...eligibility },
+  });
+
+  const ALLOWED = { status: "approved", permitted_activities: ["answer_requests", "offer_plans"] } as const;
+  const approved = (eligibility?: Partial<Eligibility>) =>
+    shop({ status: ALLOWED.status, permitted_activities: [...ALLOWED.permitted_activities] }, eligibility);
+
+  it("names what's missing: the permission is the approval, then an address approved", () => {
+    for (const status of STATUSES.filter((one) => one !== "approved"))
+      expect(plansLack(shop({ status })), status).toEqual(["account", "approval", "opening"]);
+    expect(plansLack(approved())).toEqual(["account", "address", "opening"]);
+    expect(plansLack(approved({ status: "eligible", missing: [] }))).toEqual([]);
+  });
+
+  it("leaves out, after an approval, the permission it gives", () => {
+    expect(plansLackAfter(shop({}))).toEqual(["account", "opening"]);
+    expect(plansLackAfter(shop({}, { missing: ["operational_readiness"] }))).toEqual([]);
+  });
+
+  it("reads what closes them to a shop before what it lacks", () => {
+    expect(plansStanding(approved({ status: "eligible", missing: [] }))).toBe("eligible");
+    expect(plansStanding(shop({}))).toBe("pending");
+    expect(plansStanding(approved())).toBe("pending");
+    expect(plansStanding(approved({ status: "suspended" }))).toBe("suspended");
+    expect(plansStanding(shop({}, { status: "suspended" }))).toBe("suspended");
+    expect(plansStanding(shop({ status: "restricted" }, { status: "suspended" }))).toBe("restricted");
+    // Approved without the activity, which nothing adds later, switched off or not.
+    for (const status of ["pending", "suspended"] as const)
+      expect(plansStanding(shop({ status: "approved", permitted_activities: ["answer_requests"] }, { status }))).toBe(
+        "not_permitted",
+      );
+    // A server from before plans existed.
+    expect(plansStanding(shop({}, { status: "not_started" }))).toBe("pending");
   });
 });
 

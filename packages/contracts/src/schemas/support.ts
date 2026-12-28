@@ -36,7 +36,7 @@ import {
 import { moneyReference, PaymentProblem, PaymentState, Refund, simulated } from "./payments.ts";
 import { BranchCaseAppealView, BranchCasePayout, BranchCaseQuestion, BranchCaseSale } from "./shop-cases.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
-import { HoldReason, StudioPaidOrder } from "./studio-payments.ts";
+import { HoldReason, StudioPaidOrder, YourPart } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 import { UploadStatus } from "./uploads.ts";
 
@@ -688,6 +688,7 @@ export const StudioSupportCase = named(
           "A decision about the shop's money is open (`previewStudioCaseDecision` answers), whoever may make it: a payment_problem about the shop (`not_supplied`, `asked_more`, `defective`, `different`), either open or in_review, or appealed by its buyer while the decision is supplied_as_agreed; and no `decision_waiting`. Absent without `money`.",
       }),
     ),
+    your_part: opt(YourPart),
     on_hold: Type.Boolean(),
     assignee: opt(Operator),
     history: Type.Array(StudioSupportEvent, { description: "Oldest first." }),

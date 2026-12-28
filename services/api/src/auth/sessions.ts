@@ -84,8 +84,8 @@ const REFUSED: RefreshOutcome = Object.freeze({ kind: "refused" });
 /**
  * Swaps a refresh token for the next pair (the contract's refreshSession; ADR-080). An installation that asks again
  * with the same token within 30 seconds gets the same pair. Later, it never had that pair if nobody has used it: it
- * gets another, and the one it never had works no more, so no two holders ever keep one pair. Any other reuse, or a
- * use from another installation, revokes the whole session.
+ * gets another, and the one it never had works no more: past those 30 seconds, two holders never have one pair. Any
+ * other reuse, or a use from another installation, revokes the whole session.
  */
 export async function refreshSession(
   deps: Deps,

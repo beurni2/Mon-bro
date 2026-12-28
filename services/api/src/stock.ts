@@ -162,6 +162,7 @@ interface MovementRow extends Movement {
   readonly label: string;
   readonly note: string | null;
   readonly source: Recorder["source"];
+  readonly campaignId: string | null;
   readonly grantId: string | null;
   readonly displayName: string | null;
 }
@@ -169,7 +170,7 @@ interface MovementRow extends Movement {
 /**
  * A movement as the branch's staff read it (the contract's StockMovement): never Studio's operator, nor a
  * reservation's buyer (FQ48): a merge says `studio`, a reserve or release `reservation`, alone. A plan's say
- * `campaign`, alone too.
+ * `campaign`, and which plan.
  */
 function movementOf(row: MovementRow): Record<string, unknown> {
   return {
@@ -194,6 +195,7 @@ function movementOf(row: MovementRow): Record<string, unknown> {
             ...(row.displayName === null ? {} : { display_name: row.displayName }),
           }
         : { source: row.source },
+    ...(row.campaignId === null ? {} : { campaign_id: row.campaignId }),
     recorded_at: contractInstant(row.recordedUs),
   };
 }
@@ -219,6 +221,7 @@ interface MovementDbRow {
   version_after: number;
   note: string | null;
   source: Recorder["source"];
+  campaign_id: string | null;
   grant_id: string | null;
   display_name: string | null;
   recorded_us: string;
@@ -232,7 +235,7 @@ async function movementRows(
   const rows = await tx<MovementDbRow[]>`
     SELECT m.id, m.seq::text AS seq, m.branch_id, m.variant_id, m.condition, v.label, m.reason, m.on_hand_delta, m.free_delta,
            m.reserved_delta, m.pooled_delta, m.uncovered_delta, m.on_hand_after, m.free_after, m.reserved_after,
-           m.pooled_after, m.uncovered_after, m.version_after, m.note, m.source, m.grant_id,
+           m.pooled_after, m.uncovered_after, m.version_after, m.note, m.source, m.campaign_id, m.grant_id,
            CASE WHEN m.source = 'branch' THEN u.display_name END AS display_name,
            (EXTRACT(EPOCH FROM m.recorded_at) * 1000000)::int8::text AS recorded_us
     FROM app.stock_move m
@@ -265,6 +268,7 @@ async function movementRows(
     versionAfter: row.version_after,
     note: row.note,
     source: row.source,
+    campaignId: row.campaign_id,
     grantId: row.grant_id,
     displayName: row.display_name,
     recordedUs: fromMicros(row.recorded_us) ?? 0n,
@@ -374,15 +378,21 @@ async function mayAdjust(
   return allowed(deps, tx, request, { action: "branch.capability", branch, capability: "adjust_stock" });
 }
 
-/** Whether a plan holds units of the line, looked at before `lockLine`, which would make an empty line for nothing. */
+/**
+ * Whether the line has units that plans promised, in their pools or held for buyers who paid (T43). Looked at before
+ * `lockLine`, which would make an empty line for nothing, and again after it.
+ */
 async function inAPlan(
   tx: postgres.TransactionSql,
   line: { readonly branchId: string; readonly variantId: string; readonly condition: Condition },
 ): Promise<boolean> {
   const [held] = await tx`
-    SELECT 1 FROM app.branch_stock
-    WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
-      AND pooled > 0`;
+    SELECT 1 FROM app.branch_stock s
+    WHERE s.branch_id = ${line.branchId} AND s.variant_id = ${line.variantId} AND s.condition = ${line.condition}
+      AND (s.pooled > 0
+           OR EXISTS (SELECT 1 FROM app.reservation r
+                      WHERE r.branch_id = s.branch_id AND r.variant_id = s.variant_id AND r.condition = s.condition
+                        AND r.state = 'reserved' AND r.source = 'campaign'))`;
   return held !== undefined;
 }
 
@@ -471,8 +481,8 @@ export async function recordStockMovement(
     // Stage 1's movements were, must be one the variant's latest published catalog version allows (new
     // alone for a variant never published), as a registration's must. A branch may hold a
     // variant new and used, each its own line (ADR-052). A merged or archived variant has no line to
-    // move: STATE_CONFLICT. But an archived one of which a plan holds units, which people paid for: what's missing of
-    // them is still said, by a count or a loss (spec §9; FQ78).
+    // move: STATE_CONFLICT. But an archived one of which people paid for units, in a plan: what's missing of them is
+    // still said, by a count or a loss (spec §9; FQ78).
     const variant = (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
     const condition = body.condition ?? "new";
     const allowedHere = stockConditionAllowed(
@@ -489,8 +499,9 @@ export async function recordStockMovement(
     if (variant === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
     if (variant.status === "active" && !allowedHere)
       return { refusal: "INVALID_REQUEST", facts: { param: "condition" } };
-    // A plan that gave its units back while this waited for them leaves an archived product's line as it is.
-    if (locked === null || (variant.status !== "active" && locked.pooled === 0)) return { refusal: "STATE_CONFLICT" };
+    // A plan whose last unit went while this waited for the line leaves an archived product's as it is.
+    if (locked === null || (variant.status !== "active" && !(await inAPlan(tx, wanted))))
+      return { refusal: "STATE_CONFLICT" };
     // What the line's lapsed reservations hold goes back to free stock first, once (A05).
     const line = await releaseLapsed(tx, locked, who.now);
     const expected = body.expected_version;
@@ -527,6 +538,7 @@ export async function recordStockMovement(
           label: variant.label,
           note: body.note ?? null,
           source: "branch",
+          campaignId: null,
           grantId,
           displayName: name?.display_name ?? null,
         }),

@@ -1,8 +1,8 @@
 // B31 · La boutique (ux §27; spec §18, §20; FQ42, FQ44, FQ52; docs/plans/stage-2-app-storefront.md),
 // as handoff 3's part 1 draws it (F56 Fiche, F57 Autre succursale, F58 Fermée aujourd'hui, F59
 // Inactive ou restreinte): the branch's name and place, « Changer de succursale », what Mon Bro checked,
-// the address, the landmark and the week, the categories, its prices of the day (Stage 3, slice 4b), what
-// the shop offers now, and the reviews of completed purchases. It draws only what the public projection
+// the address, the landmark and the week, the categories, its prices of the day (Stage 3, slice 4b), its Plans
+// d'offre that run (Stage 6, slice 11), what the shop offers now, and the reviews of completed purchases. It draws only what the public projection
 // says (T9); what waits for a buyer's way to do it is left out: « Signaler cet avis » (the contract's report
 // is the shop's), and the shop's photo (no frame draws one). Every word comes from
 // src/requests/shopWords.ts, src/daily/dayWords.ts or strings/buyer.json.
@@ -18,6 +18,8 @@ import { Screen, useLabAnchor } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
+import { Simulated } from "./Payments.tsx";
+import { PlanLine } from "./PlanLine.tsx";
 
 export type ShopReviewsProps =
   | { kind: "loading" }
@@ -35,8 +37,8 @@ export type ShopPageProps = {
     | { kind: "failed"; onRetry: () => void }
     | { kind: "gone" }
     | null;
-  /** The page as last read, offline or after a failed read: when it was read (T49). */
-  stale: { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void } | null;
+  /** The page as last read, offline or after a failed read, or an old copy being read again: when it was read (T49). */
+  stale: { reason: "offline" | "failed" | "reading"; refreshedAt: Said | null; onRetry: () => void } | null;
   /** Keeps the shop in Favoris (Stage 3, slice 9; B26); null until it's known whether it's kept. */
   heart: HeartProps | null;
   /** Reached from another branch of the same shop (F57). */
@@ -46,6 +48,8 @@ export type ShopPageProps = {
   reviews: ShopReviewsProps;
   /** Its prices of the day: whether all are shown or the first three, and one pack's comparison. */
   prices: { all: boolean; onAll: () => void; onCompare: (variantId: string) => void };
+  /** Its Plans d'offre: whether all are shown or the first three, and one plan's page. */
+  plans: { all: boolean; onAll: () => void; onOpen: (id: string) => void };
   /** « Changer de succursale »: whether the other branches are listed, and the one chosen. */
   branches: { open: boolean; onToggle: () => void; onChoose: (publicId: string) => void };
 };
@@ -138,8 +142,10 @@ function Reviews({ reviews }: { reviews: ShopReviewsProps }) {
   );
 }
 
-/** The latest prices shown before « Voir tous les prix », as the shop's public page shows them (W03). */
+/** The latest prices shown before « Voir tous les prix », as the shop's public page shows them (W03); and the plans
+ * soonest to close, before « Voir tout ». */
 const FIRST_PRICES = 3;
+const FIRST_PLANS = 3;
 
 /** The shop's prices of the day (Stage 3, slice 4b; spec §18), in handoff 6's plain lines (its F20): the
  * exact pack, the price, when it was confirmed, and « Comparer ». One with none says nothing of them. */
@@ -176,6 +182,33 @@ function Prices({ list, prices }: { list: ShopView["prices"]; prices: ShopPagePr
       ))}
       {shown.length < list.length ? (
         <Link label={tb("daily.all")} role="button" onPress={prices.onAll} testID="shop-prices-all" />
+      ) : null}
+    </View>
+  );
+}
+
+/** The shop's Plans d'offre that run, apart from its prices (T66). One with none says nothing of them. */
+function Plans({ view, plans }: { view: ShopView; plans: ShopPageProps["plans"] }) {
+  const anchor = useLabAnchor();
+  if (view.plans.length === 0) return null;
+  const shown = plans.all ? view.plans : view.plans.slice(0, FIRST_PLANS);
+  return (
+    <View ref={anchor} testID="shop-plans">
+      <Txt variant="section" accessibilityRole="header">
+        {tb("plans.offers")}
+      </Txt>
+      {view.simulated ? <Simulated /> : null}
+      {shown.map((one) => (
+        <PlanLine key={one.id} plan={one} bare onOpen={plans.onOpen} />
+      ))}
+      {shown.length < view.plans.length ? (
+        <Link
+          label={tb("home.allPlans")}
+          accessibilityLabel={tb("shop.allPlansSpoken")}
+          role="button"
+          onPress={plans.onAll}
+          testID="shop-plans-all"
+        />
       ) : null}
     </View>
   );
@@ -218,7 +251,11 @@ export function ShopPage(props: ShopPageProps) {
       action={view && props.heart ? <PageHeart heart={props.heart} /> : undefined}
       testID={view ? "shop" : "shop-waiting"}
     >
-      {stale ? (
+      {stale?.reason === "reading" ? (
+        <Txt variant="sub" accessibilityLabel={stale.refreshedAt?.spoken} testID="shop-read-at">
+          {stale.refreshedAt?.text}
+        </Txt>
+      ) : stale ? (
         <FailurePanel
           look="notice"
           tone="wait"
@@ -287,6 +324,7 @@ export function ShopPage(props: ShopPageProps) {
             </View>
           ) : null}
           <Prices list={view.prices} prices={props.prices} />
+          <Plans view={view} plans={props.plans} />
           {view.standing === "closed" ? (
             <StatusCard icon="shop" title={tb("shop.noReservations")} testID="shop-no-reservations">
               <Txt>{tb("shop.noReservationsBody")}</Txt>

@@ -26,7 +26,7 @@ Only the partner says that money moved (T34). When its word doesn't explain a di
 - **What a correction frees** is said once under the choices when they all free the same: the shop's share « ne seront plus bloqués », never that it will be paid, since a sale may still wait for its pickup or its 48 hours; or that it stays held for another reason.
 - **What a refused, outdated or taken-back one would have done** stands under « Ce qui était proposé », since it never happened.
 - **The shop's share on a payment taken back** says « Rien » alone, on S07 and S09: « tout revient à l'acheteur » is wrong once the partner itself took the money back.
-- **One that needs the partner's written answer** can't be chosen: it says so, with the way to « Joindre une preuve ».
+- **One that needs the partner's written answer** can't be chosen: it says so, with the way to « Joindre une preuve ». Where each of them needs it, that's said once, under them all.
 - **While another refund or payout must be answered first** (`options_wait_for`), the record's page says which one, with its link. On a payment taken back, the payment itself may come first: while the partner is asked about it again, nobody approves a correction, and whoever didn't propose it reads « Vous ne pouvez pas approuver cette correction pour le moment. » Until the API names the payment there (its next slice, which Studio reads already), the page tells one's own proposal by the operator's name.
 
 ## 3. Choices
@@ -38,6 +38,7 @@ Only the partner says that money moved (T34). When its word doesn't explain a di
 - **What changed meanwhile** (`PREVIEW_STALE`, `STATE_CONFLICT`, `VERSION_CONFLICT`) moves nothing: the record is read again, and what was typed stays. A note written for one correction never stands under another: it's kept beside, to copy.
 - **A receipt counts only if it holds what was sent:** the proposal of that kind, waiting; the correction decided that way; the difference settled by money given back.
 - **Support reads none of it:** the API gives it neither options nor corrections, and its case page shows the resolution alone.
+- **For whoever made the purchase, or works in its shop** (FQ150; `docs/plans/stage-4-own-decisions.md`): in place of « Régler cette différence », and on « Corriger nos comptes », « Rendre cet argent » and « Joindre une preuve », that another person must settle it, and why. What may be chosen, and when, isn't said to them.
 
 ## 4. Tests first
 

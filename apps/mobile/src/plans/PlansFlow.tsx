@@ -9,7 +9,7 @@
 // - Nothing of Le Prix du Jour or of a request is read or shown here, and nothing is asked of a model (T66).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { MOST_ZONES, zonesKey } from "../api/daily.ts";
@@ -25,7 +25,9 @@ import type { HomePlansProps } from "../screens/MyPlans.tsx";
 import { PlanPage, PlanTerms } from "../screens/Plan.tsx";
 import type { PlansProps } from "../screens/Plans.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
-import { agedOf, FOLLOW_MS, useNews } from "./follow.ts";
+import { SITE_URL } from "../session/site.ts";
+import { agedOf, FOLLOW_MS, isAged, useNews } from "./follow.ts";
+import { sharePlan } from "./share.ts";
 import { useLeave } from "./useLeave.ts";
 import {
   endsOfPlan,
@@ -40,8 +42,8 @@ import {
 } from "./planWords.ts";
 
 /** The running plans the buyer takes part in, whatever their zones: none until they're read (`stopped` says why), or to
- * a guest. */
-function useMyPlans(shown: boolean) {
+ * a guest. `others`: others' plans are shown beside them, which one of theirs mustn't join. */
+function useMyPlans(shown: boolean, others = false) {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -54,7 +56,7 @@ function useMyPlans(shown: boolean) {
     queryFn,
     enabled,
     // Someone who takes part in none has nothing to follow: read as the page opens, never every 30 seconds (T53).
-    refetchInterval: ({ state }) => (state.data?.data.items.length === 0 ? false : FOLLOW_MS),
+    refetchInterval: ({ state }) => (state.data?.data.items.length === 0 && !others ? false : FOLLOW_MS),
   });
   const read = signedIn ? query.data?.data : undefined;
   const readAt = read?.serverTime ?? "";
@@ -69,29 +71,104 @@ function useMyPlans(shown: boolean) {
   const again = () => {
     readAgain(client, queryKey, queryFn);
   };
+  const aged = read ? agedOf(query, readAt, now, online, again) : null;
   return {
     items,
     mine: items.map((one) => myPlanOf(one, now, readAt)),
     /** They're as last read (T52). */
-    stale: items.length > 0 ? agedOf(query, readAt, now, online, again) : null,
+    readAt,
+    /** They were read, none included. */
+    read: read !== undefined,
+    /** An older read, and no answer since: which are theirs isn't known as of now. */
+    lost: aged !== null && aged.reason !== "reading",
+    stale: items.length > 0 ? aged : null,
     stopped: signedIn ? stoppedOf(query, online, again) : null,
     again,
   };
 }
 
-/** How many of them Accueil shows: « Voir tout » has the rest. */
+/** The plans of the buyer's zones, or of a guest's (T19), as the server last gave them; `lines`: those anyone may still
+ * read as running. With `openOnly` they're followed only while one takes people (T53). */
+function useZonePlans(shown: boolean, openOnly = false) {
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const focused = useIsFocused() && shown;
+  const zones = useMyZones();
+  const zoneIds = zones.kind === "ready" ? zonesKey(zones.defaults.slice(0, MOST_ZONES).map((zone) => zone.id)) : "";
+  const queryKey = keys.plans(zoneIds);
+  const queryFn = plansQuery(send, zoneIds);
+  const query = useQuery({
+    queryKey,
+    queryFn,
+    enabled: focused && zoneIds !== "",
+    refetchInterval: ({ state }) =>
+      openOnly && !state.data?.data.items.some((one) => one.state === "open" && !one.full && !one.suspended)
+        ? false
+        : FOLLOW_MS,
+  });
+  const read = zoneIds === "" ? undefined : query.data?.data;
+  const readAt = read?.serverTime ?? "";
+  const items = read?.items ?? [];
+  const now = useServerNow(
+    read?.serverTime,
+    query.dataUpdatedAt,
+    items.flatMap((one) => endsOfPlan(one, readAt)),
+  );
+  const past = items.reduce((sum, one) => sum + pastOfPlan(one, readAt, now), 0);
+  useReadAgain(client, queryKey, past, focused && zoneIds !== "");
+  return {
+    zones,
+    query,
+    online,
+    read,
+    readAt,
+    items,
+    now,
+    lines: items.flatMap((one) => planLineOf(one, now, readAt) ?? []),
+    again: () => {
+      readAgain(client, queryKey, queryFn);
+    },
+  };
+}
+
+/** How many plans Accueil shows: « Voir tout » has the rest. */
 const HOME_PLANS = 2;
 
-/** Accueil's « Les bons plans » (B04 / Plan en cours); null when they take part in none. One whose payment is still
- * being checked is said by Accueil's payment (B04 / Paiement en attente), and by « Bons plans ». */
+/** Accueil's « Les bons plans » (B04 / Plan en cours): those they take part in, then others of their zones that take
+ * people, the soonest to close first; null with neither. One whose payment is still being checked is said by Accueil's
+ * payment (B04 / Paiement en attente), and by « Bons plans ». */
 export function useHomePlans(): HomePlansProps | null {
   const router = useRouter();
-  const { items, mine, stale } = useMyPlans(true);
-  const plans = mine.filter((one) => one.confirmed).slice(0, HOME_PLANS);
-  if (plans.length === 0) return null;
+  const guest = useSession().session.status === "guest";
+  const [offering, setOffering] = useState(false);
+  const theirs = useMyPlans(true, offering);
+  const mine = theirs.mine.filter((one) => one.confirmed).slice(0, HOME_PLANS);
+  // Which are theirs is known first: one they take part in is never offered to them as another.
+  const known = guest || theirs.read;
+  const zone = useZonePlans(known && mine.length < HOME_PLANS, true);
+  const candidates = known
+    ? zone.items
+        .filter((one) => stageAt(one, zone.now, zone.readAt) === "running")
+        .filter(({ id }) => !theirs.items.some(({ plan }) => plan.id === id))
+        .flatMap((one) => planLineOf(one, zone.now, zone.readAt) ?? [])
+        .slice(0, HOME_PLANS - mine.length)
+    : [];
+  if (offering !== candidates.length > 0) setOffering(candidates.length > 0);
+  // It stays known: theirs can't be read any more while the zones' plans can, and one of these may have become theirs.
+  const others = theirs.lost && isAged(theirs.readAt, Date.parse(zone.readAt)) ? [] : candidates;
+  if (mine.length + others.length === 0) return null;
+  const shown = [...mine, ...others].map(({ id }) => id);
+  const aged = others.length > 0 ? agedOf(zone.query, zone.readAt, zone.now, zone.online, zone.again) : null;
+  // One age for both: the older's, of what's shown.
+  const theirsAged = mine.length > 0 ? theirs.stale : null;
+  const stale = theirsAged && (!aged || theirs.readAt < zone.readAt) ? theirsAged : aged;
   return {
-    plans,
-    simulated: items.some(({ plan }) => plan.simulated && plans.some((one) => one.id === plan.id)),
+    mine,
+    others,
+    simulated: [...theirs.items.map(({ plan }) => plan), ...zone.items].some(
+      (plan) => plan.simulated && shown.includes(plan.id),
+    ),
     readAt: stale?.refreshedAt ?? null,
     onAll: () => {
       router.navigate("/bons-plans");
@@ -109,33 +186,9 @@ export function usePlans(
   const router = useRouter();
   const { items: theirs, mine, stale: mineStale, stopped: mineUnread, again } = useMyPlans(shown);
   const simulated = theirs.some(({ plan }) => plan.simulated);
-  const send = useApi();
-  const client = useQueryClient();
-  const online = useOnline();
-  const focused = useIsFocused() && shown;
-  const zones = useMyZones();
-  const zoneIds = zones.kind === "ready" ? zonesKey(zones.defaults.slice(0, MOST_ZONES).map((zone) => zone.id)) : "";
-  const queryKey = keys.plans(zoneIds);
-  const queryFn = plansQuery(send, zoneIds);
-  const query = useQuery({
-    queryKey,
-    queryFn,
-    enabled: focused && zoneIds !== "",
-    refetchInterval: FOLLOW_MS,
-  });
-  const read = zoneIds === "" ? undefined : query.data?.data;
-  const readAt = read?.serverTime ?? "";
-  const items = read?.items ?? [];
-  const now = useServerNow(
-    read?.serverTime,
-    query.dataUpdatedAt,
-    items.flatMap((one) => endsOfPlan(one, readAt)),
-  );
-  const past = items.reduce((sum, one) => sum + pastOfPlan(one, readAt, now), 0);
-  useReadAgain(client, queryKey, past, focused && zoneIds !== "");
-  const lines = items.flatMap((one) => planLineOf(one, now, readAt) ?? []);
+  const { zones, query, online, read, readAt, items, now, lines, again: readZones } = useZonePlans(shown);
   const retry = () => {
-    readAgain(client, queryKey, queryFn);
+    readZones();
     if (mineStale || mineUnread) again();
   };
   const onOpen = (id: string) => {
@@ -319,6 +372,7 @@ export function PlanScreen() {
       onPickup={(id) => {
         router.push({ pathname: "/reservations/[id]", params: { id } });
       }}
+      onShare={SITE_URL === null ? null : sharePlan}
       leave={guest ? null : leaving}
       leaveRef={leaveRef}
     />

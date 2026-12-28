@@ -984,7 +984,7 @@ export function OfferPageFlow() {
       done={done}
       asking={asking}
       busy={busy}
-      commandStopped={stopped ? { kind: stopped.kind, retry: () => void run(stopped.of) } : null}
+      commandStopped={stopped ? { kind: stopped.kind, retry: () => void run(stopped.of), nothingKept: true } : null}
       refusal={refusal}
       onRevise={() => {
         if (!found) return;

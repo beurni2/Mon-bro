@@ -42,6 +42,7 @@ export const KEPT_MONEY = [
   "journal_line",
   "journal_entry",
   "debit",
+  "campaign_roll",
   "participation",
   "paid_order",
 ] as const;
@@ -51,6 +52,15 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
   for (const table of tables) await tx`ALTER TABLE app.${tx(table)} DISABLE TRIGGER USER`;
   await remove();
   for (const table of tables) await tx`ALTER TABLE app.${tx(table)} ENABLE TRIGGER USER`;
+}
+
+/** Removes the differences with the partner `which` selects, with their corrections, their proofs and their history. */
+export async function removeDifferences(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  const aboutThem = ["correction", "difference_proof", "difference_event", "statement_difference"] as const;
+  await unkept(tx, [...aboutThem, "difference"], async () => {
+    for (const table of aboutThem) await tx`DELETE FROM app.${tx(table)} WHERE difference_id IN (${which})`;
+    await tx`DELETE FROM app.difference WHERE id IN (${which})`;
+  });
 }
 
 /**
@@ -67,6 +77,12 @@ export async function removePaidOrders(
   const payments = await tx<{ id: string; debit_id: string | null; reference: string }[]>`
     SELECT id, debit_id, reference FROM app.payment WHERE order_id = ANY(${orders}) OR id = ANY(${unasked as string[]})`;
   if (orders.length === 0 && payments.length === 0 && unasked.length === 0) return;
+  // What a plan's places made for their buyers to collect goes before them (0091).
+  await removeReservations(
+    tx,
+    tx`SELECT r.id FROM app.reservation r JOIN app.participation p ON p.id = r.participation_id
+       WHERE p.order_id = ANY(${orders})`,
+  );
   const payouts = await tx<{ id: string; reference: string }[]>`
     SELECT id, reference FROM app.payout WHERE id IN (SELECT payout_id FROM app.payout_line WHERE order_id = ANY(${orders}))`;
   // What their shops owe goes with the cases that decided it.
@@ -86,15 +102,12 @@ export async function removePaidOrders(
   await tx`
     DELETE FROM app.job WHERE subject_id = ANY(${ids})
       OR subject_id IN (SELECT id FROM app.partner_message WHERE about_reference = ANY(${references}))`;
-  const differences = tx`
-    SELECT id FROM app.difference
-    WHERE payment_id = ANY(${ids}) OR refund_id = ANY(${ids}) OR payout_id = ANY(${ids})
-      OR debt_id = ANY(${debts.map(({ id }) => id)})`;
-  const aboutThem = ["correction", "difference_proof", "difference_event", "statement_difference"] as const;
-  await unkept(tx, [...aboutThem, "difference"], async () => {
-    for (const table of aboutThem) await tx`DELETE FROM app.${tx(table)} WHERE difference_id IN (${differences})`;
-    await tx`DELETE FROM app.difference WHERE id IN (${differences})`;
-  });
+  await removeDifferences(
+    tx,
+    tx`SELECT id FROM app.difference
+       WHERE payment_id = ANY(${ids}) OR refund_id = ANY(${ids}) OR payout_id = ANY(${ids})
+         OR debt_id = ANY(${debts.map(({ id }) => id)})`,
+  );
   await removeCases(
     tx,
     tx`SELECT id FROM app.support_case WHERE payment_id = ANY(${payments.map(({ id }) => id)})
@@ -121,6 +134,10 @@ export async function removePaidOrders(
                      WHERE entry_id IN (SELECT id FROM app.journal_entry WHERE debit_id = ANY(${debits}))),
            entries AS (DELETE FROM app.journal_entry WHERE debit_id = ANY(${debits})),
            taken AS (DELETE FROM app.debit WHERE id = ANY(${debits})),
+           ending AS (DELETE FROM app.job WHERE kind = 'campaign.place'
+                        AND subject_id IN (SELECT id FROM app.participation WHERE order_id = ANY(${orders}))),
+           roll AS (DELETE FROM app.campaign_roll
+                       WHERE participation_id IN (SELECT id FROM app.participation WHERE order_id = ANY(${orders}))),
            places AS (DELETE FROM app.participation WHERE order_id = ANY(${orders}))
       DELETE FROM app.paid_order WHERE id = ANY(${orders})`,
   );
@@ -390,7 +407,8 @@ async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]
   );
   await removeLooks(tx, moves);
   await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
-  await unkept(tx, ["stock_move", "campaign_end", "campaign"], async () => {
+  await unkept(tx, ["stock_move", "campaign_check", "campaign_end", "campaign"], async () => {
+    await tx`DELETE FROM app.campaign_check WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
     // The places taken with them went with their orders (`removePaidOrders`).
     await tx`DELETE FROM app.campaign_quote WHERE campaign_id = ANY(${ids})`;
@@ -643,8 +661,9 @@ async function removeSessions(tx: TransactionSql, which: PendingQuery<Row[]>): P
 
 /**
  * Removes the reservations `which` names with all that follows one (0027, 0029, 0030 and the support cases about
- * them): a request's with it (`removeIntents`), and those made at a price (0052), which have none, before the prices
- * and the answers they were made at. The caller has locked their tables through `removeIntents`.
+ * them): a request's with it (`removeIntents`), those made at a price (0052), which have none, before the prices and the
+ * answers they were made at, and those a plan made (0091), before its places. The caller has locked their tables through
+ * `removeIntents`, but for a plan's.
  */
 async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
@@ -656,7 +675,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
        WHERE c.reservation_id IN (${reservations})
           OR c.purchase_id IN (SELECT p.id FROM app.purchase p WHERE p.reservation_id IN (${reservations}))`,
   );
-  await tx`DELETE FROM app.job WHERE kind = 'reservation.lapse' AND subject_id IN (${reservations})`;
+  await tx`DELETE FROM app.job WHERE kind IN ('reservation.lapse', 'campaign.purchase') AND subject_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential DISABLE TRIGGER pickup_credential_kept`;
   await tx`DELETE FROM app.pickup_credential WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential ENABLE TRIGGER pickup_credential_kept`;

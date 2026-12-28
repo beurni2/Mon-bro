@@ -10,6 +10,7 @@ import { STRINGS as strings } from "./page-strings.ts";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import {
   gapWords,
+  openingGapWords,
   pickStatement,
   pickStatementPage,
   signedWords,
@@ -83,10 +84,13 @@ describe("one day", () => {
       partner: { openingXof: 612_000, inXof: 96_000, outXof: 130_500, correctionsXof: 0, closingXof: 577_500 },
       ours: { openingXof: 612_000, inXof: 96_000, outXof: 130_000, correctionsXof: 0, closingXof: 578_000 },
       openingGapXof: 0,
+      offStatementXof: null,
       gapXof: -500,
       toCoverXof: 0,
       serverTime: "2026-12-08T10:00:00Z",
     });
+    // The day that began with less than the one before had ended with, which no line says.
+    expect(pickStatement(example("getStudioStatement", "off_statement"))?.offStatementXof).toBe(-1_200);
     for (const [name, value] of Object.entries(contractExamples("getStudioStatement"))) {
       expect(pickStatement(value), name).not.toBeNull();
     }
@@ -101,6 +105,7 @@ describe("one day", () => {
       { ours: { ...side, out_xof: 0.5 } },
       { partner: { ...side, closing_xof: "577500" } },
       { opening_gap_xof: undefined },
+      { off_statement_xof: "-1200" },
       { gap_xof: null },
       { to_cover_xof: -500 },
       { server_time: undefined },
@@ -125,6 +130,18 @@ describe("the words", () => {
     expect(signedWords(-500)).toBe(`\u2212500${NBSP}F${NBSP}CFA`);
     expect(signedWords(0)).toBe(`0${NBSP}F${NBSP}CFA`);
     expect(gapWords(-500)).toBe(`500${NBSP}F${NBSP}CFA`);
+  });
+
+  it("say when what a day began with comes from the days before, and when only a part of it does", () => {
+    const words = (more: object) => {
+      const value = statement({ opening_gap_xof: -1_200, ...more });
+      if (value === null) throw new Error("differs");
+      return openingGapWords(value);
+    };
+    expect(words({})).toBe("Elle vient des jours d’avant.");
+    // That very day's alone: its differences say it.
+    expect(words({ off_statement_xof: -1_200 })).toBeNull();
+    expect(words({ off_statement_xof: -700 })).toBe("Elle compte aussi ce qu’ont laissé les jours d’avant.");
   });
 
   it("give a day the address its list finds again", () => {

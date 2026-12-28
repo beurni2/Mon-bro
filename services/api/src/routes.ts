@@ -25,6 +25,7 @@ import {
 } from "./branch-campaigns.ts";
 import { getBranchCampaignReadiness, previewBranchCampaign } from "./campaign-drafts.ts";
 import { createCampaignQuote, joinCampaign } from "./campaign-join.ts";
+import { cancelParticipation } from "./campaign-leave.ts";
 import { getCampaign, getMyCampaign, listCampaigns, listMyParticipations } from "./campaigns.ts";
 import { countCatalogRegistrations } from "./catalog-counts.ts";
 import {
@@ -616,6 +617,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listMyParticipations,
   createCampaignQuote,
   joinCampaign,
+  cancelParticipation,
 };
 
 /**
@@ -623,7 +625,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-6-api.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  cancelParticipation: "api/st6-leave",
   reportPurchaseNotSupplied: "api/st6-not-supplied",
   listStudioCampaigns: "api/st6-studio",
   getStudioCampaign: "api/st6-studio",

@@ -124,7 +124,7 @@ export async function getMyCampaign(deps: Deps, request: FastifyRequest, reply: 
 /**
  * The running plans someone signed in has a place in (listMyParticipations; B04, B15), whatever their zones are now and
  * whatever became of the shop's page: the soonest to close first, then id. The cursor is the last plan's id, one they have
- * or had a place in; any other is INVALID_REQUEST. One whose place ends while this is read is left out.
+ * or had a place in; any other is INVALID_REQUEST. One that ends while this is read, or whose place does, is left out.
  */
 export async function listMyParticipations(
   deps: Deps,
@@ -155,7 +155,7 @@ export async function listMyParticipations(
     const last = rows.length > limit ? shown.at(-1) : undefined;
     const held = await placesAt(
       tx,
-      tx`${mine} AND r.ended_at IS NULL AND r.campaign_id = ANY(${shown.map((row) => row.id)})`,
+      tx`${mine} AND r.ended_at IS NULL AND e.campaign_id IS NULL AND r.campaign_id = ANY(${shown.map((row) => row.id)})`,
       now,
     );
     const places = new Map(held.map((place) => [place.campaign_id, place]));

@@ -46,14 +46,14 @@ A quote is used once. Someone whose payment failed asks for another one, and rea
 - **After the close,** only a place whose five minutes went past it can still be confirmed (spec §12; T36, F15). One that ended by then isn't, though there's room: its payment goes back.
 - **A plan's order comes with its place,** at the commit.
 - **Money of the plan's own kind (T44):** the order of a plan that says it's a simulation is paid with made-up money alone, and a real plan's with real money alone. Stage 4's rule had only the first half.
-- **A plan doesn't end while someone has a place in it,** nor while someone is taking one: its end takes the plan's row too, so it waits for them. Both ends of slice 4c refuse one with buyers: « Annuler le plan » answers STATE_CONFLICT, and the job of the close waits. The slices that give each buyer their money or their purchase replace this (`api/st6-leave`, `api/st6-close`).
+- **A plan doesn't end while someone has a place in it,** nor while someone is taking one: its end takes the plan's row too, so it waits for them. Both ends of slice 4c refuse one with buyers: « Annuler le plan » answers STATE_CONFLICT, and the job of the close waits. The slices that give each buyer their money or their purchase replace this: `api/st6-leave` for the cancellation (`docs/plans/stage-6-leave.md`), `api/st6-close` for the close.
 
 ## 5. A place as its buyer reads it (B20)
 
 | It reads | When |
 |---|---|
 | `paying`, until `held_until` | Its five minutes run, the plan is open, and the partner hasn't answered |
-| `checking` | They're over, or the plan has closed, and nothing is known (T35). Others may take the place; its buyer is never told that the payment failed. Until 6c, also while they run, once the payment has an answer that nothing acts on yet |
+| `checking` | They're over, or the plan has closed, and nothing is known (T35). Others may take the place; its buyer is never told that the payment failed. Also while they run, once the partner says it took another sum: a person looks (F13) |
 | `confirmed` | The partner's word paid its order (T34) |
 | `ended`, with why | It's over |
 
@@ -78,5 +78,5 @@ That's just inside what a request may wait for a connection, 4 s. Past it, « Pa
 ## 8. What the next slices take from here
 
 - **6b** gives the network the buyer chose to the partner, and an address to open; the place's five minutes end that page.
-- **6c** confirms a place, or ends it, by the partner's word, and takes the plan's lock before the order's.
+- **6c** (`docs/plans/stage-6-admit.md`) confirms a place, or ends it, by the partner's word, and takes the plan's lock before the order's.
 - **6d** ends one by its buyer, and a plan with places paid by its shop.

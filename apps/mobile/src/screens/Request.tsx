@@ -171,8 +171,13 @@ export function RequestWaiting({
   );
 }
 
+/** How many offers it has received. */
+export const offersTitle = (count: number): string =>
+  count === 1 ? tb("mine.offersTitleOne") : tb("mine.offersTitle", { count: countText(count) });
+
 export function Request({
   intent,
+  now = intent.server_time,
   onBack,
   onHelp,
   stopped,
@@ -182,6 +187,8 @@ export function Request({
   conversations,
 }: {
   intent: IntentBody;
+  /** The server's time now, moved on since the answer (T1); the answer's own when it isn't said. */
+  now?: string | undefined;
   onBack: () => void;
   /** "Contacter l’aide", for a request Mon Bro removed (FQ74). */
   onHelp: () => void;
@@ -195,7 +202,7 @@ export function Request({
   /** Part 6d, part 2: the request's conversations, as last read (none while read, or unreadable). */
   conversations?: readonly ConversationRow[] | undefined;
 }) {
-  const now = intent.server_time;
+  const readAt = intent.server_time;
   const state = stateNow({ state: intent.state, expiresAt: intent.expires_at }, now);
   const brand = intent.product.kind === "family" ? tb("compose.allBrands") : intent.product.brand;
   const line = [
@@ -252,8 +259,8 @@ export function Request({
       {/* Offline, the panel above already says when the request was read. */}
       {noticeAbove && triesUnknown(notice) && !offline ? (
         <DateLine
-          text={tb("home.lastRefresh", { when: formatDateTime(now, { now }) })}
-          spoken={tb("home.lastRefresh", { when: formatFullDateTime(now) })}
+          text={tb("home.lastRefresh", { when: formatDateTime(readAt, { now }) })}
+          spoken={tb("home.lastRefresh", { when: formatFullDateTime(readAt) })}
           testID="request-read-at"
         />
       ) : null}
@@ -298,9 +305,7 @@ export function Request({
           <View style={styles.head}>
             <Icon name="tag" color={color.ink} />
             <Txt variant="strong" accessibilityRole="header" style={styles.grow}>
-              {intent.offers_received === 1
-                ? tb("mine.offersTitleOne")
-                : tb("mine.offersTitle", { count: countText(intent.offers_received) })}
+              {offersTitle(intent.offers_received)}
             </Txt>
           </View>
           <Txt>{tb("mine.offersBody")}</Txt>

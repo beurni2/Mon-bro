@@ -11,6 +11,7 @@ import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me, type MeProps } from "../screens/Me.tsx";
 import { MyCases, type MyCasesProps } from "../screens/MyCases.tsx";
+import type { HomePlansProps } from "../screens/MyPlans.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
 import { ShopPlanPage, type ShopPlanPageProps } from "../screens/ShopPlan.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
@@ -305,6 +306,7 @@ import {
   labAsked,
   labDay,
   labShopPrices,
+  labShopWithPlans,
   labPrices,
   labThread,
   labCompose,
@@ -977,6 +979,7 @@ const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) 
       offline={false}
       onStock={noop}
       onSales={plan?.result && plan.result.toHandOver > 0 ? noop : null}
+      onShare={noop}
       again={{ resume: false, full: false, onAgain: noop }}
       cancel={noCancel}
       {...more}
@@ -2493,6 +2496,7 @@ const shopPage = (
     categories={labShop.categories}
     reviews={{ kind: "read", items: reviews.map(reviewViewOf), newest: null }}
     prices={{ all: false, onAll: noop, onCompare: noop }}
+    plans={{ all: false, onAll: noop, onOpen: noop }}
     branches={{ open: false, onToggle: noop, onChoose: noop }}
     {...more}
   />
@@ -2738,6 +2742,7 @@ const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = la
     onPayment={noop}
     leave={one && leaving(one)}
     onPickup={noop}
+    onShare={noop}
     {...more}
   />
 );
@@ -2748,6 +2753,8 @@ const planTerms = (one: TheirPlan) => (
     terms={planTermsOf(one, Date.parse(labPlans.now))}
   />
 );
+const homePlans = (mine: HomePlansProps["mine"], others: HomePlansProps["others"]) =>
+  home({ plans: { mine, others, simulated: true, readAt: null, onAll: noop, onOpen: noop }, prices: homePrices() });
 const homePayment = (card: PaymentCardView, others = false) =>
   home({ name: "Debby", zones: labDay.zones, payment: { card, onAll: others ? noop : null, onOpen: noop } });
 const moi = (more: Partial<Extract<MeProps, { signedIn: true }>> = {}) => (
@@ -3191,8 +3198,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // keeps of it (ux §26).
   "B04-deux-paiements-en-attente": () => homePayment(paymentCardOf(labPayments.checking), true),
   "B04-paiement-hors-connexion": () => homePayment(keptCardOf(labPayments.kept)),
-  "B04-plan-en-cours": () =>
-    home({ plans: { plans: myPlans, simulated: true, readAt: null, onAll: noop, onOpen: noop } }),
+  "B04-plan-en-cours": () => homePlans(myPlans, planLines([labPlans.rice])),
+  // Built from components (Stage 6, slice 11): someone who takes part in none, a guest included.
+  "B04-bons-plans-des-zones": () => homePlans([], planLines([labPlans.fan, labPlans.rice])),
   "B04-donnees-anciennes": () =>
     home({
       stale: { refreshedAt: labServerTime, onRetry: noop },
@@ -3626,6 +3634,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B31-fiche": () => shopPage(labShopPrices.one),
   "B31-fiche-bas": () => atEnd(shopPage(labShopPrices.one)),
   "B31-plusieurs-prix": () => atAnchor(shopPage(labShopPrices.several)),
+  "B31-plans-d-offre": () => atAnchor(shopPage(labShopWithPlans)),
   "B31-autre-succursale": () => shopPage(labShop.other, { changed: true }, []),
   "B31-autre-succursale-bas": () => atEnd(shopPage(labShop.other, { changed: true }, [])),
   "B31-fermee-aujourd-hui": () => shopPage(labShop.sunday),

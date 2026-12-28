@@ -8,7 +8,7 @@ import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { answered, people, readAs, refusal, someone, type Json } from "../money/asks.ts";
-import { correct, decided, deciding, journal, NOTE, open, WHY } from "../money/correction-world.ts";
+import { correct, decided, deciding, journal, NOTE, open, putIn, WHY } from "../money/correction-world.ts";
 import { OPENED, removeOrders } from "../money/orders.ts";
 import { DAY, HOUR, inTurn, MINUTE, trialOn, type PaymentWorld } from "../money/payment-world.ts";
 import { HELD_FOR, onlyPayout, payoutsOf, prepare, sendNow } from "../money/payout-world.ts";
@@ -102,7 +102,8 @@ describe("who may be made to bear it (spec §17; F10; T34, T39, T43)", () => {
                 reference: expect.any(String) as string,
                 branch: expect.objectContaining({ id: shop.branch }) as object,
                 share_xof: 10_000,
-                still_held_by: [],
+                // Its money left the partner: it waits until Mon Bro has put as much there (FQ149).
+                still_held_by: ["loss_to_cover"],
               },
             ],
           },
@@ -480,7 +481,7 @@ describe("the shop bears it (spec §17; F10, F14; T38 to T43)", () => {
 
 describe("nobody bears it (spec §17; T42, T43)", () => {
   it(
-    "and the sale's share is its shop's again, for the next payout",
+    "and the sale's share is its shop's again, once Mon Bro has put that money back at the partner (FQ149)",
     trial(async (world) => {
       const its = await saleAt(world);
       const { payment, shop, owner, author, approver } = its;
@@ -493,7 +494,7 @@ describe("nobody bears it (spec §17; T42, T43)", () => {
         money: { decision: "loss_not_to_shop", order: { share: { amount_xof: 15_000 } } },
       });
       expect(await shareOf(world, author, payment.id)).toMatchObject({
-        ...{ amount_xof: 15_000, state: "waiting", reasons: [] },
+        ...{ amount_xof: 15_000, state: "held", reasons: ["loss_to_cover"] },
       });
       const theirs = await shopsOf(world, owner, shop);
       expect(theirs).toMatchObject({
@@ -502,6 +503,10 @@ describe("nobody bears it (spec §17; T42, T43)", () => {
       expect(theirs).not.toHaveProperty("held_xof");
       expect((await journal(world, payment.debit)).at(-1)).toBe("taken_back_lost 15000");
       await world.pass(PAYABLE);
+      await prepare(world);
+      expect(await payoutsOf(world, shop)).toEqual([]);
+      await putIn(world, its, 15_000);
+      await world.pass(6 * HOUR);
       await prepare(world);
       const payout = await onlyPayout(world, shop);
       await sendNow(world, approver, [payout.id]);
@@ -608,7 +613,7 @@ describe("two people, and exactly what was shown (T1, T7, T24, T43, T54; FQ127)"
       const id = await recoveryOf(world, author, payment.id);
       // The report beside it doesn't come first: either may be settled before the other.
       expect((await offeredOn(world, author, id))["loss"]).toMatchObject({
-        frees: [{ share_xof: 15_000, still_held_by: ["dispute"] }],
+        frees: [{ share_xof: 15_000, still_held_by: ["dispute", "loss_to_cover"] }],
       });
       const waiting = await proposedOn(world, author, id, "shop_bears");
       const ends = decidingCase(await previewed(world, approver, caseId), "given_back", { product: "returned" });

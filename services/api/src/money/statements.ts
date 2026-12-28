@@ -5,7 +5,8 @@
 // 1. a line about a movement we don't have is the partner's word, heard like any message of its (./partner-messages.ts);
 // 2. once each was, our own side of that day is closed: what every entry of the journal did to what the partner holds;
 // 3. each movement on either side is then looked at with its equal (./differences.ts), one transaction each. What differs
-//    has the partner's record asked, and holds that sale's money alone.
+//    has the partner's record asked, and holds that sale's money alone;
+// 4. and so is what the account changed by between two statements, that no line says (./partner-account.ts).
 //
 // Each step finds what was done before, so one stopped anywhere goes on where it was, and doing it twice changes nothing.
 
@@ -18,6 +19,7 @@ import { fromMicros, pgInstant } from "../time/instants.ts";
 import { aboutSubject, lockSubject, subjectOf, type MovementNamed } from "./difference-subjects.ts";
 import { addDifferenceStep, changeDifference, ofNothing } from "./differences.ts";
 import { keepLine } from "./partner-messages.ts";
+import { accountLock, firstDay } from "./partner-account.ts";
 import { PartnerUnreachable, PartnerUnreadable, type Statement, type StatementLine } from "./partner.ts";
 import type { Partner } from "./payments.ts";
 import { us } from "./reads.ts";
@@ -34,12 +36,6 @@ export const LOOKS_EVERY_MS = 3_600_000;
 const MOST_KEPT = 31;
 /** The days that miss their statement, at most: the contract's list. */
 export const MOST_MISSING = 366;
-
-/** The day the partner was first asked for a payment, or first took one: its account is followed from that day on. */
-const firstDay = (tx: Tx, { provider, environment }: Partner) => tx`
-  (least((SELECT min(started_at) FROM app.payment WHERE provider = ${provider} AND environment = ${environment}),
-         (SELECT min(taken_at) FROM app.debit WHERE provider = ${provider} AND environment = ${environment}))
-   AT TIME ZONE 'UTC')::date`;
 
 /** The days over, since the first, whose statement isn't here, the last first (the contract's `missing_days`). */
 export async function missingDays(tx: Tx, partner: Partner, now: ServerNow): Promise<string[]> {
@@ -214,11 +210,17 @@ export async function compareStatement(deps: WorkerDeps, job: ClaimedJob): Promi
 
   await sql.begin((tx) => closeDays(tx, clock, step));
   const movements = await sql.begin((tx) => movementsOf(tx, step));
+  const looks = [
+    ...movements.map((movement) => (tx: Tx) => lookAt(tx, clock, step, movement)),
+    async (tx: Tx) => {
+      await (await lockSubject(tx, clock, step, { kind: "account" })).examine();
+    },
+  ];
   // One that fails hides none of the others: they're looked at, then the job is tried again, and the day isn't compared.
   let failure: Error | undefined;
-  for (const movement of movements)
+  for (const look of looks)
     try {
-      await sql.begin((tx) => lookAt(tx, clock, step, movement));
+      await sql.begin(look);
     } catch (error) {
       failure ??= error instanceof Error ? error : new Error("statements: a movement wasn't looked at");
     }
@@ -337,7 +339,7 @@ async function hearLines(tx: Tx, { id, day, ...partner }: Compared, now: ServerN
  */
 async function closeDays(tx: Tx, clock: Clock, partner: Compared): Promise<void> {
   const { provider, environment, day } = partner;
-  await tx`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(${`account ${provider} ${environment}`}, 0))`;
+  await accountLock(tx, partner);
   const now = pgInstant((await clock.sample(tx)).epochMicroseconds);
   const days = await tx<{ day: string }[]>`
     SELECT d.day::date::text AS day
@@ -409,7 +411,7 @@ async function movementsOf(tx: Tx, { id, provider, environment, day }: Compared)
                              WHEN 'shop_return' THEN 'repayment' ELSE f.movement END, f.provider_reference, NULL
       FROM app.difference f
       WHERE f.provider = ${provider} AND f.environment = ${environment} AND f.settled_at IS NULL
-        AND f.movement NOT IN ('fee', 'other') AND ${ofNothing(tx)}
+        AND f.movement NOT IN ('fee', 'other', 'off_statement') AND ${ofNothing(tx)}
     ) m
     GROUP BY 1, 2 ORDER BY 1, 2
   `;

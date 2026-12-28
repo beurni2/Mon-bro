@@ -329,7 +329,7 @@ function EndingPanel({
 
 type Open = Exclude<Job, { readonly act: "none" }>;
 
-const mayPropose = (job: Open): boolean => job.act === "propose" && job.choices.some((choice) => !choice.needsProof);
+const mayPropose = (job: Open): boolean => job.act === "propose" && job.proof === null;
 /** Whether leaving is « Annuler »: not beside a correction to refuse or take back, nor where nothing is sent. */
 const cancels = (job: Open): boolean => job.act === "giveBack" || mayPropose(job);
 
@@ -439,7 +439,8 @@ function Fields({
     );
   }
   const sent = held ? job.choices.find((choice) => choice.kind === kind) : undefined;
-  const open = mayPropose(job);
+  // Where each of them needs a proof first, that's said once, under them all.
+  const { proof } = job;
   return (
     <>
       {held && kind !== null ? (
@@ -461,9 +462,9 @@ function Fields({
                   type="radio"
                   name="kind"
                   value={choice.kind}
-                  disabled={choice.needsProof}
+                  disabled={choice.proof !== null}
                   aria-invalid={lacks("kind")}
-                  checked={kind === choice.kind && !choice.needsProof}
+                  checked={kind === choice.kind && choice.proof === null}
                   onChange={() => {
                     onType({ ...typed, kind: choice.kind });
                   }}
@@ -471,11 +472,13 @@ function Fields({
                 <span>
                   <span className="strong block">{choice.name}</span>
                   <Lines lines={choice.lines} />
-                  {choice.needsProof ? <span className="block secondary">{t("corrections.needsProof")}</span> : null}
+                  {choice.proof !== null && proof === null ? (
+                    <span className="block secondary">{choice.proof}</span>
+                  ) : null}
                 </span>
               </label>
-              {choice.needsProof ? (
-                <Link className={open ? "link-button of-choice" : "primary"} href={job.proofHref} prefetch={false}>
+              {choice.proof !== null && proof === null ? (
+                <Link className="link-button of-choice" href={job.proofHref} prefetch={false}>
                   {t("cases.proofs.pageTitle")}
                 </Link>
               ) : null}
@@ -486,10 +489,18 @@ function Fields({
           </p>
         </fieldset>
       )}
+      {proof === null ? null : (
+        <div className="stack">
+          <p>{proof}</p>
+          <Link className="primary" href={job.proofHref} prefetch={false}>
+            {t("cases.proofs.pageTitle")}
+          </Link>
+        </div>
+      )}
       {job.freed.length === 0 ? null : (
         <Facts facts={[{ label: t("corrections.freesTitle"), value: <Lines lines={job.freed} />, long: true }]} />
       )}
-      {open && job.withMessage ? (
+      {proof === null && job.withMessage ? (
         <div className="fieldbox">
           <TextField
             id="field-shop-message"
@@ -511,7 +522,7 @@ function Fields({
           />
         </div>
       ) : null}
-      {open ? why : null}
+      {proof === null ? why : null}
     </>
   );
 }

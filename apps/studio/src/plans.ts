@@ -157,6 +157,10 @@ export type PlanList = "running" | "ended";
 const RUNNING: readonly PlanState[] = ["scheduled", "open", "verifying"];
 /** Whether its result isn't known yet. */
 export const isRunning = (state: PlanState): boolean => RUNNING.includes(state);
+/** What those who paid keep once nobody new may join: a plan still under its minimum may fail (T36). */
+export const keptKey = ({ confirmed, minimum }: Pick<PlanLine, "confirmed" | "minimum">) =>
+  confirmed < minimum ? "plans.stopsBelow" : "plans.stopsKept";
+
 /** Whether someone may still take part, or will: neither closed nor cancelled. */
 export const isBeforeEnd = (state: PlanState): boolean => state === "scheduled" || state === "open";
 

@@ -86,6 +86,7 @@ export type EventKind = (typeof EVENT_KINDS)[number];
 export const HOLD_REASONS = [
   "dispute",
   "partner_difference",
+  "loss_to_cover",
   "account_not_verified",
   "shop_restricted",
   "refund_open",

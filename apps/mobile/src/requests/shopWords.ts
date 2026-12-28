@@ -9,6 +9,7 @@ import { ASPECTS } from "../api/receipt.ts";
 import type { PublicReview, Shop, ShopReviews, Standing } from "../api/storefront.ts";
 import { tb } from "../copy/index.ts";
 import { frontPricesOf, type FrontPriceView } from "../daily/dayWords.ts";
+import { planLineOf, type PlanLineView } from "../plans/planWords.ts";
 import { hoursLines } from "../pro/hours.ts";
 import { WEEK } from "../pro/words.ts";
 import type { Said } from "./matchWords.ts";
@@ -27,6 +28,10 @@ export type ShopView = {
   closed: { next: Said; today: string } | null;
   /** Its prices of the day that still count (T2), the latest confirmed first; empty: nothing said of them. */
   prices: readonly FrontPriceView[];
+  /** Its Plans d'offre that run, the soonest to close first; empty: nothing said of them. */
+  plans: readonly PlanLineView[];
+  /** One of them at least is the simulated partner's (T44). */
+  simulated: boolean;
   /** The merchant's other published branches; empty: no « Changer de succursale ». */
   others: readonly { publicId: string; name: string; zone: string; closed: boolean }[];
 };
@@ -79,6 +84,7 @@ export function closedTodayOf(hours: readonly Period[], now: number): ShopView["
 export function shopViewOf(shop: Shop, now: number): ShopView {
   const { front } = shop;
   const place = tb("shop.place", { zone: front.zone.name, city: front.locality.name });
+  const plans = shop.plans.flatMap((one) => planLineOf(one, now, shop.serverTime, false) ?? []);
   return {
     name: front.name,
     place,
@@ -89,6 +95,8 @@ export function shopViewOf(shop: Shop, now: number): ShopView {
     // A shop that welcomes no buyer for now says that alone (F59).
     closed: front.standing === "closed" ? null : closedTodayOf(front.hours, now),
     prices: frontPricesOf(shop.prices, now),
+    plans,
+    simulated: shop.plans.some((one) => one.simulated && plans.some(({ id }) => id === one.id)),
     others: shop.others.map(({ publicId, name, zone, standing }) => ({
       publicId,
       name,

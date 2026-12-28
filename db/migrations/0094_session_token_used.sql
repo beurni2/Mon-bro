@@ -1,4 +1,4 @@
--- 0086: the first time an access token is used (ADR-080, FQ147; T13, T21; docs/plans/stage-4-session-renewal.md). A phone
+-- 0094: the first time an access token is used (ADR-080, FQ147; T13, T21; docs/plans/stage-4-session-renewal.md). A phone
 -- whose renewal's answer was lost may ask again until the pair it never had is used. Additive (T59): a server that doesn't
 -- know it leaves it empty, and says nothing of the tokens it reads.
 ALTER TABLE app.session_token

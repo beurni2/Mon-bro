@@ -783,6 +783,12 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-asked-again": { ...toShop, status: 201, body: againAsked },
   // The shop has answered; then a message to it shows.
   "web-money-case-answered": { ...read, body: answered, inTurn: [answered, messaged] },
+  // Read by somebody who works in its shop (FQ150).
+  "web-money-case-yours": { ...read, body: { ...answered, your_part: "shop" } },
+  // The same once it's decided, a payment taken back whose loss is to share, and one that ends by itself.
+  "web-money-case-yours-decided": { ...read, body: { ...decided, your_part: "shop" } },
+  "web-correct-case-yours": { ...read, body: { ...poloOpen, your_part: "buyer" } },
+  "web-money-recovery-yours": { ...read, body: { ...recovery, your_part: "shop" } },
   "web-money-case-waiting": { ...read, body: waiting },
   "web-money-case-waiting-doubted": { ...read, body: waitingDoubted },
   "web-money-case-changed": { ...read, body: changed },

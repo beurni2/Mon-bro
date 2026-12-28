@@ -11,7 +11,7 @@ import type { Deps } from "./deps.ts";
 import type { Refused } from "./pro.ts";
 import { sideCaseOf, sideOf, writeToSide } from "./shop-side.ts";
 import { attachProofs, proofsRefused } from "./studio-proofs.ts";
-import { caseOperator, finishForOperator, foundCase, mayAsk, studioCase, studioReceipt } from "./studio-support.ts";
+import { caseActor, finishForOperator, foundCase, mayAsk, studioCase, studioReceipt } from "./studio-support.ts";
 import { addEvent, bumpCase, bumpFollowing, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { later, pgInstant, requestedInstant } from "./time/instants.ts";
@@ -64,7 +64,7 @@ export async function stepOnCase(
       await lock?.(tx);
       await lockMyUploads(tx, first.userId, uploads);
       const now = await deps.clock.sample(tx);
-      const operator = caseOperator(request, operationId, held.kind, now);
+      const operator = await caseActor(tx, request, operationId, caseId, held, now);
       if ("refusal" in operator) return operator;
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };

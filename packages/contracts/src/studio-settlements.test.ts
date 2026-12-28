@@ -286,6 +286,8 @@ describe("the sales not payable yet", () => {
     expect(sales.length).toBeGreaterThan(5);
     const wholeBranch = (hold: JsonObject) =>
       ["account_not_verified", "shop_restricted"].includes(hold.reason as string);
+    // What Mon Bro has still to put at the partner is one sum for all its losses, followed in no record of a sale's.
+    const nowhere = (hold: JsonObject) => wholeBranch(hold) || hold.reason === "loss_to_cover";
     const reasons = new Set<unknown>();
     for (const { where, value, now } of sales) {
       const holds = list(value.holds);
@@ -298,7 +300,7 @@ describe("the sales not payable yet", () => {
       if (value.state === "held") expect(value.since, where).toBe(holds[0]?.since);
       for (const hold of holds) {
         reasons.add(hold.reason);
-        expect("followed_in" in hold, `${where} ${hold.reason as string}`).toBe(!wholeBranch(hold));
+        expect("followed_in" in hold, `${where} ${hold.reason as string}`).toBe(!nowhere(hold));
         if ("until" in hold) expect(hold.reason, where).toBe("account_not_verified");
       }
       // Payable 48 hours after the pickup, or after a case decided for the shop when that's later (FQ125).
@@ -306,7 +308,9 @@ describe("the sales not payable yet", () => {
       if ("collected_at" in value)
         expect(at(value.payable_from) - at(value.collected_at), where).toBeGreaterThanOrEqual(48 * 3_600_000);
     }
-    expect(reasons).toEqual(new Set(["dispute", "partner_difference", "payment_reversed", "account_not_verified"]));
+    expect(reasons).toEqual(
+      new Set(["dispute", "partner_difference", "payment_reversed", "loss_to_cover", "account_not_verified"]),
+    );
   });
 
   it("add up to what the partner holds for the branch, a payment taken back apart", () => {
@@ -412,6 +416,34 @@ describe("the statements' and differences' examples", () => {
     }
   });
 
+  it("say what came in or left with no line: a day that didn't begin as the one before had ended (T40)", () => {
+    const page = (operation: string, name: string) =>
+      values(operation).find(({ where }) => where.endsWith(`/${name}`))?.value ?? {};
+    const [before, day] = [page("getStudioStatement", "agrees"), page("getStudioStatement", "off_statement")];
+    const its = page("getStudioDifference", "off_statement");
+    const [closed, opened] = [before.partner as JsonObject, day.partner as JsonObject];
+    expect([num(opened.opening_xof) - num(closed.closing_xof), day.off_statement_xof]).toEqual([
+      its.gap_xof,
+      its.gap_xof,
+    ]);
+    expect(day.opening_gap_xof).toBe(num(before.gap_xof) + num(its.gap_xof));
+    expect([its.statement_id, its.day]).toEqual([day.id, day.day]);
+    const all = differences.filter(({ value }) => value.movement === "off_statement");
+    expect(all).toHaveLength(4);
+    for (const { where, value } of all) {
+      expect([value.kind, value.blocks], where).toEqual(["partner_only", []]);
+      // The partner named nothing, and nothing of ours is asked about.
+      expect("reference" in (value.partner as JsonObject), where).toBe(false);
+      for (const about of ["payment", "refund", "payout"]) expect(about in value, `${where} ${about}`).toBe(false);
+      expect(value.can_check, where).toBe(false);
+    }
+    // The account's first day alone should have begun with nothing: no statement is of an earlier one.
+    const first = page("getStudioDifference", "off_statement_first");
+    expect(differences.filter(({ value }) => "first_day" in value).map(({ value }) => value)).toEqual([first]);
+    const days = values("listStudioStatements").flatMap(({ value }) => list(value.items).map((one) => at(one.day)));
+    expect(at(first.day)).toBeLessThan(Math.min(...days));
+  });
+
   it("hold every sale of a payout refused and then found paid, so it isn't paid twice", () => {
     const page = values("getStudioDifference").find(({ where }) => where.endsWith("/paid_after_refusal"))?.value;
     const refused = values("getStudioPayout").find(({ where }) => where.endsWith("/refused"))?.value;
@@ -467,7 +499,11 @@ describe("the statements' and differences' examples", () => {
           if (less || kind === "partner_only") return ["keep_ours"];
           return kind === "twice" ? ["keep_ours", "loss"] : ["keep_ours", "loss", "partner_fee"];
         default:
-          return out ? ["keep_ours", "loss", "partner_fee"] : [];
+          // Of nothing of ours. Or our side alone, while our accounts may count it already.
+          if (list(value.options).length === 1) return ["keep_ours"];
+          if (out) return ["keep_ours", "loss", "partner_fee"];
+          // Nothing of what came in while something else may explain it.
+          return list(value.options).length === 0 ? [] : ["keep_ours", "own_money"];
       }
     };
     let offered = 0;
@@ -539,6 +575,7 @@ describe("the statements' and differences' examples", () => {
         match_payment: [matched, matched - num(ours?.amount_xof ?? 0), 0, 0],
         partner_fee: [gap, 0, 0, 0],
         loss: [gap, 0, 0, gap],
+        own_money: [gap, 0, 0, 0],
         shop_bears: [gap, 0, gap, 0],
       };
       expect(sums, where).toEqual(expected[one.kind as string]);
@@ -547,8 +584,12 @@ describe("the statements' and differences' examples", () => {
       expect(value === undefined || one.kind !== "shop_bears", where).toBe(true);
       if (value !== undefined && (one.kind === "partner_fee" || one.kind === "loss"))
         expect(partner?.direction, where).toBe("out");
-      // Ours are kept only on the partner's written answer.
-      expect(one.needs_proof, where).toBe(one.kind === "keep_ours" && list(value?.proofs).length === 0);
+      // And only money in, about nothing of ours, is Mon Bro's own (FQ149).
+      if (one.kind === "own_money") expect([partner?.direction, ours], where).toEqual(["in", undefined]);
+      // Ours are kept only on the partner's written answer, and money that no line says is nothing without it either; nor
+      // is Mon Bro's own without what shows where it came from.
+      const onAnswer = ["keep_ours", "own_money"].includes(one.kind as string) || value?.movement === "off_statement";
+      expect(one.needs_proof, where).toBe(onAnswer && list(value?.proofs).length === 0);
       if (one.kind === "match_payment") {
         expect(ours?.recorded, where).toBe(false);
         expect(of("refund"), where).toBeGreaterThanOrEqual(0);

@@ -123,6 +123,9 @@ export const keys = {
    * closes; and, about nothing in particular, the try whose answer isn't known: memory only, emptied with
    * the cache at sign-out. */
   caseDraft: (aboutId: string) => ["case-draft", aboutId] as const,
+  /** What was written to one of a request's branches and not sent, or sent with no answer (src/requests/keptWords.ts):
+   * memory only, emptied with the cache at sign-out. */
+  threadDraft: (intentId: string, branchId: string) => ["thread-draft", intentId, branchId] as const,
   /** « Mon avis » as it was left, not published: its scores and words, and the try whose answer isn't
    * known: memory only, emptied with the cache at sign-out. */
   reviewDraft: (purchaseId: string) => ["review-draft", purchaseId] as const,

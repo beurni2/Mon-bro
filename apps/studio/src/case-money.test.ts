@@ -17,6 +17,7 @@ import {
   allowedFor,
   appealChanged,
   decidedLater,
+  endKey,
   CASE_ACTIONS,
   CASE_KINDS,
   EVENT_KINDS,
@@ -25,14 +26,17 @@ import {
   pickCase,
   pickSummary,
   PRODUCT_ENDS,
+  holdsTheShare,
   leftToSettle,
   readerOf,
+  saysTheEnd,
   shopAnswer,
   simulatedCase,
   shows,
   type SupportCase,
   type Typed,
   waitingDecision,
+  waitsForSomeone,
 } from "./cases.ts";
 import { contractExample as example } from "./contract-examples.ts";
 import { SHARE_STATES, type Sale, type ShareState } from "./payments.ts";
@@ -87,6 +91,47 @@ const shopQuestion = (): Case => ({
   can_ask_shop: true,
   opened_by: "shop",
   state: "open",
+});
+
+/** The last day to collect has passed, and nobody came (FQ135): the server's, with the shop's side, and nothing its
+ * buyer wrote. */
+const uncollected = (): Case => {
+  const base = without(asked(), "statement");
+  const money = without(base["money"] as Case, "problem");
+  return {
+    ...base,
+    kind: "purchase_not_collected",
+    state: "in_review",
+    opened_by: "studio",
+    money: { ...money, order: without(money["order"] as Case, "collected_at") },
+    can_ask_shop: false,
+    can_decide: true,
+  };
+};
+/** The same, its shop having answered what it was asked. */
+const answeredOne = (): Case => {
+  const shop = uncollected()["shop"] as Case;
+  const question = { ...(shop["question"] as Case), waits: false, late: false, answered_at: "2026-12-06T08:00:00Z" };
+  return { ...uncollected(), can_ask_shop: true, shop: { ...shop, question } };
+};
+const SAID = { reason: "Le dernier est cassé.", said_by: "Issa", said_at: "2026-12-07T08:00:00Z" };
+/** Its shop said that it can't supply it (FQ140). */
+const unsupplied = (): Case => ({
+  ...without(uncollected(), "shop", "can_ask_shop", "can_decide"),
+  kind: "purchase_not_supplied",
+  not_supplied: SAID,
+});
+/** How each ends: nothing is written to its buyer. */
+const ended = (value: Case, more: Case): Case => ({
+  ...without(value, "can_ask_shop", "can_decide"),
+  state: "resolved",
+  resolution: {
+    outcome: "closed",
+    reason: "Vu avec la boutique.",
+    by: { user_id: "usr_founder" },
+    decided_at: "2026-12-07T09:10:00Z",
+    ...more,
+  },
 });
 
 const valuesOf = (schema: unknown): readonly string[] => (schema as { readonly enum: readonly string[] }).enum;
@@ -409,6 +454,39 @@ describe("what a case about a payment allows", () => {
     expect(allowedFor(recorded, ["support"]).forAdmin).toBeNull();
   });
 
+  it("says whether it waits for somebody, for whoever has a part in it (FQ150)", () => {
+    const yours = (value: Case) => {
+      const c = picked({ ...value, your_part: "shop" });
+      return [waitsForSomeone(c), allowedFor(c, ["admin"]).endsAlone];
+    };
+    for (const value of [asked(), buyerContests(), shopQuestion(), uncollected()])
+      expect(yours(value)).toEqual([true, null]);
+    // Decided, or decided once a payout has its answer.
+    for (const value of [owing(), waiting()]) expect(yours(value)).toEqual([false, null]);
+    // Money to get back ends by itself, and waits for somebody only while who bears it is to settle.
+    expect(yours(recovery())).toEqual([false, "money"]);
+    const proposed = example("proposeStudioCaseCorrection", "proposed") as Case;
+    expect(yours(proposed)).toEqual([true, null]);
+    const money = { ...(proposed["money"] as Case), correction_options: [], corrections: [] };
+    expect(yours({ ...proposed, money })).toEqual([false, "money"]);
+  });
+
+  it("offers nothing to whoever has a part in it, not even to take it (FQ150)", () => {
+    for (const part of ["buyer", "shop"] as const) {
+      for (const value of [asked(), contested(), shopQuestion()]) {
+        const yours = picked({ ...value, your_part: part });
+        expect(yours.yourPart).toBe(part);
+        for (const roles of [["admin"], ["finance"], ["support"], null] as const) {
+          const allowed = allowedFor(yours, roles);
+          expect(CASE_ACTIONS.filter((action) => offers(allowed, action))).toEqual([]);
+          expect(allowed).toMatchObject({ decide: false, shopQuestion: false, forAdmin: null });
+        }
+      }
+    }
+    expect(picked(asked()).yourPart).toBeNull();
+    expect(pickCase({ ...asked(), your_part: "both" })).toBeNull();
+  });
+
   it("isn't closed while the shop's money waits for a decision (FQ128), whoever reads it", () => {
     const c = picked(asked());
     const held = c.money;
@@ -437,7 +515,7 @@ describe("what a case about a payment allows", () => {
       expect(allowedFor(picked(recovery()), [role])).toMatchObject({
         decide: false,
         resolve: [],
-        endsAlone: true,
+        endsAlone: "money",
         forAdmin: null,
       });
     }
@@ -505,6 +583,142 @@ describe("what a case about a payment allows", () => {
     for (const c of [picked(shopQuestion()), picked(recovery())]) {
       expect(allowedFor(c, ["admin"])).toMatchObject({ message: false, news: false });
     }
+  });
+});
+
+describe("a Plan d'offre's purchase (FQ135, FQ140)", () => {
+  it("reads why its shop can't supply it, in the shop's words, and whoever said it", () => {
+    expect(picked(unsupplied()).notSupplied).toEqual({ reason: SAID.reason, by: "Issa", at: SAID.said_at });
+    const unnamed = { ...unsupplied(), not_supplied: without(SAID, "said_by") };
+    expect(picked(unnamed).notSupplied).toMatchObject({ by: null });
+    expect(picked(uncollected()).notSupplied).toBeNull();
+    for (const not_supplied of [
+      null,
+      {},
+      without(SAID, "reason"),
+      { ...SAID, said_at: "hier" },
+      { ...SAID, said_by: 3 },
+    ]) {
+      expect(pickCase({ ...unsupplied(), not_supplied })).toBeNull();
+    }
+    const planted = { ...unsupplied(), not_supplied: { ...SAID, member_id: SENTINEL } };
+    expect(JSON.stringify(picked(planted))).not.toContain(SENTINEL);
+  });
+
+  it("names its account and its money, and nobody reads it but its shop, when it has a side of it (T9)", () => {
+    const [one, other] = [picked(uncollected()), picked(unsupplied())];
+    for (const c of [one, other]) {
+      expect(c.statement).toBeNull();
+      expect(c.account).not.toBeNull();
+      expect(c.money).not.toBeNull();
+      expect(saysTheEnd(c)).toBe(false);
+    }
+    expect([readerOf(one), readerOf(other)]).toEqual(["shop", "team"]);
+  });
+
+  it("closes one its shop can't supply, with the internal reason alone", () => {
+    const c = picked(unsupplied());
+    expect(allowedFor(c, ["admin"])).toMatchObject({
+      resolve: ["closed"],
+      decide: false,
+      message: false,
+      shop: false,
+      news: false,
+      endsAlone: null,
+    });
+    expect(allowedFor(c, ["finance"])).toMatchObject({ resolve: [], forAdmin: "decision" });
+    const typed = { ...TYPED, message: null, outcome: "closed", reason: " Vu avec la boutique. " } as const;
+    const body = { action: "resolve", outcome: "closed", reason: "Vu avec la boutique." } as const;
+    const value = { operation: "resolveStudioSupportCase", body } as const;
+    expect(actionBody("resolve", typed, 500, READ)).toEqual({ ok: true, value });
+    expect(actionBody("resolve", { ...typed, reason: " ", outcome: null }, 500, READ)).toEqual({
+      ok: false,
+      missing: ["outcome", "reason"],
+    });
+    // Its other words are still asked for: an appeal's answer is read by someone.
+    expect(actionBody("answer_shop", typed, 500, READ)).toEqual({ ok: false, missing: ["message"] });
+    // Read again, the case shows it by its reason: another's isn't the operator's own.
+    const closed = picked(ended(unsupplied(), {}));
+    expect(shows(closed, value, READ)).toBe(true);
+    expect(shows(closed, { ...value, body: { ...body, reason: "Un autre motif." } }, READ)).toBe(false);
+    expect(shows(closed, { ...value, body: { ...body, message: "Clos." } }, READ)).toBe(false);
+  });
+
+  it("decides one nobody collected on its own page, and never closes it by hand", () => {
+    const c = picked(answeredOne());
+    expect(allowedFor(c, ["admin"])).toMatchObject({
+      resolve: [],
+      decide: true,
+      decideAfter: null,
+      message: false,
+      endsAlone: "purchase",
+    });
+    expect(allowedFor(c, ["support"])).toMatchObject({ decide: false, forAdmin: "decision", endsAlone: "purchase" });
+    expect(holdsTheShare(c)).toBe(true);
+    // Its buyer's own case comes first, or it was handed over: nobody has anything to decide here.
+    const waits = picked({ ...uncollected(), can_decide: false });
+    expect(allowedFor(waits, ["admin"])).toMatchObject({ resolve: [], decide: false, endsAlone: "purchase_over" });
+    expect(allowedFor(waits, ["support"])).toMatchObject({ forAdmin: null, endsAlone: "purchase_over" });
+    // What keeps the shop's money then is that other case.
+    expect(holdsTheShare(waits)).toBe(false);
+    // While a decision waits for a payout, that's said instead.
+    const money = { ...(uncollected()["money"] as Case), decision_waiting: "given_back" };
+    const waiting = picked({ ...uncollected(), can_decide: false, money });
+    expect([waitingDecision(waiting), allowedFor(waiting, ["admin"]).endsAlone]).toEqual(["given_back", null]);
+    expect(holdsTheShare(waiting)).toBe(true);
+    // Once over, nothing is said to be coming.
+    const over = picked(without({ ...uncollected(), state: "resolved" }, "can_ask_shop", "can_decide"));
+    expect(over.resolution).toBeNull();
+    expect(allowedFor(over, ["admin"])).toMatchObject({ resolve: [], decide: false, endsAlone: null });
+  });
+
+  it("offers no decision about one nobody collected before its shop was asked, and answered or let its days pass", () => {
+    const shop = uncollected()["shop"] as Case;
+    const unasked = picked({ ...uncollected(), can_ask_shop: true, shop: without(shop, "question") });
+    for (const role of ["admin", "support"] as const) {
+      expect(allowedFor(unasked, [role]), role).toMatchObject({
+        shop: true,
+        shopQuestion: true,
+        decide: false,
+        decideAfter: "question",
+        forAdmin: null,
+      });
+    }
+    // Asked, and within its two days: the answer is waited for.
+    expect(allowedFor(picked(uncollected()), ["admin"])).toMatchObject({ decide: false, decideAfter: "answer" });
+    const question = { ...(shop["question"] as Case), late: true };
+    const late = picked({ ...uncollected(), shop: { ...shop, question } });
+    expect(allowedFor(late, ["admin"])).toMatchObject({ decide: true, decideAfter: null });
+    // Its buyer's own report is decided whatever its shop said: other decisions can be right without it.
+    const report = picked({ ...asked(), can_decide: true, shop: without(shop, "question") });
+    expect(allowedFor(report, ["admin"])).toMatchObject({ decide: true, decideAfter: null });
+  });
+
+  it("says that its money goes back, never that it was supplied otherwise than agreed", () => {
+    const c = picked(ended(uncollected(), { decision: "given_back", shop_message: "Nous rendons son argent." }));
+    expect(c.resolution).toMatchObject({
+      decision: "given_back",
+      message: null,
+      shopMessage: "Nous rendons son argent.",
+    });
+    expect(t(endKey(c.kind, "given_back"))).toBe("Rendre l’argent à l’acheteur");
+    expect(t(endKey("payment_problem", "given_back"))).toBe("Pas fourni comme convenu");
+    for (const end of [...ENDS, "shared"] as const) expect(t(endKey("payment_problem", end))).not.toBe("");
+    // Its shop may contest it, as any other decision about its money.
+    const appeal = { statement: "Il est passé ce matin.", sent_at: "2026-12-07T09:20:00Z" };
+    const contests = picked({
+      ...ended(uncollected(), {}),
+      state: "appealed",
+      shop: { ...(uncollected()["shop"] as Case), appeal },
+    });
+    expect(allowedFor(contests, ["admin"])).toMatchObject({ answerShop: true, answerAppeal: false });
+  });
+
+  it("lets no other case end without the words its reader is owed", () => {
+    const resolution = without(agreed()["resolution"] as Case, "message");
+    expect(pickCase(agreed())).not.toBeNull();
+    expect(pickCase({ ...agreed(), resolution })).toBeNull();
+    expect(pickCase({ ...ended(unsupplied(), { message: 3 }) })).toBeNull();
   });
 });
 

@@ -414,7 +414,8 @@ describe("a member's rights (F44) and revoking (F45)", () => {
       return Promise.reject(offline());
     });
     await fireEvent.press(await screen.findByTestId("staff-confirm"));
-    expect(await screen.findByTestId("staff-ask-stopped")).toBeTruthy();
+    // Nothing is typed to end an access, so nothing is said to be kept.
+    expect(within(await screen.findByTestId("staff-ask-stopped")).getByText(tp("stopped.offlineBody"))).toBeTruthy();
     const before = lists().length;
     await fireEvent.press(screen.getByTestId("staff-cancel"));
     expect(await screen.findByText(tp("staff.revokedTitle"))).toBeTruthy();
@@ -566,6 +567,15 @@ describe("an invitation received (F20)", () => {
     // Leaving after its acceptance, F20 never said the invitation ended.
     expect(mockInvitationRenders.length).toBeGreaterThan(0);
     expect(mockInvitationRenders.filter((props) => props.ended || props.refusal)).toEqual([]);
+  });
+
+  test("an acceptance that fails names only the failure: nothing was typed", async () => {
+    invite();
+    await open("/pro/boutique/invitation?grant=grt_wend");
+    reply("POST /v1/staff-grants/grt_wend/acceptance", refusal(503, "UNAVAILABLE"));
+    await fireEvent.press(await screen.findByTestId("staff-accept"));
+    const panel = within(await screen.findByTestId("staff-invitation-stopped"));
+    expect(panel.getByText(tp("stopped.unavailableBody"))).toBeTruthy();
   });
 
   test("its end in branch time; with no capabilities resolved, only the role", async () => {

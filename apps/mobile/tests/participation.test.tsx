@@ -621,15 +621,15 @@ describe("the plans they take part in (B04, B15)", () => {
     expect(screen.getByTestId(`my-plan-${last.id}`)).toBeTruthy();
   });
 
-  test("none: nothing about it on Accueil", async () => {
-    offered();
+  test("none, and none in their zones: nothing about it on Accueil", async () => {
+    offered({ zone: pissy });
     await open("/accueil");
     expect(sent("GET", "/v1/me/participations")).not.toHaveLength(0);
     expect(screen.queryByTestId("home-plans")).toBeNull();
   });
 
   test("Accueil left open: read again while a plan is followed, and never for someone who takes part in none (T53)", async () => {
-    offered();
+    offered({ zone: pissy });
     await open("/accueil");
     const none = sent("GET", "/v1/me/participations").length;
     await settle(120_000);
@@ -645,8 +645,7 @@ describe("the plans they take part in (B04, B15)", () => {
     expect(sent("GET", "/v1/me/participations").length).toBeGreaterThan(some);
   });
 
-  test("nothing to a guest, for whom nothing is asked", async () => {
-    offered();
+  test("nothing of anyone's is asked for a guest", async () => {
     await saveGuestChoices({ locality: ouaga, zones: [gounghin] });
     await renderRouter(app, { initialUrl: "/accueil" });
     await settle();

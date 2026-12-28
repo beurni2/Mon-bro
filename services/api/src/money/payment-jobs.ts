@@ -9,6 +9,7 @@
 // docs/plans/stage-6-partner-page.md).
 
 import type postgres from "postgres";
+import { settlePlace } from "../campaign-places.ts";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { jobAt, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
@@ -29,11 +30,15 @@ export type Asker = "worker" | "buyer" | { readonly operatorId: string };
 const markOf = (held: Case, first = held.payments[0].version) =>
   [first, ...held.payments.slice(1).map(({ id, version }) => `${id} ${String(version)}`)].join();
 
-/** The network its buyer chose for the place an order is for, and when it may no longer be paid: none for another order. */
+/**
+ * The network its buyer chose for the place an order is for, and when it may no longer be paid: at the latest when its plan
+ * ended. None for another order.
+ */
 async function placeOf(tx: Tx, orderId: string): Promise<CollectionInstruction["place"]> {
   const [place] = await tx<{ network: string; until_us: string }[]>`
-    SELECT r.network, ${us(tx, tx`least(r.held_until, c.closes_at)`)} AS until_us
-    FROM app.participation r JOIN app.campaign c ON c.id = r.campaign_id WHERE r.order_id = ${orderId}
+    SELECT r.network, ${us(tx, tx`least(r.held_until, c.closes_at, e.ended_at)`)} AS until_us
+    FROM app.participation r JOIN app.campaign c ON c.id = r.campaign_id
+    LEFT JOIN app.campaign_end e ON e.campaign_id = c.id WHERE r.order_id = ${orderId}
   `;
   return place === undefined ? undefined : { network: place.network, until: BigInt(place.until_us) };
 }
@@ -70,6 +75,7 @@ export async function askPartner(
         // was taken, and nobody is asked to pay for a place that may be gone (T35).
         await changePayment(tx, first, now, { state: "failed", settled_at: at });
         await addStep(tx, first.id, { kind: "failed" }, now);
+        await settlePlace(tx, order.id, now);
         return "nothing_to_ask";
       }
       await addStep(tx, first.id, { kind: "sent" }, now);

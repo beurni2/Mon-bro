@@ -11,6 +11,7 @@ import {
   actsOf,
   isBeforeEnd,
   isRunning,
+  keptKey,
   planActHref,
   planHref,
   planListOf,
@@ -121,7 +122,7 @@ function Effects({ act, plan }: { readonly act: PlanAct; readonly plan: Plan }) 
         lines={[
           t(state === "scheduled" ? "plans.acts.stop.nobodyAtOpening" : "plans.acts.stop.nobody"),
           state === "scheduled" ? null : t("plans.acts.stop.paying"),
-          confirmed === 0 ? null : t("plans.stopsKept"),
+          confirmed === 0 ? null : t(keptKey(plan)),
           t("plans.acts.stop.again", { when: when(closesAt) }),
         ]}
       />

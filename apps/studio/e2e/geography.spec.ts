@@ -215,6 +215,7 @@ test("closing a locality says that new activity stops and existing records stay"
   await page.getByRole("button", { name: "Désactiver Ouagadougou" }).click();
   await expect(title(page)).toHaveText("Désactiver Ouagadougou");
   await expect(what(page)).toContainText("La découverte et les nouvelles activités seront arrêtées.");
+  await expect(what(page)).toContainText("Personne ne pourra plus rejoindre leurs Plans d’offre.");
   // What ends at once is said before it's confirmed (studio §14.1).
   await expect(what(page)).toContainText(
     "Les boutiques de la localité ne pourront plus répondre aux demandes ouvertes, leurs offres en cours ne pourront plus être réservées, et leurs prix ne seront plus montrés aux acheteurs.",
