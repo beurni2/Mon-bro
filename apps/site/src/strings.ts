@@ -1,6 +1,8 @@
 // The public site's copy, from strings/buyer.json (ADR-028): every piece of text the site shows comes through
 // t(), so the copy lint reads it, and components hold no copy of their own (eslint's
 // monbro/no-inline-copy). Keys are typed from the file, so a missing key fails typecheck.
+import { fill } from "@monbro/domain/text";
+
 import strings from "../strings/buyer.json";
 
 type Leaves<T, Prefix extends string = ""> = {
@@ -16,7 +18,7 @@ export function t(key: StringKey, values: Readonly<Record<string, string | numbe
     node = (node as Record<string, unknown>)[part];
   }
   if (typeof node !== "string") throw new Error(`strings/buyer.json has no string at ${key}`);
-  return node.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/gu, (_match, name: string) => {
+  return fill(node, (name) => {
     const value = values[name];
     if (value === undefined) throw new Error(`${key} needs a value for {${name}}`);
     return String(value);

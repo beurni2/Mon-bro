@@ -239,8 +239,8 @@ test("an approved shop's page: each branch with its public page, products, repor
   await expect(facts(added).nth(3)).toHaveText(/^Page publique\s*Pas en ligne$/u);
   await expect(facts(added).nth(4)).toHaveText(/^Vérification de l’adresse\s*À examiner$/u);
   await expect(added.getByRole("link")).toHaveText([
-    /^Voir les produits de Awa Dassasgho/u,
-    /^Examiner l’adresse de Awa Dassasgho/u,
+    /^Voir les produits d’Awa Dassasgho/u,
+    /^Examiner l’adresse d’Awa Dassasgho/u,
   ]);
   await expect(added.getByRole("link").last()).toHaveAttribute("href", "/boutiques/adresses/br_awa_dassasgho");
   // A branch closed to buyers still has its page; nothing sold and nobody else is said once it's in.

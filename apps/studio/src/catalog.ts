@@ -98,18 +98,35 @@ function held(pack: Pack): string {
   return [pack.count, unit === "kg" || unit === "g" ? "g" : "ml", Math.round(base * 1000)].join(":");
 }
 
+/** A characteristic's value compared whatever its spaces, accents, case and signs ("128 Go", "128go"; "USB-C",
+ * "USB C"), but not its figures: 1,5 L is 1.5 L, never 15 L, and 1/2 isn't 12. */
+const valueOf = (value: string): string =>
+  foldPhrase(value.replace(/(\d)\s(?=\d{3}(?!\d))/gu, "$1").replace(/(\d)[.,](?=\d)/gu, "$1 virgule "))
+    .replace(/(\d) (?=\d)/gu, "$1/")
+    .replaceAll(" ", "");
+
 /** What two products to merge plainly don't share, in words: a merge can't be undone, and nothing else compares
- * them. A brand is compared where both have one, whatever its accents and case: a duplicate often lacks it. */
+ * them. A brand, a grade or a characteristic is compared where both state it: a duplicate often lacks it. Two
+ * categories say it alone, since characteristics of two categories can't be compared. */
 export function differences(source: VariantBody, target: VariantBody): string[] {
-  const packs = { source: packText(source.pack), target: packText(target.pack) };
-  const brands = { source: source.brand ?? "", target: target.brand ?? "" };
-  return [
-    ...(source.category_id === target.category_id ? [] : [t("catalog.merge.differs.category")]),
-    ...(brands.source === "" || brands.target === "" || foldPhrase(brands.source) === foldPhrase(brands.target)
-      ? []
-      : [t("catalog.merge.differs.brand", brands)]),
-    ...(held(source.pack) === held(target.pack) ? [] : [t("catalog.merge.differs.pack", packs)]),
-  ];
+  const words: string[] = [];
+  const compare = (key: "brand" | "grade", one: string | undefined, other: string | undefined) => {
+    if (one === undefined || other === undefined || foldPhrase(one) === foldPhrase(other)) return;
+    words.push(t(`catalog.merge.differs.${key}`, { source: one, target: other }));
+  };
+  const sameCategory = source.category_id === target.category_id;
+  if (!sameCategory) words.push(t("catalog.merge.differs.category"));
+  compare("brand", source.brand, target.brand);
+  compare("grade", source.grade, target.grade);
+  if (held(source.pack) !== held(target.pack)) {
+    words.push(t("catalog.merge.differs.pack", { source: packText(source.pack), target: packText(target.pack) }));
+  }
+  for (const spec of sameCategory ? source.specs : []) {
+    const other = target.specs.find((one) => one.key === spec.key);
+    if (other === undefined || valueOf(spec.value) === valueOf(other.value)) continue;
+    words.push(t("catalog.merge.differs.spec", { label: spec.label, source: spec.value, target: other.value }));
+  }
+  return words;
 }
 
 /** F51's checks before a merge: the operator confirms the two references are the same product. They
