@@ -31,8 +31,8 @@ const photoIds = (description: string) =>
 
 export const BranchCaseKind = named(
   "BranchCaseKind",
-  "What a shop's case is about: dispute, a customer reported a problem with a sale; payment_taken_back, the partner took back the payment of a sale; and the three a shop opens itself, about a sale, a payout or a restriction (spec §17).",
-  Type.Enum(["dispute", "payment_taken_back", "sale", "payout", "restriction"]),
+  "What a shop's case is about: dispute, a customer reported a problem with a sale; payment_taken_back, the partner took back the payment of a sale; not_collected, the last day to collect what a customer bought in a plan has passed and nobody came: it's still theirs, the shop may still hand it over, and the case ends by itself once it does (FQ135); and the three a shop opens itself, about a sale, a payout or a restriction (spec §17).",
+  Type.Enum(["dispute", "payment_taken_back", "not_collected", "sale", "payout", "restriction"]),
 );
 
 export const BranchCaseState = named(
@@ -115,7 +115,7 @@ export const BranchCaseEvent = named(
 
 export const BranchCaseDecision = named(
   "BranchCaseDecision",
-  "How the case ended, as its shop reads it, once it applies (FQ128): supplied_as_agreed, the case holds none of the money, whether it did or not (FQ145); given_back, the customer gets back what's left of what they paid through the partner, so the share is `not_paid_xof`, or the case's `debt` when it was already paid out; loss_to_shop and loss_not_to_shop, who bears a payment the partner took back, by an approved correction (FQ127), the first with the same two, and only after the handover; closed, answered with nothing decided about the money; the server closes a payment taken back by itself, in our words, when what the sale still held at the partner covered all of it, so nobody has to bear anything. While a payout with this sale is on its way, giving back is decided only once the partner has said what became of it, and the case stays as it was (T34).",
+  "How the case ended, as its shop reads it, once it applies (FQ128): supplied_as_agreed, the case holds none of the money, whether it did or not (FQ145); given_back, the customer gets back what's left of what they paid through the partner, so the share is `not_paid_xof`, or the case's `debt` when it was already paid out; loss_to_shop and loss_not_to_shop, who bears a payment the partner took back, by an approved correction (FQ127), the first with the same two, and only after the handover; closed, answered with nothing decided about the money; the server closes a payment taken back by itself, in our words, when what the sale still held at the partner covered all of it, so nobody has to bear anything; and so for a purchase nobody collected, once it's handed over or its money goes back by something else. While a payout with this sale is on its way, giving back is decided only once the partner has said what became of it, and the case stays as it was (T34).",
   Type.Object({
     outcome: Type.Enum(["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop", "closed"]),
     message: Type.String({ description: "What Mon Bro wrote to the shop." }),

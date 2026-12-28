@@ -136,6 +136,7 @@ export async function removePaidOrders(
            taken AS (DELETE FROM app.debit WHERE id = ANY(${debits})),
            ending AS (DELETE FROM app.job WHERE kind = 'campaign.place'
                         AND subject_id IN (SELECT id FROM app.participation WHERE order_id = ANY(${orders}))),
+           looking AS (DELETE FROM app.job WHERE kind = 'purchase.uncollected' AND subject_id = ANY(${orders})),
            roll AS (DELETE FROM app.campaign_roll
                        WHERE participation_id IN (SELECT id FROM app.participation WHERE order_id = ANY(${orders}))),
            places AS (DELETE FROM app.participation WHERE order_id = ANY(${orders}))
@@ -836,6 +837,7 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
   await removeAccesses(tx, tx`SELECT id FROM app.account_access WHERE case_id = ANY(${ids})`);
+  await tx`DELETE FROM app.job WHERE kind = 'purchase_case.end' AND subject_id = ANY(${ids})`;
   // Their shops' sides, which 0062 keeps, and what each keeps of its own.
   const sides = tx`SELECT id FROM app.branch_case WHERE case_id = ANY(${ids})`;
   await unkept(tx, ["branch_case_photo", "branch_case_event", "branch_case"], async () => {

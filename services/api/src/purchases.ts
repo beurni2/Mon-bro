@@ -32,6 +32,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person, StaffRole } from "./authz/actor.ts";
 import { CAPABILITIES_BY_ROLE } from "./authz/capabilities.ts";
+import { nothingLeftToCollect } from "./campaign-places.ts";
 import { campaignPart, fromPlan, ofPlan, paymentPart, type PlanPart, type Reader } from "./campaign-purchases.ts";
 import { versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outcome, type Receipt } from "./command.ts";
@@ -907,6 +908,8 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
         ...(seen.intent_id === null ? {} : { intent_id: seen.intent_id }),
       },
     });
+    // Mon Bro followed it, if its last day had passed (FQ135): nothing's left to follow.
+    if (sale !== null) await nothingLeftToCollect(tx, sale.order.id, now);
     const value = await purchaseAtCounter(tx, deps, purchaseId, now);
     return { ok: { status: 201, audience: "branch", schema: "BranchPurchase", value, now } };
   });

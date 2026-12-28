@@ -123,6 +123,12 @@ describe("getStudioAiModels", () => {
         { mode: "merchant_product_selection", prompt_version: 5, response_version: 4, since: "2026-12-24T08:00:00Z" },
         { mode: "merchant_private_offer", prompt_version: 1, response_version: 1, since: "2026-12-19T00:00:00Z" },
         { mode: "daily_price_search", prompt_version: 1, response_version: 4, since: "2026-12-25T01:00:00Z" },
+        {
+          mode: "merchant_offering_plan_creation",
+          prompt_version: 1,
+          response_version: 4,
+          since: "2026-12-28T12:00:00Z",
+        },
       ],
       server_time: instant(iso(kit.clock.peek().epochMicroseconds)),
     });

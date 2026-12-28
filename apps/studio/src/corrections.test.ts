@@ -281,6 +281,7 @@ describe("an answer", () => {
     ]);
     for (const [name, value] of Object.entries(contractExamples("getStudioSupportCase"))) {
       const other = pickCase(value);
+      expect(other, name).not.toBeNull();
       if (other?.money != null) expect(other.money.correcting, name).toBeNull();
     }
   });

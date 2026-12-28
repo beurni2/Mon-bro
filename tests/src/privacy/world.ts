@@ -79,6 +79,8 @@
 // sessions over the packs followed, in the zones of the planted prices, in each state a command meets
 // (`PriceGuidance`), each id for its buyer alone, with their recordings (`PriceVoice`), and the platform's
 // `ai_price_guidance` on.
+// A plan's terms in the shop's words (Stage 6; docs/plans/stage-6-guided-terms.md): the first branch's manager's and
+// owner's sessions and the competitor's owner's (`PlanSessions`), each id and price said for its maker alone.
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock, type ServerNow } from "@monbro/api";
 import {
@@ -112,6 +114,7 @@ import {
   compareStatement,
   decideSide,
   differenceRow,
+  endPlace,
   equivalenceKey,
   fakeEmbedding,
   type FakeStorage,
@@ -133,6 +136,7 @@ import {
   openDebtCase,
   openOrder,
   openSide,
+  openUnsupplied,
   type PartnerAdapter,
   pickupDigest,
   pickupKeys,
@@ -373,7 +377,8 @@ export type MoneyCaseOf =
   | "payout"
   | "owing"
   | "following"
-  | "recorded";
+  | "recorded"
+  | "uncollected";
 /**
  * What else reads a payment: a case, its values and its sale's, the order and its final price; and S11, the `share` of
  * the shop's it became, the payment's id, the order and the final price, and its `sum`, of one that's no role's. Where its
@@ -598,6 +603,8 @@ export interface PlantedWorld extends World {
   readonly priceVoice: PriceVoice;
   /** Private offers' guidance sessions (`OfferSessions`; Stage 2A slice 5, part 2). */
   readonly offerSessions: OfferSessions;
+  /** Sessions on a plan's terms (`PlanSessions`; Stage 6). */
+  readonly planSessions: PlanSessions;
   /** The owning buyer's support cases (`Cases`; slice 8). */
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
@@ -708,6 +715,8 @@ export interface PlantedWorld extends World {
       readonly branch: string;
       readonly plan: string;
     };
+    /** Mon Bro's case about a piece of `sold` its shop said it can't supply, to someone who's no role (0096, 0098; FQ140). */
+    readonly unsupplied: string;
   };
   /** A registration's version now. */
   registrationVersion(id: string): Promise<number>;
@@ -1207,6 +1216,22 @@ export type ShopGuidance = Readonly<
  */
 export type ShopVoice = Readonly<
   Record<"ready" | "replay" | "unsent" | "transcribed" | "elsewhere" | "competitor", string>
+>;
+
+/** Sessions on a plan's terms (Stage 6; M13): the first branch's manager's in each state a command meets, its owner's, and a competitor's owner's at their own branch. */
+export type PlanSessions = Readonly<
+  Record<
+    | "read"
+    | "messaging"
+    | "messageReplay"
+    | "discarding"
+    | "discardReplay"
+    | "discarded"
+    | "expired"
+    | "owner"
+    | "competitor",
+    string
+  >
 >;
 
 /**
@@ -3072,6 +3097,7 @@ export async function plantWorld(
   const shopSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_merchant_guidance", true));
   const { sessions: shopGuidance, recordings: shopVoice } = await plantShopGuidance();
   const offerSessions = await plantOfferSessions();
+  const planSessions = await plantPlanSessions();
   const lacking = (await plantPair()).source;
   const shown = await plantFollowed(catalog.variant);
   sentinels.push(shown.sentinel);
@@ -5010,6 +5036,52 @@ export async function plantWorld(
     return ids;
   }
 
+  /**
+   * Sessions on a plan's terms (`PlanSessions`), as createCampaignGuidance and one message write them
+   * (db/migrations/0099): the first branch's manager's, its owner's, and the competitor's owner's at their branch.
+   */
+  async function plantPlanSessions(): Promise<PlanSessions> {
+    const names = [
+      ...["read", "messaging", "messageReplay", "discarding", "discardReplay", "discarded", "expired"],
+      ...["owner", "competitor"],
+    ] as (keyof PlanSessions)[];
+    const ids = Object.fromEntries(names.map((which) => [which, random("aig")])) as Record<keyof PlanSessions, string>;
+    // What each said of a price is their own: no colleague's answer, no other shop's (T9, T10).
+    const said = {
+      manager: priceSentinel("the manager's price said for a plan", ["staff.manager"]),
+      owner: priceSentinel("the owner's price said for a plan", ["staff.owner"]),
+      competitor: priceSentinel("the competitor's price said for a plan", []),
+    };
+    sentinels.push(...Object.values(said));
+    await sql.begin(async (tx) => {
+      for (const which of names) {
+        const whose = which === "owner" || which === "competitor" ? which : "manager";
+        const maker = {
+          manager: { user: staffUsers["staff.manager"], role: ["staff.manager"] },
+          owner: { user: staffUsers["staff.owner"], role: ["staff.owner"] },
+          competitor: { user: competitorOwner, role: [] },
+        }[whose] as { user: string; role: Role[] };
+        sentinels.push(
+          shopSentinel(`the ${whose}'s session on a plan's terms (${which})'s id`, [ids[which]], maker.role),
+        );
+        const terms = { heard: { tiers: [{ from: 1, unit_xof: said[whose].amount }] }, unsure: ["places"] };
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() - ${which === "expired" ? tx`interval '2 days'` : tx`interval '0'`}
+                            AS at)
+          INSERT INTO app.ai_session (id, user_id, mode, branch_id, status, version, terms, step, candidates,
+                                      extra_zone_ids, messages_left, prompt_version, response_version, created_at,
+                                      updated_at, expires_at)
+          SELECT ${ids[which]}, ${maker.user}, 'merchant_offering_plan_creation',
+                 ${whose === "competitor" ? competitorBranch : branch},
+                 ${which === "discarded" ? "discarded" : "ready_for_review"}, 1, ${tx.json(terms)},
+                 ${tx.json({ component: "confirm_values", question: "confirm_values", skippable: false })}, '[]'::jsonb,
+                 '{}'::text[], 30, 1, 4, t.at, t.at, t.at + interval '24 hours'
+          FROM t`;
+      }
+    });
+    return ids;
+  }
+
   /** A shop of `Requests["offerShops"]`, by its ids. */
   function shopIds(shop: { branch: string; registration: string; merchant: string; clerk: StaffWorldRole }) {
     return {
@@ -5142,7 +5214,9 @@ export async function plantWorld(
    * The shops' plans (`PlantedWorld["campaigns"]`), as publishBranchCampaign writes one, with their units, on the
    * database's clock; and « Plans d'offre » switched on in the world's locality, by an operator who isn't one of its.
    */
-  async function plantCampaigns(): Promise<Omit<PlantedWorld["campaigns"], "places" | "strangersQuote" | "collected">> {
+  async function plantCampaigns(): Promise<
+    Omit<PlantedWorld["campaigns"], "places" | "strangersQuote" | "collected" | "unsupplied">
+  > {
     const by = random("usr");
     const { target: pack } = await plantPair();
     const [granted] = await sql<{ id: string }[]>`
@@ -5241,7 +5315,7 @@ export async function plantWorld(
     // One that closed an hour ago, after an hour.
     const [opened, closed] = [isoOf(hoursAgo(now, 2)), isoOf(hoursAgo(now, 1))];
     const hour = { published_at: opened, opens_at: opened, closes_at: closed, cancel_before: closed };
-    const sold = await plain(owner, 2, hour);
+    const sold = await plain(owner, 3, hour);
     const [stopped, withdrawn, deciding] = [await plain(owner), await plain(owner), await plain(owner)];
     await sql.begin((tx) => plantDecision(tx, stopped, "stop", at));
     return {
@@ -5278,13 +5352,14 @@ export async function plantWorld(
    * (`by`), its worker still to come; and both in `sold`, decided since: the owning buyer's counted, the other's payment
    * never came; and the owning buyer's, paid, in `withdrawn`, which Mon Bro then cancels. Each is its buyer's alone (T9),
    * its payment Studio's finance's too; and the order of the one that counted, a sale since.
-   * And a quote of `quoted` that `stranger`, who's no role, holds.
+   * And a quote of `quoted` that `stranger`, who's no role, holds; with a place of theirs that counted in `sold`, whose
+   * piece its shop then said it can't supply.
    */
   async function plantPlaces(
     plans: Readonly<Record<"joined" | "ended" | "sold" | "shown" | "withdrawn", string>>,
     stranger: string,
     by: string,
-  ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote" | "collected">> {
+  ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote" | "collected" | "unsupplied">> {
     const { joined, ended, sold, shown: quoted, withdrawn } = plans;
     const partner = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
     const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean, campaignId = joined) => {
@@ -5321,9 +5396,11 @@ export async function plantWorld(
       // A sale since its plan was decided (0092): finance reads its payment's id and its order among those whose money
       // isn't its shop's yet (S11; T42), as any sale nobody has collected.
       const asSale = collects ? [HELD_SALES] : [];
+      // And in the case Mon Bro follows it by, since nobody collected it (S07).
+      const inItsCase = collects ? [ONE_MONEY_CASE] : [];
       const own = (values: readonly string[], onlyIn: readonly string[], what: string, also = asSale): Sentinel => ({
         ...shopSentinel(`${label}: ${what}`, values, [role]),
-        ...{ onlyIn, alsoTo: [...inStudio, ...also] },
+        ...{ onlyIn, alsoTo: [...inStudio, ...inItsCase, ...also] },
       });
       sentinels.push(
         { ...shopSentinel(`${label}: its id`, [place.id], [role]), onlyIn: MY_PLACES },
@@ -5331,7 +5408,7 @@ export async function plantWorld(
         own([its.payment], MY_PAYMENTS, "its payment's reference", []),
         {
           ...shopSentinel(`${label}: its order`, [place.orderId, its.order], []),
-          alsoTo: [ONE_PAYMENT, ...asSale],
+          alsoTo: [ONE_PAYMENT, ...asSale, ...inItsCase, ...(collects ? [OWNERS_CASES] : [])],
         },
         ...theirs.map((one) => ({
           ...shopSentinel(`${label}: the partner's reference`, [one], []),
@@ -5352,19 +5429,37 @@ export async function plantWorld(
       late: await planted("buyer.other", other, false, sold),
       withdrawn: await planted("buyer.owner", owner, true, withdrawn),
     };
+    const strangers = await sql.begin(async (tx) => {
+      const now = hoursAgo(await clock.sample(tx), 1.5);
+      const made = await plantPlace(tx, { campaignId: sold, userId: stranger, partner }, now);
+      return { ...made, theirs: await confirmPlace(tx, made.id, now) };
+    });
+    sentinels.push(
+      shopSentinel("a stranger's place in a plan since decided", [strangers.id, strangers.quoteId], []),
+      {
+        ...shopSentinel("a stranger's payment for a place", [strangers.paymentId], []),
+        alsoTo: [PAYMENTS, REFUNDS, ONE_MONEY_CASE],
+      },
+      {
+        ...shopSentinel("a stranger's order for a place", [strangers.orderId], []),
+        alsoTo: [ONE_PAYMENT, ONE_MONEY_CASE],
+      },
+      { ...shopSentinel("the partner's reference of that payment", [strangers.theirs], []), alsoTo: ONE_PAYMENT },
+    );
     await sql.begin(async (tx) => {
       const at = isoOf(await clock.sample(tx));
       await plantEnd(tx, { campaignId: ended, at, by, change: { confirmed: 1 } });
       const decision_id = await plantDecision(tx, withdrawn, "cancel", at);
       const withdraws = { confirmed: 1, decision_id };
       await plantEnd(tx, { campaignId: withdrawn, at, by: studioUsers["studio.admin"], change: withdraws });
-      const change = { outcome: "successful", confirmed: 1, final_xof: 15_000 };
+      const change = { outcome: "successful", confirmed: 2, final_xof: 12_000 };
       await plantEnd(tx, { campaignId: sold, at, change });
       await tx`
         INSERT INTO app.campaign_roll (campaign_id, participation_id, listed, counted, because)
         SELECT ${sold}, participation_id, listed, counted, because FROM app.places_at_close(${sold})`;
     });
     const collected = await plantCollected(sold, places.counted.id);
+    const unsupplied = await plantUnsupplied(sold, strangers, stranger);
     const strangersQuote = random("cqt");
     await sql.begin(async (tx) => {
       const now = await clock.sample(tx);
@@ -5377,26 +5472,32 @@ export async function plantWorld(
         FROM app.campaign WHERE id = ${quoted}`;
     });
     sentinels.push(shopSentinel("a stranger's quote", [strangersQuote], []));
-    return { places, strangersQuote, collected };
+    return { places, strangersQuote, collected, unsupplied };
   }
 
   /**
-   * What the owning buyer collects from `planId`, whose place `placeId` counted (`PlantedWorld["campaigns"]`; B23, M16;
-   * ADR-078; 0091, 0092), as `finishPlace` writes it: their order's price, the reservation at that price, its unit from
-   * the plan's pool, the purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's
-   * counter's; its code the buyer's alone, in getPickupCode alone (T13).
+   * What a buyer collects from `planId`, whose place `placeId` counted (`PlantedWorld["campaigns"]`; B23, M16; ADR-078;
+   * 0092, 0093), as `finishPlace` writes it: their order's price, the reservation at that price, its unit from the plan's
+   * pool, the purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's counter's; its
+   * code the buyer's alone, in getPickupCode alone (T13). The owning buyer's, unless `who` says whose, who's no role.
    */
-  async function plantCollected(planId: string, placeId: string): Promise<PlantedWorld["campaigns"]["collected"]> {
+  async function plantCollected(
+    planId: string,
+    placeId: string,
+    who?: { readonly id: string; readonly label: string },
+  ): Promise<PlantedWorld["campaigns"]["collected"]> {
     const keys = pickupKeys(auth.pickupKey);
-    const label = "buyer.owner's purchase from a plan";
-    const readers: Role[] = ["buyer.owner", "staff.owner"];
+    const label = `${who?.label ?? "buyer.owner"}'s purchase from a plan`;
+    const buyer: Role[] = who === undefined ? ["buyer.owner"] : [];
+    const buyerId = who?.id ?? owner;
+    const readers: Role[] = [...buyer, "staff.owner"];
     const [id, purchase, code] = [random("rsv"), random("pur"), plantedCode()];
     const reference = referenceSentinel(`${label}: its reference`, readers);
     sentinels.push(
       shopSentinel(`${label}: its reservation`, [id], readers),
       shopSentinel(`${label}: its id`, [purchase], readers),
       reference,
-      { label: `${label}: its pickup code`, forms: [code], visibleTo: ["buyer.owner"], onlyIn: ["getPickupCode"] },
+      { label: `${label}: its pickup code`, forms: [code], visibleTo: buyer, onlyIn: ["getPickupCode"] },
     );
     const branchId = await sql.begin(async (tx) => {
       const [plan] = await tx<{ branch_id: string; variant_id: string; person: string; price: number; due: number }[]>`
@@ -5416,7 +5517,7 @@ export async function plantWorld(
                                      catalog_version, condition, alternative, quantity, unit_price_xof, fees, total_xof,
                                      deadline, pickup_address, pickup_landmark, pickup_hours, state, on_hold, version,
                                      created_at, updated_at)
-        SELECT ${id}, ${owner}, 'campaign', ${placeId}, c.branch_id, c.registration_id, c.variant_id, c.catalog_version,
+        SELECT ${id}, ${buyerId}, 'campaign', ${placeId}, c.branch_id, c.registration_id, c.variant_id, c.catalog_version,
                c.condition, false, 1, e.final_xof, '[]'::jsonb, e.final_xof, c.pickup_until, c.pickup_address,
                c.pickup_landmark, c.pickup_hours, 'reserved', false, 1, ${at}, ${at}
         FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id WHERE c.id = ${planId}`;
@@ -5437,11 +5538,56 @@ export async function plantWorld(
         VALUES (${purchase}, ${id}, ${reference.reference}, ${plan.due}, 'pending', ${at})`;
       await tx`
         INSERT INTO app.pickup_credential (id, reservation_id, digest, sealed, issued_by, request_id, issued_at)
-        VALUES (${random("pkc")}, ${id}, ${pickupDigest(keys, id, code)}, ${sealPickupCode(keys, id, code)}, ${owner},
+        VALUES (${random("pkc")}, ${id}, ${pickupDigest(keys, id, code)}, ${sealPickupCode(keys, id, code)}, ${buyerId},
                 ${`req_${letters(11)}`}, ${at})`;
       return plan.branch_id;
     });
     return { reservation: id, purchase, branch: branchId, plan: planId };
+  }
+
+  /**
+   * What `stranger` collects of `planId`, whose shop then says that it can't supply it, as reportPurchaseNotSupplied does
+   * (`PlantedWorld["campaigns"]["unsupplied"]`; FQ140; 0096): the shop's reason, and the name of who gave it, someone who
+   * worked there, are Studio's alone, in the case Mon Bro follows it by (S07; 0098).
+   */
+  async function plantUnsupplied(
+    planId: string,
+    place: { readonly id: string; readonly orderId: string },
+    stranger: string,
+  ): Promise<string> {
+    const { purchase } = await plantCollected(planId, place.id, { id: stranger, label: "a stranger" });
+    const reason = nameSentinel("why the shop can't supply a piece", []);
+    const keeper = random("usr");
+    const name = nameSentinel("the name of who said that a piece can't be supplied", []);
+    await sql`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+              VALUES (${keeper}, ${name.name}, 1, ${AT}, ${AT})`;
+    const its = await sql.begin(async (tx) => {
+      await lockOrder(tx, place.orderId);
+      const sampled = await clock.sample(tx);
+      // To the millisecond, as its own text gives it: what the shop said and the place's end are one instant.
+      const now = Object.assign({}, sampled, { epochMicroseconds: (sampled.epochMicroseconds / 1000n) * 1000n });
+      const requestId = `req_${letters(11)}`;
+      await endPlace(tx, place.orderId, "not_supplied", requestId, now);
+      await tx`
+        INSERT INTO app.not_supplied (participation_id, purchase_id, reason, said_by, request_id, said_at)
+        VALUES (${place.id}, ${purchase}, ${reason.name}, ${keeper}, ${requestId}, ${isoOf(now)})`;
+      await openUnsupplied(tx, place.orderId, now);
+      const [followed] = await tx<{ id: string; reference: string }[]>`
+        SELECT c.id, c.reference FROM app.support_case c JOIN app.payment p ON p.id = c.payment_id
+        WHERE p.order_id = ${place.orderId} AND c.kind = 'purchase_not_supplied'`;
+      return followed;
+    });
+    if (its === undefined) throw new Error("privacy: nobody follows the piece a shop can't supply");
+    sentinels.push(
+      { ...reason, alsoTo: ONE_MONEY_CASE },
+      { ...name, alsoTo: ONE_MONEY_CASE },
+      shopSentinel("the id of who said that a piece can't be supplied", [keeper], []),
+      {
+        ...shopSentinel("Mon Bro's case about a piece not supplied", [its.id, its.reference], []),
+        alsoTo: MONEY_CASES,
+      },
+    );
+    return its.id;
   }
 
   /** Studio opened `key` in the locality `at`, the day before, by the operator `by`: its preview, its history, the switch. */
@@ -6184,7 +6330,9 @@ export async function plantWorld(
     const id = random("usr");
     const name = nameSentinel("the name of an account that plays no role", []);
     const phone = phoneSentinel("the number of an account that plays no role");
-    sentinels.push(name, phone, shopSentinel("the id of an account that plays no role", [id], []));
+    // Studio reads whose piece a shop couldn't supply (`plantUnsupplied`; S07): the account's id, never its name.
+    const itsId = { ...shopSentinel("the id of an account that plays no role", [id], []), alsoTo: MONEY_CASES };
+    sentinels.push(name, phone, itsId);
     phones.push(phone.e164);
     await sql.begin(async (tx) => {
       await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
@@ -8013,6 +8161,23 @@ export async function plantWorld(
         DECISION_PREVIEWS,
         ...more,
       );
+    // Nobody came for what the owning buyer collects of a plan by its last day, which Mon Bro follows from then (0098;
+    // FQ135): theirs in Studio and that shop's alone. They read nothing of it.
+    const uncollected = random("cas");
+    await sql.begin(async (tx) => {
+      const { collected, places } = campaigns;
+      const [its] = await tx<{ order_id: string; deadline: Date }[]>`
+        SELECT p.order_id, r.deadline FROM app.payment p, app.reservation r
+        WHERE p.id = ${places.counted.payment} AND r.id = ${collected.reservation}`;
+      if (its === undefined) throw new Error("privacy: the owning buyer collects nothing of a plan");
+      const sampled = await clock.sample(tx);
+      const now = Object.assign({}, sampled, { epochMicroseconds: BigInt(its.deadline.getTime()) * 1000n });
+      const facts = { id: uncollected, kind: "purchase_not_collected", openedBy: "studio", userId: owner } as const;
+      await insertCase(tx, { ...facts, payment: { payment_id: places.counted.payment }, at: isoOf(now) });
+      await addEvent(tx, uncollected, { kind: "opened", text: null, photos: 0, operatorId: null }, now);
+      const side = { branch: paysBack.shop, kind: "not_collected", orderId: its.order_id } as const;
+      await openSide(tx, { caseId: uncollected, ...side }, requestId, now);
+    });
     const refundOwed = { roles: ["buyer.owner"], onlyIn: MY_PAYMENT } as const;
     named(
       "the refund that waits for its shop's money",
@@ -8046,6 +8211,12 @@ export async function plantWorld(
       owing: owes,
       following: { id: owed.follows, side: owes.side },
       recorded: await owners("the owning buyer's case whose decision waits", recorded.id),
+      uncollected: await known(
+        "the case of what nobody collected",
+        uncollected,
+        { shops: OWNERS_CASES },
+        STUDIO_ACCOUNTS,
+      ),
     };
     return { moneyCases, onCase, waiting: { id: owed.refund, reference: owed.ours } };
   }
@@ -8694,6 +8865,7 @@ export async function plantWorld(
     priceGuidance,
     priceVoice,
     offerSessions,
+    planSessions,
     async guidanceVersion(sessionId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.ai_session WHERE id = ${sessionId}`;
       return row?.version ?? 0;

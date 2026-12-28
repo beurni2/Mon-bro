@@ -61,6 +61,53 @@ test("S06: what an administrator may do with a plan, in each of its states, and 
   }
 });
 
+test("S06 / Une autre personne: no act on a plan of one's own shop, or that one has joined, by its page or its address", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioCampaign: "example=web-plan-of-your-shop" });
+  await page.goto(PLAN);
+  const another = part(page, "Une autre personne décide pour ce plan");
+  await expect(another.getByRole("paragraph")).toHaveText("Vous travaillez dans cette boutique.");
+  await expect(part(page, "Actions")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S06-une-autre-personne");
+  for (const [act, name] of [
+    ["arreter", STOP],
+    ["annuler", CANCEL],
+  ] as const) {
+    await page.goto(`${PLAN}/${act}`);
+    await expect(title(page)).toHaveText(name);
+    await expect(another).toBeVisible();
+    await expect(page.locator("main").getByRole("button")).toHaveCount(0);
+    await expect(reason(page)).toHaveCount(0);
+    await expect(toPlan(page)).toHaveAttribute("href", PLAN);
+  }
+  await accessible(page);
+
+  await mock(context, { getStudioCampaign: "example=web-plan-you-joined" });
+  await page.goto(`${PLAN}/annuler`);
+  await expect(another.getByRole("paragraph")).toHaveText("Vous avez une place dans ce plan.");
+  // Nothing is left to decide: nobody is said to do it.
+  await mock(context, { getStudioCampaign: "example=web-plan-of-your-shop-ended" });
+  await page.goto(PLAN);
+  await expect(part(page, "Conditions du plan")).toBeVisible();
+  await expect(another).toHaveCount(0);
+  await page.goto(`${PLAN}/annuler`);
+  await expect(page.getByText("Le résultat de ce plan est fixé")).toBeVisible();
+  await expect(another).toHaveCount(0);
+
+  // Joined, or taken on by the shop, since the page was read: the service refuses, and the plan says why.
+  await mock(context, { getStudioCampaign: "example=running", decideStudioCampaign: "code=403, example=FORBIDDEN" });
+  await page.goto(`${PLAN}/annuler`);
+  await reason(page).fill(WHY);
+  await press(page, CANCEL);
+  await expect(part(page, "Le service a refusé cette action.")).toBeVisible();
+  await mock(context, { getStudioCampaign: "example=web-plan-of-your-shop" });
+  await toPlan(page).click();
+  await expect(another).toBeVisible();
+});
+
 test("S06 / Suspension: new places stopped, what it does said before, and its reason read by the shop alone", async ({
   page,
   context,

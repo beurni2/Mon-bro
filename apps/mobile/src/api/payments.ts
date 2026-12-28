@@ -25,8 +25,7 @@ import {
 export type PaymentKind = PaymentBody["kind"];
 export type PaymentState = PaymentBody["state"];
 type RefundBody = PaymentBody["refunds"][number];
-/** The contract's, and `plan_cancelled` (Mon Bro cancelled the plan) before it's there: it goes from here once it is. */
-export type RefundReason = RefundBody["reason"] | "plan_cancelled";
+export type RefundReason = RefundBody["reason"];
 /** What a buyer may report about one (B30). */
 export type PaymentProblem = PaymentBody["problems"][number];
 /** Those a buyer reads: one closed with nothing given back isn't there. */

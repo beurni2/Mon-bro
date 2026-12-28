@@ -14,6 +14,7 @@
 import { ecranorCard, familyTv43, imageTv43, value43, wifiYes } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { PAYMENT_CASES } from "./payments.ts";
+import { PURCHASE_CASE_EXAMPLES as purchases } from "./purchase-cases.ts";
 import { STUDIO_MONEY_CASES } from "./studio-cases.ts";
 import { branches, people, zones } from "./world.ts";
 
@@ -505,6 +506,7 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
   },
   getStudioSupportCase: {
     in_review: { summary: "Debby's case with the internal note", value: studioCaseAt(TAKEN) },
+    ...purchases.getStudioSupportCase,
   },
   updateStudioSupportCase: {
     noted: { summary: "An internal note added: the buyer never reads it", value: studioCaseAt(TAKEN) },
@@ -518,6 +520,7 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       summary: "Resolved: the reservation released, its units free, its code invalid, nothing to pay",
       value: studioResolved(RESOLVED),
     },
+    ...purchases.resolveStudioSupportCase,
   },
   listStudioIntentReports: {
     one: {

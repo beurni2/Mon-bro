@@ -1,7 +1,7 @@
 // The worker's loop (ADR-024; docs/TECH-DESIGN.md section 6; docs/plans/stage-1-uploads.md section 1):
-// one job at a time, and beside it a few of those that follow a payment (`PAYERS_AT_ONCE`), each
-// claimed under a lease (./jobs.ts), handled by its kind's handler with no
-// transaction open (T24), and on a failure due again after a backoff, or dead after MAX_ATTEMPTS
+// one job at a time, and beside it a few of those that follow a payment (`PAYERS_AT_ONCE`) and of the others that
+// ask the partner something (`ASKERS_AT_ONCE`), each claimed under a lease (./jobs.ts), handled by its kind's handler
+// with no transaction open (T24), and on a failure due again after a backoff, or dead after MAX_ATTEMPTS
 // failures of its own in a row. Storage or the database out of reach is never the job's own failure:
 // it waits and tries again, however long they take to answer.
 // ./worker.ts runs it; the tests run `workOnce` and `runWorker` with a fake clock and a fake Storage.
@@ -37,6 +37,7 @@ import { compareStatement, ensureStatements, fetchStatements } from "./money/sta
 import { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 import { drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
 import { lapseReservation } from "./reservation-lapse.ts";
+import { endUncollected, openUncollected } from "./purchase-cases.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
 import { ensureRetention, retainUploads } from "./upload-retention.ts";
@@ -76,6 +77,8 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "campaign.units": returnUnits,
   "campaign.place": finishPlace,
   "campaign.purchase": endPurchase,
+  "purchase.uncollected": openUncollected,
+  "purchase_case.end": endUncollected,
 };
 
 /** The wait between looks when no job is due. */
@@ -149,7 +152,8 @@ export function isTransient(kind: string): boolean {
  * paid (FQ124, FQ129), what applies a decision that waited for a payout, since its buyer waits (FQ128), what fetches
  * and compares the partner's statements, which nobody can upload (F13), what ends a plan and gives back its units, or the
  * one of a buyer whose money went back, whose death would keep them set aside for good (T22, T36), and what follows it for each of its buyers, whose death would
- * leave them without their purchase, or their money owed to nobody (T39). Each failure waits the longest backoff and tries again,
+ * leave them without their purchase, or their money owed to nobody (T39), and what follows a purchase nobody collected, since
+ * nobody else would (FQ135). Each failure waits the longest backoff and tries again,
  * logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
@@ -170,6 +174,8 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "campaign.units",
   "campaign.place",
   "campaign.purchase",
+  "purchase.uncollected",
+  "purchase_case.end",
 ]);
 
 /**
@@ -190,7 +196,12 @@ async function handle(deps: WorkerDeps, job: ClaimedJob, options: WorkerOptions)
   const fields = { kind: job.kind, job: job.id, attempt: job.attempt, crashes: job.crashes };
   try {
     const outcome = await HANDLERS[job.kind](deps, job);
-    logLine(sink, "info", "done", { ...fields, outcome, ms: Math.round(performance.now() - started) });
+    // What the partner said and nobody here understood is for a person (T56): Studio counts it, and its line says so.
+    logLine(sink, outcome === "unread" ? "warn" : "info", "done", {
+      ...fields,
+      outcome,
+      ms: Math.round(performance.now() - started),
+    });
   } catch (error) {
     const failure = failureKind(error);
     let state: string;
@@ -223,6 +234,11 @@ async function handle(deps: WorkerDeps, job: ClaimedJob, options: WorkerOptions)
  * them, and nobody else could open a page to pay meanwhile. None keeps a connection while the partner thinks (T24).
  */
 export const PAYERS_AT_ONCE = 8;
+/**
+ * How many of the other questions to the partner go side by side: refunds, payouts, accounts and statements, none of which
+ * someone waits for within the minute. As for payments, none keeps a connection while it thinks.
+ */
+export const ASKERS_AT_ONCE = 4;
 
 /** Waits `ms`, or less if `signal` aborts first. */
 export function pause(ms: number, signal: AbortSignal): Promise<void> {
@@ -243,8 +259,8 @@ export function pause(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * Makes sure the recurring jobs exist (at the start, then every ENSURE_EVERY_MS), and works until
- * `signal` aborts, the jobs of those who pay beside the others: what's in hand is finished first (SIGTERM, ./worker.ts), within
- * Fly's `kill_timeout` (infra/api/fly.toml); a job cut short anyway (the Machine killed, or out of
+ * `signal` aborts, the jobs of those who pay and those that ask the partner beside the others: what's in hand is
+ * finished first (SIGTERM, ./worker.ts), within Fly's `kill_timeout` (infra/api/fly.toml); a job cut short anyway (the Machine killed, or out of
  * memory) is taken again when its lease runs out, counted as a crash (./jobs.ts), and its handler's
  * steps are safe to run again.
  */
@@ -306,6 +322,6 @@ export async function runWorker(
     }
     await Promise.all(inHand);
   };
-  await Promise.all([works("others", 1, ensure), works("payers", PAYERS_AT_ONCE)]);
+  await Promise.all([works("others", 1, ensure), works("payers", PAYERS_AT_ONCE), works("askers", ASKERS_AT_ONCE)]);
   logLine(sink, "info", "stopped", {});
 }

@@ -159,6 +159,7 @@ export {
 export { mp4LengthMs } from "./media/mp4.ts";
 export { marginOf, SQUARE_SIDES } from "./media/squares.ts";
 export {
+  ASKERS_AT_ONCE,
   failureKind,
   isTransient,
   PAYERS_AT_ONCE,
@@ -182,6 +183,8 @@ export { lapseReservation } from "./reservation-lapse.ts";
 export { drainPool, fillPool } from "./campaign-pool.ts";
 export { endPurchase, finishPlace } from "./campaign-end.ts";
 export { makePurchase } from "./campaign-purchases.ts";
+export { endPlace } from "./campaign-places.ts";
+export { openUnsupplied } from "./purchase-cases.ts";
 export { lockLine, lockVariants, type Line } from "./stock-ledger.ts";
 export { pickupCodeMatches, pickupDigest, pickupKeys, sealPickupCode } from "./pickup-codes.ts";
 export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";

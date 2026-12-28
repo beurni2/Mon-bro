@@ -44,6 +44,7 @@ async function listed(world: PaymentWorld, who: string, operation: string, path:
 const NOTHING = {
   ...{ simulated: true, unresolved_payments: 0, waiting_messages: 0, open_refunds: 0, payouts_to_send: 0 },
   ...{ unanswered_payouts: 0, payouts_to_check: 0, held_sales: 0, open_differences: 0, missing_statements: 0 },
+  unread_messages: 0,
 };
 
 describe("the money's measures (getStudioMoneyHealth; spec §33)", () => {
@@ -136,6 +137,58 @@ describe("the money's measures (getStudioMoneyHealth; spec §33)", () => {
       expect(after).toMatchObject({ waiting_messages: 0, unresolved_payments: 0 });
       expect(after).not.toHaveProperty("oldest_waiting_message_at");
       expect(after).not.toHaveProperty("oldest_unresolved_payment");
+    }),
+  );
+  it(
+    "count the messages nobody understood, for thirty days, and not one that a payment or a difference has (T56)",
+    scripted(async (world) => {
+      const finance = await someone(world, "finance");
+      const { payment, say } = await asked(world);
+      expect(await measured(world, finance)).toMatchObject({ unread_messages: 0 });
+      // It names one of our payments: the partner is asked about it. And money nobody asked for has its difference.
+      await world.send({ kind: "collection", client_reference: payment.reference, amount: "15 000" });
+      const nobody = { ...say(), reference: "AAAA-BBBB" };
+      await world.tell({ ...nobody, kind: "payout", providerReference: "SIM-NOBODY" });
+      // Nor one of money that hasn't moved.
+      await world.tell({
+        ...nobody,
+        kind: "payout",
+        status: "failed",
+        effectiveAt: null,
+        providerReference: "SIM-NOBODY-2",
+      });
+      await world.tell({
+        ...nobody,
+        kind: "refund",
+        status: "pending",
+        effectiveAt: null,
+        providerReference: "SIM-NOBODY-3",
+      });
+      await world.work();
+      const none = await measured(world, finance);
+      expect(none).toMatchObject({ unread_messages: 0, open_differences: 1 });
+      expect(none).not.toHaveProperty("last_unread_message_at");
+
+      // One it can't read, one whose code nobody knows, one in another currency: only the partner can say.
+      await world.send({ kind: "chargeback", transaction: "SIM-BACK" });
+      await world.tell({ ...nobody, status: "unknown", providerReference: "SIM-NOBODY-4" });
+      await world.tell({ ...nobody, kind: "refund", currency: "EUR", providerReference: "SIM-NOBODY-5" });
+      world.clock.advance(MINUTE);
+      const lastAt = at(world);
+      await world.send({ kind: "collection", client_reference: "CCCC-DDDD", amount: "15 000" });
+      // Waiting for its turn, it isn't said twice.
+      expect(await measured(world, finance)).toMatchObject({ waiting_messages: 4, unread_messages: 0 });
+      await world.work();
+      const all = { waiting_messages: 0, unread_messages: 4, last_unread_message_at: lastAt };
+      expect(await measured(world, finance)).toMatchObject(all);
+      expect(
+        world.logs.filter((line) => line.includes('"outcome":"unread"')).map((line) => line.includes('"level":40')),
+      ).toEqual(Array(7).fill(true));
+
+      world.clock.advance(30 * DAY - MINUTE);
+      expect(await measured(world, finance)).toMatchObject({ unread_messages: 1, last_unread_message_at: lastAt });
+      world.clock.advance(MINUTE);
+      expect(await measured(world, finance)).toMatchObject({ unread_messages: 0 });
     }),
   );
   it(

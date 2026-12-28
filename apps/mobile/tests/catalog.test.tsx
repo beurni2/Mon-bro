@@ -617,6 +617,95 @@ test("a Plan d'offre's units read in the history by their own words: set aside, 
   expect(savedCache()).not.toContain("SENTINEL_");
 });
 
+/** One movement of a Plan d'offre, or of a buyer's reservation, as the ledger has it: `n` from the newest. */
+const movedBy = (n: number, reason: "pool" | "allot" | "unpool" | "reserve", campaign: string | null, units = 1) =>
+  ({
+    id: `mvt_${String(n)}`,
+    branch_id: BRANCH,
+    variant: { id: TV.id, label: TV.label },
+    condition: "new",
+    reason,
+    on_hand_delta: 0,
+    free_delta: reason === "pool" || reason === "reserve" ? -units : reason === "unpool" ? units : 0,
+    reserved_delta: reason === "allot" || reason === "reserve" ? units : 0,
+    pooled_delta: reason === "pool" ? units : reason === "reserve" ? 0 : -units,
+    counts_after: { on_hand: 200, free: 50, reserved: 100, pooled: 50 },
+    version_after: 200 - n,
+    recorded_by: { source: campaign ? "campaign" : "reservation" },
+    ...(campaign ? { campaign_id: campaign } : {}),
+    recorded_at: new Date(Date.parse("2026-12-09T08:00:00.000Z") - n * 1_000).toISOString(),
+  }) as Movement;
+const historyLines = () =>
+  screen
+    .getAllByTestId(/^stock-movement-/u)
+    .map((row) => String(row.props.accessibilityLabel).split(". ")[0]?.replace(/\s/gu, " "));
+
+test("a plan's buyers are one line of the history with all their units, whatever was recorded among them; another plan's are another line (Stage 6)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 200, free: 50, reserved: 100, pooled: 50 });
+  // Each buyer's is recorded by itself: two plans that succeed at the same time, a buyer's reservation and what one of
+  // them gives back come among them.
+  world.movements.unshift(
+    movedBy(1, "allot", "plan_a", 2),
+    movedBy(2, "allot", "plan_b"),
+    movedBy(3, "allot", "plan_a"),
+    movedBy(4, "reserve", null),
+    movedBy(5, "unpool", "plan_a", 6),
+    movedBy(6, "allot", "plan_b"),
+    movedBy(7, "allot", "plan_a"),
+    movedBy(8, "allot", "plan_c"),
+    movedBy(9, "pool", "plan_a", 10),
+  );
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  expect(await screen.findByTestId("stock-movement-buyers-plan_a")).toBeTruthy();
+  expect(historyLines().slice(0, 6)).toEqual([
+    "Réservé aux acheteurs d’un Plan d’offre, 4 unités réservées",
+    "Réservé aux acheteurs d’un Plan d’offre, 2 unités réservées",
+    "Réservation d’un acheteur, 1 unité réservée",
+    "Retour d’un Plan d’offre, 6 unités libérées",
+    "Réservé à un acheteur d’un Plan d’offre, 1 unité réservée",
+    "Mis de côté pour un Plan d’offre, 10 unités mises de côté",
+  ]);
+});
+
+test("a plan's buyers say « Au moins » until what was set aside for them is read, then their whole number (Stage 6)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 200, free: 50, reserved: 100, pooled: 50 });
+  // Sixty buyers and a reservation among them, over the fifty of a page: it ends on that reservation. Another plan was
+  // read whole.
+  world.movements.unshift(
+    movedBy(1, "allot", "plan_b"),
+    movedBy(2, "allot", "plan_b"),
+    movedBy(3, "pool", "plan_b", 2),
+    ...Array.from({ length: 46 }, (_, at) => movedBy(at + 4, "allot", "plan_a")),
+    movedBy(50, "reserve", null),
+    ...Array.from({ length: 14 }, (_, at) => movedBy(at + 51, "allot", "plan_a")),
+    movedBy(65, "pool", "plan_a", 60),
+  );
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  expect(await screen.findByTestId("stock-movement-buyers-plan_a")).toBeTruthy();
+  const planB = "Réservé aux acheteurs d’un Plan d’offre, 2 unités réservées";
+  expect(historyLines()).toEqual([
+    planB,
+    "Mis de côté pour un Plan d’offre, 2 unités mises de côté",
+    "Réservé aux acheteurs d’un Plan d’offre, Au moins 46 unités réservées",
+    "Réservation d’un acheteur, 1 unité réservée",
+  ]);
+  await fireEvent.press(screen.getByTestId("stock-older"));
+  expect(await screen.findByText(`60${NBSP}unités réservées`)).toBeTruthy();
+  expect(historyLines().slice(0, 5)).toEqual([
+    planB,
+    "Mis de côté pour un Plan d’offre, 2 unités mises de côté",
+    "Réservé aux acheteurs d’un Plan d’offre, 60 unités réservées",
+    "Réservation d’un acheteur, 1 unité réservée",
+    "Mis de côté pour un Plan d’offre, 60 unités mises de côté",
+  ]);
+  // The phone keeps the last fifty alone, as before (T9).
+  expect(savedCache()).not.toContain("mvt_51");
+});
+
 test("reserved units a discrepancy didn't find: the line and its history say how many are missing, free stock 0 (the api lane's slice 5 part 2)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   const short = { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 };

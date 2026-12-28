@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PLAN_REASON_MAX } from "../../../../../../src/command.ts";
 import type { PlanAct } from "../../../../../../src/plans.ts";
+import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { Doing } from "../../../../../interrupted.tsx";
 import { useStep } from "../../../../../use-step.ts";
@@ -43,8 +44,8 @@ export function ActFlow({
   readonly back: string;
   /** What the act does, said before it's made. */
   readonly effects: ReactNode;
-  /** What the page says when the plan, as read, takes no such act, or couldn't be read (its `product` is then unknown);
-   * null when it does. */
+  /** What the page says when the plan, as read, takes no such act, or takes it from another person alone (FQ150), or
+   * couldn't be read (its `product` is then unknown); null when it does. */
   readonly instead: ReactNode;
 }) {
   const [{ last, unanswered }, send, pending] = useStep(planActStep, {});
@@ -123,7 +124,10 @@ export function ActFlow({
             reference={ending.reference}
             titleId="result-title"
             earlier={doubt}
-          />
+          >
+            {/* Refused to someone whose role may do it: the plan, read again, may say why (FQ150). */}
+            {allows(ending.roles, "decideStudioCampaign") ? toPlan : undefined}
+          </Refused>
         </>
       );
     case undefined:

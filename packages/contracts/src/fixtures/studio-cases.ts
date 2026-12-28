@@ -4,6 +4,7 @@
 // payment's page (S09). The simulated partner's money (T44); everything is synthetic (T60).
 import type { Examples } from "./examples.ts";
 import { difference, huile, late, PAYMENT_CASE, products, ventilateur, without } from "./payments.ts";
+import { PURCHASE_CASE_EXAMPLES as purchases, PURCHASE_CASES } from "./purchase-cases.ts";
 import { photo, SHOP_STORY as story } from "./shop-money.ts";
 import { branches, people } from "./world.ts";
 
@@ -598,6 +599,7 @@ export const STUDIO_CASE_EXAMPLES: Record<string, Examples> = {
         server_time: "2026-12-11T09:55:00Z",
       }),
     },
+    ...purchases.previewStudioCaseDecision,
   },
   decideStudioCase: {
     given_back: { summary: "Given back before the shop was paid", value: benDecided },
@@ -605,6 +607,7 @@ export const STUDIO_CASE_EXAMPLES: Record<string, Examples> = {
     waiting: { summary: "Given back while its payout is on its way: it waits for the partner", value: debbyWaiting },
     as_agreed: { summary: "Supplied as agreed: 48 hours from now, the shop can be paid", value: benAgreed },
     appeal_upheld: { summary: "The buyer's appeal upheld: given back after all", value: benUpheld },
+    ...purchases.decideStudioCase,
   },
   answerStudioShopAppeal: {
     answered: { summary: "The shop's appeal answered: nothing moves", value: benShopAnswered },
@@ -657,4 +660,5 @@ export const STUDIO_MONEY_CASES = {
   shop_sale: shopSale,
   // Read by somebody with a role at its shop (FQ150).
   yours: { ...benAnswered, your_part: "shop" },
+  ...PURCHASE_CASES,
 };

@@ -22,6 +22,7 @@ import { cursorIn } from "../../../../../../src/review-reports.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
+import { AnotherPerson } from "../../../../another-person.tsx";
 import { Facts } from "../../../../facts.tsx";
 import { Simulation } from "../../../../finances/simulation.tsx";
 import { PageHead } from "../../../../head.tsx";
@@ -71,6 +72,8 @@ export async function ActPage({ act, params, searchParams }: ActPageProps & { re
     </>
   );
   const possible = actsOf(plan).includes(act);
+  // The API refuses it to whoever works at that shop or has a place in the plan (FQ150).
+  const yours = possible ? plan.yourPart : null;
   return (
     <ActFlow
       key={id}
@@ -78,12 +81,12 @@ export async function ActPage({ act, params, searchParams }: ActPageProps & { re
       planId={plan.id}
       product={product}
       back={back}
-      effects={possible ? <Effects act={act} plan={plan} /> : null}
+      effects={possible && yours === null ? <Effects act={act} plan={plan} /> : null}
       instead={
-        possible ? null : (
+        possible && yours === null ? null : (
           <>
             <PageHead title={t(`plans.acts.${act}.title`)}>{product}</PageHead>
-            <p>{t(notNow(act, plan))}</p>
+            {yours === null ? <p>{t(notNow(act, plan))}</p> : <AnotherPerson to="plan" part={yours} />}
           </>
         )
       }

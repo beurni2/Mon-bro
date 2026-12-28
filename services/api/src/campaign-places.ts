@@ -197,6 +197,7 @@ async function changePlace(
     payload: { campaign_id: its.campaign_id },
   });
   await lookAtOnce(tx, its, now);
+  if (to !== "confirmed") await nothingLeftToCollect(tx, orderId, now);
 }
 
 /**
@@ -216,4 +217,16 @@ async function lookAtOnce(tx: Tx, its: Settling, now: ServerNow): Promise<void> 
     if (made === undefined) await jobDue(tx, "campaign.units", campaignId, newId("job"), now);
     else await jobDue(tx, "campaign.purchase", made.id, newId("job"), now);
   }
+}
+
+/**
+ * There's nothing left to collect of what this order bought: it was handed over, or its money goes back. If Mon Bro was
+ * following it because nobody came (./purchase-cases.ts; FQ135), its case ends soon, by a job of its own: a case's lock
+ * comes before its order's, which is held here (ADR-077).
+ */
+export async function nothingLeftToCollect(tx: Tx, orderId: string, now: ServerNow): Promise<void> {
+  const [its] = await tx<{ case_id: string }[]>`
+    SELECT case_id FROM app.branch_case WHERE order_id = ${orderId} AND kind = 'not_collected' AND decided_at IS NULL
+  `;
+  if (its !== undefined) await jobDue(tx, "purchase_case.end", its.case_id, newId("job"), now);
 }

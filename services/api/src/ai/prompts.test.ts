@@ -7,6 +7,7 @@ import { REMOVED } from "@monbro/domain/text";
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
 import { ABOUT } from "./facts.ts";
+import { readTerms, validatedTerms } from "./campaign.ts";
 import { FIRST_DAILY_FILTERS } from "./daily.ts";
 import { ACTIVE_PROMPTS, modelFor } from "./models.ts";
 import {
@@ -25,6 +26,8 @@ import {
   SEARCH_EXAMPLES,
   selectionContextOf,
   SELECTION_EXAMPLES,
+  TERMS_EXAMPLES,
+  termsContextOf,
   type ContextInput,
 } from "./prompts.ts";
 import { shapeOf } from "./responses.ts";
@@ -324,6 +327,35 @@ describe("the examples a model is given (ADR-069)", () => {
     expect([...ABOUT.individual_search].filter((what) => !shown(SEARCH_EXAMPLES).has(what))).toEqual(["PRODUCT"]);
     expect([...ABOUT.merchant_product_selection].filter((what) => !shown(SELECTION_EXAMPLES).has(what))).toEqual([]);
     expect([...ABOUT.daily_price_search].filter((what) => !shown(DAILY_EXAMPLES).has(what))).toEqual([]);
+    expect([...ABOUT.merchant_offering_plan_creation].filter((what) => !shown(TERMS_EXAMPLES).has(what))).toEqual([]);
+  });
+
+  it("of a plan's terms are read as the page's fields, with nothing left unsure", () => {
+    const now = BigInt(Date.parse("2026-12-02T08:40:00Z")) * 1_000n;
+    const read = TERMS_EXAMPLES.map(([words, facts]) => {
+      const checked = validatedTerms(JSON.stringify({ facts }), termsContextOf(words));
+      expect(checked, words).not.toHaveProperty("problems");
+      expect(checked, words).not.toHaveProperty("invented");
+      return "ok" in checked ? readTerms(checked.ok, words, now) : null;
+    });
+    const terms = [
+      {
+        places: 40,
+        tiers: [
+          { from: 1, unit_xof: 9_000 },
+          { from: 15, unit_xof: 8_000 },
+          { from: 40, unit_xof: 7_500 },
+        ],
+        upfront: "deposit",
+        deposit_xof: 2_000,
+        closes_on: "2026-12-05",
+        closes_time: "17:00",
+      },
+      { minimum: 12, warranty_months: 12, upfront: "full", pickup_from: "2027-03-08", pickup_until: "2027-03-12" },
+      { tiers: [{ from: 25, unit_xof: 6_000 }] },
+      {},
+    ];
+    expect(read).toEqual(terms.map((heard) => ({ heard, unsure: [] })));
   });
 
   it("are of products no case of the evaluation names, so none is given its answer", () => {
@@ -351,7 +383,7 @@ describe("the examples a model is given (ADR-069)", () => {
 
 describe("the repair's words", () => {
   it("has them for each of the validation's codes, and no other", () => {
-    const codes = ["./validate.ts", "./facts.ts"].flatMap((file) => {
+    const codes = ["./validate.ts", "./facts.ts", "./campaign.ts"].flatMap((file) => {
       const source = readFileSync(new URL(file, import.meta.url), "utf8");
       return [...source.matchAll(/(?:problems\.push\(|problems: \[|broken: )"([a-z_]+)"/gu)].map((match) => match[1]);
     });

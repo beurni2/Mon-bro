@@ -10,6 +10,7 @@ import { useRef, type ComponentRef } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { allSimulated } from "../payments/paymentWords.ts";
 import type { Said } from "../requests/matchWords.ts";
 import type { FavouriteView, SavingView } from "../saved/savedWords.ts";
 import { useBroughtUp } from "../ui/News.tsx";
@@ -19,6 +20,7 @@ import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { Heart, HeartTrouble, type HeartNotice } from "./Heart.tsx";
+import { Simulated } from "./Payments.tsx";
 
 export type FavouritesPageProps = {
   onBack: () => void;
@@ -104,9 +106,11 @@ const Line = ({ said, sub = false }: { said: Said; sub?: boolean }) => (
   <Txt {...(sub ? { variant: "sub" as const } : {})}>{said.text}</Txt>
 );
 
-/** One purchase: read as one by a screen reader. */
-function Purchase({ one }: { one: SavingView }) {
+/** One purchase: read as one by a screen reader, « Simulation » first unless it's over them all (T44). */
+function Purchase({ one, simulationSaid }: { one: SavingView; simulationSaid: boolean }) {
+  const simulated = one.simulated && !simulationSaid;
   const spoken = [
+    simulated ? tb("payments.simulated") : null,
     one.title,
     one.detail,
     one.paid.spoken,
@@ -125,6 +129,7 @@ function Purchase({ one }: { one: SavingView }) {
       accessibilityLabel={spoken.filter(Boolean).join(". ")}
       testID={`saving-${one.id}`}
     >
+      {simulated ? <Simulated /> : null}
       <Txt variant="strong">{one.title}</Txt>
       {one.detail === "" ? null : <Txt variant="sub">{one.detail}</Txt>}
       <Line said={one.paid} />
@@ -159,6 +164,8 @@ export type SavingsPageProps = {
 
 /** B27 · Mes économies. */
 export function SavingsPage({ onBack, total, items, stopped, stale }: SavingsPageProps) {
+  // Said once over them all, else on each purchase it's true of (T44).
+  const simulated = allSimulated(items ?? []);
   return (
     <Screen
       title={tb("savings.title")}
@@ -171,6 +178,7 @@ export function SavingsPage({ onBack, total, items, stopped, stale }: SavingsPag
       {items?.length === 0 ? <Txt testID="savings-empty">{tb("savings.empty")}</Txt> : null}
       {items && items.length > 0 ? (
         <View>
+          {simulated ? <Simulated /> : null}
           {total ? (
             <View style={styles.total}>
               <Txt variant="amount" accessibilityLabel={total.spoken} testID="savings-total">
@@ -179,7 +187,7 @@ export function SavingsPage({ onBack, total, items, stopped, stale }: SavingsPag
             </View>
           ) : null}
           {items.map((one) => (
-            <Purchase key={one.id} one={one} />
+            <Purchase key={one.id} one={one} simulationSaid={simulated} />
           ))}
         </View>
       ) : null}

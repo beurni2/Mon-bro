@@ -28,7 +28,10 @@ for (const { name, path, shot, line, to, also } of [
     shot: "S09-attente",
     line: /^2 paiements n’ont pas encore de résultat définitif, le plus ancien depuis le 5\s+décembre à 6\s+h\.\s*Voir le plus ancien$/u,
     to: `${PAYMENTS}/pay_unasked`,
-    also: /^4 messages du partenaire ne sont pas encore traités, le premier depuis le 8\s+décembre à 09:40\.$/u,
+    also: [
+      /^4 messages du partenaire ne sont pas encore traités, le premier depuis le 8\s+décembre à 09:40\.$/u,
+      /^Depuis 30 jours, 2 messages du partenaire n’ont pas été compris, le dernier le 6\s+décembre à 16:20\. Demander au partenaire ce qu’ils disaient\.$/u,
+    ],
   },
   {
     name: "S10 / Remboursements",
@@ -36,7 +39,7 @@ for (const { name, path, shot, line, to, also } of [
     shot: "S10-attente",
     line: /^2 remboursements ne sont pas encore terminés, sans compter ceux qui attendent l’argent d’une boutique\. Le plus ancien est à rendre depuis le 5\s+décembre à 7\s+h\.\s*Voir le plus ancien$/u,
     to: `${REFUNDS}/ref_ben_kit`,
-    also: null,
+    also: [],
   },
   {
     name: "S11 / Versements",
@@ -44,14 +47,14 @@ for (const { name, path, shot, line, to, also } of [
     shot: "S11-attente",
     line: /^3 versements envoyés n’ont pas encore de résultat définitif, le plus ancien depuis le 7\s+décembre à 9\s+h\.\s*Voir le plus ancien$/u,
     to: `${PAYOUTS}/pyo_a_1208`,
-    also: /^L’argent de 3 achats est bloqué\.$/u,
+    also: [/^L’argent de 3 achats est bloqué\.$/u],
   },
 ]) {
   test(`${name}: what waits at the partner, since when, and the way to the oldest`, async ({ page, context }) => {
     await signedIn(context, { getStudioMoneyHealth: WAITS, listStudioPayouts: "example=to_send" });
     await page.goto(path);
     await expect(lines(page).filter({ hasText: line })).toBeVisible();
-    if (also !== null) await expect(lines(page).filter({ hasText: also })).toBeVisible();
+    for (const other of also) await expect(lines(page).filter({ hasText: other })).toBeVisible();
     await expect(oldest(page)).toHaveAttribute("href", to);
     expect(await asked()).toBe(1);
     await accessible(page);

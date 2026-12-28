@@ -69,7 +69,7 @@ export const HEALTH_LINK: DatabaseLink = {
 };
 
 /**
- * The worker: one job at a time, a few payments beside it, which keep no connection while the partner thinks, and the
+ * The worker: one job at a time, a few that ask the partner beside it, which keep no connection while it thinks, and the
  * simulated partner's sender, one message at a time (../worker.ts). What finds the four busy waits its turn.
  */
 export const WORKER_LINK: DatabaseLink = { connections: 4, statement: 60_000, lock: 10_000, silence: 60_000 };

@@ -206,7 +206,10 @@ export const deciding = (preview: Json, decision: "supplied_as_agreed" | "given_
   ...{ reason: DECISIONS_REASON, ...more },
 });
 
-/** What a test may not find in an answer: words, and ids. */
+/**
+ * What a test may not find in an answer: words, ids, and fields' names, which it writes with their first quote (`"url`): an
+ * id drawn at random can hold three letters by themselves.
+ */
 export function silentAbout(answer: unknown, ...what: readonly string[]): void {
   const text = JSON.stringify(answer);
   for (const one of what) expect(text).not.toContain(one);

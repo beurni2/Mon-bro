@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(314);
+    expect(OPERATIONS.length).toBe(318);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -1853,6 +1853,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "subject",
         "money",
         "shop",
+        "not_supplied",
         "statement",
         "evidence",
         "proofs",
@@ -1997,6 +1998,8 @@ describe("the projection rules (T9, T13, T14)", () => {
         "confirmed_at",
       ]),
       ...of("StudioCaseShop", ["branch", "simulated", "reference", "sale", "payout", "question", "evidence", "appeal"]),
+      // What a shop said of a piece it couldn't supply: Studio's alone (FQ140).
+      ...of("StudioNotSupplied", ["reason", "said_by", "said_at"]),
       ...of("BranchCaseSale", [
         "sale_id",
         "reference",
@@ -2952,7 +2955,13 @@ describe("the request schemas", () => {
 
 describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, §17; T8, T57, T66 to T70)", () => {
   const answering = (schema: string) => OPERATIONS.filter((op) => "json" in op.ok && metaOf(op.ok.json)?.id === schema);
-  const sessions = ["IntentGuidance", "ProductSelectionGuidance", "OfferGuidance", "DailyPriceGuidance"];
+  const sessions = [
+    "IntentGuidance",
+    "ProductSelectionGuidance",
+    "OfferGuidance",
+    "DailyPriceGuidance",
+    "CampaignGuidance",
+  ];
   const reachedFrom = (schema: string): string[] => {
     const seen = new Set<string>();
     properties({ $ref: `#/components/schemas/${schema}` }, seen);
@@ -2975,11 +2984,18 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
         mode: "daily_price_search",
         path: new RegExp(`^\\/v1\\/daily-price-guidance${tail}$`, "u"),
       },
+      CampaignGuidance: {
+        mode: "merchant_offering_plan_creation",
+        path: new RegExp(`^\\/v1\\/branches\\/\\{branch_id\\}\\/campaign-guidance${tail}$`, "u"),
+      },
     };
     expect(Object.keys(modes).sort()).toEqual([...sessions].sort());
     for (const [schema, { mode, path }] of Object.entries(modes)) {
       const ops = answering(schema);
-      expect(ops.map((op) => op.method).sort(), schema).toEqual(["get", "post", "post", "post", "post"]);
+      // A plan's terms are corrected on M13's own fields, which stay on the phone: it alone takes no tap.
+      const taps = schema === "CampaignGuidance" ? [] : ["post"];
+      expect(ops.map((op) => op.method).sort(), schema).toEqual(["get", ...taps, "post", "post", "post"]);
+      expect(ops.filter((op) => op.path.endsWith("/answers")).length, schema).toBe(taps.length);
       for (const op of ops) {
         expect(op.path, op.id).toMatch(path);
         expect(op.public, op.id).toBeUndefined();
@@ -3154,6 +3170,37 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     expect(answer.Check({ unit_price_xof: 145_000.5 })).toBe(false);
     expect(answer.Check({ note: "Neuf, sous emballage" })).toBe(false);
     expect(answer.Check({ fees: [] })).toBe(false);
+  });
+
+  it("give a shop's words on a plan's terms M13's fields alone: no buyer, stock, other price or product (ai §10.1; T10, T67, T68)", () => {
+    const own = (name: string) => Object.keys((schemas[name] as JsonObject).properties as JsonObject).sort();
+    const terms = own("CampaignTerms");
+    const heard = own("CampaignTermsHeard");
+    // The page's end is an hour of a day, each heard by itself; the opening and the end of cancellations never are.
+    expect(heard.filter((field) => !terms.includes(field))).toEqual(["closes_on", "closes_time"]);
+    expect(terms.filter((field) => !heard.includes(field))).toEqual(["cancel_before", "closes_at", "opens_at"]);
+    expect([...((schemas["CampaignTermsHeardField"] as JsonObject)["enum"] as string[])].sort()).toEqual(heard);
+    expect(own("CampaignGuidance")).toEqual(
+      [
+        "branch",
+        "created_at",
+        "expires_at",
+        "heard",
+        "id",
+        "messages_left",
+        "mode",
+
+        "server_time",
+        "status",
+        "step",
+        "unsure",
+        "version",
+        "voice_available",
+      ].sort(),
+    );
+    const reached = reachedFrom("CampaignGuidance");
+    for (const other of ["IntentGuidanceTerms", "OfferGuidanceDraft", "CampaignTerms", "CatalogEntry", "DailyProduct"])
+      expect(reached, other).not.toContain(other);
   });
 
   it("take a message of at most 500 characters, and a tap as one closed answer of its kind (ai §4.2, §13.1; FQ98)", () => {

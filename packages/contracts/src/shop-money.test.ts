@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { errorsOf, type JsonObject } from "./document.ts";
 import { document, enumOf, fieldsOf, isObject, objects, schemas, values } from "./examples.testing.ts";
 import { PAYMENT_CASES, without } from "./fixtures/payments.ts";
+import { PURCHASE_CASES } from "./fixtures/purchase-cases.ts";
 import { STUDIO_MONEY_CASES } from "./fixtures/studio-cases.ts";
 import type { Operation } from "./operation.ts";
 import { SHOP_MONEY_OPERATIONS } from "./operations/shop-money.ts";
@@ -399,7 +400,10 @@ describe("a shop's money adds up (T32, T42)", () => {
         (sum) => sum !== undefined,
       );
       expect(three.length, where).toBeLessThanOrEqual(1);
-      for (const sum of three) expect(sum, where).toBe(sale.share_xof);
+      // What was given back before the handover left the sale: it has no share any more.
+      const back = value.kind === "not_collected" && decision?.outcome === "given_back";
+      expect("share_xof" in sale, where).toBe(!back);
+      for (const sum of three) if (!back) expect(sum, where).toBe(sale.share_xof);
       if (value.debt !== undefined) expect((value.debt as JsonObject).sale_reference, where).toBe(sale.reference);
       const [price, counter] = [sale.final_price_xof, sale.at_counter_xof ?? 0] as [number, number];
       if ("collected_at" in sale) expect(price, where).toBe((sale.share_xof as number) + counter);
@@ -540,7 +544,9 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
       if (value.state === "resolved") expect(waits, name).toBe(false);
       const mayAsk = value.state !== "resolved" && !waits;
       expect(value.can_ask_shop, name).toBe(value.shop === undefined ? undefined : mayAsk);
-      const about = enumOf("BranchCaseProblem").includes(money?.problem as string) && value.kind === "payment_problem";
+      const reported =
+        enumOf("BranchCaseProblem").includes(money?.problem as string) && value.kind === "payment_problem";
+      const about = value.kind === "purchase_not_collected" || reported;
       const contested = isObject(value.appeal) && !("answer" in value.appeal);
       const open =
         (contested && money?.decision === "supplied_as_agreed") ||
@@ -549,8 +555,9 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
       expect(value.can_decide, name).toBe(
         money === undefined ? undefined : about && open && money.decision_waiting === undefined,
       );
-      // Whether it holds the sale's money is said for as long as it's to decide, a decision that waits included.
-      expect(money !== undefined && "holds_share" in money, name).toBe(about && open);
+      // Whether it holds the sale's money is said for as long as it's to decide, a decision that waits included. Nobody
+      // reported a purchase that wasn't collected: its money waits for its handover all the same.
+      expect(money !== undefined && "holds_share" in money, name).toBe(reported && open);
     }
   });
 
@@ -626,8 +633,12 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
 
   it("has an account or a shop, money when a payment is behind it, and a statement when someone wrote", () => {
     for (const [name, value] of cases) {
-      expect(value.account !== undefined, name).toBe(value.opened_by === "buyer");
-      expect(value.money !== undefined, name).toBe(value.kind === "payment_problem" || value.kind === "money_recovery");
+      // Studio opens some by itself about what a buyer has to collect: it reaches that buyer through them (S04).
+      const collecting = value.kind === "purchase_not_collected" || value.kind === "purchase_not_supplied";
+      expect(value.account !== undefined, name).toBe(value.opened_by === "buyer" || collecting);
+      expect(value.money !== undefined, name).toBe(
+        collecting || value.kind === "payment_problem" || value.kind === "money_recovery",
+      );
       expect(value.statement !== undefined, name).toBe(value.opened_by !== "studio");
       if (value.account === undefined) expect(value.shop, name).toBeDefined();
       expect("next_news_at" in value && value.state === "resolved", name).toBe(false);
@@ -705,7 +716,7 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
 
   it("previews each decision's sums, and takes from the shop what it gives back, once", () => {
     const previews = values("previewStudioCaseDecision");
-    expect(previews.length).toBe(7);
+    expect(previews.length).toBe(9);
     for (const { where, value } of previews) {
       const ends = value.ends as JsonObject[];
       expect(new Set(ends.map((end) => end.decision)).size, where).toBe(ends.length);
@@ -724,6 +735,77 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
         where,
       ).toBe(!("given_back_waits_for" in value));
       expect(at(value.expires_at) - at(value.server_time), where).toBe(10 * 60_000);
+    }
+  });
+});
+
+describe("Mon Bro's own cases about what a plan's buyer collects (S07, M19; FQ135, FQ140)", () => {
+  const own = Object.entries(PURCHASE_CASES) as [string, JsonObject][];
+  const sides = values("getBranchCase").filter(({ value }) => value.kind === "not_collected");
+
+  it("are Studio's, opened by nobody, with no words for a buyer who reads neither (T7)", () => {
+    expect(new Set(own.map(([, { kind }]) => kind))).toEqual(
+      new Set(["purchase_not_collected", "purchase_not_supplied"]),
+    );
+    for (const [name, value] of own) {
+      expect(value.opened_by, name).toBe("studio");
+      expect("statement" in value, name).toBe(false);
+      if (isObject(value.resolution)) expect("message" in value.resolution, name).toBe(false);
+      for (const step of value.history as JsonObject[])
+        if (step.kind === "opened" || step.kind === "resolved") expect("text" in step, name).toBe(false);
+    }
+  });
+
+  it("say why it couldn't be supplied, in the one the shop has no side of, and decide nothing of it", () => {
+    for (const [name, value] of own) {
+      const unsupplied = value.kind === "purchase_not_supplied";
+      expect("not_supplied" in value, name).toBe(unsupplied);
+      expect("shop" in value, name).toBe(!unsupplied);
+      if (!unsupplied) continue;
+      expect((value.not_supplied as JsonObject).said_at, name).toBe(value.opened_at);
+      expect((value.money as JsonObject).order, name).toMatchObject({ state: "cancelled" });
+      expect(value.can_decide, name).toBe(false);
+    }
+    // The shop never reads it again, nor its customer.
+    for (const name of ["BranchCase", "BranchCaseSummary", "SupportCase", "Purchase"])
+      expect(Object.keys(schemas[name]?.properties as JsonObject), name).not.toContain("not_supplied");
+  });
+
+  it("open a purchase nobody collected at the end of its last day, and never give its money to the shop (T43)", () => {
+    const reads = own.filter(([, { kind }]) => kind === "purchase_not_collected");
+    for (const [name, value] of reads) {
+      expect(value.opened_at, name).toBe("2026-12-11T18:00:00Z");
+      const { decision } = value.money as JsonObject;
+      const { collected_at: collectedAt } = (value.money as JsonObject).order as JsonObject;
+      expect(value.state === "resolved", name).toBe(decision !== undefined || collectedAt !== undefined);
+      // Handed over, it ends by itself: nobody's resolution.
+      expect("resolution" in value, name).toBe(decision !== undefined);
+      expect(decision ?? "given_back", name).toBe("given_back");
+    }
+    for (const { where, value } of values("previewStudioCaseDecision"))
+      if (value.case_id === PURCHASE_CASES.not_collected.id)
+        for (const end of value.ends as JsonObject[]) expect(end.decision, where).toBe("given_back");
+  });
+
+  it("say the same to its shop, that holds nothing for it and reads nothing of its customer's (T9)", () => {
+    const ends = {
+      not_collected: "answered",
+      not_collected_handed_over: "handed_over",
+      not_collected_given_back: "given_back",
+    };
+    expect(sides.map(({ where }) => where)).toEqual(Object.keys(ends).map((name) => `getBranchCase/${name}`));
+    for (const { where, value } of sides) {
+      const name = `not_collected_${ends[where.replace("getBranchCase/", "") as keyof typeof ends]}`;
+      const its = PURCHASE_CASES[name as keyof typeof PURCHASE_CASES] as unknown as JsonObject;
+      const [side, money] = [its.shop, its.money] as [JsonObject, JsonObject];
+      const [order, sale] = [money.order, value.sale] as [JsonObject, JsonObject];
+      expect("held_xof" in value, where).toBe(false);
+      expect([value.reference, sale.sale_id, sale.reference, sale.collected_at]).toEqual([
+        ...[side.reference, order.id, order.reference, order.collected_at],
+      ]);
+      const decision = value.decision as JsonObject | undefined;
+      expect(decision?.outcome, where).toBe(value.state === "resolved" ? (money.decision ?? "closed") : undefined);
+      if (isObject(its.resolution)) expect(decision?.message, where).toBe(its.resolution.shop_message);
     }
   });
 });
@@ -795,8 +877,17 @@ describe("what the commands take", () => {
     expect(takes(studio.StudioCaseDecision, { ...decision, refund_xof: 5_000 })).toBe(false);
     for (const field of Object.keys(decision) as (keyof typeof decision)[]) {
       const rest = without(decision, field);
-      expect(takes(studio.StudioCaseDecision, rest), field).toBe(false);
+      // Without words to a buyer who reads no case: which one is the server's to say.
+      expect(takes(studio.StudioCaseDecision, rest), field).toBe(field === "message");
     }
+  });
+
+  it("a case closed with words for its buyer, or without for one nobody outside Studio reads (FQ140)", () => {
+    const closing = { action: "resolve", outcome: "closed", message: "C’est réglé.", reason: "Vu avec la boutique." };
+    expect(takes(studio.StudioCaseResolve, closing)).toBe(true);
+    expect(takes(studio.StudioCaseResolve, without(closing, "message"))).toBe(true);
+    for (const field of ["action", "outcome", "reason"] as const)
+      expect(takes(studio.StudioCaseResolve, without(closing, field)), field).toBe(false);
   });
 
   it("a proof that's a photo or a PDF of 10 MB at most, and a date for news alone", () => {

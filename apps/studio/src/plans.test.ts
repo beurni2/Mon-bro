@@ -31,6 +31,7 @@ import {
   plansHref,
   plansQuery,
   planWords,
+  settlesLate,
   STOPS,
   type PlanState,
 } from "./plans.ts";
@@ -154,6 +155,7 @@ describe("a list of plans", () => {
       closesAt: "2026-12-04T18:00:00Z",
       stops: [],
       late: false,
+      cancelledAt: null,
     });
     const planted = { buyers: [{ name: "Awa Kaboré", phone: "+22670000042", zone: "Pissy" }], reference: "QKZ5-C4GT" };
     const first = running();
@@ -286,6 +288,42 @@ describe("one plan", () => {
       },
     });
     expect(pickPlan(answer("cancelled"))?.close).toBeNull();
+    expect(pickPlan(answer("cancelled"))?.cancelledAt).toBe(pickPlan(answer("cancelled"))?.cancelled?.at);
+  });
+
+  it("says when whoever reads has a part in it: another person decides (FQ150)", () => {
+    expect(pickPlan(answer("running"))?.yourPart).toBeNull();
+    for (const part of ["shop", "buyer"]) {
+      expect(pickPlan({ ...answer("running"), your_part: part })?.yourPart, part).toBe(part);
+    }
+  });
+
+  it("knows how many places wait for what follows its end, and since when that's too long", () => {
+    const after = (name: string, unsettled: number, at: string) =>
+      pickPlan({ ...answer(name), unsettled, server_time: at });
+    const late = (name: string, unsettled: number, at: string) => {
+      const plan = after(name, unsettled, at);
+      return plan === null ? null : settlesLate(plan);
+    };
+    // Cancelled at 15:00; ten minutes are enough for all of them.
+    expect(after("cancelled", 17, "2026-12-03T15:00:01Z")?.unsettled).toBe(17);
+    expect(late("cancelled", 17, "2026-12-03T15:09:59Z")).toBe(false);
+    expect(late("cancelled", 17, "2026-12-03T15:10:00Z")).toBe(true);
+    expect(late("cancelled", 0, "2026-12-03T16:00:00Z")).toBe(false);
+    // Decided, whether it succeeded or not.
+    for (const name of ["successful", "unsuccessful"]) {
+      const decided = pickPlan(answer(name))?.close?.decidedAt ?? "";
+      const later = (minutes: number) => new Date(Date.parse(decided) + minutes * 60_000).toISOString();
+      expect(late(name, 1, later(9)), name).toBe(false);
+      expect(late(name, 1, later(10)), name).toBe(true);
+    }
+    // Cancelled after its close, it's counted from then: nothing was decided.
+    expect(late("cancelled_after_close", 1, "2026-12-04T18:44:00Z")).toBe(false);
+    expect(late("cancelled_after_close", 1, "2026-12-04T18:45:00Z")).toBe(true);
+    // More than its 30 places: a payment without an answer gave its seat to another.
+    expect(after("cancelled", 31, "2026-12-03T15:00:01Z")?.unsettled).toBe(31);
+    // Nothing follows the end of a plan that still runs.
+    expect(pickPlan(answer("running"))?.unsettled).toBe(0);
   });
 
   it("keeps what Mon Bro decided, by the operator's name alone, and who cancelled it", () => {
@@ -329,6 +367,10 @@ describe("one plan", () => {
       ["running", "stock.kept", 29],
       ["running", "close", { listed: 30, to_check: 0, not_counted: [] }],
       ["running", "back_xof", 1_000],
+      ["running", "unsettled", 0],
+      ["running", "cancelled_at", "2026-12-04T10:00:00Z"],
+      ["unsuccessful", "unsettled", undefined],
+      ["cancelled", "cancelled_at", undefined],
       ["running", "tiers.0.from", 2],
       ["running", "tiers.0.unit_xof", 1],
       ["running", "tiers.0.current", true],
@@ -362,6 +404,7 @@ describe("one plan", () => {
       ["unsuccessful", "minimum", 12],
       ["cancelled", "cancelled", undefined],
       ["cancelled", "cancelled.by", "buyer"],
+      ["running", "your_part", "both"],
     ] as const) {
       const value = changed(answer(name), path, to);
       expect(pickPlan(value), `${name} ${path} ${JSON.stringify(to)}`).toBeNull();

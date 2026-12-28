@@ -62,9 +62,9 @@ export const ownLine = (line: StockLineBody): OwnLine => ({
   updated_at: line.updated_at,
 });
 
-/** Why it moved: the contract's list, and what a Plan d'offre will add to it (Stage 6): `pool`, set aside when it's
- * published; `allot`, one for each buyer once it succeeds; `unpool`, what's left given back when it ends. */
-export type MovementReason = MovementBody["reason"] | "pool" | "allot" | "unpool";
+/** Why it moved. A Plan d'offre has three (Stage 6): `pool`, set aside when it's published; `allot`, one for each buyer
+ * once it succeeds; `unpool`, what's left given back when it ends. */
+export type MovementReason = MovementBody["reason"];
 
 /** A movement, field by field as the app reads it: who recorded it by name alone, never the grant. A
  * reservation's hold and release (the api lane's slice 5) name no one: never the buyer (FQ48). Its
@@ -83,6 +83,8 @@ export type OwnMovement = {
   version_after: number;
   note?: string;
   recorded_by: { source: "branch" | "studio" | "reservation" | "campaign"; display_name?: string };
+  /** The branch's own plan whose units moved: its buyers' movements are said together (src/pro/stockHistory.ts). */
+  campaign_id?: string;
   recorded_at: string;
 };
 
@@ -105,6 +107,7 @@ export const ownMovement = (movement: MovementBody): OwnMovement => ({
       ? {}
       : { display_name: movement.recorded_by.display_name }),
   },
+  ...(movement.campaign_id === undefined ? {} : { campaign_id: movement.campaign_id }),
   recorded_at: movement.recorded_at,
 });
 

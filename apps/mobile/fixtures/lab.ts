@@ -272,6 +272,7 @@ const planMoved = (
   counts_after: { on_hand: 50, free, reserved: held, pooled: aside },
   version_after: version,
   recorded_by: { source: "campaign" as const },
+  campaign_id: "plan_ventilateur",
   recorded_at: when,
 });
 export const labPlanStock = {
@@ -2485,6 +2486,7 @@ export const labSaved = {
       paid: 13_800,
       collectedAt: "2026-12-03T14:10:00.000Z",
       givenBack: null,
+      simulated: false,
       reference: {
         shop: "Alimentation Wend",
         zone: pissy.name,
@@ -2503,6 +2505,7 @@ export const labSaved = {
       paid: 22_000,
       collectedAt: "2026-12-02T16:00:00.000Z",
       givenBack: null,
+      simulated: false,
       reference: null,
     },
   ],
@@ -2518,6 +2521,7 @@ export const labSaved = {
       paid: 13_800,
       collectedAt: "2026-12-03T14:10:00.000Z",
       givenBack: 1_000,
+      simulated: false,
       reference: {
         shop: "Alimentation Wend",
         zone: pissy.name,
@@ -2536,6 +2540,7 @@ export const labSaved = {
       paid: 6_000,
       collectedAt: "2026-12-01T16:00:00.000Z",
       givenBack: null,
+      simulated: false,
       reference: {
         shop: "Maison Awa",
         zone: gounghin.name,

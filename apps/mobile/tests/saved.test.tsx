@@ -843,6 +843,32 @@ test("several units say how many, measured against the same number; what saved n
   expect(words("saving-pur_cher")).not.toContain("économis");
 });
 
+test("« Simulation » stands on the purchase paid with the simulated partner's money, and on no other (T44)", async () => {
+  // One bought in a plan with it, one bought in a plan with real money, one paid at the shop.
+  world.savings = [
+    bought({ id: "pur_plan", simulated: true }),
+    bought({ id: "pur_vrai", simulated: false }),
+    bought({ id: "pur_comptoir" }),
+  ];
+  await open("/economies");
+  const said = tb("payments.simulated");
+  expect(screen.getAllByTestId("simulated")).toHaveLength(1);
+  expect(words("saving-pur_plan").startsWith(said)).toBe(true);
+  expect(spoken("saving-pur_plan").startsWith(`${said}. `)).toBe(true);
+  for (const id of ["pur_vrai", "pur_comptoir"]) expect(words(`saving-${id}`)).not.toContain(said);
+});
+
+test("« Simulation » is said once over the total when every purchase was paid with the simulated partner's money (T44)", async () => {
+  const said = tb("payments.simulated");
+  world.savings = [bought({ id: "pur_plan", simulated: true }), bought({ id: "pur_plan_2", simulated: true })];
+  await open("/economies");
+  expect(screen.getAllByTestId("simulated")).toHaveLength(1);
+  for (const id of ["pur_plan", "pur_plan_2"]) {
+    expect(words(`saving-${id}`)).not.toContain(said);
+    expect(spoken(`saving-${id}`)).not.toContain(said);
+  }
+});
+
 test("money given back since is said once, in a refund's own words, and never as a saving (A13, T34, T45)", async () => {
   const at = "2026-12-03T18:00:00.000Z";
   world.savings = [

@@ -67,6 +67,7 @@ export type SavingView = {
   saved: Said | null;
   /** « 1 000 F CFA remboursés »; null when nothing was. */
   givenBack: Said | null;
+  simulated: boolean;
 };
 
 /** « 3 décembre », the year only when it isn't this one. */
@@ -118,6 +119,7 @@ export function savingViewOf(one: Saving, now: string): SavingView {
       reference && reference.saved > 0 ? amounts((amount) => tb("savings.saved", { amount }), reference.saved) : null,
     givenBack:
       givenBack === null ? null : amounts((amount) => tb("payments.refund.confirmed.amount", { amount }), givenBack),
+    simulated: one.simulated,
   };
 }
 
