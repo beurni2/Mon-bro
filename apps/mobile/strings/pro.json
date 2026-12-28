@@ -326,7 +326,7 @@
     "run": "{days} · {periods}",
     "range": "{from}–{to}",
     "period": "{opens}–{closes}",
-    "afterMidnight": "Si vous fermez après minuit, écrivez « minuit »."
+    "afterMidnight": "La fermeture doit venir après l’ouverture. Si vous fermez après minuit, écrivez « minuit »."
   },
   "attach": {
     "photoTitle": "Photo de la façade",

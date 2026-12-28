@@ -12,6 +12,7 @@ import {
   hoursLine,
   oneLine,
   parseClosing,
+  parseOpening,
   parseTime,
   periodsFor,
   plansBody,
@@ -129,8 +130,10 @@ test("a closing at midnight, however it's typed, is the day's last minute; any o
   ] as const)
     expect(parseClosing(typed)).toBe(read);
   for (const typed of ["", "24 h 30", "25", "minuit et demi", "midi"]) expect(parseClosing(typed)).toBeNull();
-  // An opening at midnight stays one.
-  expect(parseTime("0 h")).toBe("00:00");
+  // As an opening, midnight is the day's start.
+  for (const typed of ["minuit", "0 h", "00:00"]) expect(parseOpening(typed)).toBe("00:00");
+  expect(parseOpening("8 h")).toBe("08:00");
+  expect(parseOpening("24 h")).toBeNull();
 });
 
 test("the week in one line: consecutive days with the same periods run together, each run after the other", () => {

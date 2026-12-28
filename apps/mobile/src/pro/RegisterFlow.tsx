@@ -67,7 +67,7 @@ import type { Draft } from "./kept.ts";
 import { pickDocument, pickPhoto } from "./picked.ts";
 import { isTaken, shopPlace, standingShops, type Shop } from "./place.ts";
 import { documentsAsked, useSending, type Saved } from "./sending.ts";
-import { closesAfterMidnight, oneLine, parseClosing, parseTime, periodsFor, rolesLine, timeWord } from "./words.ts";
+import { closesAfterMidnight, oneLine, parseClosing, parseOpening, periodsFor, rolesLine, timeWord } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -665,7 +665,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
     opensError: editorErrors.opens,
     closesError: editorErrors.closes,
     onDone: () => {
-      const from = parseTime(opens);
+      const from = parseOpening(opens);
       const to = parseClosing(closes);
       const found: EditorErrors = {
         days: days.length === 0 ? tp("register.errors.days") : undefined,

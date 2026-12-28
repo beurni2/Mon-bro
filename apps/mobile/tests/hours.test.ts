@@ -111,7 +111,9 @@ describe("back to the contract's periods", () => {
     expect(closing("0 h")).toEqual(closing("minuit"));
     // All day.
     expect(closing("24 h", "0 h")).toEqual({ periods: [{ day: "friday", opens: "00:00", closes: "23:59" }] });
-    expect(closing("2 h")).toEqual({ errors: { "0.0.closes": tp("hours.afterMidnight") } });
+    expect(closing("minuit", "minuit")).toEqual(closing("24 h", "0 h"));
+    for (const small of ["2 h", "5:59"])
+      expect(closing(small)).toEqual({ errors: { "0.0.closes": tp("hours.afterMidnight") } });
     expect(closing("6 h")).toEqual({ errors: { "0.0.closes": tp("storefront.errors.order") } });
     // The hours after midnight are the day's first period.
     const night = [
