@@ -30,6 +30,8 @@ import {
   theirs,
   versionIn,
   whole,
+  yourPartIn,
+  type YourPart,
 } from "./reading.ts";
 import { t } from "./page-strings.ts";
 import { dayWords } from "./usage.ts";
@@ -206,6 +208,7 @@ export interface Difference extends DifferenceRow, Correcting {
   readonly giveBackXof: number | null;
   readonly history: readonly DifferenceStep[];
   readonly canCheck: boolean;
+  readonly yourPart: YourPart | null;
   readonly version: number;
   readonly serverTime: string;
 }
@@ -235,10 +238,16 @@ export const pickDifference = (value: unknown): Difference | null =>
         step.kind === "refused" && takenBack.includes(step.at) ? { ...step, kind: "withdrawn" } : step,
       ),
       canCheck: must(difference["can_check"], flag),
+      yourPart: yourPartIn(difference),
       version: must(difference["version"], versionIn),
       serverTime: must(difference["server_time"], instant),
     };
   });
+
+/** Whether it waits for somebody: what whoever has a part in it leaves to another person (FQ150). Not once it's settled, nor
+ * while nothing may settle it yet. */
+export const differenceWaits = ({ state, options, giveBackXof }: Difference): boolean =>
+  state === "correction_proposed" || (state === "open" && (options.length > 0 || giveBackXof !== null));
 
 /** How long the server may take, once it has asked the partner, to say again what may go back. */
 const ASKED_LATELY_MS = 10 * 60 * 1000;

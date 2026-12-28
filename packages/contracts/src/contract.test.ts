@@ -1860,6 +1860,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "history",
         "resolution",
         "appeal",
+        "your_part",
         "version",
         "opened_at",
         "updated_at",

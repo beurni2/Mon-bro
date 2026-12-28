@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import type { Actor } from "./authz/actor.ts";
 import {
   audit,
   idempotencyKey,
@@ -39,8 +40,10 @@ import {
 } from "./money/payout-reads.ts";
 import { addPayoutStep, changePayout, lockPayouts, type PayoutState } from "./money/payouts.ts";
 import { us } from "./money/reads.ts";
+import { yourShops } from "./money/whose.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { viewerOf } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
@@ -104,10 +107,10 @@ export async function listStudioPayouts(
  * One payout at one instant: its row stays still while what's about it is read, and the clock is read after (T1).
  * Nothing for one dropped, or with nothing left to pay.
  */
-async function readOne(tx: Tx, deps: Pick<Deps, "clock">, payoutId: string) {
+async function readOne(tx: Tx, deps: Pick<Deps, "clock">, payoutId: string, viewer: Actor) {
   await tx`SELECT 1 FROM app.payout WHERE id = ${payoutId} FOR SHARE`;
   const now = await deps.clock.sample(tx);
-  return { value: await studioPayout(tx, payoutId, now), now };
+  return { value: await studioPayout(tx, payoutId, viewer, now), now };
 }
 
 /** One payout (getStudioPayout; S11). */
@@ -116,7 +119,7 @@ export async function getStudioPayout(deps: Deps, request: FastifyRequest, reply
   const answer = await deps.sql.begin(async (tx) => {
     const operator = studioActor(request, "getStudioPayout", await deps.clock.sample(tx));
     if ("refusal" in operator) return operator;
-    const { value, now } = await readOne(tx, deps, payoutId);
+    const { value, now } = await readOne(tx, deps, payoutId, viewerOf(request));
     if (value === undefined) return { refusal: "NOT_FOUND" as const };
     await record(tx, request, operator.userId, "payout.read", payoutId, null, now);
     return { value };
@@ -174,9 +177,11 @@ const digestOf = (rows: readonly PayoutRow[]): Buffer =>
     )
     .digest();
 const totalOf = (rows: readonly PayoutRow[]): number => rows.reduce((sum, { amount_xof: xof }) => sum + xof, 0);
-/** Those of `ids` that wait to be sent and have something to pay, whole. */
-const leavingNow = (tx: Tx, ids: readonly string[], now: ServerNow) =>
-  payoutRows(tx, tx`p.state = 'preparing' AND p.id = ANY (${[...ids]})`, now, true);
+/** Those of `ids` that wait to be sent and have something to pay, whole; none to one of the operator's own shops (FQ150). */
+const leavingNow = async (tx: Tx, yours: (merchantId: string) => boolean, ids: readonly string[], now: ServerNow) =>
+  (await payoutRows(tx, tx`p.state = 'preparing' AND p.id = ANY (${[...ids]})`, now, true)).filter(
+    (row) => !yours(row.merchant_id),
+  );
 
 /**
  * What each shop would receive, every reason asked again (previewStudioPayouts; T42): the operator's own, for ten
@@ -212,7 +217,8 @@ export async function previewStudioPayouts(
     `;
     if (named.length < asked.length) return { refusal: "NOT_FOUND" as const };
     const place = ({ id }: { readonly id: string }) => asked.indexOf(id);
-    const leaving = (await leavingNow(tx, asked, now)).sort((a, b) => place(a) - place(b));
+    const yours = await yourShops(tx, viewerOf(request), now);
+    const leaving = (await leavingNow(tx, yours, asked, now)).sort((a, b) => place(a) - place(b));
     const leftOut = named.filter(({ id }) => !leaving.some((row) => row.id === id)).sort((a, b) => place(a) - place(b));
     const id = newId("psp");
     const expiresAt = later(now.epochMicroseconds, PREVIEW_MS);
@@ -237,7 +243,7 @@ export async function previewStudioPayouts(
           payout_id: row.id,
           reference: row.reference,
           branch: branchOf(row),
-          why: row.sent ? "already_sent" : "nothing_left",
+          why: row.sent ? "already_sent" : yours(row.merchant_id) ? "your_shop" : "nothing_left",
         })),
         total_xof: totalOf(leaving),
         expires_at: contractInstant(expiresAt),
@@ -285,7 +291,7 @@ async function lockToSend(tx: Tx, payoutIds: readonly string[]) {
  * Sends the payouts exactly as previewed, all of them or none (sendStudioPayouts; FQ124), in one transaction (T54): from
  * then on nothing holds their sales, and the worker gives the partner each instruction (T24). In turn: a preview that
  * isn't the operator's own, missing, naming it; one with nothing to send, STATE_CONFLICT; one past its time, or whose
- * payouts, sales, sums or accounts moved since, PREVIEW_STALE.
+ * payouts, sales, sums or accounts moved since, or whose operator works at one of those shops by now, PREVIEW_STALE.
  */
 export async function sendStudioPayouts(
   deps: Deps,
@@ -322,7 +328,8 @@ export async function sendStudioPayouts(
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, operationId, now);
     if ("refusal" in operator) return operator;
-    const leaving = await leavingNow(tx, preview.payout_ids, now);
+    const yours = await yourShops(tx, viewerOf(request), now);
+    const leaving = await leavingNow(tx, yours, preview.payout_ids, now);
     if (now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n) || !digestOf(leaving).equals(preview.digest))
       return { refusal: "PREVIEW_STALE" };
 
@@ -381,7 +388,7 @@ export async function reconcileStudioPayout(
     const [its] = await tx<(Partner & { sent: boolean })[]>`
       SELECT provider, environment, simulated, approved_at IS NOT NULL AS sent FROM app.payout WHERE id = ${payoutId}
     `;
-    if (its === undefined || (!its.sent && (await studioPayout(tx, payoutId, now)) === undefined))
+    if (its === undefined || (!its.sent && (await studioPayout(tx, payoutId, viewerOf(request), now)) === undefined))
       return { refusal: "NOT_FOUND" as const };
     await record(tx, request, operator.userId, "payout.check", payoutId, reason, now);
     return { operatorId: operator.userId, its };
@@ -395,7 +402,7 @@ export async function reconcileStudioPayout(
     : theirs
       ? await askPayout(deps, partner, payoutId, { operatorId, reason })
       : "unreachable";
-  const { value } = await deps.sql.begin((tx) => readOne(tx, deps, payoutId));
+  const { value } = await deps.sql.begin((tx) => readOne(tx, deps, payoutId, viewerOf(request)));
   // The last sale of one that isn't sent was held meanwhile.
   if (value === undefined) return problem(reply, "NOT_FOUND");
   return send(reply, 200, "studio", "StudioPayoutCheck", { reply: said, payout: value });

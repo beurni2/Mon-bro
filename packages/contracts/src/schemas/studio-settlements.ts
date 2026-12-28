@@ -26,7 +26,7 @@ import { named, opt } from "../registry.ts";
 import { currency, moneyReference, PartnerReply, simulated } from "./payments.ts";
 import { PayoutHolder, PayoutState, saleReference } from "./shop-money.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
-import { about, HoldReason, MoneyEvent, NextSending, NO_TRACE, PartnerWord } from "./studio-payments.ts";
+import { about, HoldReason, MoneyEvent, NextSending, NO_TRACE, PartnerWord, YourPart } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 import { StudioProof } from "./support.ts";
 
@@ -187,6 +187,7 @@ export const StudioPayout = named(
       description:
         "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`, and the partner was told of it, which the server does a moment after the operator sends it.",
     }),
+    your_part: opt(YourPart),
     server_time: serverTime(),
   }),
 );
@@ -250,12 +251,12 @@ export const StudioPayoutSendingRequest = named(
 
 export const StudioPayoutLeftOut = named(
   "StudioPayoutLeftOut",
-  "A payout asked for that can't leave now: already_sent, someone sent it since; nothing_left, each of its sales is held now.",
+  "A payout asked for that can't leave now: already_sent, someone sent it since; your_shop, it's for a shop where the operator holds a role, so another person sends it (FQ150); nothing_left, each of its sales is held now.",
   Type.Object({
     payout_id: id(),
     reference: moneyReference("The payout's reference."),
     branch: BranchRef,
-    why: Type.Enum(["already_sent", "nothing_left"]),
+    why: Type.Enum(["already_sent", "your_shop", "nothing_left"]),
   }),
 );
 
@@ -531,6 +532,7 @@ export const StudioDifference = named(
       description:
         "Asking the partner about that movement is allowed now: it isn't settled, and it's a payment, a refund or a payout of ours that the partner was asked for. Only a statement says more of any other.",
     }),
+    your_part: opt(YourPart),
     version: version(),
     server_time: serverTime(),
   }),

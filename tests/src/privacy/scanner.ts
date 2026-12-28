@@ -200,7 +200,8 @@ const PAYOUTS = {
   StudioPayout: [
     ...PAYOUT,
     ...["last_refused", "currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
-    ...["can_send", "next_sending", "kept_by", "can_check", "server_time"],
+    // Whether whoever reads it has a part in its money themselves (FQ150): said to them alone, of nobody else.
+    ...["can_send", "next_sending", "kept_by", "can_check", "your_part", "server_time"],
   ],
   "StudioPayout.last_refused": ["id", "reference"],
   "StudioPayout.case": ["id", "reference", "resolved"],
@@ -279,7 +280,7 @@ const DIFFERENCES = {
     ...["currency", "payment", "refund", "payout", "settled_by", "settled_at", "proofs", "corrections", "options"],
     ...["first_day", "options_wait_for"],
     // What of its debit may go back to whoever paid it: a sum, of nobody's order.
-    ...["give_back_xof", "history", "can_check", "version", "server_time"],
+    ...["give_back_xof", "history", "can_check", "your_part", "version", "server_time"],
   ],
   "StudioDifference.blocks": ["sale_id", "reference", "branch", "share_xof"],
   "StudioDifference.payment": ["id", "reference"],
@@ -2195,6 +2196,7 @@ const AUDIENCES: Readonly<
       "next_news_at",
       "can_ask_shop",
       "can_decide",
+      "your_part",
       "statement",
       "evidence",
       "proofs",
@@ -2488,6 +2490,7 @@ const AUDIENCES: Readonly<
       "next_sending",
       "can_check",
       "can_resend",
+      "your_part",
       "version",
       "server_time",
     ],
@@ -2737,6 +2740,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "next_sending",
     "can_check",
     "can_resend",
+    "your_part",
     "version",
     "server_time",
   ],

@@ -23,7 +23,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST, type Actor } from "./authz/actor.ts";
-import { decide, type Refusal } from "./authz/decide.ts";
+import { decide, MONEY_CASES, type Refusal } from "./authz/decide.ts";
 import { caseCorrections, casesCorrectionWaits, restIsLost } from "./case-corrections.ts";
 import {
   audit,
@@ -41,6 +41,7 @@ import { lockIntentOf } from "./intents.ts";
 import { jobAt } from "./jobs.ts";
 import { caseMoney, paymentOfCase } from "./money/case-money.ts";
 import { holdStill } from "./money/payment-reads.ts";
+import { moneyOfCase, ownMoney, partOf, yourPart } from "./money/whose.ts";
 import { operatorOf } from "./operators.ts";
 import { endHold, idsOf, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { readBranchRef, reservationAt } from "./reservations.ts";
@@ -123,10 +124,12 @@ export async function studioCase(
   const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
   const its = await sideCaseOf(tx, caseId);
   const follows = its === caseId ? undefined : { endedAt: fromMicros(row.resolved_us) };
+  const viewer = viewerOf(request);
+  const part = MONEY_CASES.includes(row.kind) ? await partOf(tx, viewer, await moneyOfCase(tx, caseId), now) : null;
   // Who bears a payment taken back is for finance and administration to read, and to settle (FQ127).
   const corrections =
     row.kind === "money_recovery" && follows === undefined && mayCorrect(request, now)
-      ? await caseCorrections(tx, caseId, viewerOf(request), now)
+      ? await caseCorrections(tx, caseId, { actor: viewer, hasPart: part !== null }, now)
       : {};
   const side = await sideOf(tx, its);
   const proofs = await proofsOf(tx, caseId);
@@ -147,6 +150,7 @@ export async function studioCase(
     ...(proofs.length === 0 ? {} : { proofs }),
     ...nextNewsOf(row),
     ...(money === null ? {} : { can_decide: mayDecide(row) }),
+    ...yourPart(part),
     on_hold: row.on_hold,
     ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),
     history: await historyOf(
@@ -233,6 +237,23 @@ export function caseOperator(
   if ("refusal" in operator) return operator;
   const decision = decide(request.authenticated?.actor ?? GUEST, { action: "case.studio", kind }, now);
   return decision.allowed ? operator : { refusal: decision.refusal };
+}
+
+/**
+ * The policy on a step on a case, under its lock: `caseOperator`'s, and one about money is another person's than whoever has
+ * a part in it (FQ150), who still reads it.
+ */
+export async function caseActor(
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  operationId: string,
+  caseId: string,
+  { kind }: Pick<LockedCase, "kind">,
+  now: ServerNow,
+) {
+  const operator = caseOperator(request, operationId, kind, now);
+  if ("refusal" in operator || !MONEY_CASES.includes(kind)) return operator;
+  return (await ownMoney(tx, viewerOf(request), await moneyOfCase(tx, caseId), "case_id", now)) ?? operator;
 }
 
 /** The kinds of case the caller reads. */
@@ -542,7 +563,7 @@ export async function updateStudioSupportCase(
       const locked = await lockCaseAndOrder(tx, caseId);
       if (locked === undefined) return { refusal: "NOT_FOUND" };
       const now = await deps.clock.sample(tx);
-      const operator = caseOperator(request, operationId, locked.kind, now);
+      const operator = await caseActor(tx, request, operationId, caseId, locked, now);
       if ("refusal" in operator) return operator;
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (locked.version !== expected)
@@ -677,7 +698,7 @@ export async function resolveStudioSupportCase(
           : await lockLine(tx, { branchId: facts.branch_id, variantId: facts.variant_id, condition: facts.condition });
       const held = facts === undefined ? undefined : await reservationAt(tx, facts.reservation_id, true);
       const now = await deps.clock.sample(tx);
-      const operator = caseOperator(request, operationId, locked.kind, now);
+      const operator = await caseActor(tx, request, operationId, caseId, locked, now);
       if ("refusal" in operator) return operator;
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (locked.version !== expected)

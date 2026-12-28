@@ -29,6 +29,7 @@ import {
 import { approve, correcting, refuse } from "./money/corrections.ts";
 import { differenceRow } from "./money/difference-reads.ts";
 import { differenceKept, lockDifference, lockSubject, subjectOfDifference } from "./money/difference-subjects.ts";
+import { moneyOfCase, moneyOfDifference, ownMoney } from "./money/whose.ts";
 import { stepOnCase } from "./studio-cases.ts";
 import { viewerOf } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
@@ -102,6 +103,7 @@ async function settlingCase(tx: Tx, deps: Deps, caseId: string, requestId: strin
 /**
  * « Approuver » or « Refuser » (decideStudioCorrection; spec §16; FQ127; T40, T43): one correction, once. Approving is
  * another person's than its author, and does exactly what was shown, or nothing. Refusing is open to its author too.
+ * Neither is for whoever has a part in that money (FQ150).
  */
 export async function decideStudioCorrection(
   deps: Deps,
@@ -140,6 +142,10 @@ export async function decideStudioCorrection(
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, operationId, now);
     if ("refusal" in operator) return operator;
+    const viewer = viewerOf(request);
+    const money = "case" in about ? await moneyOfCase(tx, about.case) : await moneyOfDifference(tx, about.difference);
+    const own = await ownMoney(tx, viewer, money, "correction_id", now);
+    if (own !== undefined) return own;
     const expected = ifMatch(request.headers["if-match"]);
     if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
     if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
@@ -147,7 +153,7 @@ export async function decideStudioCorrection(
     if (held.state !== "proposed") return { refusal: "STATE_CONFLICT" };
     const said = { operatorId: operator.userId, reason: note };
     // A role's refusal names nothing: this one says that it's the decision, of whoever proposed it.
-    if (decision === "approve" && !mayApprove(viewerOf(request), held.by_operator, now))
+    if (decision === "approve" && !mayApprove(viewer, held.by_operator, now))
       return { refusal: "FORBIDDEN", facts: { param: "decision" } };
     const may = await its.may(now);
     if (may.proposed?.id !== id) return { refusal: "PREVIEW_STALE" };
@@ -163,7 +169,7 @@ export async function decideStudioCorrection(
       requestId: request.id,
       now,
     });
-    const value = (await correctionsOf(tx, about, NOTHING_TO_CORRECT, viewerOf(request), now)).find(
+    const value = (await correctionsOf(tx, about, NOTHING_TO_CORRECT, { actor: viewer, hasPart: false }, now)).find(
       (each) => each["id"] === id,
     );
     if (value === undefined) throw new Error("studio-corrections: a correction went missing");

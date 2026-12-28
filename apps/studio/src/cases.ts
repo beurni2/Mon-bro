@@ -24,7 +24,7 @@ import {
 import { proposedIn } from "./corrections.ts";
 import { lookAt, type Look } from "./follow.ts";
 import { pickPlace, type Place } from "./payments.ts";
-import { each, whole } from "./reading.ts";
+import { each, whole, yourPartIn, type YourPart } from "./reading.ts";
 import { financeAlone, type StudioRole } from "./roles.ts";
 import { t, type StringKey } from "./strings.ts";
 import { ASKED_KINDS, CASE_KINDS, ofPlan, type CaseKind, type CaseState } from "./support.ts";
@@ -503,6 +503,8 @@ export interface SupportCase extends Omit<
   readonly notSupplied: NotSupplied | null;
   readonly resolution: CaseResolution | null;
   readonly appeal: CaseAppeal | null;
+  /** The operator's own part in its money: another person then does everything on it (FQ150). */
+  readonly yourPart: YourPart | null;
   readonly version: number;
   readonly serverTime: string;
 }
@@ -524,7 +526,9 @@ export function pickCase(value: unknown): SupportCase | null {
   const notSupplied = optional(value["not_supplied"], pickNotSupplied);
   const resolution = optional(value["resolution"], pickResolution);
   const appeal = optional(value["appeal"], pickAppeal);
+  const its = whole(() => ({ yourPart: yourPartIn(value) }));
   if (
+    its === null ||
     summary === null ||
     subject === undefined ||
     money === undefined ||
@@ -574,6 +578,7 @@ export function pickCase(value: unknown): SupportCase | null {
     notSupplied,
     resolution,
     appeal,
+    yourPart: its.yourPart,
     version: value["version"],
     serverTime: value["server_time"],
   };
@@ -750,13 +755,48 @@ export const appealChanged = ({ appeal, resolution }: Pick<SupportCase, "appeal"
   appeal.answer === resolution.message &&
   Date.parse(resolution.decidedAt) >= Date.parse(appeal.sentAt);
 
+/** What ends a case nobody closes (`Allowed.endsAlone`): never one whose decision waits, which says so itself. */
+function endsAlone(c: Pick<SupportCase, "kind" | "state" | "money" | "canDecide">): Allowed["endsAlone"] {
+  if ((c.state !== "open" && c.state !== "in_review") || waitingDecision(c) !== null) return null;
+  if (c.kind === "money_recovery") return "money";
+  return c.kind !== "purchase_not_collected" ? null : c.canDecide ? "purchase" : "purchase_over";
+}
+
+/** Whether a case waits for somebody: what whoever has a part in its money leaves to another person (FQ150). Not once it's
+ * resolved, nor while its decision waits for a payout, nor when it ends by itself and there's nothing to settle in it. */
+export function waitsForSomeone(c: Pick<SupportCase, "kind" | "state" | "money" | "canDecide">): boolean {
+  if (c.state === "resolved" || waitingDecision(c) !== null) return false;
+  const alone = endsAlone(c);
+  if (alone !== "money") return alone !== "purchase_over";
+  const correcting = c.money?.correcting ?? null;
+  return correcting !== null && (proposedIn(correcting) !== null || correcting.options.length > 0);
+}
+
+/** Whoever has a part in a case's money does nothing on it, not even taking it (FQ150). */
+const NOTHING: Allowed = {
+  take: false,
+  note: false,
+  message: false,
+  shop: false,
+  shopQuestion: false,
+  news: false,
+  resolve: [],
+  answerAppeal: false,
+  answerShop: false,
+  decide: false,
+  decideAfter: null,
+  forAdmin: null,
+  endsAlone: null,
+};
+
 export function allowedFor(
   c: Pick<
     SupportCase,
-    "kind" | "state" | "onHold" | "openedBy" | "money" | "shop" | "appeal" | "canAskShop" | "canDecide"
+    "kind" | "state" | "onHold" | "openedBy" | "money" | "shop" | "appeal" | "canAskShop" | "canDecide" | "yourPart"
   >,
   roles: readonly StudioRole[] | null,
 ): Allowed {
+  if (c.yourPart !== null) return waitsForSomeone(c) ? NOTHING : { ...NOTHING, endsAlone: endsAlone(c) };
   const admin = roles === null || roles.includes("admin");
   const decided = c.state === "resolved";
   const unresolved = c.state === "open" || c.state === "in_review";
@@ -786,16 +826,7 @@ export function allowedFor(
     decide: admin && decidable,
     decideAfter,
     forAdmin: admin ? null : closable || answerable || decidable ? "decision" : shopWaits ? "shopAnswer" : null,
-    endsAlone:
-      !unresolved || waits
-        ? null
-        : c.kind === "money_recovery"
-          ? "money"
-          : c.kind === "purchase_not_collected"
-            ? c.canDecide
-              ? "purchase"
-              : "purchase_over"
-            : null,
+    endsAlone: endsAlone(c),
   };
 }
 
