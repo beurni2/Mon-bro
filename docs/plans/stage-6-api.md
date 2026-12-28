@@ -204,3 +204,34 @@ One fresh subagent read the first draft of this plan, the two decisions and the 
 - **What was missing:** another sum than asked, and orders with no place; a cancellation with a thousand paid places; Studio's own cancellation; which cases a plan's purchase has; the shop's open plans on its page.
 
 Writing the contract's shop part changed two things afterwards (27 December, 00:30 UTC). A draft isn't kept on the server any more: the specification asks for local drafts, requests and offers already work so, and a table, a version and a cleaning job go. And section 6 now says what becomes, at the close, of a confirmed place whose payment is looked at again.
+
+## 16. What a full plan costs, measured
+
+On 28 December 2026, on `main` at `6346a05`, by hand and not by a test: one plan of 400 buyers and two of 1 000, the most a plan takes (FQ141), then two of 1 000 that their shop cancels. The API and Postgres were in one session, with no network between them; requests went one at a time, and so did the worker's jobs, while the real worker does thirteen side by side (`services/api/src/worker-loop.ts`). So the figures say how the work grows with the buyers. They don't say what `dev` answers.
+
+| What | 400 buyers | 1 000 buyers |
+|---|---|---|
+| A quote and « Payer », for the first twenty buyers, then for the last twenty | 121 ms, then 114 ms | 75 to 99 ms, then 66 to 95 ms |
+| The decision at the close, one transaction under the plan's lock | 83 ms | 105 to 125 ms |
+| Each buyer's final price, change and purchase (`campaign.place`) | 48 ms each | 33 to 35 ms each, 34 to 36 s for all |
+| The plan's page for its shop, for Studio, for a buyer | 32, 44 and 74 ms | 21, 34 and 63 ms |
+| The shop's reservations and purchases, a page of each | 71 and 60 ms | 71 and 55 to 103 ms |
+| The shop's money, nothing collected yet | 99 to 214 ms | 162 to 260 ms |
+| Studio's money at a glance | 128 to 254 ms | 179 to 283 ms |
+| A handover at the counter | 55 ms | 35 to 48 ms |
+| All the sales' payouts prepared, 200 sales at most in each | 1.0 s | 2.6 s |
+| Those payouts sent, in one press | 0.2 s for two | 0.5 s for five |
+| Each payout, asked of the partner, then its answer kept | 0.45 s, then 0.41 s | 0.42 s, then 0.38 s |
+| « Annuler le plan », everyone having paid | | 72 to 109 ms |
+| After it: a place ended, its refund asked of the partner, then the answer kept | | 25 to 33 ms, 36 to 49 ms, 51 to 52 ms |
+
+- **Nothing had to change.** No figure grew faster than the number of buyers, and each question is inside its limit (`docs/plans/stage-4-database-limits.md`): 8 seconds for a request, 60 for the worker. Spec §33 sets no time for a close. Its 600 ms for the pages people browse is a p95 under the pilot's load, on `dev`: a single read here is well under it, which doesn't prove it.
+- **A thousand buyers' money goes back** in about two minutes of the worker's own time, one job after the other (112 and 134 s), beside what the partner takes to answer. The decision itself is in one answer to the shop, and every page says it at once.
+- **After the close, every page says the final price at once,** with the decision. A purchase follows for one buyer after the other: the last of 1 000 has it about 35 seconds later. The worker's other ordinary jobs wait behind them meanwhile, a reservation past its time among them; its hour is read from the clock, so no page is wrong while it waits (T2, T24).
+- **Whole tables.** On a plan of 12 buyers, with Postgres told to avoid reading a table from end to end, no read of a buyer's, a shop's or the counter's needed to. The payouts weren't in that pass. Studio's money at a glance does it, over the partner's messages, its statements and the differences, and it works out every shop's sales not yet paid out.
+- **For Stage 8's load test on `dev`:**
+    - « Payer » pressed by many at the same instant: 200 at once took 3.9 s of the 4 allowed (`docs/plans/stage-6-join.md` section 6);
+    - the shop's money, which costs 0.1 to 0.2 ms more for each sale not yet paid out;
+    - Studio's money at a glance, over a year of messages and every shop's sales;
+    - the payouts of a branch, prepared in one job however many its sales are;
+    - `app.paid_order (paid_by)`, which has no index and which the corrections of a payment and of a refund read.
