@@ -23,14 +23,14 @@ import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.t
 type Tx = postgres.TransactionSql;
 
 /** The contract's BranchCaseKind. */
-export type SideKind = "dispute" | "sale" | "payout" | "restriction" | "payment_taken_back";
+export type SideKind = "dispute" | "sale" | "payout" | "restriction" | "payment_taken_back" | "not_collected";
 export type SideState = "open" | "in_review" | "resolved" | "appealed";
 /** How it ended: what was decided about the shop's money (FQ128), or `closed` for one that decided nothing about it. */
 export type SideOutcome = "closed" | CaseDecision | Bearer;
 type StepKind =
   "opened" | "taken" | "question" | "message" | "answer" | "decided" | "reopened" | "appealed" | "appeal_answered";
 
-/** The two ends of a case about a problem with a shop (FQ128). */
+/** The two ends of a case about a problem with a shop (FQ128); the second alone, for a purchase nobody collected (T43). */
 export type CaseDecision = "supplied_as_agreed" | "given_back";
 /** Those of a payment the partner took back, once two people settled who bears it (FQ127; ./case-corrections.ts). */
 export type Bearer = "loss_to_shop" | "loss_not_to_shop";

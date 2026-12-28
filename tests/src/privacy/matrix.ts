@@ -17509,6 +17509,13 @@ export const MATRIX: readonly Row[] = [
         cells: paidCells(ofBranch(200), NOT_FOUND_PRO),
       },
       {
+        // Nobody came for it by its last day (FQ135): its shop reads that Mon Bro asks, never its buyer's name.
+        name: "one about a purchase nobody collected",
+        database: "answers",
+        params: branchCaseAt("uncollected", "paid"),
+        cells: paidCells(ofBranch(200), NOT_FOUND_PRO),
+      },
+      {
         // Nothing there says that there is one: its words are planted for Studio alone.
         name: "one whose decision waits for the partner",
         database: "answers",
@@ -17867,13 +17874,20 @@ export const MATRIX: readonly Row[] = [
       },
       ...[
         ...(["dispute", "sale", "decided", "reopened", "again", "recovering", "recovered", "bearing"] as const),
-        ...(["borne", "settled", "payout", "owing", "following", "recorded"] as const),
+        ...(["borne", "settled", "payout", "owing", "following", "recorded", "uncollected"] as const),
       ].map((which) => ({
         name: which === "payout" ? "the shop's case about its payout" : `the case about a sale: ${which}`,
         database: "answers" as const,
         params: moneyCaseAt(which),
         cells: MONEY_CASE_CELLS(studio(200)),
       })),
+      {
+        // With the shop's reason and the name of who gave it, which nobody outside Studio reads (FQ140).
+        name: "the case about a piece its shop couldn't supply",
+        database: "answers",
+        params: (world) => ({ case_id: planted(world).campaigns.unsupplied }),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      },
       {
         name: "an unknown case",
         database: "answers",

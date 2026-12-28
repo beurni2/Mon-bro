@@ -37,6 +37,7 @@ import { compareStatement, ensureStatements, fetchStatements } from "./money/sta
 import { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 import { drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
 import { lapseReservation } from "./reservation-lapse.ts";
+import { endUncollected, openUncollected } from "./purchase-cases.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
 import { ensureRetention, retainUploads } from "./upload-retention.ts";
@@ -76,6 +77,8 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "campaign.units": returnUnits,
   "campaign.place": finishPlace,
   "campaign.purchase": endPurchase,
+  "purchase.uncollected": openUncollected,
+  "purchase_case.end": endUncollected,
 };
 
 /** The wait between looks when no job is due. */
@@ -149,7 +152,8 @@ export function isTransient(kind: string): boolean {
  * paid (FQ124, FQ129), what applies a decision that waited for a payout, since its buyer waits (FQ128), what fetches
  * and compares the partner's statements, which nobody can upload (F13), what ends a plan and gives back its units, or the
  * one of a buyer whose money went back, whose death would keep them set aside for good (T22, T36), and what follows it for each of its buyers, whose death would
- * leave them without their purchase, or their money owed to nobody (T39). Each failure waits the longest backoff and tries again,
+ * leave them without their purchase, or their money owed to nobody (T39), and what follows a purchase nobody collected, since
+ * nobody else would (FQ135). Each failure waits the longest backoff and tries again,
  * logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
@@ -170,6 +174,8 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "campaign.units",
   "campaign.place",
   "campaign.purchase",
+  "purchase.uncollected",
+  "purchase_case.end",
 ]);
 
 /**

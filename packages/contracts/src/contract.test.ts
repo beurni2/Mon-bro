@@ -1853,6 +1853,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "subject",
         "money",
         "shop",
+        "not_supplied",
         "statement",
         "evidence",
         "proofs",
@@ -1997,6 +1998,8 @@ describe("the projection rules (T9, T13, T14)", () => {
         "confirmed_at",
       ]),
       ...of("StudioCaseShop", ["branch", "simulated", "reference", "sale", "payout", "question", "evidence", "appeal"]),
+      // What a shop said of a piece it couldn't supply: Studio's alone (FQ140).
+      ...of("StudioNotSupplied", ["reason", "said_by", "said_at"]),
       ...of("BranchCaseSale", [
         "sale_id",
         "reference",

@@ -136,7 +136,7 @@ async function openCases(tx: Tx, orderIds: readonly string[]): Promise<ReadonlyM
     SELECT DISTINCT ON (b.order_id) b.id, b.order_id FROM app.branch_case b
     WHERE b.order_id = ANY (${[...orderIds]}) AND b.state <> 'resolved'
     ORDER BY b.order_id, b.kind = 'dispute' AND NOT ${sideHolds(tx)},
-             pg_catalog.array_position(ARRAY['dispute', 'payment_taken_back', 'sale'], b.kind),
+             pg_catalog.array_position(ARRAY['dispute', 'payment_taken_back', 'sale', 'not_collected'], b.kind),
              b.opened_at, b.id COLLATE "C"
   `;
   return new Map(rows.map(({ id, order_id: order }) => [order, id]));

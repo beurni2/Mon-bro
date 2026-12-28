@@ -4,8 +4,8 @@
 // reference. So the shop's board, its counter and the buyer's list are those they already know.
 //
 // What's its own: its buyer paid online before, so the counter collects what's left of the final price, or nothing; and
-// no deadline ends it (./reservation-holds.ts `heldAt`). Its last day of collection passed, it reads `late`, and it's still
-// there to hand over (FQ135). Its buyer can't cancel it, and a case about it is its payment's (./support-cases.ts): while it's
+// no deadline ends it (./reservation-holds.ts `heldAt`). Its last day of collection passed, it reads `late`, it's still
+// there to hand over, and Mon Bro opens a case to follow it (FQ135; ./purchase-cases.ts). Its buyer can't cancel it, and a case about it is its payment's (./support-cases.ts): while it's
 // open the counter waits (T25), and decided for the buyer, their payment taken back, or the piece not supplied
 // (./campaign-not-supplied.ts), the purchase ends with their place (./reservation-holds.ts `endedWithMoney`). Its buyer
 // always reads why, and in the shop whoever reads a sale's case (M19).
@@ -13,13 +13,15 @@
 import type postgres from "postgres";
 import { allotUnit } from "./campaign-pool.ts";
 import { newId } from "./ids.ts";
+import { jobAt } from "./jobs.ts";
+import { us } from "./money/reads.ts";
 import type { PickupKeys } from "./pickup-codes.ts";
 import { heldAt } from "./reservation-holds.ts";
 import { insertReservation, keepPurchase, type Place } from "./reservation-making.ts";
 import { keepReference } from "./savings.ts";
 import type { Condition, Line } from "./stock-ledger.ts";
 import type { Clock, ServerNow } from "./time/clock.ts";
-import { pgInstant } from "./time/instants.ts";
+import { fromMicros, pgInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -102,6 +104,8 @@ interface Counted {
   readonly final_xof: number;
   readonly due_xof: number;
   readonly until: string;
+  readonly until_us: string;
+  readonly order_id: string;
   readonly place: Place;
 }
 
@@ -122,7 +126,7 @@ export async function makePurchase(
   const [its] = await tx<Counted[]>`
     SELECT r.user_id, c.id AS campaign_id, c.branch_id, c.registration_id, c.variant_id, c.catalog_version, c.condition,
            e.final_xof::int4 AS final_xof, GREATEST(0, e.final_xof - o.due_now_xof)::int4 AS due_xof,
-           c.pickup_until::text AS until,
+           c.pickup_until::text AS until, ${us(tx, tx`c.pickup_until`)} AS until_us, o.id AS order_id,
            pg_catalog.jsonb_build_object('address', c.pickup_address, 'landmark', c.pickup_landmark,
                                          'hours', c.pickup_hours) AS place
     FROM app.participation r
@@ -164,6 +168,8 @@ export async function makePurchase(
     branch_id: its.branch_id,
   };
   await keepPurchase(tx, made, its.due_xof, { keys: command.keys, requestId, now });
+  // Once its last day has passed, someone at Mon Bro follows it, if it's still there (./purchase-cases.ts; FQ135).
+  await jobAt(tx, "purchase.uncollected", its.order_id, newId("job"), fromMicros(its.until_us) ?? 0n, now);
   // Measured as any other purchase (FQ109), against what the pack costs elsewhere as the plan's price becomes theirs.
   await keepReference(
     tx,

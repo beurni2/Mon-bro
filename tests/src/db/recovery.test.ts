@@ -251,7 +251,7 @@ describe("the case of a payment taken back (0064)", () => {
         expect(await step(other.id, { kind, ...words }), kind).toBe("none");
         expect(await step(other.id, { kind }), kind).toBe(REFUSED);
       }
-      expect(await step(caseId, { kind: "resolved", operator_id: of.admin })).toBe(CHECK);
+      expect(await step(caseId, { kind: "resolved", operator_id: of.admin })).toBe(REFUSED);
       expect(await step(other.id, { kind: "resolved", text: "Des mots." })).toBe(CHECK);
       for (const kind of ["buyer_message", "support_message"])
         expect(

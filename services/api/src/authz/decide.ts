@@ -311,16 +311,24 @@ export type UploadPurpose =
   "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo" | "case_evidence";
 
 /** The cases about money, which finance reads (FQ71). */
-export const MONEY_CASES: readonly string[] = ["payment_problem", "shop_sale", "shop_payout", "money_recovery"];
+export const MONEY_CASES: readonly string[] = [
+  "payment_problem",
+  "shop_sale",
+  "shop_payout",
+  "money_recovery",
+  "purchase_not_collected",
+  "purchase_not_supplied",
+];
 
 /** What a shop's case is about (the contract's BranchCaseKind). */
-export type BranchCaseKind = "dispute" | "sale" | "restriction" | "payment_taken_back" | "payout";
+export type BranchCaseKind = "dispute" | "sale" | "restriction" | "payment_taken_back" | "not_collected" | "payout";
 /** What reading, and opening, each takes at its branch (M19). */
 const CASE_CAPABILITY: Readonly<Record<BranchCaseKind, Capability>> = {
   dispute: "manage_branches",
   sale: "manage_branches",
   restriction: "manage_branches",
   payment_taken_back: "manage_branches",
+  not_collected: "manage_branches",
   payout: "view_settlements",
 };
 

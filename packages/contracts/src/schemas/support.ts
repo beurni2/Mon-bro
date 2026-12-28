@@ -62,13 +62,22 @@ export const SupportCaseKind = named(
 
 export const StudioSupportCaseKind = named(
   "StudioSupportCaseKind",
-  "What an account's case is about, in its account's pages: a buyer's kinds (`SupportCaseKind`), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
-  Type.Enum(["pickup_problem", "purchase_problem", "payment_problem", "account_recovery", "deletion_request", "other"]),
+  "What an account's case is about, in its account's pages: a buyer's kinds (`SupportCaseKind`); account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32); and purchase_not_collected and purchase_not_supplied, which the server opens by itself about what the buyer of a plan has to collect (FQ135, FQ140), and through which support may reach them.",
+  Type.Enum([
+    "pickup_problem",
+    "purchase_problem",
+    "payment_problem",
+    "account_recovery",
+    "deletion_request",
+    "other",
+    "purchase_not_collected",
+    "purchase_not_supplied",
+  ]),
 );
 
 export const StudioCaseKind = named(
   "StudioCaseKind",
-  "What a case is about, in Studio's queue: an account's kinds; payment_problem, a buyer's about a payment (S07); money_recovery, money to get back, which the server opens by itself: what a shop owes after a decision, or a payment the partner took back (spec §17); and a shop's own, shop_sale, shop_payout and shop_restriction (M19).",
+  "What a case is about, in Studio's queue: an account's kinds; payment_problem, a buyer's about a payment (S07); money_recovery, money to get back, which the server opens by itself: what a shop owes after a decision, or a payment the partner took back (spec §17); two more the server opens by itself, about what the buyer of a plan has to collect: purchase_not_collected, its last day of collection has passed and it's still there (FQ135), and purchase_not_supplied, its shop said it can't supply it, and its buyer's money left (FQ140); and a shop's own, shop_sale, shop_payout and shop_restriction (M19).",
   Type.Enum([
     "pickup_problem",
     "purchase_problem",
@@ -77,6 +86,8 @@ export const StudioCaseKind = named(
     "deletion_request",
     "other",
     "money_recovery",
+    "purchase_not_collected",
+    "purchase_not_supplied",
     "shop_sale",
     "shop_payout",
     "shop_restriction",
@@ -556,7 +567,7 @@ export const StudioCaseMoney = named(
     decision: opt(
       Type.Enum(["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop"], {
         description:
-          "What was last decided about the shop for this payment (FQ128), by this case or another, a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127). This case's own is in its `resolution`.",
+          "What was last decided about the shop for this payment (FQ128), by any case about it, this one or another, a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127). This case's own is in its `resolution`.",
       }),
     ),
     holds_share: opt(
@@ -625,7 +636,7 @@ export const StudioCaseShop = named(
 
 export const StudioSupportResolution = named(
   "StudioSupportResolution",
-  "A resolution as Studio recorded it: what the buyer reads, what the shop reads, and the internal reason. A money_recovery has one only when a correction ended it, by whoever approved it, with what that one says to the shop; when the shop had already borne a part, `decision` stays loss_to_shop, and what it was told then is a shop_message of `history`. Ended by the partner's word that the money is back, or because what the sale still held covered all of it, it has none.",
+  "A resolution as Studio recorded it: what the buyer reads, what the shop reads, and the internal reason. A money_recovery has one only when a correction ended it, by whoever approved it, with what that one says to the shop; when the shop had already borne a part, `decision` stays loss_to_shop, and what it was told then is a shop_message of `history`. Ended by the partner's word that the money is back, or because what the sale still held covered all of it, it has none; nor has a purchase_not_collected that ended because it was handed over, or its money went back by something else.",
   Type.Object({
     outcome: SupportOutcome,
     decision: opt(
@@ -640,9 +651,18 @@ export const StudioSupportResolution = named(
           "With loss_to_shop on a payment taken back, true when its shop bore only a part and the rest is lost, which Mon Bro bears: `message` is about that rest. Absent otherwise.",
       }),
     ),
-    message: Type.String({ description: "What the buyer reads; on a case without a buyer, what the shop reads." }),
+    message: opt(
+      Type.String({
+        description:
+          "What the buyer reads; on a case without a buyer, what the shop reads. Absent for a purchase_not_collected and a purchase_not_supplied, which their buyer doesn't read.",
+      }),
+    ),
     product: opt(StudioCaseProduct),
-    shop_message: opt(Type.String({ description: "With a decision about a buyer's case: what the shop reads." })),
+    shop_message: opt(
+      Type.String({
+        description: "With a decision about a buyer's case, or a purchase_not_collected: what the shop reads.",
+      }),
+    ),
     reason: Type.String({
       description:
         "The internal reason, never the buyer's or the shop's. For a case a correction ended: that correction's reference, alone, since its own reasons are finance's and administration's.",
@@ -651,6 +671,16 @@ export const StudioSupportResolution = named(
     decided_at: instant("When it was decided; for one that waited for a payout's answer, when it applied."),
     new_deadline: opt(instant("With hold_lifted: the reservation's new deadline (FQ73).")),
     money: opt(SupportMoney),
+  }),
+);
+
+export const StudioNotSupplied = named(
+  "StudioNotSupplied",
+  "What a shop said when it couldn't supply a piece (`reportPurchaseNotSupplied`; FQ140). Studio's alone: neither the buyer nor the shop reads the reason again.",
+  Type.Object({
+    reason: Type.String({ description: "In the shop's own words." }),
+    said_by: opt(Type.String({ description: "Who said it at the shop, by the name they gave. Absent without one." })),
+    said_at: instant("When, and when the buyer's money left."),
   }),
 );
 
@@ -664,14 +694,15 @@ export const StudioSupportCase = named(
     state: SupportCaseState,
     opened_by: Type.Enum(["buyer", "studio", "shop"], {
       description:
-        "Who opened it: its buyer (`createSupportCase`); Studio, for the account (`createStudioSupportCase`) or by itself for a money_recovery, which no buyer lists or reads, so nothing is written to them; or a shop (`createBranchCase`), which has no buyer either.",
+        "Who opened it: its buyer (`createSupportCase`); Studio, for the account (`createStudioSupportCase`) or by itself for a money_recovery, a purchase_not_collected or a purchase_not_supplied, which no buyer lists or reads, so nothing is written to them there; or a shop (`createBranchCase`), which has no buyer either.",
     }),
     account: opt(StudioCaseAccount),
     subject: opt(StudioSupportSubject),
     money: opt(StudioCaseMoney),
     shop: opt(StudioCaseShop),
+    not_supplied: opt(StudioNotSupplied),
     statement: opt(
-      Type.String({ description: "What whoever opened it wrote. Absent for a money_recovery the server opened." }),
+      Type.String({ description: "What whoever opened it wrote. Absent for one the server opened by itself." }),
     ),
     evidence: Type.Array(PrivatePhoto, { description: "The buyer's photos. A shop's are in `shop`." }),
     proofs: opt(Type.Array(StudioProof, { description: "What operators attached, the oldest first." })),
@@ -685,7 +716,7 @@ export const StudioSupportCase = named(
     can_decide: opt(
       Type.Boolean({
         description:
-          "A decision about the shop's money is open (`previewStudioCaseDecision` answers), whoever may make it: a payment_problem about the shop (`not_supplied`, `asked_more`, `defective`, `different`), either open or in_review, or appealed by its buyer while the decision is supplied_as_agreed; and no `decision_waiting`. Absent without `money`.",
+          "A decision about the shop's money is open (`previewStudioCaseDecision` answers), whoever may make it: a payment_problem about the shop (`not_supplied`, `asked_more`, `defective`, `different`), either open or in_review, or appealed by its buyer while the decision is supplied_as_agreed; and no `decision_waiting`. Or a purchase_not_collected, either open or in_review, that nothing else decides: false while its buyer's own payment_problem about the shop goes on for that sale, which decides it, and once it was handed over or its money went back, when it ends by itself. Absent without `money`.",
       }),
     ),
     your_part: opt(YourPart),
@@ -762,11 +793,16 @@ export const StudioCaseMessage = named(
 );
 export const StudioCaseResolve = named(
   "StudioCaseResolve",
-  "Resolve an open or in-review case: the outcome, what the buyer reads, and the internal reason. A case that holds a reservation resolves with hold_lifted or reservation_cancelled, one that holds nothing with closed (INVALID_REQUEST naming `outcome` otherwise); hold_lifted gives the reservation a new deadline by FQ73's rule from the server's clock (T1). A payment_problem about the shop (`not_supplied`, `asked_more`, `defective`, `different`) is decided instead (`decideStudioCase`), whether it holds money or not, and a money_recovery ends by itself, once the partner says the money is back, a correction settles it, or, for a payment taken back, what the sale still held covered all of it: STATE_CONFLICT here for both. On a case without a buyer, the shop reads `message`.",
+  "Resolve an open or in-review case: the outcome, what the buyer reads, and the internal reason. A case that holds a reservation resolves with hold_lifted or reservation_cancelled, one that holds nothing with closed (INVALID_REQUEST naming `outcome` otherwise); hold_lifted gives the reservation a new deadline by FQ73's rule from the server's clock (T1). A payment_problem about the shop (`not_supplied`, `asked_more`, `defective`, `different`) is decided instead (`decideStudioCase`), whether it holds money or not, and a money_recovery ends by itself, once the partner says the money is back, a correction settles it, or, for a payment taken back, what the sale still held covered all of it; a purchase_not_collected is decided, or ends by itself: STATE_CONFLICT here for the three. On a case without a buyer, the shop reads `message`.",
   input({
     action: Type.Literal("resolve"),
     outcome: SupportOutcome,
-    message: noteText(1000, "What the buyer reads."),
+    message: opt(
+      noteText(
+        1000,
+        "What the buyer reads. Required (INVALID_REQUEST naming it), but for a purchase_not_supplied, which nobody outside Studio reads: refused there.",
+      ),
+    ),
     reason: reason(),
   }),
 );
@@ -847,14 +883,14 @@ export const StudioCaseEnd = named(
 
 export const StudioCaseDecisionPreview = named(
   "StudioCaseDecisionPreview",
-  "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Once the shop itself said that it can't supply it (`reportPurchaseNotSupplied`; FQ140), given_back alone, at once: it moves nothing more. Changes nothing.",
+  "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Once the shop itself said that it can't supply it (`reportPurchaseNotSupplied`; FQ140), given_back alone, at once: it moves nothing more. For a purchase_not_collected, given_back alone, as soon as the shop had that time: nobody may give its money to the shop (T43). Changes nothing.",
   Type.Object({
     preview_id: id("The operator's own: the decision applies exactly what was previewed."),
     case_id: id(),
     simulated: simulated(),
     ends: Type.Array(StudioCaseEnd, {
       maxItems: 2,
-      description: "Empty only for a buyer's appeal while giving back isn't open yet.",
+      description: "Empty only for a buyer's appeal and a purchase_not_collected, while giving back isn't open yet.",
     }),
     given_back_waits_for: opt(
       Type.Enum(["shop_question", "shop_answer"], {
@@ -869,12 +905,17 @@ export const StudioCaseDecisionPreview = named(
 
 export const StudioCaseDecision = named(
   "StudioCaseDecision",
-  "Decide a case about a shop's money, as previewed (S07; FQ128): supplied_as_agreed, and it holds none of it any more; or given_back, and what's left of what the buyer paid through the partner is owed back, with `product` when the sale was handed over. No amount is typed (T43).",
+  "Decide a case about a shop's money, or a purchase_not_collected, as previewed (S07; FQ128): supplied_as_agreed, and it holds none of it any more; or given_back, and what's left of what the buyer paid through the partner is owed back, with `product` when the sale was handed over. No amount is typed (T43).",
   input({
     preview_id: id("From `previewStudioCaseDecision`."),
     decision: Type.Enum(["supplied_as_agreed", "given_back"]),
     product: opt(StudioCaseProduct),
-    message: noteText(1000, "What the buyer reads: never what the shop answered (T9)."),
+    message: opt(
+      noteText(
+        1000,
+        "What the buyer reads: never what the shop answered (T9). Required (INVALID_REQUEST naming it), but for a purchase_not_collected, whose buyer reads no case: refused there.",
+      ),
+    ),
     shop_message: noteText(1000, "What the shop reads: never the buyer's words, photos, name or number (T9)."),
     reason: reason(),
   }),

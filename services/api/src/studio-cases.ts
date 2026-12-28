@@ -12,7 +12,7 @@ import type { Refused } from "./pro.ts";
 import { sideCaseOf, sideOf, writeToSide } from "./shop-side.ts";
 import { attachProofs, proofsRefused } from "./studio-proofs.ts";
 import { caseActor, finishForOperator, foundCase, mayAsk, studioCase, studioReceipt } from "./studio-support.ts";
-import { addEvent, bumpCase, bumpFollowing, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
+import { addEvent, bumpCase, bumpFollowing, lockCaseAndOrder, type LockedWithOrder } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { later, pgInstant, requestedInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -38,7 +38,7 @@ interface Step {
   /** The operator's own uploads it attaches: the last of its locks (T24). */
   readonly uploads?: readonly string[];
   /** What it does, under the case's lock: a refusal, or the case one version up. */
-  readonly run: (tx: Tx, held: LockedCase, operatorId: string, now: ServerNow) => Promise<Refused | number>;
+  readonly run: (tx: Tx, held: LockedWithOrder, operatorId: string, now: ServerNow) => Promise<Refused | number>;
 }
 
 /** One step on a case, as one command (T54), for those who read its kind (FQ71): what it did is in the audit trail. */

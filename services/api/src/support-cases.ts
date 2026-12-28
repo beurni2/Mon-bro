@@ -61,7 +61,7 @@ import {
   type Bearer,
   type CaseDecision,
 } from "./shop-side.ts";
-import { comesAgain, shopAppeals, sideHolds } from "./side-state.ts";
+import { comesAgain, decidedElsewhere, shopAppeals, sideHolds } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -78,10 +78,13 @@ export type CaseKind =
   | "shop_sale"
   | "shop_payout"
   | "shop_restriction"
-  | "money_recovery";
+  | "money_recovery"
+  | "purchase_not_collected"
+  | "purchase_not_supplied";
 /**
- * Who opened it: its buyer; Studio, for an account, or by itself for money to get back (./money-recovery.ts); or a shop
- * (./branch-cases.ts). The last two have no account.
+ * Who opened it: its buyer; Studio, for an account, or by itself for money to get back (./money-recovery.ts) and for what a
+ * plan's buyer has to collect (./purchase-cases.ts); or a shop (./branch-cases.ts). A shop's and money to get back have no
+ * account.
  */
 export type CaseOpener = "buyer" | "studio" | "shop";
 export type CaseState = "open" | "in_review" | "resolved" | "appealed";
@@ -103,7 +106,7 @@ export interface CaseRow {
   readonly intent_id: string | null;
   readonly payment_id: string | null;
   readonly problem: PaymentProblem | null;
-  /** Null for money to get back alone: nobody wrote it. */
+  /** Null for one the server opened by itself: nobody wrote it. */
   readonly statement: string | null;
   readonly assignee_id: string | null;
   readonly assignee_name: string | null;
@@ -120,6 +123,8 @@ export interface CaseRow {
   readonly product: "returned" | "never_received" | null;
   /** Whether a decision for its buyer waits for the partner's word on a payout: Studio's to know alone (T9). */
   readonly decision_waits: boolean;
+  /** Whether nothing is to decide here, of a purchase nobody collected (`decidedElsewhere`). */
+  readonly decided_elsewhere: boolean;
   readonly appeal_statement: string | null;
   readonly appealed_us: string | null;
   readonly appeal_answer: string | null;
@@ -176,7 +181,7 @@ export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
   return tx<CaseRow[]>`
     SELECT c.id, c.reference, c.user_id, c.opened_by, c.kind, c.state, ${studioState(tx)} AS studio_state,
            c.reservation_id, c.purchase_id, c.intent_id, c.decision, c.given_back_xof::int4 AS given_back_xof, c.product,
-           ${decisionWaits(tx)} AS decision_waits,
+           ${decisionWaits(tx)} AS decision_waits, ${decidedElsewhere(tx)} AS decided_elsewhere,
            c.payment_id, c.problem, c.statement, c.assignee_id, au.display_name AS assignee_name, c.outcome, c.resolution_message,
            c.resolution_reason, c.resolved_by, ru.display_name AS resolver_name, ${us(tx, tx`c.resolved_at`)} AS resolved_us,
            ${us(tx, tx`c.new_deadline`)} AS new_deadline_us, c.appeal_statement,
@@ -868,7 +873,7 @@ export async function insertCase(
     readonly id: string;
     readonly kind: CaseKind;
     readonly openedBy: CaseOpener;
-    /** The operator, or who acted at the shop; none for its buyer's, or for money to get back. */
+    /** The operator, or who acted at the shop; none for its buyer's, or for one the server opens by itself. */
     readonly openerId?: string;
     /** None for a shop's, or for money to get back. */
     readonly userId?: string;
@@ -1041,6 +1046,12 @@ export interface LockedCase {
   readonly decision_waits: boolean;
 }
 
+/** As it stands under its order's lock too. */
+export interface LockedWithOrder extends LockedCase {
+  /** Whether nothing is to decide here, of a purchase nobody collected (`decidedElsewhere`). */
+  readonly decided_elsewhere: boolean;
+}
+
 /**
  * As `lockCase`, then the plan the case is about a place of, and its order, if any (T24, ADR-077, ADR-079): what decides
  * about its money, and whether another case may be about it. For a command that writes in the case or reads its money: the
@@ -1049,7 +1060,10 @@ export interface LockedCase {
  * A case that decided for its buyer once its shop was paid, and the one that follows what the shop owes, share that
  * shop's side, so both are locked, the decided one first.
  */
-export async function lockCaseAndOrder(tx: postgres.TransactionSql, caseId: string): Promise<LockedCase | undefined> {
+export async function lockCaseAndOrder(
+  tx: postgres.TransactionSql,
+  caseId: string,
+): Promise<LockedWithOrder | undefined> {
   const [followed] = await tx<{ id: string }[]>`
     SELECT s.decided_case_id AS id FROM app.support_case c JOIN app.shop_debt s ON s.id = c.debt_id WHERE c.id = ${caseId}
   `;
@@ -1065,7 +1079,11 @@ export async function lockCaseAndOrder(tx: postgres.TransactionSql, caseId: stri
     SELECT b.order_id FROM app.branch_case b WHERE b.case_id = ${caseId} AND b.order_id IS NOT NULL`;
   await lockPlanOf(tx, orders);
   await tx`SELECT 1 FROM app.paid_order WHERE id = ANY (ARRAY(${orders})) FOR UPDATE`;
-  return held;
+  if (held === undefined) return undefined;
+  const [its] = await tx<{ elsewhere: boolean }[]>`
+    SELECT ${decidedElsewhere(tx)} AS elsewhere FROM app.support_case c WHERE c.id = ${caseId}
+  `;
+  return { ...held, decided_elsewhere: its?.elsewhere === true };
 }
 
 /** Locks the case `FOR UPDATE` (ADR-057), with its shop's side behind it, and reads its state. */
@@ -1128,7 +1146,7 @@ const anotherGoesOn = (tx: postgres.TransactionSql) => {
     SELECT 1 FROM app.support_case other
     WHERE other.id <> c.id AND other.state <> 'resolved' AND c.kind <> 'pickup_problem'
       -- The server's own, which its buyer never reads (T9): it takes the place of none of theirs.
-      AND other.kind <> 'money_recovery'
+      AND other.opened_by <> 'studio'
       AND (other.reservation_id = c.reservation_id OR other.purchase_id = c.purchase_id OR other.intent_id = c.intent_id
            OR (other.payment_id = c.payment_id AND ${withShop("other")} = ${withShop("c")}
                AND NOT EXISTS (SELECT 1 FROM app.branch_case b
