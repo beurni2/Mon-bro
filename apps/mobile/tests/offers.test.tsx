@@ -12,7 +12,7 @@
 // - refusals said where they apply, the draft kept; the offer's states (F25, F26 and those built from
 //   components); Offres lists the branch's offers, in memory only.
 import { dehydrate } from "@tanstack/react-query";
-import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter, waitFor, within } from "expo-router/testing-library";
 import { AccessibilityInfo, TextInput } from "react-native";
@@ -261,7 +261,7 @@ test("several articles and fees: the price for one, the total under it, and both
   expect(screen.getByText(tp("offers.compose.confirmMany", { count: 2 }))).toBeTruthy();
   await fill();
   expect(screen.getByTestId("offer-total").props.accessibilityLabel).toBe(
-    `Total pour 2 articles, ${formatAmount(270_000)}`,
+    `Total pour 2 articles, ${spokenAmount(270_000)}`,
   );
   // The photos and the fees wait behind one line.
   expect(screen.queryByTestId("offer-fees")).toBeNull();
@@ -269,14 +269,14 @@ test("several articles and fees: the price for one, the total under it, and both
   await fireEvent.press(screen.getByTestId("offer-options-open"));
   await fireEvent.changeText(screen.getByTestId("offer-fees"), "2500");
   expect(screen.getByTestId("offer-total").props.accessibilityLabel).toBe(
-    `Total pour 2 articles, ${formatAmount(272_500)}`,
+    `Total pour 2 articles, ${spokenAmount(272_500)}`,
   );
   await fireEvent.press(screen.getByTestId("offer-preview"));
   expect((await screen.findByTestId("offer-card-unit-price")).props.accessibilityLabel).toBe(
-    `Prix unitaire, ${formatAmount(135_000)}`,
+    `Prix unitaire, ${spokenAmount(135_000)}`,
   );
   expect(screen.getByTestId("offer-card-fees").props.accessibilityLabel).toBe(
-    `Frais obligatoires, ${formatAmount(2500)}`,
+    `Frais obligatoires, ${spokenAmount(2500)}`,
   );
   expect(screen.getByTestId("offer-card-total").props.accessibilityLabel).toBe(
     "Total pour 2 articles, 272500 francs CFA",

@@ -25,6 +25,7 @@ import { StyleSheet, View, type Pressable } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
+import { aloud } from "../ui/aloud.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
@@ -209,7 +210,7 @@ function RefusedProposal({
   const words = useRef<Focusable>(null);
   useFocusOnAttempt(attempt, first && Boolean(error), words);
   return error ? (
-    <View ref={words} accessible accessibilityLabel={error} testID={`offer-error-${field}`}>
+    <View ref={words} accessible accessibilityLabel={aloud(error)} testID={`offer-error-${field}`}>
       <Txt variant="sub" tone="critical">
         {error}
       </Txt>

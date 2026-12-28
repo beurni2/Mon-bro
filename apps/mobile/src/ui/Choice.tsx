@@ -8,6 +8,7 @@ import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { useFocusOnAttempt } from "./a11y.ts";
+import { aloud } from "./aloud.ts";
 import { useStacked } from "./Card.tsx";
 import { Icon } from "./Icon.tsx";
 import { color, font, radius, touch } from "./theme.ts";
@@ -61,7 +62,7 @@ export function CheckRow({
       {...(disabled ? { disabled: true } : {})}
       accessibilityRole="checkbox"
       accessibilityState={disabled ? { checked, disabled: true } : { checked }}
-      accessibilityLabel={spoken ?? label}
+      accessibilityLabel={aloud(spoken ?? label)}
       {...(error ? { accessibilityHint: error } : {})}
       testID={testID}
       style={[styles.row, children ? styles.top : null]}
@@ -111,7 +112,7 @@ export function RadioRow({
       {...(disabled ? { disabled: true } : {})}
       accessibilityRole="radio"
       accessibilityState={disabled ? { checked, disabled: true } : { checked }}
-      accessibilityLabel={[label, amount?.spoken, line, spoken].filter(Boolean).join(", ")}
+      accessibilityLabel={aloud([label, amount?.spoken, line, spoken].filter(Boolean).join(", "))}
       testID={testID}
       style={styles.row}
     >
@@ -135,7 +136,7 @@ export function Chip({ label, checked, onPress, spoken, disabled, role = "checkb
       {...(disabled ? { disabled: true } : {})}
       accessibilityRole={role}
       accessibilityState={disabled ? { checked, disabled: true } : { checked }}
-      accessibilityLabel={spoken ?? label}
+      accessibilityLabel={aloud(spoken ?? label)}
       testID={testID}
       style={({ pressed }) => [styles.chip, checked && styles.chipOn, pressed && styles.pressed]}
     >

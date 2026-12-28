@@ -1351,7 +1351,7 @@
       "titles": {
         "sent": "Offre envoyée",
         "to_reconfirm": "Revoir votre offre",
-        "declined": "Offre refusée",
+        "declined": "Offre déclinée",
         "withdrawn": "Offre retirée",
         "expired": "Offre expirée",
         "ended": "Demande indisponible",

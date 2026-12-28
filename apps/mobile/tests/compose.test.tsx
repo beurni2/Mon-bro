@@ -19,7 +19,7 @@
 //   again; a guest adds none;
 // - "Reprends ta recherche" resumes or deletes the draft; a product no longer in the catalog says so.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { formatAmount } from "@monbro/domain/format";
+import { formatAmount, spokenAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { TextInput } from "react-native";
@@ -674,7 +674,7 @@ test("Reprends ta recherche: the draft unseen by any shop, resumed or deleted", 
   await openWith({ terms: terms() }, "/trouve-moi-ca/composer?reprendre=1");
   expect(await screen.findByTestId("compose-resume")).toBeTruthy();
   expect(screen.getByText(tb("compose.noShop"))).toBeTruthy();
-  expect(screen.getByLabelText(`${tb("compose.privateBudget")}, ${formatAmount(150_000)}`)).toBeTruthy();
+  expect(screen.getByLabelText(`${tb("compose.privateBudget")}, ${spokenAmount(150_000)}`)).toBeTruthy();
   // Nothing read before the buyer goes on: the draft is on the phone.
   expect(world.calls).toEqual([]);
   await fireEvent.press(screen.getByTestId("compose-continue"));
