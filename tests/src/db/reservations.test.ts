@@ -438,7 +438,9 @@ describe("a reservation at commit", () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
       // Each part left out in turn.
-      const without = async (leave: "move" | "purchase" | "amount" | "credential" | "request" | "until" | "voided") => {
+      const without = async (
+        leave: "move" | "purchase" | "amount" | "nothing" | "credential" | "request" | "until" | "voided",
+      ) => {
         return sqlState(tx, async (sp) => {
           const rsv = id("rsv");
           await reservationRow(w, { id: rsv })(sp);
@@ -446,13 +448,23 @@ describe("a reservation at commit", () => {
             await movement(w, rsv)(sp);
             await applied(w, [5, 3, 2, 0], 2)(sp);
           }
-          if (leave !== "purchase") await purchaseRow(rsv, reference(), leave === "amount" ? 160000 : 165000)(sp);
+          if (leave !== "purchase")
+            await purchaseRow(rsv, reference(), leave === "amount" ? 160000 : leave === "nothing" ? 0 : 165000)(sp);
           if (leave !== "credential") await credentialRow(w, rsv, { voidedAt: leave === "voided" ? LATER : null })(sp);
           if (leave !== "request") await requestReserved(w, leave === "until" ? WEEK : DEADLINE)(sp);
           await whole(sp);
         });
       };
-      for (const part of ["move", "purchase", "amount", "credential", "request", "until", "voided"] as const) {
+      for (const part of [
+        "move",
+        "purchase",
+        "amount",
+        "nothing",
+        "credential",
+        "request",
+        "until",
+        "voided",
+      ] as const) {
         expect(await without(part), part).toBe(REFUSED);
       }
       // Whole, it commits.
@@ -590,7 +602,7 @@ describe("app.purchase", () => {
       for (const ref of ["RCH7-K4T", "RCH7-K4TO", "RCH1-K4TX", "rch7-k4tx", "RCH7K4TX", "RCH7-K4TI"]) {
         expect(await sqlState(tx, purchaseRow(rsv, ref)), ref).toBe(CHECK);
       }
-      expect(await sqlState(tx, purchaseRow(rsv, reference(), 0))).toBe(CHECK);
+      expect(await sqlState(tx, purchaseRow(rsv, reference(), -1))).toBe(CHECK);
       const ref = reference();
       expect(await sqlState(tx, purchaseRow(rsv, ref))).toBe("none");
       expect(await sqlState(tx, purchaseRow(rsv))).toBe(UNIQUE);

@@ -154,8 +154,8 @@ export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promi
 /**
  * Who recorded a movement: a branch's staff under a grant (for a handover, naming the reservation it hands
  * over: ./purchases.ts), Studio's operator for a merge, a buyer's reservation, whose reserve and release
- * record its buyer, on whose hold they act (./reservation-holds.ts), or a Plan d'offre, whose units set aside and
- * given back record who published it (./campaign-pool.ts).
+ * record its buyer, on whose hold they act (./reservation-holds.ts), or a Plan d'offre, whose units set aside, given
+ * back or held for one of its buyers, by the reservation named, record who published it (./campaign-pool.ts).
  */
 export type Recorder =
   | {
@@ -166,7 +166,12 @@ export type Recorder =
     }
   | { readonly source: "studio"; readonly operatorId: string; readonly mergeId: string }
   | { readonly source: "reservation"; readonly buyerId: string; readonly reservationId: string }
-  | { readonly source: "campaign"; readonly personId: string; readonly campaignId: string };
+  | {
+      readonly source: "campaign";
+      readonly personId: string;
+      readonly campaignId: string;
+      readonly reservationId?: string;
+    };
 
 export type Reason =
   | "received"
@@ -179,7 +184,8 @@ export type Reason =
   | "release"
   | "handover"
   | "pool"
-  | "unpool";
+  | "unpool"
+  | "allot";
 
 /** The person a movement records: the staff member, the operator, the reservation's buyer, or who published the plan. */
 function recorderId(recorder: Recorder): string {
@@ -216,7 +222,7 @@ export async function move(
     readonly recorder: Recorder;
     /**
      * The command's Idempotency-Key (T22); none for a release at a reservation's deadline, made once by its state,
-     * nor for units a plan gives back, all it holds at once.
+     * nor for units that leave a plan's pool, once each by what the plan still keeps.
      */
     readonly key: string | null;
     readonly requestId: string;
@@ -295,15 +301,15 @@ export async function move(
 
 /**
  * Whether a movement of the line's units on hand landed after `version`, or `version` is newer than the
- * line's: a count started at `version` would overwrite it (T22). A reservation's reserve or release, and units a
- * plan sets aside or gives back, move no unit on hand, so a count started before one still counts what's there.
+ * line's: a count started at `version` would overwrite it (T22). A reservation's reserve or release, and a plan's three
+ * movements, move no unit on hand, so a count started before one still counts what's there.
  */
 export async function movedOnHandSince(tx: postgres.TransactionSql, line: Line, version: number): Promise<boolean> {
   if (version > line.version) return true;
   const rows = await tx`
     SELECT 1 FROM app.stock_move
     WHERE branch_id = ${line.branchId} AND variant_id = ${line.variantId} AND condition = ${line.condition}
-      AND reason NOT IN ('reserve', 'release', 'pool', 'unpool')
+      AND reason NOT IN ('reserve', 'release', 'pool', 'unpool', 'allot')
       AND version_after > ${version}
     LIMIT 1
   `;

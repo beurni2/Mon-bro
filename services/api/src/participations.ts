@@ -33,6 +33,9 @@ interface PlaceRow {
   readonly comes_back: boolean;
   /** « Prix final », for a place that counted in a plan that succeeded; null for any other. */
   readonly final_xof: number | null;
+  /** What it became a moment after its plan's decision, with its purchase (./campaign-purchases.ts); null before, and for one that didn't count. */
+  readonly reservation_id: string | null;
+  readonly purchase_id: string | null;
   /** Its plan runs, and it's still before its `cancel_before`. */
   readonly leaves: boolean;
 }
@@ -51,10 +54,13 @@ export async function placesAt(tx: Tx, rest: Rest, now: ServerNow): Promise<Plac
            COALESCE(r.ended_because, says.because) AS ended_because,
            (r.ended_at IS NULL AND e.campaign_id IS NOT NULL) AS comes_back,
            CASE WHEN r.ended_at IS NULL AND says.because IS NULL THEN e.final_xof END::int4 AS final_xof,
+           bought.reservation_id, bought.id AS purchase_id,
            (e.campaign_id IS NULL AND ${at}::timestamptz < c.cancel_before) AS leaves
     FROM app.participation r
     JOIN app.campaign c ON c.id = r.campaign_id
     LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
+    LEFT JOIN app.reservation kept ON kept.participation_id = r.id
+    LEFT JOIN app.purchase bought ON bought.reservation_id = kept.id
     CROSS JOIN LATERAL (SELECT app.campaign_says(r.id) AS because) says
     -- The one it was asked for: a second debit the partner made by mistake has a payment of its own (T35).
     JOIN app.payment p ON p.order_id = r.order_id AND p.repeats IS NULL
@@ -122,5 +128,8 @@ export function participationOf(place: Place): Record<string, unknown> {
     refund_owed_xof: payment.owed_xof + comesBack,
     refunded_xof: payment.back_xof,
     ...refundStateOf([...payment.refunds, ...(comesBack === 0 ? [] : [{ state: "due" } as const])]),
+    ...(state !== "counted" || place.reservation_id === null
+      ? {}
+      : { reservation_id: place.reservation_id, purchase_id: place.purchase_id }),
   };
 }

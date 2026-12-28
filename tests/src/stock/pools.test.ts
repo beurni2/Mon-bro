@@ -86,7 +86,7 @@ const ends = (variantId: string, campaignId: string) =>
   onLine(variantId, async (tx, line) => {
     const [ended] = await tx`SELECT 1 FROM app.campaign_end WHERE campaign_id = ${campaignId}`;
     if (ended === undefined) await plantEnd(tx, { campaignId, at: now(), by: boutique.owner.id });
-    return drainPool(tx, line, campaignId, 0, kit.clock.peek());
+    return drainPool(tx, line, campaignId, kit.clock.peek());
   });
 
 /**
@@ -213,7 +213,7 @@ describe("giving a plan's units back", () => {
     const [fan, lamp] = [await article(10), await article(5)];
     const [mine] = [await plan(fan, 4), await plan(fan, 5), await plan(lamp, 5)];
     await expect(ends(lamp, mine.campaignId)).rejects.toThrow("the units of its own pool");
-    const nobodys = onLine(fan, (tx, line) => drainPool(tx, line, randomId("pl"), 0, kit.clock.peek()));
+    const nobodys = onLine(fan, (tx, line) => drainPool(tx, line, randomId("pl"), kit.clock.peek()));
     await expect(nobodys).rejects.toThrow("no units set aside");
     await ends(fan, mine.campaignId);
     expect(await counts(fan)).toEqual({ on_hand: 10, free: 5, reserved: 0, pooled: 5 });

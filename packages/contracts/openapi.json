@@ -117464,7 +117464,7 @@
                   "reservation",
                   "campaign"
                 ],
-                "description": "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); campaign for a Plan d'offre's own three, which name no one either; branch for a handover, under the grant of the staff member who confirmed it at the counter."
+                "description": "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); campaign for a Plan d'offre's own three, which name no one either, but the plan (`campaign_id`); branch for a handover, under the grant of the staff member who confirmed it at the counter."
               },
               "grant_id": {
                 "type": "string",
@@ -117476,6 +117476,11 @@
                 "description": "With branch, if the person has a name."
               }
             }
+          },
+          "campaign_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "With campaign: the plan whose units moved."
           },
           "recorded_at": {
             "type": "string",
