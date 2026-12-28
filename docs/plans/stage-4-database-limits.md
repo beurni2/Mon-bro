@@ -15,7 +15,7 @@ Everything the API and the worker do goes through a few connections to Postgres.
 
 - **No question outlasts whoever asked the API:** Studio and the public pages wait 10 seconds, the app 20. A wait for a lock is milliseconds in ordinary use. A request that waits at each of several questions may still take longer than its caller does; its key is safe to send again (T54).
 - **Eleven of the pooler's fifteen connections,** one fewer than before with the health check's own: a script's one or two still fit beside them.
-- **The worker needs four:** it works one job at a time, and the simulated partner's sender one message at a time.
+- **The worker needs four.** When this was written it worked one job at a time, and the simulated partner's sender one message at a time. Since Stage 6 it has up to thirteen jobs in hand (`services/api/src/worker-loop.ts`, `jobs.ts`): eight for those who pay (payments followed, the partner's messages, plans' closes), four other questions to the partner, and one of any other kind. They share the four connections and wait for one another; none keeps one while it waits for the partner.
 - **A script has no limit on a statement:** a seed or a migration may take minutes. A run that's cut off mid-transaction no longer keeps its locks for more than a minute.
 
 ## 2. How

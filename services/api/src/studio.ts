@@ -10,7 +10,8 @@
 // out, never given as 0 (T6, T9; docs/plans/stage-2-overview-queues.md). From Stage 2A, the month's AI spending line
 // once it crossed 50 %, for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`). From Stage 4, « Finances »
 // for the same two (./studio-payments.ts `financeWork`), once the environment has a payment partner: with the count of
-// the cases about money for whoever reads no other, since « Dossiers » counts them all for the others.
+// the cases about money for whoever reads no other, since « Dossiers » counts them all for the others. And for
+// administrators alone, since when something Mon Bro does by itself has been late (./late-work.ts).
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -18,6 +19,7 @@ import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
+import { lateSince } from "./late-work.ts";
 import { send } from "./respond.ts";
 import { shopAppeals } from "./side-state.ts";
 import { spendingLine } from "./studio-ai.ts";
@@ -89,6 +91,7 @@ export async function getStudioOverview(
       ),
       aiSpending: await spendingLine(tx, actor, now),
       finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps, now, !everyCase) : undefined,
+      lateSince: decided("getStudioServiceHealth").allowed ? await lateSince(tx, now) : undefined,
       now,
     };
   });
@@ -102,6 +105,7 @@ export async function getStudioOverview(
     environment: deps.environment,
     ai_spending: answer.aiSpending,
     finance: answer.finance,
+    late_since: answer.lateSince === undefined ? undefined : contractInstant(answer.lateSince),
     server_time: contractInstant(answer.now.epochMicroseconds),
   });
 }

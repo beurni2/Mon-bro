@@ -66,7 +66,7 @@ import {
 } from "./catalog-images.ts";
 import { listCatalogBrands, listShopTypes, searchCatalog } from "./catalog-search.ts";
 import { listCategories, listLocalities, listZones } from "./geography.ts";
-import { health } from "./health.ts";
+import { health, workHealth } from "./health.ts";
 import { getMe, replaceMyZones, updateMe } from "./me.ts";
 import {
   countPriceInquiryShops,
@@ -115,6 +115,7 @@ import {
   reconcileStudioDifference,
 } from "./studio-differences.ts";
 import { getStudioMoneyHealth } from "./studio-money-health.ts";
+import { getStudioServiceHealth } from "./studio-service.ts";
 import { getStudioPriceCheck, listStudioPriceChecks, recordStudioPriceCheck } from "./price-checks.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
@@ -317,6 +318,7 @@ export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply)
 /** The operations built, by operationId. */
 export const HANDLERS: Readonly<Record<string, Handler>> = {
   getHealth: health,
+  getWorkHealth: workHealth,
   requestSignInCode,
   verifySignInCode,
   enrollSecondFactor,
@@ -617,6 +619,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   proposeStudioCaseCorrection,
   decideStudioCorrection,
   getStudioMoneyHealth,
+  getStudioServiceHealth,
   getBranchCampaignReadiness,
   previewBranchCampaign,
   publishBranchCampaign,

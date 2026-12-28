@@ -15,6 +15,8 @@ import sys
 import tempfile
 import unittest
 
+import journal_check
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "journal_check.py")
 # The one-file journal as it stood just before ADR-037's split, frozen: the old mode's tests need
@@ -357,21 +359,23 @@ class BloblessCheckoutTest(unittest.TestCase):
     """As ci's guards check out: `filter: blob:none`, the whole history. Older journals are fetched
     on demand; where a fetch fails, the check fails rather than skipping that journal."""
 
+    kit = staticmethod(lambda: Clone())
+
     def setUp(self):
-        self.c = Clone()
+        self.c = self.kit()
         self.c.run("git", "config", "uploadpack.allowFilter", "true", cwd=self.c.origin)
         self.clone = os.path.join(self.c.root, "blobless")
 
     def tearDown(self):
         self.c.cleanup()
 
-    def blobless_check(self, origin_gone=False):
+    def blobless_check(self, origin_gone=False, missing="docs/JOURNAL.md"):
         self.c.run("git", "push", "-q", "origin", "feature")
         self.c.run("git", "clone", "-q", "--filter=blob:none", "-b", "feature", "file://" + self.c.origin,
                    self.clone, cwd=self.c.root)
         if origin_gone:
             os.rename(self.c.origin, self.c.origin + ".gone")
-            self.assertNotEqual(self.c.run("git", "cat-file", "-e", "origin/main:docs/JOURNAL.md",
+            self.assertNotEqual(self.c.run("git", "cat-file", "-e", f"origin/main:{missing}",
                                            cwd=self.clone, check=False).returncode, 0)
         result = subprocess.run([sys.executable, "-I", CHECK, "--branch"], cwd=self.clone, env=self.c.env,
                                 capture_output=True, text=True)
@@ -481,6 +485,65 @@ class SplitClone(Clone):
             self.touch_lane(lane)
         self.write(entry_name(n, lane), entry(n, lane, **entry_options))
         self.commit(f"{lane} commit {n}")
+
+
+class BloblessSplitCheckoutTest(BloblessCheckoutTest):
+    """The same with the lanes' layout: the log's files, all read by one git process, are fetched too."""
+
+    kit = staticmethod(lambda: SplitClone())
+
+    def test_a_good_branch_passes(self):
+        self.c.split_commit(1)
+        self.c.split_commit(2)
+        code, err = self.blobless_check()
+        self.assertEqual(code, 0, err)
+
+    def test_a_changed_log_line_is_found(self):
+        path = entry_name(0, "shared")
+        self.c.write(path, read(self.c.path(path)).replace("3 tests passed", "4 tests passed"))
+        self.c.split_commit(1)
+        code, err = self.blobless_check()
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed or deleted the entry file", err)
+
+    def test_a_journal_it_cannot_fetch_fails_the_check(self):
+        path = entry_name(0, "shared")
+        self.c.write(path, read(self.c.path(path)).replace("3 tests passed", "4 tests passed"))
+        self.c.split_commit(1)
+        code, err = self.blobless_check(origin_gone=True, missing=path)
+        self.assertEqual(code, 1, err)
+        self.assertIn("git cat-file --batch", err)
+
+
+class TextsAtTest(unittest.TestCase):
+    """The log's files, read by one git process, are what `git show` answers for each."""
+
+    def setUp(self):
+        self.c = SplitClone()
+        self.here = os.getcwd()
+        os.chdir(self.c.work)
+
+    def tearDown(self):
+        os.chdir(self.here)
+        self.c.cleanup()
+
+    def test_each_file_is_read_whole(self):
+        texts = {"a.md": "one line\n", "b/empty.md": "", "b/é.md": "« Payer » · 15\u202f000\nno end", "c d.md": "\n\n"}
+        for path, text in texts.items():
+            self.c.write(path, text)
+        self.c.commit("files")
+        self.assertEqual(journal_check.texts_at("HEAD", list(texts)), texts)
+
+    def test_no_file_asks_nothing(self):
+        self.assertEqual(journal_check.texts_at("HEAD", []), {})
+
+    def test_a_file_that_is_not_there_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "nowhere.md"):
+            journal_check.texts_at("HEAD", [entry_name(0, "shared"), "nowhere.md"])
+
+    def test_a_revision_that_is_not_there_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "docs/JOURNAL.md"):
+            journal_check.texts_at("0" * 40, ["docs/JOURNAL.md"])
 
 
 class SplitLayoutTest(unittest.TestCase):

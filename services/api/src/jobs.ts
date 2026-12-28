@@ -154,6 +154,7 @@ export async function claimJob(
       UPDATE app.job
       SET claims = claims + 1, attempts = attempts + 1,
           crashes = CASE WHEN state = 'running' THEN crashes + 1 ELSE 0 END,
+          failing_since = CASE WHEN state = 'running' THEN COALESCE(failing_since, ${at(now)}) ELSE failing_since END,
           state = 'running', lease_until = ${at(now, LEASE_MS)}, updated_at = ${at(now)}
       WHERE id = ${row.id}
       RETURNING claims, attempts, crashes
@@ -174,7 +175,7 @@ export async function claimJob(
 export async function finishJob(tx: postgres.TransactionSql, job: ClaimedJob, now: ServerNow): Promise<boolean> {
   const rows = await tx`
     UPDATE app.job
-    SET state = 'done', lease_until = NULL, last_error = NULL, crashes = 0, updated_at = ${at(now)}
+    SET state = 'done', lease_until = NULL, last_error = NULL, failing_since = NULL, crashes = 0, updated_at = ${at(now)}
     WHERE id = ${job.id} AND state = 'running' AND claims = ${job.claim}
     RETURNING 1
   `;
@@ -182,18 +183,31 @@ export async function finishJob(tx: postgres.TransactionSql, job: ClaimedJob, no
 }
 
 /**
- * Due again in `afterMs`, with nothing having failed (a file not arrived yet, or a sweep to come):
- * its attempts start over, since they count failures in a row. False when the claim no longer holds it.
+ * What a job that waits heard from what it asks: all is well; nothing, from someone who should have answered, so that it
+ * fails until they do (./late-work.ts), though it's asked again in its time; or it didn't ask, and says nothing of either.
+ */
+export type HeardFrom = "well" | "silence" | "not_asked";
+
+/**
+ * Due again in `afterMs`, with nothing having failed (a file not arrived yet, or a sweep to come), unless it met
+ * silence: its attempts start over, since they count failures in a row. False when the claim no longer holds it.
  */
 export async function waitJob(
   tx: postgres.TransactionSql,
   job: ClaimedJob,
   now: ServerNow,
   afterMs: number,
+  heard: HeardFrom = "well",
 ): Promise<boolean> {
+  const failure =
+    heard === "not_asked"
+      ? tx``
+      : heard === "silence"
+        ? tx`last_error = 'partner_silent', failing_since = COALESCE(failing_since, ${at(now)}),`
+        : tx`last_error = NULL, failing_since = NULL,`;
   const rows = await tx`
     UPDATE app.job
-    SET state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, last_error = NULL,
+    SET state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, ${failure}
         run_at = ${at(now, afterMs)}, updated_at = ${at(now)}
     WHERE id = ${job.id} AND state = 'running' AND claims = ${job.claim}
     RETURNING 1
@@ -289,6 +303,7 @@ export async function failJob(
     await tx`
       UPDATE app.job
       SET state = ${dead ? "dead" : "queued"}, lease_until = NULL, last_error = ${failure.error}, crashes = 0,
+          failing_since = COALESCE(failing_since, ${at(now)}),
           run_at = ${at(now, dead ? 0 : backoffMs(job.attempt, random))}, updated_at = ${at(now)}
       WHERE id = ${job.id}
     `;

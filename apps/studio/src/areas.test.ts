@@ -137,6 +137,7 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/reglages/ia": "settings/ai",
   "/reglages/ia/budget": "settings/ai/aiBudget",
   "/reglages/ia/modeles": "settings/ai/aiModels",
+  "/reglages/ia/service": "settings/ai/service",
   "/reglages/ia/usage": "settings/ai/aiUsage",
   "/reglages/localites": "settings/geography",
   "/reglages/localites/historique": "settings/geography",
@@ -181,6 +182,7 @@ describe("Studio's areas", () => {
     ]);
     expect(groupPages(REPORT_PAGES, ["admin"]).map((page) => t(page.label))).toEqual(["Demandes", "Avis", "Messages"]);
     expect(groupPages(AI_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
+      "Travail automatique",
       "Budget IA",
       "Usage IA",
       "Indexation",

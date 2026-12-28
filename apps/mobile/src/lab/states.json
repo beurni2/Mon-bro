@@ -2492,6 +2492,21 @@
     "reference": "design/reference/screens/M13-produit-et-stock.png"
   },
   {
+    "id": "M13-dire-mes-conditions"
+  },
+  {
+    "id": "M13-dire-mes-conditions-lecture"
+  },
+  {
+    "id": "M13-dire-mes-conditions-perdu"
+  },
+  {
+    "id": "M13-produit-et-stock-rempli"
+  },
+  {
+    "id": "M13-produit-et-stock-aide-indisponible"
+  },
+  {
     "id": "M13-pieces-insuffisantes"
   },
   {

@@ -132,6 +132,40 @@ export const StudioFinanceWork = named(
   }),
 );
 
+export const LateWork = named(
+  "LateWork",
+  "One kind of work that Mon Bro should have done by itself and hasn't (spec §33): how much of it waits, and since when.",
+  Type.Object({
+    work: Type.Enum(
+      [
+        "photos",
+        "search",
+        "alerts",
+        "price_checks",
+        "reservations",
+        "payments",
+        "refunds",
+        "payouts",
+        "statements",
+        "plans",
+        "cleanup",
+      ],
+      {
+        description:
+          "`photos`, photos and documents sent, to check or to show; `search`, the catalog's search by meaning; `alerts`, the buyers' price alerts; `price_checks`, the week's prices to check; `reservations`, those nobody collected, whose units go back on sale; `payments`, what the partner says of a payment; `refunds`, money to give back; `payouts`, what's paid to shops; `statements`, the partner's daily statements; `plans`, the close of a plan and what follows it for its buyers; `cleanup`, what Mon Bro must delete.",
+      },
+    ),
+    waiting: count("How many of them wait."),
+    since: instant("Since when the oldest one has been due, or has failed."),
+  }),
+);
+
+export const StudioServiceHealth = named(
+  "StudioServiceHealth",
+  "What Mon Bro does by itself and hasn't done, half an hour after it was due, began to fail or first met the partner's silence, the oldest first; empty when all goes on. Never a name, an id or an error's words (T13). Mon Bro tries each again by itself.",
+  Type.Object({ late: Type.Array(LateWork), server_time: serverTime() }),
+);
+
 export const StudioOverview = named(
   "StudioOverview",
   "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues their roles may list. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98). From Stage 4, `finance`, for them alone.",
@@ -152,6 +186,11 @@ export const StudioOverview = named(
     }),
     ai_spending: opt(StudioAiSpendingLine),
     finance: opt(StudioFinanceWork),
+    late_since: opt(
+      instant(
+        "Since when something Mon Bro does by itself has been late (`getStudioServiceHealth`), for administrators alone. Absent while nothing is.",
+      ),
+    ),
     server_time: serverTime(),
   }),
 );

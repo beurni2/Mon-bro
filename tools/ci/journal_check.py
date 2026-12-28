@@ -299,6 +299,27 @@ def text_at(rev, path):
     return git("show", f"{rev}:{path}")
 
 
+def texts_at(rev, paths):
+    """The text of each path at a revision, all read by one git process: the log has over a thousand files."""
+    if not paths:
+        return {}
+    asked = "".join(f"{rev}:{path}\n" for path in paths).encode()
+    result = subprocess.run(["git", "cat-file", "--batch"], input=asked, capture_output=True)
+    if result.returncode != 0:
+        raise RuntimeError("git cat-file --batch failed: " + result.stderr.decode().strip())
+    texts, at = {}, 0
+    for path in paths:
+        # "<object> blob <size>", its bytes, then a line's end; "<what was asked> missing" for one git can't find.
+        end = result.stdout.index(b"\n", at)
+        header = result.stdout[at:end].decode()
+        if not re.fullmatch(r"[0-9a-f]+ blob [0-9]+", header):
+            raise RuntimeError(f"git cat-file --batch didn't read {rev}:{path}: {header}")
+        start, size = end + 1, int(header.rsplit(" ", 1)[1])
+        texts[path] = result.stdout[start:start + size].decode()
+        at = start + size + 1
+    return texts
+
+
 def entry_paths(rev):
     """Every path under docs/journal/log/ at a revision."""
     out = git("ls-tree", "-r", "--name-only", rev, "--", LOG_DIR + "/")
@@ -357,7 +378,7 @@ class Snapshot:
     def __init__(self, rev):
         self.rev = rev
         self.hub = journal_at(rev)
-        self.files = {p: git("show", f"{rev}:{p}") for p in entry_paths(rev)}
+        self.files = texts_at(rev, entry_paths(rev))
         self.lanes = {lane: text_at(rev, LANE_FILE.format(lane)) for lane in LANES}
 
     def hub_entries(self):

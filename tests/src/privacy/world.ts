@@ -8593,6 +8593,20 @@ export async function plantWorld(
   // held by chance read as a leak (`ci` runs 52115781581 and 52116401724).
   keepApartFrom(await amountsKept(sql, clock));
 
+  // Something Mon Bro does by itself, due long before anything else here and never done: since when, for administrators
+  // alone (spec §33). It names nobody, and no worker runs beside the matrix.
+  const undone = random("alt");
+  const undoneSince = "2019-03-07T05:04:03.000Z";
+  await sql`INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+            VALUES (${random("job")}, 'price_alert.match', ${undone}, 'queued', 0, 0, 0, ${undoneSince}, ${undoneSince},
+                    ${undoneSince})`;
+  sentinels.push({
+    label: "since when something is late",
+    forms: [undoneSince],
+    visibleTo: ["studio.admin"],
+    onlyIn: ["getStudioOverview", "getStudioServiceHealth"],
+  });
+
   const world: PlantedWorld = {
     ids: {
       locality,
@@ -8959,6 +8973,7 @@ export async function plantWorld(
     },
     images,
     async remove() {
+      await sql`DELETE FROM app.job WHERE subject_id = ${undone}`;
       await sql.begin((tx) => removePaidOrders(tx, tx`SELECT NULL::text WHERE false`, [payments.unasked.id]));
       // Those about nothing here: no order takes them with it, and their proofs keep their operators' files.
       const ofNothing = [differences.fee, differences.began, differences.left, differences.put];

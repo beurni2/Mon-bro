@@ -19,6 +19,7 @@ import type { ExplainView, ProposalView } from "../pro/offerGuided.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Rows } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { News } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color } from "../ui/theme.ts";
@@ -85,6 +86,7 @@ export function OfferDescribe(props: DescribeProps) {
         label={tp("offers.guide.field")}
         value={props.words}
         onChange={props.onWords}
+        editable={!props.busy}
         multiline
         maxLength={MOST_MESSAGE}
         autoCapitalize="sentences"
@@ -97,11 +99,11 @@ export function OfferDescribe(props: DescribeProps) {
           {tp("offers.guide.reading")}
         </Txt>
       ) : null}
-      {lost ? (
+      <News said={lost ?? null}>
         <Txt tone="critical" accessibilityLiveRegion="polite" testID="offer-guide-line">
           {lost}
         </Txt>
-      ) : null}
+      </News>
       <Offline offline={props.offline} />
     </Screen>
   );

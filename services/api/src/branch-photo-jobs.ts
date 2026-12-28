@@ -326,7 +326,7 @@ export const ENSURE_BATCH = 500;
  * The worker's hourly look (./worker-loop.ts, beside `ensureRetention`), at most ENSURE_BATCH of each
  * kind a run, in code-point order:
  * - a derive for each shown photo with no live copy and no derive open or dead (a derive that failed as
- *   its own stays dead until a person looks): photos attached before 0031, and any whose derive was lost;
+ *   its own waits for its next round, ./late-work.ts): photos attached before 0031, and any whose derive was lost;
  * - a withdrawal, with none open, for each photo not shown of which a copy may still be public, or whose
  *   last removal's list was made less than an hour after its last number was taken, once that hour has
  *   passed: a put still on its way then is removed too, and that removal's list, made after the hour,

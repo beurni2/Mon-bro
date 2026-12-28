@@ -61,7 +61,7 @@ The close and the decision take the plan's row alone (ADR-079), then write its j
 
 ## 6. How it was measured
 
-By hand, not by a test: a plan of a thousand places, all paid, was decided in under 0.1 second in a session, its page read in 8 ms and its shop's in 11 ms. The list has its own index, so other plans' places don't slow it.
+By hand, not by a test: a plan of a thousand places, all paid, was decided in under 0.1 second in a session (0.10 to 0.13 when the whole of Stage 6 was there: `docs/plans/stage-6-api.md` section 16), its page read in 8 ms and its shop's in 11 ms. The list has its own index, so other plans' places don't slow it.
 
 ## 7. Tests
 

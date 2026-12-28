@@ -24,6 +24,16 @@ export const STUDIO_OPERATIONS: Operation[] = [
     ok: { status: 200, json: st.StudioOverview },
   },
   {
+    id: "getStudioServiceHealth",
+    method: "get",
+    path: "/v1/studio/service-health",
+    summary: "Read what Mon Bro hasn't done by itself",
+    description:
+      "Réglages, Technique, Service (spec §33): each kind of work that waits half an hour after it was due or began to fail, how much of it and since when. Administrators alone. Counts and times: it leaves no line in the trail, as the overview doesn't.",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: st.StudioServiceHealth },
+  },
+  {
     id: "listStudioLocalities",
     method: "get",
     path: "/v1/studio/localities",

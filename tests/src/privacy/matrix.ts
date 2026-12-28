@@ -5457,6 +5457,23 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Public too, for whoever watches from outside: that something Mon Bro does by itself is late, as the world's is, and
+    // not what, nor since when. That all goes on is held by tests/src/studio/service.test.ts.
+    operationId: "getWorkHealth",
+    states: [
+      {
+        name: "something is late",
+        database: "answers",
+        cells: everyRole({ status: 503, audience: "everyone" }),
+      },
+      {
+        name: "the database is unreachable",
+        database: "unreachable",
+        cells: everyRole({ status: 503, audience: "everyone" }),
+      },
+    ],
+  },
+  {
     // For the payment partner's servers alone: its signature is all that's checked, so every caller's session is
     // nothing to it (spec §15; T34).
     operationId: "receiveProviderEvent",
@@ -7622,6 +7639,11 @@ export const MATRIX: readonly Row[] = [
         },
       },
     ],
+  },
+  {
+    // What Mon Bro does by itself and hasn't done (spec §33): administrators alone, counts and times, and no name.
+    operationId: "getStudioServiceHealth",
+    states: [{ name: "something is late", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
   },
   {
     // Every zone, the buyers' own included, to admin and support (S01); never who chose one.

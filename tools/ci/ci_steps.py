@@ -81,9 +81,14 @@ tarball that differs, or a runner that is neither of those two platforms. After 
 wrapper's install script, or another pnpm earlier on PATH, fails the step.
 
 The package steps run `pnpm -r run <script>` without --if-present, so pnpm itself fails if it
-finds no package with the script that this file found. The database steps (db-tests, privacy)
-run one package at a time (--workspace-concurrency=1), because every package gets the same
-database.
+finds no package with the script that this file found. db-tests, run whole, runs one package at a
+time (--workspace-concurrency=1), because every package gets the same database.
+
+Every test runs (T58). `unit`, `privacy` and `app` run their script one package at a time, ask its
+runner (Vitest or Jest) for a report, and compare it with the test files git finds in the package
+(TESTS says which step runs a file, by its place): a step fails when one of them wasn't run or a test
+was skipped, and when no step runs a test file. The parts of db-tests and web-smoke hold their
+runner's list of every test to the same files. A change to a runner's own settings is read in review.
 
 The parts (PARTS, ADR-074). ci.yml runs the two longest steps, db-tests and web-smoke, in parts, each
 in a job of its own, side by side: `web-smoke apps/studio 2` runs the second of Studio's parts, with
@@ -204,9 +209,14 @@ REQUIRED_IN = {
 # the step's script, and in how many parts its tests run. To run them in more, raise the number and add
 # the job to ci.yml, which ci_steps_test.py holds to this list.
 PARTS = {
-    "db-tests": {"tests": 3},
+    "db-tests": {"tests": 4},
     "web-smoke": {"apps/site": 1, "apps/studio": 4},
 }
+# The steps that run tests, and the test files of a package each runs, by their path in it: a file is the first
+# line's that fits it, of those whose script the package has. Every test file in the repository must run (T58).
+TEST_FILE = re.compile(r"\.(?:test|spec)\.[cm]?[jt]sx?$")
+TESTS = (("web-smoke", re.compile(r"^e2e/")), ("privacy", re.compile(r"^src/privacy/")),
+         ("db-tests", re.compile("")), ("app", re.compile("")), ("unit", re.compile("")))
 # A Vitest package's script, whose settings file its list of tests needs too.
 VITEST_SCRIPT = re.compile(r"^vitest run --config ([A-Za-z0-9_.-]+)$")
 # A test's key among the parts' outputs: enough of its name's SHA-256 to tell thousands apart, and
@@ -311,16 +321,26 @@ def digest_of(keys):
     return hashlib.sha256("\n".join(sorted(keys)).encode()).hexdigest()
 
 
-def playwright_tests(report):
-    """The tests in Playwright's JSON report or list, by name, and whether each ran: it holds a result
-    other than `skipped`. In a list, none did."""
-    tests, suites = [], list(report["suites"])
+def playwright_specs(suites):
+    """The specs in these suites of Playwright's JSON report or list, whatever `describe` holds them."""
+    suites = list(suites)
     while suites:
         suite = suites.pop()
         suites += suite.get("suites", [])
-        tests += [(f"{test['projectId']} {spec['id']}", any(r["status"] != "skipped" for r in test["results"]))
-                  for spec in suite.get("specs", []) for test in spec["tests"]]
-    return tests
+        yield from suite.get("specs", [])
+
+
+def playwright_tests(report):
+    """The tests in Playwright's JSON report or list, by name, and whether each ran: it holds a result
+    other than `skipped`. In a list, none did."""
+    return [(f"{test['projectId']} {spec['id']}", any(r["status"] != "skipped" for r in test["results"]))
+            for spec in playwright_specs(report["suites"]) for test in spec["tests"]]
+
+
+def playwright_files(report):
+    """The files that hold those specs, by their path from the settings' own folder of tests (`config.rootDir`):
+    the outermost suites, one a file. A spec's own `file` is where its test is written, a helper's perhaps."""
+    return {suite["file"] for suite in report["suites"] if any(playwright_specs([suite]))}
 
 
 def describe(target):
@@ -517,33 +537,123 @@ class Steps:
             return None
         return self.absent(step, f"the root workspace ({manifest})", slice_name)
 
-    def package_step(self, step, env=None, one_at_a_time=False):
+    def packages_of(self, step):
+        """The packages that have the step's script, or None and the code the step ends with."""
         (kind, script, slice_name), = targets_of(step)
         assert kind == "script", step
         missing = self.workspace_missing(step)
         if missing is not None:
-            return missing
+            return None, missing
         problem = self.pnpm_settings_problem()
         if problem:
             print(f"ci: {step}: {problem}")
-            return 1
+            return None, 1
         packages = self.packages_with_script(script)
         lacking = [d for d in REQUIRED_IN.get(step, ()) if d not in packages]
         if lacking and self.require_targets:
             print(f"ci: {step}: `{script}` is missing from " + ", ".join(lacking)
                   + " (every step needs its target, T58)")
-            return 1
+            return None, 1
         if not packages:
-            return self.absent(step, f"a workspace package's `{script}` script", slice_name)
+            return None, self.absent(step, f"a workspace package's `{script}` script", slice_name)
         if lacking:
             print(f"ci: {step}: not yet in " + ", ".join(lacking) + f" ({slice_name})")
         print(f"ci: {step}: `{script}` in " + ", ".join(packages))
+        return packages, 0
+
+    def package_step(self, step, env=None, one_at_a_time=False):
+        packages, code = self.packages_of(step)
+        if packages is None:
+            return code
+        (_, script, _), = targets_of(step)
         # No --if-present: if pnpm finds no package with the script, it fails instead of passing.
         # pnpm's settings were checked above.
         command = ["pnpm", "-r"]
         if one_at_a_time:
             command.append("--workspace-concurrency=1")
         return self.shell.run(command + ["run", script], env=env)
+
+    def test_files(self, step):
+        """The step's own test files, by package: {directory: {file, …}}, from every test file in the repository,
+        those a session hasn't committed yet too. Fails on one that no step runs."""
+        code, out = self.shell.output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        if code != 0:
+            raise ValueError(f"git can't list the repository's files: {out.strip()}")
+        packages = [(directory, {name for name, _ in TESTS if targets_of(name)[0][1] in scripts})
+                    for directory, _, scripts in self.manifests()]
+        found, nobody = {}, []
+        for file in sorted(set(out.split("\0"))):
+            if not TEST_FILE.search(file) or not os.path.isfile(self.path(file)):
+                continue
+            directory, steps = max((p for p in packages if file.startswith(p[0] + "/")),
+                                   key=lambda p: len(p[0]), default=("", set()))
+            mine = next((name for name, where in TESTS
+                         if name in steps and where.search(file[len(directory) + 1:])), None)
+            if mine is None:
+                nobody.append(file)
+            elif mine == step:
+                found.setdefault(directory, set()).add(file)
+        if nobody:
+            raise ValueError("no step of ci runs " + ", ".join(nobody))
+        return found
+
+    def not_the_same(self, step, package, named, files):
+        """Why the test files a runner names aren't the package's in the repository, or None."""
+        for names, what in ((files - named, "in the repository, and never run"),
+                            (named - files, f"run, and not among {package}'s test files")):
+            if names:
+                return f"{step}: {what} (T58): " + ", ".join(sorted(names))
+        return None
+
+    def counted_step(self, step, env=None):
+        """The step's script in each package that has it, one after the other, which must run every test file the
+        package has and skip no test (T58). Every package runs, whatever became of the one before."""
+        packages, code = self.packages_of(step)
+        if packages is None:
+            return code
+        (_, script, _), = targets_of(step)
+        try:
+            files = self.test_files(step)
+        except ValueError as error:
+            print(f"ci: {step}: {error} (T58)")
+            return 1
+        failed = []
+        for package in packages:
+            folder = tempfile.mkdtemp(prefix="ci-tests-")
+            try:
+                report = os.path.join(folder, "report.json")
+                code = self.shell.run(["pnpm", "--filter", f"./{package}", "--fail-if-no-match", "run", script,
+                                       *self.report_to(step, report)], env=env)
+                if code != 0:
+                    failed.append(package)
+                    continue
+                try:
+                    ran = self.part_tests(step, report)
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                    print(f"ci: {step}: can't read which of {package}'s tests ran: {error!r}")
+                    failed.append(package)
+                    continue
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+            skipped = [name for name, did in ran if not did]
+            problem = (f"{step}: skipped, not run (T58): " + ", ".join(skipped) if skipped else
+                       self.not_the_same(step, package, {name for name, _ in ran}, files.get(package, set())))
+            if problem:
+                print(f"ci: {problem}")
+                failed.append(package)
+            else:
+                print(f"ci: {step}: {package}: each of its {len(ran)} test files ran, whole")
+        if failed:
+            print(f"ci: {step}: failed in " + ", ".join(failed))
+        return 1 if failed else 0
+
+    def report_to(self, step, report):
+        """What a step's script is given so that its runner says which tests ran, in this file: Jest's own words
+        for the app's, else Vitest's, whose own reporters go once one is named."""
+        if step == "app":
+            return ["--json", f"--outputFile={report}"]
+        on_github = ["--reporter=github-actions"] if self.environ.get("GITHUB_ACTIONS") == "true" else []
+        return ["--reporter=default", *on_github, "--reporter=json", f"--outputFile.json={report}"]
 
     def part(self, step, package, part):
         """One part of a step's tests, of the number PARTS gives the package; then what it ran, for
@@ -581,10 +691,7 @@ class Steps:
                     return 1
                 every = only + ["exec", "vitest", "list", "--filesOnly", f"--json={listed}",
                                 "--config", settings.group(1)]
-                # Vitest's own reporters, which naming one replaces, and the report.
-                on_github = ["--reporter=github-actions"] if self.environ.get("GITHUB_ACTIONS") == "true" else []
-                run = only + ["run", script, shard, "--reporter=default", *on_github, "--reporter=json",
-                              f"--outputFile.json={report}"]
+                run = only + ["run", script, shard, *self.report_to(step, report)]
                 envs = [env, env]
             print(f"ci: {step}: part {part} of {of} of {package}'s `{script}`")
             for command, its_env in zip((every, run), envs):
@@ -592,6 +699,8 @@ class Steps:
                 if code != 0:
                     return code
             try:
+                problem = self.not_the_same(step, package, self.listed_files(step, listed),
+                                            self.test_files(step).get(package, set()))
                 tests = [name for name, _ in self.part_tests(step, listed)]
                 reported = self.part_tests(step, report)
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -599,6 +708,9 @@ class Steps:
                 return 1
         finally:
             shutil.rmtree(folder, ignore_errors=True)
+        if problem:
+            print(f"ci: {problem}")
+            return 1
         ran = [name for name, did in reported if did]
         if len(ran) != len(reported):
             print(f"ci: {step}: skipped, not run (T58): " + ", ".join(n for n, did in reported if not did))
@@ -630,9 +742,21 @@ class Steps:
         if step == "web-smoke":
             return playwright_tests(document)
         files = [(entry["file"], False) for entry in document] if isinstance(document, list) else [
-            (entry["name"], all(test["status"] == "passed" for test in entry["assertionResults"]))
+            (entry["name"], bool(entry["assertionResults"])
+             and all(test["status"] == "passed" for test in entry["assertionResults"]))
             for entry in document["testResults"]]
-        return [(os.path.relpath(file, os.path.realpath(self.root)), ran) for file, ran in files]
+        return [(self.from_root(file), ran) for file, ran in files]
+
+    def listed_files(self, step, path):
+        """The files that a runner's list of every test names, by their path in the repository."""
+        if step != "web-smoke":
+            return {name for name, _ in self.part_tests(step, path)}
+        with open(path, encoding="utf-8") as f:
+            document = json.load(f)
+        return {self.from_root(os.path.join(document["config"]["rootDir"], file)) for file in playwright_files(document)}
+
+    def from_root(self, file):
+        return os.path.relpath(file, os.path.realpath(self.root))
 
     def present_targets(self):
         """The targets of TARGETS this tree has: (step, "", path) for each file, and
@@ -933,7 +1057,7 @@ class Steps:
         return self.package_step("openapi")
 
     def unit(self):
-        return self.package_step("unit")
+        return self.counted_step("unit")
 
     def web(self):
         return self.package_step("web")
@@ -986,7 +1110,7 @@ class Steps:
         return self.package_step("db-tests", env=self.database_env(), one_at_a_time=True)
 
     def privacy(self):
-        return self.package_step("privacy", env=self.database_env(), one_at_a_time=True)
+        return self.counted_step("privacy", env=self.database_env())
 
     def tools_tests(self):
         tests = sorted(glob.glob(os.path.join("tools", "ci", "*_test.py"), root_dir=self.root))
@@ -1006,7 +1130,7 @@ class Steps:
         return 1 if failed else 0
 
     def app(self):
-        return self.package_step("app")
+        return self.counted_step("app")
 
     def web_smoke(self):
         return self.package_step("web-smoke")
