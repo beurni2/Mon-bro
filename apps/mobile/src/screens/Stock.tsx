@@ -35,6 +35,7 @@ import { countsWord, grouped, promisedUnits, unitsWord } from "../pro/catalogWor
 import { useAnnounce, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Growing } from "../ui/Growing.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -219,15 +220,19 @@ export function StockList({ header, lines, stale, reading, stopped, onLine, onAd
           <Txt>{tp("stock.emptyBody")}</Txt>
         </StatusCard>
       ) : (
-        lines.map((line) => (
-          <LineCard
-            key={`${line.id}-${line.condition}`}
-            line={line}
-            onPress={() => {
-              onLine(line.id, line.condition, line.counts !== null);
-            }}
-          />
-        ))
+        <Growing total={lines.length}>
+          {(shown) =>
+            lines.slice(0, shown).map((line) => (
+              <LineCard
+                key={`${line.id}-${line.condition}`}
+                line={line}
+                onPress={() => {
+                  onLine(line.id, line.condition, line.counts !== null);
+                }}
+              />
+            ))
+          }
+        </Growing>
       )}
       {reading ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       <Problems stopped={stopped} id="stock" />

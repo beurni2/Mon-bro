@@ -24,6 +24,7 @@ import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
+import { Growing } from "../ui/Growing.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
@@ -395,44 +396,53 @@ export function Products(props: ProductsProps) {
           {props.filter ? select : null}
           {items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
           {items && items.length === 0 ? <Txt variant="sub">{tp("products.noneMatch")}</Txt> : null}
-          {items?.map((product) => (
-            <ProductCard
-              key={product.registration}
-              product={product}
-              editable={props.editable}
-              open={props.open === product.registration}
-              onOpen={() => {
-                props.onOpen(props.open === product.registration ? null : product.registration);
-              }}
-              onAvailability={(value) => {
-                props.onAvailability(product.registration, value);
-              }}
-              busy={props.busy === product.registration}
-              locked={props.busy !== null && props.busy !== product.registration}
-              error={props.error?.registration === product.registration ? props.error.text : undefined}
-              onManage={() => {
-                props.onManage([product.registration]);
-              }}
-              onPlan={
-                props.onPlan
-                  ? () => {
-                      props.onPlan?.(product.registration);
+          {items ? (
+            <Growing
+              total={items.length}
+              least={items.findIndex(({ registration }) => registration === props.open) + 1}
+            >
+              {(shown) =>
+                items.slice(0, shown).map((product) => (
+                  <ProductCard
+                    key={product.registration}
+                    product={product}
+                    editable={props.editable}
+                    open={props.open === product.registration}
+                    onOpen={() => {
+                      props.onOpen(props.open === product.registration ? null : product.registration);
+                    }}
+                    onAvailability={(value) => {
+                      props.onAvailability(product.registration, value);
+                    }}
+                    busy={props.busy === product.registration}
+                    locked={props.busy !== null && props.busy !== product.registration}
+                    error={props.error?.registration === product.registration ? props.error.text : undefined}
+                    onManage={() => {
+                      props.onManage([product.registration]);
+                    }}
+                    onPlan={
+                      props.onPlan
+                        ? () => {
+                            props.onPlan?.(product.registration);
+                          }
+                        : null
                     }
-                  : null
-              }
-              selecting={
-                selected && product.state !== "removed"
-                  ? {
-                      checked: selected.includes(product.registration),
-                      onToggle: () => {
-                        props.onToggle(product.registration);
-                      },
+                    selecting={
+                      selected && product.state !== "removed"
+                        ? {
+                            checked: selected.includes(product.registration),
+                            onToggle: () => {
+                              props.onToggle(product.registration);
+                            },
+                          }
+                        : undefined
                     }
-                  : undefined
+                    offline={props.offline}
+                  />
+                ))
               }
-              offline={props.offline}
-            />
-          ))}
+            </Growing>
+          ) : null}
           {props.filter ? null : select}
           {/* Under a filter, the products shown may be those that bring none. */}
           {!props.filter || props.filter.value === "all" ? <Notice>{tp("products.notice")}</Notice> : null}

@@ -16,6 +16,7 @@ import { AccessibilityInfo } from "react-native";
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
+import { readToTheEnd } from "./body.ts";
 import {
   addMerchant,
   app,
@@ -645,10 +646,12 @@ test("a confirmation takes fifty lines: « Tout sélectionner » stops there and
   awa();
   for (let n = 1; n <= 53; n += 1) priceAt(BRANCH, pack(`var_${String(n)}`, `Produit ${String(n)}`), past(n * 100));
   await open();
+  // The lines not drawn yet are ticked too.
   await press("prices-all");
   expect(label()).toBe("Confirmer les 50 prix");
   // Said over the button, and the lines left can't be ticked.
   expect(plain(String(screen.getByTestId("prices-outcome").props.children))).toBe("50 prix au plus à la fois.");
+  await readToTheEnd("prices");
   const left = screen.getAllByTestId(/^price-tick-/u).filter((one) => {
     const state = one.props.accessibilityState as { checked: boolean; disabled?: boolean };
     return !state.checked && state.disabled === true;

@@ -37,6 +37,7 @@ import type {
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, Chip } from "../ui/Choice.tsx";
+import { Growing } from "../ui/Growing.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
@@ -149,9 +150,15 @@ export function BoardCards({
   return (
     <>
       {simulated ? <Simulated /> : null}
-      {cards.map((card) => (
-        <BoardCard key={card.id} card={card} onOpen={onOpen} stateSaid={stateSaid} simulationSaid={simulated} />
-      ))}
+      <Growing total={cards.length}>
+        {(shown) =>
+          cards
+            .slice(0, shown)
+            .map((card) => (
+              <BoardCard key={card.id} card={card} onOpen={onOpen} stateSaid={stateSaid} simulationSaid={simulated} />
+            ))
+        }
+      </Growing>
     </>
   );
 }
