@@ -535,16 +535,24 @@ function wayBackWords(pick: Pick, environment: Environment): string {
   return t("change.recovery");
 }
 
+/** Both switches a running Plan d'offre needs to take someone new (T44): off, it takes nobody, and goes on to its end. */
+const ofOfferPlans = (key: Pick["key"]): boolean => key === "offer_plans" || key === "paid_joins";
+
 /** What the switch does: closing suspends the feature's new activity and keeps what exists; opening
  * opens only where no narrower switch closes it, and a narrower switch only where a wider one opened it.
  * Paid joins on `dev` are simulated (T44). */
 function Effect({ pick, environment }: { readonly pick: Pick; readonly environment: Environment }) {
   if (isAi(pick.key)) return pick.enabled ? <p>{t("switches.preview.onAi")}</p> : null;
   if (!pick.enabled) {
-    return (
+    const stops = t(`switches.preview.off.${pick.key}`);
+    return ofOfferPlans(pick.key) ? (
+      <>
+        <p>{stops}</p>
+        <p>{t("switches.preview.offKeptPlans")}</p>
+      </>
+    ) : (
       <p>
-        {t(`switches.preview.off.${pick.key}`)}{" "}
-        {t(pick.key === "paid_joins" ? "switches.preview.offKeptPaid" : "switches.preview.offKept")}
+        {stops} {t("switches.preview.offKept")}
       </p>
     );
   }
@@ -557,6 +565,7 @@ function Effect({ pick, environment }: { readonly pick: Pick; readonly environme
           {t("switches.preview.onNarrow")} {t("switches.preview.narrowOn")}
         </p>
       )}
+      {pick.key === "offer_plans" ? <p>{t("switches.preview.onPlans")}</p> : null}
       {pick.key === "paid_joins" && environment === "dev" ? <p>{t("switches.preview.simulated")}</p> : null}
     </>
   );

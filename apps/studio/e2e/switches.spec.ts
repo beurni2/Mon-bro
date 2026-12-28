@@ -284,6 +284,10 @@ test("turning a narrower scope on says it only closes, before and after", async 
   await expect(what(page)).toContainText(
     /Cet interrupteur ne fermera plus la fonction ici\. Une portée plus étroite ne peut que fermer\s: rien ne s’ouvrira si une portée plus large reste fermée\./u,
   );
+  // Plans alone take nobody: paying needs its own switch (T44).
+  await expect(what(page)).toContainText(
+    /Les acheteurs ne pourront rejoindre un plan que si la fonction «\sParticipations payantes\s» est activée aussi\./u,
+  );
   await reasonField(page).fill("Reprise des plans à Pissy.");
   await page.getByRole("button", { name: "Activer la fonction" }).click();
   await expect(title(page)).toHaveText("Changement enregistré");
@@ -291,6 +295,39 @@ test("turning a narrower scope on says it only closes, before and after", async 
   await expect(page.getByRole("region", { name: "Interrupteur activé" })).toHaveText(
     /^Interrupteur activé\s*Une portée plus étroite ne peut que fermer\s: rien ne s’ouvrira si une portée plus large reste fermée\.$/u,
   );
+});
+
+test("closing Plans d'offre, or their payments, says what becomes of those running (T44; A14)", async ({
+  page,
+  context,
+}) => {
+  const kept =
+    "Les plans déjà publiés vont jusqu’à leur date de fin avec les acheteurs qui ont payé. Si le minimum n’est pas atteint, leur argent leur revient. Les retraits et les remboursements continuent.";
+  const off = (feature: string) =>
+    page.getByRole("button", { name: `Désactiver ${feature} · Ouagadougou`, exact: true }).click();
+  await open(page, context, HERE, {
+    listFeatureSwitches: "example=web-switches-paid-on",
+    previewFeatureSwitch: "example=web-offers-off",
+  });
+  await off("Plans d’offre");
+  await expect(title(page)).toHaveText(/^Désactiver «\sPlans d’offre\s»$/u);
+  await expect(what(page).getByRole("paragraph")).toContainText([
+    "Les boutiques concernées ne pourront plus publier de Plan d’offre, et personne ne pourra plus rejoindre leurs plans.",
+    kept,
+  ]);
+  await accessible(page);
+  await shoot(page, "S14-desactiver-les-plans", ["1280", "390"]);
+  await open(page, context, HERE, {
+    listFeatureSwitches: "example=web-switches-paid-on",
+    previewFeatureSwitch: "example=web-paid-off",
+  });
+  await off("Participations payantes");
+  await expect(title(page)).toHaveText(/^Désactiver «\sParticipations payantes\s»$/u);
+  await expect(what(page).getByRole("paragraph")).toContainText([
+    "Personne ne pourra plus rejoindre un Plan d’offre ici. Les boutiques pourront encore en publier.",
+    kept,
+  ]);
+  await expect(what(page)).not.toContainText("historiques");
 });
 
 test("a new switch whose preview fails keeps what was chosen, and says why", async ({ page, context }) => {

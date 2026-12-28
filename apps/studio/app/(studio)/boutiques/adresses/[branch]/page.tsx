@@ -111,7 +111,7 @@ export default async function BranchCheckPage({
         canDecide: roles === null || allows(roles, "decideBranchCheck"),
         scope: branchName(branch),
         several: false,
-        plansChecked: true,
+        plansNote: null,
         moneyWaits: false,
         naming: null,
       }}

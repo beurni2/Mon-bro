@@ -9,7 +9,6 @@ import { cleanReason } from "./command.ts";
 export type VerificationStatus = VerificationBody["status"];
 export type Activity = VerificationBody["permitted_activities"][number];
 export type VerificationItem = VerificationBody["requested_items"][number];
-export type Eligibility = VerificationBody["campaign_eligibility"];
 export type OpeningHours = VerificationBody["branches"][number]["hours"][number];
 export type HistoryEvent = VerificationBody["history"][number];
 
@@ -74,6 +73,39 @@ export function submittedAt(history: readonly HistoryEvent[]): string | null {
  * the one activity paid online. */
 export const holdsMoney = (restricted: boolean, activities: readonly Activity[]): boolean =>
   restricted && activities.includes("offer_plans");
+
+/** What a shop lacks before it can publish a Plan d'offre: Mon Bro's permission is its approval, then an address approved. */
+export type PlansLack = "account" | "approval" | "address" | "opening";
+
+export type PlansFacts = Pick<VerificationBody, "campaign_eligibility" | "status" | "permitted_activities">;
+
+/** What's missing, as the API names it, for the shop as it stands. */
+export function plansLack(shop: PlansFacts): readonly PlansLack[] {
+  return shop.campaign_eligibility.missing.map((one) =>
+    one === "settlement_identity"
+      ? "account"
+      : one === "paid_feature"
+        ? "opening"
+        : shop.status === "approved"
+          ? "address"
+          : "approval",
+  );
+}
+
+/** What an approval that permits Plans d'offre leaves missing: it gives the permission itself. */
+export const plansLackAfter = (shop: PlansFacts): readonly PlansLack[] =>
+  plansLack(shop).filter((one) => one === "account" || one === "opening");
+
+/** Whether a shop may publish one, or why not. Closed to it, it reads what closes them, not what it lacks: a restriction,
+ * a suspension, or an approval without that activity, which nothing adds to it afterwards (decideVerification takes a
+ * submitted file alone). */
+export function plansStanding(shop: PlansFacts): "eligible" | "pending" | "restricted" | "suspended" | "not_permitted" {
+  const { status } = shop.campaign_eligibility;
+  if (status === "eligible") return "eligible";
+  if (shop.status === "restricted") return "restricted";
+  if (shop.status === "approved" && !shop.permitted_activities.includes("offer_plans")) return "not_permitted";
+  return status === "suspended" ? "suspended" : "pending";
+}
 
 /** The history's last step that moved the dossier, which carries Studio's last reason when Studio
  * decided. The owner's name written down since decided nothing. */
