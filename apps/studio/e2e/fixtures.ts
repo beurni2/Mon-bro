@@ -226,7 +226,7 @@ const awaDossier = {
   permitted_activities: [],
   requested_items: [],
   campaign_eligibility: {
-    status: "not_started",
+    status: "pending",
     missing: ["settlement_identity", "operational_readiness", "paid_feature"],
   },
   history: awaHistory,
@@ -245,13 +245,19 @@ const awaAfter = {
     "approved",
     {
       permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"],
+      campaign_eligibility: { status: "pending", missing: ["settlement_identity", "paid_feature"] },
       verified_names: { shop: "Maison Awa", owner: "Awa Exemple" },
     },
     "Pièces et adresse conformes.",
   ),
   restricted: awaDecided(
     "restricted",
-    { permitted_activities: ["answer_requests"], verified_names: { shop: "Maison Awa" } },
+    {
+      permitted_activities: ["answer_requests"],
+      // Restricted, it publishes no plan, whatever it has.
+      campaign_eligibility: { status: "suspended", missing: awaDossier.campaign_eligibility.missing },
+      verified_names: { shop: "Maison Awa" },
+    },
     "Stock à vérifier avant publication.",
   ),
   asked: awaDecided(
@@ -1418,7 +1424,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       // The API gives every address: the one added since has its own check, and this decision isn't its own.
       branches: [awaAddedDetails, ...awaDossier.branches],
       permitted_activities: ["answer_requests", "confirm_daily_prices"],
-      campaign_eligibility: { status: "pending", missing: ["paid_feature"] },
+      campaign_eligibility: { status: "pending", missing: ["operational_readiness", "paid_feature"] },
       // Its name when Studio approved it: the shop changed it since.
       verified_names: { shop: "Chez Awa" },
     }),
@@ -1432,6 +1438,15 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-awa-moved": { ...dossier, body: awaMoved },
   // F43: the decisions recorded, as decideVerification answers them, then as the dossier reads after.
   "web-awa-decided-approved": { ...decided, body: awaAfter.approved },
+  // Approved for the three activities: nothing left to give before it publishes a plan; then switched off by Studio.
+  "web-awa-plans-ready": {
+    ...dossier,
+    body: { ...awaAfter.approved, campaign_eligibility: { status: "eligible", missing: [] } },
+  },
+  "web-awa-plans-off": {
+    ...dossier,
+    body: { ...awaAfter.approved, campaign_eligibility: { status: "suspended", missing: ["paid_feature"] } },
+  },
   "web-awa-decided-restricted": { ...decided, body: awaAfter.restricted },
   "web-awa-decided-asked": { ...decided, body: awaAfter.asked },
   "web-awa-decided-rejected": { ...decided, body: awaAfter.rejected },
@@ -1735,6 +1750,15 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-switches-paid-on": { ...switches, body: { items: ouagaSwitches(true, true) } },
   // F45: turning Le Prix du Jour off at Ouagadougou, with 30 minutes to confirm.
   "web-prices-off": { ...switchPreview, body: pricesPreview("2026-12-02T09:10:00Z") },
+  // Each of the two switches a running Plan d'offre needs, turned off at Ouagadougou.
+  "web-offers-off": {
+    ...switchPreview,
+    body: { ...pricesPreview("2026-12-02T09:10:00Z", "fsp_offers_off"), key: "offer_plans" },
+  },
+  "web-paid-off": {
+    ...switchPreview,
+    body: { ...pricesPreview("2026-12-02T09:10:00Z", "fsp_paid_off"), key: "paid_joins" },
+  },
   // The history's way back: Le Prix du Jour turned on again at Ouagadougou.
   "web-prices-on": {
     ...switchPreview,

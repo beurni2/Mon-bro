@@ -448,10 +448,12 @@ const AUDIENCES: Readonly<
     MyCampaign: ["campaign", "participation", "outside_my_zones"],
     MyParticipationPage: ["items", "next_cursor", "server_time"],
     MyParticipation: ["campaign", "participation"],
+    // Why it ended, and how its refund stands, for its buyer alone (T9; the contract's Participation).
     Participation: [
       "id",
       "campaign_id",
       "state",
+      "ended_because",
       "held_until",
       "payment_id",
       "payment_state",
@@ -461,6 +463,7 @@ const AUDIENCES: Readonly<
       "back_if_cancelled_xof",
       "refund_owed_xof",
       "refunded_xof",
+      "refund_state",
     ],
     // What joining would commit them to, and what came of « Payer » (T33, T34).
     CampaignQuote: [
@@ -486,6 +489,7 @@ const AUDIENCES: Readonly<
     ],
     PaymentNetwork: ["id", "name"],
     CampaignJoined: ["participation", "resumed", "server_time"],
+    ParticipationCancelled: ["participation", "server_time"],
     ...SCANNED_PLAN_PAGE,
     // The prices a buyer asked for (B08, B12; T8, T11): their question, its zones, the private answers to them,
     // each shop by name, zone and public page, and the lowest public price since. Never a branch's own id.

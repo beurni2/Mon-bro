@@ -19,6 +19,7 @@ import {
   buyersWords,
   isBeforeEnd,
   isRunning,
+  keptKey,
   moreGoesBack,
   planActHref,
   planHref,
@@ -140,7 +141,7 @@ function troubleOf(plan: Plan, when: When): ReactNode {
         {stops.map((stop) => (
           <p key={stop}>{t(`plans.stop.${stop}`)}</p>
         ))}
-        {confirmed === 0 ? null : <p className="secondary">{t("plans.stopsKept")}</p>}
+        {confirmed === 0 ? null : <p className="secondary">{t(keptKey(plan))}</p>}
       </StatusPanel>
     );
   }

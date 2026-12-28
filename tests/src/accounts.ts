@@ -127,6 +127,8 @@ export async function removePaidOrders(
                      WHERE entry_id IN (SELECT id FROM app.journal_entry WHERE debit_id = ANY(${debits}))),
            entries AS (DELETE FROM app.journal_entry WHERE debit_id = ANY(${debits})),
            taken AS (DELETE FROM app.debit WHERE id = ANY(${debits})),
+           ending AS (DELETE FROM app.job WHERE kind = 'campaign.place'
+                        AND subject_id IN (SELECT id FROM app.participation WHERE order_id = ANY(${orders}))),
            places AS (DELETE FROM app.participation WHERE order_id = ANY(${orders}))
       DELETE FROM app.paid_order WHERE id = ANY(${orders})`,
   );

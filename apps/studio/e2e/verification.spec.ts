@@ -73,6 +73,8 @@ const SHOP: Readonly<Record<string, string>> = {
   "web-awa-moved": "web-shop-awa-again",
   "web-awa-approved": "web-shop-awa-let-in",
   "web-awa-after-approved": "web-shop-awa-let-in",
+  "web-awa-plans-ready": "web-shop-awa-let-in",
+  "web-awa-plans-off": "web-shop-awa-let-in",
   "web-awa-after-restricted": "web-shop-awa-restricted",
   "web-awa-after-restricted-plans": "web-shop-awa-restricted-plans",
   "web-awa-named": "web-shop-awa-restricted",
@@ -141,8 +143,8 @@ test("a shop's file: what it says of itself, each branch, what to check, then it
     /^Compte du propriétaire\s*\+226\s••\s••\s••\s14$/u,
     // A category the catalog no longer lists is named as unknown, never by its id.
     /^Catégories\s*Alimentation, Vêtements, Catégorie inconnue$/u,
-    // The Plans d'offre are checked apart from the shop (spec §18).
-    /^Plans d’offre\s*Non évalués\s*À vérifier à part\s: identité de règlement, préparation opérationnelle et activation du service\.$/u,
+    // The Plans d'offre are checked apart from the shop (spec §18): what it lacks, in plain words (ADR-073).
+    /^Plans d’offre\s*La boutique ne peut pas encore en publier\.\s*Il manque\s: un compte de versement vérifié, l’approbation de la boutique et l’ouverture des Plans d’offre pour cette boutique\.$/u,
     /^Note de la boutique\s*La façade a été repeinte/u,
     /^Inscription\s*28\s+novembre à 9\s+h$/u,
     /^Dernière modification\s*2\s+décembre à 08:30$/u,
@@ -262,7 +264,9 @@ test("a file waiting for its shop, or already decided, says so in the actions' p
   await expect(page.locator(".page-head")).not.toContainText("Dossier reçu");
   const info = page.getByRole("region", { name: "Informations de la boutique" });
   await expect(info).toContainText(/Activités permises\s*Répondre aux recherches\s*Confirmer les Prix du Jour/u);
-  await expect(info).toContainText(/Plans d’offre\s*En attente\s*À vérifier à part\s: activation du service\./u);
+  await expect(info).toContainText(
+    /Plans d’offre\s*La boutique ne peut pas en publier\s: son approbation ne le permet pas, et Studio ne permet pas encore de le changer\.\s*(?:Note|Inscription)/u,
+  );
   // The name the shop had when Studio let it in, once it has another: its account must bear that one.
   await expect(info).toContainText(
     /Nom vérifié du propriétaire\s*Pas encore enregistré\s*Nom vérifié de la boutique\s*Chez Awa/u,
@@ -537,8 +541,10 @@ test("an approval names its activities, says what it publishes and keeps its not
     /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.$/u,
     /^Note interne\s*Pièces et adresse conformes\.$/u,
   ]);
-  // The Plans d'offre aren't open by this alone (spec §18).
-  await expect(form(page)).toContainText("Les Plans d’offre demandent en plus des vérifications à part.");
+  // The Plans d'offre aren't open by this alone (spec §18): what the shop still needs, but not the permission given here.
+  await expect(form(page)).toContainText(
+    "Pour publier un Plan d’offre, il lui faudra aussi un compte de versement vérifié et l’ouverture des Plans d’offre pour cette boutique.",
+  );
   expect(await sent(DECISIONS)).toEqual([]);
   await accessible(page);
   await shoot(page, "S03-decision");
@@ -558,6 +564,9 @@ test("an approval names its activities, says what it publishes and keeps its not
   await expect(page.getByRole("region", { name: "Informations de la boutique" })).toContainText(
     /Nom vérifié du propriétaire\s*Awa Exemple\s*Catégories/u,
   );
+  await expect(page.getByRole("region", { name: "Informations de la boutique" })).toContainText(
+    /Plans d’offre\s*La boutique ne peut pas encore en publier\.\s*Il manque\s: un compte de versement vérifié et l’ouverture des Plans d’offre pour cette boutique\./u,
+  );
   const requests = await sent(DECISIONS);
   expect(requests).toHaveLength(1);
   expect(requests[0]?.fields).toEqual({
@@ -571,6 +580,36 @@ test("an approval names its activities, says what it publishes and keeps its not
   expect(requests[0]?.bearer).toBe("mock-access-token-studio");
   await accessible(page);
   await shoot(page, "S03-decision-enregistree");
+});
+
+test("an approval that leaves an activity out says it can't be added later, and nothing of plans it doesn't permit", async ({
+  page,
+  context,
+}) => {
+  await openFile(page, context);
+  await row(page, APPROVE).click();
+  await box(page, "Répondre aux recherches").check();
+  await note(page).fill(NOTE);
+  await toCheck(page);
+  await expect(checked(page).filter({ hasText: "Dès la confirmation" })).toHaveText(
+    /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.\s*Studio ne permet pas encore d’ajouter une activité plus tard\.$/u,
+  );
+  await expect(form(page)).not.toContainText("Pour publier un Plan d’offre");
+});
+
+test("a shop with nothing left to give may publish at one of its addresses at least; one switched off can't, whatever it lacks", async ({
+  page,
+  context,
+}) => {
+  const info = page.getByRole("region", { name: "Informations de la boutique" });
+  await openFile(page, context, "web-awa-plans-ready");
+  await expect(info).toContainText(
+    /Plans d’offre\s*La boutique peut en publier, à une de ses adresses au moins\.\s*(?:Note|Inscription)/u,
+  );
+  await openFile(page, context, "web-awa-plans-off");
+  await expect(info).toContainText(
+    /Plans d’offre\s*La boutique ne peut pas en publier tant qu’elle est suspendue\.\s*(?:Note|Inscription)/u,
+  );
 });
 
 test("an address added since the file was sent is told apart in what's checked, and in what a decision covers and opens (FQ146)", async ({
@@ -599,7 +638,7 @@ test("an address added since the file was sent is told apart in what's checked, 
   await toCheck(page);
   await expect(checked(page)).toContainText([
     /^Concerne\s*Boutique Awa\s· Pissy$/u,
-    /La page publique de la boutique devient visible\.\s*Une autre adresse, déjà approuvée, le devient aussi\s: Awa Marché\s· Pissy\.$/u,
+    /La page publique de la boutique devient visible\.\s*Une autre adresse, déjà approuvée, le devient aussi\s: Awa Marché\s· Pissy\.\s*Studio ne permet pas encore d’ajouter une activité plus tard\.$/u,
   ]);
   await shoot(page, "S03-approuver-adresse-ajoutee", ["1280", "390"]);
   // A refusal opens nothing, whichever address.
@@ -628,12 +667,13 @@ test("a restriction names what it keeps and what it takes away, and leaves out a
   await expect(box(page, "Répondre aux recherches")).toBeFocused();
   await accessible(page);
   await shoot(page, "S03-restreindre", ["1280", "390"]);
-  // With campaigns kept, the shop may be paid online: its money waits as long as it's restricted (T42).
+  // With campaigns kept, that activity is closed as long as the shop is restricted.
   await box(page, "Confirmer les Prix du Jour").uncheck();
   await toCheck(page);
   await expect(checked(page).filter({ hasText: "Dès la confirmation" })).toHaveText(
-    /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.\s*L’argent des ventes en ligne attend tant que la boutique est restreinte\s: aucun versement ne part\.\s*Studio ne permet pas encore de lever une restriction\.$/u,
+    /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.\s*La boutique ne pourra pas publier de Plan d’offre tant qu’elle est restreinte\.\s*Studio ne permet pas encore de lever une restriction\.$/u,
   );
+  await expect(form(page)).not.toContainText("Pour publier un Plan d’offre");
   await accessible(page);
   await shoot(page, "S03-restreindre-verifier");
   await form(page).getByRole("button", { name: "Modifier" }).click();
@@ -647,7 +687,7 @@ test("a restriction names what it keeps and what it takes away, and leaves out a
     /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.\s*Studio ne permet pas encore de lever une restriction\.$/u,
     /^Motif lu par la boutique\s*Stock à vérifier avant publication\.$/u,
   ]);
-  await expect(form(page)).not.toContainText("Les Plans d’offre demandent");
+  await expect(form(page)).not.toContainText("Pour publier un Plan d’offre");
   await answers(context, "web-awa-after-restricted", { decideVerification: "example=web-awa-decided-restricted" });
   await press(page, "Confirmer et restreindre");
   await expect(result(page)).toHaveText("Décision enregistrée");
@@ -683,6 +723,8 @@ test("a refusal says it closes the file, and its reason is what the shop reads (
   await expect(result(page)).toHaveText("Décision enregistrée");
   await expect(page.locator(".page-head .badge")).toHaveText("Refusée");
   await expect(decision(page)).toContainText(`Motif lu par la boutique${REJECTED}`);
+  // Refused, it has nothing to publish: its Plans d'offre aren't spoken of.
+  await expect(page.getByRole("region", { name: "Informations de la boutique" })).not.toContainText("Plans d’offre");
   expect((await sent(DECISIONS))[0]?.fields).toEqual({ decision: "reject", reason: REJECTED });
   await shoot(page, "S03-refus-enregistre", ["1280", "390"]);
 });
@@ -902,6 +944,10 @@ test("the owner's verified name is written down once the shop is let in, then co
 }) => {
   await openFile(page, context, "web-awa-after-restricted");
   const info = page.getByRole("region", { name: "Informations de la boutique" });
+  // What closes the Plans d'offre to it, and not what it would lack besides.
+  await expect(info).toContainText(
+    /Plans d’offre\s*La boutique ne peut pas en publier tant qu’elle est restreinte\.\s*(?:Note|Inscription)/u,
+  );
   const naming = decision(page).locator("details[open]");
   const confirm = async (example: string, choice: string) => {
     await answers(context, example, { recordVerifiedOwnerName: choice });

@@ -87,7 +87,8 @@ export const laterThan = (tx: Tx, id: string): Rest => tx`(${bySoonest(tx)}) >
  * zone `place`, with its order and limit), each as it stands at `now`: ended if it has, else open from its opening,
  * closed from its close (T3: a half-open window). Its line is short of units when more are uncovered than its lapsed reservations will give back.
  * Its places are counted in the same statement, and as they stood at `now` (T1, T37): one taken after it doesn't count
- * yet, and one confirmed after it was still being paid. So they're never more than the plan has.
+ * yet, and one confirmed after it was still being paid. So they're never more than the plan has. Once it has ended they're
+ * its end's, for good (T36), whatever its places have become.
  */
 export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
   const at = pgInstant(now.epochMicroseconds);
@@ -105,7 +106,8 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
                 WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
                 WHEN ${at}::timestamptz < c.closes_at THEN 'open' ELSE 'verifying' END AS state,
            ${campaignStops(tx, { branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product,
-           ${us(tx, tx`e.ended_at`)} AS ended_us, taken.confirmed, taken.being_paid, c.terms_hash,
+           ${us(tx, tx`e.ended_at`)} AS ended_us, COALESCE(e.confirmed, taken.confirmed) AS confirmed,
+           CASE WHEN e.campaign_id IS NULL THEN taken.being_paid ELSE 0 END AS being_paid, c.terms_hash,
            (c.published_at > ${at} OR COALESCE(e.ended_at > ${at}, false)) AS ahead, shop.public_id AS shop_public_id, shop.name AS shop_name,
            place.id AS zone_id, place.name AS zone_name
     FROM app.campaign c

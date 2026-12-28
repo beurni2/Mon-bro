@@ -132,7 +132,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 6a | `api/st6-join` | The quote, the acceptances, the place and its payment (`docs/plans/stage-6-join.md`). « Paid joins » stays off on `dev` until 7d | F01, F02, A11 | B17's quote |
 | 6b | `api/st6-partner-page` | The page's address, and the simulated partner's page (`docs/plans/stage-6-partner-page.md`) | | B18 |
 | 6c | `api/st6-admit` | The partner's word and the place; late money; one taken back, or a case decided, before the end; another sum (`docs/plans/stage-6-admit.md`) | F03 to F05, F10's first half, F13's admission, P07, CAT-11 | |
-| 6d | `api/st6-leave` | Cancelling a place; a plan cancelled with places paid, by the shop | F06 | |
+| 6d | `api/st6-leave` | Cancelling a place; a plan cancelled with places paid, by the shop (`docs/plans/stage-6-leave.md`) | F06 | |
 | 7a | `api/st6-close` | The roster, the check, the decision | F07, F08, F15 | |
 | 7b | `api/st6-purchase` | The fourth source in the database and in every read of a reservation; the counter refuses it until 8a. The movement `allot`: what a reservation holds (0052) and the exception of a line short of units (0028) know `reserve` alone, and would refuse a plan that succeeds with a piece missing. After `allot`, a paid piece is in `reserved`: a product archived meanwhile must still take a loss there, as 0080 lets it while the piece is in the pool | T22, T23; a plan that succeeds with one unit uncovered | |
 | 7c | `api/st6-close-money` | Each buyer's money and purchase after the end | F09, F11, F16's plan half | |

@@ -390,6 +390,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     PaymentNetwork: ["id", "name"],
     CampaignJoined: ["participation:Participation", "resumed", "server_time"],
+    ParticipationCancelled: ["participation:Participation", "server_time"],
     ...PLAN_PAGE,
     // The prices a buyer asked for (B08, B12; spec §6; T8, T10, T11): their own question and its zones, the
     // private answers given to them, each with its shop by name, zone and public page, and the lowest public
