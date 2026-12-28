@@ -569,7 +569,7 @@ def expected_jobs():
     jobs = {"ci": {"name": "wait for ci", "runs-on": "ubuntu-24.04", "timeout-minutes": "45",
                    "permissions": {"contents": "read", "actions": "read"},
                    "steps": [{"uses": pinned["actions/checkout"],
-                              "with": {"persist-credentials": "false", "sparse-checkout": "tools/ci"}},
+                              "with": {"persist-credentials": "false"}},
                              {"name": "wait-ci", "env": {"GITHUB_TOKEN": "${{ github.token }}"},
                               "run": "python3 tools/ci/deploy_dev_steps.py wait-ci"}]}}
     needs = {"migrate": "ci", "deploy-api": "migrate", "deploy-studio": "deploy-api", "deploy-site": "deploy-api",
@@ -580,6 +580,12 @@ def expected_jobs():
         jobs[name] = {**script_job(name), "needs": needs[name], "env": {"OPS_SCRIPT": name}}
     jobs["supabase-probe"]["if"] = PROBE_IF
     return jobs
+
+
+# What makes git give up on a download that has all but stopped, for actions/checkout to ask again.
+GIVES_UP = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
+# actions/checkout v7.0.1, src/retry-helper.ts: three tries, up to twenty seconds between two.
+CHECKOUT_TRIES, CHECKOUT_PAUSE = 3, 20
 
 
 class WorkflowFileTest(unittest.TestCase):
@@ -609,10 +615,41 @@ class WorkflowFileTest(unittest.TestCase):
         self.assertEqual(text(theirs), self.document)
 
     def test_the_file_holds_these_keys_and_no_other(self):
-        self.assertEqual(list(self.document), ["name", "on", "permissions", "concurrency", "defaults", "jobs"])
+        self.assertEqual(list(self.document), ["name", "on", "permissions", "concurrency", "env", "defaults", "jobs"])
         self.assertEqual(self.document["name"], "deploy-dev")
         self.assertEqual(self.document["permissions"], {})
+        self.assertEqual(self.document["env"], GIVES_UP)
         self.assertEqual(self.document["defaults"], {"run": {"shell": "bash"}})
+
+    def test_every_try_of_a_download_that_stands_still_fits_the_checkout_s_limit(self):
+        tries = CHECKOUT_TRIES * int(GIVES_UP["GIT_HTTP_LOW_SPEED_TIME"]) + (CHECKOUT_TRIES - 1) * CHECKOUT_PAUSE
+        limits = [int(step["timeout-minutes"]) for job in self.document["jobs"].values() for step in job["steps"]
+                  if step.get("uses", "").startswith("actions/checkout@") and "timeout-minutes" in step]
+        self.assertEqual(len(limits), len(CHAIN))
+        self.assertLessEqual(tries, min(limits) * 60)
+
+    def test_ci_gives_up_on_such_a_download_too(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            text = f.read()
+        top = re.search(r"^env:\n(.*?)^(?=[a-z])", text, re.M | re.S)
+        self.assertIsNotNone(top, "ci.yml has no top-level `env:`")
+        lines = [line.split("#")[0].strip() for line in top.group(1).splitlines()]
+        self.assertEqual([line for line in lines if line], [f"{name}: {value}" for name, value in GIVES_UP.items()])
+        # No job and no step sets them otherwise.
+        self.assertEqual(text.count("GIT_HTTP_LOW_SPEED"), len(GIVES_UP))
+
+    def test_no_job_s_files_come_in_a_download_nothing_asks_for_again(self):
+        # actions/checkout asks again for its first download alone, and `filter` or `sparse-checkout` leaves
+        # files for a second one. The guards' history is ci_steps.py's (GuardsStepTest).
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            ci = f.read()
+        for name, text in (("ci.yml", ci), ("deploy-dev.yml", self.text)):
+            with self.subTest(workflow=name):
+                asked = re.findall(r"^      - uses: actions/checkout@.*\n((?:        .*\n)+)", text, re.M)
+                self.assertEqual(len(asked), text.count("actions/checkout@"))
+                given = {line.split("#")[0].strip() for step in asked for line in step.splitlines()}
+                self.assertEqual(given, {"with:", "persist-credentials: false"}
+                                 | ({"timeout-minutes: 5"} if name == "deploy-dev.yml" else set()))
 
     def test_it_runs_only_on_a_push_to_main(self):
         self.assertEqual(self.document["on"], {"push": {"branches": ["main"]}})

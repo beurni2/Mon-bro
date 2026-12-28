@@ -34,6 +34,13 @@ concurrency:
   group: ops-dev
   cancel-in-progress: false
 
+# Git gives up on a download that has all but stopped for a minute, and actions/checkout then asks again, three times
+# in all: GitHub's has stood still for twenty minutes, long enough to cut a job before its first check (docs/LIMITATIONS.md,
+# 2026-12-28). It asks again for its first download alone, so every job takes all its files in that one.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000  # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: 60  # seconds
+
 defaults:
   run:
     shell: bash
@@ -51,7 +58,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tools/ci
       - name: wait-ci
         env:
           GITHUB_TOKEN: ${{ github.token }}

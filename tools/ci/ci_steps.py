@@ -61,7 +61,9 @@ their targets:
   guards        guard 1 (ci_config_guard.py), guard 2 (journal_check.py --branch), the ratchet
                 and guard 3 (log_numbers.py: no ADR, FQ or limitation written twice by a union
                 merge, ADR-037); all four skipped on main, where tools-tests' log_numbers_test.py
-                still reads the real logs
+                still reads the real logs. On a runner, whose checkout has this commit alone, it
+                first fetches main's history and files, each up to three times
+                (docs/LIMITATIONS.md, 2026-12-28)
   ratchet       the ratchet alone, as the guards step runs it
   verdict       the final `ci` job: fails unless every job in $NEEDS (the workflow's
                 `toJSON(needs)`) succeeded, and the parts of each step in PARTS, by their jobs'
@@ -129,6 +131,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -262,6 +265,9 @@ AUDIT_SECONDS = 150
 # pnpm 12 reads `registry` there, and a server that answers `{}` to the bulk advisory request
 # would make any audit clean (Tadayo PR #157's review). Installs are held by the lockfile's hashes.
 AUDIT_REGISTRY = "https://registry.npmjs.org/"
+# The guards' own downloads, asked for again as actions/checkout does its own.
+HISTORY_TRIES = 3
+HISTORY_PAUSE = 10
 # pnpm's two tarballs (above): the wrapper, and its binary for each platform setup-pnpm runs on,
 # as (platform.system(), platform.machine()) names it: GitHub's x86-64 Linux runners, and its arm64
 # macOS runner (`xcode-27`), where app-release builds the iPhone app (app_release_steps.py).
@@ -354,6 +360,9 @@ class Shell:
         except subprocess.TimeoutExpired:
             return None, ""
         return result.returncode, result.stdout
+
+    def wait(self, seconds):
+        time.sleep(seconds)
 
     @staticmethod
     def _env(extra):
@@ -1015,11 +1024,38 @@ class Steps:
         if self.on_main():
             print("ci: guards: skipped on main")
             return 0
+        if self.history():
+            return 1
         guard_1 = self.shell.run([sys.executable, "tools/ci/ci_config_guard.py"])
         guard_2 = self.shell.run([sys.executable, "tools/ci/journal_check.py", "--branch"])
         ratchet = self.shell.run([sys.executable, "tools/ci/ci_steps.py", "ratchet"])
         guard_3 = self.shell.run([sys.executable, "tools/ci/log_numbers.py"])
         return 1 if guard_1 or guard_2 or ratchet or guard_3 else 0
+
+    def history(self):
+        """What the guards compare a branch with: main's commits and folders and this one's, then the files as they
+        were where the branch left main, which the guards read. A runner's checkout has this commit alone, so
+        that its files come in the one download actions/checkout asks for again; these two are asked for again
+        here. The other commits' files stay at GitHub. A whole clone, a session's, is left as it is."""
+        code, out = self.shell.output(["git", "rev-parse", "--is-shallow-repository", "HEAD"])
+        shallow, _, commit = out.strip().partition("\n")
+        if code != 0 or shallow not in ("true", "false"):
+            print(f"ci: guards: can't read the checkout: {out.strip()}")
+            return 1
+        if shallow == "false":
+            return 0
+        for what, cmd in (("history", ["git", "fetch", "--quiet", "--no-tags", "--unshallow", "--filter=blob:none",
+                                       "origin", "+refs/heads/main:refs/remotes/origin/main", commit]),
+                          ("files", ["git", "diff", "--shortstat", "origin/main...HEAD"])):
+            for tries in range(HISTORY_TRIES):
+                if tries:
+                    self.shell.wait(HISTORY_PAUSE)
+                if self.shell.run(cmd) == 0:
+                    break
+            else:
+                print(f"ci: guards: main's {what} didn't come from GitHub, asked for {HISTORY_TRIES} times")
+                return 1
+        return 0
 
     def ratchet(self):
         code, out = self.shell.output(["git", "merge-base", "origin/main", "HEAD"])

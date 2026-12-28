@@ -67,6 +67,7 @@ class FakeShell:
     def __init__(self, codes=None, outputs=None, pnpm_reading=None):
         self.commands = []
         self.envs = []
+        self.waits = []
         self.codes = codes or {}
         self.outputs = outputs or {}
         # The pnpm steps ask pnpm how it reads pnpm-workspace.yaml: kept apart from `commands`.
@@ -77,6 +78,9 @@ class FakeShell:
         self.commands.append(cmd)
         self.envs.append(env)
         return self.codes.get(cmd[-1], 0) if cmd else 0
+
+    def wait(self, seconds):
+        self.waits.append(seconds)
 
     def output(self, cmd, env=None):
         if cmd[:2] == ["node", "--version"]:
@@ -1456,22 +1460,60 @@ class GuardsStepTest(StepsTest):
     GUARDS = [["tools/ci/ci_config_guard.py"], ["tools/ci/journal_check.py", "--branch"],
               ["tools/ci/ci_steps.py", "ratchet"], ["tools/ci/log_numbers.py"]]
 
+    ASKED = ["git", "rev-parse", "--is-shallow-repository", "HEAD"]
+    WHOLE = {"git": (0, "false\n" + "a" * 40 + "\n")}
+    # A runner's checkout: this commit alone.
+    SHALLOW = {"git": (0, "true\n" + "a" * 40 + "\n")}
+    HISTORY = ["git", "fetch", "--quiet", "--no-tags", "--unshallow", "--filter=blob:none", "origin",
+               "+refs/heads/main:refs/remotes/origin/main", "a" * 40]
+    FILES = ["git", "diff", "--shortstat", "origin/main...HEAD"]
+
     def test_all_four_run_off_main(self):
         for branch in ["api/st0-ci", "api/st0-main"]:
             with self.subTest(branch=branch):
-                shell = FakeShell()
+                shell = FakeShell(outputs=self.WHOLE)
                 code, _ = self.step("guards", environ={"GITHUB_REF_NAME": branch}, shell=shell)
                 self.assertEqual(code, 0)
-                self.assertEqual([c[1:] for c in shell.commands], self.GUARDS)
+                self.assertEqual(shell.commands[0], self.ASKED)
+                self.assertEqual([c[1:] for c in shell.commands[1:]], self.GUARDS)
+
+    def test_a_runner_s_checkout_gets_main_s_history_and_files_first(self):
+        shell = FakeShell(outputs=self.SHALLOW)
+        code, _ = self.step("guards", environ={"GITHUB_REF_NAME": "x"}, shell=shell)
+        self.assertEqual(code, 0)
+        self.assertEqual(shell.commands[:3], [self.ASKED, self.HISTORY, self.FILES])
+        self.assertEqual([c[1:] for c in shell.commands[3:]], self.GUARDS)
+
+    def test_either_that_doesn_t_come_is_asked_for_three_times_then_fails_the_step(self):
+        for what, late in (("history", self.HISTORY), ("files", self.FILES)):
+            for refused in range(1, 4):
+                with self.subTest(what=what, refused=refused):
+                    shell = FakeShell(outputs=self.SHALLOW)
+                    answers = iter([128] * refused)
+                    shell.run = lambda cmd, env=None, run=shell.run: (run(cmd, env) if cmd != late
+                                                                      else next(answers, 0) or run(cmd, env))
+                    code, out = self.step("guards", environ={"GITHUB_REF_NAME": "x"}, shell=shell)
+                    self.assertEqual(shell.waits, [10] * min(refused, 2))
+                    self.assertEqual(code, int(refused == 3), out)
+                    self.assertEqual([c[1:] for c in shell.commands if c[0] != "git"],
+                                     [] if refused == 3 else self.GUARDS)
+                    self.assertEqual(f"main's {what} didn't come from GitHub, asked for 3 times" in out, refused == 3)
+
+    def test_a_checkout_that_can_t_be_read_fails_the_step(self):
+        shell = FakeShell(outputs={"git": (128, "fatal: not a git repository")})
+        code, out = self.step("guards", environ={"GITHUB_REF_NAME": "x"}, shell=shell)
+        self.assertEqual(code, 1)
+        self.assertIn("not a git repository", out)
+        self.assertEqual(shell.commands, [self.ASKED])
 
     def test_any_failing_fails_the_step_and_all_still_run(self):
         for failing in ["tools/ci/ci_config_guard.py", "--branch", "ratchet",
                         "tools/ci/log_numbers.py"]:
             with self.subTest(failing=failing):
-                shell = FakeShell(codes={failing: 1})
+                shell = FakeShell(codes={failing: 1}, outputs=self.WHOLE)
                 code, _ = self.step("guards", environ={"GITHUB_REF_NAME": "x"}, shell=shell)
                 self.assertEqual(code, 1)
-                self.assertEqual(len(shell.commands), 4)
+                self.assertEqual([c[1:] for c in shell.commands[1:]], self.GUARDS)
 
     def test_skipped_on_main(self):
         code, out = self.step("guards", environ={"GITHUB_REF_NAME": "main"})

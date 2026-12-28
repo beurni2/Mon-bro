@@ -19,6 +19,13 @@ concurrency:
   group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Git gives up on a download that has all but stopped for a minute, and actions/checkout then asks again, three times
+# in all: GitHub's has stood still for twenty minutes, long enough to cut a job before its first check (docs/LIMITATIONS.md,
+# 2026-12-28). It asks again for its first download alone, so every job takes all its files in that one.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000  # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: 60  # seconds
+
 defaults:
   run:
     shell: bash
@@ -351,9 +358,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0  # the guards compare the branch with origin/main
-          filter: blob:none  # no other commits' files (evidence's screenshots); the guards fetch those they read
           persist-credentials: false
+      # The guards compare the branch with origin/main: the step fetches what they need of it (ci_steps.py `history`).
       - run: python3 tools/ci/ci_steps.py guards
 
   ci:
@@ -368,7 +374,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tools/ci
       - name: every job succeeded, and their parts ran every test
         env:
           NEEDS: ${{ toJSON(needs) }}
