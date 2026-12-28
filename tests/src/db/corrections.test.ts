@@ -208,15 +208,10 @@ describe("a correction of our accounts (FQ127; T40, T43)", () => {
     }));
   it("makes nothing of money that no line says without that answer, a fee or a loss either (T34)", () =>
     rolledBack(sql, async (tx) => {
-      const day = { ...BOOKS, id: id("pst"), day: "2027-01-04", opening_xof: -300, closing_xof: -300, lines: 0 };
-      const [raw, received_at] = [Buffer.from("-300"), "2027-01-05T06:00:00Z"];
-      const digest = createHash("sha256").update(raw).digest("hex");
-      await newBooks(tx);
-      await tx`INSERT INTO app.partner_statement ${tx({ ...day, raw, digest, received_at })}`;
-      const { difference, author, correction, proposes, decides, settles, posts } = await taking(tx, {
-        ...{ movement: "off_statement", provider_reference: day.day, statement_id: day.id },
-        partner_at: `${day.day}T00:00:00Z`,
-      });
+      const { difference, author, correction, proposes, decides, settles, posts } = await taking(
+        tx,
+        await atNight(tx, -300),
+      );
       for (const [kind, entry] of [
         ["partner_fee", "partner_fee"],
         ["loss", "money_out_lost"],
@@ -249,6 +244,19 @@ describe("a correction of our accounts (FQ127; T40, T43)", () => {
     }));
 });
 
+/** The start of 4 January, which its statement says the account began with `xof`: a difference about that, with no line. */
+async function atNight(tx: TransactionSql, xof: number): Promise<Row> {
+  const day = { ...BOOKS, id: id("pst"), day: "2027-01-04", opening_xof: xof, closing_xof: xof, lines: 0 };
+  const [raw, received_at] = [Buffer.from(String(xof)), "2027-01-05T06:00:00Z"];
+  const digest = createHash("sha256").update(raw).digest("hex");
+  await newBooks(tx);
+  await tx`INSERT INTO app.partner_statement ${tx({ ...day, raw, digest, received_at })}`;
+  return {
+    ...{ movement: "off_statement", provider_reference: day.day, statement_id: day.id },
+    partner_at: `${day.day}T00:00:00Z`,
+  };
+}
+
 /** 300 that came in on 4 January and that nothing of ours explains, or what `over` says instead. */
 const coming = (tx: TransactionSql, over: Row = {}) => taking(tx, { movement: "other", direction: "in", ...over });
 /** The same, beside what the test already has. */
@@ -274,6 +282,17 @@ describe("what Mon Bro itself puts at the partner (FQ149; spec §16; T38, T40, T
       // Nor does its entry go without it, or by a correction that says something else.
       expect(await atCommit(tx, posts(its, "own_money_in"))).toBe(REFUSED);
       expect(await atCommit(tx, decides(its, "refused"), posts(its, "own_money_in"))).toBe(REFUSED);
+    }));
+  it("may have come with no line, between two days", () =>
+    rolledBack(sql, async (tx) => {
+      const { difference, author, correction, proposes, decides, settles, posts } = await coming(
+        tx,
+        await atNight(tx, 300),
+      );
+      const its = correction({ kind: "own_money" });
+      const all = [proposes(its), decides(its), posts(its, "own_money_in"), settles()];
+      expect(await atCommit(tx, ...all)).toBe(REFUSED);
+      expect(await atCommit(tx, answers(difference.id, author), ...all)).toBe("none");
     }));
   it("nor by a correction that says something else", () =>
     rolledBack(sql, async (tx) => {

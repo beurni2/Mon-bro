@@ -68,14 +68,14 @@ ALTER TABLE app.correction
     CHECK (pg_catalog.num_nonnulls(difference_id, case_id) = 1 AND (case_id IS NULL) = (shop_message IS NULL)
            AND CASE WHEN case_id IS NULL THEN kind IN ('keep_ours', 'match_payment', 'partner_fee', 'loss', 'own_money')
                     ELSE kind IN ('shop_bears', 'loss') END);
--- It's all of some money that came in and that is about nothing of ours, as such a movement always is (0070), counted once
--- whatever the partner says of it later, by a proof of where it came from.
+-- It's all of some money that came in, on a line that nothing of ours is about, as such a movement always is (0070), or on
+-- none (0087), counted once whatever the partner says of it later, by a proof of where it came from.
 CREATE FUNCTION app.check_own_money() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM app.difference f
-    WHERE f.id = NEW.difference_id AND f.kind = 'partner_only' AND f.direction = 'in' AND f.movement IN ('other')
+    WHERE f.id = NEW.difference_id AND f.kind = 'partner_only' AND f.direction = 'in' AND f.movement IN ('other', 'off_statement')
       AND f.partner_xof * f.partner_times = NEW.amount_xof
       AND EXISTS (SELECT 1 FROM app.difference_proof p WHERE p.difference_id = f.id)
       AND NOT EXISTS (
