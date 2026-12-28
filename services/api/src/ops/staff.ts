@@ -20,6 +20,7 @@ import { STUDIO_ROLES, type StudioRole } from "../authz/actor.ts";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { contractInstant, later, pgInstant } from "../time/instants.ts";
+import { lockCounters } from "../auth/code-limits.ts";
 import { LIMITS } from "../auth/limits.ts";
 import { activeStudioRoles } from "../auth/roles.ts";
 
@@ -35,16 +36,6 @@ export class StaffCommandError extends Error {}
 
 function isRole(value: string | undefined): value is StudioRole {
   return value !== undefined && (STUDIO_ROLES as readonly string[]).includes(value);
-}
-
-/** Locks the number's limit row, made if it doesn't exist yet: the sign-in locks it first too. */
-async function lockNumber(tx: postgres.TransactionSql, phone: string): Promise<void> {
-  await tx`
-    INSERT INTO app.sign_in_limit (limit_key, window_started_at, codes, wrong_tries, last_code_at)
-    VALUES (${`phone:${phone}`}, '-infinity', 0, 0, NULL)
-    ON CONFLICT (limit_key) DO NOTHING
-  `;
-  await tx`SELECT limit_key FROM app.sign_in_limit WHERE limit_key = ${`phone:${phone}`} FOR UPDATE`;
 }
 
 /** Locks the account's Studio sessions that aren't revoked, with when each ends. */
@@ -117,7 +108,7 @@ export async function runStaffCommand(
   const who = `the account ending ${phone.slice(-2)}`;
 
   return deps.sql.begin(async (tx): Promise<StaffReport> => {
-    await lockNumber(tx, phone);
+    await lockCounters(tx, `phone:${phone}`);
     const existing = await accountOf(tx, phone);
 
     switch (command) {

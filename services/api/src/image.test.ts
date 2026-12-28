@@ -132,8 +132,8 @@ describe("Dockerfile", () => {
     expect(args).toHaveLength(1);
     expect(args[0]?.args).toMatch(/^NODE_IMAGE=node:\d+\.\d+\.\d+-trixie-slim@sha256:[0-9a-f]{64}$/);
     const version = pinnedNode(read(DOCKERFILE));
-    // .nvmrc names a major (ci and the workflows take the release of it their runner holds, which can
-    // be an older one); the image moves by hand.
+    // .nvmrc names a major; ci and the workflows name the whole release (tools/ci/toolchain.py). The
+    // image moves by hand.
     expect(version.split(".")[0]).toBe(read(".nvmrc").trim());
     // x86-64 Linux, as Fly's machines are, so the checked pnpm binary is the one that runs.
     expect(stages().map((stage) => stage[0]?.args)).toEqual([

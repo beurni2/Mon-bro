@@ -504,8 +504,9 @@ function accountTurn(
  * clock after it (T1); a read-only thread STATE_CONFLICT; the message, `thread.message_sent` with ids and
  * the author's side (T46), the receipt. A retry with the key answers the same message, once, as it is now:
  * hidden since, its body empty (`finish`; Studio's hiding empties the receipt's copy too, ./studio-moderation.ts
- * `hideMessage`). Text that looks
- * like contact details isn't refused: the other side reports it (`contact_details`).
+ * `hideMessage`). The message keeps its delivery id for good, so a retry whose receipt has gone since
+ * (./records-sweep.ts) answers that message too, never a second one. Text that looks like contact details
+ * isn't refused: the other side reports it (`contact_details`).
  */
 export async function sendThreadMessage(
   deps: Deps,
@@ -546,6 +547,25 @@ export async function sendThreadMessage(
       await tx`SELECT 1 FROM app.intent WHERE id = ${facts.intent_id} FOR SHARE`;
       const who = await asWriter(deps, tx, request, facts, body.branch_id, false);
       if ("refusal" in who) return who;
+      const sent = (message: MessageRow): Outcome => ({
+        ok: {
+          status: 201,
+          audience: audienceOf(who.side),
+          schema: "ThreadMessage",
+          value: messageOf(message),
+          now: who.now,
+        },
+      });
+      // This key's message is already there when its receipt has gone (./records-sweep.ts): that message again,
+      // when it's the one asked for. Studio's hiding waits for the new receipt, to empty it too (ADR-059).
+      const [before] = await tx<(MessageRow & { readonly thread_id: string })[]>`
+        SELECT id, thread_id, author, body, hidden_at IS NOT NULL AS hidden,
+               (EXTRACT(EPOCH FROM sent_at) * 1000000)::int8::text AS sent_us
+        FROM app.thread_message WHERE sent_by = ${who.person.userId} AND delivery_id = ${key} FOR SHARE`;
+      if (before !== undefined) {
+        const same = before.thread_id === threadId && before.author === who.side && before.body === body.body;
+        return same ? sent(before) : { refusal: "IDEMPOTENCY_MISMATCH" };
+      }
       if (!who.open) return CONFLICT;
       const id = newId("msg");
       const [row] = await tx<MessageRow[]>`
@@ -570,15 +590,7 @@ export async function sendThreadMessage(
           author: who.side,
         },
       });
-      return {
-        ok: {
-          status: 201,
-          audience: audienceOf(who.side),
-          schema: "ThreadMessage",
-          value: messageOf(row),
-          now: who.now,
-        },
-      };
+      return sent(row);
     },
     hiddenSince(deps),
   );

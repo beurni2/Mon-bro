@@ -61,6 +61,7 @@ const WORK_OF: Readonly<Record<Waited, Work>> = {
   "upload.retention": "cleanup",
   "ai.purge": "cleanup",
   "voice.sweep": "cleanup",
+  "records.sweep": "cleanup",
 };
 
 /** How long a job may wait, or fail, before it's late. */
