@@ -49,6 +49,7 @@ A case about what the shop supplied isn't closed by « Résoudre le dossier », 
 - **Appeals.** The buyer's: answered as today, or turned into « Pas fourni comme convenu » by the same preview (FQ128). The shop's: read, answered and kept; the page says that it moves no money.
 
 **The third pull request, `web/st4-proofs`:** « Joindre une preuve », a photo or a PDF such as the partner's written answer, with a note. Private for good (T14). Its list, « Preuves », is on the page from the first one.
+- **For whoever made the purchase, or works in its shop** (FQ150; `docs/plans/stage-4-own-decisions.md`): the case whole, and in place of every step, here and on each step's own page, that another person must handle it, and why.
 
 ## 4. Never
 

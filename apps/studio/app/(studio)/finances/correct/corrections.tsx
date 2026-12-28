@@ -13,6 +13,8 @@ import {
   type Correction,
 } from "../../../../src/corrections.ts";
 import { t } from "../../../../src/page-strings.ts";
+import type { YourPart } from "../../../../src/reading.ts";
+import { AnotherPerson } from "../../another-person.tsx";
 import { Facts, Lines } from "../../facts.tsx";
 import { waitsFor } from "./job.ts";
 import { Waited } from "./waited.tsx";
@@ -25,6 +27,7 @@ export function CorrectLinks({
   giveBackHref,
   said = [],
   viewer = null,
+  yourPart = null,
 }: {
   readonly about: Corrected;
   readonly correcting: Correcting;
@@ -35,9 +38,15 @@ export function CorrectLinks({
   readonly said?: readonly string[];
   /** The operator's own name, on a case: whether the proposal is theirs. */
   readonly viewer?: string | null;
+  /** The operator's own part in this money, which another person then settles (FQ150). A case says it for all of its
+   * steps at once. */
+  readonly yourPart?: YourPart | null;
 }) {
   const waiting = proposedIn(correcting);
   const wait = waitsFor(about, correcting);
+  if (yourPart !== null && (waiting !== null || giveBackHref !== null || correcting.options.length > 0)) {
+    return <AnotherPerson to="difference" part={yourPart} />;
+  }
   const button = (to: string, words: string) => (
     <Link className="secondary-button" href={to} prefetch={false}>
       {words}

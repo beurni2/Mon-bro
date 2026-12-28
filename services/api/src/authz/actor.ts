@@ -46,6 +46,11 @@ export interface StudioStaff {
   readonly roles: readonly StudioRole[];
   /** True once the session's second factor is verified; Studio grants nothing before (T21). */
   readonly secondFactorVerified: boolean;
+  /**
+   * The roles the same person holds at shops, in the app. They open nothing in Studio: they only say whose money this
+   * person may not decide about (`money.decide`; FQ150).
+   */
+  readonly atShops: readonly StaffGrant[];
 }
 
 export type Actor = Guest | Person | StudioStaff;

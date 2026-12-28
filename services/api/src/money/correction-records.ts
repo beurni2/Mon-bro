@@ -9,7 +9,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type postgres from "postgres";
 import type { Actor } from "../authz/actor.ts";
-import { decide } from "../authz/decide.ts";
+import { decide, type MoneyFacts } from "../authz/decide.ts";
 import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import { operatorOf } from "../operators.ts";
@@ -93,6 +93,11 @@ function doesWhatWasShown(now: Effect, then: Effect): boolean {
   return isDeepStrictEqual({ ...now, frees: asThen }, then);
 }
 
+/** Whoever reads corrections, and whose money it is (./whose.ts): one they have a part in isn't theirs to decide (FQ150). */
+export interface CorrectionReader {
+  readonly actor: Actor;
+  readonly money: MoneyFacts;
+}
 /** Whether someone who reads corrections may approve one of `authorId`'s: another person may (FQ127). */
 export const mayApprove = (actor: Actor, authorId: string, now: ServerNow): boolean =>
   decide(actor, { action: "correction.approve", authorId }, now).allowed;
@@ -128,16 +133,17 @@ interface Row {
   readonly version: number;
 }
 /**
- * Every one proposed about it, the last first (the contract's StudioCorrection), as `viewer` reads them: the one that waits
+ * Every one proposed about it, the last first (the contract's StudioCorrection), as `reader` reads them: the one that waits
  * with what holds its sales now.
  */
 export async function correctionsOf(
   tx: Tx,
   about: CorrectionAbout,
   { proposed, waitsFor }: Correcting,
-  viewer: Actor,
+  reader: CorrectionReader,
   now: ServerNow,
 ): Promise<readonly Record<string, unknown>[]> {
+  const theirs = !decide(reader.actor, { action: "money.decide", money: reader.money }, now).allowed;
   const rows = await tx<Row[]>`
     SELECT c.id, c.reference, coalesce(f.simulated, p.simulated) AS simulated, c.difference_id, c.case_id, c.kind,
            c.effect, c.state, c.reason, c.shop_message, c.by_operator, u.display_name AS by_name,
@@ -171,7 +177,7 @@ export async function correctionsOf(
             decided_at: instantOf(row.decided_us),
             decision_note: row.decision_note,
           }),
-      can_approve: waits && waitsFor === null && mayApprove(viewer, row.by_operator, now),
+      can_approve: waits && waitsFor === null && !theirs && mayApprove(reader.actor, row.by_operator, now),
       version: row.version,
     };
   });

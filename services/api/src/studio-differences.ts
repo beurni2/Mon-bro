@@ -53,6 +53,7 @@ import type { Partner } from "./money/payments.ts";
 import { askPayout } from "./money/payout-jobs.ts";
 import { askRefund } from "./money/refund-jobs.ts";
 import { missingDays } from "./money/statements.ts";
+import { moneyOfDifference, ownMoney } from "./money/whose.ts";
 import type { Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { attachDifferenceProofs, differenceProofsOf, opensProofs, proofsRefused, signProofs } from "./studio-proofs.ts";
@@ -464,7 +465,10 @@ interface Step {
   readonly operationId: string;
   /** The operator's own uploads it attaches: the last of its locks (T24). */
   readonly uploads?: readonly string[];
-  /** Whether it moves the money of what the difference is about: that's then locked first, as its own words do (ADR-077). */
+  /**
+   * Whether it moves the money of what the difference is about: that's then locked first, as its own words do (ADR-077), and
+   * the step is another person's than whoever has a part in it (FQ150).
+   */
   readonly movesMoney?: boolean;
   readonly run: (tx: Tx, held: HeldDifference, operatorId: string, now: ServerNow) => Promise<Refused | undefined>;
 }
@@ -518,6 +522,9 @@ async function step(
       const now = await deps.clock.sample(tx);
       const operator = studioActor(request, operationId, now);
       if ("refusal" in operator) return operator;
+      const own =
+        movesMoney === true && ownMoney(viewerOf(request), await moneyOfDifference(tx, id), "difference_id", now);
+      if (own) return own;
       const expected = ifMatch(request.headers["if-match"]);
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };

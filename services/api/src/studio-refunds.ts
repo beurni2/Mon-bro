@@ -9,6 +9,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import type { Actor } from "./authz/actor.ts";
 import {
   audit,
   idempotencyKey,
@@ -35,7 +36,9 @@ import {
 } from "./money/refund-reads.ts";
 import { lockRefund, mayLeave, type RefundCase } from "./money/refund-word.ts";
 import { addRefundStep, changeRefund, isOwed, makeRefund } from "./money/refunds.ts";
+import { moneyOfRefund, ownMoney } from "./money/whose.ts";
 import { send } from "./respond.ts";
+import { viewerOf } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, later, pgInstant, requestedInstant } from "./time/instants.ts";
@@ -76,7 +79,7 @@ async function partnerOf(tx: Tx, refundId: string): Promise<Partner | undefined>
  * One refund at one instant. What each change of it locks first, its debit's order or that debit without one (ADR-077),
  * stays still while its rows are read one after the other, and the clock is read after (T1).
  */
-async function readOne(tx: Tx, deps: Pick<Deps, "clock">, refundId: string) {
+async function readOne(tx: Tx, deps: Pick<Deps, "clock">, refundId: string, viewer: Actor) {
   const [of] = await tx<{ debit_id: string; order_id: string | null }[]>`
     SELECT r.debit_id, d.order_id FROM app.refund r JOIN app.debit d ON d.id = r.debit_id WHERE r.id = ${refundId}
   `;
@@ -84,7 +87,7 @@ async function readOne(tx: Tx, deps: Pick<Deps, "clock">, refundId: string) {
   if (of.order_id === null) await tx`SELECT 1 FROM app.debit WHERE id = ${of.debit_id} FOR SHARE`;
   else await tx`SELECT 1 FROM app.paid_order WHERE id = ${of.order_id} FOR SHARE`;
   const now = await deps.clock.sample(tx);
-  return { value: await studioRefund(tx, refundId, now), now };
+  return { value: await studioRefund(tx, refundId, viewer, now), now };
 }
 
 // ---- S10's list.
@@ -163,7 +166,7 @@ export async function getStudioRefund(deps: Deps, request: FastifyRequest, reply
   const answer = await deps.sql.begin(async (tx) => {
     const operator = studioActor(request, "getStudioRefund", await deps.clock.sample(tx));
     if ("refusal" in operator) return operator;
-    const read = await readOne(tx, deps, refundId);
+    const read = await readOne(tx, deps, refundId, viewerOf(request));
     if (read === undefined) return { refusal: "NOT_FOUND" as const };
     await record(tx, request, operator.userId, "refund.read", refundId, null, read.now);
     return { value: read.value };
@@ -199,7 +202,7 @@ export async function reconcileStudioRefund(
     partner !== undefined && partner.provider === may.its.provider && partner.environment === may.its.environment
       ? await askRefund(deps, partner, refundId, { operatorId: may.operatorId, reason })
       : "unreachable";
-  const read = await deps.sql.begin((tx) => readOne(tx, deps, refundId));
+  const read = await deps.sql.begin((tx) => readOne(tx, deps, refundId, viewerOf(request)));
   if (read === undefined) throw new Error("studio-refunds: a refund went missing");
   return send(reply, 200, "studio", "StudioRefundCheck", { reply: said, refund: read.value });
 }
@@ -247,7 +250,7 @@ export async function followStudioRefund(
     const said = note === undefined ? {} : { note };
     await addRefundStep(tx, refundId, { kind: "followed", byOperator: operatorId, ...said }, now);
     await record(tx, request, operatorId, "refund.follow", refundId, null, now);
-    const value = await studioRefund(tx, refundId, now);
+    const value = await studioRefund(tx, refundId, viewerOf(request), now);
     return { ok: { status: 200, audience: "studio", schema: "StudioRefund", value, now } };
   });
 }
@@ -255,7 +258,7 @@ export async function followStudioRefund(
 /**
  * « Relancer le remboursement » (relaunchStudioRefund; S10; T39, T41; F12): once the partner said this one failed for
  * good, it's closed and another is made for the same sum, in one transaction, so two are never open at once. The same
- * press again finds the one it made.
+ * press again finds the one it made. Another person's step than whoever has a part in that money (FQ150).
  */
 export async function relaunchStudioRefund(
   deps: Deps,
@@ -289,13 +292,16 @@ export async function relaunchStudioRefund(
     if ("refusal" in may) return may;
     const { held, operatorId } = may;
     const { its: refund, now } = held;
+    const viewer = viewerOf(request);
+    const own = ownMoney(viewer, await moneyOfRefund(tx, refundId), "refund_id", now);
+    if (own !== undefined) return own;
     const { debitId, amountXof } = refund;
     if (!canMakeAgain({ ...refund, doubted: !mayLeave(held) })) return { refusal: "STATE_CONFLICT" };
     await changeRefund(tx, refund, now, { state: "resolved_unpaid", trouble: null });
     await addRefundStep(tx, refundId, { kind: "relaunched", byOperator: operatorId, note: reason }, now);
     const again = await makeRefund(tx, { debitId, amountXof, reason: refund.reason, again: refund }, now);
     await record(tx, request, operatorId, "refund.relaunch", refundId, reason, now);
-    const value = await studioRefund(tx, again, now);
+    const value = await studioRefund(tx, again, viewer, now);
     return { ok: { status: 201, audience: "studio", schema: "StudioRefund", value, now } };
   });
 }

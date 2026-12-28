@@ -30,6 +30,8 @@ import {
   theirs,
   versionIn,
   whole,
+  yourPartIn,
+  type YourPart,
 } from "./reading.ts";
 import { t } from "./page-strings.ts";
 
@@ -194,6 +196,7 @@ export interface Difference extends DifferenceRow, Correcting {
   readonly giveBackXof: number | null;
   readonly history: readonly DifferenceStep[];
   readonly canCheck: boolean;
+  readonly yourPart: YourPart | null;
   readonly version: number;
   readonly serverTime: string;
 }
@@ -222,6 +225,7 @@ export const pickDifference = (value: unknown): Difference | null =>
         step.kind === "refused" && takenBack.includes(step.at) ? { ...step, kind: "withdrawn" } : step,
       ),
       canCheck: must(difference["can_check"], flag),
+      yourPart: yourPartIn(difference),
       version: must(difference["version"], versionIn),
       serverTime: must(difference["server_time"], instant),
     };

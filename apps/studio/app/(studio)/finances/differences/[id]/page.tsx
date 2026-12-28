@@ -140,6 +140,7 @@ export default async function DifferencePage({
           correcting={difference}
           href={differenceCorrectHref(difference.id, ...place)}
           giveBackHref={difference.giveBackXof === null ? null : differenceReturnHref(difference.id, ...place)}
+          yourPart={difference.yourPart}
         />
       }
       head={

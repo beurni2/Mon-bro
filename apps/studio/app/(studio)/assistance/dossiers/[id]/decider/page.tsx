@@ -35,6 +35,7 @@ import { caseHref, cursorOf, decideHref, filterOf } from "../../filter.ts";
 import { History } from "../history.tsx";
 import { counterFact, ProofsSection, ShopSection, shopSays } from "../money.tsx";
 import { Appeal, Statement } from "../said.tsx";
+import { CaseOfYours } from "../yours.tsx";
 import { DecideFlow, type Asked, type Closed } from "./flow.tsx";
 
 export const metadata: Metadata = { title: t("cases.decide.pageTitle") };
@@ -124,6 +125,7 @@ export default async function DecidePage({
       />
     );
   }
+  if (c.yourPart !== null) return <CaseOfYours title={t("cases.decide.pageTitle")} part={c.yourPart} back={back} />;
 
   const when: When = (at) => formatDateTime(at, { now: c.serverTime });
   let preview: Preview | null = null;

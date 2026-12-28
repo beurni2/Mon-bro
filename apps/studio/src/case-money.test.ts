@@ -409,6 +409,22 @@ describe("what a case about a payment allows", () => {
     expect(allowedFor(recorded, ["support"]).forAdmin).toBeNull();
   });
 
+  it("offers nothing to whoever has a part in it, not even to take it (FQ150)", () => {
+    for (const part of ["buyer", "shop"] as const) {
+      for (const value of [asked(), contested(), shopQuestion()]) {
+        const yours = picked({ ...value, your_part: part });
+        expect(yours.yourPart).toBe(part);
+        for (const roles of [["admin"], ["finance"], ["support"], null] as const) {
+          const allowed = allowedFor(yours, roles);
+          expect(CASE_ACTIONS.filter((action) => offers(allowed, action))).toEqual([]);
+          expect(allowed).toMatchObject({ decide: false, shopQuestion: false, forAdmin: null });
+        }
+      }
+    }
+    expect(picked(asked()).yourPart).toBeNull();
+    expect(pickCase({ ...asked(), your_part: "both" })).toBeNull();
+  });
+
   it("isn't closed while the shop's money waits for a decision (FQ128), whoever reads it", () => {
     const c = picked(asked());
     const held = c.money;

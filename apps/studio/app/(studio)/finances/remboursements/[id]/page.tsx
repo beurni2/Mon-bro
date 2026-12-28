@@ -30,6 +30,7 @@ import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
+import { AnotherPerson } from "../../../another-person.tsx";
 import { Facts } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -110,6 +111,9 @@ export default async function RefundPage({
   const when: When = (at) => formatDateTime(at, { now: refund.serverTime });
   const { following } = refund;
   const nextLookAt = following?.nextLookAt ?? null;
+  const trouble = troubleOf(refund);
+  // The new one is another person's to make (FQ150).
+  const yours = refund.canResend ? refund.yourPart : null;
   return (
     <RefundRecord
       // Another refund's page starts anew: the state of one never stands on another.
@@ -120,13 +124,22 @@ export default async function RefundPage({
         readAt: refund.serverTime,
         amountXof: refund.amountXof,
         canCheck: refund.canCheck,
-        canResend: refund.canResend,
+        canResend: refund.canResend && yours === null,
         followed: !isOver(refund) && (refund.trouble !== null || following !== null),
         following,
         nextLook: nextLookAt === null ? null : when(nextLookAt),
         looks: lookChoices(refund.serverTime),
       }}
-      trouble={troubleOf(refund)}
+      trouble={
+        yours === null ? (
+          trouble
+        ) : (
+          <>
+            {trouble}
+            <AnotherPerson to="refund" part={yours} />
+          </>
+        )
+      }
       goneHead={<PageHead title={t("refunds.page.pageTitle")} />}
       head={
         <PageHead title={<WithReferences text={t("refunds.page.title", { reference: refund.reference })} />}>

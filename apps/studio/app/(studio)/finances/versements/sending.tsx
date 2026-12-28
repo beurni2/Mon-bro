@@ -205,7 +205,7 @@ function LeftOut({ preview: { leftOut } }: { readonly preview: SendingPreview })
             {/* A shop may have another that leaves. */}
             <span className="block reference secondary">{reference}</span>
             <span className="block">{t(`payouts.send.${why}`)}</span>
-            {why === "already_sent" ? (
+            {why !== "nothing_left" ? (
               <Link className="link-button" href={payoutHref(id)} prefetch={false}>
                 <span>
                   {t("payouts.list.view")}

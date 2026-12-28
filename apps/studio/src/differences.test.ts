@@ -271,6 +271,16 @@ describe("one difference", () => {
   });
 });
 
+describe("whoever has a part in it", () => {
+  it("is said, and another person settles it (FQ150)", () => {
+    const yours = pickDifference(example("getStudioDifference", "yours"));
+    expect(yours?.yourPart).toBe("buyer");
+    expect(yours?.options.length).toBeGreaterThan(0);
+    expect(pickDifference(example("getStudioDifference", "too_much"))?.yourPart).toBeNull();
+    expect(pickDifference({ ...example("getStudioDifference", "yours"), your_part: true })).toBeNull();
+  });
+});
+
 describe("what may be done later, when nothing may be now", () => {
   const later = (minutes: number, more: object = {}) =>
     difference("wrong_amount", {

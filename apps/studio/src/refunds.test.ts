@@ -268,6 +268,13 @@ describe("one refund", () => {
     expect(refund("late", { case: about })?.case).toEqual(about);
   });
 
+  it("says the operator's own part in it, and is refused whole with one Studio doesn't know (FQ150)", () => {
+    expect(refund("refused")?.yourPart).toBeNull();
+    // The API's answer stays: it's the page that offers nothing.
+    expect(refund("yours")).toMatchObject({ yourPart: "buyer", canResend: true });
+    expect(refund("yours", { your_part: "friend" })).toBeNull();
+  });
+
   it("is refused whole when a field isn't one Studio reads", () => {
     for (const more of [
       { version: 0 },

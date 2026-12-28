@@ -7,6 +7,7 @@ import {
   accessLive,
   decide,
   isActive,
+  partIn,
   rolesAt,
   storefrontPhotosShown,
   type Decision,
@@ -28,12 +29,11 @@ const grant = (over: Partial<StaffGrant> & Pick<StaffGrant, "merchantId" | "role
   ...over,
 });
 const person = (userId: string, grants: StaffGrant[] = []): Person => ({ kind: "person", userId, grants });
-const studio = (roles: StudioStaff["roles"], secondFactorVerified = true): StudioStaff => ({
-  kind: "studio",
-  userId: "usr_staff",
-  roles,
-  secondFactorVerified,
-});
+const studio = (
+  roles: StudioStaff["roles"],
+  secondFactorVerified = true,
+  atShops: StudioStaff["atShops"] = [],
+): StudioStaff => ({ kind: "studio", userId: "usr_staff", roles, secondFactorVerified, atShops });
 
 const ALLOW: Decision = { allowed: true };
 const NOT_FOUND: Decision = { allowed: false, refusal: "NOT_FOUND" };
@@ -729,6 +729,33 @@ describe("the authorization module", () => {
       expect(decide(studio(["admin"]), approving("usr_staff"), NOW)).toEqual(FORBIDDEN);
       expect(decide(ben, approving("usr_other"), NOW)).toEqual(FORBIDDEN);
       expect(decide(GUEST, approving("usr_other"), NOW)).toEqual(UNAUTHENTICATED);
+    });
+
+    it("decides about money but for its buyer, and whoever holds a role at its shop now (FQ150)", () => {
+      const deciding = (buyerId: string | null, merchantId: string | null) =>
+        ({ action: "money.decide", money: { buyerId, merchantId } }) as const;
+      const sale = deciding("usr_ben", BOUTIQUE);
+      const working = (over: Partial<StaffGrant> = {}, merchantId = BOUTIQUE) =>
+        studio(["admin"], true, [grant({ merchantId, branchId: PISSY, roles: ["cashier"], ...over })]);
+      expect(decide(studio(["finance"]), sale, NOW)).toEqual(ALLOW);
+      expect(decide(studio(["admin"]), deciding("usr_staff", BOUTIQUE), NOW)).toEqual(FORBIDDEN);
+      expect(decide(working(), sale, NOW)).toEqual(FORBIDDEN);
+      expect(decide(working({ branchId: null, roles: ["owner"] }), sale, NOW)).toEqual(FORBIDDEN);
+      // Another shop's staff, a role that ended, was revoked or hasn't begun: none has a part in it.
+      expect(decide(working({}, WEND), sale, NOW)).toEqual(ALLOW);
+      for (const over of [{ endsAt: NOW_US }, { revokedAt: NOW_US }, { startsAt: NOW_US + 1n }])
+        expect(decide(working(over), sale, NOW)).toEqual(ALLOW);
+      expect(decide(working({ endsAt: NOW_US + 1n }), sale, NOW)).toEqual(FORBIDDEN);
+      expect(decide(working(), deciding(null, null), NOW)).toEqual(ALLOW);
+      expect(decide(owner, sale, NOW)).toEqual(FORBIDDEN);
+      expect(decide(GUEST, sale, NOW)).toEqual(UNAUTHENTICATED);
+    });
+
+    it("says which part an operator has in some money: the purchase, before the shop", () => {
+      const both = studio(["admin"], true, [grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["manager"] })]);
+      expect(partIn(both, { buyerId: "usr_staff", merchantId: BOUTIQUE }, NOW)).toBe("buyer");
+      expect(partIn(both, { buyerId: "usr_ben", merchantId: BOUTIQUE }, NOW)).toBe("shop");
+      expect(partIn(both, { buyerId: "usr_ben", merchantId: WEND }, NOW)).toBeNull();
     });
 
     it("opens any account but the operator's own (ADR-058); an access is its operator's alone, missing to another (T7)", () => {

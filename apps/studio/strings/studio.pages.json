@@ -75,6 +75,14 @@
   "notFound": {
     "title": "Page introuvable"
   },
+  "anotherPerson": {
+    "refund": "Une autre personne doit relancer ce remboursement",
+    "payout": "Une autre personne doit envoyer ce versement",
+    "difference": "Une autre personne doit régler cette différence",
+    "case": "Une autre personne doit traiter ce dossier",
+    "buyer": "Vous avez fait cet achat.",
+    "shop": "Vous travaillez dans cette boutique."
+  },
   "common": {
     "pageLoading": "Chargement de la page…",
     "formLoading": "Chargement du formulaire…"
@@ -1733,6 +1741,7 @@
       "more": "Voici les {n} premiers versements. Les autres partiront dans un deuxième envoi.",
       "leftOutTitle": "Ne partent pas",
       "already_sent": "Déjà envoyé",
+      "your_shop": "Vous travaillez dans cette boutique : une autre personne doit l’envoyer.",
       "nothing_left": "Ses achats sont maintenant bloqués.",
       "back": "Revenir aux versements",
       "backOne": "Revenir au versement"

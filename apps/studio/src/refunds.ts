@@ -43,6 +43,8 @@ import {
   record,
   theirs,
   whole,
+  yourPartIn,
+  type YourPart,
 } from "./reading.ts";
 import { t } from "./strings.ts";
 
@@ -136,6 +138,7 @@ export interface Refund extends RefundRow {
   readonly difference: CaseAbout | null;
   readonly canCheck: boolean;
   readonly canResend: boolean;
+  readonly yourPart: YourPart | null;
   readonly version: number;
   readonly serverTime: string;
 }
@@ -168,6 +171,7 @@ function pickWhole(value: unknown): Refund {
     canCheck,
     // The contract never allows both. Should an answer say so, the partner is asked first (T41).
     canResend: must(refund["can_resend"], flag) && !canCheck,
+    yourPart: yourPartIn(refund),
     version: must(refund["version"], versionNumber),
     serverTime: must(refund["server_time"], instant),
   };

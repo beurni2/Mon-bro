@@ -517,6 +517,10 @@ export const STUDIO_PAYMENT_EXAMPLES: Record<string, Examples> = {
   getStudioRefund: {
     late: { summary: "Past its 24 hours: the partner still says pending", value: latePage },
     refused: { summary: "Refused for good, nothing given back: another may be made", value: refusedPage },
+    yours: {
+      summary: "The same, read by whoever made that purchase: another person makes the new one (FQ150)",
+      value: { ...refusedPage, your_part: "buyer" },
+    },
     in_progress: { summary: "The difference at the final price, on its way", value: differencePage },
     confirmed: { summary: "Gone back, on the partner's word", value: lateConfirmed },
     moved_twice: { summary: "Gone back, and the partner now shows a second movement: to check", value: movedTwice },
