@@ -6,6 +6,8 @@
 // - one key for every retry of one proposal (T54); the server's refusals said on their field;
 // - F12's close references open F06, then F07 to register one instead of proposing it;
 // - the reference photo goes to the signed URL for the merchant alone, then by its id (T14, T15);
+// - what's typed and not sent is there when F12 is opened again the same way, with a try left in doubt, in
+//   memory only (T14, T52, T54); an answer to Studio too, for the request it answers;
 // - "Garder le brouillon" keeps the form for its branch across a restart, a Stage 1 draft read in;
 // - Mes produits lists this branch's proposals waiting, kept for offline reading (T52);
 // - F14's answer and the withdrawal send the version read under their own keys; a proposal changed
@@ -21,8 +23,9 @@ import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { ownCard } from "../src/api/products.ts";
 import { tp } from "../src/copy/index.ts";
-import { draftKindsFor, forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
+import { discardDraft, draftKindsFor, forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
 import { cardOf, tooManyPro } from "../src/pro/ProductsFlow.tsx";
+import { typedProposalKey } from "../src/pro/ProposalsFlow.tsx";
 import { keepProposal, restoreProposals } from "../src/pro/proposalDrafts.ts";
 import {
   addMerchant,
@@ -48,6 +51,7 @@ import {
   world,
   type Branch,
   type Proposal,
+  type Reply,
   fillCatalog,
 } from "./fake-api.ts";
 import { nextPhoto } from "./files.ts";
@@ -1163,4 +1167,463 @@ test("F02 shows the active branch's proposals: another branch chosen shows its o
   });
   expect(await screen.findByTestId("products-pending-cpr_there")).toBeTruthy();
   expect(screen.queryByTestId("products-pending-cpr_here")).toBeNull();
+});
+
+describe("a proposal left as typed (T52)", () => {
+  const PRODUCTS = "/pro/boutique/produits";
+  const FORM = `${PRODUCTS}/proposer`;
+  const FOUND = `${FORM}?nom=Smart%20TV&categorie=cat_tv`;
+  const kept = () =>
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: typedProposalKey(BRANCH) })
+      .filter((one) => one.state.data !== undefined);
+  async function go(url: string) {
+    await act(() => {
+      navigation.push(url);
+    });
+    await screen.findByTestId("propose-product");
+    await settle();
+  }
+  async function back() {
+    await act(() => {
+      navigation.back();
+    });
+    await settle();
+  }
+
+  test("is there when F12 is opened again the same way, its choices too, in memory only; a search's words open their own; once sent, nothing is left", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    await back();
+    expect(sent("POST", PROPOSALS)).toEqual([]);
+    expect(savedCache()).not.toContain("50EX2");
+
+    await go(FOUND);
+    expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV");
+    expect(screen.getByTestId("propose-model").props.value).toBe("");
+    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    await back();
+
+    await go(FORM);
+    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    expect(screen.getByTestId("propose-attribute-ecran_pouces").props.value).toBe("50");
+    expect(screen.queryByTestId("propose-stopped")).toBeNull();
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+    expect(sent("POST", PROPOSALS)[0]?.body).toEqual(TV_BODY);
+    // The other door's words stay, these are gone.
+    expect(kept()).toHaveLength(1);
+    await go(FORM);
+    expect(screen.getByTestId("propose-product").props.value).toBe("");
+    await go(FOUND);
+    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+  });
+
+  test("a try whose answer was lost is still said on return, and « Réessayer » sends the same one: one proposal (T10, T54)", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    nextPhoto({ name: "tele.jpg" });
+    await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
+    expect(await screen.findByText(tp("attach.evidenceChosen"))).toBeTruthy();
+    reply(`POST ${PROPOSALS}`, lostAfterDone);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    expect(await screen.findByTestId("propose-stopped")).toBeTruthy();
+    await back();
+
+    await go(FORM);
+    expect(screen.getByTestId("propose-stopped")).toBeTruthy();
+    expect(screen.getByTestId("propose-product").props.editable).toBe(false);
+    // The photo went with it, and isn't on the phone any more: none is asked for.
+    expect(screen.queryByTestId("propose-photo-gallery")).toBeNull();
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+    const [first, again] = sent("POST", PROPOSALS);
+    expect(first?.body).toMatchObject({ photo_upload_ids: ["upl_1"] });
+    expect(again?.body).toEqual(first?.body);
+    expect(again?.key).toBe(first?.key);
+    expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+    expect(world.proposals).toHaveLength(1);
+    expect(kept()).toEqual([]);
+  });
+
+  test("on return, a refusal that judged nothing keeps the try in doubt; one on its merits frees the form, and what's sent next is another proposal (T54)", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    reply(
+      `POST ${PROPOSALS}`,
+      new TypeError("Network request failed"),
+      refusal(429, "RATE_LIMITED", { retry_after_seconds: 40 }),
+      refusal(422, "INVALID_REQUEST", { param: "proposed.product_name" }),
+    );
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await back();
+    await go(FORM);
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByTestId("propose-refusal")).toHaveTextContent(tooManyPro(40));
+    await back();
+    await go(FORM);
+    expect(screen.getByTestId("propose-product").props.editable).toBe(false);
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByText(tp("proposals.errors.text"))).toBeTruthy();
+    expect(screen.queryByTestId("propose-stopped")).toBeNull();
+    await back();
+    await go(FORM);
+    expect(screen.queryByTestId("propose-stopped")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("propose-product"), "Téléviseur 50 pouces");
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+    const keysSent = sent("POST", PROPOSALS).map((call) => call.key);
+    expect(new Set(keysSent.slice(0, 3)).size).toBe(1);
+    expect(keysSent[3]).not.toBe(keysSent[0]);
+    expect(sent("POST", PROPOSALS)[3]?.body).toMatchObject({ proposed: { product_name: "Téléviseur 50 pouces" } });
+  });
+
+  test("left while it's on its way, its answer opens nothing over the page they're on; opened again meanwhile, it may have arrived", async () => {
+    const router = await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    const slow = held("answer");
+    reply(`POST ${PROPOSALS}`, slow.reply);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await go(FORM);
+    expect(screen.getByTestId("propose-stopped")).toBeTruthy();
+    await back();
+    await act(slow.release);
+    await settle();
+    expect(router.getPathname()).toBe(PRODUCTS);
+    expect(world.proposals).toHaveLength(1);
+    expect(kept()).toEqual([]);
+    await go(FORM);
+    expect(screen.getByTestId("propose-product").props.value).toBe("");
+  });
+
+  test("answered while another tab is in front: nothing moves there, and back on the form its proposal opens, sent once (T54)", async () => {
+    const router = await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    const slow = held("answer");
+    reply(`POST ${PROPOSALS}`, slow.reply);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await fireEvent.press(screen.getByTestId("tab-offres"));
+    await settle();
+    const elsewhere = router.getPathname();
+    expect(elsewhere).not.toBe(FORM);
+    await act(slow.release);
+    await settle();
+    expect(router.getPathname()).toBe(elsewhere);
+    await fireEvent.press(screen.getByTestId("tab-boutique"));
+    await settle();
+    expect(screen.getByTestId("proposal-sent")).toBeTruthy();
+    expect(screen.queryByTestId("propose")).toBeNull();
+    expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
+    expect(world.proposals).toHaveLength(1);
+    // Nothing of the form is left under it.
+    await back();
+    expect(router.getPathname()).toBe(PRODUCTS);
+  });
+
+  test("the first visit's send lost only now doesn't undo what was typed since it was refused (T54)", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    let lose: () => void = () => undefined;
+    reply(
+      `POST ${PROPOSALS}`,
+      () =>
+        new Promise<Response>((_resolve, reject) => {
+          lose = () => {
+            reject(new TypeError("Network request failed"));
+          };
+        }),
+      refusal(422, "INVALID_REQUEST", { param: "proposed.product_name" }),
+    );
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await go(FORM);
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByText(tp("proposals.errors.text"))).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("propose-product"), "Téléviseur 50 pouces");
+    await act(async () => {
+      lose();
+      await jest.advanceTimersByTimeAsync(400);
+    });
+    await back();
+    await go(FORM);
+    expect(screen.queryByTestId("propose-stopped")).toBeNull();
+    expect(screen.getByTestId("propose-product").props).toMatchObject({
+      value: "Téléviseur 50 pouces",
+      editable: true,
+    });
+  });
+
+  test("left while its photo goes up: nothing is proposed, and what was typed is there", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    nextPhoto({ name: "tele.jpg" });
+    await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
+    expect(await screen.findByText(tp("attach.evidenceChosen"))).toBeTruthy();
+    const slow = held("answer");
+    reply("POST /v1/uploads", slow.reply);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await act(slow.release);
+    await settle();
+    await settle();
+    expect(sent("POST", PROPOSALS)).toEqual([]);
+    await go(FORM);
+    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    expect(screen.queryByTestId("propose-stopped")).toBeNull();
+    expect(screen.getByTestId("propose-photo-gallery")).toBeTruthy();
+  });
+
+  test("« Garder le brouillon » puts it in the branch's draft, and leaves nothing older behind it", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fireEvent.changeText(screen.getByTestId("propose-product"), "Vieux mots");
+    await back();
+    await go(FOUND);
+    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    await fireEvent.press(screen.getByTestId("propose-keep"));
+    await settle();
+    expect(kept()).toEqual([]);
+    await go(FORM);
+    expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV");
+    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+  });
+
+  test("a try in doubt stays, and is said first, when another product's words are put in the draft; once sent, the draft is there (T54)", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    reply(`POST ${PROPOSALS}`, lostAfterDone);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await go(FOUND);
+    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    await fireEvent.press(screen.getByTestId("propose-keep"));
+    await settle();
+    await go(FORM);
+    expect(screen.getByTestId("propose-stopped")).toBeTruthy();
+    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+    expect(world.proposals).toHaveLength(1);
+    expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
+    await go(FORM);
+    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+  });
+
+  /** The shop's draft X, sent and on its way, its page left; then another product's words, Y, put in the draft instead. */
+  async function draftReplaced(answer: Reply) {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    await fireEvent.press(screen.getByTestId("propose-keep"));
+    await settle();
+    await go(FORM);
+    reply(`POST ${PROPOSALS}`, answer);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await go(FOUND);
+    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    await fireEvent.press(screen.getByTestId("propose-keep"));
+    await settle();
+  }
+  const draftLeft = async () => {
+    await go(FORM);
+    expect(screen.queryByTestId("propose-stopped")).toBeNull();
+    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+  };
+
+  test("the draft it came from replaced while it's in doubt: sent again, it leaves the new one (T52, T54)", async () => {
+    await draftReplaced(lostAfterDone);
+    await go(FORM);
+    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+    expect(world.proposals).toHaveLength(1);
+    await draftLeft();
+  });
+
+  test("the draft it came from replaced while it's on its way: answered, it leaves the new one (T52, T54)", async () => {
+    const slow = held("answer");
+    await draftReplaced(slow.reply);
+    await act(slow.release);
+    await settle();
+    expect(world.proposals).toHaveLength(1);
+    await draftLeft();
+  });
+
+  test("a first send refused as too many only now leaves the second one's doubt: « Réessayer » still sends the same (T54)", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    let refuse: () => void = () => undefined;
+    reply(
+      `POST ${PROPOSALS}`,
+      () =>
+        new Promise<Response>((resolve) => {
+          refuse = () => {
+            resolve(refusal(429, "RATE_LIMITED", { retry_after_seconds: 40 }));
+          };
+        }),
+      lostAfterDone,
+    );
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await go(FORM);
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByTestId("propose-stopped")).toBeTruthy();
+    await act(async () => {
+      refuse();
+      await jest.advanceTimersByTimeAsync(400);
+    });
+    await back();
+    await go(FORM);
+    expect(screen.getByTestId("propose-stopped")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+    expect(new Set(sent("POST", PROPOSALS).map((call) => call.key)).size).toBe(1);
+    expect(world.proposals).toHaveLength(1);
+  });
+
+  test("sent from two visits, the first refused for too many tries: the second is still on its way, and once refused so too, it can be changed (T10)", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    const late: (() => void)[] = [];
+    const slowly = () =>
+      new Promise<Response>((resolve) => {
+        late.push(() => {
+          resolve(refusal(429, "RATE_LIMITED", { retry_after_seconds: 40 }));
+        });
+      });
+    reply(`POST ${PROPOSALS}`, slowly, slowly);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await go(FORM);
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    await settle();
+    expect(late).toHaveLength(2);
+    const ends = async (one: number) => {
+      await act(async () => {
+        late[one]?.();
+        await jest.advanceTimersByTimeAsync(400);
+      });
+      await back();
+      await go(FORM);
+    };
+    await ends(0);
+    expect(screen.getByTestId("propose-stopped")).toBeTruthy();
+    await ends(1);
+    // Neither try did anything: nothing is in doubt.
+    expect(screen.queryByTestId("propose-stopped")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("propose-product"), "Téléviseur 50 pouces");
+    expect(screen.getByTestId("propose-product").props.value).toBe("Téléviseur 50 pouces");
+  });
+
+  test("refused once its draft was deleted: what's written then is there on return (T52)", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fillTv();
+    await fireEvent.press(screen.getByTestId("propose-keep"));
+    await settle();
+    await go(FORM);
+    reply(
+      `POST ${PROPOSALS}`,
+      new TypeError("Network request failed"),
+      refusal(422, "INVALID_REQUEST", { param: "proposed.product_name" }),
+    );
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    await settle();
+    await back();
+    await act(async () => {
+      discardDraft(BRANCH);
+      await jest.advanceTimersByTimeAsync(10);
+    });
+    await go(FORM);
+    await fireEvent.press(screen.getByTestId("propose-retry"));
+    expect(await screen.findByText(tp("proposals.errors.text"))).toBeTruthy();
+    // As refused, then as corrected.
+    await back();
+    await go(FORM);
+    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    await fireEvent.changeText(screen.getByTestId("propose-product"), "Téléviseur 50 pouces");
+    await back();
+    await go(FORM);
+    expect(screen.getByTestId("propose-product").props.value).toBe("Téléviseur 50 pouces");
+  });
+
+  test("changed over the branch's draft: there on return, and gone with the draft once it's deleted; sent, the draft goes", async () => {
+    await openAs(PRODUCTS);
+    await go(FORM);
+    await fireEvent.changeText(screen.getByTestId("propose-product"), "Smart TV");
+    await fireEvent.press(screen.getByTestId("propose-keep"));
+    await settle();
+    await go(FORM);
+    await fillTv();
+    await back();
+    await go(FORM);
+    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    await back();
+    await act(async () => {
+      discardDraft(BRANCH);
+      await jest.advanceTimersByTimeAsync(10);
+    });
+    await go(FORM);
+    expect(screen.getByTestId("propose-product").props.value).toBe("");
+    expect(screen.getByTestId("propose-model").props.value).toBe("");
+    // What's typed now is this visit's alone, nothing of the one deleted.
+    await fireEvent.changeText(screen.getByTestId("propose-product"), "Congélateur");
+    await fireEvent.press(screen.getByTestId("propose-keep"));
+    await settle();
+    await go(FORM);
+    expect(screen.getByTestId("propose-model").props.value).toBe("");
+    await fillTv();
+    await back();
+    await go(FORM);
+    await fireEvent.press(screen.getByTestId("propose-send"));
+    expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
+    expect(draftKindsFor(BRANCH)).toBeNull();
+  });
+});
+
+test("an answer to Studio typed and not sent is there on return, for that request alone, in memory only; once sent it's gone (T14, T52)", async () => {
+  const { proposal } = withProposal();
+  const typed = "La référence est 50EX2.";
+  const view = "/pro/boutique/produits/proposition?id=cpr_tv";
+  await openProposal();
+  await fireEvent.changeText(await screen.findByTestId("proposal-answer"), typed);
+  await settle();
+  expect(savedCache()).not.toContain(typed);
+  await screen.unmount();
+  await renderRouter(app, { initialUrl: view });
+  expect((await screen.findByTestId("proposal-answer")).props.value).toBe(typed);
+  // Studio asked something else meanwhile: those words answered another question.
+  await screen.unmount();
+  proposal.version = 3;
+  await renderRouter(app, { initialUrl: view });
+  await screen.findByTestId("proposal-answer");
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  expect(screen.getByTestId("proposal-answer").props.value).toBe("");
+  await fireEvent.changeText(screen.getByTestId("proposal-answer"), "C’est écrit 50EX2.");
+  await fireEvent.press(screen.getByTestId("proposal-answer-send"));
+  expect(await screen.findByTestId("proposal-view")).toBeTruthy();
+  expect(queryClient.getQueryData(keys.branch(BRANCH, "proposal-answer", "cpr_tv", "3"))).toBeUndefined();
 });

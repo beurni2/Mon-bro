@@ -8,20 +8,23 @@
 //   only when ticked, one key for every retry of one proposal (T54): while nobody knows the end of a
 //   try, the form holds what it sent, and "Réessayer" sends exactly that. Its photo goes first to the
 //   signed URL for the branch's merchant (T14, T15), offered only to a role the server takes one
-//   from. "Garder le brouillon" keeps the form for this branch alone (src/pro/proposalDrafts.ts).
+//   from. "Garder le brouillon" keeps the form for this branch alone (src/pro/proposalDrafts.ts). Left
+//   without it, what's typed is there when F12 is opened again the same way, with a try nobody knows the
+//   end of; in memory only, never its photo.
 // - `ProposalFlow` (F13 to F15): the proposal read again, else its copy from Mes produits'
 //   list (offline, with the time of its last answer, T52); the answer to Studio's request
 //   and the withdrawal, each under its own key with the version read (T54), offered only to someone
 //   holding a catalog task at the branch the proposal came from (T20), so a command never moves a
-//   proposal for a branch the person isn't working at. A proposal approved and registered asks for
+//   proposal for a branch the person isn't working at. An answer typed and not sent is kept in memory
+//   for the request it answers. A proposal approved and registered asks for
 //   its availability only while Mes produits holds it active with none said.
 // Nothing is queued offline (T52).
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { useCommand } from "../api/commands.ts";
+import { keepsKey, useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { entriesQuery, productsQuery, variantEntryQuery, type OwnCard } from "../api/products.ts";
@@ -38,10 +41,11 @@ import {
   type ProposalCreate,
   type StatedInput,
 } from "../api/proposals.ts";
-import type { Fetched } from "../api/query.ts";
+import { retryable, type Fetched } from "../api/query.ts";
 import { categorySchemaQuery } from "../api/requests.ts";
 import { tp } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
+import { useKeptWords } from "../requests/keptWords.ts";
 import type { SchemaAttribute } from "../requests/terms.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import {
@@ -309,6 +313,18 @@ function differsOf(
   return undefined;
 }
 
+/** F12 as typed and not sent, and the try nobody knows the end of, which goes again as it was (T54): in memory, under its
+ * branch and the way it was opened (`door`; src/api/cache.ts: it goes with the branch's access and at sign-out, and never
+ * reaches the phone's storage). */
+type TypedProposal = { fields: ProposalFields; lost: Lost | null; fromDraft: boolean };
+/** A try and its command's key. `going` counts its sends on their way, and `doubt` says one of them had no answer: until
+ * neither is left, it may have arrived. */
+type Lost = { key: string; sent: ProposalCreate; going: number; doubt: boolean };
+export const typedProposalKey = (branchId: string, ...door: string[]) =>
+  keys.branch(branchId, "proposal-typed", ...door);
+/** F12 opened by itself, with nothing searched and nothing proposed before. */
+const PLAIN = JSON.stringify(["", "", ""]);
+
 /** F12 for the active branch; another branch chosen meanwhile closes it (T20). */
 export function ProposeFlow() {
   const context = useProContext();
@@ -330,12 +346,14 @@ export function ProposeFlow() {
   // What the person just searched beats the branch's kept draft, which stays kept, untouched.
   const kept = again || words !== "" || category !== null ? null : keptProposal(branchId);
   const initial: ProposalFields = again ? fieldsFrom(again) : (kept ?? { ...EMPTY, product: words, category });
+  const door = JSON.stringify([words, category ?? "", depuis ?? ""]);
   return (
     <ProposeForm
       key={branchId}
       branchId={branchId}
       merchantId={merchantId}
       initial={initial}
+      door={door}
       fromDraft={kept !== null}
     />
   );
@@ -345,11 +363,13 @@ function ProposeForm({
   branchId,
   merchantId,
   initial,
+  door,
   fromDraft,
 }: {
   branchId: string;
   merchantId: string;
   initial: ProposalFields;
+  door: string;
   /** Opened from the branch's kept draft: sending it deletes the draft, and only then. */
   fromDraft: boolean;
 }) {
@@ -363,12 +383,23 @@ function ProposeForm({
   const sending = useSending();
   const photo = useAttachment();
   const { cacheTag } = useSession();
-  const [fields, setFields] = useState<ProposalFields>(initial);
+  const kept = typedProposalKey(branchId, door);
+  const [earlier] = useState(() => {
+    const was = client.getQueryData<TypedProposal>(kept);
+    // What was changed over the branch's draft goes with it once it's deleted (M03).
+    return was?.fromDraft && !was.lost && !fromDraft ? undefined : was;
+  });
+  // Deleted while a try of it was in doubt: what's typed next is no draft's.
+  const [ofDraft] = useState(fromDraft && (earlier?.fromDraft ?? true));
+  const [fields, setFields] = useState<ProposalFields>(earlier?.fields ?? initial);
+  const latest = useRef(fields);
   const [errors, setErrors] = useState<ProposalErrors>({});
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** A try nobody knows the end of: the form holds what it sent until "Réessayer" ends it. */
-  const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
+  /** A try nobody knows the end of, on this visit or an earlier one: the form holds what it sent until "Réessayer"
+   * ends it. */
+  const [lost, setLost] = useState<Lost | null>(earlier?.lost ?? null);
+  const [stopped, setStopped] = useState<Stopped["kind"] | null>(earlier?.lost ? "unavailable" : null);
   /** A try on its way: a second tap before the screen redraws sends nothing. */
   const flying = useRef(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -395,36 +426,94 @@ function ProposeForm({
     if (router.canGoBack()) router.back();
     else router.replace(HOME);
   };
+  const focused = useIsFocused();
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
+
+  const change = (edit: (now: ProposalFields) => ProposalFields) => {
+    latest.current = edit(latest.current);
+    setFields(latest.current);
+    client.setQueryData<TypedProposal>(kept, { fields: latest.current, lost: null, fromDraft: ofDraft });
+  };
+  /** Whether what's kept is this try's: its end may come after leaving, and undoes nothing another visit typed since. */
+  const holds = (trying: Lost | null) =>
+    trying !== null && client.getQueryData<TypedProposal>(kept)?.lost?.key === trying.key;
+  /** One send of `trying` ended: what's left of it, here and for the next visit; never written anew (T14). */
+  const end = (trying: Lost, left: (one: Lost) => Lost | null) => {
+    const held = holds(trying);
+    const next = left((held && client.getQueryData<TypedProposal>(kept)?.lost) || trying);
+    const still = next !== null && (next.doubt || next.going > 0) ? next : null;
+    setLost(still);
+    if (held) client.setQueryData<TypedProposal>(kept, (was) => was && { ...was, lost: still });
+  };
+  /** What was typed has done its work. */
+  const forget = (itsDoor: string) => {
+    client.removeQueries({ queryKey: typedProposalKey(branchId, itsDoor), exact: true });
+  };
+  /** Proposed: its page opens as soon as this one is the page shown, so that nothing moves over another tab, and the form
+   * can't go again meanwhile. */
+  const [made, setMade] = useState<string | null>(null);
+  useEffect(() => {
+    if (made !== null && focused) router.replace({ pathname: PROPOSAL, params: { id: made, envoi: "1" } });
+  }, [made, focused, router]);
 
   async function sendProposal() {
-    if (flying.current) return;
+    if (flying.current || made !== null) return;
     const doubt = stopped;
-    const { errors: found, body } = checkProposal(fields, attributes, branchId, schema.isError);
+    const { errors: found, body } = lost
+      ? { errors: {}, body: lost.sent }
+      : checkProposal(fields, attributes, branchId, schema.isError);
     setErrors(found);
     setRefusal(undefined);
     setStopped(null);
     if (!body) return;
     flying.current = true;
     setBusy(true);
+    let trying = lost;
     try {
-      let uploadId: string | null = null;
-      const file = photo.file;
-      if (file) {
-        uploadId =
-          sentPhoto?.key === file.key ? sentPhoto.uploadId : await sending.upload(photo, "catalog_photo", merchantId);
-        if (uploadId === null) return;
-        setSentPhoto({ key: file.key, uploadId });
+      if (!trying) {
+        let uploadId: string | null = null;
+        const file = photo.file;
+        if (file) {
+          uploadId =
+            sentPhoto?.key === file.key ? sentPhoto.uploadId : await sending.upload(photo, "catalog_photo", merchantId);
+          // Left while its photo went up: nothing is proposed that the form, there on return, wouldn't know of.
+          if (uploadId === null || left.current) return;
+          setSentPhoto({ key: file.key, uploadId });
+        }
+        const sent: ProposalCreate = uploadId ? { ...body, photo_upload_ids: [uploadId] } : body;
+        trying = { key: command.key(JSON.stringify(sent)), sent, going: 0, doubt: false };
       }
-      const sent: ProposalCreate = uploadId ? { ...body, photo_upload_ids: [uploadId] } : body;
-      const answer = await proposeProduct(send, command.key(JSON.stringify(sent)), sent);
+      // Until it's answered it may have arrived, for whoever leaves and comes back meanwhile.
+      const was = client.getQueryData<TypedProposal>(kept);
+      if (lost !== null && was?.lost?.key === trying.key) trying = was.lost;
+      trying = { ...trying, going: trying.going + 1 };
+      client.setQueryData<TypedProposal>(kept, {
+        fields,
+        lost: trying,
+        fromDraft: ofDraft,
+      });
+      const answer = await proposeProduct(send, trying.key, trying.sent);
       command.settle();
-      // Only this proposal's draft: the branch's offers' drafts stay (src/pro/drafts.ts).
-      if (fromDraft) await dropProposal(branchId).catch(() => undefined);
+      // Only this proposal's draft, and not one kept in its place since: the branch's offers' stay (src/pro/drafts.ts).
+      const draftSent = holds(trying) && client.getQueryData<TypedProposal>(kept)?.fromDraft === true;
+      if (holds(trying)) forget(door);
+      if (draftSent) await dropProposal(branchId).catch(() => undefined);
       foldProposal(client, answer.data, answer.at);
-      router.replace({ pathname: PROPOSAL, params: { id: answer.data.id, envoi: "1" } });
+      setMade(answer.data.id);
     } catch (error) {
       command.settle(error);
       const failure = failureOf(error);
+      // No answer leaves it in doubt; a refusal that judged nothing, as it was; one on its merits ends it.
+      if (trying !== null)
+        end(trying, (one) =>
+          keepsKey(error) ? { ...one, going: one.going - 1, doubt: one.doubt || retryable(error) } : null,
+        );
       if (failure.kind === "offline" || failure.kind === "unavailable") {
         setStopped(failure.kind);
         return;
@@ -436,7 +525,8 @@ function ProposeForm({
         return;
       }
       if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
-        photo.fail("slow");
+        // One sent on an earlier visit isn't on the phone any more: it's chosen again.
+        photo.fail(photo.file ? "slow" : "again");
         return;
       }
       if ((failure.kind === "missing" || failure.kind === "invalid") && failure.param === "photo_upload_ids") {
@@ -483,7 +573,7 @@ function ProposeForm({
     differs: attributes ? differsOf(card, attributes, typed) : undefined,
   }));
   const set = <K extends keyof ProposalFields>(field: K, value: ProposalFields[K]) => {
-    setFields((now) => ({ ...now, [field]: value, ...(field === "category" ? { attributes: {} } : {}) }));
+    change((now) => ({ ...now, [field]: value, ...(field === "category" ? { attributes: {} } : {}) }));
     setErrors((now) =>
       Object.fromEntries(
         Object.entries(now).filter(
@@ -503,7 +593,7 @@ function ProposeForm({
       fields={{ ...fields, attributes: attributes ? typed : fields.attributes }}
       onField={set}
       onAttribute={(key, value) => {
-        setFields((now) => {
+        change((now) => {
           const rest = Object.fromEntries(Object.entries(now.attributes).filter(([name]) => name !== key));
           return { ...now, attributes: value === null ? rest : { ...rest, [key]: value } };
         });
@@ -522,7 +612,8 @@ function ProposeForm({
         router.push({ pathname: "/pro/boutique/produits/variante", params: { id, depuis: "proposition" } });
       }}
       photo={
-        mayPhoto
+        // A try from an earlier visit goes with the photo it had, which the phone no longer holds to show.
+        mayPhoto && !(lost?.sent.photo_upload_ids && !photo.file)
           ? {
               state: photo.file ? "chosen" : "none",
               error: photo.error,
@@ -533,7 +624,7 @@ function ProposeForm({
             }
           : null
       }
-      busy={busy}
+      busy={busy || made !== null}
       locked={stopped !== null}
       offline={!online}
       stopped={stopped ? { kind: stopped, retry: () => void sendProposal() } : null}
@@ -541,6 +632,13 @@ function ProposeForm({
       onSend={() => void sendProposal()}
       onKeep={() => {
         void keepProposal(cacheTag, branchId, fields).catch(() => undefined);
+        // It's in the branch's draft now, which F12 opens with; but for a try nobody knows the end of, said first, and
+        // no longer this draft's.
+        forget(door);
+        const plain = typedProposalKey(branchId, PLAIN);
+        if (client.getQueryData<TypedProposal>(plain)?.lost)
+          client.setQueryData<TypedProposal>(plain, (was) => was && { ...was, fromDraft: false });
+        else forget(PLAIN);
         leave();
       }}
     />
@@ -623,7 +721,9 @@ function ProposalScreen() {
   });
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
   const [confirming, setConfirming] = useState(false);
-  const [answer, setAnswer] = useState("");
+  // Kept for this request of Studio's alone: once answered, the proposal has another version.
+  const answerKey = keys.branch(context.active?.branch.id ?? "", "proposal-answer", id, String(proposal?.version ?? 0));
+  const { text: answer, write: setAnswer } = useKeptWords(answerKey);
   const [answerError, setAnswerError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<{ kind: Stopped["kind"]; of: "answer" | "withdraw" } | null>(null);
@@ -733,8 +833,8 @@ function ProposalScreen() {
       const key = answerCommand.key(JSON.stringify({ id: held.id, version: held.version, body }));
       const done = await answerProposal(send, key, held.id, held.version, body);
       answerCommand.settle();
+      client.removeQueries({ queryKey: answerKey, exact: true });
       foldProposal(client, done.data, done.at);
-      setAnswer("");
       setSentPhoto(null);
       photo.remove();
     } catch (error) {

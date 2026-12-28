@@ -8,10 +8,11 @@
 // reports one of the buyer's messages, naming itself (src/requests/reportFlow.ts). Part 6d, part 3:
 // opened by the lead (`?demande=`) before any offer, from M05: the lead alone is read (again as the
 // screen opens), its card has no offer's rows, and the thread is the lead's (the same one an offer
-// later shows: one a request and branch, spec §5).
+// later shows: one a request and branch, spec §5). What's written and not sent stays for the branch as the page is left
+// and opened again, with a send nobody knows the end of (src/requests/keptWords.ts; T52, T54).
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -22,6 +23,7 @@ import { changeKept } from "../api/query.ts";
 import { foldPages, openLeadThread, reportThreadMessage, sendThreadMessage } from "../api/threads.ts";
 import { tp } from "../copy/index.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
+import { useKeptWords } from "../requests/keptWords.ts";
 import { reportView, useReport } from "../requests/reportFlow.ts";
 import { openedPages, useThread, withSent, type Pages } from "../requests/ThreadFlow.tsx";
 import type { Stopped } from "../screens/Register.tsx";
@@ -65,10 +67,11 @@ export function ProThreadFlow() {
   const threadMissing = thread.error !== null && failureOf(thread.error).kind === "missing";
   const page = thread.data ? foldPages(thread.data.pages.map((each) => each.data)) : null;
   const now = page?.serverTime ?? found?.serverTime ?? known?.serverTime ?? new Date(0).toISOString();
-  const sending = useCommand();
+  // Its words are the same conversation's, opened by the lead or by the branch's offer.
+  const words = useKeptWords(keys.branch(branchId, "thread-draft", intentId));
+  const { text } = words;
   const opening = useCommand();
   const flying = useRef(false);
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -86,6 +89,24 @@ export function ProThreadFlow() {
       if (threadId !== null) void client.invalidateQueries({ queryKey: threadKey(threadId), exact: true });
     },
   });
+  // By the lead, a thread or a lead answered NOT_FOUND while it shows (the request ended, expired or
+  // was reserved, for a branch that never offered) is no longer there (T7): what was kept of the branch's
+  // requests goes with it (src/api/cache.ts `forget`), and the screen says so.
+  const leadMissing = lead.error !== null && failureOf(lead.error).kind === "missing";
+  const offerGone = offer.data !== undefined && found === null;
+  const leadGone = known === null && (lead.data !== undefined || (byLead && leadMissing));
+  const threadGone = threadMissing && (byLead || (threadId !== null && !page));
+  const gone = offerGone || leadGone || threadGone;
+  // Its words go with it: nowhere is left to send them. Another conversation's stay. Only its lead or its offer, read
+  // since the page opened, says so: an answer kept from before may be about a request that has opened again. A thread that
+  // isn't there has both read again (src/api/cache.ts `forget`).
+  const readNow = (one: { isFetchedAfterMount: boolean; isFetching: boolean }) =>
+    one.isFetchedAfterMount && !one.isFetching;
+  const goneNow = (offerGone && readNow(offer)) || (leadGone && readNow(lead));
+  useEffect(() => {
+    if (goneNow && intentId !== "")
+      client.removeQueries({ queryKey: keys.branch(branchId, "thread-draft", intentId), exact: true });
+  }, [goneNow, client, branchId, intentId]);
   const gate = useGate(context, "thread-waiting");
   if (gate || !active) return gate;
   if (!here) return <Redirect href={routes.home} />;
@@ -97,7 +118,8 @@ export function ProThreadFlow() {
     setBusy(true);
     setStopped(null);
     setRefusal(undefined);
-    let step: "open" | "send" = "open";
+    // Held before the thread opens: for whoever leaves and comes back meanwhile, it's on its way already.
+    const trying = words.attempt(body);
     let into = threadId;
     try {
       if (into === null) {
@@ -123,14 +145,16 @@ export function ProThreadFlow() {
           void client.invalidateQueries({ queryKey: offerKey, exact: true, refetchType: "none" });
         }
       }
-      step = "send";
-      const sent = await sendThreadMessage(send, sending.key(body), into, body, branchId);
-      sending.settle();
-      setText("");
+      const sent = await sendThreadMessage(send, trying.key, into, body, branchId);
+      trying.sent();
       client.setQueryData<Pages>(threadKey(into), (pages) => withSent(pages, sent.data));
       void client.invalidateQueries({ queryKey: threadKey(into) });
     } catch (error) {
-      (step === "open" ? opening : sending).settle(error);
+      if (into === null) {
+        // Only a message sent may have arrived; a thread not opened sent nothing yet.
+        trying.unsent();
+        opening.settle(error);
+      } else trying.failed(error);
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable") {
         // Nobody knows whether it arrived: « Réessayer » sends the same delivery id (T10, T54).
@@ -169,15 +193,6 @@ export function ProThreadFlow() {
   // By the lead, before a thread is known, nothing shows until the lead's read as the screen opened has
   // answered (a lead kept from M05 may not name a thread a colleague opened since); offline, the kept one.
   const settled = !byLead || threadId !== null || lead.isFetchedAfterMount || !online;
-  // By the lead, a thread or a lead answered NOT_FOUND while it shows (the request ended, expired or
-  // was reserved, for a branch that never offered) is no longer there (T7): what was kept of the branch
-  // goes with it (src/api/cache.ts `forget`), and the screen says so.
-  const leadMissing = lead.error !== null && failureOf(lead.error).kind === "missing";
-  const gone =
-    (offer.data !== undefined && found === null) ||
-    (lead.data !== undefined && known === null) ||
-    (threadId !== null && !page && threadMissing) ||
-    (byLead && (threadMissing || (known === null && leadMissing)));
   const readStop = !byLead && !found ? stopOf(offer, retryReads) : !known ? stopOf(lead, retryReads) : null;
   const threadStop = threadId !== null && !page ? stopOf(thread, retryReads) : null;
   const stopNow = readStop ?? threadStop;
@@ -229,14 +244,16 @@ export function ProThreadFlow() {
               placeholder: tp(ready.offer ? "thread.placeholder" : "thread.placeholderLead"),
               value: text,
               onChange: (typed) => {
-                setText(typed);
+                words.write(typed);
                 setRefusal(undefined);
               },
               sendLabel: tp("thread.send"),
               sendingLabel: tp("thread.sending"),
               onSend: () => void sendMessage(),
               busy,
-              held: !online || text.trim() === "",
+              // In doubt, the words can't change: other words would be a second message (F34, T10).
+              locked: words.doubt,
+              held: !online || words.doubt || text.trim() === "",
               contact: seemsToHoldContact(text)
                 ? { title: tp("thread.contactTitle"), body: tp("thread.contactBody") }
                 : null,
@@ -246,7 +263,12 @@ export function ProThreadFlow() {
       followEnd={page?.items.at(-1)?.id ?? null}
       stopped={shown}
       stale={page ? staleOf(thread.data?.pages[0]?.at ?? null, online, [thread], retryReads) : null}
-      proStopped={stopped ? { kind: stopped, retry: () => void sendMessage() } : null}
+      proStopped={
+        // Left in doubt on an earlier visit, it's said again on return, with the same « Réessayer ».
+        stopped || (words.doubt && !busy && ready && !closed)
+          ? { kind: stopped ?? "unavailable", retry: () => void sendMessage() }
+          : null
+      }
       refusal={refusal}
       offline={!online ? tp("stopped.offlineReason") : null}
       report={

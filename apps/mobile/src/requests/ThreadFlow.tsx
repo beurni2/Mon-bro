@@ -46,7 +46,7 @@ import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { seemsToHoldContact } from "./contact.ts";
-import { useKeptWords, type Try } from "./keptWords.ts";
+import { useKeptWords } from "./keptWords.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
 import { reportView, useReport } from "./reportFlow.ts";
 import { useSeen } from "./seen.ts";
@@ -320,15 +320,16 @@ export function BuyerThreadScreen() {
   async function sendMessage() {
     const body = text.trim();
     if (flying.current || !who || !online || body === "") return;
+    let into = threadId;
+    // Only an offer opens a thread; one opened by its thread has it already.
+    if (into === null && !mine) return;
     flying.current = true;
     setBusy(true);
     setNotice(null);
-    let trying: Try | null = null;
-    let into = threadId;
+    // Held before the thread opens: for whoever leaves and comes back meanwhile, it's on its way already.
+    const trying = words.attempt(body);
     try {
-      if (into === null) {
-        // Only an offer opens a thread; one opened by its thread has it already.
-        if (!mine) return;
+      if (into === null && mine) {
         const opened = await openOfferThread(send, opening.key(mine.id), mine.id, {
           intentId: mine.intentId,
           branchId: mine.branch.id,
@@ -344,18 +345,18 @@ export function BuyerThreadScreen() {
         );
         setOpenedId(made.id);
       }
-      trying = words.attempt(body);
-      const sent = await sendThreadMessage(send, trying.key, into, body);
+      const thread = into ?? "";
+      const sent = await sendThreadMessage(send, trying.key, thread, body);
       trying.sent();
-      client.setQueryData<Pages>(keys.thread(into), (pages) => withSent(pages, sent.data));
-      void client.invalidateQueries({ queryKey: keys.thread(into) });
+      client.setQueryData<Pages>(keys.thread(thread), (pages) => withSent(pages, sent.data));
+      void client.invalidateQueries({ queryKey: keys.thread(thread) });
       // B08's conversations: this one's last message, or this one new.
       void client.invalidateQueries({ queryKey: keys.intentThreads(intentId), exact: true });
     } catch (error) {
       const kind = failureOf(error).kind;
       // Only a message sent may have arrived; a thread not opened sent nothing yet.
-      const inDoubt = trying?.failed(error) ?? false;
-      if (trying === null) opening.settle(error);
+      const inDoubt = into === null ? trying.unsent() : trying.failed(error);
+      if (into === null) opening.settle(error);
       if (kind === "stateConflict") {
         // The request ended for the branch meanwhile: the thread reads closed, still readable.
         setClosedNow(true);
@@ -370,9 +371,9 @@ export function BuyerThreadScreen() {
       }
       turns.current += 1;
       setNotice({
-        ...sendNotice(error, trying === null ? "open" : "send", inDoubt),
+        ...sendNotice(error, into === null ? "open" : "send", inDoubt),
         turn: turns.current,
-        about: trying && keepsKey(error) ? trying.key : null,
+        about: into !== null && keepsKey(error) ? trying.key : null,
       });
     } finally {
       flying.current = false;

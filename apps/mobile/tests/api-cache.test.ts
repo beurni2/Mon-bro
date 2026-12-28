@@ -23,6 +23,7 @@ import {
 } from "../src/api/cache.ts";
 import { isPersistedKey, keys, PERSISTED } from "../src/api/keys.ts";
 import { FailureError } from "../src/api/query.ts";
+import { CATALOG_TASKS } from "../src/pro/words.ts";
 
 const at = "2026-12-02T08:40:00.000Z";
 const fetched = <T>(data: T) => ({ data, at });
@@ -133,7 +134,10 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.branch("b-1", "reservations"))).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "reservations", "res-1"))).toBe(false);
   // Part 6's F47: a fiche typed and not saved, kept while the app runs, never on the phone.
-  expect(isPersistedKey(keys.branch("b-1", "fiche-typed"))).toBe(false);
+  // So do the hours, a conversation's words, a product proposed and an answer to Studio about it.
+  for (const typed of [["fiche-typed"], ["hours-typed"], ["thread-draft", "int-1"], ["proposal-typed", "door"]])
+    expect(isPersistedKey(keys.branch("b-1", ...typed))).toBe(false);
+  expect(isPersistedKey(keys.branch("b-1", "proposal-answer", "cpr-1", "2"))).toBe(false);
   for (const key of [
     keys.branch("b-1", "movements"),
     // A history kept before ADR-052, by variant alone; a line read alone, memory only.
@@ -341,7 +345,10 @@ test("a conversation not found takes what's kept of requests with it, one by one
     keys.branch("b-1", "thread", "thr-2"),
   ];
   const kept = [
+    // Another conversation's words, not sent: its key names its request.
+    keys.branch("b-1", "thread-draft", "int-2"),
     keys.branch("b-1", "leads"),
+    keys.branch("b-1", "proposal-typed", "door"),
     keys.branch("b-1", "purchase", "pur-1"),
     keys.branch("b-1", "case-draft", "cas-1"),
     keys.branch("b-2", "lead", "int-1"),
@@ -515,6 +522,7 @@ test("purgeLostAccess removes a branch's leads, a lead, its offer and Offres's l
     keys.branch("b-1", "lead", "int-1"),
     keys.branch("b-1", "offer", "off-1", "1"),
     keys.branch("b-1", "offers"),
+    keys.branch("b-1", "thread-draft", "int-1"),
   ];
   for (const key of [...leadKeys, keys.branch("b-1", "products"), keys.branch("b-1", "stock")])
     client.setQueryData(key, fetched({}));
@@ -524,7 +532,7 @@ test("purgeLostAccess removes a branch's leads, a lead, its offer and Offres's l
       .getAll()
       .map((query) => query.queryKey);
   purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["answer_requests"] }] });
-  expect(all()).toHaveLength(6);
+  expect(all()).toHaveLength(7);
   // A clerk made cashier: still at the branch, without answer_requests.
   purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }] });
   expect(all().sort()).toEqual([keys.branch("b-1", "products"), keys.branch("b-1", "stock")].sort());
@@ -627,6 +635,18 @@ test("purgeLostAccess removes the shop's cases, one of them and what's written a
   expect(kept()).toEqual(all);
   now([]);
   expect(kept()).toEqual([keys.branch("b-1", "stock"), keys.branch("b-2", "cases")]);
+});
+
+test("purgeLostAccess keeps a product proposal as typed, and an answer to Studio, for whoever may propose there, and drops both with the last of those rights (M07, T20)", () => {
+  const client = newClient();
+  const typed = [keys.branch("b-1", "proposal-typed", "door"), keys.branch("b-1", "proposal-answer", "cpr-1", "2")];
+  const holds = (...capabilities: string[]) => {
+    for (const key of typed) client.setQueryData(key, { words: "typed" });
+    purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities }] });
+    return typed.filter((key) => client.getQueryData(key) !== undefined).length;
+  };
+  for (const task of CATALOG_TASKS) expect(holds(task)).toBe(2);
+  expect(holds("confirm_pickups", "manage_branches", "view_settlements")).toBe(0);
 });
 
 test("purgeLostAccess removes a branch's reservations once confirm_pickups is no longer held there, and nothing else (T20)", () => {
