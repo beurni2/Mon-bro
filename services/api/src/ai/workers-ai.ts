@@ -13,12 +13,16 @@ import { DIMENSIONS, EmbeddingFailure, type EmbeddingAdapter, type EmbeddingUse 
 import type { TObject } from "typebox";
 import type { EvaluatedAdapters } from "./eval/run.ts";
 import { ModelFailure, type LanguageAdapter, type LanguageCall } from "./language.ts";
-import { EVALUATED_MODELS, type ActiveModel } from "./models.ts";
+import { EVALUATED_MODELS, type ActiveModel, type AiMode } from "./models.ts";
 import { repairOf } from "./prompts.ts";
 import { SpeechFailure, type SpeechAdapter } from "./speech.ts";
 
 /** The longest answer, in tokens: ai §2.2's first cap. */
 export const MAX_OUTPUT_TOKENS = 256;
+/** A plan's terms say more things in one message than a search does: up to twelve, each with its words. */
+const MAX_TERMS_TOKENS = 512;
+const longestOf = (mode: AiMode): number =>
+  mode === "merchant_offering_plan_creation" ? MAX_TERMS_TOKENS : MAX_OUTPUT_TOKENS;
 /** The most a call can be given: the smallest context window of the language candidates, and embeddinggemma-2's. */
 const MAX_INPUT_TOKENS = 128_000;
 const MAX_EMBEDDED_TOKENS = 8_192;
@@ -163,23 +167,25 @@ function answerIn({ choices, response }: Json): string {
   throw new ModelFailure("error", ENDINGS.includes(ending) ? `no_answer_${String(ending)}` : "no_answer");
 }
 
-const LONGEST = { max_tokens: MAX_OUTPUT_TOKENS };
 /**
  * How each language candidate is held to an answer's shape and to its longest, by the parameters its own page on
  * Workers AI lists (read on 23 December 2026): each of the three takes them another way. Gemma thinks before it
  * answers unless told not to, and its thoughts would count in the longest.
  */
-const HOLDS: Readonly<Record<string, (shape: TObject) => Json>> = {
-  "@cf/ibm-granite/granite-4.0-h-micro": (shape) => ({
+const HOLDS: Readonly<Record<string, (shape: TObject, longest: number) => Json>> = {
+  "@cf/ibm-granite/granite-4.0-h-micro": (shape, longest) => ({
     response_format: { type: "json_schema", json_schema: shape },
-    ...LONGEST,
+    max_tokens: longest,
   }),
-  "@cf/google/gemma-4-26b-a4b-it": (shape) => ({
+  "@cf/google/gemma-4-26b-a4b-it": (shape, longest) => ({
     response_format: { type: "json_schema", json_schema: { name: "answer", schema: shape } },
-    max_completion_tokens: MAX_OUTPUT_TOKENS,
+    max_completion_tokens: longest,
     chat_template_kwargs: { enable_thinking: false },
   }),
-  "@cf/mistralai/mistral-small-3.1-24b-instruct": (shape) => ({ guided_json: shape, ...LONGEST }),
+  "@cf/mistralai/mistral-small-3.1-24b-instruct": (shape, longest) => ({
+    guided_json: shape,
+    max_tokens: longest,
+  }),
 };
 
 /** The language role on Workers AI: `model`, one of `HOLDS`'s, called with `keys`. */
@@ -196,7 +202,7 @@ export function workersAiLanguage(
       const messages = messagesOf(call);
       const came = await called(
         { model, keys, fetcher },
-        { messages, ...holds(call.shape), temperature: 0, stream: false },
+        { messages, ...holds(call.shape, longestOf(call.mode)), temperature: 0, stream: false },
         signal,
       );
       if (came === null) {
@@ -205,7 +211,7 @@ export function workersAiLanguage(
       const given = messages.reduce((sum, { content }) => sum + content.length, 0);
       if (!("result" in came)) {
         // The model wrote nothing in the shape asked: its failure, not the provider's, so it's refused and repaired.
-        if (came.unmet) return { text: "", inputTokens: Math.ceil(given / 2), outputTokens: MAX_OUTPUT_TOKENS };
+        if (came.unmet) return { text: "", inputTokens: Math.ceil(given / 2), outputTokens: longestOf(call.mode) };
         throw new ModelFailure("error", codeOf(came));
       }
       const text = answerIn(came.result);
@@ -213,7 +219,7 @@ export function workersAiLanguage(
       return {
         text,
         inputTokens: tokensOf(usage["prompt_tokens"], MAX_INPUT_TOKENS, given),
-        outputTokens: tokensOf(usage["completion_tokens"], MAX_OUTPUT_TOKENS, text.length),
+        outputTokens: tokensOf(usage["completion_tokens"], longestOf(call.mode), text.length),
       };
     },
   };

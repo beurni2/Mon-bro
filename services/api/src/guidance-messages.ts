@@ -638,6 +638,8 @@ export interface MessageMode<T, C, I, H> {
    * context searches nothing sends them to no embedding model (T68).
    */
   readonly embeds: boolean;
+  /** The words without contact details (T68), when the mode keeps some figures `withoutContactDetails` takes for a phone's. */
+  readonly cleaned?: (text: string) => string;
   /** The model's context (T68), from the session as leased and the words cleaned, and the query's vector if any. */
   readonly context: (
     tx: postgres.TransactionSql,
@@ -803,7 +805,8 @@ async function leaseCall<T, C, I, H>(
       return refusing("RATE_LIMITED", { retry_after_seconds: seconds });
     }
     // The words cleaned before anything reads them, the catalog's search and the embedding included (T68).
-    return { row, startedAt: at, words: withoutContactDetails(body.text), spoken: body.recording_id !== undefined };
+    const words = (mode.cleaned ?? withoutContactDetails)(body.text);
+    return { row, startedAt: at, words, spoken: body.recording_id !== undefined };
   });
 }
 

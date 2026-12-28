@@ -96,10 +96,12 @@ async function world(tx: TransactionSql): Promise<World> {
 const SEARCH_TERMS = { requirements: [], unknown_keys: [] };
 const FILTERS = { attributes: [], unknown_keys: [] };
 const DAILY_FILTERS = { attributes: [], unknown_keys: [], skipped: [] };
+const PLAN_TERMS = { heard: {}, unsure: [] };
 const EMPTY: Readonly<Record<string, object>> = {
   individual_search: SEARCH_TERMS,
   merchant_product_selection: FILTERS,
   daily_price_search: DAILY_FILTERS,
+  merchant_offering_plan_creation: PLAN_TERMS,
 };
 
 interface Session {
@@ -154,6 +156,23 @@ describe("app.ai_session's modes (0042, 0057)", () => {
       expect(await insertCode(tx, { user: w.clerk, mode: "merchant_product_selection", branch: id("brn") })).toBe(
         FOREIGN_KEY,
       );
+    });
+  });
+
+  it("takes a shop's words on a plan's terms with their branch alone: no request, no candidate, never completed (0099)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const plan = { user: w.clerk, mode: "merchant_offering_plan_creation", branch: w.branch } as const;
+      await session(tx, plan);
+      await session(tx, { ...plan, terms: { heard: { places: 30 }, unsure: ["minimum"] } });
+      expect(await insertCode(tx, { ...plan, branch: null })).toBe(CHECK);
+      expect(await insertCode(tx, { ...plan, lead: w.intent, revision: 1 })).toBe(CHECK);
+      expect(await insertCode(tx, { ...plan, candidates: kept(1) })).toBe(CHECK);
+      expect(await insertCode(tx, { ...plan, zones: [w.zone] })).toBe(CHECK);
+      expect(await insertCode(tx, { ...plan, priceZones: [w.zone] })).toBe(CHECK);
+      expect(await insertCode(tx, { ...plan, status: "completed", completes: w.intent })).toBe(CHECK);
+      for (const terms of [{}, FILTERS, { heard: [], unsure: [] }, { heard: {} }, { heard: {}, unsure: {} }])
+        expect(await insertCode(tx, { ...plan, terms }), JSON.stringify(terms)).toBe(CHECK);
     });
   });
 
