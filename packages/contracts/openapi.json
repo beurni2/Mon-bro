@@ -1436,6 +1436,970 @@
         }
       }
     },
+    "/v1/branches/{branch_id}/campaign-guidance": {
+      "post": {
+        "operationId": "createCampaignGuidance",
+        "summary": "Start a shop's guidance on a plan's terms",
+        "description": "From M13, when the shop chooses to say its terms (ai §10.1): a session in this mode, bound to the branch, whatever the plan sells. For its maker, while they hold `publish_offers` at the branch (T20), as `previewBranchCampaign` is: other staff there get FORBIDDEN, anyone else NOT_FOUND, as for another's session (T7, T66). With `ai_merchant_guidance` off or inference stopped, AI_UNAVAILABLE before anything is kept, and the page's own fields work as they do without it (T69). It takes no voice.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Start a shop's guidance on a plan's terms",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignGuidance"
+                },
+                "examples": {
+                  "created": {
+                    "summary": "Boutique A chooses to say its plan's terms",
+                    "value": {
+                      "id": "aig_boutique_a_plan",
+                      "mode": "merchant_offering_plan_creation",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "voice_available": false,
+                      "created_at": "2026-12-01T08:55:00Z",
+                      "version": 1,
+                      "status": "created",
+                      "step": {
+                        "component": "describe",
+                        "question": "describe_terms",
+                        "skippable": false
+                      },
+                      "heard": {},
+                      "unsure": [],
+                      "messages_left": 30,
+                      "expires_at": "2026-12-02T08:55:00Z",
+                      "server_time": "2026-12-01T08:55:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, AI_UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "AI_UNAVAILABLE": {
+                    "$ref": "#/components/examples/AI_UNAVAILABLE"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/campaign-guidance/{guidance_id}": {
+      "get": {
+        "operationId": "getCampaignGuidance",
+        "summary": "Read a shop's guidance on a plan's terms",
+        "description": "As it stands, with no new model call. For its maker, while they hold `publish_offers` at the branch (T20), as `previewBranchCampaign` is: other staff there get FORBIDDEN, anyone else NOT_FOUND, as for another's session (T7, T66).",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a shop's guidance on a plan's terms",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignGuidance"
+                },
+                "examples": {
+                  "heard": {
+                    "summary": "What its last message said",
+                    "value": {
+                      "id": "aig_boutique_a_plan",
+                      "mode": "merchant_offering_plan_creation",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "voice_available": false,
+                      "created_at": "2026-12-01T08:55:00Z",
+                      "version": 2,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "confirm_values",
+                        "question": "confirm_values",
+                        "skippable": false
+                      },
+                      "heard": {
+                        "places": 30,
+                        "minimum": 10,
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 1,
+                            "unit_xof": 15000
+                          },
+                          {
+                            "from": 10,
+                            "unit_xof": 13500
+                          },
+                          {
+                            "from": 20,
+                            "unit_xof": 12000
+                          }
+                        ],
+                        "upfront": "deposit",
+                        "deposit_xof": 3000,
+                        "closes_on": "2026-12-04",
+                        "closes_time": "18:00",
+                        "pickup_from": "2026-12-05",
+                        "pickup_until": "2026-12-11"
+                      },
+                      "unsure": [],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-02T08:56:00Z",
+                      "server_time": "2026-12-01T08:56:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/campaign-guidance/{guidance_id}/discard": {
+      "post": {
+        "operationId": "discardCampaignGuidance",
+        "summary": "Discard a shop's guidance on a plan's terms",
+        "description": "When M13 closes or its plan is published, on a branch switch or at sign-out. Its owner ends it (ai §13's discard), whatever it holds, so it takes no `If-Match`: it takes no message or answer from then on. A retry with the same key answers the discard it made; a completed session answers STATE_CONFLICT. For its maker, while they hold `publish_offers` at the branch (T20), as `previewBranchCampaign` is: other staff there get FORBIDDEN, anyone else NOT_FOUND, as for another's session (T7, T66).",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Discard a shop's guidance on a plan's terms",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignGuidance"
+                },
+                "examples": {
+                  "discarded": {
+                    "summary": "The plan is published, or M13 closes",
+                    "value": {
+                      "id": "aig_boutique_a_plan",
+                      "mode": "merchant_offering_plan_creation",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "voice_available": false,
+                      "created_at": "2026-12-01T08:55:00Z",
+                      "version": 4,
+                      "status": "discarded",
+                      "step": {
+                        "component": "confirm_values",
+                        "question": "confirm_values",
+                        "skippable": false
+                      },
+                      "heard": {
+                        "tiers": [
+                          {
+                            "from": 30,
+                            "unit_xof": 10000
+                          }
+                        ]
+                      },
+                      "unsure": [],
+                      "messages_left": 28,
+                      "expires_at": "2026-12-02T09:05:00Z",
+                      "server_time": "2026-12-01T09:05:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/campaign-guidance/{guidance_id}/messages": {
+      "post": {
+        "operationId": "sendCampaignGuidanceMessage",
+        "summary": "Send a shop's words about a plan's terms",
+        "description": "Reads the shop's words (« 30 pièces, 15 000 au début, 12 000 à partir de 10 acheteurs, acompte 3 000, ça finit vendredi à 18 h ») into M13's fields: `heard` holds what this message says and nothing an earlier one did, `unsure` the fields it names without one value. A day is read by the server's clock, at the branch (T1); nothing is published, checked or kept as a plan (T67). For its maker, while they hold `publish_offers` at the branch (T20), as `previewBranchCampaign` is: other staff there get FORBIDDEN, anyone else NOT_FOUND, as for another's session (T7, T66). The `Idempotency-Key` is the app's message id, the same for every retry of these words; `If-Match` the session's version read, so a stale one answers VERSION_CONFLICT with `current_version` (ai §13.1's SESSION_VERSION_CONFLICT) and the app reads the session again. A retry under a key already answered replays the answer, with no second model call; one sent while the first is still processed answers STATE_CONFLICT, and the app reads the session again before sending the same key once more. The words reach the model only with the mode's own instructions and what its task needs (T68): contact-like text is taken out first, and the text is never logged. The answer is validated against the mode, the schema, the catalog's ids and ranges, repaired once, and otherwise becomes the step `manual`; nothing usable understood is the step `manual` too, and nothing published matching is `no_match` (ai §12.2). Counted (FQ98): a session takes 30 messages (`messages_left`), then STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; one model call at a time per account, a second, while the first runs, answering RATE_LIMITED with the seconds to wait, before anything is sent; a retry under a key already answered is never limited. With its workflow off or inference stopped, AI_UNAVAILABLE, nothing sent, and the session reads `failed` (T69), so the same key then answers STATE_CONFLICT. A model that fails, or takes longer than 8 seconds, answers AI_UNAVAILABLE at once with the session as it was (ai §15.3), and nothing is kept under the key: the same key sent again is read afresh, a new call. An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuidanceMessageCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Send a shop's words about a plan's terms",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignGuidance"
+                },
+                "examples": {
+                  "heard": {
+                    "summary": "« 30 pièces, au moins 10 acheteurs, 15 000 au début, 13 500 à partir de 10, 12 000 à partir de 20, acompte 3 000, garantie 6 mois, ça finit vendredi à 18 h, retrait du 5 au 11 décembre »",
+                    "value": {
+                      "id": "aig_boutique_a_plan",
+                      "mode": "merchant_offering_plan_creation",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "voice_available": false,
+                      "created_at": "2026-12-01T08:55:00Z",
+                      "version": 2,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "confirm_values",
+                        "question": "confirm_values",
+                        "skippable": false
+                      },
+                      "heard": {
+                        "places": 30,
+                        "minimum": 10,
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 1,
+                            "unit_xof": 15000
+                          },
+                          {
+                            "from": 10,
+                            "unit_xof": 13500
+                          },
+                          {
+                            "from": 20,
+                            "unit_xof": 12000
+                          }
+                        ],
+                        "upfront": "deposit",
+                        "deposit_xof": 3000,
+                        "closes_on": "2026-12-04",
+                        "closes_time": "18:00",
+                        "pickup_from": "2026-12-05",
+                        "pickup_until": "2026-12-11"
+                      },
+                      "unsure": [],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-02T08:56:00Z",
+                      "server_time": "2026-12-01T08:56:00Z"
+                    }
+                  },
+                  "added": {
+                    "summary": "« Et 10 000 à partir de 30 »: one more price, beside those on the page",
+                    "value": {
+                      "id": "aig_boutique_a_plan",
+                      "mode": "merchant_offering_plan_creation",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "voice_available": false,
+                      "created_at": "2026-12-01T08:55:00Z",
+                      "version": 3,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "confirm_values",
+                        "question": "confirm_values",
+                        "skippable": false
+                      },
+                      "heard": {
+                        "tiers": [
+                          {
+                            "from": 30,
+                            "unit_xof": 10000
+                          }
+                        ]
+                      },
+                      "unsure": [],
+                      "messages_left": 28,
+                      "expires_at": "2026-12-02T08:57:00Z",
+                      "server_time": "2026-12-01T08:57:00Z"
+                    }
+                  },
+                  "unsure": {
+                    "summary": "« 30 pièces, entre 12 000 et 15 000, ça finit la semaine prochaine »: the prices and the day are left",
+                    "value": {
+                      "id": "aig_boutique_a_plan",
+                      "mode": "merchant_offering_plan_creation",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "voice_available": false,
+                      "created_at": "2026-12-01T08:55:00Z",
+                      "version": 2,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "confirm_values",
+                        "question": "confirm_values",
+                        "skippable": false
+                      },
+                      "heard": {
+                        "places": 30
+                      },
+                      "unsure": [
+                        "tiers",
+                        "closes_on"
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-02T08:56:00Z",
+                      "server_time": "2026-12-01T08:56:00Z"
+                    }
+                  },
+                  "manual": {
+                    "summary": "Nothing about a plan's terms: the page's own fields",
+                    "value": {
+                      "id": "aig_boutique_a_plan",
+                      "mode": "merchant_offering_plan_creation",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "voice_available": false,
+                      "created_at": "2026-12-01T08:55:00Z",
+                      "version": 2,
+                      "status": "awaiting_clarification",
+                      "step": {
+                        "component": "manual",
+                        "question": "manual_form",
+                        "skippable": false
+                      },
+                      "heard": {},
+                      "unsure": [],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-02T08:56:00Z",
+                      "server_time": "2026-12-01T08:56:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, AI_UNAVAILABLE, SESSION_EXPIRED, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "AI_UNAVAILABLE": {
+                    "$ref": "#/components/examples/AI_UNAVAILABLE"
+                  },
+                  "SESSION_EXPIRED": {
+                    "$ref": "#/components/examples/SESSION_EXPIRED"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/branches/{branch_id}/campaign-previews": {
       "post": {
         "operationId": "previewBranchCampaign",
@@ -56481,6 +57445,12 @@
                           "prompt_version": 1,
                           "response_version": 1,
                           "since": "2026-12-01T10:00:00Z"
+                        },
+                        {
+                          "mode": "merchant_offering_plan_creation",
+                          "prompt_version": 1,
+                          "response_version": 1,
+                          "since": "2026-12-01T10:00:00Z"
                         }
                       ],
                       "server_time": "2026-12-02T08:40:00Z"
@@ -56524,6 +57494,12 @@
                         },
                         {
                           "mode": "merchant_private_offer",
+                          "prompt_version": 1,
+                          "response_version": 1,
+                          "since": "2026-12-01T10:00:00Z"
+                        },
+                        {
+                          "mode": "merchant_offering_plan_creation",
                           "prompt_version": 1,
                           "response_version": 1,
                           "since": "2026-12-01T10:00:00Z"
@@ -81707,6 +82683,8 @@
                         "since": "2026-12-05T06:00:00Z"
                       },
                       "waiting_messages": 0,
+                      "unread_messages": 1,
+                      "last_unread_message_at": "2026-12-06T16:20:00Z",
                       "open_refunds": 2,
                       "oldest_open_refund": {
                         "id": "ref_ben_kit",
@@ -81744,6 +82722,7 @@
                       "simulated": true,
                       "unresolved_payments": 0,
                       "waiting_messages": 0,
+                      "unread_messages": 0,
                       "open_refunds": 0,
                       "payouts_to_send": 0,
                       "unanswered_payouts": 0,
@@ -100961,13 +101940,14 @@
         ]
       },
       "AiMode": {
-        "description": "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). A buyer's Trouve-moi ça request, a shop's Mes produits search, a shop's private offer on a lead, and a buyer's search in Le Prix du Jour. Les bons plans' mode comes with its stage.",
+        "description": "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). A buyer's Trouve-moi ça request, a shop's Mes produits search, a shop's private offer on a lead, a buyer's search in Le Prix du Jour, and a shop's terms for a Plan d'offre.",
         "type": "string",
         "enum": [
           "individual_search",
           "merchant_product_selection",
           "merchant_private_offer",
-          "daily_price_search"
+          "daily_price_search",
+          "merchant_offering_plan_creation"
         ]
       },
       "AiProvider": {
@@ -105353,6 +106333,90 @@
           }
         }
       },
+      "CampaignGuidance": {
+        "description": "A shop's session on one plan's terms (M13; ai §10.1), bound to the branch, for its maker while they hold `publish_offers` there (T20). The plan's draft stays on the phone: the session never learns what the shop changed on the page, so the app writes there the fields the last message gave and leaves every other as it is, but for a deposit already there when `upfront` is « full », which it clears. Nothing here checks, publishes or keeps a plan (T67).",
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "status",
+          "step",
+          "voice_available",
+          "messages_left",
+          "created_at",
+          "expires_at",
+          "server_time",
+          "mode",
+          "branch",
+          "heard",
+          "unsure"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The session's version: a message or an answer sends it in `If-Match`, so an old answer never replaces a later choice (ai §13.1)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/GuidanceStatus"
+          },
+          "step": {
+            "$ref": "#/components/schemas/GuidanceStep"
+          },
+          "voice_available": {
+            "type": "boolean",
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer or a plan's terms). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+          },
+          "messages_left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30,
+            "description": "Messages the session still takes (FQ98: 30 a session). At zero, a message answers STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; taps go on."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was created."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after its last change (FQ98): then SESSION_EXPIRED, and the app starts again from its draft."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          },
+          "mode": {
+            "type": "string",
+            "const": "merchant_offering_plan_creation"
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "heard": {
+            "$ref": "#/components/schemas/CampaignTermsHeard"
+          },
+          "unsure": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignTermsHeardField"
+            },
+            "maxItems": 10,
+            "uniqueItems": true,
+            "description": "The fields the last message speaks of without saying one value (« 20 ou 30 pièces », « la semaine prochaine »): the page keeps what it had and asks the shop to write them. Never one of `heard`."
+          }
+        }
+      },
       "CampaignIfCancelled": {
         "description": "What cancelling the plan now would do, said before the question (« Annuler le plan »; spec §12). Absent once the plan is decided or cancelled.",
         "type": "object",
@@ -106217,6 +107281,102 @@
           "opens_at",
           "closes_at",
           "cancel_before",
+          "pickup_from",
+          "pickup_until"
+        ]
+      },
+      "CampaignTermsHeard": {
+        "description": "What the shop's last message says of its plan, for M13's fields (ai §10.1): each number, price and day read by the server in the shop's own words, never a value the model gave. A field the words don't speak of is absent, and one said beyond what a plan may be is given as it was said: `previewBranchCampaign` says so under its field, as if it had been typed. Never the product, the condition, the opening or the end of cancellations.",
+        "type": "object",
+        "properties": {
+          "places": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "« Pièces pour ce plan »."
+          },
+          "minimum": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "« Nombre minimum d’acheteurs »."
+          },
+          "warranty_months": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "0 for no warranty."
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "unit_xof"
+              ],
+              "properties": {
+                "from": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "description": "From how many buyers."
+                },
+                "unit_xof": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000,
+                  "description": "What everyone then pays. In whole F CFA."
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "The prices said, from the fewest buyers to the most, each number of buyers once. When there are two or more and the first is from 1 buyer, they are all the plan's prices; otherwise each joins those on the page, in place of the price already there for that number of buyers."
+          },
+          "upfront": {
+            "$ref": "#/components/schemas/PaymentKind"
+          },
+          "deposit_xof": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "With `upfront` at `deposit`: how much. In whole F CFA."
+          },
+          "closes_on": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+            "description": "The plan's last day, at the branch."
+          },
+          "closes_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "The hour it ends, at the branch: « 18:00 »."
+          },
+          "pickup_from": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+            "description": "The first day to collect."
+          },
+          "pickup_until": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+            "description": "The last day to collect."
+          }
+        }
+      },
+      "CampaignTermsHeardField": {
+        "description": "A field of `CampaignTermsHeard`.",
+        "type": "string",
+        "enum": [
+          "places",
+          "minimum",
+          "warranty_months",
+          "tiers",
+          "upfront",
+          "deposit_xof",
+          "closes_on",
+          "closes_time",
           "pickup_from",
           "pickup_until"
         ]
@@ -109940,7 +111100,7 @@
           },
           "voice_available": {
             "type": "boolean",
-            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer or a plan's terms). The app also needs the account's consent (VoiceConsent) and the phone's permission."
           },
           "messages_left": {
             "type": "integer",
@@ -110816,7 +111976,7 @@
         "additionalProperties": false
       },
       "FeatureKey": {
-        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the five AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search and the private offer's guidance; `ai_price_guidance`, Le Prix du Jour's search in the buyer's words; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
+        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the five AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search, the private offer's guidance and a plan's terms in one sentence (M13); `ai_price_guidance`, Le Prix du Jour's search in the buyer's words; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
         "type": "string",
         "enum": [
           "requests",
@@ -111460,7 +112620,7 @@
         "additionalProperties": false
       },
       "GuidanceQuestion": {
-        "description": "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. Le Prix du Jour: describe_product, choose_category, choose_brand, choose_grade, choose_size, choose_attribute, enter_attribute, choose_product, confirm_values, no_match and manual_form. choose_brand and choose_grade are drawn with choose_value and the step's `names`, choose_size with choose_value and its `sizes`, choose_condition with choose_value and the condition's own values, enter_quantity with enter_value, none of them with an `attribute_key`.",
+        "description": "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. Le Prix du Jour: describe_product, choose_category, choose_brand, choose_grade, choose_size, choose_attribute, enter_attribute, choose_product, confirm_values, no_match and manual_form. A plan's terms: describe_terms, confirm_values and manual_form. choose_brand and choose_grade are drawn with choose_value and the step's `names`, choose_size with choose_value and its `sizes`, choose_condition with choose_value and the condition's own values, enter_quantity with enter_value, none of them with an `attribute_key`.",
         "type": "string",
         "enum": [
           "describe_need",
@@ -111481,6 +112641,7 @@
           "choose_registration",
           "explain_requirement",
           "review_offer",
+          "describe_terms",
           "no_match",
           "manual_form"
         ]
@@ -112107,7 +113268,7 @@
           },
           "voice_available": {
             "type": "boolean",
-            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer or a plan's terms). The app also needs the account's consent (VoiceConsent) and the phone's permission."
           },
           "messages_left": {
             "type": "integer",
@@ -114026,7 +115187,7 @@
           },
           "voice_available": {
             "type": "boolean",
-            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer or a plan's terms). The app also needs the account's consent (VoiceConsent) and the phone's permission."
           },
           "messages_left": {
             "type": "integer",
@@ -116482,7 +117643,7 @@
           },
           "voice_available": {
             "type": "boolean",
-            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer or a plan's terms). The app also needs the account's consent (VoiceConsent) and the phone's permission."
           },
           "messages_left": {
             "type": "integer",
@@ -124787,6 +125948,17 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When the first of them came."
+          },
+          "unread_messages": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The partner's signed messages of the last 30 days that Mon Bro didn't understand, and that name nothing it can ask about: only the partner can say what they told."
+          },
+          "last_unread_message_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the last of them came. Absent when there's none."
           },
           "open_refunds": {
             "type": "integer",

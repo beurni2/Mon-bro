@@ -6,7 +6,11 @@
 export type AiRole = "language" | "embedding" | "speech";
 export type AiProvider = "fake" | "cloudflare_workers_ai";
 export type AiMode =
-  "individual_search" | "merchant_product_selection" | "merchant_private_offer" | "daily_price_search";
+  | "individual_search"
+  | "merchant_product_selection"
+  | "merchant_private_offer"
+  | "daily_price_search"
+  | "merchant_offering_plan_creation";
 
 export interface ActiveModel {
   readonly role: AiRole;
@@ -36,6 +40,8 @@ const SINCE = "2026-12-19T00:00:00Z";
 const FACTS_SINCE = "2026-12-24T08:00:00Z";
 // Le Prix du Jour's own (api/st3-price-guidance; docs/plans/stage-3-price-guidance.md).
 const DAILY_SINCE = "2026-12-25T01:00:00Z";
+// A plan's terms (api/st6-guided-terms; docs/plans/stage-6-guided-terms.md).
+const TERMS_SINCE = "2026-12-28T12:00:00Z";
 
 export const ACTIVE_MODELS: readonly ActiveModel[] = [
   { role: "language", provider: "fake", model: "fake", since: SINCE, prices: FREE },
@@ -108,6 +114,7 @@ export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
   { mode: "merchant_product_selection", promptVersion: 5, responseVersion: 4, since: FACTS_SINCE },
   { mode: "merchant_private_offer", promptVersion: 1, responseVersion: 1, since: SINCE },
   { mode: "daily_price_search", promptVersion: 1, responseVersion: 4, since: DAILY_SINCE },
+  { mode: "merchant_offering_plan_creation", promptVersion: 1, responseVersion: 4, since: TERMS_SINCE },
 ];
 
 /** The active model for `role`. */

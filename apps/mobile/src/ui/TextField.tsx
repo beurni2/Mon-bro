@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode }
 import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 
 import { useFocusOnError } from "./a11y.ts";
+import { aloud } from "./aloud.ts";
 import { Icon } from "./Icon.tsx";
 import { color, font, radius, touch, type } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -109,9 +110,11 @@ export function TextField({
   useEffect(() => {
     if (opens && input.current) AccessibilityInfo.sendAccessibilityEvent(input.current, "focus");
   }, [opens]);
-  // With a unit after the figures, the field is heard with it ("Budget total…, F CFA"): the unit's
+  // With a unit after the figures, the field is heard with it ("Budget total…, francs CFA"): the unit's
   // own text is hidden from the reader, so it isn't heard apart.
-  const heard = suffix ? `${spoken ?? label}, ${suffix}` : (spoken ?? (labelHeard ? label : undefined));
+  const heard = suffix ? aloud(`${spoken ?? label}, ${suffix}`) : (spoken ?? (labelHeard ? label : undefined));
+  const under = error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint);
+  const said = under === undefined ? undefined : aloud(under);
   const boxed = suffix !== undefined || prefix !== undefined;
   return (
     <View style={styles.stack}>
@@ -158,7 +161,7 @@ export function TextField({
             returnKeyType={returnKeyType}
             accessibilityLabel={heard ?? label}
             {...(heard ? {} : { accessibilityLabelledBy: labelId })}
-            accessibilityHint={error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint)}
+            accessibilityHint={said}
             multiline={multiline}
             {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: bounded === true } : {})}
             style={

@@ -144,6 +144,50 @@ describe("reportOf", () => {
     expect(line).not.toMatch(/70 00|<|:\/\//u);
   });
 
+  it("shows a plan's words with its prices, which look like a phone number, and without the number beside them", () => {
+    const words = "15 000 au début, 13 500 dès 20, 12 000 dès 40, appelez le 70 00 00 00";
+    const id = "offering_plans-001";
+    const plan: EvalCase = {
+      id,
+      family: "offering_plans",
+      mode: "merchant_offering_plan_creation",
+      words,
+      labels: { plan: { heard: { places: 40 }, unsure: [], facts: [] } },
+    };
+    const missed = score({ id, family: "offering_plans", mandatory: { right: 0, of: 1 } });
+    const whole = reportOf(run({ cases: [plan], scores: [missed] }));
+    expect(whole).toContain("15 000 au début, 13 500 dès 20, 12 000 dès 40");
+    expect(whole).not.toContain("70 00 00 00");
+    expect(whole).toMatch(/^\| A plan's terms \| 1 \|/mu);
+  });
+
+  it("judges a plan's terms by themselves, whatever the other cases' figures hide", () => {
+    const id = "offering_plans-001";
+    const plan = CASES.filter((each) => each.id === id);
+    const others = Array.from({ length: 200 }, () => score());
+    const missed = score({
+      id,
+      family: "offering_plans",
+      mandatory: { right: 1, of: 2 },
+      callsMs: [1_500],
+    });
+    const parts = (report: string) => report.split("\n## A plan's terms\n")[1]?.split("\n## ")[0] ?? "";
+    const whole = reportOf(run({ cases: [CASE, ...plan], scores: [...others, missed] }));
+    expect(whole).toContain("| Mandatory requirements | 99.7 % (401 of 402) | at least 99 % | yes |");
+    expect(parts(whole)).toContain("| Mandatory requirements | 50.0 % (1 of 2) | at least 99 % | **no** |");
+    expect(parts(whole)).toContain("| The interpretation, a second try and a repair included | 1500 | 1500 |");
+    expect(parts(whole)).toContain("1 of its 1 cases read.");
+    // Its context searches nothing, and its time isn't the search's.
+    const timed = [score(), { ...missed, contextMs: 0 }];
+    expect(reportOf(run({ cases: [CASE, ...plan], scores: timed }))).toContain(
+      "| The context, with its search | 12 | 12 |",
+    );
+    // A run cut short before all of them meets no target, and misses none.
+    const cut = reportOf(run({ cases: CASES, scores: [missed], stopped: "asked again" }));
+    expect(parts(cut)).toContain("| Mandatory requirements | 50.0 % (1 of 2) | at least 99 % | - |");
+    expect(parts(reportOf(run()))).toContain("This run reads none of them.");
+  });
+
   it("publishes a score's own fields alone, whatever its row holds (T9)", () => {
     const row = { ...score({ embedMs: 40 }), answer: "Une télé à 150 000 F CFA", products: ["cat_tv"] };
     expect(JSON.parse(JSON.stringify(publishedScores([row])))).toEqual([score({ embedMs: 40 })]);

@@ -22,6 +22,7 @@ describe("what waits at the partner", () => {
     expect(pickMoneyHealth(some({ total_xof: 5_000, buyer: "Debby" }))).toEqual({
       payments: { n: 2, oldest: { id: "pay_unasked", since: "2026-12-05T06:00:00Z" } },
       messages: null,
+      unread: { n: 1, last: "2026-12-06T16:20:00Z" },
       refunds: { n: 2, oldest: { id: "ref_ben_kit", since: "2026-12-05T07:00:00Z" } },
       payouts: null,
       held: 3,
@@ -37,6 +38,7 @@ describe("what waits at the partner", () => {
   it.each([
     ["a count without its oldest", { oldest_unresolved_payment: undefined }],
     ["messages without the first one's time", { waiting_messages: 2 }],
+    ["messages nobody understood without the last one's time", { last_unread_message_at: undefined }],
     ["payouts to check without the oldest", { payouts_to_check: 1 }],
     ["a count below 0", { held_sales: -1 }],
     ["a count that isn't whole", { open_refunds: 1.5 }],
@@ -47,10 +49,16 @@ describe("what waits at the partner", () => {
     expect(pickMoneyHealth(some(more))).toBeNull();
   });
 
+  it("reads an answer that says nothing yet of the messages nobody understood", () => {
+    const health = pickMoneyHealth(some({ unread_messages: undefined, last_unread_message_at: undefined }));
+    expect(health).toMatchObject({ unread: null, held: 3 });
+  });
+
   it("is said on the page where someone acts on it, with the way to the oldest", () => {
     const raw = some({
       waiting_messages: 4,
       oldest_waiting_message_at: "2026-12-08T09:40:00Z",
+      unread_messages: 2,
       unanswered_payouts: 2,
       payouts_to_check: 1,
       oldest_unsettled_payout: payout,
@@ -62,6 +70,11 @@ describe("what waits at the partner", () => {
         "Voir le plus ancien",
       ],
       ["4 messages du partenaire ne sont pas encore traités, le premier depuis le 8 décembre à 09:40.", null, null],
+      [
+        "Depuis 30 jours, 2 messages du partenaire n’ont pas été compris, le dernier le 6 décembre à 16:20. Demander au partenaire ce qu’ils disaient.",
+        null,
+        null,
+      ],
     ]);
     expect(plain(raw, "refunds")).toEqual([
       [
@@ -103,12 +116,14 @@ describe("what waits at the partner", () => {
     expect(said.map(([one]) => one)).toEqual([
       "1 paiement n’a pas encore de résultat définitif, depuis le 5 décembre à 6 h.",
       "1 message du partenaire n’est pas encore traité, depuis le 8 décembre à 09:40.",
+      "1 message du partenaire n’a pas été compris, le 6 décembre à 16:20. Demander au partenaire ce qu’il disait.",
       "1 remboursement n’est pas encore terminé, sans compter ceux qui attendent l’argent d’une boutique. Il est à rendre depuis le 5 décembre à 7 h.",
       "1 versement envoyé n’a pas encore de résultat définitif, depuis le 7 décembre à 9 h.",
       "L’argent d’un achat est bloqué.",
     ]);
     expect(said.map(([, , label]) => label)).toEqual([
       "Voir ce paiement",
+      null,
       null,
       "Voir ce remboursement",
       "Voir ce versement",

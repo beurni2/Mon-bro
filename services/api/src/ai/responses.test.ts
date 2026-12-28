@@ -4,10 +4,11 @@
 import Schema from "typebox/schema";
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
+import { validatedTerms } from "./campaign.ts";
 import { FIRST_DAILY_FILTERS } from "./daily.ts";
 import type { AiMode } from "./models.ts";
 import { firstDraft } from "./offer.ts";
-import { contextOf, dailyContextOf, offerContextOf, selectionContextOf } from "./prompts.ts";
+import { contextOf, dailyContextOf, offerContextOf, selectionContextOf, termsContextOf } from "./prompts.ts";
 import { shapeOf } from "./responses.ts";
 import { firstFilters } from "./selection.ts";
 import { firstTerms } from "./sessions.ts";
@@ -126,6 +127,30 @@ const MODES: Readonly<Record<AiMode, Mode>> = {
     bad: ["PRODUCT", "CONDITION", "QUANTITY", "BUDGET", "prix"].map((what) => ({
       facts: [fact("150 000 F", what, 150_000)],
     })),
+  },
+  merchant_offering_plan_creation: {
+    check: validatedTerms,
+    context: termsContextOf(
+      "30 pièces, au moins 10 acheteurs, 15 000 au début, acompte 3 000, garantie 6 mois, fin vendredi, retrait lundi",
+    ),
+    good: [
+      { facts: [] },
+      {
+        facts: [
+          fact("30 pièces", "PLACES", 30),
+          fact("au moins 10 acheteurs", "MINIMUM", 10),
+          fact("15 000 au début", "PRICE", 15_000),
+          fact("acompte 3 000", "DEPOSIT", 3_000),
+          fact("garantie 6 mois", "WARRANTY", 6),
+          fact("fin vendredi", "END", null),
+          fact("retrait lundi", "PICKUP", null),
+          fact("30 pièces", "FULL", null),
+          fact("30 pièces", "OTHER", null),
+        ],
+      },
+    ],
+    // Nothing of a product, a category or a budget in a plan's terms.
+    bad: ["PRODUCT", "CATEGORY", "BUDGET", "prix"].map((what) => ({ facts: [fact("30 pièces", what, 30)] })),
   },
   merchant_private_offer: {
     check: validatedOffer,

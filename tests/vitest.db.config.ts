@@ -2,6 +2,7 @@
 // Pro, Studio's switches, the buyer's requests, the counter's reservations, the support cases and the money through the API, against Postgres as `monbro_app` (ADR-020).
 // The migrations run once, before the files (src/global-setup.ts).
 import { defineConfig } from "vitest/config";
+import { DealtOut } from "./src/parts.ts";
 
 export default defineConfig({
   test: {
@@ -24,5 +25,8 @@ export default defineConfig({
     testTimeout: 20_000,
     // One file at a time: migrations.test.ts commits a file on purpose, then takes it away.
     fileParallelism: false,
+    // One part of several has its even share of the longest files. Vitest shuffles no files under a sequencer of ours, so
+    // a run of them all, which `--sequence.shuffle.files` may ask to shuffle, keeps Vitest's.
+    ...(process.argv.some((argument) => argument.startsWith("--shard")) ? { sequence: { sequencer: DealtOut } } : {}),
   },
 });

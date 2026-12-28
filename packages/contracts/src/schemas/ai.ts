@@ -1,8 +1,9 @@
 // AI guidance, voice and Studio's AI operations (Stage 2A; ai §3 to §5, §11, §13, §15 to §17; cat §11.2,
 // §13; ADR-047 to ADR-049, ADR-060; T8, T47, T54, T57, T66 to T70), and Le Prix du Jour's (Stage 3; ai §8.1).
-// Four sessions, one per mode, each on its own paths, so no route answers one mode's session as another's
+// Five sessions, one per mode, each on its own paths, so no route answers one mode's session as another's
 // (T66): Trouve-moi ça's buyer (`individual_search`), Le Prix du Jour's (`daily_price_search`), Mes produits'
-// search (`merchant_product_selection`) and a lead's private offer (`merchant_private_offer`). A session proposes; the person decides, and publishing, registering or
+// search (`merchant_product_selection`), a lead's private offer (`merchant_private_offer`) and a plan's terms
+// (`merchant_offering_plan_creation`; Stage 6). A session proposes; the person decides, and publishing, registering or
 // sending an offer stays its own operation under its own key (ai §4.3; T67). A session's answer names
 // what to draw by keys and ids the app's own strings and components render, never a sentence the model
 // wrote (T47, T67), and carries each value with where it came from: an inferred value waits for a tap
@@ -36,6 +37,7 @@ import {
   PackSizeInput,
 } from "./catalog.ts";
 import { IntentCondition, IntentProductInput, RequirementImportance } from "./intents.ts";
+import { PaymentKind } from "./payments.ts";
 import { DailyProduct } from "./prices.ts";
 import { StudioCatalogEntryRef } from "./studio-catalog.ts";
 import { AiThreshold, Operator } from "./studio.ts";
@@ -49,8 +51,14 @@ const reason = (description = "The operator's reason, kept in the audit trail (s
 
 export const AiMode = named(
   "AiMode",
-  "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). A buyer's Trouve-moi ça request, a shop's Mes produits search, a shop's private offer on a lead, and a buyer's search in Le Prix du Jour. Les bons plans' mode comes with its stage.",
-  Type.Enum(["individual_search", "merchant_product_selection", "merchant_private_offer", "daily_price_search"]),
+  "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). A buyer's Trouve-moi ça request, a shop's Mes produits search, a shop's private offer on a lead, a buyer's search in Le Prix du Jour, and a shop's terms for a Plan d'offre.",
+  Type.Enum([
+    "individual_search",
+    "merchant_product_selection",
+    "merchant_private_offer",
+    "daily_price_search",
+    "merchant_offering_plan_creation",
+  ]),
 );
 
 export const GuidanceStatus = named(
@@ -106,7 +114,7 @@ export const GuidanceComponent = named(
 
 export const GuidanceQuestion = named(
   "GuidanceQuestion",
-  "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. Le Prix du Jour: describe_product, choose_category, choose_brand, choose_grade, choose_size, choose_attribute, enter_attribute, choose_product, confirm_values, no_match and manual_form. choose_brand and choose_grade are drawn with choose_value and the step's `names`, choose_size with choose_value and its `sizes`, choose_condition with choose_value and the condition's own values, enter_quantity with enter_value, none of them with an `attribute_key`.",
+  "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. Le Prix du Jour: describe_product, choose_category, choose_brand, choose_grade, choose_size, choose_attribute, enter_attribute, choose_product, confirm_values, no_match and manual_form. A plan's terms: describe_terms, confirm_values and manual_form. choose_brand and choose_grade are drawn with choose_value and the step's `names`, choose_size with choose_value and its `sizes`, choose_condition with choose_value and the condition's own values, enter_quantity with enter_value, none of them with an `attribute_key`.",
   Type.Enum([
     "describe_need",
     "choose_category",
@@ -126,6 +134,7 @@ export const GuidanceQuestion = named(
     "choose_registration",
     "explain_requirement",
     "review_offer",
+    "describe_terms",
     "no_match",
     "manual_form",
   ]),
@@ -200,7 +209,7 @@ const sessionFields = {
   step: GuidanceStep,
   voice_available: Type.Boolean({
     description:
-      "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission.",
+      "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer or a plan's terms). The app also needs the account's consent (VoiceConsent) and the phone's permission.",
   }),
   messages_left: Type.Integer({
     minimum: 0,
@@ -676,6 +685,80 @@ export const OfferGuidanceAnswer = named(
     },
     { minProperties: 1 },
   ),
+);
+
+// ─── A Plan d'offre's terms (merchant_offering_plan_creation; Stage 6) ───────────────────────────
+
+const branchDay = (description: string) =>
+  Type.String({ pattern: "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$", description });
+
+export const CampaignTermsHeard = named(
+  "CampaignTermsHeard",
+  "What the shop's last message says of its plan, for M13's fields (ai §10.1): each number, price and day read by the server in the shop's own words, never a value the model gave. A field the words don't speak of is absent, and one said beyond what a plan may be is given as it was said: `previewBranchCampaign` says so under its field, as if it had been typed. Never the product, the condition, the opening or the end of cancellations.",
+  Type.Object({
+    places: opt(Type.Integer({ minimum: 0, maximum: 100_000, description: "« Pièces pour ce plan »." })),
+    minimum: opt(Type.Integer({ minimum: 0, maximum: 100_000, description: "« Nombre minimum d’acheteurs »." })),
+    warranty_months: opt(Type.Integer({ minimum: 0, maximum: 1_000, description: "0 for no warranty." })),
+    tiers: opt(
+      Type.Array(
+        Type.Object({
+          from: Type.Integer({ minimum: 0, maximum: 100_000, description: "From how many buyers." }),
+          unit_xof: amountXof("What everyone then pays."),
+        }),
+        {
+          minItems: 1,
+          maxItems: 10,
+          description:
+            "The prices said, from the fewest buyers to the most, each number of buyers once. When there are two or more and the first is from 1 buyer, they are all the plan's prices; otherwise each joins those on the page, in place of the price already there for that number of buyers.",
+        },
+      ),
+    ),
+    upfront: opt(PaymentKind),
+    deposit_xof: opt(amountXof("With `upfront` at `deposit`: how much.")),
+    closes_on: opt(branchDay("The plan's last day, at the branch.")),
+    closes_time: opt(
+      Type.String({
+        pattern: "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+        description: "The hour it ends, at the branch: « 18:00 ».",
+      }),
+    ),
+    pickup_from: opt(branchDay("The first day to collect.")),
+    pickup_until: opt(branchDay("The last day to collect.")),
+  }),
+);
+
+export const CampaignTermsHeardField = named(
+  "CampaignTermsHeardField",
+  "A field of `CampaignTermsHeard`.",
+  Type.Enum([
+    "places",
+    "minimum",
+    "warranty_months",
+    "tiers",
+    "upfront",
+    "deposit_xof",
+    "closes_on",
+    "closes_time",
+    "pickup_from",
+    "pickup_until",
+  ]),
+);
+
+export const CampaignGuidance = named(
+  "CampaignGuidance",
+  "A shop's session on one plan's terms (M13; ai §10.1), bound to the branch, for its maker while they hold `publish_offers` there (T20). The plan's draft stays on the phone: the session never learns what the shop changed on the page, so the app writes there the fields the last message gave and leaves every other as it is, but for a deposit already there when `upfront` is « full », which it clears. Nothing here checks, publishes or keeps a plan (T67).",
+  Type.Object({
+    ...sessionFields,
+    mode: Type.Literal("merchant_offering_plan_creation"),
+    branch: BranchRef,
+    heard: CampaignTermsHeard,
+    unsure: Type.Array(CampaignTermsHeardField, {
+      maxItems: 10,
+      uniqueItems: true,
+      description:
+        "The fields the last message speaks of without saying one value (« 20 ou 30 pièces », « la semaine prochaine »): the page keeps what it had and asks the shop to write them. Never one of `heard`.",
+    }),
+  }),
 );
 
 // ─── Voice (ai §11; ADR-049, ADR-060; T70; FQ96, FQ97) ───────────────────────────────────────────

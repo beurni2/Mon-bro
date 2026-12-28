@@ -863,7 +863,7 @@
     "photoFailed": "Photo non disponible",
     "photoSpokenOf": "{alt}. Photo du catalogue, {kind}",
     "availabilityLabel": "Disponibilité",
-    "availabilityOf": "Disponibilité de {title}",
+    "availabilityOf": "Disponibilité, {title}",
     "availabilityBusy": "Envoi…",
     "availabilityFailed": "La disponibilité n’a pas été modifiée. Réessayez.",
     "availabilityUnknown": "La réponse n’est pas arrivée. Vérifiez la disponibilité affichée avant de réessayer.",
@@ -1354,7 +1354,7 @@
       "titles": {
         "sent": "Offre envoyée",
         "to_reconfirm": "Revoir votre offre",
-        "declined": "Offre refusée",
+        "declined": "Offre déclinée",
         "withdrawn": "Offre retirée",
         "expired": "Offre expirée",
         "ended": "Demande indisponible",

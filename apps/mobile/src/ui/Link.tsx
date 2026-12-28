@@ -3,6 +3,7 @@
 import type { ComponentRef, Ref } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
+import { saying } from "./aloud.ts";
 import { Icon } from "./Icon.tsx";
 import { color, touch } from "./theme.ts";
 import { HANG, Room, Txt } from "./Txt.tsx";
@@ -49,7 +50,7 @@ export function Link({
       disabled={disabled}
       accessibilityRole={onPress ? role : "text"}
       accessibilityState={disabled ? { disabled: true } : undefined}
-      accessibilityLabel={accessibilityLabel}
+      {...(accessibilityLabel === undefined ? saying(label) : { accessibilityLabel })}
       style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
     >
       {chevron ? (

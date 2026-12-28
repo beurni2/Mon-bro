@@ -80,7 +80,7 @@ test("S07 / Dossiers: cases about money stand with the others, each by what it i
     /^Argent à récupérer\s*V6JM-2QTS · Ventilateur.*Boutique A · Gounghin\s*Pris en charge/su,
   ]);
   await expect(page.locator(".page-head .badge")).toHaveText(SIMULATION);
-  await expect(page.getByRole("combobox", { name: "Type" }).locator("option")).toHaveCount(11);
+  await expect(page.getByRole("combobox", { name: "Type" }).locator("option")).toHaveCount(13);
   await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S07-dossiers");
@@ -101,6 +101,8 @@ test("S07 / Dossiers: finance reads those about money, chooses among their kinds
   await expect(page.getByRole("table").locator("tbody").getByRole("row")).toHaveCount(4);
   await expect(page.getByRole("combobox", { name: "Type" }).locator("option")).toHaveText([
     "Tous",
+    "Achat non retiré à temps",
+    "Produit non fourni par la boutique",
     "Problème sur un paiement",
     "Argent à récupérer",
     "Question d’une boutique sur une vente",

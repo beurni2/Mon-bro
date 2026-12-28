@@ -1,7 +1,7 @@
 // The answer's shape in each guidance mode, as the JSON Schema a live model's JSON Mode is given
 // (./workers-ai.ts; ai §12.2; docs/plans/stage-2a-live.md section 3). It only helps the model answer in shape:
-// the server validates every answer against the context all the same (./validate.ts; T67). Trouve-moi ça's and
-// Mes produits' is a list of facts (./facts.ts; ADR-069): a shape with an optional key for everything was a form,
+// the server validates every answer against the context all the same (./validate.ts; T67). Every mode's but the
+// private offer's is a list of facts (./facts.ts; ADR-069): a shape with an optional key for everything was a form,
 // and the model filled it, with a budget and numbers nobody said (docs/plans/stage-2a-guidance-shape.md).
 
 import Type from "typebox";
@@ -16,7 +16,7 @@ const oneOf = (...values: readonly string[]) => Type.String({ enum: [...values] 
  * A list of facts, each about one of `about`; its quote first, so the model finds the words before their meaning; its
  * « how » only when it isn't a plain need, so an answer stays short.
  */
-const factsAbout = (about: readonly string[]) =>
+const factsAbout = (about: readonly string[], hows: readonly string[] = HOWS.filter((how) => how !== "must")) =>
   Type.Object(
     {
       facts: Type.Array(
@@ -24,7 +24,7 @@ const factsAbout = (about: readonly string[]) =>
           {
             said: Type.String(),
             what: oneOf(...about),
-            how: opt(oneOf(...HOWS.filter((how) => how !== "must"))),
+            ...(hows.length === 0 ? {} : { how: opt(oneOf(...hows)) }),
             value: Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()]),
           },
           Exactly,
@@ -59,5 +59,9 @@ function keysIn(context: string): string[] {
 }
 
 /** The shape of `mode`'s answer about `context`: a fact is about the mode's own things or a key the context gives. */
-export const shapeOf = (mode: AiMode, context: string): Type.TObject =>
-  mode === "merchant_private_offer" ? Offer : factsAbout([...ABOUT[mode], ...keysIn(context)]);
+export const shapeOf = (mode: AiMode, context: string): Type.TObject => {
+  if (mode === "merchant_private_offer") return Offer;
+  // A plan's terms have no schema, and nothing said of them is only wished for: the server reads « sans acompte ».
+  if (mode === "merchant_offering_plan_creation") return factsAbout(ABOUT[mode], []);
+  return factsAbout([...ABOUT[mode], ...keysIn(context)]);
+};
