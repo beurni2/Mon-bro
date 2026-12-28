@@ -1,6 +1,6 @@
 // A product of the catalog as Studio reads it (studio §6.3; cat §2, §3.2, §11; T64, T71; FQ53), on
 // the server: its name, what it is, its reference and its state; each thing its latest version says,
-// once, with its image; what its draft changes; a family's variants; then its versions and its use.
+// once, after its photo and what's done with it; what its draft changes; a family's variants; then its versions and its use.
 // The steps on it are beside it (./flow.tsx), and its fields to change on a page of their own
 // (./modifier/page.tsx).
 import Link from "next/link";
@@ -13,20 +13,22 @@ import {
   conditionsText,
   entryHref,
   identityKept,
-  imageWords,
   kindWords,
   latest,
+  removalHref,
   stateWords,
   titleOf,
   type EntryPlace,
   type EntryVersion,
 } from "../../../../../src/entries.ts";
 import { indexStatusOf, indexStatusWords, STATUS_BODY, statusHref } from "../../../../../src/indexing.ts";
-import type { CurrentImage } from "../../../../../src/photos.ts";
+import { shownPhoto, type Photo } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/page-strings.ts";
 import { Facts, Lines, type Fact } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
-import { SquareImage } from "../../photos/photo-square.tsx";
+import { Icon } from "../../../../icons.tsx";
+import { ChoiceImage } from "../../photo-choice.tsx";
+import { ProductPhoto } from "../../photo-square.tsx";
 import { ChangesList, type Changes } from "./changes.tsx";
 
 export type When = (at: string) => string;
@@ -35,19 +37,11 @@ export type When = (at: string) => string;
  * variant. */
 export type Variants = { readonly items: readonly CatalogEntryBody[]; readonly more: boolean } | "unavailable" | null;
 
-/** The image the latest version names, as the library has it now; null when it names none, or it
- * couldn't be read. */
-export interface RecordImage {
-  readonly shown: CurrentImage;
-  /** It's no longer approved (cat §4.3): the version keeps it (T64), and no draft may. */
-  readonly withdrawn: boolean;
-}
-
-export function changesIn(entry: CatalogEntryBody, imageWithdrawn: boolean): Changes | null {
+export function changesIn(entry: CatalogEntryBody, photoWithdrawn: boolean): Changes | null {
   const { kind, published, draft } = entry;
   if (published === undefined || draft === undefined) return null;
   return {
-    lines: changesOf(published, draft, imageWithdrawn),
+    lines: changesOf(published, draft, photoWithdrawn),
     kept: identityKept(kind, published, draft)
       ? t(kind === "family" ? "catalog.entries.entry.unchangedFamily" : "catalog.entries.entry.unchangedVariant")
       : null,
@@ -72,22 +66,42 @@ export function EntryHead({ entry }: { readonly entry: CatalogEntryBody }) {
 export function EntryRecord({
   entry,
   category,
-  image,
+  photo,
+  seen,
   variants,
   changes,
   place,
+  canChange,
+  when,
 }: {
   readonly entry: CatalogEntryBody;
   /** The category, by name. */
   readonly category: string;
-  readonly image: RecordImage | null;
+  /** The photo its latest version names, and the one its published version does, whatever their state; null when it names
+   * none, or it couldn't be read. */
+  readonly photo: Photo | null;
+  readonly seen: Photo | null;
   readonly variants: Variants;
   readonly changes: Changes | null;
   readonly place: EntryPlace;
+  /** The viewer may change its photo. */
+  readonly canChange: boolean;
+  readonly when: When;
 }) {
   const version = latest(entry);
   return (
     <>
+      {version === undefined ? null : (
+        <EntryPhoto
+          entry={entry}
+          version={version}
+          photo={photo}
+          seen={seen}
+          place={place}
+          canChange={canChange}
+          when={when}
+        />
+      )}
       {version === undefined ? null : (
         <section aria-labelledby="details">
           <h2 id="details" className="visually-hidden">
@@ -100,10 +114,6 @@ export function EntryRecord({
               version.aliases.length === 0
                 ? null
                 : { label: t("catalog.entries.entry.fieldAliases"), value: version.aliases.join(", "), long: true },
-              {
-                label: t("catalog.entries.entry.fieldImage"),
-                value: <ImageFact version={version} image={image} archived={entry.state === "archived"} />,
-              },
             ]}
           />
         </section>
@@ -175,32 +185,125 @@ function variantFacts(entry: CatalogEntryBody, version: EntryVersion, place: Ent
   ];
 }
 
-function ImageFact({
+/** Its photo, at a card's size, what it shows, and what's done with it (ADR-082; cat §4.1, §4.3; T71): the one Mon Bro
+ * shows, its published version's. One withdrawn since is no photo any more: the version keeps it (T64), and nobody sees
+ * it. A draft that holds another one says so under it: it isn't shown before it's published. */
+function EntryPhoto({
+  entry,
   version,
-  image,
-  archived,
+  photo,
+  seen,
+  place,
+  canChange,
+  when,
 }: {
+  readonly entry: CatalogEntryBody;
+  /** Its latest version, and the photo it names. */
   readonly version: EntryVersion;
-  readonly image: RecordImage | null;
-  readonly archived: boolean;
+  readonly photo: Photo | null;
+  /** The photo its published version names. */
+  readonly seen: Photo | null;
+  readonly place: EntryPlace;
+  readonly canChange: boolean;
+  readonly when: When;
 }) {
-  const square = image?.shown.square ?? null;
+  const now = entry.published ?? version;
+  const withdrawn = seen !== null && seen.state !== "approved";
+  const none = now.image === undefined || withdrawn;
+  const shown = seen === null || withdrawn ? null : shownPhoto(seen);
+  const archived = entry.state === "archived";
+  const says = withdrawn
+    ? "catalog.entries.entry.photoWithdrawn"
+    : now.image !== undefined
+      ? now.image.kind === "exact"
+        ? "catalog.entries.entry.photoExact"
+        : "catalog.entries.entry.photoRepresentative"
+      : now.placeholder === true
+        ? "catalog.entries.photo.placeholder"
+        : archived
+          ? "catalog.entries.entry.photoNoneArchived"
+          : "catalog.entries.entry.photoNone";
+  // The draft's own, when it's another.
+  const next = version.image !== undefined && version.image.id !== now.image?.id ? version.image : null;
+  const can = canChange && !archived;
+  const adds = none && (next === null || (photo !== null && photo.state !== "approved"));
   return (
-    <>
-      {square === null ? null : <SquareImage square={square} alt={square.alt} size={96} />}
-      {image?.withdrawn === true ? (
-        <span className="held-line">
-          {t(archived ? "catalog.entries.entry.imageWithdrawnArchived" : "catalog.entries.entry.imageWithdrawn")}
-        </span>
-      ) : (
-        <span className="block">{imageWords(version)}</span>
-      )}
-      {version.image === undefined ? null : (
-        <Link href={`/catalogue/photos/${encodeURIComponent(version.image.id)}`} prefetch={false}>
-          {t("catalog.entries.entry.imageOpen")}
+    <section className="photo-pick" aria-labelledby="photo">
+      <ProductPhoto photo={now.image !== undefined && seen === null ? { square: null, preparing: false } : shown} />
+      <div className="stack">
+        <h2 id="photo">{t("catalog.entries.entry.photo")}</h2>
+        <p>{t(says)}</p>
+        {!can ? null : (
+          <div className="actions-row">
+            <Link className="secondary-button" href={entryHref(entry.id, place, "photo")} prefetch={false}>
+              {t(adds ? "catalog.entries.entry.photoAdd" : "catalog.entries.entry.photoChange")}
+            </Link>
+            {none || now.image === undefined ? null : (
+              <Link className="link-button" href={removalHref(entry.id, place, now.image.id)} prefetch={false}>
+                {t("catalog.entries.entry.photoRemove")}
+              </Link>
+            )}
+          </div>
+        )}
+        {next === null ? null : <NextPhoto photo={photo} href={can ? removalHref(entry.id, place, next.id) : null} />}
+        {seen === null || withdrawn ? null : <PhotoRights photo={seen} when={when} />}
+      </div>
+    </section>
+  );
+}
+
+/** The photo its draft holds in place of the one Mon Bro shows. */
+function NextPhoto({ photo, href }: { readonly photo: Photo | null; readonly href: string | null }) {
+  const withdrawn = photo !== null && photo.state !== "approved";
+  return (
+    <div className="photo-next">
+      <ChoiceImage url={withdrawn ? null : (photo?.sizes[0]?.url ?? null)} />
+      <p>{t(withdrawn ? "catalog.entries.entry.photoNextWithdrawn" : "catalog.entries.entry.photoNext")}</p>
+      {withdrawn || href === null ? null : (
+        <Link className="link-button" href={href} prefetch={false}>
+          <span>
+            {t("catalog.entries.entry.photoRemove")}
+            <span className="visually-hidden"> · {t("catalog.entries.entry.photoNext")}</span>
+          </span>
         </Link>
       )}
-    </>
+    </div>
+  );
+}
+
+/** What Mon Bro recorded of the photo when it approved it (T71), folded: its description, why it may be shown, and who
+ * approved it. */
+function PhotoRights({ photo, when }: { readonly photo: Photo; readonly when: When }) {
+  const { alt, rights, source, decidedBy, decidedAt } = photo;
+  if (alt === null || rights === null || source === null || decidedAt === null) return null;
+  return (
+    <details className="action">
+      <summary>
+        {t("catalog.entries.entry.photoRecord")}
+        <Icon name="chevron" />
+      </summary>
+      <Facts
+        facts={[
+          { label: t("photos.fields.alt"), value: alt, long: true },
+          {
+            label: t("catalog.entries.entry.photoRights"),
+            value:
+              rights === "owned" ? (
+                t("photos.fields.right.owned")
+              ) : (
+                <Lines lines={[t(`photos.fields.right.${rights}`), source]} />
+              ),
+          },
+          {
+            label: t("catalog.entries.entry.photoApproved"),
+            value: t("catalog.entries.entry.photoApprovedBy", {
+              who: decidedBy ?? t("catalog.entries.publishedView.unnamed"),
+              when: when(decidedAt),
+            }),
+          },
+        ]}
+      />
+    </details>
   );
 }
 

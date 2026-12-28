@@ -89,8 +89,8 @@ export function ChecksView({ record, place, canEdit, state, act, pending }: Step
               <ToCorrect key={check} check={check} stop={stop}>
                 {check === "duplicates" ? <Duplicates preview={preview} record={record} /> : null}
                 {check === "image" && canEdit ? (
-                  <Link className="link-button" href={`${edit}#image`} prefetch={false}>
-                    {t("catalog.entries.edit.chooseImage")}
+                  <Link className="link-button" href={entryHref(record.id, place, "photo")} prefetch={false}>
+                    {t("catalog.entries.entry.photoAdd")}
                   </Link>
                 ) : null}
               </ToCorrect>

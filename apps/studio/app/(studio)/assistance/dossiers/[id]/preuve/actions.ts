@@ -1,16 +1,13 @@
 "use server";
 // Joindre une preuve (S07, S12), its server actions (./steps.ts): where the browser may put the file, whether it can be
-// attached yet, and the proof itself. The page calls them directly, outside a form, so the session's end comes back
-// as an answer the page acts on, not as Next's redirect thrown into its handler. A session the API no longer takes
-// is forgotten, and the sign-in says so; with a proof's send in doubt, that it may have been recorded too.
+// attached yet, and the proof itself. The page calls them directly, outside a form (../../../../signed-step.ts).
 import { refresh } from "next/cache";
 
 import { storageOrigin } from "../../../../../../src/config.ts";
-import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { PROOF_TYPES } from "../../../../../../src/proof.ts";
 import { idOf } from "../../../../../../src/reading.ts";
-import { endSession } from "../../../../../../src/sign-out.ts";
 import { factsOf } from "../../../../../../src/upload.ts";
+import { signedIn, type Shown } from "../../../../signed-step.ts";
 import { askTicket, uploadStateOf, type TicketOutcome } from "../../../../upload-steps.ts";
 import {
   attachProof,
@@ -21,26 +18,6 @@ import {
   type AttachOutcome,
   type FileOutcome,
 } from "./steps.ts";
-
-interface SignIn {
-  readonly kind: "ended";
-  readonly to: "/connexion?motif=session" | "/connexion?motif=envoi";
-}
-type Shown<T extends { readonly kind: string }> = Exclude<T, { readonly kind: "ended" }> | SignIn;
-
-/** Runs a step for the signed-in operator; the session's end says where to go. */
-async function signedIn<T extends { readonly kind: string }>(
-  step: (auth: { readonly token: string; readonly mock: string | undefined }) => Promise<T>,
-  doubt = false,
-): Promise<Shown<T>> {
-  const signIn: SignIn = { kind: "ended", to: doubt ? "/connexion?motif=envoi" : "/connexion?motif=session" };
-  const session = await sessionState();
-  if (session === null) return signIn;
-  const outcome = await step({ token: session.access_token, mock: await mockCookie() });
-  if (outcome.kind !== "ended") return outcome as Exclude<T, { readonly kind: "ended" }>;
-  await endSession();
-  return signIn;
-}
 
 export async function ticketStep(previous: unknown, file: unknown): Promise<Shown<TicketOutcome>> {
   const from = uploadStateOf(previous);

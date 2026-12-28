@@ -617,6 +617,8 @@ const telesahelV2 = {
   saved_at: "2026-12-02T08:35:00Z",
   saved_by: founderOperator,
 };
+/** The same version with no photo at all, `dev`'s placeholder included. */
+const telesahelV2Bare = Object.fromEntries(Object.entries(telesahelV2).filter(([key]) => key !== "placeholder"));
 const telesahel = {
   id: "var_telesahel_43ts",
   kind: "variant",
@@ -640,6 +642,22 @@ const telesahelPublished = {
   published: { ...telesahelV2, published_at: SERVER_TIME, published_by: ben },
   version: 4,
   updated_at: SERVER_TIME,
+};
+/** The same with a photo; then with another, on a draft that changes nothing else, then published (ADR-082). */
+const pictured = (id: string) => ({ ...telesahelV2Bare, image: { id, kind: "exact" } });
+const telesahelWithPhoto = {
+  ...telesahelPublished,
+  published: { ...pictured("img_telesahel_43ts"), published_at: SERVER_TIME, published_by: ben },
+};
+const telesahelPhotoDraft = {
+  ...telesahelWithPhoto,
+  draft: { ...pictured("img_web_new"), number: 3, ready_for_review: false, saved_at: SERVER_TIME },
+  version: 5,
+};
+const telesahelPhotoChanged = {
+  ...telesahelWithPhoto,
+  published: { ...pictured("img_web_new"), number: 3, published_at: SERVER_TIME, published_by: ben },
+  version: 6,
 };
 const telesahelDiscarded = { ...telesahel, version: 4, updated_at: SERVER_TIME };
 const telesahelCard = {
@@ -720,6 +738,14 @@ const telesahel32 = {
   version: 1,
   created_at: SERVER_TIME,
   updated_at: SERVER_TIME,
+};
+const telesahel32Pictured = {
+  ...telesahel32,
+  draft: {
+    ...Object.fromEntries(Object.entries(telesahel32.draft).filter(([key]) => key !== "placeholder")),
+    image: { id: "img_web_new", kind: "exact" },
+  },
+  version: 2,
 };
 // Télésahel 43TS's draft saved again with an alias added: version 4 of the entry.
 const telesahelSaved = {
@@ -2135,6 +2161,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-entry-telesahel": { ...entry, body: telesahelDraft, bodies: families },
   // As its page reads it again once its version 2 is published, or its draft given up.
   "web-entry-telesahel-published": { ...entry, body: telesahelPublished, bodies: families },
+  // Published with its own exact photograph.
+  "web-entry-telesahel-photo": { ...entry, body: telesahelWithPhoto, bodies: families },
   "web-entry-telesahel-discarded": { ...entry, body: telesahelDiscarded, bodies: families },
   // Le Prix du Jour (Stage 3): not followed yet, followed, and what its record lacks to be.
   "web-entry-telesahel-not-followed": {
@@ -2204,27 +2232,59 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...entry,
     body: {
       ...telesahelDraft,
-      draft: {
-        ...Object.fromEntries(Object.entries(telesahelV2).filter(([key]) => key !== "placeholder")),
-        image: { id: "img_telesahel_43ts", kind: "exact" },
-      },
+      draft: pictured("img_telesahel_43ts"),
     },
     bodies: families,
   },
-  // The same photograph put on the draft by someone else since the page read it.
-  "web-entry-telesahel-image-moved": {
+  // Its photo changed (ADR-082): read before the draft is saved, then once it's published; or, on Télésahel 32TS,
+  // never published, saved on its draft.
+  "web-entry-telesahel-photo-changed": {
+    ...entry,
+    body: telesahelPhotoChanged,
+    bodies: families,
+    inTurn: [telesahelWithPhoto, telesahelPhotoChanged],
+  },
+  // A product that shows a photo another one shows too.
+  "web-entry-telesahel-shared-photo": {
     ...entry,
     body: {
-      ...telesahelDraft,
-      draft: {
-        ...Object.fromEntries(Object.entries(telesahelV2).filter(([key]) => key !== "placeholder")),
-        image: { id: "img_telesahel_43ts", kind: "exact" },
+      ...telesahelPublished,
+      published: {
+        ...telesahelV2Bare,
+        image: { id: "img_smart_tv_43", kind: "representative" },
+        published_at: SERVER_TIME,
+        published_by: ben,
       },
-      version: 4,
-      updated_at: "2026-12-02T08:39:00Z",
     },
     bodies: families,
   },
+  // Saved with the photo by a press whose answer was lost, then published by the next one.
+  "web-entry-telesahel-photo-draft": {
+    ...entry,
+    body: telesahelPhotoChanged,
+    bodies: families,
+    inTurn: [telesahelPhotoDraft, telesahelPhotoChanged],
+  },
+  // The same, its publication never made: the photo buyers see, and the draft's.
+  "web-entry-telesahel-photo-next": { ...entry, body: telesahelPhotoDraft, bodies: families },
+  // Another photo put on it by someone else.
+  "web-entry-telesahel-photo-other": {
+    ...entry,
+    body: {
+      ...telesahelWithPhoto,
+      published: { ...pictured("img_telesahel_43ts_v2"), published_at: SERVER_TIME, published_by: ben },
+    },
+    bodies: families,
+  },
+  "web-telesahel-photo-saved": { ...saveDraft, body: telesahelPhotoDraft },
+  "web-telesahel-photo-published": { ...publication, body: telesahelPhotoChanged },
+  "web-entry-telesahel-32-photo": {
+    ...entry,
+    body: telesahel32Pictured,
+    bodies: families,
+    inTurn: [telesahel32, telesahel32Pictured],
+  },
+  "web-telesahel-32-photo-saved": { ...saveDraft, body: telesahel32Pictured },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
   "web-entry-telesahel-32": { ...entry, body: telesahel32, bodies: families },
   // Its draft given up: never published, it's archived (the contract's own answer, `never_published`).
@@ -2383,6 +2443,11 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // The API's refusal of an image the entry can't show (slice 3b): one withdrawn since the page read
   // it, say, or an exact image of another variant.
+  "web-save-forbidden": {
+    ...saveDraft,
+    status: 403,
+    body: catalogError("FORBIDDEN", messageOf("FORBIDDEN"), "req_web_save_forbidden"),
+  },
   "web-save-image": {
     ...saveDraft,
     status: 422,
@@ -2664,7 +2729,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...PAYOUT_FIXTURES,
   ...REFUND_FIXTURES,
   ...SETTLEMENT_FIXTURES,
-  // S02's photo library (e2e/photo-fixtures.ts).
+  // The products' photos (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).
   ...SUBMISSION_FIXTURES,
@@ -2674,26 +2739,4 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...AI_FIXTURES,
   // Stage 2A, S02's index (e2e/indexing-fixtures.ts).
   ...INDEXING_FIXTURES,
-  // The variant an exact photograph shows, by "télésahel": the published 43TS with its draft, the
-  // 32TS never published, and an archived one the page doesn't offer.
-  "web-photo-variants": {
-    operation: "listStudioCatalog",
-    method: "GET",
-    path: ENTRIES,
-    status: 200,
-    body: {
-      items: [
-        telesahelDraft,
-        telesahel32,
-        {
-          ...telesahel,
-          id: "var_telesahel_40ts",
-          state: "archived",
-          published: { ...telesahelV1, title: "Télésahel 40TS · 40 pouces", model: "40TS" },
-          equivalence_key: "televiseurs|telesahel|40ts|1",
-          archived_at: "2026-12-01T12:00:00Z",
-        },
-      ],
-    },
-  },
 };

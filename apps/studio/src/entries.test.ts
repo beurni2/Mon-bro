@@ -17,12 +17,11 @@ import {
   entryPlaceOf,
   filtersOf,
   FROM_LIST,
-  imageText,
-  imageWords,
   kindWords,
   listLine,
   NAMED_MAX,
   NO_FILTERS,
+  photoAlone,
   probableDuplicates,
   publishBody,
   stateWords,
@@ -196,18 +195,6 @@ describe("a version in words", () => {
     expect(versionLine("variant", undefined)).toBe("");
   });
 
-  it("names the photograph as exact, representative, dev's placeholder or none (T71; FQ56)", () => {
-    expect(imageWords(version({ image: { id: "img_a", kind: "exact" } }))).toBe("Image exacte\u00A0· img_a");
-    expect(imageWords(version({ image: { id: "img_b", kind: "representative" } }))).toBe(
-      "Image représentative\u00A0· img_b",
-    );
-    expect(imageWords(version({ placeholder: true }))).toContain("(dev)");
-    expect(imageWords(version())).toBe("Aucune image approuvée");
-    expect(imageText(version({ image: { id: "img_a", kind: "exact" } }))).toBe("Approuvée · img_a");
-    expect(imageText(version({ placeholder: true }))).toContain("(dev)");
-    expect(imageText(version())).toBe("Aucune image approuvée");
-  });
-
   it("names a variant exact or generic, and a family as such (FQ53)", () => {
     expect(kindWords("variant", version())).toBe("Produit exact");
     expect(kindWords("variant", version({ generic: true }))).toBe("Produit exact, sans marque");
@@ -253,15 +240,29 @@ describe("a version in words", () => {
     expect(changesOf(before, after)).toEqual([
       "Titre corrigé · Télésahel 43TS · 43 pouces (corrigé)",
       "Autres noms ajoutés · télévision 43",
-      "Photo changée · Approuvée · img_a",
+      "Photo changée",
       "Code-barres vérifié · 61234567",
       "Caractéristiques ajoutées · Wi-Fi\u00A0: Oui",
       "États ajoutés · Occasion",
     ]);
-    // An image withdrawn since the draft named it isn't said approved (cat §4.3).
-    expect(changesOf(before, after, true)).toContain("Photo changée · img_a");
+    // A photo withdrawn since the draft named it is said so (cat §4.3); and `dev`'s placeholder is no photo (FQ56).
+    expect(changesOf(before, after, true)).toContain("Photo changée, retirée depuis");
+    expect(changesOf(after, without({ ...after, placeholder: true }, "image"))).toEqual([
+      "Photo provisoire, sur ce site d’essai",
+    ]);
     expect(changesOf(after, { ...after, aliases: ["télé 43"] })).toEqual(["Autres noms retirés · télévision 43"]);
     expect(changesOf(before, { ...before, number: 2, ready_for_review: true })).toEqual([]);
+  });
+
+  it("tells a draft whose photo is all that changes, published as the photo is put on the product (ADR-082)", () => {
+    const published = version({ number: 1, placeholder: true });
+    const withPhoto = version({ number: 2, image: { id: "img_a", kind: "exact" }, ready_for_review: false });
+    expect(photoAlone(published, withPhoto)).toBe(true);
+    expect(photoAlone(version({ image: { id: "img_old", kind: "exact" } }), withPhoto)).toBe(true);
+    // Anything else in the draft is the operator's to publish.
+    expect(photoAlone(published, { ...withPhoto, title: "Télésahel 43TS" })).toBe(false);
+    expect(photoAlone(published, { ...withPhoto, aliases: ["télé 43"] })).toBe(false);
+    expect(photoAlone(published, { ...withPhoto, conditions: ["new"] })).toBe(false);
   });
 
   it("compares every field of the content, so nothing it calls unchanged is assumed (T64)", () => {

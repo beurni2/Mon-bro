@@ -153,7 +153,7 @@ test("the form starts from the proposal's words and attributes, its family's val
   await expect(described(page)).toContainText(/Télésahel 43TS\s+· Smart TV 43 pouces/u);
   await expect(described(page)).not.toContainText("La proposition indique");
   await expect(described(page).getByRole("heading", { name: "Non repris dans le formulaire" })).toHaveCount(0);
-  await expect(described(page)).toContainText("La photo de la boutique ne devient jamais l’image du produit");
+  await expect(described(page)).toContainText("La photo de la boutique ne devient jamais celle du produit");
   await expect(page.getByRole("link", { name: "Choisir un autre produit général" })).toHaveAttribute("href", EDITOR);
   await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", PROPOSAL);
   await onlyTheDescription(page);

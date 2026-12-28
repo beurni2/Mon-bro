@@ -34,6 +34,7 @@ const NAME = "Télésahel 43TS · 43 pouces";
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const actions = (page: Page) => page.getByRole("region", { name: "Actions", exact: true });
+const photoOf = (page: Page) => page.getByRole("region", { name: "Photo", exact: true });
 const publication = (page: Page) => page.getByRole("region", { name: "Publication", exact: true });
 const search = (page: Page) => page.getByRole("search", { name: "Chercher dans la liste" });
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
@@ -232,7 +233,6 @@ test("S02 / Variante is read first: each thing once, what its draft changes, and
     "Conditionnement",
     "États autorisés",
     "Autres noms",
-    "Image",
   ]);
   await expect(fact(record, "Catégorie")).toHaveText("Téléviseurs");
   await expect(fact(record, "Produit général").getByRole("link", { name: "Smart TV 43 pouces" })).toHaveAttribute(
@@ -244,7 +244,7 @@ test("S02 / Variante is read first: each thing once, what its draft changes, and
   await expect(fact(record, "Écran")).toHaveText(/^43\spouces$/u);
   await expect(fact(record, "Conditionnement")).toHaveText("À l’unité");
   await expect(fact(record, "États autorisés")).toHaveText("Neuf ou occasion");
-  await expect(fact(record, "Image")).toHaveText("Visuel provisoire de démonstration (dev)");
+  await expect(photoOf(page)).toContainText("Photo provisoire, sur ce site d’essai");
   // Reading it asks for nothing to be typed: its fields are their own page's (studio §6.3).
   await expect(page.getByRole("textbox")).toHaveCount(0);
   const changes = page.getByRole("region", { name: "Ce que change la version 2" });
@@ -289,17 +289,11 @@ test("S02 / Famille reads its values and its variants, and offers the next one (
   await expect(title(page)).toHaveText("Smart TV 43 pouces");
   await expect(page.locator(".page-head .head-line > p")).toHaveText(["Produit général", "Publié"]);
   const record = page.getByRole("region", { name: "Fiche", exact: true });
-  await expect(record.locator("dt")).toHaveText([
-    "Catégorie",
-    "Écran",
-    "Exigées dans une demande",
-    "Autres noms",
-    "Image",
-  ]);
+  await expect(record.locator("dt")).toHaveText(["Catégorie", "Écran", "Exigées dans une demande", "Autres noms"]);
   await expect(fact(record, "Écran")).toHaveText(/^43\spouces$/u);
   await expect(fact(record, "Exigées dans une demande")).toHaveText("Écran");
   await expect(fact(record, "Autres noms")).toHaveText("télé 43, tv 43");
-  await expect(fact(record, "Image")).toContainText("Image représentative · img_tv_43_representative");
+  await expect(photoOf(page)).toContainText("Montre un produit du même genre");
   const versions = page.getByRole("region", { name: "Versions et utilisation" });
   await expect(fact(versions, "Mises en vente de ses produits exacts")).toHaveText("3");
   await expect(fact(versions, "Identifiant")).toHaveText("prd_smart_tv_43");
@@ -406,9 +400,9 @@ test("a failed check stops the publication and says what to do, each once (FQ53)
   await expect(title(page)).toBeFocused();
   await expect(page.getByText("Télésahel 32TS · 32 pouces · Produit exact", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "À corriger avant de publier" }).locator(":scope > li")).toHaveCount(1);
-  const image = toCorrect(page, "Image non approuvée");
-  await expect(image).toContainText("Choisissez une image approuvée de la photothèque.");
-  await expect(image.getByRole("link", { name: "Choisir l’image" })).toHaveAttribute("href", `${path}/modifier#image`);
+  const image = toCorrect(page, "Pas de photo");
+  await expect(image).toContainText("Donnez une photo à ce produit, ou remplacez celle qui a été retirée.");
+  await expect(image.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute("href", `${path}/photo`);
   // A probable duplicate doesn't stop it by itself: it's to examine.
   const duplicate = page.getByRole("region", { name: "Doublons à examiner" });
   await expect(duplicate.getByRole("heading", { level: 3 })).toHaveText("Smart TV 32 pouces");
@@ -470,12 +464,12 @@ test("the API's checks again at publication: nothing is published, and the faile
   await page.getByRole("button", { name: "Publier la version 2" }).click();
   const problem = page.getByRole("alert", { name: "Publication non enregistrée" });
   await expect(problem).toContainText("Rien n’a été publié.");
-  await expect(problem).toContainText("En échec : Image approuvée et autorisée pour ce produit");
+  await expect(problem).toContainText("En échec : Photo approuvée et autorisée pour ce produit");
   await expect(problem.getByRole("heading")).toBeFocused();
   // The API's checks outrank the preview's: the image is to correct now, and checking again comes first.
   await nothingToPublish(page);
-  await expect(toCorrect(page, "Image non approuvée")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Contrôles validés" })).not.toContainText("Image approuvée");
+  await expect(toCorrect(page, "Pas de photo")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Contrôles validés" })).not.toContainText("Photo approuvée");
   expect(await sent(PUBLICATIONS)).toHaveLength(1);
 });
 
@@ -746,7 +740,7 @@ test("a draft never published is archived as such when given up; nothing is dele
   await expect(title(page)).toHaveText("Télésahel 32TS · 32 pouces");
   await expect(page.locator(".page-head .badge")).toHaveText(["Brouillon · pas encore visible"]);
   await expect(actions(page)).toContainText("Jamais publié : visible dans Studio seulement.");
-  await expect(fact(page, "Image")).toHaveText("Aucune image approuvée");
+  await expect(photoOf(page)).toContainText("Pas encore de photo. Il en faut une pour publier ce produit.");
   await expect(page.getByRole("region", { name: /^Ce que change/u })).toHaveCount(0);
   // Never published: nothing to merge or to archive, its draft is all there is.
   await expect(actions(page).getByRole("listitem")).toHaveText(["Modifier le brouillon", "Abandonner le brouillon"]);
@@ -813,7 +807,7 @@ test("a publication refused after one that got no answer says the first may have
   });
   await page.getByRole("textbox", { name: "Motif" }).fill("Wi-Fi et image vérifiés.");
   await publish.click();
-  await expect(page.getByText("En échec\u00a0: Image approuvée et autorisée pour ce produit")).toBeVisible();
+  await expect(page.getByText("En échec\u00a0: Photo approuvée et autorisée pour ce produit")).toBeVisible();
   await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   await expect(page.getByText("Rien n’a été publié.")).toHaveCount(0);
 });

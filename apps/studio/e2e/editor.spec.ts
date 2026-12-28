@@ -65,7 +65,7 @@ test("the editor shows what may still change as fields, and reads what the publi
   context,
 }) => {
   await openEditor(page, context);
-  await standsIn(page, "Catalogue", { back: "Produits" });
+  await standsIn(page, "Catalogue", { back: "Produit" });
   await expect(page.getByText("Télésahel 43TS · 43 pouces · Produit exact", { exact: true })).toBeVisible();
   const form = fields(page);
   await expect(form.getByRole("textbox", { name: "Titre" })).toHaveValue("Télésahel 43TS · 43 pouces");
@@ -243,172 +243,42 @@ test("the API's refusal of a material change says to create another entry; nothi
   await expect(fields(page).getByRole("combobox", { name: "Résolution" })).toHaveValue("full_hd");
 });
 
-test("the image: another approved image allowed on the entry, saved as the draft's; the API's refusal said at the field (cat §4.1; T71)", async ({
+test("a product's photo isn't among its fields: it's on its own page; and one whose photo was withdrawn needs another first (cat §4.3; ADR-082)", async ({
   page,
   context,
 }) => {
-  await openEditor(page, context, { listStudioCatalogImages: "example=web-photos-approved" });
-  const image = page.getByRole("group", { name: "Image", exact: true });
-  // The version's image kept unless another is chosen: dev's placeholder here; then the library's
-  // approved images allowed on this variant (its own exact one, the family's representative look),
-  // never an exact image of another variant.
-  const now = image.getByRole("radio", { name: "Image actuelle · Visuel provisoire de démonstration (dev)" });
-  await expect(now).toBeChecked();
-  await expect(image.getByRole("radio")).toHaveCount(3);
-  await expect(
-    image.getByText("img_telesahel_43ts · exacte · Télésahel 43TS · 43 pouces", { exact: true }),
-  ).toBeVisible();
-  await expect(image.getByRole("radio", { name: /img_telesahel_43ts/u })).toBeVisible();
-  await expect(image.getByRole("radio", { name: /img_smart_tv_43/u })).toBeVisible();
-  await expect(image.getByRole("radio", { name: /img_ecranor_43ex1_v2/u })).toHaveCount(0);
-  const [listed] = (await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-images"));
-  expect(listed?.path).toBe("/v1/studio/catalog-images?state=approved&limit=100");
-  // The images reach the page as their id, kind, entry and smallest derivative only (T9).
-  const html = await page.content();
-  for (const checksum of ["9b1d3f5a7c9e1b3d", "1d3f5a7c9e1b3d5f", "5b7d2f4a6c8e0b1d"]) {
-    expect(html).not.toContain(checksum);
-  }
-  await image.getByRole("radio", { name: /img_telesahel_43ts/u }).check();
-  await accessible(page);
-  await shoot(page, "S02-variante-image", ["1280", "390"]);
+  await openEditor(page, context);
+  await expect(fields(page).getByRole("radio")).toHaveCount(0);
+  await expect(fields(page)).not.toContainText(/[Pp]hoto|[Ii]mage/u);
 
-  // The API refuses it: said beside the field, the choice kept.
+  // The API refuses a draft that keeps a photo withdrawn since: said before anything is typed.
   await mock(context, {
-    ...TELESAHEL,
-    listStudioCatalogImages: "example=web-photos-approved",
-    saveCatalogVersion: "example=web-save-image",
-  });
-  await resetSeen();
-  await save(page);
-  await expect(page.getByRole("alert", { name: "Brouillon non enregistré" })).toBeVisible();
-  const puts = await sent(DRAFT, "PUT");
-  expect(puts.map((r) => r.body)).toEqual([
-    { image: { source: "library", image_id: "img_telesahel_43ts" }, ready_for_review: false },
-  ]);
-  await expect(image).toHaveAccessibleDescription(
-    /Cette image n’est plus approuvée, ou c’est l’image exacte d’un autre produit/u,
-  );
-  await expect(image.getByRole("radio", { name: /img_telesahel_43ts/u })).toBeChecked();
-  await accessible(page);
-  await shoot(page, "S02-variante-image-refusee", ["390"]);
-});
-
-test("an image withdrawn since the version named it is said as such, and another is sent in its place (cat §4.3)", async ({
-  page,
-  context,
-}) => {
-  const answers = {
     getStudioCatalogEntry: "example=web-entry-telesahel-withdrawn-image",
-    listStudioCatalogImages: "example=web-photos-approved-after",
-    getStudioCatalogImage: "example=web-photo-revoked-telesahel",
-  };
-  await openEditor(page, context, answers);
-  const image = page.getByRole("group", { name: "Image", exact: true });
-  // Not among the approved images, the version's own is read on its own: withdrawn.
-  const reads = (await seenByApi()).filter(
-    (r) => r.method === "GET" && r.path.startsWith("/v1/studio/catalog-images/"),
-  );
-  expect(reads.map((r) => r.path)).toEqual(["/v1/studio/catalog-images/img_telesahel_43ts"]);
-  await expect(image).toContainText(
-    "L’image actuelle a été retirée : choisissez-en une autre pour enregistrer le brouillon.",
-  );
-  // No longer a choice, and none made in its place.
-  const current = image.getByRole("radio", { name: /^Image actuelle · img_telesahel_43ts/u });
-  await expect(current).toBeDisabled();
-  await expect(image.locator("input:checked")).toHaveCount(0);
-  // Said to whoever reaches the field, which the withdrawn choice can't take them to (T51).
-  await expect(image).toHaveAccessibleDescription(/^L’image actuelle a été retirée/u);
-  await expect(image.locator("img")).toHaveCount(1); // the other image's own thumbnail, no withdrawn one
-  await accessible(page);
-  await shoot(page, "S02-variante-image-retiree", ["1280", "390", "390-200"]);
-  // At 320 points and 200 % text the images shrink with the page, and nothing scrolls sideways.
-  await page.setViewportSize({ width: 320, height: 720 });
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = "200%";
-  });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = "";
-  });
-
-  // Another field saved alone names no image, so the API refuses the draft that would keep it: said at
-  // the field, and still none chosen.
-  await fields(page).getByRole("textbox", { name: "Autres noms" }).fill("télé télésahel 43 · tv télésahel 43");
-  await mock(context, { ...answers, saveCatalogVersion: "example=web-save-image" });
-  await resetSeen();
-  await save(page);
-  await expect(page.getByRole("alert", { name: "Brouillon non enregistré" })).toBeVisible();
-  const [refused] = await sent(DRAFT, "PUT");
-  expect(Object.keys(refused?.body ?? {})).toEqual(["aliases", "ready_for_review"]);
-  await expect(image).toHaveAccessibleDescription(/Cette image n’est plus approuvée/u);
-  await expect(image.locator("input:checked")).toHaveCount(0);
-
-  // Another chosen, the save names it.
-  await image.getByRole("radio", { name: /img_smart_tv_43/u }).check();
-  await mock(context, { ...answers, saveCatalogVersion: "example=web-telesahel-saved" });
-  await resetSeen();
-  await save(page);
-  await expect(page.getByRole("status", { name: "Brouillon enregistré" })).toBeVisible();
-  const puts = await sent(DRAFT, "PUT");
-  expect(puts.map((r) => r.body)).toEqual([
-    {
-      aliases: ["télé télésahel 43", "tv télésahel 43"],
-      image: { source: "library", image_id: "img_smart_tv_43" },
-      ready_for_review: false,
-    },
-  ]);
-});
-
-test("an image someone else saved meanwhile is said under the field, and the operator's choice kept (T9, T71)", async ({
-  page,
-  context,
-}) => {
-  // Two people change the image: this operator the family's look, someone else the variant's own.
-  await openEditor(page, context, { listStudioCatalogImages: "example=web-photos-approved" });
-  const image = page.getByRole("group", { name: "Image", exact: true });
-  await image.getByRole("radio", { name: /img_smart_tv_43/u }).check();
-  await mock(context, {
-    ...TELESAHEL,
-    getStudioCatalogEntry: "example=web-entry-telesahel-image-moved",
-    listStudioCatalogImages: "example=web-photos-approved",
-  });
-  await resetSeen();
-  await save(page);
-  await expect(page.getByRole("status", { name: "Produit modifié entre-temps" })).toContainText(
-    "la valeur enregistrée est indiquée dessous",
-  );
-  expect(await sent(DRAFT)).toHaveLength(0);
-  await expect(image).toHaveAccessibleDescription(/Enregistré entre-temps\s:\simg_telesahel_43ts · exacte/u);
-  await expect(image.getByRole("radio", { name: /img_smart_tv_43/u })).toBeChecked();
-  // The version's image is the one on dev's storage, its smallest derivative, not the labelled box.
-  const theirs = image.locator("label", { hasText: "Image actuelle · img_telesahel_43ts · exacte" });
-  await expect(theirs.locator("img")).toHaveAttribute("src", /\/img_telesahel_43ts\/1\/\d+\.jpg$/u);
-  // Read among the approved ones, it isn't read again on its own.
-  expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-images/"))).toEqual([]);
-  await accessible(page);
-  await shoot(page, "S02-variante-image-entre-temps", ["1280", "390"]);
-});
-
-test("the approved images unread: the image is kept and said, or, withdrawn, another asked for once they're read", async ({
-  page,
-  context,
-}) => {
-  await openEditor(page, context, { listStudioCatalogImages: "code=502" });
-  const image = page.getByRole("group", { name: "Image", exact: true });
-  await expect(image).toHaveAccessibleDescription(/n’ont pas pu être lues\s: l’image actuelle est gardée/u);
-  await expect(image.locator("input:checked")).toHaveCount(1);
-  await mock(context, {
-    ...TELESAHEL,
-    getStudioCatalogEntry: "example=web-entry-telesahel-withdrawn-image",
-    listStudioCatalogImages: "code=502",
     getStudioCatalogImage: "example=web-photo-revoked-telesahel",
   });
   await page.goto(EDITOR);
-  await expect(image).toHaveAccessibleDescription(
-    /^L’image actuelle a été retirée.*n’ont pas pu être lues\. Actualisez/u,
+  await expect(
+    page.getByText("Sa photo a été retirée. Ajoutez-en une autre, puis revenez changer le reste."),
+  ).toBeVisible();
+  await expect(fields(page)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute("href", `${ENTRY}/photo`);
+  await accessible(page);
+  await shoot(page, "S02-modifier-photo-retiree", ["390", "1280"]);
+
+  // Withdrawn while the page was open: the save is refused, with why and what's typed kept.
+  await openEditor(page, context);
+  await fields(page).getByRole("textbox", { name: "Autres noms" }).fill("télé télésahel 43 · tv télésahel 43");
+  await mock(context, { ...TELESAHEL, saveCatalogVersion: "example=web-save-image" });
+  await resetSeen();
+  await save(page);
+  const refused = page.getByRole("alert", { name: "Brouillon non enregistré" });
+  await expect(refused).toContainText("Sa photo a été retirée");
+  const [sentBody] = await sent(DRAFT, "PUT");
+  expect(Object.keys(sentBody?.body ?? {})).toEqual(["aliases", "ready_for_review"]);
+  await expect(fields(page).getByRole("textbox", { name: "Autres noms" })).toHaveValue(
+    "télé télésahel 43 · tv télésahel 43",
   );
-  await expect(image).not.toContainText("est gardée");
-  await expect(image.locator("input:checked")).toHaveCount(0);
+  await accessible(page);
 });
 
 test("an entry saved meanwhile by someone else: nothing is sent, and the operator's changes are kept over the version now", async ({

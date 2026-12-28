@@ -1,21 +1,17 @@
-// S02 / Photothèque against the contract's mock (studio §6.4; cat §4.1, §4.2, §4.3; ADR-046; T9, T14,
-// T15, T54, T71): the library by state, paged by the API's cursor, with its two empty states; an
-// upload, the file put by the browser at the ticket's URL with exactly its headers, retried under the
-// same key; a photo in each state; a checked one reviewed from its original, approved as exact (the
-// product found by its words) or refused, and the decision's refusals; an approved one withdrawn. The
-// storage origin is a test host (playwright.config.ts's SUPABASE_URL) that this file answers itself,
-// with no picture: a public derivative's request is answered 404, so the page's `img` shows its alt
-// text, and the test reads where it asked; an original to review, one transparent pixel, so the browser
-// has something to draw and the decision opens (or 404, where the original can't be shown).
-import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
+// S02 / Produits' photos against the contract's mock (cat §3.2, §4.1, §4.2, §4.3; ADR-046, ADR-082; T9, T14, T15, T54,
+// T71, T72): a product's photo on its own page, at a card's size; a file put on it with one press, sent by the browser
+// at the ticket's URL with exactly its headers, approved with what was said of it, saved and published; a press that
+// stopped, taken up where it stopped, each command under its own key; one of the photos already approved; and a photo
+// withdrawn. The storage origin is a test host (playwright.config.ts's SUPABASE_URL) that ./storage.ts answers, with no
+// picture of anything.
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import {
   accessible,
   BASE,
   confirmedBy,
-  fact,
+  dropAnswers,
   mock,
-  notTaken,
   plant,
   resetSeen,
   seenByApi,
@@ -24,1160 +20,709 @@ import {
   studioSession,
   wayBack,
 } from "./helpers.ts";
-import { ORIGINAL, STORAGE, UPLOAD } from "./photo-fixtures.ts";
-import { storage, unreadableOnce } from "./storage.ts";
+import { STORAGE, UPLOAD } from "./photo-fixtures.ts";
+import { pictures, plainPhoto, storage, unreadableOnce } from "./storage.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
-const LIBRARY = "/v1/studio/catalog-images";
-const IMAGE = "/v1/studio/catalog-images/img_telesahel_43ts";
-const SHARED = "/v1/studio/catalog-images/img_smart_tv_43";
+const TITLE = "Télésahel 43TS · 43 pouces";
+const PRODUCT = "/catalogue/produits/var_telesahel_43ts";
+const PHOTO = `${PRODUCT}/photo`;
+const REMOVAL = `${PHOTO}/retirer`;
+const IMAGES = "/v1/studio/catalog-images";
+const SENT = `${IMAGES}/img_web_new`;
+const SHOWN = `${IMAGES}/img_telesahel_43ts`;
+const ENTRY = "/v1/studio/catalog-entries/var_telesahel_43ts";
 
-async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
+/** A product published with its photo, and the photos already approved. */
+const WITH_PHOTO = {
+  getStudioCatalogEntry: "example=web-entry-telesahel-photo",
+  getStudioCatalogImage: "example=web-photo-approved",
+  listStudioCatalogImages: "example=web-photos-approved",
+} as const;
+/** The answers of a press on that product's photo page, from the file's ticket to the product's page read again. */
+const CHANGED = {
+  getStudioCatalogEntry: "example=web-entry-telesahel-photo-changed",
+  getStudioCatalogImage: "example=web-photo-sent-checked",
+  listStudioCatalogImages: "example=web-photos-approved",
+  createStudioCatalogUpload: "example=web-photo-ticket",
+  decideCatalogImage: "example=web-photo-approve",
+  saveCatalogVersion: "example=web-telesahel-photo-saved",
+  publishCatalogEntry: "example=web-telesahel-photo-published",
+} as const;
+
+async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>>): Promise<void> {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, choices);
   await resetSeen();
 }
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const result = (page: Page) => page.locator("#result-title");
 const sent = async (path: string, method = "GET") =>
   (await seenByApi()).filter((r) => r.method === method && r.path.split("?")[0] === path);
-const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
-const rows = (page: Page) => page.getByRole("table", { name: "Photos du catalogue" }).locator("tbody tr");
-/** The list's filter, as a computer shows it. */
-const state = (page: Page) => page.locator(".filters-wide").getByRole("combobox", { name: "État" });
-/** One of the two decisions, closed until it's chosen. */
-const row = (page: Page, name: string) => page.locator("details.action > summary").filter({ hasText: name });
-const approve = (page: Page) => page.getByRole("button", { name: "Approuver la photo" });
-const reject = (page: Page) => page.getByRole("button", { name: "Refuser la photo" });
-const identity = (page: Page) =>
-  page.getByRole("checkbox", { name: /^J’ai comparé la photo au produit\s: elle correspond\.$/u });
-const exact = (page: Page) => page.getByRole("radio", { name: /^Ce produit lui-même \(exacte\)/u });
-const representative = (page: Page) =>
-  page.getByRole("radio", { name: /^Un produit du même genre \(représentative\)/u });
-const withdraw = (page: Page) => page.getByRole("button", { name: "Retirer la photo" });
-const confirm = (page: Page) => page.getByRole("checkbox", { name: "Je confirme le retrait de cette photo." });
-const result = (page: Page) => page.locator("#result-title");
+/** Every change the API got, in order. */
+const commands = async () =>
+  (await seenByApi()).filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path.replace("/v1/studio", "")}`);
+const ALL = [
+  "POST /catalog-images",
+  "POST /catalog-images/img_web_new/decisions",
+  "PUT /catalog-entries/var_telesahel_43ts/draft",
+  "POST /catalog-entries/var_telesahel_43ts/publications",
+] as const;
 
-/** Nothing of an answer the page doesn't show reaches its HTML (T9): the operators' ids, an image's
- * checksum before its record shows it, the upload's id and its signed URL. */
-async function nothingUnshown(page: Page): Promise<void> {
-  const html = await page.content();
-  for (const hidden of ["usr_founder", "9b1d3f5a7c9e1b3d", "upl_studio_img_web_new", "token=web-upload"]) {
+const picker = (page: Page) => page.locator("#field-file");
+const put = (page: Page) => page.getByRole("button", { name: "Mettre cette photo" });
+const retry = (page: Page) => page.getByRole("button", { name: "Réessayer" });
+const exact = (page: Page) => page.getByRole("radio", { name: "Exactement ce produit", exact: true });
+const rights = (page: Page) => page.getByRole("combobox", { name: "Pourquoi Mon Bro peut la montrer" });
+const description = (page: Page) => page.getByRole("textbox", { name: "Description", exact: true });
+/** The photo in its square: the product's own, or the file chosen. */
+const square = (page: Page) => page.locator(".photo-pick > :is(img, canvas, .photo-shown)");
+const folded = (page: Page, name: string) => page.locator("details.action > summary").filter({ hasText: name });
+
+/** Its square is a card's, never the screen's. */
+async function modest(one: Locator): Promise<void> {
+  const box = await one.boundingBox();
+  expect(box?.width).toBeLessThanOrEqual(160);
+  expect(box?.height).toBeLessThanOrEqual(160);
+}
+
+/** Nothing of an answer the page doesn't show reaches its HTML (T9): the operators' ids, an image's checksum, the
+ * upload's id and its signed URL. */
+function nothingUnshown(html: string): void {
+  for (const hidden of [
+    "usr_founder",
+    "9b1d3f5a7c9e1b3d",
+    "1d3f5a7c9e1b3d5f",
+    "5b7d2f4a6c8e0b1d",
+    "8".repeat(64),
+    "upl_studio_img_web_new",
+    "token=web-upload",
+  ]) {
     expect(html).not.toContain(hidden);
   }
 }
 
-/** The approved images a revocation's page and the editor read reach the browser as their id, kind,
- * entry and smallest derivative only (T9): never a checksum (the four images' own), a read URL or an
- * operator's id, in the page or in a server action's answer. */
-function nothingOfTheLibrary(text: string): void {
-  for (const hidden of [
-    "usr_founder",
-    "9b1d3f5a7c9e1b3d",
-    "3f0a9c1e5b7d2f4a",
-    "1d3f5a7c9e1b3d5f",
-    "5b7d2f4a6c8e0b1d",
-    "/storage/v1/object/sign/",
-  ]) {
-    expect(text).not.toContain(hidden);
-  }
+/** The photo page of the product, a file chosen and all said of it. */
+async function filled(page: Page, choices: Readonly<Record<string, string>> = CHANGED): Promise<void> {
+  await mock(page.context(), WITH_PHOTO);
+  await page.goto(PHOTO);
+  await expect(put(page)).toBeEnabled();
+  await picker(page).setInputFiles(await plainPhoto(page));
+  await exact(page).check();
+  await rights(page).selectOption({ label: "Mon Bro l’a prise" });
+  await mock(page.context(), choices);
+  await resetSeen();
 }
 
-test("S02 / Photothèque: every photo, newest first, by state and by page; the CSP names the storage origin alone (studio §6.4)", async ({
+/** The press went all the way: the product's page, which says so. */
+async function inPlace(page: Page, words = "Photo en place"): Promise<void> {
+  // The file's check and the photo's public sizes are looked for every two seconds.
+  await expect(page).toHaveURL(new RegExp(`^${BASE}${PRODUCT}(?:\\?|$)`, "u"), { timeout: 15_000 });
+  await expect(page.getByRole("status", { name: words })).toBeVisible();
+}
+
+test("S02 / La photo d'un produit: on its own page, at a card's size, with what Mon Bro recorded of it folded, and the ways to change or remove it (ADR-082)", async ({
   page,
   context,
 }) => {
-  const requested = await storage(context);
-  await signedIn(context, { listStudioCatalogImages: "example=web-photos" });
-  const answer = await page.goto("/catalogue/photos");
-  await expect(title(page)).toHaveText("Photothèque");
-  // The one storage origin, for images and the upload's PUT, and nothing else (T14, T15).
-  const csp = answer?.headers()["content-security-policy"] ?? "";
-  expect(csp).toContain(`img-src 'self' ${STORAGE}/storage/v1/object/public/ ${STORAGE}/storage/v1/object/sign/;`);
-  expect(csp).toContain(`connect-src 'self' ${STORAGE}/storage/v1/object/upload/sign/;`);
-  expect(csp).toContain("default-src 'self';");
-  await standsIn(page, "Catalogue", { tab: "Photothèque" });
-  await expect(state(page)).toHaveValue("");
-  const [listed] = await sent(LIBRARY);
-  expect(listed).toMatchObject({ bearer: TOKEN });
-  expect(queryOf(listed?.path ?? "")).toEqual({});
-  await expect(rows(page)).toHaveText([
-    /^Aucun produit\s*Envoi en cours\s*2\s+décembre à 08:10\s*Ouvrir/u,
-    /^Aucun produit\s*Vérification en cours/u,
-    /^Aucun produit\s*À vérifier/u,
-    /^Aucun produit\s*Fichier refusé/u,
-    // Revoked: its kind kept, its derivatives withdrawn.
-    /^Écranor 43EX1 · 43 pouces\s*exacte\s*Retirée/u,
-    /^Smart TV 43 pouces\s*représentative\s*Approuvée/u,
-  ]);
-  // Approved alone: its smallest derivative from the storage origin, with its alt text (T71).
-  await expect(rows(page).getByRole("img")).toHaveCount(1);
-  const thumb = rows(page).nth(5).getByRole("img", { name: "Téléviseur 43 pouces, vu de face" });
-  await expect(thumb).toHaveAttribute(
-    "src",
-    `${STORAGE}/storage/v1/object/public/monbro-public/catalog/img_smart_tv_43/1/160.jpg`,
-  );
-  // Loaded lazily, once on screen.
-  await thumb.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() => requested.filter((r) => r.url.endsWith("/img_smart_tv_43/1/160.jpg")).length)
-    .toBeGreaterThan(0);
-  // No referrer and no cookie leave for storage.
-  for (const request of requested) {
-    expect(request.headers["referer"]).toBeUndefined();
-    expect(request.headers["cookie"]).toBeUndefined();
-  }
-  await expect(
-    page.getByRole("link", {
-      name: /^Ouvrir la photo d’Écranor 43EX1 · 43 pouces, envoyée le 1er\s+décembre à 09:50$/u,
-    }),
-  ).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute(
+  await signedIn(context, WITH_PHOTO);
+  const requested = await pictures(page);
+  const answer = await page.goto(PRODUCT);
+  await expect(title(page)).toHaveText(TITLE);
+  // The CSP names the storage origin alone beside Studio's own.
+  expect(answer?.headers()["content-security-policy"]).toContain(`img-src 'self' ${STORAGE}`);
+  const photo = page.getByRole("region", { name: "Photo", exact: true });
+  const picture = photo.getByRole("img", { name: "Téléviseur Télésahel 43TS, vu de face" });
+  await expect(picture).toHaveAttribute("src", /\/img_telesahel_43ts\/1\/320\.jpg$/u);
+  await expect(photo).toContainText("Montre exactement ce produit");
+  await modest(picture);
+  // The derivative's request carries nothing of Studio's.
+  await expect.poll(() => requested.length).toBeGreaterThan(0);
+  for (const header of ["cookie", "referer", "authorization"]) expect(requested[0]?.headers[header]).toBeUndefined();
+  await expect(photo.getByRole("link", { name: "Changer la photo" })).toHaveAttribute("href", PHOTO);
+  await expect(photo.getByRole("link", { name: "Retirer", exact: true })).toHaveAttribute(
     "href",
-    "/catalogue/photos/nouvelle",
+    `${REMOVAL}?photo=img_telesahel_43ts`,
   );
-  await nothingUnshown(page);
+  nothingUnshown(await page.content());
   await accessible(page);
-  await shoot(page, "S02-phototheque");
+  await shoot(page, "S02-produit-photo");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await modest(picture);
 
-  // Pages follow the API's cursor, opaque to Studio.
-  await mock(context, { listStudioCatalogImages: "example=web-photos-last" });
-  await page.getByRole("link", { name: "Page suivante" }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos?curseur=web-photos-2`);
-  await expect(rows(page)).toHaveCount(1);
-  expect(queryOf((await sent(LIBRARY)).at(-1)?.path ?? "")).toEqual({ cursor: "web-photos-2" });
-  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute("href", "/catalogue/photos");
-
-  // One state: the API is asked for it, and a photo opened from there leads back to it.
-  await mock(context, {
-    listStudioCatalogImages: "example=web-photos-to-review",
-    getStudioCatalogImage: "example=web-photo-to-review",
-    createCatalogImageReadUrl: "example=web-photo-original",
-  });
-  await state(page).selectOption({ label: "À vérifier" });
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos?etat=to_review`);
-  await expect(state(page)).toHaveValue("to_review");
-  expect(queryOf((await sent(LIBRARY)).at(-1)?.path ?? "")).toEqual({ state: "to_review" });
-  await expect(rows(page)).toHaveCount(1);
-  await page.getByRole("link", { name: /^Ouvrir /u }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_telesahel_43ts?etat=to_review`);
-  await expect(wayBack(page)).toHaveText("Retour\u00a0: Photothèque");
-  await expect(wayBack(page)).toHaveAttribute("href", "/catalogue/photos?etat=to_review");
+  await folded(page, "Ce que Mon Bro a noté").click();
+  await expect(photo).toContainText("Mon Bro l’a prise");
+  await expect(photo).toContainText(/Ben · 2\s+décembre à 08:40/u);
+  await accessible(page);
+  await shoot(page, "S02-produit-photo-notes", ["390", "1280"]);
 });
 
-test("S02 / Photothèque / vide and aucun résultat: an empty library, apart from nothing in one state; a page no longer there is the first", async ({
+test("S02 / La photo d'un produit / retirée, absente, archivé: each said once, with the way to add one while the product can take it", async ({
   page,
   context,
 }) => {
-  await signedIn(context, { listStudioCatalogImages: "example=web-photos-empty" });
-  await page.goto("/catalogue/photos");
-  await expect(page.getByRole("heading", { name: "Aucune photo", exact: true })).toBeVisible();
-  await expect(
-    page.getByText(/^Ajoutez une première photo\s: elle reste privée jusqu’à son approbation\.$/u),
-  ).toBeVisible();
-  // Nothing to filter, and one way to add the first photo.
-  await expect(page.locator(".filters")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveCount(1);
+  await storage(context);
+  await signedIn(context, { ...WITH_PHOTO, getStudioCatalogImage: "example=web-photo-revoked-telesahel" });
+  await page.goto(PRODUCT);
+  const photo = page.getByRole("region", { name: "Photo", exact: true });
+  await expect(photo).toContainText("La photo a été retirée.");
+  await expect(photo.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute("href", PHOTO);
+  await expect(photo.getByRole("link", { name: "Retirer", exact: true })).toHaveCount(0);
+  await expect(photo.locator("img")).toHaveCount(0);
   await accessible(page);
-  await shoot(page, "S02-phototheque-vide", ["390", "1280"]);
+  await shoot(page, "S02-produit-photo-retiree", ["390", "1280"]);
 
-  await page.goto("/catalogue/photos?etat=approved");
-  await expect(page.getByRole("heading", { name: "Aucune photo dans cet état" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/catalogue/photos");
-  await accessible(page);
-  await shoot(page, "S02-phototheque-aucun-resultat", ["390", "1280"]);
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-32" });
+  await page.goto("/catalogue/produits/var_telesahel_32ts");
+  await expect(photo).toContainText("Pas encore de photo. Il en faut une pour publier ce produit.");
+  await expect(photo.getByRole("link", { name: "Ajouter une photo" })).toBeVisible();
+  await shoot(page, "S02-produit-sans-photo", ["390", "1280"]);
 
-  // The last photos of a page decided since: the first page, with the same filter.
-  await page.goto("/catalogue/photos?etat=approved&curseur=web-photos-2");
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos?etat=approved`);
+  // Unread for now: still there, as far as Studio knows.
+  await mock(context, { ...WITH_PHOTO, getStudioCatalogImage: "code=502" });
+  await page.goto(PRODUCT);
+  await expect(photo).toContainText("Photo non disponible");
+  await expect(photo.getByRole("link", { name: "Changer la photo" })).toBeVisible();
+
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-32-archived" });
+  await page.goto("/catalogue/produits/var_telesahel_32ts");
+  await expect(photo).toContainText("Pas de photo.");
+  await expect(photo.getByRole("link")).toHaveCount(0);
+  // Its photo page leads back to the product, which says why.
+  await page.goto("/catalogue/produits/var_telesahel_32ts/photo");
+  await expect(page).toHaveURL(`${BASE}/catalogue/produits/var_telesahel_32ts`);
 });
 
-const JPEG = { name: "telesahel-43ts.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture, only bytes") };
-
-test("S02 / Ajouter une photo: the file put once at the ticket's URL with exactly its headers, then the image's check (T15, T54)", async ({
+test("S02 / Changer la photo: a file, what's said of it, then one press approves it, saves it and publishes it, and the product shows it (T14, T15, T54, T71)", async ({
   page,
   context,
 }) => {
-  const requested = await storage(context);
-  await signedIn(context, {
-    createStudioCatalogUpload: "example=web-photo-ticket",
-    getStudioCatalogImage: "example=web-photo-uploading",
-  });
-  await page.goto("/catalogue/photos/nouvelle");
-  await expect(title(page)).toHaveText("Ajouter une photo");
-  const send = page.getByRole("button", { name: "Envoyer la photo" });
-  await expect(send).toBeEnabled();
+  const requested = await pictures(page);
+  await signedIn(context, WITH_PHOTO);
+  await page.goto(PRODUCT);
+  await page.getByRole("link", { name: "Changer la photo" }).click();
+  await expect(title(page)).toHaveText("Changer la photo");
+  await expect(page.locator(".page-head")).toContainText(TITLE);
+  await standsIn(page, "Catalogue", { back: "Produit" });
+  await expect(wayBack(page)).toHaveAttribute("href", PRODUCT);
+  await expect(put(page)).toBeEnabled();
+  await expect(square(page)).toHaveAttribute("src", /\/img_telesahel_43ts\/1\/320\.jpg$/u);
   // The browser's field speaks French through its button and its file's name.
-  const control = page.locator(".file-control");
-  await expect(control).toContainText(/Choisir un fichier.*Aucun fichier choisi/su);
-  await expect(page.locator("#field-file")).toHaveAccessibleName("Photo Choisir un fichier");
+  await expect(page.locator(".file-control")).toContainText(/Choisir un fichier.*Aucun fichier choisi/su);
+  // What's to say comes with the file.
+  await expect(rights(page)).toHaveCount(0);
+  nothingUnshown(await page.content());
   await accessible(page);
-  await shoot(page, "S02-ajouter-une-photo", ["390", "1280"]);
+  await shoot(page, "S02-changer-la-photo");
 
-  // No file, then a type the library doesn't take: said, and nothing asked.
-  await send.click();
+  // No file, another kind of file, one too small: said at the field, and nothing asked.
+  await put(page).click();
   await expect(page.getByText("Choisissez un fichier.")).toBeVisible();
-  await expect(page.getByLabel(/^Photo/u)).toBeFocused();
-  // A field to fill, never the dashed box of what a schema's published version fixes.
-  await expect(page.locator(".file-control")).toHaveCSS("border-style", "solid");
-  await shoot(page, "S02-ajouter-une-photo-sans-fichier");
-  await page.getByLabel(/^Photo/u).setInputFiles({ ...JPEG, name: "x.gif", mimeType: "image/gif" });
-  await send.click();
-  await expect(page.getByText("Ce type de fichier n’est pas accepté : JPEG, PNG ou WebP.")).toBeVisible();
-  expect(await sent(LIBRARY, "POST")).toHaveLength(0);
+  await expect(picker(page)).toBeFocused();
+  await picker(page).setInputFiles({ name: "x.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
+  await expect(page.getByText(/^Ce type de fichier n’est pas accepté/u)).toBeVisible();
+  await picker(page).setInputFiles(await plainPhoto(page, { width: 300, height: 900 }));
+  await expect(page.getByText(/^Cette photo est trop petite/u)).toBeVisible();
+  await put(page).click();
+  await expect(picker(page)).toBeFocused();
+  expect(await commands()).toEqual([]);
 
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await expect(control).toContainText("telesahel-43ts.jpg");
-  await expect(control).not.toContainText("Aucun fichier choisi");
-  await send.click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
-  await expect(page.getByText(/^Le fichier n’est pas encore arrivé\./u)).toBeVisible();
-  const [asked] = await sent(LIBRARY, "POST");
-  expect(asked).toMatchObject({ bearer: TOKEN, body: { content_type: "image/jpeg", byte_size: JPEG.buffer.length } });
+  // The file is shown at once, at a card's size, from the operator's own computer.
+  const file = await plainPhoto(page);
+  await picker(page).setInputFiles(file);
+  await expect(page.locator(".file-control")).toContainText("telesahel-43ts.jpg");
+  await expect(square(page)).toHaveAccessibleName("La photo choisie");
+  await modest(square(page));
+  await expect(page.getByText(/^Cette photo est trop petite/u)).toHaveCount(0);
+  // Its description is the product's name until another is typed; never for a photo of one like it.
+  await expect(description(page)).toHaveValue(TITLE);
+  await page.getByRole("radio", { name: /^Un produit du même genre/u }).check();
+  await expect(description(page)).toHaveValue("");
+
+  // What it lacks is said at each field, and nothing is sent.
+  await picker(page).setInputFiles(file);
+  await put(page).click();
+  await expect(page.getByText("Dites ce que montre la photo.")).toBeVisible();
+  await expect(page.getByText("Choisissez une réponse.")).toBeVisible();
+  await expect(exact(page)).toBeFocused();
+  await rights(page).selectOption({ label: "Mon Bro a une licence" });
+  await exact(page).check();
+  await put(page).click();
+  await expect(page.getByText("Dites qui l’a faite, ou quelle est la licence.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Qui l’a faite, ou la licence" })).toBeFocused();
+  expect(await commands()).toEqual([]);
+  await accessible(page);
+  await shoot(page, "S02-changer-la-photo-a-completer", ["390", "1280"]);
+  await rights(page).selectOption({ label: "Mon Bro l’a prise" });
+  await expect(page.getByRole("textbox", { name: "Qui l’a faite, ou la licence" })).toHaveCount(0);
+  await description(page).fill("Téléviseur Télésahel 43TS, vu de face");
+  await accessible(page);
+  await shoot(page, "S02-changer-la-photo-prete");
+
+  // The file is still being checked at the first look; the press waits for it.
+  await mock(context, { ...CHANGED, getStudioCatalogImage: "example=web-photo-sent" });
+  await resetSeen();
+  await put(page).click();
+  await expect(page.getByRole("button", { name: "Mise en place de la photo…" })).toBeDisabled();
+  await inPlace(page);
+  await expect(page.getByRole("status", { name: "Photo en place" })).toContainText("Mon Bro la montre maintenant.");
+  expect(await commands()).toEqual(ALL);
+  const [asked] = await sent(IMAGES, "POST");
+  expect(asked).toMatchObject({ bearer: TOKEN, body: { content_type: "image/jpeg", byte_size: file.buffer.length } });
   expect(asked?.idempotencyKey).toMatch(UUID);
+  // The file went from the browser to the ticket's URL with exactly its headers, and nothing of Studio's.
   const puts = requested.filter((r) => r.method === "PUT");
   expect(puts).toHaveLength(1);
   expect(puts[0]?.url).toBe(UPLOAD);
-  expect(puts[0]?.headers["content-type"]).toBe("image/jpeg");
   expect(puts[0]?.headers["cache-control"]).toBe("no-store");
-  expect(puts[0]?.headers["cookie"]).toBeUndefined();
-  expect(puts[0]?.headers["referer"]).toBeUndefined();
-  expect(puts[0]?.headers["authorization"]).toBeUndefined();
-  expect(puts[0]?.bytes).toBe(JPEG.buffer.length);
-  await nothingUnshown(page);
+  for (const header of ["cookie", "referer", "authorization"]) expect(puts[0]?.headers[header]).toBeUndefined();
+  expect(puts[0]?.bytes).toBe(file.buffer.length);
+  const [decided] = await sent(`${SENT}/decisions`, "POST");
+  expect(decided).toMatchObject({
+    ifMatch: '"2"',
+    body: {
+      outcome: "approve",
+      shows: { kind: "exact", variant_id: "var_telesahel_43ts" },
+      rights_basis: "owned",
+      source: "Mon Bro",
+      alt_text: "Téléviseur Télésahel 43TS, vu de face",
+      identity_checked: true,
+    },
+  });
+  const [saved] = await sent(`${ENTRY}/draft`, "PUT");
+  expect(saved).toMatchObject({ ifMatch: '"4"', body: { image: { source: "library", image_id: "img_web_new" } } });
+  const [published] = await sent(`${ENTRY}/publications`, "POST");
+  expect(published).toMatchObject({ ifMatch: '"5"', body: { draft_number: 3 } });
+  const keys = [asked, decided, published].map((one) => one?.idempotencyKey);
+  expect(new Set(keys).size).toBe(3);
+  // Its public sizes were waited for: the page shows it at once, under what the press came to.
+  const photo = page.getByRole("region", { name: "Photo", exact: true });
+  const picture = photo.getByRole("img");
+  await expect(picture).toHaveAttribute("src", /\/img_web_new\/1\/320\.jpg$/u);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const said = await page.getByRole("status", { name: "Photo en place" }).boundingBox();
+  expect((said?.y ?? 0) + (said?.height ?? 0)).toBeLessThanOrEqual((await picture.boundingBox())?.y ?? 0);
+  nothingUnshown(await page.content());
+  await accessible(page);
+  await shoot(page, "S02-photo-en-place", ["390", "1280"]);
+  // The browser's own way back shows it too, never the photo it had.
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}${PRODUCT}`);
+  await expect(picture).toHaveAttribute("src", /\/img_web_new\/1\/320\.jpg$/u);
 });
 
-test("S02 / Ajouter une photo / envoi interrompu: the retry asks again under the same key, then goes to the image once its file arrived", async ({
+test("S02 / Ajouter une photo: on a product never published it goes in the draft, which the operator publishes; a general product takes one like it", async ({
   page,
   context,
 }) => {
-  const requested = await storage(context, [500, 503]);
-  await signedIn(context, {
-    createStudioCatalogUpload: "example=web-photo-ticket",
-    getStudioCatalogImage: "example=web-photo-checking",
-  });
-  await page.goto("/catalogue/photos/nouvelle");
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toHaveText("Fichier non envoyé");
-  await expect(result(page)).toBeFocused();
-  // The file it will send again stays named.
-  await expect(page.locator(".fieldbox > .code")).toHaveText("telesahel-43ts.jpg");
-  await expect(page.locator(".file-control")).toBeHidden();
-  await expect(page.getByRole("link", { name: "Voir la photo en attente" })).toHaveAttribute(
-    "href",
-    "/catalogue/photos/img_web_new",
-  );
-  await accessible(page);
-  await shoot(page, "S02-ajouter-une-photo-interrompue", ["390", "1280"]);
-
-  // Again: the same key, a fresh URL, storage refuses once more.
-  await page.getByRole("button", { name: "Réessayer l’envoi" }).click();
-  await expect.poll(async () => (await sent(LIBRARY, "POST")).length).toBe(2);
-  await expect(result(page)).toHaveText("Fichier non envoyé");
-  // The file arrived meanwhile, from the first try whose answer was lost: the image's page.
+  await pictures(page);
+  const none = { listStudioCatalogImages: "example=web-photos-none" } as const;
+  await signedIn(context, { ...none, getStudioCatalogEntry: "example=web-entry-telesahel-32" });
+  const product = "/catalogue/produits/var_telesahel_32ts";
+  await page.goto(product);
+  await page.getByRole("link", { name: "Ajouter une photo" }).click();
+  await expect(title(page)).toHaveText("Ajouter une photo");
+  await expect(page.getByText("Elle s’affichera dans Mon Bro quand ce produit sera publié avec elle.")).toBeVisible();
+  await expect(page.getByText("Elle s’affiche aussitôt dans Mon Bro.")).toHaveCount(0);
+  await expect(square(page)).toContainText("Pas de photo");
+  await expect(put(page)).toBeEnabled();
+  await picker(page).setInputFiles(await plainPhoto(page));
+  await exact(page).check();
+  await rights(page).selectOption({ label: "Mon Bro l’a prise" });
   await mock(context, {
-    createStudioCatalogUpload: "example=web-photo-ticket-arrived",
-    getStudioCatalogImage: "example=web-photo-checking",
+    ...CHANGED,
+    getStudioCatalogEntry: "example=web-entry-telesahel-32-photo",
+    saveCatalogVersion: "example=web-telesahel-32-photo-saved",
   });
-  await page.getByRole("button", { name: "Réessayer l’envoi" }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
-  await expect(page.getByText("Mon Bro vérifie le fichier. Actualisez dans un instant.")).toBeVisible();
-  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
+  await resetSeen();
+  await put(page).click();
+  const said = page.getByRole("status", { name: "Photo ajoutée au brouillon" });
+  await expect(said).toContainText("Vérifiez le produit, puis publiez-le");
+  expect(await commands()).toEqual([
+    "POST /catalog-images",
+    "POST /catalog-images/img_web_new/decisions",
+    "PUT /catalog-entries/var_telesahel_32ts/draft",
+  ]);
+  await accessible(page);
+  await shoot(page, "S02-photo-au-brouillon", ["390", "1280"]);
+
+  // A general product is no exact article: its photo shows one like it, once compared.
+  await mock(context, { ...none, getStudioCatalogEntry: "example=web-entry-telesahel" });
+  await page.goto("/catalogue/produits/prd_smart_tv_43/photo");
+  await expect(put(page)).toBeEnabled();
+  await picker(page).setInputFiles(await plainPhoto(page));
+  await expect(page.getByRole("radio", { name: "Exactement ce produit" })).toHaveCount(0);
+  await rights(page).selectOption({ label: "Mon Bro l’a prise" });
+  await put(page).click();
+  await expect(page.getByText("Cochez cette case une fois la photo comparée au produit.")).toBeVisible();
+  const tick = page.getByRole("checkbox", { name: /elle montre un produit du même genre/u });
+  await expect(tick).toBeFocused();
+  await tick.check();
+  await accessible(page);
+  await shoot(page, "S02-ajouter-une-photo-produit-general", ["390", "1280"]);
+});
+
+test("S02 / Changer la photo / envoi interrompu: the same press again under the same key, then on from the file that arrived (T54)", async ({
+  page,
+  context,
+}) => {
+  const requested = await pictures(page, [500]);
+  await signedIn(context, WITH_PHOTO);
+  await filled(page, { ...CHANGED, createStudioCatalogUpload: "code=502" });
+  await put(page).click();
+  await expect(result(page)).toHaveText("Photo pas encore en place");
+  await expect(result(page)).toBeFocused();
+  await expect(page.getByText("Le service n’a pas répondu. Réessayez sans changer de fichier.")).toBeVisible();
+  expect(requested.filter((r) => r.method === "PUT")).toHaveLength(0);
+
+  await mock(context, CHANGED);
+  await page.getByRole("button", { name: /^(?:Mettre cette photo|Réessayer)$/u }).click();
+  await expect(page.getByText("L’envoi du fichier n’a pas abouti. Réessayez.")).toBeVisible();
+  await expect(rights(page)).toHaveValue("owned");
+  await accessible(page);
+  await shoot(page, "S02-changer-la-photo-envoi-interrompu", ["390", "1280"]);
+
+  // It had arrived: the API says so under the same key, and the press goes on from there.
+  await mock(context, { ...CHANGED, createStudioCatalogUpload: "example=web-photo-ticket-arrived" });
+  await page.getByRole("button", { name: /^(?:Mettre cette photo|Réessayer)$/u }).click();
+  await inPlace(page);
+  const keys = (await sent(IMAGES, "POST")).map((r) => r.idempotencyKey);
   expect(keys).toHaveLength(3);
   expect(new Set(keys).size).toBe(1);
-  expect(requested.filter((r) => r.method === "PUT")).toHaveLength(2);
-});
-
-test("S02 / Ajouter une photo / envoi peut-être préparé: no answer, then the same file under the same key makes one image", async ({
-  page,
-  context,
-}) => {
-  const requested = await storage(context);
-  await signedIn(context, { createStudioCatalogUpload: "code=502" });
-  await page.goto("/catalogue/photos/nouvelle");
-  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toHaveText("Envoi peut-être préparé");
-  await expect(result(page)).toBeFocused();
-  expect(requested).toHaveLength(0);
-  await mock(context, {
-    createStudioCatalogUpload: "example=web-photo-ticket",
-    getStudioCatalogImage: "example=web-photo-checking",
-  });
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
-  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
-  expect(keys).toHaveLength(2);
-  expect(keys[1]).toBe(keys[0]);
   expect(requested.filter((r) => r.method === "PUT")).toHaveLength(1);
 });
 
-test("S02 / Ajouter une photo / refus après un envoi sans réponse: another file refused says the first may have made an image, never that nothing changed", async ({
-  page,
-  context,
-}) => {
-  const requested = await storage(context);
-  await signedIn(context, { createStudioCatalogUpload: "code=502" });
-  await page.goto("/catalogue/photos/nouvelle");
-  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toHaveText("Envoi peut-être préparé");
-  // Another file: another key, so the first stays in doubt whatever this one's answer.
-  await mock(context, { createStudioCatalogUpload: "code=422, example=INVALID_REQUEST" });
-  await page
-    .getByLabel(/^Photo/u)
-    .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
-  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
-  expect(keys).toHaveLength(2);
-  expect(keys[1]).not.toBe(keys[0]);
-  expect(requested).toHaveLength(0);
-  await shoot(page, "S02-ajouter-une-photo-refus-apres-doute", ["390", "1280"]);
-});
-
-test("S02 / Ajouter une photo / réponse perdue en route: the first key comes with the page, so the retry sends it again", async ({
+test("S02 / Changer la photo / sans réponse: it may be in place, so the file and its words stay as sent, and the same press ends it (T54)", async ({
   page,
   context,
 }) => {
   await storage(context);
-  await signedIn(context, {
-    createStudioCatalogUpload: "example=web-photo-ticket",
-    getStudioCatalogImage: "example=web-photo-checking",
-  });
-  await page.goto("/catalogue/photos/nouvelle");
-  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
-  // Studio's server asks the API, but its answer never reaches the page.
-  let lost = false;
-  await page.route(
-    (url) => url.pathname === "/catalogue/photos/nouvelle",
-    async (route) => {
-      if (route.request().method() !== "POST" || lost) {
-        await route.fallback();
-        return;
-      }
-      lost = true;
-      await route.fetch();
-      await route.abort("connectionreset");
-    },
+  await signedIn(context, WITH_PHOTO);
+  await filled(page, { ...CHANGED, publishCatalogEntry: "code=502" });
+  await put(page).click();
+  await expect(result(page)).toHaveText("Envoi sans réponse");
+  await expect(result(page)).toBeFocused();
+  // Nothing of what was sent can change, no other photo is offered in its place, and the way out says where it leads.
+  await expect(page.locator("main form").getByRole("link", { name: "Voir le produit" })).toHaveAttribute(
+    "href",
+    PRODUCT,
   );
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toHaveText("Envoi peut-être préparé");
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
-  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
-  expect(keys).toHaveLength(2);
-  expect(keys[0]).toMatch(UUID);
-  expect(keys[1]).toBe(keys[0]);
+  await expect(rights(page)).toBeDisabled();
+  await expect(description(page)).toHaveAttribute("readonly", "");
+  await expect(page.locator(".file-control")).toBeHidden();
+  await expect(folded(page, "Ou une photo déjà approuvée")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S02-changer-la-photo-sans-reponse", ["390", "1280"]);
+
+  await mock(context, { ...CHANGED, getStudioCatalogEntry: "example=web-entry-telesahel-photo-draft" });
+  await retry(page).click();
+  await inPlace(page);
+  // Sent once, approved once, saved once; and published under the key of the press that got no answer.
+  expect(await commands()).toEqual([...ALL, ALL[3]]);
+  const publications = await sent(`${ENTRY}/publications`, "POST");
+  expect(publications[1]?.idempotencyKey).toBe(publications[0]?.idempotencyKey);
 });
 
-test("S02 / Ajouter une photo / réponse perdue, puis un autre fichier refusé: the lost send stays in doubt, and the other file goes under a new key", async ({
+test("S02 / Changer la photo / rôle refusé après un envoi sans réponse: the first may have been recorded, and that's said (T54)", async ({
   page,
   context,
 }) => {
   await storage(context);
-  await signedIn(context, { createStudioCatalogUpload: "example=web-photo-ticket" });
-  await page.goto("/catalogue/photos/nouvelle");
-  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
-  let lost = false;
-  await page.route(
-    (url) => url.pathname === "/catalogue/photos/nouvelle",
-    async (route) => {
-      if (route.request().method() !== "POST" || lost) {
-        await route.fallback();
-        return;
-      }
-      lost = true;
-      await route.fetch();
-      await route.abort("connectionreset");
-    },
-  );
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toHaveText("Envoi peut-être préparé");
-  await mock(context, { createStudioCatalogUpload: "code=422, example=INVALID_REQUEST" });
-  await page
-    .getByLabel(/^Photo/u)
-    .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
-  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
-  expect(keys).toHaveLength(2);
-  expect(keys[1]).toMatch(UUID);
-  expect(keys[1]).not.toBe(keys[0]);
+  await signedIn(context, WITH_PHOTO);
+  const answers = { ...CHANGED, getStudioCatalogImage: "example=web-photo-sent-to-review" } as const;
+  await filled(page, { ...answers, decideCatalogImage: "wait=2, code=502" });
+  await put(page).click();
+  // Being sent: nothing of the form leads off the page.
+  const form = page.locator("main form");
+  await expect(form.getByRole("button", { name: "Annuler" })).toBeDisabled();
+  await expect(form.getByRole("link")).toHaveCount(0);
+  await expect(result(page)).toHaveText("Envoi sans réponse");
+  await mock(context, { ...answers, decideCatalogImage: "example=web-photo-approve-forbidden" });
+  await retry(page).click();
+  await expect(
+    page.getByText("Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré."),
+  ).toBeVisible();
+  const decisions = await sent(`${SENT}/decisions`, "POST");
+  expect(decisions).toHaveLength(2);
+  expect(decisions[1]).toEqual(decisions[0]);
 });
 
-test("S02 / Ajouter une photo / fichier illisible: one moved since it was chosen is said so, and nothing was asked", async ({
+test("S02 / Changer la photo / réponse perdue en route: Studio's own answer lost, nothing is done twice", async ({
   page,
   context,
 }) => {
   await storage(context);
-  await signedIn(context, {
-    createStudioCatalogUpload: "example=web-photo-ticket",
-    getStudioCatalogImage: "example=web-photo-checking",
+  await signedIn(context, WITH_PHOTO);
+  await filled(page);
+  // The ticket's answer comes, and the approval's; the placing's doesn't, though it went all the way.
+  let posts = 0;
+  await page.route(`${BASE}/**`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    if (posts !== 3) return route.fallback();
+    await route.fetch({ maxRedirects: 0 });
+    return route.abort("connectionreset");
   });
-  await page.goto("/catalogue/photos/nouvelle");
-  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
+  await put(page).click();
+  await expect(result(page)).toHaveText("Envoi sans réponse");
+  expect(await commands()).toEqual(ALL);
+  await mock(context, { ...CHANGED, getStudioCatalogEntry: "example=web-entry-telesahel-photo-changed" });
+  await retry(page).click();
+  await inPlace(page);
+  // Read again, the photo is on the product already: nothing more is sent.
+  expect(await commands()).toEqual(ALL);
+});
+
+test("S02 / Changer la photo / refus: a file moved or refused is said at its field; a photo changed by someone else is never replaced unread; a role refused", async ({
+  page,
+  context,
+}) => {
+  await pictures(page);
+  await signedIn(context, WITH_PHOTO);
+  await filled(page);
   await unreadableOnce(page);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await put(page).click();
   await expect(page.getByText("Ce fichier ne s’ouvre pas. Choisissez-en un autre.")).toBeVisible();
-  await expect(page.getByLabel(/^Photo/u)).toBeFocused();
-  await expect(result(page)).toHaveCount(0);
-  expect(await sent(LIBRARY, "POST")).toHaveLength(0);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
-});
+  await expect(picker(page)).toBeFocused();
+  expect(await commands()).toEqual([]);
 
-test("S02 / Ajouter une photo / retour arrière: the page shown again from the history makes a new key, so the next file is never the last one's", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  await signedIn(context, {
-    createStudioCatalogUpload: "example=web-photo-ticket",
-    getStudioCatalogImage: "example=web-photo-checking",
-  });
-  await page.goto("/catalogue/photos/nouvelle");
-  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
-  await page.goBack();
-  await expect(page).toHaveURL(`${BASE}/catalogue/photos/nouvelle`);
-  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
-  await page
-    .getByLabel(/^Photo/u)
-    .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect.poll(async () => (await sent(LIBRARY, "POST")).length).toBe(2);
-  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
-  expect(keys[0]).toMatch(UUID);
-  expect(keys[1]).toMatch(UUID);
-  expect(keys[1]).not.toBe(keys[0]);
-});
+  // The service's own check refuses the file.
+  await filled(page, { ...CHANGED, getStudioCatalogImage: "example=web-photo-sent-refused" });
+  await put(page).click();
+  await expect(page.getByText(/^Cette photo est trop petite/u)).toBeVisible();
+  await expect(picker(page)).toBeFocused();
+  expect(await commands()).toEqual(["POST /catalog-images"]);
 
-test("S02 / Ajouter une photo / refusé: a role that can't upload reads why, and nothing is put", async ({
-  page,
-  context,
-}) => {
-  const requested = await storage(context);
-  await signedIn(context, { createStudioCatalogUpload: "example=web-photo-ticket-forbidden" });
-  await page.goto("/catalogue/photos/nouvelle");
-  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
-  await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toBeFocused();
-  await expect(page.getByText("Référence req_web_photo_forbidden")).toBeVisible();
-  expect(requested).toHaveLength(0);
-});
-
-test("S02 / Une photo à vérifier: the original reviewed in squares, the product found by its words, approved as exact (cat §4.2; T14, T54, T71)", async ({
-  page,
-  context,
-}) => {
-  const requested = await storage(context);
-  await signedIn(context, {
-    getStudioCatalogImage: "example=web-photo-to-review-then-approved",
-    createCatalogImageReadUrl: "example=web-photo-original",
-    listStudioCatalog: "example=web-photo-variants",
-    decideCatalogImage: "example=web-photo-approve-exact",
-  });
-  await page.goto("/catalogue/photos/img_telesahel_43ts?etat=to_review");
-  await expect(title(page)).toHaveText("Photo sans produit");
-  await expect(page.locator(".head-line")).toHaveText("À vérifier");
-  // The original, issued for this operator at this read, from the storage origin alone (T14).
-  expect(await sent(`${IMAGE}/read-urls`, "POST")).toHaveLength(1);
-  const previews = page.locator(".previewsquare img");
-  await expect(previews).toHaveCount(3);
-  for (const index of [0, 1, 2]) await expect(previews.nth(index)).toHaveAttribute("src", ORIGINAL);
-  await expect(page.getByRole("img", { name: "Photo à vérifier" })).toBeVisible();
-  await expect(page.getByText(/^Lien valable jusqu’au 2\s+décembre à 08:44\.$/u)).toBeVisible();
-  await expect(fact(page, "Dimensions")).toHaveText(/^1\s400 × 1\s400 pixels$/u);
-  await expect(fact(page, "Envoyée")).toHaveText(/^Ben · 2\s+décembre à 08:10$/u);
-  await expect.poll(() => requested.filter((r) => r.url === ORIGINAL).length).toBeGreaterThan(0);
-  for (const request of requested) expect(request.headers["referer"]).toBeUndefined();
-  await nothingUnshown(page);
+  // Someone else changed the product's photo since the page read it: theirs stays, and is shown.
+  await filled(page, { ...CHANGED, getStudioCatalogEntry: "example=web-entry-telesahel-photo-other" });
+  await put(page).click();
+  await expect(result(page)).toHaveText("Photo pas encore en place");
+  await expect(page.getByText(/vient d’être changée par quelqu’un d’autre/u)).toBeVisible();
+  await expect(page.getByText("Votre photo est enregistrée, mais ce produit ne la montre pas encore.")).toBeVisible();
+  expect((await commands()).filter((one) => one.startsWith("PUT"))).toEqual([]);
   await accessible(page);
-  await shoot(page, "S02-photo-a-verifier");
+  const theirs = page.locator("main").getByRole("alert").getByRole("img");
+  await expect(theirs).toHaveAttribute("src", /\/img_telesahel_43ts_v2\/1\/320\.jpg$/u);
+  await shoot(page, "S02-changer-la-photo-changee-entre-temps", ["390", "1280"]);
+  // Seen, it may be replaced: the same photo, approved already and sent no more.
+  await retry(page).click();
+  await inPlace(page);
+  expect(await commands()).toEqual(ALL);
 
-  // Two decisions, each closed until it's chosen, one open at a time.
-  await expect(approve(page)).toBeHidden();
-  await row(page, "Refuser la photo").click();
-  await expect(reject(page)).toBeVisible();
-  await row(page, "Approuver la photo").click();
-  await expect(reject(page)).toBeHidden();
-  // It opens once the browser has drawn the original.
-  await expect(approve(page)).toBeEnabled();
-  await expect(page.getByText("Les boutons s’activent une fois la photo affichée.")).toHaveCount(0);
-  // Nothing chosen: each field the approval needs is said, the first focused.
-  await approve(page).click();
-  await expect(page.getByText("Choisissez ce que montre la photo.")).toBeVisible();
-  await expect(exact(page)).toBeFocused();
-  await expect(page.getByText("Cochez cette case une fois la photo comparée au produit.")).toBeVisible();
-  await expect(page.getByText("Choisissez une réponse.")).toBeVisible();
-  expect(await sent(`${IMAGE}/decisions`, "POST")).toHaveLength(0);
+  // The API refuses the photo on this product: another may be chosen.
+  await filled(page, { ...CHANGED, saveCatalogVersion: "example=web-save-image" });
+  await put(page).click();
+  await expect(page.getByText(/^Cette photo ne peut pas aller sur ce produit/u)).toBeVisible();
+  await expect(page.locator(".file-control")).toBeVisible();
 
-  // The source typed first stays through the product's search, which an exact photo alone needs.
-  const source = "Photographie Mon Bro, prise en boutique le 1er décembre 2026";
-  await page.getByLabel("Source", { exact: true }).fill(source);
-  await expect(page.getByLabel("Chercher le produit")).toHaveCount(0);
-  await exact(page).check();
-  await page.getByLabel("Chercher le produit").fill("télésahel");
-  await expect(page).toHaveURL(
-    `${BASE}/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel&etat=to_review`,
-  );
-  const [searched] = await sent("/v1/studio/catalog-entries");
-  expect(queryOf(searched?.path ?? "")).toEqual({ kind: "variant", q: "télésahel", limit: "20" });
-  const products = page.getByRole("group", { name: "Produit montré" });
-  await expect(products.getByRole("radio")).toHaveCount(2);
-  await expect(products).toContainText(
-    /Télésahel 43TS · 43 pouces\s*var_telesahel_43ts\s*Télésahel 32TS · 32 pouces \(brouillon\)/u,
-  );
-  await expect(products).not.toContainText("40TS");
-  await expect(page.getByLabel("Source", { exact: true })).toHaveValue(source);
-  await expect(exact(page)).toBeChecked();
-  await accessible(page);
-  await confirmedBy(page, approve(page), "Ben · Administration · décision à la confirmation");
-  await shoot(page, "S02-approbation-d-une-photo");
+  for (const [operation, reference] of [
+    ["createStudioCatalogUpload", "req_web_photo_forbidden"],
+    ["decideCatalogImage", "req_web_photo_approve"],
+  ] as const) {
+    const example = operation === "decideCatalogImage" ? "web-photo-approve-forbidden" : "web-photo-ticket-forbidden";
+    await filled(page, { ...CHANGED, [operation]: `example=${example}` });
+    await put(page).click();
+    await expect(result(page)).toBeFocused();
+    await expect(page.getByText(`Référence ${reference}`)).toBeVisible();
+  }
 
-  await products.getByRole("radio", { name: /Télésahel 43TS/u }).check();
-  await identity(page).check();
-  await page.getByRole("radio", { name: "Photo prise par Mon Bro" }).check();
-  // Enter in a text field sends nothing: one key never approves.
-  await page.getByLabel("Description", { exact: true }).fill("Téléviseur Télésahel 43TS, vu de face");
-  await page.getByLabel("Description", { exact: true }).press("Enter");
-  await page.getByLabel("Source", { exact: true }).press("Enter");
-  // Nor in a box or a choice.
-  await identity(page).press("Enter");
-  await page.getByRole("radio", { name: "Photo prise par Mon Bro" }).press("Enter");
-  await products.getByRole("radio", { name: /Télésahel 43TS/u }).press("Enter");
-  await expect(approve(page)).toBeEnabled();
-  expect(await sent(`${IMAGE}/decisions`, "POST")).toHaveLength(0);
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Photo approuvée");
-  await expect(result(page)).toBeFocused();
-  const [decided] = await sent(`${IMAGE}/decisions`, "POST");
-  expect(decided).toMatchObject({ bearer: TOKEN, ifMatch: '"2"' });
-  expect(decided?.body).toEqual({
-    outcome: "approve",
-    shows: { kind: "exact", variant_id: "var_telesahel_43ts" },
-    rights_basis: "owned",
-    source,
-    alt_text: "Téléviseur Télésahel 43TS, vu de face",
-    identity_checked: true,
-  });
-  expect(decided?.idempotencyKey).toMatch(UUID);
-  // Read again: the record, and no decision left to take.
-  await expect(title(page)).toHaveText("Photo\u00a0: Télésahel 43TS · 43 pouces");
-  await expect(page.locator(".head-line")).toHaveText("Approuvée");
-  await expect(page.locator("details.action")).toHaveCount(0);
-  await expect(fact(page, "Produits qui la montrent").getByRole("link")).toHaveAttribute(
-    "href",
-    "/catalogue/produits/var_telesahel_43ts",
-  );
-  await expect(fact(page, "Ce qu’elle montre")).toHaveText("Télésahel 43TS · 43 pouces (exacte)");
-  await expect(fact(page, "Droits")).toHaveText("Photo prise par Mon Bro");
-  await expect(fact(page, "Approuvée")).toHaveText(/^Ben · 2\s+décembre à 08:40$/u);
-  // The checked original's checksum, as the record holds it (cat §4.2).
-  await expect(fact(page, "Empreinte du fichier")).toHaveText(/^9b1d3f5a7c9e1b3d[0-9a-f]{48}$/u);
-  await expect(page.getByRole("img", { name: "Téléviseur Télésahel 43TS, vu de face" })).toHaveAttribute(
-    "src",
-    `${STORAGE}/storage/v1/object/public/monbro-public/catalog/img_telesahel_43ts/1/320.jpg`,
-  );
-  await expect(page.getByRole("link", { name: "Retirer la photo" })).toBeVisible();
-  await accessible(page);
-  await shoot(page, "S02-photo-approuvee");
-});
-
-test("S02 / Une photo refusée: refused with the reason alone", async ({ page, context }) => {
-  await storage(context);
-  await signedIn(context, {
-    getStudioCatalogImage: "example=web-photo-to-review-then-rejected",
-    createCatalogImageReadUrl: "example=web-photo-original",
-    decideCatalogImage: "example=web-photo-reject",
-  });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await row(page, "Refuser la photo").click();
-  // Refusing needs the reason.
-  await reject(page).click();
-  await expect(page.getByText("Indiquez le motif, en 500 caractères au plus.")).toBeVisible();
-  await expect(page.getByLabel("Motif", { exact: true })).toBeFocused();
-  const reason = "Un numéro de téléphone est visible sur le carton.";
-  await page.getByLabel("Motif", { exact: true }).fill(reason);
-  await shoot(page, "S02-photo-refuser", ["390", "1280"]);
-  await reject(page).click();
-  await expect(result(page)).toHaveText("Photo refusée");
-  await expect(result(page)).toBeFocused();
-  const [decided] = await sent(`${IMAGE}/decisions`, "POST");
-  expect(decided).toMatchObject({ ifMatch: '"2"', body: { outcome: "reject", reason } });
-  await expect(page.locator(".head-line")).toHaveText("Refusée");
-  await expect(fact(page, "Refusée")).toHaveText(
-    /^Ben · 2\s+décembre à 08:40\s*Motif\s: Un numéro de téléphone est visible sur le carton\.$/u,
-  );
-  await accessible(page);
-  await shoot(page, "S02-photo-refusee", ["390", "1280"]);
-});
-
-test("S02 / Une photo à vérifier / représentative, décision peut-être enregistrée: the same words send the same key, If-Match the same version", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  await signedIn(context, {
-    getStudioCatalogImage: "example=web-photo-to-review-then-representative",
-    createCatalogImageReadUrl: "example=web-photo-original",
-    decideCatalogImage: "code=502",
-  });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await row(page, "Approuver la photo").click();
-  await expect(approve(page)).toBeEnabled();
-  // Representative: no product to find.
-  await representative(page).check();
-  await expect(page.getByLabel("Chercher le produit")).toHaveCount(0);
-  await identity(page).check();
-  const source = "Licence de l’agence Sahel Images, contrat 2026-14";
-  await page.getByLabel("Source", { exact: true }).fill(source);
-  await page.getByRole("radio", { name: "Licence" }).check();
-  await page.getByLabel("Description", { exact: true }).fill("Téléviseur 43 pouces, vu de face");
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
-  await expect(result(page)).toBeFocused();
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Téléviseur 43 pouces, vu de face");
-  await expect(page.getByRole("radio", { name: "Licence" })).toBeChecked();
-
-  // Sent again with nothing changed: the same key and version, so the API records it once (T54).
-  await mock(context, {
-    getStudioCatalogImage: "example=web-photo-to-review-then-representative",
-    createCatalogImageReadUrl: "example=web-photo-original",
-    decideCatalogImage: "example=web-photo-approve-representative",
-  });
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Photo approuvée");
-  const tries = await sent(`${IMAGE}/decisions`, "POST");
-  expect(tries).toHaveLength(2);
-  expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
-  expect(tries.map((r) => r.ifMatch)).toEqual(['"2"', '"2"']);
-  expect(tries[1]?.body).toEqual({
-    outcome: "approve",
-    shows: { kind: "representative" },
-    rights_basis: "licensed",
-    source,
-    alt_text: "Téléviseur 43 pouces, vu de face",
-    identity_checked: true,
-  });
-  await expect(fact(page, "Ce qu’elle montre")).toHaveText("Un produit du même genre (représentative)");
-  await expect(fact(page, "Droits")).toHaveText("Licence");
-});
-
-test("S02 / Une photo à vérifier / refus de l'API: a product that can't take it said at the product, a decision made meanwhile said, the words kept", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  const answers = {
-    getStudioCatalogImage: "example=web-photo-to-review",
-    createCatalogImageReadUrl: "example=web-photo-original",
-    listStudioCatalog: "example=web-photo-variants",
-  } as const;
-  await signedIn(context, { ...answers, decideCatalogImage: "example=web-photo-decision-shows" });
-  // The search is the approval's, for an exact photo: a page that searched shows both.
-  await page.goto("/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel");
-  await expect(exact(page)).toBeChecked();
-  await page.getByRole("radio", { name: /Télésahel 32TS/u }).check();
-  await identity(page).check();
-  await page.getByLabel("Source", { exact: true }).fill("Photographie Mon Bro");
-  await page.getByRole("radio", { name: "Licence" }).check();
-  const description = page.getByLabel("Description", { exact: true });
-  await description.fill("Téléviseur Télésahel 32TS, vu de face");
-  await approve(page).click();
-  await expect(page.getByText(/^Ce produit ne peut pas recevoir la photo\s:/u)).toBeVisible();
-  await expect(page.getByRole("radio", { name: /Télésahel 43TS/u })).toBeFocused();
-  await expect(description).toHaveValue("Téléviseur Télésahel 32TS, vu de face");
-
-  // Changed meanwhile and still to review: the form stays, with everything chosen and typed.
-  await mock(context, { ...answers, decideCatalogImage: "example=web-photo-decision-conflict" });
-  const reason = page.getByLabel("Motif (facultatif)");
-  await reason.fill("Vue de face.");
-  await approve(page).click();
-  await expect(result(page)).toHaveText("La photo a changé");
-  await expect(result(page)).toBeFocused();
-  await expect(approve(page)).toBeEnabled();
-  await expect(reason).toHaveValue("Vue de face.");
-  await expect(description).toHaveValue("Téléviseur Télésahel 32TS, vu de face");
-  await expect(page.getByRole("radio", { name: /Télésahel 32TS/u })).toBeChecked();
-  await accessible(page);
-
-  // Decided meanwhile: the photo read again as it now stands, the reason typed kept.
-  await mock(context, {
-    ...answers,
-    getStudioCatalogImage: "example=web-photo-rejected",
-    decideCatalogImage: "example=web-photo-decision-conflict",
-  });
-  await page.getByRole("radio", { name: /Télésahel 43TS/u }).check();
-  await reason.fill("Vue de face conforme.");
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Une décision existe déjà");
-  const ending = page.getByRole("alert").filter({ hasText: "Une décision existe déjà" });
-  await expect(ending).toContainText(
-    /Votre envoi n’a rien changé\.\s*Votre texte, non enregistré\s*Vue de face conforme\./u,
-  );
-  await expect(fact(page, "Refusée")).toContainText("Un numéro de téléphone est visible sur le carton.");
-  await expect(page.locator("details.action")).toHaveCount(0);
-  const keys = (await sent(`${IMAGE}/decisions`, "POST")).map((r) => r.idempotencyKey);
-  expect(keys).toHaveLength(3);
-  // Another body, another key.
-  expect(new Set(keys).size).toBe(3);
-  await accessible(page);
-  await shoot(page, "S02-approbation-d-une-photo-conflit");
-});
-
-test("S02 / Une photo: in each other state, and the original that can't be shown", async ({ page, context }) => {
-  await storage(context);
-  await signedIn(context, { getStudioCatalogImage: "example=web-photo-checking" });
-  await page.goto("/catalogue/photos/img_web_checking");
-  await expect(page.locator(".head-line")).toHaveText("Vérification en cours");
-  await expect(page.getByText("Mon Bro vérifie le fichier. Actualisez dans un instant.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Actualiser" })).toHaveAttribute(
-    "href",
-    "/catalogue/photos/img_web_checking",
-  );
-  await accessible(page);
-  await shoot(page, "S02-photo-verification", ["390", "1280"]);
-
-  await mock(context, { getStudioCatalogImage: "example=web-photo-refused" });
-  await page.goto("/catalogue/photos/img_web_refused");
-  await expect(page.locator(".head-line")).toHaveText("Fichier refusé");
-  await expect(page.getByText("Les dimensions de l’image ne conviennent pas au catalogue.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Ajouter une autre photo" })).toHaveAttribute(
-    "href",
-    "/catalogue/photos/nouvelle",
-  );
-  await accessible(page);
-  await shoot(page, "S02-photo-fichier-refuse", ["390", "1280"]);
-
-  await mock(context, { getStudioCatalogImage: "example=web-photo-revoked" });
-  await page.goto("/catalogue/photos/img_ecranor_43ex1");
-  await expect(title(page)).toHaveText("Photo\u00a0: Écranor 43EX1 · 43 pouces");
-  await expect(page.locator(".head-line")).toHaveText("Retirée");
-  await expect(fact(page, "Retirée")).toContainText("Droits de la photographie à vérifier.");
-  // Its derivatives withdrawn: never an image, and nothing left to do.
-  await expect(page.locator(".record img")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Actions" })).toHaveCount(0);
-  await accessible(page);
-  await shoot(page, "S02-photo-retiree-fiche", ["390", "1280"]);
-
-  // An original the browser couldn't draw (its link lapsed, storage failed): said in place of the
-  // squares, and no decision, since the identity can't be checked.
-  await context.unroute(`${STORAGE}/**`);
-  await storage(context, [], { originals: 404 });
-  await mock(context, {
-    getStudioCatalogImage: "example=web-photo-to-review",
-    createCatalogImageReadUrl: "example=web-photo-original",
-  });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await expect(page.getByRole("heading", { name: "Photo impossible à afficher" })).toBeVisible();
-  await expect(page.locator("details.action")).toHaveCount(0);
-  await expect(page.locator(".previewsquare img")).toHaveCount(0);
-  // Storage answers again: "Actualiser" asks for a new original and the decisions are offered.
-  await context.unroute(`${STORAGE}/**`);
-  await storage(context);
-  await page.getByRole("link", { name: "Actualiser" }).click();
-  await expect(page.locator("details.action")).toHaveCount(2);
-  await expect(page.locator(".previewsquare img")).toHaveCount(3);
-
-  // The read the API refuses (the contract's example points elsewhere than the storage origin): no
-  // decision is offered, since the identity can't be checked.
-  await mock(context, {
-    getStudioCatalogImage: "example=web-photo-to-review",
-    createCatalogImageReadUrl: "example=url",
-  });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await expect(page.getByRole("heading", { name: "Photo impossible à afficher" })).toBeVisible();
-  await expect(page.locator("details.action")).toHaveCount(0);
-  await accessible(page);
-  await shoot(page, "S02-photo-original-indisponible", ["390", "1280"]);
-
-  // An id Studio wouldn't send: missing, and the API isn't asked.
-  await resetSeen();
-  await page.goto("/catalogue/photos/x%20y");
-  await expect(page.getByRole("heading", { name: "Photo introuvable", level: 1 })).toBeVisible();
-  expect((await seenByApi()).filter((r) => r.path.startsWith(LIBRARY))).toHaveLength(0);
-});
-
-test("S02 / Photothèque: a request to the storage host carries nothing of Studio's", async ({ page, context }) => {
-  const outgoing: Request[] = [];
-  page.on("request", (request) => {
-    if (request.url().startsWith(STORAGE)) outgoing.push(request);
-  });
-  await storage(context);
-  await signedIn(context, { getStudioCatalogImage: "example=web-photo-approved" });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await expect(title(page)).toHaveText("Photo\u00a0: Télésahel 43TS · 43 pouces");
-  await expect.poll(() => outgoing.length).toBeGreaterThan(0);
-  for (const request of outgoing) {
-    expect(request.method()).toBe("GET");
-    expect(new URL(request.url()).pathname.startsWith("/storage/v1/object/public/")).toBe(true);
+  // A role that can't: no way to it from the product's page, and its pages refused.
+  await mock(context, { ...WITH_PHOTO, getStudioOverview: "example=web-support" });
+  await page.goto(PRODUCT);
+  await expect(title(page)).toHaveText(TITLE);
+  await expect(page.getByRole("link", { name: "Changer la photo" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Retirer", exact: true })).toHaveCount(0);
+  for (const path of [PHOTO, REMOVAL]) {
+    await page.goto(path);
+    await expect(title(page)).toHaveText("Accès refusé");
   }
 });
 
-// S02 / Photo retirée (cat §4.3; ADR-046; T54, T72): an approved photo withdrawn from its page, with the
-// reason, what its products show in its place, and the tick; one that got no answer retried under the
-// same key; the API's refusals.
-const REVOKE = "/catalogue/photos/img_telesahel_43ts/retirer";
-const REVOCATIONS = `${IMAGE}/revocations`;
-const REVOKE_ANSWERS = {
-  getStudioCatalogImage: "example=web-photo-approved",
-  listStudioCatalogImages: "example=web-photos-approved",
-} as const;
-
-test("S02 / Photo retirée: an approved photo withdrawn, its product showing the labelled placeholder (T54, T72)", async ({
+test("S02 / Changer la photo / une photo déjà approuvée: only those this product may take, found by their description past a few, put with one press", async ({
   page,
   context,
 }) => {
-  await storage(context);
-  await signedIn(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke" });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await page.getByRole("link", { name: "Retirer la photo" }).click();
+  await pictures(page);
+  await signedIn(context, {
+    ...WITH_PHOTO,
+    getStudioCatalogImage: "example=web-photo-sent-made",
+    listStudioCatalogImages: "example=web-photos-approved-long",
+  });
+  await page.goto(PHOTO);
+  await expect(put(page)).toBeEnabled();
+  const [listed] = await sent(IMAGES);
+  expect(listed?.path).toBe(`${IMAGES}?state=approved&limit=100`);
+  nothingUnshown(await page.content());
+  await folded(page, "Ou une photo déjà approuvée").click();
+  // Its own other photo and the looks; never the one it shows, nor another product's own. And `dev`'s way without one.
+  const choices = page.getByRole("group", { name: "Ou une photo déjà approuvée" });
+  await expect(choices.getByRole("radio")).toHaveCount(7);
+  await expect(choices).not.toContainText("Écranor");
+  const search = page.getByRole("searchbox", { name: "Chercher parmi ces photos" });
+  await search.fill("32 POUCES");
+  await expect(choices.getByRole("radio")).toHaveCount(2);
+  await choices.getByRole("radio", { name: /^Téléviseur 32 pouces, vu de face/u }).check();
+  // The one chosen stays in sight whatever is searched; and Enter sends nothing.
+  await search.fill("zzz");
+  await expect(choices).toContainText("Aucune photo ne correspond.");
+  await expect(choices.getByRole("radio", { name: /^Téléviseur 32 pouces, vu de face/u })).toBeChecked();
+  await search.press("Enter");
+  expect(await commands()).toEqual([]);
+  await search.fill("telesahel");
+  await choices.getByRole("radio", { name: /^Téléviseur Télésahel 43TS, vu de face/u }).check();
+  await expect(square(page)).toHaveAttribute("src", /\/img_telesahel_43ts_v2\/1\/160\.jpg$/u);
+  await accessible(page);
+  await shoot(page, "S02-changer-la-photo-deja-approuvee");
+
+  // One chosen may be withdrawn instead, though no product shows it (cat §4.3).
+  await page.getByRole("link", { name: "Retirer cette photo" }).click();
   await expect(title(page)).toHaveText("Retirer la photo");
-  await expect(page).toHaveURL(new RegExp(`${REVOKE}$`, "u"));
-  // Read afresh, the page carries nothing it doesn't show (the image's record, read on its own page,
-  // isn't this page's).
+  await expect(square(page)).toHaveAttribute("src", /\/img_telesahel_43ts_v2\/1\/320\.jpg$/u);
+  // Not this product's: nothing is said of it.
+  await expect(page.locator(".page-head")).not.toContainText(TITLE);
+  await expect(page.getByText(/^Mon Bro ne montrera plus/u)).toHaveCount(0);
+
+  // Put with one press: approved already, it's neither sent nor approved again.
+  await page.goto(PHOTO);
+  await expect(put(page)).toBeEnabled();
+  await folded(page, "Ou une photo déjà approuvée").click();
+  await choices.getByRole("radio", { name: /^Téléviseur Télésahel 43TS, vu de face/u }).check();
+  await mock(context, { ...CHANGED, getStudioCatalogImage: "example=web-photo-sent-made" });
+  await resetSeen();
+  await put(page).click();
+  await inPlace(page);
+  expect(await commands()).toEqual(ALL.slice(2));
+  const [library] = await sent(`${ENTRY}/draft`, "PUT");
+  // A draft marked for review loses the mark with its next save (ADR-073).
+  expect(library?.body).toEqual({
+    image: { source: "library", image_id: "img_telesahel_43ts_v2" },
+    ready_for_review: false,
+  });
+
+  // A file takes its place, and the other way round.
+  await mock(context, { ...WITH_PHOTO, listStudioCatalogImages: "example=web-photos-approved-long" });
+  await page.goto(PHOTO);
+  await expect(put(page)).toBeEnabled();
+  await folded(page, "Ou une photo déjà approuvée").click();
+  await choices.getByRole("radio", { name: /^Téléviseur 32 pouces, vu de face/u }).check();
+  await picker(page).setInputFiles(await plainPhoto(page));
+  await expect(square(page)).toHaveAccessibleName("La photo choisie");
+  await expect(choices.locator("input:checked")).toHaveCount(0);
+
+  // `dev` may show the labelled placeholder instead (FQ56): nothing to approve.
+  await choices.getByRole("radio", { name: "Sans photo, sur ce site d’essai seulement" }).check();
+  await expect(rights(page)).toHaveCount(0);
+  await mock(context, CHANGED);
+  await resetSeen();
+  await put(page).click();
+  await expect.poll(async () => (await sent(`${ENTRY}/draft`, "PUT")).length).toBe(1);
+  const [saved] = await sent(`${ENTRY}/draft`, "PUT");
+  expect(saved?.body).toEqual({ image: { source: "placeholder" }, ready_for_review: false });
+  expect((await commands()).filter((one) => one.includes("catalog-images"))).toEqual([]);
+});
+
+// S02 / Photo retirée (cat §4.3; ADR-046; T54, T72): from the product's page, with the reason and the tick; one that got
+// no answer sent again under the same key; the API's refusals.
+const REVOCATIONS = `${SHOWN}/revocations`;
+const REASON = "Droits de la photographie à vérifier.";
+const reason = (page: Page) => page.getByRole("textbox", { name: "Motif", exact: true });
+const confirm = (page: Page) => page.getByRole("checkbox", { name: "Je confirme le retrait de cette photo." });
+const withdraw = (page: Page) => page.getByRole("button", { name: "Retirer la photo" });
+
+async function toWithdraw(page: Page): Promise<void> {
+  await page.goto(REMOVAL);
+  await reason(page).fill(REASON);
+  await confirm(page).check();
+}
+
+test("S02 / Retirer la photo: from the product's page, with a reason and a tick; the product shows none, and may take another (T54, T72)", async ({
+  page,
+  context,
+}) => {
+  await pictures(page);
+  await signedIn(context, { ...WITH_PHOTO, revokeCatalogImage: "example=web-photo-revoke" });
+  await page.goto(PRODUCT);
+  await page.getByRole("link", { name: "Retirer", exact: true }).click();
+  await expect(title(page)).toHaveText("Retirer la photo");
+  await expect(page.locator(".page-head")).toContainText(TITLE);
+  await standsIn(page, "Catalogue", { back: "Produit" });
   await page.reload();
   await expect(withdraw(page)).toBeEnabled();
-  await nothingUnshown(page);
-  nothingOfTheLibrary(await page.content());
-  await expect(wayBack(page)).toHaveText("Retour\u00a0: Photo");
-  // The products that show it, and the replacements allowed on each: the family's representative look,
-  // never the photo itself, nor an exact one of another variant.
-  await expect(fact(page, "Produits qui la montrent")).toHaveText("Télésahel 43TS · 43 pouces");
-  const replacement = page.getByRole("group", { name: "Photo montrée à la place" });
-  await expect(replacement.getByRole("radio")).toHaveCount(2);
-  await expect(replacement.getByRole("radio", { name: /^Aucune/u })).toBeChecked();
-  await expect(
-    replacement.getByRole("radio", { name: /Smart TV 43 pouces\s*représentative · img_smart_tv_43$/u }),
-  ).toBeVisible();
-  await expect(replacement.getByRole("radio", { name: /img_ecranor_43ex1_v2/u })).toHaveCount(0);
-  // Two choices need no search.
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
-  await expect(page.getByText(/^Un retrait ne s’annule pas\./u)).toBeVisible();
-  const [listed] = await sent(LIBRARY);
-  expect(queryOf(listed?.path ?? "")).toEqual({ state: "approved", limit: "100" });
+  nothingUnshown(await page.content());
+  await modest(square(page));
+  // No other product shows it, so none is named.
+  await expect(page.getByText(/^Elle disparaîtra de ces autres produits/u)).toHaveCount(0);
+  await expect(page.getByText(/^Mon Bro ne montrera plus de photo de ce produit/u)).toBeVisible();
+  await expect(page.getByText(/^Un retrait ne s’annule pas/u)).toBeVisible();
   await confirmedBy(page, withdraw(page));
   await accessible(page);
-  await shoot(page, "S02-retirer-une-image");
+  await shoot(page, "S02-retirer-la-photo");
 
   // Nothing sent without the reason and the tick: each said at its field.
   await withdraw(page).click();
   await expect(page.getByText("Indiquez le motif du retrait, en 500 caractères au plus.")).toBeVisible();
   await expect(page.getByText("Cochez la confirmation pour retirer la photo.")).toBeVisible();
-  await expect(page.getByLabel("Motif", { exact: true })).toBeFocused();
-  expect(await sent(REVOCATIONS, "POST")).toHaveLength(0);
-  // Enter in the reason's field sends nothing: only the button revokes.
-  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
+  await expect(reason(page)).toBeFocused();
+  // Enter in a field sends nothing: only the button withdraws.
+  await reason(page).fill(REASON);
   await confirm(page).check();
   await confirm(page).press("Enter");
   expect(await sent(REVOCATIONS, "POST")).toHaveLength(0);
-  // The server action's own answer carries no more than the page shows. It's read through the route,
-  // as e2e/support.spec.ts does: the browser may drop a streamed answer's body once the action's
-  // refresh moves the page on.
+  // The server action's own answer carries no more than the page shows, read through the route as
+  // e2e/support.spec.ts does.
   const answers: string[] = [];
   await page.route(
-    (url) => url.pathname === REVOKE,
+    (url) => url.pathname === REMOVAL,
     async (route) => {
-      if (route.request().method() !== "POST") {
-        await route.fallback();
-        return;
-      }
+      if (route.request().method() !== "POST") return route.fallback();
       const response = await route.fetch();
       answers.push(await response.text());
-      await route.fulfill({ response });
+      return route.fulfill({ response });
     },
   );
   await withdraw(page).click();
-
   await expect(title(page)).toHaveText("Photo retirée");
-  expect(answers).toHaveLength(1);
-  nothingOfTheLibrary(answers[0] ?? "");
   await expect(title(page)).toBeFocused();
+  expect(answers).toHaveLength(1);
+  nothingUnshown(answers[0] ?? "");
   const [revoked] = await sent(REVOCATIONS, "POST");
-  expect(revoked?.ifMatch).toBe('"3"');
+  expect(revoked).toMatchObject({ ifMatch: '"3"', body: { reason: REASON } });
   expect(revoked?.idempotencyKey).toMatch(UUID);
-  expect(revoked?.body).toEqual({ reason: "Droits de la photographie à vérifier." });
   await expect(page.locator(".page-head")).toContainText(/Ben · 2\s+décembre à 11\s+h/u);
-  await expect(
-    page.getByText(
-      /^Mon Bro ne la montre plus, mais un téléphone, un navigateur ou une messagerie peut en garder une copie\.$/u,
-    ),
-  ).toBeVisible();
-  const now = page.getByRole("table", { name: "Ce que montrent ces produits maintenant" });
-  await expect(now.getByRole("rowheader")).toHaveText(["Télésahel 43TS · 43 pouces"]);
-  await expect(now.getByRole("cell").first()).toHaveText("Visuel non disponible");
-  await expect(
-    page.getByRole("link", { name: "Choisir une photo Télésahel 43TS · 43 pouces", exact: true }),
-  ).toHaveAttribute("href", "/catalogue/produits/var_telesahel_43ts/modifier#image");
-  await expect(page.getByRole("link", { name: "Voir la photo" })).toHaveAttribute(
-    "href",
-    "/catalogue/photos/img_telesahel_43ts",
-  );
-  await nothingUnshown(page);
+  await expect(page.getByRole("region", { name: "Elle a été retirée de ces autres produits" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute("href", PHOTO);
+  await expect(page.getByRole("link", { name: "Voir le produit" })).toHaveAttribute("href", PRODUCT);
+  nothingUnshown(await page.content());
   await accessible(page);
   await shoot(page, "S02-photo-retiree", ["390", "1280"]);
+  // Nor does the browser's own way back show it any more.
+  await mock(context, { ...WITH_PHOTO, getStudioCatalogImage: "example=web-photo-revoked-telesahel" });
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}${PRODUCT}`);
+  await expect(page.getByRole("region", { name: "Photo", exact: true })).toContainText("La photo a été retirée.");
 });
 
-test("S02 / Photo retirée / sans réponse: the same words send the same key, then the replacement shows", async ({
+test("S02 / Retirer la photo / sans réponse: what was sent stays and goes again under the same key, even changed on its way (T54)", async ({
   page,
   context,
 }) => {
-  await storage(context);
-  await signedIn(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "code=502" });
-  await page.goto(REVOKE);
-  await page.getByLabel("Motif", { exact: true }).fill("Image inexacte : ce n’est pas ce modèle.");
-  await page.getByRole("radio", { name: /img_smart_tv_43/u }).check();
-  await confirm(page).check();
+  await pictures(page);
+  await signedIn(context, { ...WITH_PHOTO, revokeCatalogImage: "wait=2, code=502" });
+  await toWithdraw(page);
   await withdraw(page).click();
+  // On its way: nothing it holds can change any more. `force`: the box reads as disabled.
+  await expect(reason(page)).toHaveAttribute("readonly", "");
+  await confirm(page).click({ force: true });
+  await expect(confirm(page)).toBeChecked();
   await expect(result(page)).toHaveText("Retrait sans réponse");
   await expect(result(page)).toBeFocused();
-  // What was chosen and typed stays.
-  await expect(page.getByRole("radio", { name: /img_smart_tv_43/u })).toBeChecked();
-  const reason = page.getByLabel("Motif", { exact: true });
-  await expect(reason).toHaveValue("Image inexacte : ce n’est pas ce modèle.");
-  // Locked, since the retry is the same send: neither the reason, the image nor the tick moves.
-  await expect(reason).toHaveAttribute("readonly", "");
-  // `force`: the boxes read as disabled, and a press must still change nothing.
-  await page.getByRole("radio", { name: /^Aucune/u }).click({ force: true });
-  await expect(page.getByRole("radio", { name: /img_smart_tv_43/u })).toBeChecked();
-  const tick = confirm(page);
-  await tick.click({ force: true });
-  await expect(tick).toBeChecked();
+  await expect(reason(page)).toHaveValue(REASON);
+  await expect(reason(page)).toHaveAttribute("readonly", "");
   await accessible(page);
   await shoot(page, "S02-retrait-sans-reponse", ["390", "1280"]);
-
-  await mock(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-replaced" });
-  await withdraw(page).click();
-  await expect(title(page)).toHaveText("Photo retirée");
-  const tries = await sent(REVOCATIONS, "POST");
-  expect(tries).toHaveLength(2);
-  expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
-  expect(tries[1]?.body).toEqual({
-    reason: "Image inexacte : ce n’est pas ce modèle.",
-    replacement_image_id: "img_smart_tv_43",
-  });
-  await expect(page.getByRole("table").getByRole("cell").first()).toHaveText("Photo choisie (représentative)");
-  await accessible(page);
-  await shoot(page, "S02-photo-retiree-remplacement", ["1280"]);
-});
-
-test("S02 / Photo retirée / refus de l'API: a changed image read again, a replacement refused at its field, an image revoked meanwhile, a role refused", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  await signedIn(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-version" });
-  await page.goto(REVOKE);
-  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
-  await confirm(page).check();
-  await resetSeen();
-  await withdraw(page).click();
-  await expect(result(page)).toHaveText("La photo a changé");
-  // The page read again, the words kept.
-  await expect.poll(async () => (await sent(IMAGE)).length).toBeGreaterThan(0);
-  await expect(page.getByLabel("Motif", { exact: true })).toHaveValue("Droits de la photographie à vérifier.");
-
-  await mock(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-replacement" });
-  await page.getByRole("radio", { name: /img_smart_tv_43/u }).check();
-  await withdraw(page).click();
-  const refused = page.getByText(/^Cette photo ne convient plus à chaque produit\s:/u);
-  await expect(refused).toBeVisible();
-  // The refused photo is taken off, and the tick with it, so the next send is a new choice.
-  const none = page.getByRole("radio", { name: /^Aucune/u });
-  await expect(none).toBeFocused();
-  await expect(
-    page.getByRole("group", { name: "Photo montrée à la place" }).getByRole("radio", { checked: true }),
-  ).toHaveCount(0);
-  const again = confirm(page);
-  await expect(again).not.toBeChecked();
-  await expect(page.getByLabel("Motif", { exact: true })).toHaveValue("Droits de la photographie à vérifier.");
-  await accessible(page);
-  await shoot(page, "S02-retrait-remplacement-refuse", ["390", "1280"]);
-  // Nothing chosen is never sent as the placeholder.
-  const before = (await sent(REVOCATIONS, "POST")).length;
-  await again.check();
-  await withdraw(page).click();
-  await expect(none).toBeFocused();
-  expect(await sent(REVOCATIONS, "POST")).toHaveLength(before);
-
-  // Revoked meanwhile: the page, read again, says so, and offers nothing more to send.
-  await mock(context, {
-    getStudioCatalogImage: "example=web-photo-revoked-telesahel",
-    listStudioCatalogImages: "example=web-photos-approved",
-    revokeCatalogImage: "example=web-photo-revoke-state",
-  });
-  await page.getByRole("radio", { name: /^Aucune/u }).check();
-  await withdraw(page).click();
-  await expect(title(page)).toHaveText("Photo déjà retirée");
-  await expect(page.getByText("Sa page garde le motif et la date du retrait.")).toBeVisible();
-  await expect(withdraw(page)).toHaveCount(0);
-  await accessible(page);
-  await shoot(page, "S02-image-deja-retiree", ["390", "1280"]);
-
-  // A revoked image's page offers no revocation; its revocation page says it's done.
-  await mock(context, { getStudioCatalogImage: "example=web-photo-revoked-telesahel" });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await expect(title(page)).toHaveText("Photo\u00a0: Télésahel 43TS · 43 pouces");
-  await expect(page.getByRole("link", { name: "Retirer la photo" })).toHaveCount(0);
-  await page.goto(REVOKE);
-  await expect(title(page)).toHaveText("Photo déjà retirée");
-  await expect(page.getByText("Votre tentative restée sans réponse l’a peut-être retirée.")).toHaveCount(0);
-
-  // An administrator the API refuses all the same: the service's refusal with its reference, not a
-  // missing role.
-  await mock(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-forbidden" });
-  await page.goto(REVOKE);
-  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
-  await confirm(page).check();
-  await withdraw(page).click();
-  await expect(page.getByRole("heading", { name: "Le service a refusé cette action." })).toBeVisible();
-  await expect(page.getByText(/req_web_revoke_forbidden/u)).toBeVisible();
-
-  // A role that can't revoke: no way to it from the image's page, and the page refused.
-  await mock(context, { ...REVOKE_ANSWERS, getStudioOverview: "example=web-support" });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await expect(title(page)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Retirer la photo" })).toHaveCount(0);
-  await page.goto(REVOKE);
-  await expect(title(page)).toHaveText("Accès refusé");
-});
-
-test("S02 / Une photo à vérifier: a refusal after a decision that got no answer says the decision may have been recorded, never that nothing changed", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  const answers = {
-    getStudioCatalogImage: "example=web-photo-to-review-then-representative",
-    createCatalogImageReadUrl: "example=web-photo-original",
-  } as const;
-  await signedIn(context, { ...answers, decideCatalogImage: "code=502" });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await row(page, "Approuver la photo").click();
-  await expect(approve(page)).toBeEnabled();
-  await representative(page).check();
-  await identity(page).check();
-  await page.getByLabel("Source", { exact: true }).fill("Licence de l’agence Sahel Images, contrat 2026-14");
-  await page.getByRole("radio", { name: "Licence" }).check();
-  const alt = page.getByLabel("Description", { exact: true });
-  await alt.fill("Téléviseur 43 pouces, vu de face");
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
-  // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
-  await mock(context, { ...answers, decideCatalogImage: "code=422, example=INVALID_REQUEST" });
-  await alt.fill("Téléviseur 43 pouces noir, vu de face");
-  await approve(page).click();
-  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
-  const tries = await sent(`${IMAGE}/decisions`, "POST");
-  expect(tries).toHaveLength(2);
-  expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
-});
-
-test("S02 / Retirer une photo / liste longue: past a few replacements, a search by id or product beside a list of their own", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  await signedIn(context, {
-    ...REVOKE_ANSWERS,
-    listStudioCatalogImages: "example=web-photos-approved-long",
-    revokeCatalogImage: "example=web-photo-revoke-replaced",
-  });
-  await page.goto(REVOKE);
-  const replacement = page.getByRole("group", { name: "Photo montrée à la place" });
-  // The Télésahel's own other photograph and the five looks; never the image itself nor the Écranor's.
-  await expect(replacement.getByRole("radio")).toHaveCount(7);
-  const search = page.getByLabel("Chercher parmi ces photos");
-  await accessible(page);
-  await shoot(page, "S02-retirer-une-image-liste-longue");
-
-  // By product, without its accents or its case; "Aucune" always stays.
-  await search.fill("SMART TV 32");
-  await expect(replacement.getByRole("radio")).toHaveCount(2);
-  await replacement.getByRole("radio", { name: /img_tv_32/u }).check();
-  // The chosen one stays listed whatever is searched, so what will be sent is always on screen.
-  await search.fill("telesahel");
-  await expect(replacement.getByRole("radio", { name: /img_tv_32/u })).toBeChecked();
-  await expect(replacement.getByRole("radio", { name: /img_telesahel_43ts_v2/u })).toBeVisible();
-  await search.fill("zzz");
-  await expect(replacement).toContainText("Aucune photo ne correspond.");
-  await expect(replacement.getByRole("radio")).toHaveCount(2);
-  await accessible(page);
-  await search.fill("img_smart");
-  await replacement.getByRole("radio", { name: /img_smart_tv_43/u }).check();
-  // Enter in the search sends nothing.
-  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
-  await confirm(page).check();
-  await search.press("Enter");
-  expect(await sent(REVOCATIONS, "POST")).toHaveLength(0);
-  await withdraw(page).click();
-  await expect(title(page)).toHaveText("Photo retirée");
-  const [revoked] = await sent(REVOCATIONS, "POST");
-  expect(revoked?.body).toEqual({
-    reason: "Droits de la photographie à vérifier.",
-    replacement_image_id: "img_smart_tv_43",
-  });
-});
-
-test("S02 / Photo retirée / plusieurs produits: each product on a line, with its own way to another photo", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  await signedIn(context, {
-    getStudioCatalogImage: "example=web-photo-approved-shared",
-    listStudioCatalogImages: "example=web-photos-approved",
-    revokeCatalogImage: "example=web-photo-revoke-shared",
-  });
-  await page.goto("/catalogue/photos/img_smart_tv_43/retirer");
-  // Shown by two variants: an exact photograph fits one alone, so only the placeholder is offered.
-  await expect(page.getByRole("group", { name: "Photo montrée à la place" }).getByRole("radio")).toHaveCount(1);
-  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
-  await confirm(page).check();
-  await withdraw(page).click();
-  await expect(title(page)).toHaveText("Photo retirée");
-  expect(await sent(`${SHARED}/revocations`, "POST")).toHaveLength(1);
-  const now = page.getByRole("table", { name: "Ce que montrent ces produits maintenant" });
-  await expect(now.getByRole("rowheader")).toHaveText(["Télésahel 43TS · 43 pouces", "Écranor 43EX1 · 43 pouces"]);
-  const choose = now.getByRole("link", { name: /^Choisir une photo/u });
-  await expect(choose).toHaveCount(2);
-  await expect(choose.nth(0)).toHaveAttribute("href", "/catalogue/produits/var_telesahel_43ts/modifier#image");
-  await expect(choose.nth(1)).toHaveAttribute("href", "/catalogue/produits/var_ecranor_43ex1/modifier#image");
-  await nothingUnshown(page);
-  await accessible(page);
-  await shoot(page, "S02-photo-retiree-plusieurs-produits");
-});
-
-test("S02 / Retirer une photo / sans réponse, modifiée pendant l'envoi: what was sent is what goes again, under the same key (T54)", async ({
-  page,
-  context,
-}) => {
-  await storage(context);
-  await signedIn(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "wait=2, code=502" });
-  await page.goto(REVOKE);
-  const reason = page.getByLabel("Motif", { exact: true });
-  const family = page.getByRole("radio", { name: /img_smart_tv_43/u });
-  await reason.fill("Droits de la photographie à vérifier.");
-  await family.check();
-  await confirm(page).check();
-  await withdraw(page).click();
-  // On its way: nothing it holds can change any more.
-  await expect(reason).toHaveAttribute("readonly", "");
-  await page.getByRole("radio", { name: /^Aucune/u }).click({ force: true });
-  await expect(family).toBeChecked();
-  await expect(result(page)).toHaveText("Retrait sans réponse");
-  await mock(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-replaced" });
+  await mock(context, { ...WITH_PHOTO, revokeCatalogImage: "example=web-photo-revoke" });
   await withdraw(page).click();
   await expect(title(page)).toHaveText("Photo retirée");
   const tries = await sent(REVOCATIONS, "POST");
@@ -1186,87 +731,240 @@ test("S02 / Retirer une photo / sans réponse, modifiée pendant l'envoi: what w
   expect(tries[1]?.body).toEqual(tries[0]?.body);
 });
 
-/** The approval of a photo to review, filled as representative. */
-async function fillRepresentative(page: Page): Promise<void> {
-  if (!(await approve(page).isVisible())) await row(page, "Approuver la photo").click();
-  await expect(approve(page)).toBeEnabled();
-  await representative(page).check();
-  await page.getByRole("radio", { name: "Licence" }).check();
-  await page.getByLabel("Source", { exact: true }).fill("Licence de l’agence Sahel Images, contrat 2026-14");
-  await page.getByLabel("Description", { exact: true }).fill("Téléviseur 43 pouces, vu de face");
-  await page.getByLabel("Motif (facultatif)").fill("Vue de face conforme.");
-  await identity(page).check();
-}
-
-test("S02 / Une photo à vérifier / sans réponse, puis décidée: the page says the decision may be this one, never that it wasn't recorded nor to send it again", async ({
+test("S02 / Retirer la photo / refus de l'API: a photo changed is read again, one withdrawn meanwhile said so, a refusal with its reference", async ({
   page,
   context,
 }) => {
   await storage(context);
-  const answers = {
-    getStudioCatalogImage: "example=web-photo-to-review",
-    createCatalogImageReadUrl: "example=web-photo-original",
-  } as const;
-  await signedIn(context, { ...answers, decideCatalogImage: "code=502" });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await fillRepresentative(page);
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
-  await shoot(page, "S02-photo-sans-reponse", ["390", "1280"]);
-  // Changed, it goes under a new key, and is refused since the photo is decided: maybe by the first.
-  await page.getByLabel("Description", { exact: true }).fill("Téléviseur 43 pouces noir, vu de face");
+  await signedIn(context, { ...WITH_PHOTO, revokeCatalogImage: "example=web-photo-revoke-version" });
+  await toWithdraw(page);
+  await resetSeen();
+  await withdraw(page).click();
+  await expect(result(page)).toHaveText("La photo a changé");
+  await expect.poll(async () => (await sent(SHOWN)).length).toBeGreaterThan(0);
+  await expect(reason(page)).toHaveValue(REASON);
+
   await mock(context, {
-    getStudioCatalogImage: "example=web-photo-approved",
-    decideCatalogImage: "example=web-photo-decision-conflict",
+    ...WITH_PHOTO,
+    getStudioCatalogImage: "example=web-photo-revoked-telesahel",
+    revokeCatalogImage: "example=web-photo-revoke-state",
   });
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Une décision existe déjà");
-  const ending = page.getByRole("alert").filter({ hasText: "Une décision existe déjà" });
-  await expect(ending).toContainText(
-    "Votre envoi précédent, resté sans réponse, est peut-être celui qui a été enregistré.",
-  );
-  await expect(ending).not.toContainText("n’a rien changé");
-  await expect(ending).not.toContainText("non enregistré");
-  await expect(page.locator(".head-line")).toHaveText("Approuvée");
+  await withdraw(page).click();
+  await expect(title(page)).toHaveText("Photo déjà retirée");
+  await expect(withdraw(page)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Voir le produit" })).toBeVisible();
   await accessible(page);
-  await shoot(page, "S02-photo-peut-etre-decidee", ["390", "1280"]);
-  // Read again, the page shows the decision the record holds, and nothing of the sends.
-  await page.reload();
-  await expect(page.locator(".head-line")).toHaveText("Approuvée");
-  await expect(result(page)).toHaveCount(0);
+  await shoot(page, "S02-photo-deja-retiree", ["390", "1280"]);
+
+  await mock(context, { ...WITH_PHOTO, revokeCatalogImage: "example=web-photo-revoke-forbidden" });
+  await toWithdraw(page);
+  await withdraw(page).click();
+  await expect(page.getByRole("heading", { name: "Le service a refusé cette action." })).toBeVisible();
+  await expect(page.getByText(/req_web_revoke_forbidden/u)).toBeVisible();
+
+  // The photo unread: nothing to withdraw yet, and a way to try again.
+  await mock(context, { ...WITH_PHOTO, getStudioCatalogImage: "code=502" });
+  await page.goto(REMOVAL);
+  await expect(page.locator("main").getByRole("alert")).toContainText("Photo impossible à lire");
+  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
+    "href",
+    `${REMOVAL}?photo=img_telesahel_43ts`,
+  );
+  // A product with no photo leads to its own page.
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-32" });
+  await page.goto("/catalogue/produits/var_telesahel_32ts/photo/retirer");
+  await expect(page).toHaveURL(`${BASE}/catalogue/produits/var_telesahel_32ts`);
 });
 
-test("S02 / Une photo à vérifier / impossible à afficher en cours de route: read again, the original comes back with everything chosen and typed; decided meanwhile, it says so", async ({
+test("S02 / Retirer la photo / plusieurs produits: the others that show it are named first, then each leads to its page", async ({
+  page,
+  context,
+}) => {
+  await pictures(page);
+  await signedIn(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel-shared-photo",
+    getStudioCatalogImage: "example=web-photo-approved-shared",
+    revokeCatalogImage: "example=web-photo-revoke-shared",
+  });
+  await toWithdraw(page);
+  const others = page.getByRole("link", { name: "Écranor 43EX1 · 43 pouces", exact: true });
+  await expect(others).toHaveAttribute("href", "/catalogue/produits/var_ecranor_43ex1");
+  await accessible(page);
+  await shoot(page, "S02-retirer-une-photo-partagee");
+  await withdraw(page).click();
+  await expect(title(page)).toHaveText("Photo retirée");
+  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute("href", PHOTO);
+  const left = page.getByRole("region", { name: "Elle a été retirée de ces autres produits" });
+  await expect(left.getByRole("listitem")).toHaveCount(1);
+  await expect(left.getByRole("link", { name: "Écranor 43EX1 · 43 pouces" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_ecranor_43ex1",
+  );
+  await accessible(page);
+  await shoot(page, "S02-photo-retiree-plusieurs-produits", ["390", "1280"]);
+});
+
+test("S02 / La photo d'un produit / une autre au brouillon: the one buyers see stays the product's, the draft's is said beside it, and each is withdrawn by its own link (cat §4.3; T64)", async ({
+  page,
+  context,
+}) => {
+  await pictures(page);
+  const both = {
+    ...WITH_PHOTO,
+    getStudioCatalogEntry: "example=web-entry-telesahel-photo-next",
+    getStudioCatalogImage: "example=web-photo-sent-made",
+  } as const;
+  await signedIn(context, both);
+  await page.goto(PRODUCT);
+  const photo = page.getByRole("region", { name: "Photo", exact: true });
+  await expect(photo.getByRole("img")).toHaveAttribute("src", /\/img_telesahel_43ts\/1\/320\.jpg$/u);
+  await expect(photo).toContainText("Montre exactement ce produit");
+  await expect(photo).toContainText("Nouvelle photo, pas encore publiée");
+  await expect(photo.locator(".photo-next img")).toHaveAttribute("src", /\/img_web_new\/1\/160\.jpg$/u);
+  await expect(photo.getByRole("link", { name: "Retirer", exact: true })).toHaveAttribute(
+    "href",
+    `${REMOVAL}?photo=img_telesahel_43ts`,
+  );
+  const next = photo.getByRole("link", { name: /^Retirer · Nouvelle photo/u });
+  await expect(next).toHaveAttribute("href", `${REMOVAL}?photo=img_web_new`);
+  await accessible(page);
+  await shoot(page, "S02-produit-nouvelle-photo");
+  await next.click();
+  await expect(title(page)).toHaveText("Retirer la photo");
+  await expect(square(page)).toHaveAttribute("src", /\/img_web_new\/1\/320\.jpg$/u);
+  // Buyers keep the photo they see.
+  await expect(page.getByText(/^Un retrait ne s’annule pas/u)).toBeVisible();
+  await expect(page.getByText(/^Mon Bro ne montrera plus/u)).toHaveCount(0);
+
+  // Each withdrawn since.
+  await mock(context, { ...both, getStudioCatalogImage: "example=web-photo-sent-revoked" });
+  await page.goto(PRODUCT);
+  await expect(photo).toContainText("La nouvelle photo a été retirée.");
+  await expect(photo.getByRole("link", { name: /^Retirer/u })).toHaveCount(1);
+  // The page that changes it shows the one buyers see, which another would replace.
+  await photo.getByRole("link", { name: "Changer la photo" }).click();
+  await expect(title(page)).toHaveText("Changer la photo");
+  await expect(square(page)).toHaveAttribute("src", /\/img_telesahel_43ts\/1\/320\.jpg$/u);
+  await expect(page.getByText(/^Elle remplace l’ancienne aussitôt dans Mon Bro/u)).toBeVisible();
+  // Without a photo named, the one buyers see is the one to withdraw.
+  await mock(context, both);
+  await page.goto(REMOVAL);
+  await expect(square(page)).toHaveAttribute("src", /\/img_telesahel_43ts\/1\/320\.jpg$/u);
+  await expect(page.getByText(/^Mon Bro ne montrera plus de photo de ce produit/u)).toBeVisible();
+});
+
+test("S02 / Changer la photo / une autre: another file or another photo keeps nothing said of the last one (T71)", async ({
   page,
   context,
 }) => {
   await storage(context);
-  const answers = { getStudioCatalogImage: "example=web-photo-to-review" } as const;
-  await signedIn(context, {
-    ...answers,
-    createCatalogImageReadUrl: "example=web-photo-original",
-    decideCatalogImage: "code=502",
-  });
-  await page.goto("/catalogue/photos/img_telesahel_43ts");
-  await fillRepresentative(page);
-  // The send that got no answer reads nothing again; the photo then changed, and its original is gone.
-  await approve(page).click();
-  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
-  await mock(context, {
-    ...answers,
-    createCatalogImageReadUrl: "example=url",
-    decideCatalogImage: "example=web-photo-decision-conflict",
-  });
-  await page.getByLabel("Description", { exact: true }).fill("Téléviseur 43 pouces noir, vu de face");
-  await approve(page).click();
-  await expect(page.getByRole("heading", { name: "Photo impossible à afficher" })).toBeVisible();
-  await expect(page.locator("details.action")).toHaveCount(0);
-  await mock(context, { ...answers, createCatalogImageReadUrl: "example=web-photo-original" });
-  await page.getByRole("link", { name: "Actualiser" }).click();
-  await expect(approve(page)).toBeEnabled();
-  await expect(page.getByRole("heading", { name: "La photo", exact: true })).toBeFocused();
-  await expect(identity(page)).toBeChecked();
-  await expect(page.getByRole("radio", { name: "Licence" })).toBeChecked();
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Téléviseur 43 pouces noir, vu de face");
-  await expect(page.getByLabel("Motif (facultatif)")).toHaveValue("Vue de face conforme.");
+  await signedIn(context, WITH_PHOTO);
+  await filled(page, WITH_PHOTO);
+  await description(page).fill("Téléviseur Télésahel 43TS, vu de face");
+  await picker(page).setInputFiles(await plainPhoto(page, { name: "autre.jpg" }));
+  await expect(page.locator(".file-control")).toContainText("autre.jpg");
+  await expect(exact(page)).not.toBeChecked();
+  await expect(rights(page)).toHaveValue("");
+  await expect(description(page)).toHaveValue(TITLE);
+  await exact(page).check();
+  await folded(page, "Ou une photo déjà approuvée").click();
+  await page.getByRole("radio", { name: /^Téléviseur 43 pouces, vu de face/u }).check();
+  await picker(page).setInputFiles(await plainPhoto(page));
+  await expect(exact(page)).not.toBeChecked();
+});
+
+test("S02 / Changer la photo / tailles pas prêtes: the product names the photo only once buyers can see it; the press takes up there (cat §4.2)", async ({
+  page,
+  context,
+}) => {
+  await page.clock.install();
+  await pictures(page);
+  await signedIn(context, WITH_PHOTO);
+  await filled(page, { ...CHANGED, getStudioCatalogImage: "example=web-photo-sent-unmade" });
+  await put(page).click();
+  await expect.poll(async () => (await sent(`${SENT}/decisions`, "POST")).length).toBe(1);
+  await expect(async () => {
+    await page.clock.fastForward(31_000);
+    await expect(result(page)).toHaveText("Photo pas encore en place", { timeout: 500 });
+  }).toPass();
+  await expect(page.getByText(/^Le fichier est arrivé, et Mon Bro le prépare encore/u)).toBeVisible();
+  await expect(page.getByText("Votre photo est enregistrée, mais ce produit ne la montre pas encore.")).toBeVisible();
+  expect(await commands()).toEqual(ALL.slice(0, 2));
+  // Approved: what was said of it stays, and another may still take its place.
+  await expect(rights(page)).toBeDisabled();
+  await expect(page.locator(".file-control")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S02-changer-la-photo-en-preparation", ["390", "1280"]);
+  await mock(context, { ...CHANGED, getStudioCatalogImage: "example=web-photo-sent-made" });
+  await retry(page).click();
+  await inPlace(page);
+  expect(await commands()).toEqual(ALL);
+});
+
+test("S02 / Changer la photo / photos approuvées illisibles, ou trop nombreuses: said in their place, and a file still goes", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, { ...WITH_PHOTO, listStudioCatalogImages: "code=502" });
+  await page.goto(PHOTO);
+  await folded(page, "Ou une photo déjà approuvée").click();
+  await expect(page.getByText("Les photos déjà approuvées ne répondent pas pour le moment.")).toBeVisible();
+  await expect(picker(page)).toBeEnabled();
+  await mock(context, { ...WITH_PHOTO, listStudioCatalogImages: "example=web-photos-approved-more" });
+  await page.goto(PHOTO);
+  await folded(page, "Ou une photo déjà approuvée").click();
+  await expect(page.getByText("Les 100 plus récentes.")).toBeVisible();
+});
+
+test("S02 / Changer la photo / envoi sans réponse, puis refusé: the first may have been recorded, and that's said (T54)", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, WITH_PHOTO);
+  await filled(page, { ...CHANGED, createStudioCatalogUpload: "code=502" });
+  await put(page).click();
+  await expect(result(page)).toHaveText("Photo pas encore en place");
+  await mock(context, { ...CHANGED, createStudioCatalogUpload: "example=web-photo-ticket-forbidden" });
+  await put(page).click();
+  await expect(page.getByText("Référence req_web_photo_forbidden")).toBeVisible();
+  await expect(
+    page.getByText("Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré."),
+  ).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Voir le produit" })).toHaveAttribute("href", PRODUCT);
+
+  // A role lost once the photo is approved: how far it came is said.
+  await filled(page, { ...CHANGED, saveCatalogVersion: "example=web-save-forbidden" });
+  await put(page).click();
+  await expect(result(page)).toBeVisible();
+  await expect(page.getByText("Votre photo est enregistrée, mais ce produit ne la montre pas encore.")).toBeVisible();
+});
+
+test("Photothèque's old addresses lead to the products (ADR-082)", async ({ page, context }) => {
+  await signedIn(context, {});
+  for (const path of [
+    "/catalogue/photos",
+    "/catalogue/photos/nouvelle",
+    "/catalogue/photos/img_telesahel_43ts/retirer",
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(`${BASE}/catalogue/produits`);
+  }
+  await expect(page.getByRole("link", { name: "Photothèque" })).toHaveCount(0);
+});
+
+test("S02 / Changer la photo / connexion perdue: Studio's answer that never comes says so, and the press works again", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, WITH_PHOTO);
+  await filled(page);
+  await dropAnswers(page, { arrived: false });
+  await put(page).click();
+  await expect(result(page)).toHaveText("Photo pas encore en place");
+  await page.getByRole("button", { name: /^(?:Mettre cette photo|Réessayer)$/u }).click();
+  await inPlace(page);
+  expect(await commands()).toEqual(ALL);
 });

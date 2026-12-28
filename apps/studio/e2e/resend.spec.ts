@@ -9,7 +9,6 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { cut, dropAnswers, mock, plant, resetSeen, scripted, seenByApi, studioSession } from "./helpers.ts";
 import { FORMS } from "./own-page-forms.ts";
-import { ORIGINAL, PIXEL } from "./photo-fixtures.ts";
 
 interface Send {
   readonly name: string;
@@ -48,8 +47,8 @@ const RECORDS: Readonly<Record<string, string>> = {
 };
 
 const SENDS: readonly Send[] = [
-  // A photo is sent by its own page (photos.spec.ts).
-  ...FORMS.filter((form) => form.operation !== "createStudioCatalogUpload").map((form) => {
+  // A product's photo is put by its own page (photos.spec.ts).
+  ...FORMS.map((form) => {
     const record = RECORDS[form.operation];
     return record === undefined ? form : { ...form, record };
   }),
@@ -157,20 +156,6 @@ const SENDS: readonly Send[] = [
     },
     send: "Relancer",
     operation: "retryStudioIndexingJob",
-  },
-  {
-    name: "a photo refused",
-    path: "/catalogue/photos/img_telesahel_43ts",
-    answers: {
-      getStudioCatalogImage: "example=web-photo-to-review",
-      createCatalogImageReadUrl: "example=web-photo-original",
-    },
-    fill: async (page) => {
-      await row(page, "Refuser la photo").click();
-      await text(page, "Motif").fill("Photo floue.");
-    },
-    send: "Refuser la photo",
-    operation: "decideCatalogImage",
   },
   {
     name: "a shop's proposal refused",
@@ -522,8 +507,6 @@ async function sentAndLost(
 ): Promise<void> {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { ...answers, ...choices });
-  // The photo to decide on, which has to show first.
-  await context.route(ORIGINAL, (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
   await page.goto(path);
   await scripted(page, "main :is(form, details)");
   await fill(page);
