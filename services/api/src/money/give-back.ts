@@ -4,6 +4,7 @@
 // (./journal.ts), which leaves as any other does (./refund-jobs.ts).
 
 import type postgres from "postgres";
+import { settlePlace } from "../campaign-places.ts";
 import { newId } from "../ids.ts";
 import { jobDue } from "../jobs.ts";
 import type { ServerNow } from "../time/clock.ts";
@@ -63,6 +64,8 @@ export async function giveBack(
   const source = { id: its.id, happenedAt: now.epochMicroseconds, because } as const;
   await post(tx, row.debit, { kind: "unexplained_owed_back" }, source, now);
   await confirmTaken(tx, payment, takenAt, now);
+  // The place it was asked for, if any, ends with it (F13).
+  if (payment.orderId !== null) await settlePlace(tx, payment.orderId, now);
   const said = { byOperator: by.operatorId, note: by.reason };
   await addDifferenceStep(tx, its.id, { kind: "given_back", amountXof: row.back_xof, ...said }, now);
   await settleDifference(tx, its, "given_back", now);
