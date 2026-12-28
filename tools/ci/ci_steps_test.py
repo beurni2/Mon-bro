@@ -1711,9 +1711,23 @@ class WorkflowTest(unittest.TestCase):
                  "          if: always()"]
         self.assertEqual(read_ci_job(lines), (["node", "ci"], ["node"], False))
 
+    # A job's files: two minutes for them, and once more when they don't come, since GitHub's download can stand
+    # still until the job is cut (docs/LIMITATIONS.md, 2026-12-28).
+    FILES = re.compile(
+        r"^      - id: files\n        (uses: actions/checkout@.+\n)        timeout-minutes: 2\n"
+        r"        continue-on-error: true\n(        with:\n(?:          .+\n)+)"
+        r"      - if: steps\.files\.outcome != 'success'\n        \1        timeout-minutes: 3\n\2(?=      [-#] )", re.M)
+    # What each job asks of its checkout, whose key never stays. The guards compare the branch with main, and leave the
+    # other commits' files at GitHub; the final job reads tools/ci alone.
+    ASKED = {"guards": ["fetch-depth: 0", "filter: blob:none"], "ci": ["sparse-checkout: tools/ci"]}
+
+    def asked_once(self):
+        """ci.yml with each job's two tries for its files as one step."""
+        return self.FILES.sub(r"      - \1\2", self.ci_yml())
+
     def jobs(self):
-        """Each job's own text, by its id."""
-        text = self.ci_yml()
+        """Each job's own text, by its id, its two tries for its files as one step."""
+        text = self.asked_once()
         found = re.split(r"^  ([A-Za-z0-9_-]+):$", text[text.index("\njobs:\n") + len("\njobs:\n"):], flags=re.M)
         return dict(zip(found[1::2], found[2::2]))
 
@@ -1776,12 +1790,34 @@ class WorkflowTest(unittest.TestCase):
 
     def test_no_job_or_step_may_fail_or_be_skipped_unseen(self):
         # It runs on every push but `evidence`'s, whatever changed; the one `if:` is the ci job's own,
-        # and nothing carries on past a failure.
-        text = self.ci_yml()
+        # and nothing carries on past a failure but the first try for a job's files.
+        text = self.asked_once()
         self.assertEqual(text[text.index("\non:\n"):text.index("\npermissions:")],
                          "\non:\n  push:\n    branches-ignore:\n      - evidence\n")
         self.assertEqual(re.findall(r"^\s*(?:- )?if:.*$", text, re.M), ["    if: always()"])
         self.assertNotIn("continue-on-error", text)
+
+    def test_each_job_s_files_are_asked_for_twice_and_come_first(self):
+        # The second try asks for the same files, and only when the first didn't bring them. A job without
+        # them fails: the second try may not.
+        asked = re.findall(r"^    steps:\n(.*)\n", self.ci_yml(), re.M)
+        self.assertEqual(asked, ["      - id: files"] * len(self.jobs()))
+        self.assertEqual(self.asked_once().count("actions/checkout@"), len(self.jobs()))
+        for name, job in self.jobs().items():
+            with self.subTest(job=name):
+                [asked] = re.findall(r"^      - uses: actions/checkout@.+\n        with:\n((?:          .+\n)+)", job, re.M)
+                given = [line.split("  #")[0].strip() for line in asked.splitlines()]
+                self.assertEqual(sorted(given), sorted(["persist-credentials: false", *self.ASKED.get(name, [])]))
+
+    def test_a_second_try_that_asks_for_anything_else_is_noticed(self):
+        text = self.ci_yml()
+        second = text.index("        timeout-minutes: 3\n")
+        end = text.index("persist-credentials: false\n", second) + len("persist-credentials: false\n")
+        for more in ("          ref: main\n", "          sparse-checkout: tools/ci\n", "        env:\n          A: b\n",
+                     "        continue-on-error: true\n"):
+            with self.subTest(more=more):
+                changed = text[:end] + more + text[end:]
+                self.assertEqual(len(self.FILES.findall(changed)), len(self.jobs()) - 1)
 
     def test_every_action_is_pinned_to_a_commit(self):
         # docs/TECH-DESIGN.md section 10: actions pinned to commit SHAs, with the tag beside.
