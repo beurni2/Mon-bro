@@ -20,15 +20,23 @@ interface Behind {
   readonly stock?: { readonly sold?: number; readonly given_back?: number; readonly short?: number };
   readonly close?: { readonly to_check?: number; readonly not_counted?: readonly (readonly [string, number])[] };
   readonly not_supplied?: number;
+  /** How many of its places its end hasn't reached yet, once it has one: none, unless said. */
+  readonly unsettled?: number;
   readonly decisions?: readonly { readonly act: string; readonly reason: string; readonly at: string }[];
 }
 
 /** A plan as its shop reads it, with what Studio alone reads: never a buyer. */
 function read(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}, behind: Behind = {}) {
   const { card, page } = own(terms, now, more);
-  const { late = false, close, not_supplied = 0, decisions = [] } = behind;
+  const { late = false, close, not_supplied = 0, unsettled = 0, decisions = [] } = behind;
   const { sold = 0, given_back = 0, short = 0 } = behind.stock ?? {};
-  const seen = { ...card, branch: branches.boutiqueAGounghin, late };
+  const { cancelled } = more;
+  const seen = {
+    ...card,
+    branch: branches.boutiqueAGounghin,
+    late,
+    ...(cancelled === undefined ? {} : { cancelled_at: cancelled.at }),
+  };
   const result = "result" in page ? page.result : undefined;
   const others = (close?.not_counted ?? []).map(([reason, places]) => ({ reason, places }));
   const { to_check = 0 } = close ?? {};
@@ -70,7 +78,8 @@ function read(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}, be
           }),
       ...("if_cancelled" in page ? { if_cancelled: page.if_cancelled } : {}),
       ...("back_xof" in page ? { back_xof: page.back_xof } : {}),
-      ...(more.cancelled === undefined ? {} : { cancelled: { at: more.cancelled.at, by: more.cancelled.by } }),
+      ...("if_cancelled" in page ? {} : { unsettled }),
+      ...(cancelled === undefined ? {} : { cancelled: { at: cancelled.at, by: cancelled.by } }),
       decisions: decisions.map((decision) => ({ ...decision, by: awa })),
       server_time: page.server_time,
     },
@@ -93,6 +102,8 @@ const late = read(
 );
 const stop = { act: "stop", reason: STOP_REASON, at: at(4, "10:40") };
 const resume = { act: "resume", reason: "La garantie est confirmée par la facture.", at: at(4, "10:55") };
+/** The fan's plan, read by somebody with a role at its shop (FQ150). */
+const yours = { ...running.page, your_part: "shop" as const };
 const stopped = (readAt: string) =>
   read(fan, { confirmed: 24, readAt }, { stops: ["stopped"] }, { decisions: [stop] }).page;
 const resumed = (readAt: string) => read(fan, { confirmed: 24, readAt }, {}, { decisions: [resume, stop] }).page;
@@ -110,7 +121,11 @@ const cancelled = (readAt: string, given_back: number) =>
     fan,
     { state: "cancelled", confirmed: 17, readAt },
     { cancelled: { at: cancelledAt, by: "mon_bro" } },
-    { stock: { given_back }, decisions: [{ act: "cancel", reason: CANCEL_REASON, at: cancelledAt }] },
+    {
+      stock: { given_back },
+      unsettled: given_back === 0 ? 17 : 0,
+      decisions: [{ act: "cancel", reason: CANCEL_REASON, at: cancelledAt }],
+    },
   ).page;
 
 export const STUDIO_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
@@ -145,6 +160,7 @@ export const STUDIO_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         { stock: { short: 1 } },
       ).page,
     },
+    yours: { summary: "For an administrator who works at that shop: another person decides", value: yours },
     stopped: { summary: "Stopped by Mon Bro this morning, with the reason its shop reads", value: stopped(FRIDAY) },
     stopped_then_closed: {
       summary: "Never opened again: 24 buyers at 12 000 F CFA, and the six other pieces back in stock",
@@ -168,6 +184,15 @@ export const STUDIO_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     late: {
       summary: "Another evening, 18:20: one payment was refused, and the other still has no answer",
       value: late.page,
+    },
+    late_given_back: {
+      summary:
+        "18:25, and the partner has taken a buyer's payment back since the close: they still count for the price, and a cancellation would give back to the 27 others",
+      value: {
+        ...late.page,
+        if_cancelled: { buyers: 27, back_xof: 27 * late.page.upfront.amount_xof },
+        server_time: at(4, "18:25"),
+      },
     },
     successful: { summary: "Thirty buyers, 10 000 F CFA: every piece is sold", value: thirty(at(4, "18:12")) },
     collecting: {

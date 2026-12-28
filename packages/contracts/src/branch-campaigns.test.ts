@@ -171,8 +171,13 @@ describe("the amounts and dates of a shop's plan are its buyers' (T1, T31, T36, 
   it("gives back, together, what each paid for the product, and never the fees (T38, T39)", () => {
     for (const { where, value } of pages()) {
       const all = xof(value, "confirmed") * xof(value.upfront as JsonObject, "amount_xof");
-      if ("if_cancelled" in value)
-        expect(value.if_cancelled, where).toEqual({ buyers: value.confirmed, back_xof: all });
+      // Between its close and its decision, one of those who count may have their money already (T36).
+      if ("if_cancelled" in value) {
+        const { buyers, back_xof: back } = value.if_cancelled as { buyers: number; back_xof: number };
+        expect(buyers, where).toBeLessThanOrEqual(xof(value, "confirmed"));
+        if (value.state !== "verifying") expect(buyers, where).toBe(value.confirmed);
+        expect(back, where).toBe(buyers * xof(value.upfront as JsonObject, "amount_xof"));
+      }
       if ("back_xof" in value) expect(value.back_xof, where).toBe(all);
     }
   });

@@ -502,6 +502,7 @@ export interface AuditEvent {
     | "statement"
     | "difference"
     | "correction"
+    | "campaign"
     /** None only for a search of accounts or of payments, and finance's lists: who and when, never what (0033, 0060, 0061, 0066, 0070; T13). */
     | null;
   readonly targetId: string | null;
@@ -593,6 +594,8 @@ export interface OutboxEvent {
     | "campaign.published"
     | "campaign.decided"
     | "campaign.cancelled"
+    | "campaign.stopped"
+    | "campaign.resumed"
     | "participation.held"
     | "participation.confirmed"
     | "participation.ended"

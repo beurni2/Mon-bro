@@ -325,6 +325,13 @@ const DIFFERENCES = {
   "CorrectionEffect.frees": ["sale_id", "reference", "branch", "share_xof", "still_held_by"],
 } as const;
 
+/** A plan's line in Studio (S06). */
+const SCANNED_STUDIO_PLAN_LINE = [
+  ...["id", "state", "simulated", "currency", "product", "branch", "confirmed", "being_paid", "free", "places"],
+  ...["minimum", "provisional_xof", "maximum_xof", "final_xof", "opens_at", "stops", "closes_at", "late"],
+  "cancelled_at",
+];
+
 /** A Plan d'offre as everyone reads it: its line, and its page. Never how many are paying, its stops or a buyer. */
 const SCANNED_PLAN_LINE_FIELDS = [
   "id",
@@ -1359,8 +1366,11 @@ const AUDIENCES: Readonly<
       ...["upfront", "cancel_before", "pickup", "next", "result_expected_at", "stops", "if_cancelled", "server_time"],
       // Once it has ended: when, what goes back, and that its shop cancelled it, never who of the shop.
       ...["decided_at", "back_xof", "cancelled", "result"],
+      // What Mon Bro stopped or cancelled there, and the reason written for its shop: never who of Mon Bro (FQ143).
+      "stopped",
     ],
-    "BranchCampaign.cancelled": ["at", "by"],
+    "BranchCampaign.stopped": ["at", "reason"],
+    "BranchCampaign.cancelled": ["at", "by", "reason"],
     CampaignNext: ["missing", "unit_xof"],
     CampaignIfCancelled: ["buyers", "back_xof"],
     // What it brought once it has succeeded (M15): sums and counts, never which buyer.
@@ -2129,6 +2139,7 @@ const AUDIENCES: Readonly<
       "open_offers",
       "reservations",
       "units",
+      "campaigns",
       "daily_pack",
     ],
     CatalogArchive: ["id", "entry", "reason", "by", "archived_at"],
@@ -2513,6 +2524,7 @@ const AUDIENCES: Readonly<
       "reference",
       "state",
       "for",
+      "campaign_id",
       "maximum_price_xof",
       "final_price_xof",
       "collected_at",
@@ -2520,6 +2532,28 @@ const AUDIENCES: Readonly<
     ],
     PaymentProduct: ["variant", "catalog_version", "condition", "branch"],
     ShopShare: ["amount_xof", "state", "reasons", "payable_from"],
+    // The shops' plans (S06; T9, T13): their numbers, their pieces and what Mon Bro decided there. Counts alone: never a
+    // buyer, a place, a payment or its reference.
+    StudioCampaignPage: ["items", "next_cursor", "server_time"],
+    StudioCampaignSummary: SCANNED_STUDIO_PLAN_LINE,
+    StudioCampaign: [
+      ...SCANNED_STUDIO_PLAN_LINE,
+      ...["published_at", "warranty_months", "tiers", "upfront", "cancel_before", "pickup", "next"],
+      ...["result_expected_at", "stock", "close", "pickups", "if_cancelled", "back_xof", "unsettled", "cancelled"],
+      ...["decisions", "your_part", "server_time"],
+    ],
+    "StudioCampaign.cancelled": ["at", "by"],
+    "StudioCampaign.decisions": ["act", "reason", "by", "at"],
+    StudioCampaignStock: ["kept", "sold", "given_back", "short"],
+    StudioCampaignClose: ["listed", "to_check", "decided_at", "not_counted"],
+    "StudioCampaignClose.not_counted": ["reason", "places"],
+    StudioCampaignPickups: ["to_hand_over", "handed_over", "late", "on_hold", "not_supplied", "ended"],
+    CampaignProduct: ["variant", "catalog_version", "condition"],
+    CampaignTier: ["from", "to", "unit_xof", "current"],
+    CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
+    CampaignPickup: ["place", "from", "until"],
+    CampaignNext: ["missing", "unit_xof"],
+    CampaignIfCancelled: ["buyers", "back_xof"],
     // S05's checks of the day's prices (FQ118 to FQ121): the price drawn, its shop, where to go, and what was found.
     StudioPriceCheckPage: ["items", "honoured", "different_amount", "unavailable", "next_cursor", "server_time"],
     StudioPriceCheckSummary: [
@@ -3063,6 +3097,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   giveBackStudioDifference: [PROOFS],
   proposeStudioDifferenceCorrection: [PROOFS],
   reconcileStudioDifference: [{ ...PROOFS, path: ["difference", ...PROOFS.path] }],
+  listStudioCampaigns: [squares("studio", "items", "[]", "product", "variant", "image")],
+  getStudioCampaign: [squares("studio", "product", "variant", "image")],
+  decideStudioCampaign: [squares("studio", "product", "variant", "image")],
   getStudioPayment: [squares("studio", "order", "for", "variant", "image")],
   checkStudioPayment: [squares("studio", "payment", "order", "for", "variant", "image")],
   // A purchase's product, at the version reserved (T72), to its buyer and on the shop's boards (M12, M16): its variant's

@@ -376,6 +376,18 @@ async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
 }
 
 /**
+ * Whether the case `c` is about a payment or a purchase of the plan `campaignId` (S06), as SQL: a payment of one of its
+ * places, or what that place became. A shop's own case is about the sale (`branch_case`), Mon Bro's about the payment.
+ */
+const aboutPlan = (tx: postgres.TransactionSql, campaignId: string) => tx`
+  EXISTS (SELECT 1 FROM app.participation its
+          WHERE its.campaign_id = ${campaignId}
+            AND (its.order_id = (SELECT p.order_id FROM app.payment p WHERE p.id = c.payment_id)
+                 OR its.order_id = (SELECT side.order_id FROM app.branch_case side WHERE side.case_id = c.id)
+                 OR EXISTS (SELECT 1 FROM app.reservation kept LEFT JOIN app.purchase bought ON bought.reservation_id = kept.id
+                            WHERE kept.participation_id = its.id AND (kept.id = c.reservation_id OR bought.id = c.purchase_id))))`;
+
+/**
  * The queue (listStudioSupportCases; S04, S07): holds first, then the cases waiting, the oldest first, then id; one
  * state's or kind's when asked; each account masked (T13). Finance's holds the cases about money alone (FQ71).
  */
@@ -409,8 +421,7 @@ export async function listStudioSupportCases(
       after = tx`(${order}) > (SELECT ${group}::int, (EXTRACT(EPOCH FROM o.opened_at) * 1000000)::int8, o.id COLLATE "C"
                                FROM app.support_case o WHERE o.id = ${id})`;
     }
-    // No payment comes from a Plan d'offre yet: `api/st6-studio` reads its own (docs/plans/stage-6-api.md section 9).
-    const plan = query.campaign_id === undefined ? tx`true` : tx`false`;
+    const plan = query.campaign_id === undefined ? tx`true` : aboutPlan(tx, query.campaign_id);
     const rows = await caseRows(
       tx,
       tx`c.kind = ANY (${[...kindsRead(request, now)]}) AND ${plan}

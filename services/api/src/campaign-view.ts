@@ -13,6 +13,7 @@ import { nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/do
 import type postgres from "postgres";
 import { campaignStops, type Stop } from "./authz/campaigns.ts";
 import { atOneTime } from "./authz/prices.ts";
+import { cancellationIn, lastStopIn, stopIn, type DecisionRow } from "./campaign-decisions.ts";
 import { VERIFICATION_US } from "./campaign-terms.ts";
 import { variantCard, versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
@@ -47,6 +48,7 @@ export interface CampaignRow {
   readonly tiers: readonly Tier[];
   readonly upfront: "deposit" | "full";
   readonly upfront_xof: number;
+  readonly published_us: string;
   readonly opens_us: string;
   readonly closes_us: string;
   readonly cancel_before_us: string;
@@ -105,13 +107,13 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
   return tx<CampaignRow[]>`
     SELECT c.id, c.branch_id, c.registration_id, c.variant_id, c.catalog_version, c.condition, c.simulated, c.places, c.minimum,
            c.warranty_months, c.tiers, c.upfront, c.upfront_xof::int4 AS upfront_xof,
-           ${us(tx, tx`c.opens_at`)} AS opens_us, ${us(tx, tx`c.closes_at`)} AS closes_us,
+           ${us(tx, tx`c.published_at`)} AS published_us, ${us(tx, tx`c.opens_at`)} AS opens_us, ${us(tx, tx`c.closes_at`)} AS closes_us,
            ${us(tx, tx`c.cancel_before`)} AS cancel_before_us, ${us(tx, tx`c.pickup_from`)} AS pickup_from_us,
            ${us(tx, tx`c.pickup_until`)} AS pickup_until_us, c.pickup_address, c.pickup_landmark, c.pickup_hours,
            CASE WHEN e.outcome IS NOT NULL THEN e.outcome
                 WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
                 WHEN ${at}::timestamptz < c.closes_at THEN 'open' ELSE 'verifying' END AS state,
-           ${campaignStops(tx, { branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product,
+           ${campaignStops(tx, { id: tx`c.id`, branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product,
            ${us(tx, tx`e.ended_at`)} AS ended_us, e.final_xof::int4 AS final_xof,
            COALESCE(e.confirmed, list.confirmed, taken.confirmed) AS confirmed,
            CASE WHEN e.campaign_id IS NULL THEN COALESCE(list.to_check, taken.being_paid) ELSE 0 END AS being_paid,
@@ -239,8 +241,8 @@ function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, u
   };
 }
 
-/** What a plan's page says to its shop and to everyone alike, beside its line. */
-function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknown> {
+/** What a plan's page says to its shop, to Mon Bro and to everyone alike, beside its line. */
+export function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknown> {
   const next = takesBuyers(row.state) ? nextTier(scheduleOf(row), row.confirmed) : null;
   const decided = row.state === "successful" || row.state === "unsuccessful";
   return {
@@ -256,7 +258,7 @@ function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknown> {
   };
 }
 
-/** A plan on its shop's line (the contract's BranchCampaignSummary; M14, M18): never a buyer (T9). */
+/** A plan on its shop's line and on Studio's (the contract's BranchCampaignSummary; M14, M18, S06): never a buyer (T9). */
 export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
   const { confirmed, being_paid } = row;
   return {
@@ -269,25 +271,45 @@ export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Rec
   };
 }
 
-/** A plan's page for its shop (the contract's BranchCampaign; M14, M15), with what it brought once it succeeded. */
+/** What a plan gives back: what cancelling it now would, while it runs; what goes back, once it brought nothing (T39). */
+export function backOf(row: CampaignRow): Record<string, unknown> {
+  if (row.state === "successful") return {};
+  const buyers = row.gives_back;
+  const back_xof = buyers * row.upfront_xof;
+  return RUNNING.includes(row.state) ? { if_cancelled: { buyers, back_xof } } : { back_xof };
+}
+
+/** What Mon Bro decided of a plan, and what it brought once it succeeded. */
+export interface PlansStory {
+  readonly decisions: readonly DecisionRow[];
+  readonly result?: Record<string, unknown> | undefined;
+}
+
+/** A plan's page for its shop (the contract's BranchCampaign; M14, M15): never who decided at Mon Bro. */
 export function branchCampaignOf(
   row: CampaignRow,
   deps: Pick<Deps, "storage">,
   now: ServerNow,
-  result?: Record<string, unknown>,
+  { decisions, result }: PlansStory,
 ): Record<string, unknown> {
-  const buyers = row.gives_back;
-  const back_xof = buyers * row.upfront_xof;
-  const money = RUNNING.includes(row.state) ? { if_cancelled: { buyers, back_xof } } : { back_xof };
+  // Read a moment after the plan's row: until its close, that says whether it's stopped.
+  const last = row.stops.includes("stopped") ? lastStopIn(decisions) : undefined;
+  const stop = takesBuyers(row.state) ? last : stopIn(decisions);
+  const cancelled = cancellationIn(decisions);
   return {
     ...branchCardOf(row, deps),
     ...termsOf(row, now),
     registration_id: row.registration_id,
-    ...(row.state === "successful" ? {} : money),
+    ...backOf(row),
     ...(result === undefined ? {} : { result }),
-    // Mon Bro cancels none yet (`api/st6-studio`).
+    ...(stop === undefined ? {} : { stopped: { at: instant(stop.decided_us), reason: stop.reason } }),
     ...(row.state === "cancelled" && row.ended_us !== null
-      ? { cancelled: { at: instant(row.ended_us), by: "shop" } }
+      ? {
+          cancelled: {
+            at: instant(row.ended_us),
+            ...(cancelled === undefined ? { by: "shop" } : { by: "mon_bro", reason: cancelled.reason }),
+          },
+        }
       : {}),
   };
 }

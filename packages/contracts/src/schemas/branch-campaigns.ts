@@ -271,7 +271,9 @@ export const CampaignIfCancelled = named(
   "CampaignIfCancelled",
   "What cancelling the plan now would do, said before the question (« Annuler le plan »; spec §12). Absent once the plan is decided or cancelled.",
   Type.Object({
-    buyers: count("How many have paid: what each paid for the product goes back."),
+    buyers: count(
+      "How many have paid: what each paid for the product goes back. Fewer than `confirmed`, while the plan is `verifying`, once the partner took back the payment of someone who had paid at the close: they count for its price, and have their money already.",
+    ),
     back_xof: totalXof(
       "What goes back to them, together. A payment without its answer yet is returned too if it's taken.",
     ),

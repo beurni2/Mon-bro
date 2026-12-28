@@ -221,7 +221,7 @@ export const StudioRefundPage = timedPage(
 
 export const YourPart = named(
   "YourPart",
-  "Absent for nearly everyone. The operator who reads this has a part in its money (FQ150): `buyer`, they made that purchase; `shop`, they hold a role at that shop now. They read it all, and every step that decides about it is another person's: FORBIDDEN naming it, whatever else says that the step is open.",
+  "Absent for nearly everyone. The operator who reads this has a part in its money (FQ150): `buyer`, they made that purchase, or have a place in that plan; `shop`, they hold a role at that shop now. They read it all, and every step that decides about it is another person's: FORBIDDEN naming it, whatever else says that the step is open.",
   Type.Enum(["buyer", "shop"]),
 );
 

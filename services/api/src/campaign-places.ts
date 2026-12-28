@@ -73,9 +73,10 @@ type EndsBecause =
  * Why its order ends with it, when nothing ended that before: whoever cancelled or can't supply, else nobody will pay it
  * (T35, T39).
  */
-const orderEnds = (because: EndsBecause): EndedBecause => {
+const orderEnds = (because: EndsBecause, byMonBro: boolean): EndedBecause => {
   if (because === "buyer_cancelled" || because === "not_supplied" || because === "minimum_not_met") return because;
-  return because === "plan_cancelled" ? "seller_cancelled" : "no_place";
+  if (because === "plan_cancelled") return byMonBro ? "plan_cancelled" : "seller_cancelled";
+  return "no_place";
 };
 
 interface Settling {
@@ -85,6 +86,8 @@ interface Settling {
   readonly confirmed: boolean;
   /** What its plan's end says of it; null while the plan runs, and once it counted in one that succeeded. */
   readonly plan_says: EndsBecause | null;
+  /** Mon Bro cancelled its plan, not the shop (S06). */
+  readonly by_mon_bro: boolean;
   /** Its order has ended, and why; null while it goes on. */
   readonly over: string | null;
   readonly paid: boolean;
@@ -119,6 +122,8 @@ async function openPlaceOf(tx: Tx, orderId: string): Promise<Settling | undefine
   const [its] = await tx<Settling[]>`
     SELECT r.id, r.campaign_id, r.version, r.confirmed_at IS NOT NULL AS confirmed,
            app.campaign_says(r.id) AS plan_says,
+           EXISTS (SELECT 1 FROM app.campaign_end e
+                   WHERE e.campaign_id = r.campaign_id AND e.decision_id IS NOT NULL) AS by_mon_bro,
            CASE WHEN o.state IN ('cancelled', 'failed') THEN o.ended_because END AS over, o.paid_by IS NOT NULL AS paid,
            p.state AS payment, coalesce(d.taken_xof <> o.due_now_xof + o.buyer_fees_xof, false) AS another_sum
     FROM app.participation r
@@ -180,7 +185,8 @@ async function changePlace(
       version,
       updated_at: at,
     })} WHERE id = ${its.id}`;
-  if (to !== "confirmed" && its.over === null) await endOrder(tx, await lockOrder(tx, orderId), orderEnds(to), now);
+  if (to !== "confirmed" && its.over === null)
+    await endOrder(tx, await lockOrder(tx, orderId), orderEnds(to, its.by_mon_bro), now);
   await outbox(tx, {
     type: to === "confirmed" ? "participation.confirmed" : "participation.ended",
     aggregateType: "participation",
