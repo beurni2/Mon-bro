@@ -598,6 +598,12 @@ export const StudioMoneyHealth = named(
     oldest_unresolved_payment: oldest("The one started first, or taken first when we never asked for it."),
     waiting_messages: count("The partner's messages kept and not handled yet."),
     oldest_waiting_message_at: opt(instant("When the first of them came.")),
+    unread_messages: opt(
+      count(
+        "The partner's signed messages of the last 30 days that Mon Bro didn't understand, and that name nothing it can ask about: only the partner can say what they told.",
+      ),
+    ),
+    last_unread_message_at: opt(instant("When the last of them came. Absent when there's none.")),
     open_refunds: count("The refunds the partner hasn't confirmed, those that wait for a shop's money apart."),
     oldest_open_refund: oldest("The one owed first."),
     payouts_to_send: count("The payouts `preparing`."),
