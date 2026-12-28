@@ -2212,6 +2212,7 @@ const AUDIENCES: Readonly<
       "account",
       "subject",
       "money",
+      "not_supplied",
       "shop",
       "next_news_at",
       "can_ask_shop",
@@ -2230,6 +2231,8 @@ const AUDIENCES: Readonly<
       "updated_at",
       "server_time",
     ],
+    // What a shop said when it couldn't supply a piece (FQ140): Studio's alone.
+    StudioNotSupplied: ["reason", "said_by", "said_at"],
     StudioSupportSubject: [
       "type",
       "id",

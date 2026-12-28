@@ -129,6 +129,8 @@ export type Saving = {
   collectedAt: string;
   /** What was given back to them since (A13); null for most. */
   givenBack: number | null;
+  /** Bought in a Plan d'offre paid with the simulated partner's money (T44). */
+  simulated: boolean;
   /** The lowest price that counted at another shop when they reserved, for the same quantity (FQ109); null
    * without one: the purchase stays out of the total. */
   reference: { shop: string; zone: string; each: number; total: number; confirmedAt: string; saved: number } | null;
@@ -144,6 +146,7 @@ const saving = (body: SavingsBody["items"][number]): Saving => ({
   paid: body.paid_xof,
   collectedAt: body.collected_at,
   givenBack: body.refunded_xof ?? null,
+  simulated: body.simulated === true,
   reference:
     body.reference && body.saved_xof !== undefined
       ? {

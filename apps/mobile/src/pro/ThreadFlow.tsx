@@ -30,6 +30,7 @@ import { useProHeader } from "./header.tsx";
 import { useAnswering, useLead, useOffer, useRoutes } from "./OffersFlow.tsx";
 import { failureOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { kindOf } from "./leadWords.ts";
+import { shopPlace } from "./place.ts";
 import { useReportSend } from "./reporting.ts";
 import { leadThreadCard, proCard, proMessages, proReportWords } from "./threadWords.ts";
 
@@ -200,7 +201,9 @@ export function ProThreadFlow() {
   const leadShut = byLead && ["closed", "expired", "paused"].includes(kindOf(known));
   const closed = closedNow || page?.thread.state === "read_only" || known?.state === "ended" || leadShut;
   const messages =
-    ready && (threadId === null || page) ? proMessages(page?.items ?? [], active.branch.zone.name, now) : null;
+    ready && (threadId === null || page)
+      ? proMessages(page?.items ?? [], shopPlace(active.branch, context.pro), now)
+      : null;
   return (
     <ThreadScreen
       audience="pro"

@@ -54,6 +54,16 @@ export const sideHoldsSince = (tx: Tx) => tx`greatest(
      UNION ALL SELECT w.decided_at FROM app.waiting_decision w WHERE w.case_id = b.case_id AND w.applied_at IS NULL) since
    WHERE since.at >= ${foundBefore(tx, tx`b`)}))`;
 
+/**
+ * Whether there's nothing to decide in the case `c` of a purchase nobody collected (FQ135): it was handed over, or its money
+ * goes back, and the case is about to end; or its buyer's own case about that sale goes on, and that one decides.
+ */
+export const decidedElsewhere = (tx: Tx) =>
+  tx`(c.kind = 'purchase_not_collected' AND NOT EXISTS (
+        SELECT 1 FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id
+        WHERE p.id = c.payment_id AND o.state = 'successful' AND o.handed_over_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM app.branch_case b WHERE b.order_id = o.id AND ${sideHolds(tx)})))`;
+
 /** Whether the shop's appeal on the case `c` waits for its answer: Studio's to know, never the buyer's (T9). */
 export const shopAppeals = (tx: Tx) =>
   tx`EXISTS (SELECT 1 FROM app.branch_case s WHERE s.case_id = c.id AND s.state = 'appealed')`;

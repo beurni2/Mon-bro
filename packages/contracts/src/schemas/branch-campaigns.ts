@@ -320,7 +320,7 @@ export const BranchCampaign = named(
     decided_at: opt(instant("With `successful` and `unsuccessful`: « Prix fixé le … ».")),
     back_xof: opt(
       totalXof(
-        "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back.",
+        "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted.",
       ),
     ),
     result: opt(CampaignResult),

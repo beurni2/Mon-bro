@@ -4476,6 +4476,8 @@ export type FakeSaving = {
   reference: { shop: string; zone: Place; amount: number; confirmedAt: string } | null;
   /** Given back since they collected it: it saved nothing any more (A13). */
   givenBack?: { amount: number; at: string };
+  /** Bought in a Plan d'offre (Stage 6): whether it was the simulated partner's money (T44). */
+  simulated?: boolean;
 };
 /** What no buyer may read there, planted in each: who else keeps it, and a budget nothing is measured by (T45). */
 export const SAVED_SENTINELS = { kept_by: "Debby-sentinel-b26", budget_xof: 765_432 };
@@ -4510,7 +4512,8 @@ function favouriteBody(one: FakeFavourite) {
     ...(prices[0] ? { lowest: prices[0], counted_until: soonestOf(prices.map((it) => it.expires_at)) } : {}),
   };
 }
-function savingBody({ id, entry, quantity = 1, shop, paid, collectedAt, reference, givenBack }: FakeSaving) {
+function savingBody(saving: FakeSaving) {
+  const { id, entry, quantity = 1, shop, paid, collectedAt, reference, givenBack, simulated } = saving;
   const total = reference ? reference.amount * quantity : 0;
   return {
     purchase_id: id,
@@ -4531,6 +4534,7 @@ function savingBody({ id, entry, quantity = 1, shop, paid, collectedAt, referenc
         }
       : {}),
     ...(givenBack ? { refunded_xof: givenBack.amount, corrected_at: givenBack.at } : {}),
+    ...(simulated === undefined ? {} : { simulated }),
     ...SAVED_SENTINELS,
     ...planted,
   };

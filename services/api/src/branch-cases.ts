@@ -52,7 +52,7 @@ const CONFLICT: Refused = { refusal: "STATE_CONFLICT" };
 const ABOUT_NOTHING: Refused = { refusal: "NOT_FOUND", facts: { param: "about" } };
 
 /** Every kind a side has. */
-const KINDS: readonly SideKind[] = ["dispute", "sale", "payout", "restriction", "payment_taken_back"];
+const KINDS: readonly SideKind[] = ["dispute", "sale", "payout", "restriction", "payment_taken_back", "not_collected"];
 
 interface AtBranch {
   readonly person: Person;

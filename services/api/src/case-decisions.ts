@@ -75,8 +75,8 @@ export interface Decided {
   readonly previewId: string;
   readonly operatorId: string;
   readonly product: "returned" | "never_received" | null;
-  /** What the buyer reads, what the shop does, and the internal reason. */
-  readonly message: string;
+  /** What the buyer reads, none in a case they don't, what the shop does, and the internal reason. */
+  readonly message: string | null;
   readonly shopMessage: string;
   readonly reason: string;
 }
@@ -123,6 +123,8 @@ export async function endCase(
        resolution_reason = ${reason}, resolved_by = ${operatorId}, resolved_at = ${at}, next_news_at = NULL
        ${contested ? answers : tx``}`,
   );
+  // Whose buyer doesn't read it tells them nothing: their purchase does (T46).
+  if (held.opened_by !== "buyer") return version;
   await outbox(tx, {
     type: "support_case.resolved",
     aggregateType: "support_case",
@@ -148,6 +150,8 @@ export async function recordDecision(
   { previewId, operatorId, product, message, shopMessage, reason }: Decided,
   now: ServerNow,
 ): Promise<number> {
+  if (message === null)
+    throw new Error("case-decisions: only a shop already paid makes a decision wait, so its buyer reads it");
   await tx`
     INSERT INTO app.waiting_decision ${tx({
       case_id: caseId,

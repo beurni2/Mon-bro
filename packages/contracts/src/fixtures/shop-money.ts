@@ -11,6 +11,7 @@
 // simulated partner's (T44), and synthetic (T60).
 import type { Examples } from "./examples.ts";
 import { polo, products, without } from "./payments.ts";
+import { PURCHASE_CASE_EXAMPLES as purchases } from "./purchase-cases.ts";
 import { branches, people } from "./world.ts";
 
 const NOW = "2026-12-08T10:00:00Z";
@@ -525,6 +526,7 @@ export const SHOP_MONEY_EXAMPLES: Record<string, Examples> = {
       summary: "A finance role: payouts alone",
       value: { items: [summaryOf(payoutCasePage)], server_time: NOW },
     },
+    ...purchases.listBranchCases,
     none: { summary: "No case", value: { items: [], server_time: NOW } },
   },
   createBranchCase: {
@@ -558,6 +560,7 @@ export const SHOP_MONEY_EXAMPLES: Record<string, Examples> = {
     appeal_answered: { summary: "The appeal answered: the decision stands", value: appealAnsweredPage },
     taken_back: { summary: "The partner took a payment back", value: takenBackPage },
     loss_to_shop: { summary: "That payment is the shop's loss, by an approved correction", value: lossPage },
+    ...purchases.getBranchCase,
   },
   addBranchCaseMessage: { answered: { summary: "The answer, with a photo", value: answeredPage } },
   appealBranchCase: { contested: { summary: "Contested: nothing moves", value: appealedPage } },

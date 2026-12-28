@@ -6,6 +6,9 @@
 // given back, and all that's left of what its buyer paid through the partner is owed to them. No amount is typed: the
 // server's preview says what each would move, and the decision applies exactly that, or nothing.
 //
+// A purchase nobody collected (FQ135; ./purchase-cases.ts) ends here one way alone, given back: nobody may give its money
+// to the shop, which never handed it over (T43). Its buyer reads no case, so nothing is written to them.
+//
 // Given back once the partner has paid the shop, the shop owes that money, the refund waits for it, and a case follows it;
 // and while a payout with it is on its way, the decision itself waits (docs/plans/stage-4-paid-decisions.md). What a
 // decision does is in ./case-decisions.ts.
@@ -35,7 +38,7 @@ import { answerSideAppeal, backWaitsFor, sideOf, type CaseDecision, type HeldSid
 import { stepOnCase } from "./studio-cases.ts";
 import { caseActor, mayDecide } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
-import { bumpCase, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
+import { bumpCase, lockCaseAndOrder, type LockedWithOrder } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros } from "./time/instants.ts";
 
@@ -46,8 +49,8 @@ interface Ends {
   readonly side: HeldSide;
   readonly order: PaidOrder;
   /**
-   * What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead, and
-   * once the shop said that it can't supply it.
+   * What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead,
+   * once the shop said that it can't supply it, and for a purchase nobody collected.
    */
   readonly agreed: readonly HoldReason[] | null;
   /** Null while the shop has to be asked, or has time to answer. */
@@ -64,7 +67,7 @@ async function backLeft(tx: Tx, order: PaidOrder): Promise<Back> {
   return { refundXof: 0, shopLosesXof: 0, shopOwesXof: 0, waits: true };
 }
 
-async function endsNow(tx: Tx, caseId: string, { state }: LockedCase, now: ServerNow): Promise<Ends> {
+async function endsNow(tx: Tx, caseId: string, { state, kind }: LockedWithOrder, now: ServerNow): Promise<Ends> {
   const side = await sideOf(tx, caseId);
   if (side?.orderId == null) throw new Error("studio-decisions: a problem with a shop without its sale");
   const order = await lockOrder(tx, side.orderId);
@@ -78,7 +81,7 @@ async function endsNow(tx: Tx, caseId: string, { state }: LockedCase, now: Serve
   return {
     side,
     order,
-    agreed: state === "appealed" || unsupplied !== undefined ? null : stillHeldBy,
+    agreed: state === "appealed" || unsupplied !== undefined || kind === "purchase_not_collected" ? null : stillHeldBy,
     back: waitsFor === null ? await backLeft(tx, order) : null,
     backWaitsFor: waitsFor,
   };
@@ -184,7 +187,7 @@ interface Decision {
   readonly preview_id: string;
   readonly decision: CaseDecision;
   readonly product?: "returned" | "never_received";
-  readonly message: string;
+  readonly message?: string;
   readonly shop_message: string;
   readonly reason: string;
 }
@@ -193,7 +196,8 @@ interface Decision {
  * Decides a case about a shop's money, as previewed (decideStudioCase), in one transaction (T54): the money, the shop's
  * side, the case, its step and its reason. In turn: a preview that isn't the operator's own for this case, missing,
  * naming it; nothing left to decide, or giving back not open yet, STATE_CONFLICT; a product handed over that nothing is
- * said of, or one said of a sale that wasn't, INVALID_REQUEST naming `product`; a preview past its time, used
+ * said of, or one said of a sale that wasn't, INVALID_REQUEST naming `product`, and words to a buyer who doesn't read
+ * the case, or none to one who does, naming `message`; a preview past its time, used
  * already, or whose sums moved since, PREVIEW_STALE.
  *
  * Given back, the buyer is owed all that's left of what they paid through the partner, and the refund leaves by itself,
@@ -221,11 +225,14 @@ export async function decideStudioCase(
       if ((givesBack ? back : agreed) === null) return conflict;
       if ((givesBack && order.handedOver) !== (body.product !== undefined))
         return { refusal: "INVALID_REQUEST", facts: { param: "product" } };
+      if ((held.kind === "purchase_not_collected") !== (body.message === undefined))
+        return { refusal: "INVALID_REQUEST", facts: { param: "message" } };
       const same = givesBack ? sameBack(preview, back) : preview.still_held_by?.join() === agreed?.join();
       const over = preview.used || now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n);
       if (over || !same) return { refusal: "PREVIEW_STALE" };
 
-      const { preview_id: previewId, decision, product = null, message, shop_message: shopMessage, reason } = body;
+      const { preview_id: previewId, decision, shop_message: shopMessage, reason } = body;
+      const { product = null, message = null } = body;
       const decided: Decided = { decision, previewId, operatorId, product, message, shopMessage, reason };
       const sale = { caseId, held, side, order };
       return givesBack && back?.waits === true

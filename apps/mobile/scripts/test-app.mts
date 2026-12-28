@@ -37,7 +37,8 @@ function exportTo(out: string, extra: Record<string, string | undefined> = {}) {
 }
 
 function main() {
-  run("pnpm", ["exec", "jest", "--ci"]);
+  // What's added after `pnpm test:app` is Jest's: where to write its report, say.
+  run("pnpm", ["exec", "jest", "--ci", ...process.argv.slice(2)]);
   const out = mkdtempSync(join(tmpdir(), "monbro-export-"));
   const prod = mkdtempSync(join(tmpdir(), "monbro-export-prod-"));
   try {

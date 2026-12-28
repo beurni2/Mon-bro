@@ -49,7 +49,9 @@ export type JobKind =
   | "campaign.close"
   | "campaign.units"
   | "campaign.place"
-  | "campaign.purchase";
+  | "campaign.purchase"
+  | "purchase.uncollected"
+  | "purchase_case.end";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {

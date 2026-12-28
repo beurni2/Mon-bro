@@ -263,7 +263,8 @@ import {
   StaffTeam,
 } from "../screens/Staff.tsx";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
-import { grouped, movementUnits, movementWord, recordedBy } from "../pro/catalogWords.ts";
+import { grouped } from "../pro/catalogWords.ts";
+import { historyOf } from "../pro/stockHistory.ts";
 import { stockItems } from "../pro/StockFlow.tsx";
 import type { OwnLine } from "../api/catalog.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
@@ -1155,17 +1156,7 @@ const proposalView = (
     />,
   );
 const registered = labProposals.registered;
-const movementItem = (
-  movement: ((typeof labCatalog.movements)[number] | (typeof labPlanStock.movements)[number]) & { note?: string },
-) => ({
-  id: movement.id,
-  reason: movementWord(movement),
-  units: movementUnits(movement),
-  by: recordedBy(movement),
-  at: movement.recorded_at,
-  ...(movement.note === undefined ? {} : { note: movement.note }),
-});
-const movementItems = labCatalog.movements.map(movementItem);
+const movementItems = historyOf(labCatalog.movements, false);
 /** What the branch sells, by name: its lines, and a television registered and not counted yet; `counts`,
  * the 43-inch one's numbers. */
 const soldWith = (counts: OwnLine["counts"]) =>
@@ -1257,22 +1248,24 @@ const history = (offline: boolean) =>
     />,
   );
 
-/** A line a Plan d'offre moved, and the way to older movements. */
-const historyPlan = shop(
-  <StockHistory
-    header={awaHeader}
-    label={labCatalog.tv.label}
-    condition={conditionWord("new")}
-    counts={labPlanStock.counts}
-    movements={labPlanStock.movements.map(movementItem)}
-    older={{ reading: false, failed: false, offline: false, onMore: noop }}
-    now={labServerTime}
-    onCount={noop}
-    onGap={noop}
-    offline={false}
-    stale={null}
-  />,
-);
+/** A line a Plan d'offre moved, and the way to older movements: read down to what was set aside for its buyers, or to
+ * some of them only. */
+const historyPlan = (movements: readonly (typeof labPlanStock.movements)[number][]) =>
+  shop(
+    <StockHistory
+      header={awaHeader}
+      label={labCatalog.tv.label}
+      condition={conditionWord("new")}
+      counts={labPlanStock.counts}
+      movements={historyOf(movements, true)}
+      older={{ reading: false, failed: false, offline: false, onMore: noop }}
+      now={labServerTime}
+      onCount={noop}
+      onGap={noop}
+      offline={false}
+      stale={null}
+    />,
+  );
 /** Part 6's F34: that line with two reserved units missing. */
 const historyShort = shop(
   <StockHistory
@@ -1280,7 +1273,7 @@ const historyShort = shop(
     label={labCatalog.tv.label}
     condition={conditionWord("new")}
     counts={labUncovered.counts}
-    movements={labUncovered.movements.map(movementItem)}
+    movements={historyOf(labUncovered.movements, false)}
     now={labServerTime}
     onCount={noop}
     onGap={noop}
@@ -4330,6 +4323,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B27-sans-reference": () => savings(labSaved.savings.slice(1)),
   "B27-aucun-achat": () => savings([]),
   "B27-corrigee-ou-remboursee": () => savings(labSaved.givenBack, 500),
+  // The total is of real money alone: none here.
+  "B27-achat-simule": () => savings(labSaved.savings.map((one, at) => ({ ...one, simulated: at === 0 }))),
   "B28-mes-paiements": () => payments(labPayments.items),
   "B28-en-attente": () => paymentPage(labPayments.checking),
   "B28-confirme": () => paymentPage(labPayments.deposit),
@@ -4430,7 +4425,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M11-hors-connexion-bas": () => atEnd(history(true)),
   "M11-historique-manquant": () => historyShort,
   "M11-historique-manquant-bas": () => atEnd(historyShort),
-  "M11-historique-plan": () => historyPlan,
+  "M11-historique-plan": () => historyPlan(labPlanStock.movements),
+  "M11-historique-plan-partie": () => historyPlan(labPlanStock.movements.slice(0, 3)),
   "M11-comptage": () =>
     shop(
       <StockCount

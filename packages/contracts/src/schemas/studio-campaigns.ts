@@ -109,7 +109,7 @@ export const StudioCampaign = named(
     if_cancelled: opt(CampaignIfCancelled),
     back_xof: opt(
       totalXof(
-        "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle.",
+        "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle.",
       ),
     ),
     unsettled: opt(

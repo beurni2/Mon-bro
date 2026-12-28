@@ -293,6 +293,22 @@ describe("« Je ne peux pas fournir ce produit »", () => {
     expect(said.mock.calls.map(([words]) => words)).not.toContain(tp("counter.handover.balanceChanged"));
   });
 
+  test("a handover unanswered, then a check that finds it over: « Vente terminée » is said (ux §22)", async () => {
+    cashier();
+    const one = sale();
+    await open("/pro/ventes/remise?id=pur_plan");
+    await type("handover-code", PICKUP_CODE);
+    await type("handover-receipt", "A-3218");
+    await press("handover-ack");
+    reply(`POST ${REDEEM}`, noAnswer);
+    await press("handover-confirm");
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    Object.assign(one, { state: "resolved", campaign: { ...one.campaign, ended_because: "not_supplied" } });
+    await press("handover-check");
+    expect(screen.getByTestId("handover-over")).toBeTruthy();
+    expect(said.mock.calls.map(([words]) => words)).toEqual([tp("counter.over.title")]);
+  });
+
   test("while it's on its way, Back waits for its answer", async () => {
     owner();
     sale();

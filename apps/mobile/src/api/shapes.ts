@@ -745,8 +745,8 @@ const MOVEMENT_REASONS = [
   "reserve",
   "release",
   "handover",
-  // A Plan d'offre's units (Stage 6; the contract's own words for them, before they join its list): set aside when
-  // it's published, each to its buyer's reservation once it succeeds, what's left back when it ends.
+  // A Plan d'offre's units (Stage 6): set aside when it's published, each to its buyer's reservation once it succeeds,
+  // what's left back when it ends.
   "pool",
   "allot",
   "unpool",
@@ -775,6 +775,7 @@ export function isStockMovement(value: unknown): value is MovementBody {
     typeof value.recorded_by.source === "string" &&
     MOVEMENT_SOURCES.includes(value.recorded_by.source) &&
     isOptional(value.recorded_by.display_name, (name) => typeof name === "string") &&
+    isOptional(value.campaign_id, isText) &&
     isText(value.recorded_at)
   );
 }
@@ -2169,7 +2170,7 @@ export const isFavouriteResult = (value: unknown): value is FavouriteResultBody 
 
 /** A purchase and what it proves (B27; FQ109): saved is the reference less what was paid, never less than
  * nothing, and there's none without a reference. One whose money came back since saved nothing, a part of it as the
- * whole (A13, T45). The contract's own example still leaves the saving for a part, and is read too until it changes. */
+ * whole (A13, T45). */
 const isSaving = (value: unknown) =>
   isObject(value) &&
   isText(value.purchase_id) &&
@@ -2186,9 +2187,11 @@ const isSaving = (value: unknown) =>
       isPublicShop(value.reference.shop) &&
       isWhole(value.reference.total_xof, 1) &&
       isInstant(value.reference.confirmed_at) &&
-      ((value.saved_xof === 0 && value.refunded_xof !== undefined) ||
-        (value.saved_xof === Math.max(0, (value.reference.total_xof as number) - (value.paid_xof as number)) &&
-          (value.refunded_xof === undefined || (value.refunded_xof as number) < (value.paid_xof as number)))));
+      value.saved_xof ===
+        (value.refunded_xof === undefined
+          ? Math.max(0, (value.reference.total_xof as number) - (value.paid_xof as number))
+          : 0)) &&
+  isOptional(value.simulated, (one) => typeof one === "boolean");
 
 /** `GET /v1/me/savings` (B27). */
 export const isSavings = (value: unknown): value is SavingsBody =>

@@ -323,11 +323,22 @@ test("a stock line whose counts don't add up, or a variant without its pack, is 
     recorded_by: { source: "branch", display_name: "Awa" },
   });
   expect(isStockMovement({ ...handedOver, reason: "handed_over" })).toBe(false);
-  // A Plan d'offre's units (Stage 6): the contract names these words before its list holds them, and one word the app
-  // couldn't read would refuse the whole history.
-  const pooled = { ...movement, reason: "pool", pooled_delta: 30, recorded_by: { source: "campaign" } };
+  // A Plan d'offre's units (Stage 6): one word the app couldn't read would refuse the whole history. The plan is the
+  // branch's own; no buyer is named (FQ48).
+  const pooled = {
+    ...movement,
+    reason: "pool",
+    pooled_delta: 30,
+    recorded_by: { source: "campaign" },
+    campaign_id: "plan_1",
+  };
   for (const reason of ["pool", "allot", "unpool"]) expect(isStockMovement({ ...pooled, reason })).toBe(true);
-  expect(ownMovement(pooled as unknown as MovementBody)).toMatchObject({ reason: "pool", pooled_delta: 30 });
+  expect(ownMovement(pooled as unknown as MovementBody)).toMatchObject({
+    reason: "pool",
+    pooled_delta: 30,
+    campaign_id: "plan_1",
+  });
+  expect(isStockMovement({ ...pooled, campaign_id: 7 })).toBe(false);
   expect(isStockMovement({ ...pooled, reason: "pooled" })).toBe(false);
 });
 
@@ -1793,22 +1804,25 @@ test("Favoris and Mes économies are read as the contract gives them: a price on
       corrected_at: proved.collected_at,
       saved_xof: (proved.saved_xof as number) + 1_000,
     },
-    // All of it given back saved nothing; and never more comes back than was paid.
+    // Given back, a part or all of it, it saved nothing; and never more comes back than was paid.
+    { ...proved, refunded_xof: 1_000, saved_xof: total - (proved.paid_xof as number) },
     { ...proved, refunded_xof: proved.paid_xof },
     { ...proved, refunded_xof: (proved.paid_xof as number) + 200, saved_xof: 0 },
   ])
     expect([one, withPurchase(one)]).toEqual([one, false]);
-  // Given back since, a part as the whole: it saved nothing, fees in it or not (A13). A server that still leaves the
-  // saving for a part is read too.
+  // Given back since, a part as the whole: it saved nothing, fees in it or not (A13).
   const since = { refunded_xof: proved.paid_xof, corrected_at: proved.collected_at };
   for (const one of [
     { ...proved, ...since, refunded_xof: 1_000, saved_xof: 0 },
-    { ...proved, ...since, refunded_xof: 1_000 },
     { ...proved, ...since, saved_xof: 0 },
     { ...proved, ...since, refunded_xof: (proved.paid_xof as number) - 200, saved_xof: 0 },
     { ...bare, ...since },
+    // Bought in a Plan d'offre: whether it was the simulated partner's money (T44).
+    { ...proved, simulated: true },
+    { ...bare, simulated: false },
   ])
     expect([one, withPurchase(one)]).toEqual([one, true]);
+  expect(withPurchase({ ...proved, simulated: "oui" })).toBe(false);
   expect(isSavings({ ...savings[0], total_xof: -1 })).toBe(false);
   expect(isSavings({ ...savings[0], server_time: undefined })).toBe(false);
 
@@ -2008,7 +2022,7 @@ test("a shop's cases are read as the contract gives them: what Mon Bro asks and 
   const kept = shopCase(later as never);
   expect(kept).toMatchObject({ kind: null, problem: null, decision: { outcome: null } });
   expect(JSON.stringify(kept)).not.toContain("SENTINEL");
-  // A plan's buyer who didn't come (FQ135): read for what it is, before the contract has it.
+  // A plan's buyer who didn't come (FQ135): read for what it is.
   expect(shopCase({ ...later, kind: "not_collected" } as never).kind).toBe("not_collected");
   // The shop's photos are a count, never an address (T14).
   const answered = read.find((one) => (one.evidence as unknown[]).length > 0);
@@ -2146,7 +2160,7 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
   ]).toEqual([{ state: "due", amount: 700 }, { state: "confirmed", amount: 300 }, null, null]);
   // Every reason of the contract is one the app knows, so none of them is ever read as another.
   for (const reason of openapi.components.schemas.RefundReason.enum) expect(REFUND_REASONS).toContain(reason);
-  // Mon Bro cancelled the plan: read for what it is, before the contract has it.
+  // Mon Bro cancelled the plan: read for what it is.
   const cancelled = { ...paid, refunds: [{ ...given, reason: "plan_cancelled" }] };
   expect((await paymentQuery(answering(cancelled), idOf(cancelled))()).data.refunds).toMatchObject([
     { reason: "plan_cancelled" },

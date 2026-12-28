@@ -1,9 +1,9 @@
 // « Je ne peux pas fournir » (the contract's reportPurchaseNotSupplied; M16; spec §12, §13; F12; T1, T6, T7, T20, T22, T24,
 // T34, T36, T39, T54; FQ140; docs/plans/stage-6-not-supplied.md). A plan succeeded, a buyer waits for their piece, and the
 // shop hasn't got it. Whoever may publish plans there says so once, with a reason Mon Bro alone reads: the buyer's place
-// ends, its order with it, and all that's left of what they paid for the product is owed back, in one transaction
-// (./campaign-places.ts). The purchase reads ended from that instant; a job gives its unit back to the shop's stock
-// (./campaign-end.ts `endPurchase`). Nobody else's price moves (T36).
+// ends, its order with it, all that's left of what they paid for the product is owed back (./campaign-places.ts), and a
+// case opens for Mon Bro (./purchase-cases.ts), in one transaction. The purchase reads ended from that instant; a job
+// gives its unit back to the shop's stock (./campaign-end.ts `endPurchase`). Nobody else's price moves (T36).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -14,6 +14,7 @@ import { endPlace } from "./campaign-places.ts";
 import { runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { lockOrder } from "./money/paid-orders.ts";
+import { openUnsupplied } from "./purchase-cases.ts";
 import { atBranch, purchaseAtCounter } from "./purchases.ts";
 import { pgInstant } from "./time/instants.ts";
 
@@ -74,6 +75,7 @@ export async function reportPurchaseNotSupplied(
         request_id: request.id,
         said_at: pgInstant(now.epochMicroseconds),
       })}`;
+    await openUnsupplied(tx, place.order_id, now);
     const value = await purchaseAtCounter(tx, deps, purchaseId, now);
     return { ok: { status: 201, audience: "branch", schema: "BranchPurchase", value, now } };
   });
