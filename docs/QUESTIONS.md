@@ -850,3 +850,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - As built: Studio says it, and the `watch` workflow, in a pull request of its own (T58), asks the server every half hour and tells the founder by one issue, which GitHub e-mails to them. The issue is public, like the repository, and says neither what waits nor for whom.
     - The other readings: Studio alone says it, to whoever opens it; or an outside service that watches sites, with an account of its own.
     - Needed by: the pilot, when a stopped refund or an unclosed Plan d'offre concerns real people.
+- **FQ153. What a shop that closes after midnight tells its buyers.**
+    - A shop's hours are periods of one day (`OpeningHours` in the contract): a closing at 1 h on the next day isn't one. No source speaks of it; spec §14 asks that a pickup's window be shown before the reservation. Raised by the repair of what's built (`docs/plans/stage-6-midnight.md`); reserved through the coordinator, 2026-12-28.
+    - Default: the shop is told to write « minuit », recorded as 23:59, and buyers read that: hours that are true, and shorter than the shop's, so nobody comes to a closed door. One that wants to say the rest writes it as the next day's first period, 0 h to 1 h, which « Modifier la vitrine » already takes.
+    - The other reading: a period that ends on the next day, in the contract, on the server (the end of a reservation and of a plan's collection count on these hours), in both apps, on the public page and in Studio.
+    - Needed by: the pilot, if one of its shops works after midnight.

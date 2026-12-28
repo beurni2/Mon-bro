@@ -18,7 +18,7 @@ import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
-import type { Decided } from "../src/pro/words.ts";
+import { hoursLine, type Decided } from "../src/pro/words.ts";
 import {
   addMerchant,
   app,
@@ -287,6 +287,20 @@ test("the hours editor refuses a time it can't read and a closing before the ope
   await fireEvent.changeText(screen.getByTestId("register-opens"), "9 h");
   await fireEvent.press(screen.getByTestId("register-hours-done"));
   expect(screen.getByText(tp("register.errors.closesBefore"))).toBeTruthy();
+});
+
+test("a shop that closes after midnight is told to write midnight, which is recorded as the day's last minute", async () => {
+  await throughStepOne();
+  await fireEvent.press(screen.getByTestId("register-hours"));
+  await fireEvent.press(screen.getByTestId("register-day-friday"));
+  await fireEvent.changeText(screen.getByTestId("register-opens"), "17 h");
+  await fireEvent.changeText(screen.getByTestId("register-closes"), "1 h");
+  await fireEvent.press(screen.getByTestId("register-hours-done"));
+  expect(screen.getByText(tp("hours.afterMidnight"))).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("register-closes"), "minuit");
+  await fireEvent.press(screen.getByTestId("register-hours-done"));
+  expect(screen.queryByTestId("register-closes")).toBeNull();
+  expect(screen.getByText(hoursLine([{ day: "friday", opens: "17:00", closes: "23:59" }]) ?? "")).toBeTruthy();
 });
 
 test("a phone number in the address is refused on the address field (T13), and nothing is created", async () => {

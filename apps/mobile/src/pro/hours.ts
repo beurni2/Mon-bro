@@ -5,7 +5,7 @@
 // sent: each period's end after its start, a second period after the first one's end.
 import type { Day, Period } from "../api/pro.ts";
 import { tp } from "../copy/index.ts";
-import { dayWord, parseTime, timeWord, WEEK } from "./words.ts";
+import { closesAfterMidnight, dayWord, parseClosing, parseTime, timeWord, WEEK } from "./words.ts";
 
 /** One period as typed in its two fields. */
 export type Slot = { opens: string; closes: string };
@@ -80,12 +80,12 @@ export function periodsFrom(groups: readonly Group[]): { periods: Period[] } | {
     group.slots.forEach((slot, index) => {
       const field = (name: keyof Slot) => `${String(at)}.${String(index)}.${name}`;
       const opens = parseTime(slot.opens);
-      const closes = parseTime(slot.closes);
+      const closes = parseClosing(slot.closes);
       if (opens === null) errors[field("opens")] = tp("storefront.errors.time");
       if (closes === null) errors[field("closes")] = tp("storefront.errors.time");
       if (opens === null || closes === null) return;
       if (closes <= opens) {
-        errors[field("closes")] = tp("storefront.errors.order");
+        errors[field("closes")] = tp(closesAfterMidnight(closes) ? "hours.afterMidnight" : "storefront.errors.order");
         return;
       }
       if (previousEnd !== null && opens < previousEnd) {
