@@ -159,6 +159,7 @@ export {
 export { mp4LengthMs } from "./media/mp4.ts";
 export { marginOf, SQUARE_SIDES } from "./media/squares.ts";
 export {
+  ASKERS_AT_ONCE,
   failureKind,
   isTransient,
   PAYERS_AT_ONCE,

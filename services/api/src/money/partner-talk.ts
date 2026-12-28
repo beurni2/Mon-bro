@@ -6,9 +6,11 @@ import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
-import { pgInstant } from "../time/instants.ts";
+import type { ServerNow } from "../time/clock.ts";
+import { later, pgInstant } from "../time/instants.ts";
 import type { InstructionTable } from "./instructions.ts";
 import {
+  isDated,
   PartnerReferenceReused,
   PartnerUnreachable,
   PartnerUnreadable,
@@ -65,6 +67,11 @@ export const saysAgain = (last: LastSaid | undefined, status: string, movement: 
  * what we hold, proves nothing before then.
  */
 export const RECORD_LAG_MS = 120_000;
+/** How long the partner's record of one that had ended may stay unreadable, once we heard something else of it. */
+const UNREAD_FOR_MS = 86_400_000;
+/** Whether one asked about since `askSince` is for a person by now, its record still telling nothing that can be read. */
+export const unreadForLong = (askSince: bigint | null, now: ServerNow): boolean =>
+  askSince !== null && now.epochMicroseconds >= later(askSince, UNREAD_FOR_MS);
 /**
  * How long after it left an instruction that the partner's record doesn't have goes again (T41): a record far behind has
  * shown it by then, and a short outage of the partner's is over.
@@ -107,10 +114,11 @@ export async function hearPartner(
     heard = error;
   }
   const answerId = newId("ans");
-  const read = heard instanceof PartnerUnreadable ? null : heard;
   const raw = Buffer.from(heard.raw, "utf8");
-  await sql.begin(async (tx) => {
+  const read = await sql.begin(async (tx) => {
     const now = await clock.sample(tx);
+    const dated = (its: Heard) => its.movements.every((movement) => isDated(movement, now.epochMicroseconds));
+    const its = heard instanceof PartnerUnreadable || !dated(heard) ? null : heard;
     await tx`
       INSERT INTO app.partner_answer ${tx({
         id: answerId,
@@ -118,11 +126,12 @@ export async function hearPartner(
         environment: partner.environment,
         kind: about.kind,
         reference: about.reference,
-        readable: read !== null,
+        readable: its !== null,
         raw,
         heard_at: pgInstant(now.epochMicroseconds),
       })}
     `;
+    return its;
   });
   return {
     answerId,

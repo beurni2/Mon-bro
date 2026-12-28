@@ -203,6 +203,47 @@ describe("a message that only says that something changed", () => {
       expect(await world.payment(order)).toMatchObject({ state: "reversed", asks: false });
     }),
   );
+  it(
+    "however long it can't be read, one taken back stays so",
+    scripted(async (world) => {
+      const { order, payment, say } = await asked(world);
+      const done = say();
+      world.record(done);
+      await world.pass(HOUR);
+      world.record(back(world, done));
+      await world.hint(payment);
+      await world.pass(HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "reversed", asks: false });
+      await world.hint(payment);
+      world.script.answer = new PartnerUnreadable("a question", "<html>…</html>");
+      await world.pass(DAY + 8 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "reversed", trouble: null, asks: true });
+    }),
+  );
+  it.each<[string, "confirmed" | "failed"]>([
+    ["paid, which may have been taken back", "confirmed"],
+    ["failed, which may have taken the money", "failed"],
+  ])("and after a day a person looks, at one that had %s, until it can be read (T56)", (_, ended) =>
+    scripted(async (world) => {
+      const { order, payment, say } = await asked(world);
+      const done = say({ status: ended, ...(ended === "failed" ? { code: "REFUSED", effectiveAt: null } : {}) });
+      world.record(done);
+      await world.pass(HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: ended, trouble: null, asks: false });
+      // It says since that it took the money back, on a day that hasn't come: neither its message nor its record is read.
+      const wrong = { ...back(world, done), reversedAt: world.now().epochMicroseconds + 172_800_000_000n };
+      world.record(wrong);
+      await world.tell(wrong);
+      await world.pass(23 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: ended, trouble: null, asks: true });
+      await world.pass(8 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "to_verify", trouble: "answers_disagree", asks: true });
+      // As it was, once its record can be read again; nothing of its money had changed.
+      world.record(done);
+      await world.pass(DAY);
+      expect(await world.payment(order)).toMatchObject({ id: payment.id, state: ended, trouble: null, asks: false });
+    })(),
+  );
 });
 
 describe("a record that has nothing", () => {
