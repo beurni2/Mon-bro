@@ -865,6 +865,41 @@ test("M06's conversation names the buyer by the request's reference alone (FQ48)
     expect(text).not.toContain(one);
 });
 
+test("M06's conversation gone while it shows leaves the shop's own lists on the phone, offline too (T7, T52)", async () => {
+  const { lead, offer } = awaWithOffer();
+  const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
+  offer.thread_id = thr.id;
+  await open("/pro/demandes");
+  const lists = () =>
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: keys.branch(BRANCH) })
+      .filter((query) => query.queryKey.length === 3 && query.state.data !== undefined)
+      .map((query) => query.queryKey[2]);
+  const kept = lists();
+  expect(kept).toContain("leads");
+  await act(() => {
+    navigation.push(`/pro/offres/conversation?id=${offer.id}`);
+  });
+  await settle();
+  expect(screen.getByText(QUESTION)).toBeTruthy();
+  const shops = sent("GET", "/v1/me/pro").length;
+  // Read again half a minute later, it isn't there for this shop any more.
+  world.threads.splice(0);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(THREAD_REFRESH_MS + 1_000);
+  });
+  expect(screen.queryByText(QUESTION)).toBeNull();
+  expect(lists()).toEqual(expect.arrayContaining(kept));
+  // Whether the shop is still this person's is asked once, not at each look.
+  const asked = sent("GET", "/v1/me/pro").length - shops;
+  expect(asked).toBeGreaterThan(0);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(sent("GET", "/v1/me/pro").length - shops).toBe(asked);
+});
+
 test("M06's conversation on an ended lead is read, never written", async () => {
   const { lead, offer } = awaWithOffer();
   thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }], { state: "read_only" });

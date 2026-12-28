@@ -48,6 +48,7 @@ import {
   type HoursErrors,
   type Slot,
 } from "./hours.ts";
+import { isTaken, standingShops } from "./place.ts";
 import { staleOf } from "./ProductsFlow.tsx";
 import { mayManage, oneLine } from "./words.ts";
 
@@ -295,8 +296,17 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
   function onSave() {
     if (!start) return;
     const next = { name: oneLine(shownName), address: oneLine(shownAddress) };
+    const { merchant_id: merchantId, zone } = active.branch;
+    const taken =
+      next.name !== start.name &&
+      isTaken(
+        next.name,
+        { id: branchId, merchantId, zone, business: context.merchant?.business_name ?? "" },
+        standingShops(context.pro),
+      );
     const missing = {
       ...(next.name === "" ? { name: tp("storefront.errors.name") } : {}),
+      ...(taken ? { name: tp("storefront.errors.sameName", { zone: zone.name }) } : {}),
       ...(next.address === "" ? { address: tp("storefront.errors.address") } : {}),
     };
     setErrors(missing);
