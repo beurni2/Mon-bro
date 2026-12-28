@@ -32,9 +32,14 @@ const [late = {}] = linesOf("late");
 const [oil = {}] = linesOf("ended");
 /** The fan's line once it has ended, as its page says it. */
 const ended = (name: string, id: string): Body => {
-  const { state, confirmed, final_xof } = plan(name);
+  const { state, confirmed, final_xof, cancelled_at } = plan(name);
   const line = Object.fromEntries(Object.entries(fan).filter(([field]) => field !== "provisional_xof"));
-  return { ...line, id, state, confirmed, being_paid: 0, free: 0, ...(final_xof === undefined ? {} : { final_xof }) };
+  return {
+    ...line,
+    ...{ id, state, confirmed, being_paid: 0, free: 0 },
+    ...(final_xof === undefined ? {} : { final_xof }),
+    ...(cancelled_at === undefined ? {} : { cancelled_at }),
+  };
 };
 const running = plan("running");
 const upfront = running["upfront"] as Body;
@@ -114,6 +119,22 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...read,
     body: { ...collecting, stock: { ...(collecting["stock"] as Body), short: 1 } },
   },
+  // Whoever reads works at its shop, or has a place in it (FQ150); then one that ended.
+  "web-plan-of-your-shop": { ...read, body: { ...running, your_part: "shop" } },
+  "web-plan-you-joined": { ...read, body: { ...plan("verifying"), your_part: "buyer" } },
+  "web-plan-of-your-shop-ended": { ...read, body: { ...plan("successful"), your_part: "shop" } },
+  // Cancelled a moment ago, then decided a moment ago; then two still to deal with long after the result, with a piece
+  // short, and one alone.
+  "web-plan-settling": { ...read, body: { ...plan("cancelled"), unsettled: 17, server_time: "2026-12-03T15:00:20Z" } },
+  "web-plan-settling-result": {
+    ...read,
+    body: { ...plan("successful"), unsettled: 30, server_time: "2026-12-04T18:06:20Z" },
+  },
+  "web-plan-settling-late": {
+    ...read,
+    body: { ...collecting, unsettled: 2, stock: { ...(collecting["stock"] as Body), short: 1 } },
+  },
+  "web-plan-settling-one": { ...read, body: { ...plan("unsuccessful"), unsettled: 1 } },
   // Closed to new buyers before it opens: nobody has paid yet.
   "web-plan-scheduled-stopped": { ...read, body: { ...plan("scheduled"), stops: ["not_open"] } },
   // Stopped by Mon Bro before it opens, and stopped while its shop lacks pieces; opened again, then open again in one

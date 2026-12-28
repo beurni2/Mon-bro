@@ -166,10 +166,8 @@ export default async function PlansPage({
                   {t("plans.list.confirmed", { confirmed: String(plan.confirmed), places: String(plan.places) })}
                 </td>
                 <td className="when" data-label={t("plans.list.colEnd")}>
-                  {/* A cancelled plan may never have reached its end: its line doesn't say when it was cancelled. */}
-                  {plan.state === "cancelled"
-                    ? t("plans.list.expectedEnd", { when: when(plan.closesAt) })
-                    : when(plan.closesAt)}
+                  {/* A cancelled plan ended there. */}
+                  {when(plan.cancelledAt ?? plan.closesAt)}
                 </td>
                 <td className="open">
                   <Link className="link-button" href={planHref(plan.id, list, cursor)} prefetch={false}>

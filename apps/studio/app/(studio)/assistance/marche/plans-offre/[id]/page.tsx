@@ -3,7 +3,8 @@
 // it, if anything; its places while they can be taken, then its last list and what was decided from it, or its
 // cancellation; every price, with the one that holds; what became of the purchases and of the pieces; its terms;
 // and what Mon Bro decided there. A price, a date, a place or a close never changes here; an administrator stops new
-// places, opens them again or cancels the plan, each on a page of its own (./act.tsx; FQ143). Counts alone: a person's
+// places, opens them again or cancels the plan, each on a page of its own (./act.tsx; FQ143), unless they
+// work at its shop or have a place in it: then another person decides (FQ150). Counts alone: a person's
 // purchase is read from their payment or their case.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
@@ -25,6 +26,7 @@ import {
   planHref,
   planListOf,
   planWords,
+  settlesLate,
   type Plan,
   type PlanClose,
 } from "../../../../../../src/plans.ts";
@@ -34,6 +36,7 @@ import { EVERY_SHOP, shopHref } from "../../../../../../src/shops.ts";
 import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { Icon } from "../../../../../icons.tsx";
+import { AnotherPerson } from "../../../../another-person.tsx";
 import { Facts, Lines, type Fact } from "../../../../facts.tsx";
 import { Simulation } from "../../../../finances/simulation.tsx";
 import { PageHead } from "../../../../head.tsx";
@@ -88,7 +91,9 @@ export default async function PlanPage({
         {trouble === null && acts.length === 0 ? null : (
           <div className="record-actions stack">
             {trouble}
-            {acts.length === 0 ? null : (
+            {acts.length === 0 ? null : plan.yourPart !== null ? (
+              <AnotherPerson to="plan" part={plan.yourPart} />
+            ) : (
               <section className="stack" aria-labelledby="actions-title">
                 <h2 id="actions-title">{t("review.actions")}</h2>
                 <ul className="action-list">
@@ -119,7 +124,7 @@ export default async function PlanPage({
 }
 
 /** What someone should look at: a result awaited too long; why nobody new can take part; or, once the plan has
- * ended, pieces the shop lacks for the buyers still to come. */
+ * ended, places still to deal with, and pieces the shop lacks for the buyers still to come. */
 function troubleOf(plan: Plan, when: When): ReactNode {
   const { late, resultExpectedAt, stops, state, confirmed, stock } = plan;
   if (late) {
@@ -145,10 +150,25 @@ function troubleOf(plan: Plan, when: When): ReactNode {
       </StatusPanel>
     );
   }
-  return stock.short === 0 ? null : (
-    <StatusPanel tone="critical" title={t("plans.page.shortTitle")} titleId="trouble-title">
-      <p>{t("plans.page.short")}</p>
-    </StatusPanel>
+  const waiting = settlesLate(plan);
+  return !waiting && stock.short === 0 ? null : (
+    <>
+      {waiting ? (
+        <StatusPanel tone="critical" title={t("plans.page.unsettledTitle")} titleId="unsettled-title">
+          <p>
+            {plan.unsettled === 1
+              ? t("plans.page.unsettledOne")
+              : t("plans.page.unsettledMany", { n: String(plan.unsettled) })}
+          </p>
+          <p>{t("plans.page.lateTell")}</p>
+        </StatusPanel>
+      ) : null}
+      {stock.short === 0 ? null : (
+        <StatusPanel tone="critical" title={t("plans.page.shortTitle")} titleId="trouble-title">
+          <p>{t("plans.page.short")}</p>
+        </StatusPanel>
+      )}
+    </>
   );
 }
 
@@ -178,6 +198,9 @@ const others = ({ notCounted }: PlanClose): Fact | null =>
       };
 /** A count worth a line only when there's one. */
 const some = (label: string, n: number): Fact | null => (n === 0 ? null : fact(label, n));
+/** The places its end hasn't reached yet; once that's late, they're said with what's wrong. */
+const settling = (plan: Plan): Fact | null =>
+  settlesLate(plan) ? null : some(t("plans.page.unsettled"), plan.unsettled);
 
 function Part({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
   return (
@@ -263,6 +286,7 @@ function Standing({ plan, when }: PartProps) {
             fact(t("plans.page.paid"), plan.confirmed),
             close === null ? null : others(close),
             back(plan),
+            settling(plan),
           ]}
         />
         <BackToo plan={plan} />
@@ -306,6 +330,7 @@ function End({ plan, close, when }: PartProps & { readonly close: PlanClose }) {
           some(t("plans.page.toCheck"), toCheck),
           others(close),
           back(plan),
+          settling(plan),
         ]}
       />
       <BackToo plan={plan} />
