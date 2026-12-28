@@ -84156,6 +84156,103 @@
                       }
                     }
                   },
+                  "other_shop": {
+                    "summary": "The partner took it for another shop, or didn't say which",
+                    "value": {
+                      "id": "pay_ben_riz_ailleurs",
+                      "reference": "W8RD-3KFM",
+                      "provider_reference": "SIM-PAY-000385",
+                      "account_reference": "B3KD-5RWU",
+                      "kind": "deposit",
+                      "state": "to_verify",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "amount_xof": 3000,
+                      "fees_xof": 0,
+                      "network": "Réseau A",
+                      "has_place": false,
+                      "refunds": [],
+                      "confirmed_back_xof": 0,
+                      "refund_owed_xof": 0,
+                      "can_check": false,
+                      "started_at": "2026-12-05T09:30:00Z",
+                      "server_time": "2026-12-05T10:00:00Z",
+                      "partner": {
+                        "status": "confirmed",
+                        "heard_at": "2026-12-05T09:31:00Z",
+                        "effective_at": "2026-12-05T09:31:00Z"
+                      },
+                      "order": {
+                        "id": "ord_ben_riz",
+                        "reference": "F6MJ-9DKB",
+                        "state": "open",
+                        "for": {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new",
+                          "branch": {
+                            "id": "br_alimentation_wend_pissy",
+                            "merchant_id": "mer_alimentation_wend",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          }
+                        },
+                        "maximum_price_xof": 15000,
+                        "share": {
+                          "amount_xof": 0,
+                          "state": "undecided",
+                          "reasons": []
+                        }
+                      },
+                      "history": [
+                        {
+                          "kind": "created",
+                          "at": "2026-12-05T09:30:00Z"
+                        },
+                        {
+                          "kind": "sent",
+                          "at": "2026-12-05T09:30:00Z",
+                          "amount_xof": 3000
+                        },
+                        {
+                          "kind": "heard",
+                          "at": "2026-12-05T09:31:00Z",
+                          "said": "confirmed",
+                          "amount_xof": 3000
+                        }
+                      ],
+                      "updated_at": "2026-12-05T09:31:00Z",
+                      "received_xof": 3000,
+                      "check": {
+                        "trouble": "mismatch",
+                        "since": "2026-12-05T09:31:00Z",
+                        "waits_for": "operator"
+                      },
+                      "difference": {
+                        "id": "dif_riz",
+                        "reference": "R3VN-7JLX",
+                        "resolved": false
+                      }
+                    }
+                  },
                   "received_twice": {
                     "summary": "A second debit for one payment: no place, all of it going back",
                     "value": {
@@ -92740,6 +92837,57 @@
                       ],
                       "missing_days": [],
                       "to_cover_xof": 1700,
+                      "server_time": "2026-12-08T10:00:00Z"
+                    }
+                  },
+                  "unread": {
+                    "summary": "A day's statement came, and one of its lines is dated another day",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "stm_1207",
+                          "simulated": true,
+                          "day": "2026-12-07",
+                          "received_at": "2026-12-08T05:50:00Z",
+                          "state": "differs",
+                          "lines": 14,
+                          "same": 13,
+                          "differences": 1,
+                          "open_differences": 1
+                        },
+                        {
+                          "id": "stm_1206",
+                          "simulated": true,
+                          "day": "2026-12-06",
+                          "received_at": "2026-12-07T05:50:00Z",
+                          "state": "agrees",
+                          "lines": 9,
+                          "same": 9,
+                          "differences": 0,
+                          "open_differences": 0
+                        },
+                        {
+                          "id": "stm_1204",
+                          "simulated": true,
+                          "day": "2026-12-04",
+                          "received_at": "2026-12-05T05:50:00Z",
+                          "state": "agrees",
+                          "lines": 11,
+                          "same": 11,
+                          "differences": 0,
+                          "open_differences": 0
+                        }
+                      ],
+                      "missing_days": [
+                        "2026-12-05"
+                      ],
+                      "unread_days": [
+                        {
+                          "day": "2026-12-05",
+                          "why": "another_day",
+                          "heard_at": "2026-12-08T10:00:00Z"
+                        }
+                      ],
                       "server_time": "2026-12-08T10:00:00Z"
                     }
                   },
@@ -115880,7 +116028,7 @@
         }
       },
       "ParticipationEnd": {
-        "description": "Why a place ended: payment_failed, nothing was taken; not_confirmed, the partner hadn't answered when the plan was decided; no_place, the payment came once the place was gone (F05), or after the close (F15); amount_mismatch, the partner took another sum than asked (F13); buyer_cancelled; payment_taken_back, the partner gave the money back itself, so Mon Bro owes nothing (F10); minimum_not_met; plan_cancelled, by the shop or by Mon Bro; not_supplied, the shop couldn't supply (F12); dispute, decided for the buyer. It's what was known when the place ended, and it never changes: `payment_state` and the amounts say what became of the money since. While `payment_state` is `pending` or `to_verify`, money may still be taken, or was and is being looked at: all of it would come back, and the buyer mustn't pay again (T35).",
+        "description": "Why a place ended: payment_failed, nothing was taken, or it was for another shop (F13); not_confirmed, the partner hadn't answered when the plan was decided; no_place, the payment came once the place was gone (F05), or after the close (F15); amount_mismatch, the partner took another sum than asked (F13); buyer_cancelled; payment_taken_back, the partner gave the money back itself, so Mon Bro owes nothing (F10); minimum_not_met; plan_cancelled, by the shop or by Mon Bro; not_supplied, the shop couldn't supply (F12); dispute, decided for the buyer. It's what was known when the place ended, and it never changes: `payment_state` and the amounts say what became of the money since. While `payment_state` is `pending` or `to_verify`, money may still be taken, or was and is being looked at: all of it would come back, and the buyer mustn't pay again (T35).",
         "type": "string",
         "enum": [
           "payment_failed",
@@ -116335,7 +116483,7 @@
         }
       },
       "PaymentTrouble": {
-        "description": "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
+        "description": "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56), and once its record has named another shop for a day, or none, `received_xof` has what it took and its difference offers to give it back (F13); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
         "type": "string",
         "enum": [
           "no_answer",
@@ -118521,7 +118669,7 @@
         }
       },
       "RefundReason": {
-        "description": "Why money goes back (spec §13): price_difference, paid more than the final price; minimum_not_met; seller_cancelled, the shop cancelled its Plan d’offre; plan_cancelled, Mon Bro cancelled it (S06); buyer_cancelled; not_supplied, the shop can't supply; no_place, a payment that came too late or twice; amount_mismatch, not the amount asked; not_asked, a debit Mon Bro never asked for, which no buyer reads; dispute, decided for the buyer (FQ128).",
+        "description": "Why money goes back (spec §13): price_difference, paid more than the final price; minimum_not_met; seller_cancelled, the shop cancelled its Plan d’offre; plan_cancelled, Mon Bro cancelled it (S06); buyer_cancelled; not_supplied, the shop can't supply; no_place, a payment that came too late or twice; amount_mismatch, not the amount asked; not_asked, a debit Mon Bro never asked for, which no buyer reads, or one taken for another shop than its sale’s (F13); dispute, decided for the buyer (FQ128).",
         "type": "string",
         "enum": [
           "price_difference",
@@ -129063,6 +129211,42 @@
             "maxItems": 366,
             "uniqueItems": true,
             "description": "Every day over, since the first payment was asked for or taken, whose statement isn't here, the last first, on every page. The server keeps asking, and a day stays until its statement comes."
+          },
+          "unread_days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "day",
+                "why",
+                "heard_at"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "description": "One of `missing_days`. A day in Ouagadougou (T48): \"2026-12-07\"."
+                },
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "another_day",
+                    "sums",
+                    "lines",
+                    "text"
+                  ],
+                  "description": "another_day, a line of it is dated another day; sums, its lines don't make its closing balance; lines, a line of it isn't one of a statement's; text, nothing in it can be read."
+                },
+                "heard_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+                  "description": "When it last came."
+                }
+              }
+            },
+            "maxItems": 366,
+            "description": "Of `missing_days`, those whose statement came and can't be read (T56), in the same order, so whoever asks the partner knows what for. Absent when there's none."
           },
           "to_cover_xof": {
             "type": "integer",

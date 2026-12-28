@@ -95,6 +95,8 @@ interface Settling {
   readonly payment: PaymentState;
   /** That payment took another sum than asked. */
   readonly another_sum: boolean;
+  /** That payment was taken for another shop than the plan's (F13). */
+  readonly another_shop: boolean;
 }
 
 /** What `its` comes to: confirmed, ended, or nothing yet. Once its plan ended its buyer reads what that says, for good. */
@@ -105,6 +107,7 @@ function comesTo({
   paid,
   payment,
   another_sum: anotherSum,
+  another_shop: anotherShop,
 }: Settling): "confirmed" | EndsBecause | null {
   if (planSays !== null) return planSays;
   if (over === "payment_taken_back" || over === "dispute") return over;
@@ -114,6 +117,7 @@ function comesTo({
   if (payment === "pending" || payment === "to_verify") return null;
   if (payment === "failed") return "payment_failed";
   if (payment === "reversed") return "payment_taken_back";
+  if (anotherShop) return "payment_failed";
   return anotherSum ? "amount_mismatch" : "no_place";
 }
 
@@ -125,7 +129,8 @@ async function openPlaceOf(tx: Tx, orderId: string): Promise<Settling | undefine
            EXISTS (SELECT 1 FROM app.campaign_end e
                    WHERE e.campaign_id = r.campaign_id AND e.decision_id IS NOT NULL) AS by_mon_bro,
            CASE WHEN o.state IN ('cancelled', 'failed') THEN o.ended_because END AS over, o.paid_by IS NOT NULL AS paid,
-           p.state AS payment, coalesce(d.taken_xof <> o.due_now_xof + o.buyer_fees_xof, false) AS another_sum
+           p.state AS payment, coalesce(d.taken_xof <> o.due_now_xof + o.buyer_fees_xof, false) AS another_sum,
+           p.for_another_shop AS another_shop
     FROM app.participation r
     JOIN app.paid_order o ON o.id = r.order_id
     JOIN app.payment p ON p.order_id = o.id AND p.repeats IS NULL

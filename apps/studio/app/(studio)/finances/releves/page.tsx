@@ -1,7 +1,8 @@
-// S12 / Relevés (spec §16, §19; ux §20; studio §9; T1, T6, T9, T38, T44, T56): the partner's statements, one a day, the last
-// first, each with what came of comparing it with Mon Bro's accounts. The server fetches them, so nobody uploads one; a
-// day whose statement hasn't come is named above the list, and so is what Mon Bro has to put at the partner (FQ149). Pages follow the API's cursor (`?curseur=`), opaque to Studio;
-// one the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. Only the fields shown reach the page
+// S12 / Relevés (spec §16, §19; ux §20; studio §9; T1, T6, T9, T38, T44, T56): the partner's statements, one a day, the
+// last first, each with what came of comparing it with Mon Bro's accounts. The server fetches them, so nobody uploads
+// one; a day whose statement hasn't come is named above the list, with why when it came and can't be read, and so is
+// what Mon Bro has to put at the partner (FQ149). Pages follow the API's cursor (`?curseur=`), opaque to Studio; one
+// the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. Only the fields shown reach the page
 // (src/statements.ts). A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks
 // (403) shows the refused state and keeps the session.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
@@ -12,7 +13,13 @@ import { redirect } from "next/navigation";
 import { call, type StatementPageBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { cursorIn } from "../../../../src/review-reports.ts";
-import { pickStatementPage, statementHref, statementsHref, statementWords } from "../../../../src/statements.ts";
+import {
+  pickStatementPage,
+  statementHref,
+  statementsHref,
+  statementWords,
+  type StatementPage,
+} from "../../../../src/statements.ts";
 import { t } from "../../../../src/page-strings.ts";
 import { dayWords } from "../../../../src/usage.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
@@ -90,7 +97,7 @@ export default async function StatementsPage({
         <Simulation on={page.items.some((item) => item.simulated)} />
         <p className="secondary">{t("common.refreshed", { time: when(page.serverTime) })}</p>
       </PageHead>
-      <Missing days={page.missing} />
+      <Missing days={page.missing} unread={page.unread} />
       {page.toCoverXof === null ? null : (
         <StatusPanel tone="neutral" title={t("statements.toCover.title", { amount: formatAmount(page.toCoverXof) })}>
           <p>{t("statements.toCover.why")}</p>
@@ -154,11 +161,21 @@ export default async function StatementsPage({
 /** The most days named: more than a week missing is one trouble, not many. */
 const NAMED = 7;
 
-/** The days whose statement hasn't come; nothing when every one has. */
-function Missing({ days }: { readonly days: readonly string[] }) {
+/** The days whose statement hasn't come, or can't be read, and why; nothing when every one is here. */
+function Missing({ days, unread }: Pick<StatementPage, "unread"> & { readonly days: readonly string[] }) {
   const [first, ...others] = days;
   if (first === undefined) return null;
   if (others.length === 0) {
+    const why = unread.get(first);
+    if (why !== undefined) {
+      return (
+        <StatusPanel tone="critical" title={t("statements.unread.one", { day: dayWords(first) })}>
+          <p>{t(`statements.unread.why.${why}`)}</p>
+          <p className="strong">{t("statements.unread.next")}</p>
+          <p>{t("statements.missing.body")}</p>
+        </StatusPanel>
+      );
+    }
     return (
       <StatusPanel tone="critical" title={t("statements.missing.one", { day: dayWords(first) })}>
         <p>{t("statements.missing.body")}</p>
@@ -171,11 +188,18 @@ function Missing({ days }: { readonly days: readonly string[] }) {
   return (
     <StatusPanel tone="critical" title={t("statements.missing.many", { n: String(days.length) })}>
       <ul className="plain-list">
-        {days.slice(0, named).map((day) => (
-          <li key={day}>{dayWords(day)}</li>
-        ))}
+        {days.slice(0, named).map((day) => {
+          const why = unread.get(day);
+          return (
+            <li key={day}>
+              {dayWords(day)}
+              {why === undefined ? null : <p className="secondary">{t(`statements.unread.why.${why}`)}</p>}
+            </li>
+          );
+        })}
         {more > 0 ? <li>{t("statements.missing.more", { n: String(more) })}</li> : null}
       </ul>
+      {unread.size > 0 ? <p className="strong">{t("statements.unread.nextMany")}</p> : null}
       <p>{t("statements.missing.bodyMany")}</p>
     </StatusPanel>
   );

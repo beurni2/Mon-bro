@@ -138,13 +138,15 @@ export interface Taken {
   readonly amountXof: number;
   /** When it says it took it. */
   readonly takenAt: bigint;
+  /** Whether it says it took it for another shop than its order's: it then pays for nothing. */
+  readonly forAnotherShop?: boolean;
 }
 
 /**
  * What came of it: it `pays` its order; it's `owed_back`, whole, fees included, since its order no longer waits for a
- * payment or already has one (T35); or it's `unexplained`, another sum than asked or one nobody asked for, and someone
- * looks into it (F13). Already recorded, nothing changes: it's `known`, or it `contradicts` what was recorded by its
- * sum or its order, and the partner's record is asked (T56).
+ * payment or already has one (T35); or it's `unexplained`, another sum than asked, for another shop, or one nobody asked
+ * for, and someone looks into it (F13). Already recorded, nothing changes: it's `known`, or it `contradicts` what was
+ * recorded by its sum or its order, and the partner's record is asked (T56).
  */
 export type DebitOutcome = "pays" | "owed_back" | "unexplained" | "known" | "contradicts";
 
@@ -189,7 +191,7 @@ export async function recordDebit(
     return { debitId: before.id, outcome: before.same ? "known" : "contradicts" };
   }
   const source = { id: debitId, happenedAt: taken.takenAt };
-  if (order === null || taken.amountXof !== order.dueNowXof + order.buyerFeesXof) {
+  if (order === null || taken.forAnotherShop === true || taken.amountXof !== order.dueNowXof + order.buyerFeesXof) {
     await post(tx, debitId, { kind: "payment_unexplained", taken: taken.amountXof }, source, now);
     return { debitId, outcome: "unexplained" };
   }

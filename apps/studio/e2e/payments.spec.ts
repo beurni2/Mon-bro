@@ -287,6 +287,17 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   await accessible(page);
   await shoot(page, "S09-paiement-montant-different");
 
+  // The sum asked, taken for another shop: it can go back too.
+  await mock(context, { getStudioPayment: "example=other_shop" });
+  await page.goto(`${LIST}/pay_ben_riz_ailleurs`);
+  const elsewhere = section(page, "Réponse qui ne correspond pas à la demande");
+  await expect(elsewhere).toContainText(
+    "Le partenaire a pris cet argent pour une autre boutique, ou sans dire laquelle.",
+  );
+  await expect(elsewhere).toContainText("S’il faut rendre cet argent, ouvrez la différence avec le partenaire.");
+  await expect(fact(section(page, "Montants"), "Reçu par le partenaire")).toHaveText(/^3\s+000/u);
+  await shoot(page, "S09-paiement-autre-boutique");
+
   // A debit nobody asked for: no sale, no buyer, no sum asked.
   await mock(context, { getStudioPayment: "example=not_asked" });
   await page.goto(`${LIST}/pay_unasked`);

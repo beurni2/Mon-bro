@@ -9,7 +9,7 @@ import { branchOf } from "../reservations.ts";
 import { operatorOf } from "../operators.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
-import { deniedUnasked, type PartnerStatus } from "./payments.ts";
+import { deniedUnasked, shopNamed, type PartnerStatus } from "./payments.ts";
 import { paidAfterAll } from "./payouts.ts";
 import {
   caseAboutForStudio,
@@ -52,8 +52,7 @@ export const refundAwaits = (tx: Tx) => tx`(
     tx,
     "refund",
     tx`r`,
-    tx`(SELECT b.merchant_id FROM app.debit d JOIN app.paid_order o ON o.id = d.order_id
-          JOIN app.branch b ON b.id = o.branch_id WHERE d.id = r.debit_id)`,
+    shopNamed(tx, tx`r.debit_id`),
   )})))))`;
 /**
  * Whether `r` is late at `at` (T1). One that waited for its shop's money could be sent from the moment it was all back,
@@ -180,6 +179,8 @@ interface RefundRow {
   readonly product_title: string | null;
   readonly branch_id: string | null;
   readonly merchant_id: string;
+  /** The shop it names to the partner. */
+  readonly names_shop: string | null;
   readonly branch_name: string;
   readonly zone_id: string;
   readonly zone_name: string;
@@ -216,11 +217,12 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
              tx,
              tx`f.refund_id = r.id OR (r.state IN ('due', 'submitted', 'exception') AND ${lacksFor(tx)})
                 OR (((r.state = 'submitted' AND r.partner_status = 'not_received') OR ${lostTrace(tx, "refund", tx`r`)})
-                      AND ${mayBeOf(tx, "refund", tx`r`, tx`b.merchant_id`)})`,
+                      AND ${mayBeOf(tx, "refund", tx`r`, shopNamed(tx, tx`r.debit_id`))})`,
            )} AS difference,
            d.taken_xof::float8 AS taken_xof, held.fees AS fees_xof, held.back AS back_xof, held.owed AS owed_xof,
            held.taken_back AS taken_back_xof, o.final_price_xof::float8 AS final_price_xof,
-           accepted.title AS product_title, o.branch_id, b.merchant_id, o.branch_name, o.zone_id, o.zone_name
+           accepted.title AS product_title, o.branch_id, b.merchant_id,
+           ${shopNamed(tx, tx`r.debit_id`)} AS names_shop, o.branch_name, o.zone_id, o.zone_name
     FROM app.refund r
     JOIN app.debit d ON d.id = r.debit_id
     JOIN app.payment p ON p.debit_id = d.id
@@ -275,10 +277,7 @@ export const refundSummary = (row: RefundRow) => ({
 });
 
 /** Whether one sent leaves again (T41), while the partner's last word is that it has nothing of it; undefined otherwise. */
-async function nextSending(
-  tx: Tx,
-  { id, merchant_id: merchant, doubted }: RefundRow,
-): Promise<NextSending | undefined> {
+async function nextSending(tx: Tx, { id, names_shop: merchant, doubted }: RefundRow): Promise<NextSending | undefined> {
   const its = await notHad(tx, "refund", id, merchant);
   if (its === undefined) return undefined;
   return its.over ? "none" : doubted || its.stated.length > 0 ? "kept" : "again";

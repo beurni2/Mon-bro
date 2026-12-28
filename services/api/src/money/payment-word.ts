@@ -75,19 +75,22 @@ interface Hearing {
 
 const moved = ({ status }: Movement): boolean => status === "confirmed" || status === "reversed";
 const mayHaveMoved = (movement: Movement): boolean => moved(movement) || movement.status === "unknown";
-/** Whether a movement is the one we asked for, but for its sum. */
-const asAsked = ({ payments: [first], merchant }: Case, movement: Movement): boolean =>
-  movement.kind === "collection" &&
-  movement.currency === "XOF" &&
-  movement.merchant === merchant &&
-  movement.reference === first.reference;
+/** Whether a movement is a payment under our reference, whatever its sum and whichever shop it names. */
+const underOurs = ({ payments: [first] }: Case, movement: Movement): boolean =>
+  movement.kind === "collection" && movement.currency === "XOF" && movement.reference === first.reference;
+/** Whether it's the one we asked for, but for its sum. */
+const asAsked = (held: Case, movement: Movement): boolean =>
+  underOurs(held, movement) && movement.merchant === held.merchant;
+/** Whether it's a payment's own, but for its sum: one taken for another shop is, whichever its partner names since. */
+const asHeld = (held: Case, payment: Payment, movement: Movement): boolean =>
+  payment.forAnotherShop ? underOurs(held, movement) : asAsked(held, movement);
 /** Whether it's a movement whose money we recorded for this payment. */
 const isDebitOf = (payment: Payment, movement: Movement): boolean =>
   payment.debitId !== null && payment.providerReference === movement.providerReference;
 /** Whether it says of a payment's money what we hold of it. */
 const agrees = (held: Case, payment: Payment, movement: Movement): boolean =>
   isDebitOf(payment, movement) &&
-  asAsked(held, movement) &&
+  asHeld(held, payment, movement) &&
   movement.amount === payment.takenXof &&
   movement.status === (payment.state === "reversed" ? "reversed" : "confirmed");
 
@@ -102,11 +105,7 @@ export async function applyWord(tx: Tx, held: Case, word: Word): Promise<void> {
   await examinePayments(tx, held.partner, await lockPayments(tx, held.payments[0].id), held.now, word);
 }
 async function hearWord(tx: Tx, held: Case, word: Word): Promise<void> {
-  /** The case after what was just done: every lock is held, so nobody else changed it. */
-  const hearing = async (): Promise<Hearing> => {
-    const order = await lockOrder(tx, held.order.id);
-    return { tx, held: { ...held, order, payments: await lockPayments(tx, held.payments[0].id) }, word };
-  };
+  const hearing = () => asItIs({ tx, held, word });
 
   const movements = word.from === "message" ? [word.movement] : (word.movements ?? []);
   await lockDebitsOfNobody(tx, held.partner, movements);
@@ -119,6 +118,12 @@ async function hearWord(tx: Tx, held: Case, word: Word): Promise<void> {
     if (word.latest) return conclude(await hearing(), word);
   }
   if (ask) await askRecord(tx, (await hearing()).held.payments[0], held.now);
+}
+
+/** The case after what was just done: every lock is held, so nobody else changed it. */
+async function asItIs({ tx, held, word }: Hearing): Promise<Hearing> {
+  const order = await lockOrder(tx, held.order.id);
+  return { tx, held: { ...held, order, payments: await lockPayments(tx, held.payments[0].id) }, word };
 }
 
 /**
@@ -142,7 +147,8 @@ async function hear(hearing: Hearing, movement: Movement): Promise<boolean> {
 
   if (debited !== undefined) {
     const words = await says(hearing, debited, status, movement);
-    if (right && movement.amount === debited.takenXof && status === "reversed" && debited.state !== "reversed") {
+    const its = asHeld(held, debited, movement) && movement.amount === debited.takenXof;
+    if (its && status === "reversed" && debited.state !== "reversed") {
       await takeBack(tx, held.order, debited, movement, now, words);
       return false;
     }
@@ -203,6 +209,7 @@ async function conclude(hearing: Hearing, answer: Answer): Promise<void> {
   const named = await namedFor(tx, held.payments);
   const ended = await endedElsewhere(tx, held.partner, [...named, ...movements.map((each) => each.providerReference)]);
   const others = movements.filter(({ providerReference }) => !ended.includes(providerReference));
+  if (caughtUp && (await takeForAnother(hearing, others))) return conclude(await asItIs(hearing), answer);
   /** Money it says moved under our reference, or may have, and that isn't recorded as this payment's. */
   const strange = others.some(
     (movement) => mayHaveMoved(movement) && !held.payments.some((payment) => isDebitOf(payment, movement)),
@@ -233,6 +240,41 @@ async function conclude(hearing: Hearing, answer: Answer): Promise<void> {
       ...(!agreed && believed && payment.state !== "reversed" ? doubtful(payment, "answers_disagree", now) : {}),
     });
   }
+}
+
+/** How long the partner's record may still put right the shop that it says a payment was for. */
+const FOR_ANOTHER_AFTER_MS = 86_400_000;
+/**
+ * Records the payments among `movements` that the partner says it took under our reference for another shop, or for one it
+ * doesn't name (F13): each is posted as what it is, unexplained, and a person has it given back (./give-back.ts). Only its
+ * record says so, and it may be put right for a day: the payment is then the one we asked for. True when one was.
+ */
+async function takeForAnother(hearing: Hearing, movements: readonly Movement[]): Promise<boolean> {
+  const { tx, held } = hearing;
+  const { payments, now } = held;
+  const [first] = payments;
+  const theirs = movements.filter(
+    (movement) =>
+      moved(movement) &&
+      underOurs(held, movement) &&
+      !asAsked(held, movement) &&
+      !payments.some((payment) => isDebitOf(payment, movement)),
+  );
+  if (theirs.length === 0) return false;
+  const saidLong = await tx<{ named: string }[]>`
+    SELECT provider_reference AS named FROM app.payment_event
+    WHERE payment_id = ${first.id} AND said IN ('confirmed', 'reversed')
+      AND provider_reference = ANY (${theirs.map(({ providerReference }) => providerReference)})
+    GROUP BY provider_reference HAVING min(at) <= ${pgInstant(later(now, -FOR_ANOTHER_AFTER_MS))}
+  `;
+  let took = false;
+  for (const movement of theirs) {
+    if (!saidLong.some(({ named }) => named === movement.providerReference)) continue;
+    const its = await asItIs(hearing);
+    const [asked] = its.held.payments;
+    if (await takeIn(its, movement, asked.debitId === null ? asked : null, {}, true)) took = true;
+  }
+  return took;
 }
 
 /**
@@ -311,10 +353,15 @@ const settled = (payment: Payment | null, state: "confirmed" | "failed" | "rever
   ...(payment === null || payment.settledAt === null ? { settled_at: moment(now) } : {}),
 });
 
-/** How a payment stands by what we posted of its money: nobody has said yet whose another sum than asked is. */
+/** What's to be checked of money that nobody has said yet whose it is: another sum than asked, or another shop's. */
+const unexplainedFor = (anotherShop: boolean): StoredTrouble => (anotherShop ? "mismatch" : "wrong_amount");
+
+/** How a payment stands by what we posted of its money. */
 async function asPosted(tx: Tx, payment: Payment, now: ServerNow): Promise<Columns> {
   const { unexplained_funds: unexplained = 0 } = payment.debitId === null ? {} : await heldOf(tx, payment.debitId);
-  return unexplained > 0 ? doubtful(payment, "wrong_amount", now) : settled(payment, "confirmed", now);
+  return unexplained > 0
+    ? doubtful(payment, unexplainedFor(payment.forAnotherShop), now)
+    : settled(payment, "confirmed", now);
 }
 
 /** The last the partner said, apart from what we hold (ux §19). */
@@ -372,18 +419,19 @@ async function lastSaid(tx: Tx, payment: Payment, movement: Movement | null): Pr
 
 /**
  * Records money that moved: for `payment`, or in a payment of its own that repeats the first one and only ever goes
- * back. False when that debit is already another payment's.
+ * back, as one taken `forAnotherShop` does. False when that debit is already another payment's.
  */
 async function takeIn(
   hearing: Hearing,
   movement: Movement,
   payment: Payment | null,
   words: Columns = {},
+  forAnotherShop = false,
 ): Promise<boolean> {
   const { tx, held } = hearing;
   const { partner, order, now } = held;
   const [first] = held.payments;
-  const debit = takenOf(partner, movement);
+  const debit = { ...takenOf(partner, movement), forAnotherShop };
   // The buyer of one that failed was told it took nothing, and may have paid again: what it took after all goes back. So
   // does what comes for a place that can no longer be given (F05).
   const mayPay =
@@ -397,8 +445,9 @@ async function takeIn(
   const columns = {
     debit_id: debitId,
     provider_reference: movement.providerReference,
+    ...(forAnotherShop ? { for_another_shop: true } : {}),
     ...(outcome === "unexplained"
-      ? { state: "to_verify", trouble: "wrong_amount", trouble_since: moment(now) }
+      ? { state: "to_verify", trouble: unexplainedFor(forAnotherShop), trouble_since: moment(now) }
       : settled(payment, "confirmed", now)),
   };
   let id = payment?.id;
@@ -536,7 +585,7 @@ export async function payWith(tx: Tx, paymentId: string, source: Source, now: Se
     SELECT ${us(tx, tx`taken_at`)} AS taken_us FROM app.debit WHERE id = ${payment.debitId}
   `;
   const takenAt = fromMicros(debit?.taken_us);
-  if (payment.orderId === null || payment.debitId === null || takenAt === null)
+  if (payment.orderId === null || payment.debitId === null || payment.forAnotherShop || takenAt === null)
     throw new Error("payment-word: only a payment of an order's pays for it");
   await payAfterAll(tx, await lockOrder(tx, payment.orderId), payment.debitId, source, now);
   await confirmTaken(tx, payment, takenAt, now);

@@ -530,7 +530,8 @@ describe("how a payment stands", () => {
       const done = say();
       const strange = say({ providerReference: `${done.providerReference}-B`, merchant: "another" });
       world.record(done, strange);
-      await world.pass(3 * DAY);
+      // The record has a day to put right the shop of the second one (./money-elsewhere.test.ts).
+      await world.pass(23 * HOUR);
       expect(await world.payment(order)).toMatchObject({ state: "to_verify", trouble: "answers_disagree", pays: true });
       const events = () => world.sql<{ event: string }[]>`
         SELECT event_type AS event FROM app.outbox_event WHERE aggregate_id = ${payment.id} ORDER BY aggregate_version`;

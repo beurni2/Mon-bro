@@ -53,7 +53,7 @@ import { askPartner } from "./money/payment-jobs.ts";
 import type { Partner } from "./money/payments.ts";
 import { askPayout } from "./money/payout-jobs.ts";
 import { askRefund } from "./money/refund-jobs.ts";
-import { missingDays } from "./money/statements.ts";
+import { missingDays, unreadDays } from "./money/statements.ts";
 import { moneyOfDifference, ownMoney } from "./money/whose.ts";
 import type { Refused } from "./pro.ts";
 import { send } from "./respond.ts";
@@ -124,6 +124,7 @@ export async function listStudioStatements(
       tx`${cursor === undefined ? tx`true` : tx`s.day < ${cursor}::date`} ORDER BY s.day DESC, s.id COLLATE "C" LIMIT ${limit + 1}`,
     );
     const missing = deps.partner === undefined ? [] : await missingDays(tx, deps.partner, now);
+    const unread = deps.partner === undefined ? [] : await unreadDays(tx, deps.partner, missing);
     const toCover = deps.partner === undefined ? 0 : await toCoverXof(tx, deps.partner);
     await record(tx, request, operator.userId, "statement.list", null, null, now);
     const shown = rows.slice(0, limit);
@@ -132,6 +133,15 @@ export async function listStudioStatements(
       page: {
         items: shown.map(statementSummary),
         missing_days: missing,
+        ...(unread.length === 0
+          ? {}
+          : {
+              unread_days: unread.map(({ day, why, heardAt }) => ({
+                day,
+                why,
+                heard_at: contractInstant(heardAt ?? 0n),
+              })),
+            }),
         ...(toCover === 0 ? {} : { to_cover_xof: toCover }),
         ...(last === undefined ? {} : { next_cursor: last.day }),
         server_time: contractInstant(now.epochMicroseconds),

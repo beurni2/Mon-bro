@@ -2948,10 +2948,12 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     StudioStatementPage: [
       "items:StudioStatementSummary[]",
       "missing_days[]",
+      "unread_days:StudioStatementPage.unread_days[]",
       "to_cover_xof",
       "next_cursor",
       "server_time",
     ],
+    "StudioStatementPage.unread_days": ["day", "why", "heard_at"],
     StudioStatementSummary: [
       "id",
       "simulated",

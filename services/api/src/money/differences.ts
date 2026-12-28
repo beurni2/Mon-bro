@@ -25,7 +25,7 @@ import { heldOfEach } from "./journal.ts";
 import { changesOf, firstDay } from "./partner-account.ts";
 import { MOST_SENT, NEVER_HAD_MS, RECORD_LAG_MS, type Word } from "./partner-talk.ts";
 import type { Movement, StatementLine } from "./partner.ts";
-import type { Columns, Partner, Payment } from "./payments.ts";
+import { shopNamed, type Columns, type Partner, type Payment } from "./payments.ts";
 import { us, type Sql } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
@@ -515,7 +515,10 @@ export async function gapsOfPayments(
     const lines = await inStatements(tx, partner, kind, names, ours, merchant);
     return lines.filter(({ reference }) => isTheirs(reference));
   };
-  const [lines, backs] = [await has("collection"), await has("reversal")];
+  // One taken for another shop is ours all the same, whichever its line names.
+  const ofAnother = payments.flatMap(({ forAnotherShop, providerReference: its }) => (forAnotherShop && its) || []);
+  const asKept = (line: Told): Told => (ofAnother.includes(line.reference) ? { ...line, elsewhere: false } : line);
+  const [lines, backs] = [(await has("collection")).map(asKept), (await has("reversal")).map(asKept)];
   /** The line of a movement, taken out of `from`. */
   const lineOf = (from: Told[], reference: string): Told[] => {
     const place = from.findIndex((line) => line.reference === reference);
@@ -655,8 +658,7 @@ export async function gapsOfInstruction(
            ${
              table === "refund"
                ? tx`(SELECT p.id FROM app.payment p WHERE p.debit_id = i.debit_id) AS payment_id,
-                    (SELECT b.merchant_id FROM app.debit d JOIN app.paid_order o ON o.id = d.order_id
-                     JOIN app.branch b ON b.id = o.branch_id WHERE d.id = i.debit_id) AS merchant_id`
+                    ${shopNamed(tx, tx`i.debit_id`)} AS merchant_id`
                : tx`NULL AS payment_id, i.merchant_id`
            }
     FROM app.${tx(table)} i WHERE i.id = ${id}

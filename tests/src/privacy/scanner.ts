@@ -258,7 +258,8 @@ const DIFFERENCES = {
   "StudioMoneyHealth.oldest_open_refund": OLDEST,
   "StudioMoneyHealth.oldest_unsettled_payout": OLDEST,
   "StudioMoneyHealth.oldest_open_difference": OLDEST,
-  StudioStatementPage: ["items", "missing_days", "to_cover_xof", "next_cursor", "server_time"],
+  StudioStatementPage: ["items", "missing_days", "unread_days", "to_cover_xof", "next_cursor", "server_time"],
+  "StudioStatementPage.unread_days": ["day", "why", "heard_at"],
   StudioStatementSummary: STATEMENT,
   StudioStatement: [
     ...STATEMENT,

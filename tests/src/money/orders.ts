@@ -141,6 +141,7 @@ export async function removeOrders(sql: Sql, others: readonly string[] = []): Pr
     const days = ["statement_line", "partner_statement", "account_day_entry", "account_day"] as const;
     await unkept(tx, [...told, ...days, "journal_line", "journal_entry"], async () => {
       for (const table of [...told, ...days]) await tx`DELETE FROM app.${tx(table)}`;
+      await tx`DELETE FROM app.unread_statement`;
       // What two people said of money that's no payment's: the partner's fees, and what's lost.
       const outside = tx`SELECT id FROM app.journal_entry WHERE debit_id IS NULL`;
       await tx`DELETE FROM app.journal_line WHERE entry_id IN (${outside})`;

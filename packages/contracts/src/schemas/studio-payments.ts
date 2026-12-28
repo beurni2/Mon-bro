@@ -298,7 +298,7 @@ export const StudioRefundRelaunch = named(
 
 export const PaymentTrouble = named(
   "PaymentTrouble",
-  "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
+  "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56), and once its record has named another shop for a day, or none, `received_xof` has what it took and its difference offers to give it back (F13); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
   Type.Enum(["no_answer", "answers_disagree", "wrong_amount", "not_asked", "unknown_status", "mismatch", "taken_back"]),
 );
 

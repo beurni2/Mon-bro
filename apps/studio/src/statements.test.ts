@@ -50,6 +50,12 @@ describe("the days compared", () => {
       open: 1,
     });
     expect(pickStatementPage(example("listStudioStatements", "none"))).toMatchObject({ items: [], missing: [] });
+    // A server of the version before says nothing of it.
+    expect(pickStatementPage(example("listStudioStatements", "some"))?.unread).toEqual(new Map());
+    expect(pickStatementPage(example("listStudioStatements", "unread"))).toMatchObject({
+      missing: ["2026-12-05"],
+      unread: new Map([["2026-12-05", "another_day"]]),
+    });
   });
 
   it("are refused whole when one can't be read", () => {
@@ -73,6 +79,9 @@ describe("the days compared", () => {
     const page = example("listStudioStatements", "some");
     for (const missing_days of [undefined, "2026-12-05", ["hier"]]) {
       expect(pickStatementPage({ ...page, missing_days })).toBeNull();
+    }
+    for (const unread_days of ["2026-12-05", [{ day: "2026-12-05" }], [{ day: "2026-12-05", why: "tired" }]]) {
+      expect(pickStatementPage({ ...page, unread_days })).toBeNull();
     }
   });
 });

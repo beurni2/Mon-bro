@@ -339,6 +339,19 @@ const wrongSum = {
   updated_at: day5("09:31"),
   server_time: READ,
 };
+/** The partner took the 3 000 asked, for another shop: its record has said so for a day (F13). */
+const otherShop = {
+  ...wrongSum,
+  id: "pay_ben_riz_ailleurs",
+  reference: "W8RD-3KFM",
+  received_xof: 3_000,
+  check: { trouble: "mismatch", since: day5("09:31"), waits_for: "operator" },
+  history: [
+    step("created", day5("09:30")),
+    step("sent", day5("09:30"), { amount_xof: 3_000 }),
+    step("heard", day5("09:31"), { said: "confirmed", amount_xof: 3_000 }),
+  ],
+};
 const notAsked = {
   id: "pay_unasked",
   reference: "X2HG-9LVP",
@@ -488,6 +501,7 @@ export const STUDIO_PAYMENT_EXAMPLES: Record<string, Examples> = {
     },
     refund_late: { summary: "Confirmed; all of it owed back, and late", value: huilePage },
     wrong_amount: { summary: "The partner took another sum than asked", value: wrongSum },
+    other_shop: { summary: "The partner took it for another shop, or didn't say which", value: otherShop },
     received_twice: { summary: "A second debit for one payment: no place, all of it going back", value: twicePage },
     not_asked: { summary: "A debit Mon Bro never asked for", value: notAsked },
     taken_back: { summary: "Taken back by the partner after the pickup: who bears it isn't settled", value: takenBack },

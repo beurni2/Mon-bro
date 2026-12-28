@@ -436,8 +436,8 @@ describe("another sum than asked", () => {
     return answered(await as(who, "GET", `differences/${row?.id ?? ""}`));
   }
   const kinds = (its: Json) => (its["options"] as Json[]).map(({ kind }) => kind);
-  /** The partner took more than was asked for Awa's place. */
-  async function wrong(planId: string): Promise<Taken> {
+  /** The partner took more than was asked for Awa's place, or took it otherwise by `over`. */
+  async function wrong(planId: string, over: { amount: number } | { merchant: string } = { amount: 5_000 }) {
     const its = await takes(planId, awa);
     const taken = paying.adapter.lookupCollection.bind(paying.adapter);
     await plays.play("collection", its.reference, "no_message");
@@ -446,7 +446,7 @@ describe("another sum than asked", () => {
     partner.lookupCollection = async (reference) => {
       const heard = await taken(reference);
       if (reference !== its.reference) return heard;
-      return { ...heard, movements: heard.movements.map((each) => ({ ...each, amount: 5_000 })) };
+      return { ...heard, movements: heard.movements.map((each) => ({ ...each, ...over })) };
     };
     await paying.worked(its.paymentId);
     return its;
@@ -515,6 +515,27 @@ describe("another sum than asked", () => {
     });
     expect(await booked(its)).toEqual(["cancelled", "no_place", ["5000 amount_mismatch"]]);
     expect(await numbers(planId)).toEqual([2, 0, 0, 12_000]);
+  });
+
+  it("or taken for another shop, a day later it can only go back, and that ends the place (F13)", async () => {
+    const planId = await joining.plan(at, PAIR);
+    let its = await wrong(planId, { merchant: "mer_another" });
+    expect(await theirPlace(its)).toMatchObject({ state: "checking", payment_state: "to_verify" });
+    kit.clock.advance(25 * 60 * MINUTE);
+    await paying.worked(its.paymentId);
+    awa = await counter.again(buyer(awa));
+    its = { ...its, who: awa };
+    expect(await theirPlace(its)).toMatchObject({ state: "checking", payment_state: "to_verify", paid_xof: 0 });
+    const finance = await operator(kit, "finance");
+    const difference = await differenceOf(its, finance);
+    expect([kinds(difference), difference["give_back_xof"]]).toEqual([[], 3_000]);
+    const returns = `differences/${idOf(difference)}/returns`;
+    const reason = { reason: "Payé à une autre boutique." };
+    made(await as(finance, "POST", returns, reason, Number(difference["version"])));
+    expect(await theirPlace(its)).toMatchObject({
+      ...{ state: "ended", ended_because: "payment_failed", paid_xof: 0, refund_owed_xof: 3_000 },
+    });
+    expect(await booked(its)).toEqual(["cancelled", "no_place", ["3000 not_asked"]]);
   });
 
   it("can only go back once its buyer left, or its shop cancelled the plan (F06, F13)", async () => {

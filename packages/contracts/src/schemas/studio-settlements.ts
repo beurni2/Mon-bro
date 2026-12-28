@@ -344,6 +344,23 @@ export const StudioStatementPage = named(
       description:
         "Every day over, since the first payment was asked for or taken, whose statement isn't here, the last first, on every page. The server keeps asking, and a day stays until its statement comes.",
     }),
+    unread_days: opt(
+      Type.Array(
+        Type.Object({
+          day: day("One of `missing_days`."),
+          why: Type.Enum(["another_day", "sums", "lines", "text"], {
+            description:
+              "another_day, a line of it is dated another day; sums, its lines don't make its closing balance; lines, a line of it isn't one of a statement's; text, nothing in it can be read.",
+          }),
+          heard_at: instant("When it last came."),
+        }),
+        {
+          maxItems: 366,
+          description:
+            "Of `missing_days`, those whose statement came and can't be read (T56), in the same order, so whoever asks the partner knows what for. Absent when there's none.",
+        },
+      ),
+    ),
     to_cover_xof: opt(
       totalXof(
         "What Mon Bro has to put at the partner now, on every page: the fees and the losses approved so far, less what it already put in (`own_money`). Absent when that's nothing.",

@@ -309,9 +309,10 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
         [value.reversed_at, value.taken_back_xof].map((each) => each !== undefined),
         where,
       ).toEqual(Array(2).fill(state === "reversed"));
-      // Only someone here can settle another amount than asked, or a debit nobody asked for.
-      const trouble = (value.check as JsonObject | undefined)?.trouble;
-      const ours = trouble === "wrong_amount" || trouble === "not_asked";
+      // Only someone here can settle another amount than asked, a debit nobody asked for, or one taken for another shop.
+      const trouble = (value.check as JsonObject | undefined)?.trouble as string;
+      const ours =
+        ["wrong_amount", "not_asked"].includes(trouble) || (trouble === "mismatch" && "received_xof" in value);
       expect(value.can_check, where).toBe(state === "pending" || (state === "to_verify" && !ours));
       expect(value.check !== undefined, where).toBe(state === "to_verify" || state === "reversed");
       if (value.has_place === true) expect(state, where).toBe("confirmed");
