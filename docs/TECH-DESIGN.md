@@ -106,7 +106,8 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
 - **The authorization module** (`services/api/src/authz/`) answers "may this actor do this to this object, in this state", and owns the serializers, one per audience, each with its field whitelist (T6, T9). Routes, jobs, matching, notifications, public pages and share images all go through it.
 - **The time module** reads `clock_timestamp()` after the locks, plus the `dev` offset (T1, T5). One reading leaves the offset out: real time, for the Studio authenticator's codes only, which follow real time (ADR-039).
 - **Commands** follow T54's order. Idempotency receipts live in `idempotency_record`; editable objects carry a version for `If-Match`.
-- **The outbox and jobs** (spec §31). Events commit with their business change. Jobs are claimed with leases (`FOR UPDATE SKIP LOCKED`), retried with backoff and jitter, and dead-lettered with an alert. Consumers record the ids they processed in the same transaction (T55).
+- **No question to the database waits for ever** (`services/api/src/db/connection.ts`). Each process has its own number of connections, and each transaction of the API and of the worker says how long a statement, a wait for a lock and a silence may last. A request of the API stopped so answers 503, and a command's key makes it safe to send again (T54). `Deps.sql` opens transactions and nothing else, so only a process's first questions, as it starts, and the `ops` scripts have the driver's own limit alone. The health check has a connection no request can take, and a migration that finds its table in use gives way and tries again (`docs/plans/stage-4-database-limits.md`).
+- **The outbox and jobs** (spec §31). Events commit with their business change. Jobs are claimed with leases (`FOR UPDATE SKIP LOCKED`), retried with backoff and jitter, and dead-lettered with an error in the log; one that gave up, an evaluation of the models apart, tries again a day later. Studio tells an administrator what is half an hour late (« Travail automatique »), and `GET /v1/health/work` says only whether anything is (`services/api/src/late-work.ts`, `docs/plans/stage-6-service-page.md`). Consumers record the ids they processed in the same transaction (T55).
 - **The provider inbox** (spec §15). Each callback is authenticated, stored once under a unique key, and acknowledged after it's durable. A worker then validates it and applies the transition (T56).
 - **Adapters:**
     - `sms`: `dev` test numbers until a provider is approved (FQ11);
@@ -161,7 +162,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
 - **Hosts.** Fly's own `*.fly.dev` hosts until the founder's domain exists (FQ15). The domain is needed before Stage 5's app links.
 - **Staging** waits until the public launch (ADR-004). The restore drill runs on a temporary Supabase project.
 - **Deploys.** `deploy-dev` runs on a push to `main`, once that commit's `ci` has passed: the migrations, then the API, then Studio, the site and the Supabase probe side by side (ADR-074). When the next PR may merge is in `docs/MILESTONES.md`, "Lanes". `deploy-prod` is run by hand, at the founder's request, after a gate.
-- **Recovery** (spec §33). The targets are RPO 15 minutes and RTO 4 hours, with a restore drill passed before live money. Supabase's daily backups alone don't meet a 15-minute RPO: point-in-time recovery is an add-on, decided before Gate D (`docs/LIMITATIONS.md`).
+- **Recovery** (spec §33). The targets are RPO 15 minutes and RTO 4 hours, with a restore drill passed before live money. Supabase's daily backups alone don't meet a 15-minute RPO: point-in-time recovery is an add-on, decided before Gate D (`docs/LIMITATIONS.md`). Neither holds the files of the two buckets nor the keys kept in Fly alone, and a daily backup leaves out the passwords of the roles we made (`monbro_app`, set by `db/bootstrap.sql`). So the drill restores the files with the database (spec §33) and sets that password again, and we write down what losing a key would cost and who holds its copy.
 - **Feature switches** (spec §33) by zone, branch, feature, network and payment model, held in the database and changed only through Studio (S14), with a reason and an audit event. Paid joins are a switch that stays off outside `dev` (T44).
 
 ## 9. Testing
@@ -232,17 +233,19 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 | `ai-eval` | By hand, from `main`, with a run's id to go on with that one; its file comes in slice 7b's CI-configuration PR | `ops ai-eval` (`docs/plans/stage-2a-evaluation.md` section 8): asks `dev`'s worker to read the AI evaluation's cases, waits an hour at most, and puts the report on `evidence` under `gates/gate-b/ai/`. Apart from `ops`'s group, where every deploy would wait with it |
 | `load` | By hand | k6 against `dev` |
 
-**What `ci` runs.** On Linux, in twelve jobs side by side (ADR-074):
+**What `ci` runs.** On Linux, in fourteen jobs side by side (ADR-074):
 - `node`: lint, typecheck and formatting across the workspace, the copy lint over every string file, the contract's generation with a check that nothing changed, every package's unit tests, and the dependencies' audit;
 - `mobile`: the app's Jest tests, `expo export` for both platforms, and the Expo Go check (T61);
 - `web`: both web apps' builds, the API's image, built from `infra/api/Dockerfile` and checked by running it (`services/api`'s `build` script, `scripts/image.ts`; ADR-024, `docs/plans/stage-0.md` slice 8a), and the site's Playwright smoke tests;
 - `studio-1` to `studio-4`: Studio's Playwright smoke tests, in four parts;
-- `database-1` and `database-2`: the integration tests, in two parts;
+- `database-1` to `database-4`: the integration tests, in four parts, their files dealt out longest first so that the parts take as long as each other (`tests/src/parts.ts`);
 - `privacy`: the privacy matrix and the leak scanner;
 - `tools`: every `tools/ci/*_test.py`, the journal tools' among them;
 - `guards`: the guards and the ratchet, below, with a full checkout (`fetch-depth: 0`), so that they can compare with `origin/main`.
 
 Each `database` job and `privacy` has its own Postgres service, at Supabase's major version with pgvector at the version `dev`'s project offers (`tools/ci/toolchain.py`, ADR-048), bootstrapped as a role made like Supabase's `postgres` (ADR-020).
+
+**Every test file runs** (`TESTS`, `tools/ci/ci_steps.py`): `unit`, `privacy` and `app` compare what their runner says it ran with the test files in git, and the parts below compare their list with them. A step fails on a test file that wasn't run or that no step runs, and on a skipped test.
 
 **A step in parts** (`PARTS`, `tools/ci/ci_steps.py`): each part tells the last job which tests it ran and which there are, and that job passes only if the parts together ran each one once. A part fails on a skipped test, and on a package with such tests that `PARTS` doesn't name. To add a part, raise its number there and add its job to `ci.yml`, in a CI-configuration PR.
 
