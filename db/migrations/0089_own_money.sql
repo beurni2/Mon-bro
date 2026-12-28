@@ -1,4 +1,4 @@
--- 0088: money that Mon Bro itself puts at the partner, for the losses and the partner's fees that it bears
+-- 0089: money that Mon Bro itself puts at the partner, for the losses and the partner's fees that it bears
 -- (docs/plans/stage-4-own-money.md; spec §15, §16; T34, T38, T40, T43; FQ127, FQ128, FQ149): an entry of its own,
 -- outside any payment, that only a correction approved by a second person posts, about money that came in and that nothing
 -- of ours explains. It pays no buyer and no shop by itself. No row changes.
@@ -60,6 +60,14 @@ CREATE OR REPLACE VIEW app.account_move WITH (security_invoker = true) AS
               WHEN app.journal_change(l.account, l.side, l.amount_xof) > 0 THEN 'in' ELSE 'out' END AS side,
          app.journal_change(l.account, l.side, l.amount_xof) AS change_xof
   FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id AND l.account = 'partner_clearing';
+
+-- ---- What Mon Bro lost of a sale and hasn't put back yet may hold what its shop is paid, so a case's preview may say it
+-- (0083). Nothing writes it yet: until then the database takes one more word than the server says.
+ALTER TABLE app.case_decision_preview
+  DROP CONSTRAINT case_decision_preview_still_held_by_check,
+  ADD CONSTRAINT case_decision_preview_still_held_by_check CHECK (still_held_by OPERATOR(pg_catalog.<@) ARRAY[
+    'dispute', 'partner_difference', 'account_not_verified', 'shop_restricted', 'refund_open', 'payment_reversed',
+    'loss_to_cover']);
 
 -- ---- The correction that says so, of a difference alone.
 ALTER TABLE app.correction
