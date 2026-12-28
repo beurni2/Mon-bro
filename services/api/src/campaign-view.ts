@@ -269,21 +269,22 @@ export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Rec
   };
 }
 
-/** A plan's page for its shop (the contract's BranchCampaign; M14). */
+/** A plan's page for its shop (the contract's BranchCampaign; M14, M15), with what it brought once it succeeded. */
 export function branchCampaignOf(
   row: CampaignRow,
   deps: Pick<Deps, "storage">,
   now: ServerNow,
+  result?: Record<string, unknown>,
 ): Record<string, unknown> {
   const buyers = row.gives_back;
   const back_xof = buyers * row.upfront_xof;
-  // What a plan that succeeded brings (M15, `result`) comes with its purchases (docs/plans/stage-6-close.md section 8).
   const money = RUNNING.includes(row.state) ? { if_cancelled: { buyers, back_xof } } : { back_xof };
   return {
     ...branchCardOf(row, deps),
     ...termsOf(row, now),
     registration_id: row.registration_id,
     ...(row.state === "successful" ? {} : money),
+    ...(result === undefined ? {} : { result }),
     // Mon Bro cancels none yet (`api/st6-studio`).
     ...(row.state === "cancelled" && row.ended_us !== null
       ? { cancelled: { at: instant(row.ended_us), by: "shop" } }

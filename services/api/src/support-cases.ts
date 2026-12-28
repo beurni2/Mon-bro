@@ -46,9 +46,9 @@ import { us } from "./money/reads.ts";
 import { operatorOf } from "./operators.ts";
 import { signPrivatePhotos } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
-import { heldAt, idsOf, lapsedAt } from "./reservation-holds.ts";
+import { heldAt, idsOf } from "./reservation-holds.ts";
 import { agreedVariant, agreedVersion, offerAgreed } from "./reservation-making.ts";
-import { readBranchRef } from "./reservations.ts";
+import { readBranchRef, readState } from "./reservations.ts";
 import { send } from "./respond.ts";
 import {
   aboutShop,
@@ -61,7 +61,7 @@ import {
   type Bearer,
   type CaseDecision,
 } from "./shop-side.ts";
-import { comesAgain, shopAppeals } from "./side-state.ts";
+import { comesAgain, shopAppeals, sideHolds } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -132,7 +132,7 @@ export interface CaseRow {
   readonly seen_us: string;
   readonly account_reference: string | null;
   readonly phone_suffix: string | null;
-  /** A pickup problem not resolved whose reservation is still held (`app.check_reservation_whole`). */
+  /** It keeps something from being handed over (`holdsHandover`). */
   readonly on_hold: boolean;
 }
 
@@ -152,6 +152,21 @@ export const studioState = (tx: postgres.TransactionSql) =>
   tx`(CASE WHEN (c.state = 'resolved' OR c.kind = 'money_recovery') AND ${shopAppeals(tx)} THEN 'appealed'
            ELSE c.state END)`;
 
+/**
+ * Whether the case `c` keeps something from being handed over: a pickup problem not resolved whose reservation is still
+ * held (`app.check_reservation_whole`); or a buyer's report about the sale of what a plan has for them to collect, not
+ * decided (T25; ./reservation-holds.ts `heldByCase`).
+ */
+export const holdsHandover = (tx: postgres.TransactionSql) => tx`(CASE c.kind
+  WHEN 'pickup_problem'
+  THEN c.resolved_at IS NULL AND EXISTS (SELECT 1 FROM app.reservation h WHERE h.id = c.reservation_id AND h.on_hold)
+  WHEN 'payment_problem'
+  THEN EXISTS (SELECT 1 FROM app.branch_case b
+               JOIN app.participation its ON its.order_id = b.order_id AND its.ended_at IS NULL
+               JOIN app.reservation h ON h.participation_id = its.id AND h.state = 'reserved'
+               WHERE b.case_id = c.id AND ${sideHolds(tx)})
+  ELSE false END)`;
+
 /** Whether a decision waits to be applied to the case `c` (./case-decisions.ts). */
 const decisionWaits = (tx: postgres.TransactionSql) =>
   tx`EXISTS (SELECT 1 FROM app.waiting_decision w WHERE w.case_id = c.id AND w.applied_at IS NULL)`;
@@ -169,11 +184,10 @@ export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            ${us(tx, tx`c.next_news_at`)} AS next_news_us, c.version, ${us(tx, tx`c.opened_at`)} AS opened_us, ${us(tx, tx`c.updated_at`)} AS updated_us,
            ${us(tx, seenAt(tx))} AS seen_us,
            u.reference AS account_reference, pg_catalog.right(p.phone_e164, 2) AS phone_suffix,
-           (c.kind = 'pickup_problem' AND c.resolved_at IS NULL AND COALESCE(r.on_hold, false)) AS on_hold
+           ${holdsHandover(tx)} AS on_hold
     FROM app.support_case c
     LEFT JOIN app.app_user u ON u.id = c.user_id
     LEFT JOIN app.user_phone p ON p.user_id = c.user_id
-    LEFT JOIN app.reservation r ON r.id = c.reservation_id
     LEFT JOIN app.app_user au ON au.id = c.assignee_id
     LEFT JOIN app.app_user ru ON ru.id = c.resolved_by
     WHERE ${rest}
@@ -220,7 +234,7 @@ async function counterSubject(
            (SELECT v.title FROM app.catalog_version v
             WHERE v.entry_id = ${agreedVariant(tx)} AND v.number = ${agreedVersion(tx)}) AS title,
            r.branch_id,
-           (CASE WHEN ${lapsedAt(tx, at)} THEN 'expired' ELSE r.state END) AS reservation_state,
+           ${readState(tx, at)} AS reservation_state,
            (CASE WHEN d.id IS NOT NULL THEN 'collected'
                  WHEN ${heldAt(tx, at)} THEN 'ready'
                  ELSE 'cancelled' END) AS purchase_state,

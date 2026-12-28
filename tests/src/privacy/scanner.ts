@@ -721,7 +721,7 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     // What a plan adds to what it made (B23, M12, M16; ADR-078): the plan, the final price, what of it was paid online.
-    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late"],
+    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late", "ended_because"],
     Reservation: [
       "id",
       "source",
@@ -1211,8 +1211,9 @@ const AUDIENCES: Readonly<
     BranchProductChanged: ["outcome", "registration_id", "registration"],
     BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration"],
     BranchProductRejected: ["outcome", "variant_id", "condition", "registration_id", "reason"],
-    // What a plan adds to what it made (B23, M12, M16; ADR-078): the plan, the final price, what of it was paid online.
-    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late"],
+    // What a plan adds to what it made (B23, M12, M16; ADR-078): the plan, the final price, what of it was paid online; why
+    // it ended, for whoever reads a sale's case there, and for the others only when the shop couldn't supply it (T9).
+    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late", "ended_because"],
     // The branch's reservations (M12; spec §14; FQ45, FQ48; T8, T13): each by its purchase's reference, the
     // product as reserved, the quantity, what the counter collects, the deadline and its state now; never a
     // code, the buyer, the request or its budget.
@@ -1354,11 +1355,16 @@ const AUDIENCES: Readonly<
       "final_xof",
       ...["upfront", "cancel_before", "pickup", "next", "result_expected_at", "stops", "if_cancelled", "server_time"],
       // Once it has ended: when, what goes back, and that its shop cancelled it, never who of the shop.
-      ...["decided_at", "back_xof", "cancelled"],
+      ...["decided_at", "back_xof", "cancelled", "result"],
     ],
     "BranchCampaign.cancelled": ["at", "by"],
     CampaignNext: ["missing", "unit_xof"],
     CampaignIfCancelled: ["buyers", "back_xof"],
+    // What it brought once it has succeeded (M15): sums and counts, never which buyer.
+    CampaignResult: [
+      ...["final_xof", "buyers", "online_xof", "counter_xof", "left_to_collect_xof"],
+      ...["to_hand_over", "handed_over", "late", "on_hold", "ended"],
+    ],
     PickupPlace: ["address", "landmark", "hours"],
     PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
     PayoutNetwork: ["id", "name"],

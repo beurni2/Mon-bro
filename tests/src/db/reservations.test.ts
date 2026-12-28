@@ -544,6 +544,16 @@ describe("a reservation at commit", () => {
           await sp`SELECT 1 / 0`;
         }),
       ).toBe(DIVIDED);
+      // Ended by a case, whole, where no case cancelled it.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await ended("resolved")(sp);
+          await release(sp);
+          await applied(w, [5, 5, 0, 0], 3)(sp);
+          await voided(sp);
+          await whole(sp);
+        }),
+      ).toBe(REFUSED);
       // Whole: released once, voided, expired at its deadline.
       await ended("expired")(tx);
       await release(tx);

@@ -14,6 +14,7 @@ import { mayPublish } from "./authz/campaigns.ts";
 import { previewOf, publisher, soldBy } from "./campaign-drafts.ts";
 import { closeAt, endCampaign, lockCampaign } from "./campaign-end.ts";
 import { fillPool } from "./campaign-pool.ts";
+import { resultOf } from "./campaign-result.ts";
 import { unreadable, type Draft } from "./campaign-terms.ts";
 import { branchCampaignOf, branchCardOf, campaignRows, campaignsAt, type CampaignRow } from "./campaign-view.ts";
 import {
@@ -260,7 +261,7 @@ async function follower(deps: Deps, tx: Tx, request: FastifyRequest): Promise<{ 
   return allowed(deps, tx, request, { action: "branch.campaigns", branch }, false);
 }
 
-/** One plan as its shop follows it (getBranchCampaign; M14). Another branch's answers as one that isn't there (T7). */
+/** One plan as its shop follows it (getBranchCampaign; M14, M15). Another branch's answers as one that isn't there (T7). */
 export async function getBranchCampaign(
   deps: Deps,
   request: FastifyRequest,
@@ -278,7 +279,7 @@ export async function getBranchCampaign(
     );
     const [row] = rows;
     if (row === undefined) return { refusal: "NOT_FOUND" } as const;
-    return { view: branchCampaignOf(row, deps, now) };
+    return { view: branchCampaignOf(row, deps, now, await resultOf(tx, row, now)) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   return send(reply, 200, "branch", "BranchCampaign", answer.view);

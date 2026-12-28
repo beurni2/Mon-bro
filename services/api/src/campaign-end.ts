@@ -7,7 +7,8 @@
 // payments it hasn't settled, for ten minutes at most; then how many count decides, and sets the one final price. Either
 // end is decided whole in its row: every page reads from it at once what became of each place and what comes back. Then
 // each place's job gives a buyer who counted the final price and what they collect, and ends any other with its order; in
-// both, what comes back is owed from there (T39).
+// both, what comes back is owed from there (T39). A buyer whose money goes back after that leaves what they'd have
+// collected to the shop (`endPurchase`; docs/plans/stage-6-purchase-ends.md).
 
 import { closeOutcome, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
@@ -17,8 +18,10 @@ import { makePurchase } from "./campaign-purchases.ts";
 import { VERIFICATION_US } from "./campaign-terms.ts";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
-import { lockOrder, setFinalPrice, type PaidOrder } from "./money/paid-orders.ts";
 import { finishJob, jobAt, jobDue, jobsDue, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
+import { lockOrder, setFinalPrice, type PaidOrder } from "./money/paid-orders.ts";
+import { endHold } from "./reservation-holds.ts";
+import { reservationAt } from "./reservations.ts";
 import { lockLine, lockVariants, type Condition, type Line } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { fromMicros, pgInstant } from "./time/instants.ts";
@@ -255,13 +258,37 @@ export async function closeCampaign(deps: WorkerDeps, job: ClaimedJob): Promise<
   });
 }
 
+/** What a purchase that ended with its buyer's money came to, for its log line. `over`: its unit was given back already. */
+export type PurchaseOutcome = "ended" | "over" | "gone" | "superseded";
+
+/**
+ * The worker's `campaign.purchase` job, once a buyer's money goes back after their purchase was made: the partner took
+ * their payment back, or a case returned it. It read ended from that instant (./reservation-holds.ts `endedWithMoney`),
+ * so nobody hands it over. Here its unit goes back to the shop's free stock, once (T22), and its code is void (T13).
+ */
+export async function endPurchase(deps: WorkerDeps, job: ClaimedJob): Promise<PurchaseOutcome> {
+  return deps.sql.begin(async (tx): Promise<PurchaseOutcome> => {
+    const its = await reservationAt(tx, job.subjectId, false);
+    if (its === undefined) {
+      const now = await deps.clock.sample(tx);
+      return (await finishJob(tx, job, now)) ? "gone" : "superseded";
+    }
+    const line = await lockLineOf(tx, its);
+    const held = await reservationAt(tx, job.subjectId, true);
+    const now = await deps.clock.sample(tx);
+    const ends = held?.over === true;
+    if (ends) await endHold(tx, line, held, { state: "resolved" }, now);
+    return (await finishJob(tx, job, now)) ? (ends ? "ended" : "over") : "superseded";
+  });
+}
+
 /** The stock line a plan's units are on. */
 interface PlansLine {
   readonly branch_id: string;
   readonly variant_id: string;
   readonly condition: Condition;
 }
-/** Locks it, its product first, shared (T24). The caller holds the plan. */
+/** Locks it, its product first, shared (T24). A caller that holds the plan too took it before. */
 async function lockLineOf(tx: Tx, { branch_id: branchId, variant_id: variantId, condition }: PlansLine): Promise<Line> {
   await lockVariants(tx, [variantId], "share");
   return lockLine(tx, { branchId, variantId, condition });

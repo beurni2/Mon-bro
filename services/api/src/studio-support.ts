@@ -69,6 +69,7 @@ import {
   caseRows,
   evidenceOf,
   historyOf,
+  holdsHandover,
   instantOf,
   lockCaseAndOrder,
   nextNewsOf,
@@ -338,8 +339,7 @@ const GROUPS = ["h", "w", "r"] as const;
 
 /** Holds first, then the cases waiting (an appeal too), then the resolved; the oldest opened first, then id. */
 const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
-  (CASE WHEN c.kind = 'pickup_problem' AND c.resolved_at IS NULL
-             AND EXISTS (SELECT 1 FROM app.reservation h WHERE h.id = c.reservation_id AND h.on_hold) THEN 0
+  (CASE WHEN ${holdsHandover(tx)} THEN 0
         WHEN c.resolved_at IS NULL OR c.state = 'appealed' OR ${shopAppeals(tx)} THEN 1 ELSE 2 END),
   (EXTRACT(EPOCH FROM c.opened_at) * 1000000)::int8, c.id COLLATE "C"`;
 

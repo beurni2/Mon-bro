@@ -675,7 +675,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
        WHERE c.reservation_id IN (${reservations})
           OR c.purchase_id IN (SELECT p.id FROM app.purchase p WHERE p.reservation_id IN (${reservations}))`,
   );
-  await tx`DELETE FROM app.job WHERE kind = 'reservation.lapse' AND subject_id IN (${reservations})`;
+  await tx`DELETE FROM app.job WHERE kind IN ('reservation.lapse', 'campaign.purchase') AND subject_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential DISABLE TRIGGER pickup_credential_kept`;
   await tx`DELETE FROM app.pickup_credential WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential ENABLE TRIGGER pickup_credential_kept`;

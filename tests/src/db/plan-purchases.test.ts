@@ -1,6 +1,6 @@
 // What a buyer collects from a Plan d'offre that succeeded is held by db/migrations/0090_plan_purchase.sql, and to the
-// final price of their order by 0091_place_sold.sql (docs/plans/stage-6-close-money.md), whatever the
-// API sends (spec §9, §13, §14; ADR-078; T22, T23, T36, T39; docs/plans/stage-6-purchase.md): one reservation for a place
+// final price of their order by 0091_place_sold.sql (docs/plans/stage-6-close-money.md), and ends with their money by
+// 0092_purchase_ended.sql (docs/plans/stage-6-purchase-ends.md), whatever the API sends (spec §9, §13, §14; ADR-078; T22, T23, T36, T39; docs/plans/stage-6-purchase.md): one reservation for a place
 // that counted, at the plan's terms and its final price; its unit from the plan's pool, moved once; what's left to pay;
 // and no deadline that ends it. Each test writes its own rows, in a transaction that is rolled back.
 import { randomBytes } from "node:crypto";
@@ -326,6 +326,40 @@ describe("a buyer's final price and their purchase (0092; F09, F11)", () => {
         await buys(sp, plan, first);
       };
       expect(await committed(tx, dearer), "at another price").toBe(REFUSED);
+    });
+  });
+});
+
+describe("a purchase that ends with its buyer's money (0093; F10, F14; T22)", () => {
+  it("ends once their place has, whole: its unit given back and its code void", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { plan, first } = await succeeded(tx);
+      const reservation = await buys(tx, plan, first);
+      const [its] = await tx<{ user_id: string }[]>`SELECT user_id FROM app.participation WHERE id = ${first}`;
+      const [onHand = 0, free = 0, reserved = 0, pooled = 0] = await units(tx, plan);
+      const over = (leave: string) =>
+        tried(tx, async (sp) => {
+          if (leave !== "place") await ends(sp, first, THEN, "payment_taken_back");
+          if (leave !== "unit") {
+            const as = { source: "reservation", by: its?.user_id ?? "", campaign: null };
+            await moves(plan, { reason: "release", delta: [0, 1, -1, 0, 0], reservation, ...as })(sp);
+          }
+          if (leave !== "code")
+            await sp`UPDATE app.pickup_credential SET voided_at = ${THEN} WHERE reservation_id = ${reservation}`;
+          if (leave !== "reservation")
+            await sp`UPDATE app.reservation SET state = 'resolved', version = 2, updated_at = ${THEN}, ended_at = ${THEN}
+                     WHERE id = ${reservation}`;
+          await sp`SELECT app.check_reservation_whole(${reservation})`;
+          if (leave === "nothing") expect(await units(sp, plan)).toEqual([onHand, free + 1, reserved - 1, pooled, 0]);
+        });
+      expect(await over("nothing")).toBe(TAKEN);
+      for (const part of ["place", "unit", "code", "reservation"]) expect(await over(part), part).toBe(REFUSED);
+      // Until the worker comes, it still holds its unit: its place alone has ended.
+      const waits = tried(tx, async (sp) => {
+        await ends(sp, first, THEN, "dispute");
+        await sp`SELECT app.check_reservation_whole(${reservation})`;
+      });
+      expect(await waits).toBe(TAKEN);
     });
   });
 });

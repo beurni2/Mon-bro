@@ -45,7 +45,7 @@ The final price is that of the greatest threshold reached by how many counted; b
 | Who | A successful plan | One below its minimum |
 |---|---|---|
 | Everyone (B16, W01) | `successful`, how many counted, « Prix final », when it was decided; the price reached is marked in the list | `unsuccessful`, how many had paid, no price marked |
-| Its shop (M14) | the same. What it earns (M15's `result`) comes with 7d, once each buyer's money and purchase follow | the same, and the sum that goes back |
+| Its shop (M14) | the same. What it earns (M15's `result`) comes with 7d (`docs/plans/stage-6-purchase-ends.md`) | the same, and the sum that goes back |
 | A buyer who counted (B21) | `counted`: what's left to pay at the shop, or what comes back when they paid in full, « à venir » | ended, `minimum_not_met`, with what comes back |
 | One who didn't | ended, and why: not confirmed in time, refused, another sum… | the same |
 
