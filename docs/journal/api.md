@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-28 10:39 UTC, api/st6-purchase-cases
+**Updated:** 2026-12-28 11:08 UTC, api/st6-purchase-cases
 
 - **PRs:**
     - `api/st6-purchase-cases` (from `main` at `c5b10d3`), its PR next: Stage 6's slice 9b, Mon Bro's own cases about what a plan's buyer collects (`docs/plans/stage-6-purchase-cases.md`; S07, M19, FQ135, FQ140). `services/api/src/purchase-cases.ts` opens `purchase_not_collected` once a purchase's last day has passed, and ends it when it's handed over or its money goes back; an administrator may give the money back, never leave it to the shop. `purchase_not_supplied` opens with what the shop said, and is closed. The buyer reads neither. Migration 0098.

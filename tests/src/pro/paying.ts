@@ -72,10 +72,15 @@ export class Paying {
     if (line?.["kind"] !== kind) throw new Error(`paying: the worker did ${JSON.stringify(line)}`);
     return line["outcome"];
   }
-  /** The messages the partner has to send now reach our route, and the worker hears them, with everything else it has to do. */
+  /**
+   * The messages the partner has to send now reach our route, and the worker hears them, with everything else it has to do.
+   * What was due already, from a file's earlier tests, is counted first: only what goes on from there can never end.
+   */
   async heard(): Promise<number> {
     const sent = await this.said();
-    for (let jobs = 0; jobs < 100; jobs += 1) if ((await this.turn()) === null) return sent;
+    const now = new Date(Number(this.kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+    const due = await this.kit.sql`SELECT 1 FROM app.job WHERE state = 'queued' AND run_at <= ${now}`;
+    for (let jobs = 0; jobs < due.count + 100; jobs += 1) if ((await this.turn()) === null) return sent;
     throw new Error("paying: the worker never came to rest");
   }
   /** The worker hears those messages before anything else it has to do. */
