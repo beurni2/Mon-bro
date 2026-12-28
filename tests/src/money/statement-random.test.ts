@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { ensurePayouts, reasonsOf, saleMoney, type StatementLine } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
+import { randomId } from "../random.ts";
 import { operator } from "../support/money-cases.ts";
 import { moneyOf, offeredOn, proposedOn, type Bears } from "../support/recovery-cases.ts";
 import { answered, people, refusal, type Json } from "./asks.ts";
@@ -50,8 +51,8 @@ const meet = (what: string, times = 1) => void met.set(what, (met.get(what) ?? 0
 
 /**
  * What the last difference of each movement that a line names says the partner's balance has more than ours, or less: one
- * still open, or one where two people kept our side. What they said is a fee or lost left our books too, and is on our
- * side of any later one; one that the partner settled leaves nothing, nor does one where we kept our side and its
+ * still open, or one where two people kept our side. What they said is a fee or lost left our books too, and what they
+ * said is Mon Bro's own came into them: it's on our side of any later one; one that the partner settled leaves nothing, nor does one where we kept our side and its
  * statements came to say the same. Money nobody asked for that its statements lack is there all the same once two people
  * said so, and still to give back.
  */
@@ -77,7 +78,8 @@ async function explained({ sql: own }: PaymentWorld): Promise<number> {
              - coalesce(c.amount_xof, 0)
              + coalesce(m.xof, 0))), 0)::float8 AS xof
     FROM last f
-    LEFT JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved' AND c.kind IN ('partner_fee', 'loss')
+    LEFT JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved'
+      AND c.kind IN ('partner_fee', 'loss', 'own_money')
     LEFT JOIN app.payment p ON p.id = f.payment_id LEFT JOIN app.debit d ON d.id = p.debit_id
     -- What its statements still lack of money nobody asked for, though two people said that it's there.
     LEFT JOIN LATERAL (
@@ -88,20 +90,25 @@ async function explained({ sql: own }: PaymentWorld): Promise<number> {
         AND x.id <> f.id AND f.ours_recorded IS NOT TRUE) m ON true`;
   return row.xof;
 }
+const ENDS = new Map([
+  ["open", "open"],
+  ["keep_ours", "our side"],
+  ["own_money", "Mon Bro's"],
+]);
 /** What its account began a day with more than it should have, or less, though no line says it. */
 interface Night {
   readonly day: string;
   readonly xof: number;
 }
-/** How each of those nights ended: still open, our side kept, or written off by two people. Nothing else settles one. */
+/** How each of those nights ended: still open, our side kept, written off, or Mon Bro's own. Nothing else settles one. */
 async function endsOf({ sql: own }: PaymentWorld, nights: readonly Night[]) {
-  const found = await own<(Night & { readonly end: "open" | "keep_ours" | "partner_fee" | "loss" })[]>`
+  const found = await own<(Night & { readonly end: "open" | "keep_ours" | "partner_fee" | "loss" | "own_money" })[]>`
     SELECT f.provider_reference AS day, (CASE f.direction WHEN 'in' THEN 1 ELSE -1 END * f.partner_xof)::float8 AS xof,
            coalesce(c.kind, f.settled_by, 'open') AS end
     FROM app.difference f LEFT JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved'
     WHERE f.movement = 'off_statement' ORDER BY f.day`;
   expect(found.map(({ day, xof }) => ({ day, xof }))).toEqual(nights);
-  for (const { end } of found) expect(["open", "keep_ours", "partner_fee", "loss"]).toContain(end);
+  for (const { end } of found) expect(["open", "keep_ours", "partner_fee", "loss", "own_money"]).toContain(end);
   return found;
 }
 /** What the partner holds less than our books, as its last statement ended; below 0 where it holds more. */
@@ -129,6 +136,7 @@ describe("made-up days, each with its statement", () => {
       ...["ours_only", "partner_only", "amount", "given back", "corrected: refused", "corrected: keep_ours"],
       ...["corrected: a fee or a loss", "put right", "brought back", "borne: shop_bears", "borne: loss"],
       ...["changed at night", "changed back", "a night's: open", "a night's: our side", "a night's: written off"],
+      ...["a night's: Mon Bro's", "corrected: own_money", "Mon Bro's put in", "Mon Bro's taken out"],
     ];
     const lacking = () => all.filter((what) => (met.get(what) ?? 0) === 0);
     // A run's ids are new each time, and what it comes across with them: until all of it came, others follow.
@@ -143,6 +151,8 @@ describe("made-up days, each with its statement", () => {
 
 async function play(world: PaymentWorld, run: number, hears: { messages: boolean; answers: boolean }): Promise<void> {
   const draw = drawn(run);
+  // Of the weeks that follow the first ones, half have each line right: what's in doubt is then settled more often.
+  const right = run > TO && draw.chance(0.5);
   const shops = [await paidShop(world), await paidShop(world)];
   const [admin, finance] = [await operator(world, "admin"), await operator(world, "finance")];
   await ensurePayouts(world);
@@ -181,7 +191,7 @@ async function play(world: PaymentWorld, run: number, hears: { messages: boolean
       hears.answers = !draw.chance(0.35);
       await act(world, draw, { shops, admin, finance, open, more });
       await world.pass((1 + draw.upTo(90)) * MINUTE);
-      await misstate(world, draw);
+      if (!right) await misstate(world, draw);
     }
     await nextDay(world);
   }
@@ -194,16 +204,21 @@ async function play(world: PaymentWorld, run: number, hears: { messages: boolean
   // By now their statements have each taking back.
   for (let left = 2 * (await missing(world)).length; left > 0; left -= 1)
     await bearOne(world, draw, { admin, finance });
+  // With every day here and compared, two people may settle most of what's left: half of the time they do.
+  for (let left = right || draw.chance(0.5) ? 10 : 0; left > 0; left -= 1) {
+    await giveBack(world, admin);
+    await correctOne(world, draw, { admin, finance });
+    await world.pass(MINUTE);
+  }
   await nextDay(world);
 
   const last = await compared(world, today(world, -1));
   expect(last).toMatchObject({ compared: true });
   const ends = await endsOf(world, nights);
-  // What was written off left our books too.
+  // What was written off left our books too, and what's Mon Bro's own came into them.
   const left = ends.filter(({ end }) => end === "open" || end === "keep_ours").reduce((sum, { xof }) => sum + xof, 0);
   expect((last?.theirs ?? 0) - (last?.ours ?? 0)).toBe((await explained(world)) + left);
-  for (const { end } of ends)
-    meet(`a night's: ${end === "open" ? end : end === "keep_ours" ? "our side" : "written off"}`);
+  for (const { end } of ends) meet(`a night's: ${ENDS.get(end) ?? "written off"}`);
   // Money that nobody has said yet whose it is has a way out: a difference that says so, still open.
   const stuck = await world.sql<{ id: string }[]>`
     SELECT d.id FROM app.debit d
@@ -256,6 +271,7 @@ const KINDS = [
   "bear",
   "fee",
   "fee",
+  "put in",
   "send",
   "send",
   "send",
@@ -309,6 +325,7 @@ async function act(
   else if (kind === "correct") await correctOne(world, draw, its);
   else if (kind === "bear") await bearOne(world, draw, its);
   else if (kind === "put right") await putRight(world, draw, its.more);
+  else if (kind === "put in") putIn(world, draw, its.more);
   else if (kind === "fee")
     await (draw.chance(0.5)
       ? world.plays.charge(100 * (1 + draw.upTo(9)))
@@ -400,7 +417,9 @@ async function decideAsSaid(world: PaymentWorld, draw: Draw, who: string, its: J
   for (const { sale_id: sale, still_held_by: said } of frees) {
     const held = await heldNow(sale);
     expect([...held].sort()).toEqual([...said].sort());
-    expect(before.get(sale)).toEqual(expect.arrayContaining([...held]));
+    // But for a loss, whose sale may then wait for Mon Bro's own money.
+    const waits = its["kind"] === "loss" ? ["loss_to_cover"] : [];
+    expect([...(before.get(sale) ?? []), ...waits]).toEqual(expect.arrayContaining([...held]));
   }
   return decision;
 }
@@ -451,13 +470,15 @@ async function proposeOne(world: PaymentWorld, draw: Draw, { admin }: Two): Prom
   const open = await listed(world, admin, "open");
   if (open.length === 0) return false;
   const from = open.indexOf(draw.one(open));
+  // Half of the time, one whose only way out for now is that our side stands is left for later: another may come.
+  const enough = draw.chance(0.5) ? (each: string) => each !== "keep_ours" : () => true;
   let [id, read, kinds] = ["", {} as Json, [] as string[]];
   for (id of [...open.slice(from), ...open.slice(0, from)]) {
     read = await readDifference(world, admin, id);
     kinds = Object.keys(offered(read));
-    if (kinds.length > 0) break;
+    if (kinds.some(enough)) break;
   }
-  if (kinds.length === 0) return false;
+  if (!kinds.some(enough)) return false;
   // Our side is nearly always offered: the others come first when they are.
   const others = kinds.filter((each) => each !== "keep_ours");
   const kind = draw.one(others.length > 0 && draw.chance(0.7) ? others : kinds);
@@ -490,6 +511,25 @@ async function putRight(world: PaymentWorld, draw: Draw, more: More[]): Promise<
   const line = { ...its, amount, currency: "XOF", effectiveAt: world.now().epochMicroseconds } as const;
   more.push({ day: today(world), line });
   meet(back ? "brought back" : "put right");
+}
+/**
+ * Mon Bro puts money at the partner itself, which today's statement will say, and nothing of ours; or the partner takes some
+ * of it out again, under the same reference, as a transfer that didn't go through.
+ */
+function putIn(world: PaymentWorld, draw: Draw, more: More[]): void {
+  const there = more.filter(
+    ({ line: { providerReference: its } }) =>
+      its.startsWith("SIM-OWN") && more.filter(({ line }) => line.providerReference === its).length === 1,
+  );
+  const back = there.length > 0 && draw.chance(0.4) ? draw.one(there).line : undefined;
+  const line: StatementLine = {
+    ...{ kind: "withdrawal", direction: back === undefined ? "in" : "out", currency: "XOF", reference: null },
+    ...{ merchant: null, providerReference: back?.providerReference ?? `SIM-${randomId("OWN")}` },
+    amount: back === undefined ? 5_000 * (1 + draw.upTo(3)) : back.amount * draw.one([0.2, 1]),
+    effectiveAt: world.now().epochMicroseconds,
+  };
+  more.push({ day: today(world), line });
+  meet(back === undefined ? "Mon Bro's put in" : "Mon Bro's taken out");
 }
 const micros = (world: PaymentWorld) => new Date(Number(world.now().epochMicroseconds / 1000n)).toISOString();
 

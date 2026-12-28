@@ -76,6 +76,7 @@ describe("workGroups", () => {
       queue,
       title: `overview.queue.${queue}`,
       waiting,
+      isSum: false,
       link: { href, label },
     });
     const rows = [
@@ -95,6 +96,13 @@ describe("workGroups", () => {
     expect(shown(["admin"])).toEqual([{ ...group, rows }]);
     expect(workGroups(all(1), ["admin"], finance).at(-1)?.key).toBe("finance");
     expect(workGroups([], ["finance"], finance)).toHaveLength(1);
+    // What Mon Bro has to put at the partner is a sum, said in its title, between the differences and the cases (FQ149).
+    const toCover = { ...line("to_cover_xof", 1_700, "/finances/releves", "overview.open"), isSum: true };
+    expect(shown(["finance"], { ...finance, to_cover_xof: 1_700 })).toEqual([
+      { ...group, rows: [...rows, toCover, cases] },
+    ]);
+    expect(shown(["finance"], { ...finance, to_cover_xof: 0 })).toEqual([{ ...group, rows: [...rows, cases] }]);
+    expect(shown(["support"], { ...finance, to_cover_xof: 1_700 })).toEqual([]);
     // Support reads no payment, whatever the API sends; a count of none offers nothing to press.
     expect(shown(["support"])).toEqual([]);
     expect(shown(["finance"], { ...finance, payments_to_check: 0, simulated: false })).toMatchObject([

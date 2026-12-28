@@ -260,16 +260,20 @@ const choicesSoon = (difference: Difference): boolean =>
  *   its day hasn't been compared, or something else of it is in doubt.
  * - `others`: what the partner says it sent more of may be a fee or a loss only once its statements have it all and nothing
  *   else is in doubt. Until then, only our side may stand.
- * - `counted`: so does money that left with no line, once our accounts are known not to count it already, and no refund
- *   nor payout that left before waits for its answer. */
-export function choicesToCome(difference: Difference): "soon" | "later" | "others" | "counted" | null {
+ * - `counted`: so does money that left for nothing of ours, once our accounts are known not to count it already and, with
+ *   no line, no refund nor payout that left before waits for its answer.
+ * - `own`: nothing may be said of money that came in for nothing of ours until every statement is there, and no payment our
+ *   accounts have is missing at the partner: it may be that one, or Mon Bro's own. */
+export function choicesToCome(difference: Difference): "soon" | "later" | "others" | "counted" | "own" | null {
   if (choicesSoon(difference)) return "soon";
   const { state, movement, ours: own, partner, options, waitsFor } = difference;
   if (state !== "open" || waitsFor !== null) return null;
   const more = totalOf(partner) - totalOf(own);
+  const isStray = movement === "other" || movement === "off_statement";
+  if (isStray && partner?.direction === "in") return options.length === 0 ? "own" : null;
   if (options.length > 0) {
     if (options.some(({ kind }) => kind !== "keep_ours")) return null;
-    if (movement === "off_statement") return partner?.direction === "out" ? "counted" : null;
+    if (isStray) return partner?.direction === "out" ? "counted" : null;
     return (movement === "refund" || movement === "payout") && own !== null && more > 0 ? "others" : null;
   }
   const out = (own ?? partner)?.direction === "out" && movement !== "taken_back";

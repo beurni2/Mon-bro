@@ -6,11 +6,12 @@ import Link from "next/link";
 import { differenceHref } from "../../../../src/differences.ts";
 import { holdWords, type Hold } from "../../../../src/payouts.ts";
 import { refundHref } from "../../../../src/refunds.ts";
+import { statementsHref } from "../../../../src/statements.ts";
 import { t } from "../../../../src/page-strings.ts";
 import { caseHref, filterOf } from "../../assistance/dossiers/filter.ts";
 
 /** One reason, and the way to where it's settled. The two that hold the whole shop have no record of their own: they
- * say who settles them. */
+ * say who settles them. Nor has a loss that Mon Bro has still to cover: the statements say how much, in one sum (FQ149). */
 export function Why({
   hold,
   of,
@@ -29,6 +30,13 @@ export function Why({
         <span className="block secondary">{t("payouts.held.account")}</span>
       ) : null}
       {reason === "shop_restricted" ? <span className="block secondary">{t("payouts.held.restriction")}</span> : null}
+      {reason === "loss_to_cover" ? (
+        <span className="block">
+          <Link className="link-button" href={statementsHref()} prefetch={false}>
+            {t("payouts.held.openStatements")}
+          </Link>
+        </span>
+      ) : null}
       {followedIn === null ? null : (
         <span className="block">
           <Followed reason={reason} followedIn={followedIn} />

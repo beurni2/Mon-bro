@@ -36,6 +36,7 @@ import {
   heldMore,
   inDoubt,
   lacksIt,
+  nothingElseCame,
   outdateProposed,
   settleDifference,
   waitsForDifferences,
@@ -43,10 +44,11 @@ import {
 import type { InstructionTable } from "./instructions.ts";
 import { post, postOutside } from "./journal.ts";
 import { mayBeGone } from "./kept-ours.ts";
+import { coversMore } from "./own-funds.ts";
 import { payWith } from "./payment-word.ts";
 import type { Partner } from "./payments.ts";
 import { us, type Sql } from "./reads.ts";
-import { reasonsOf, salesMoney, type Corrected, type SaleMoney } from "./shares.ts";
+import { reasonsOf, salesMoney, withReason, type Corrected, type SaleMoney } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -141,16 +143,17 @@ async function factsOf(tx: Tx, { id }: DifferenceRead, now: ServerNow): Promise<
   return { ...facts, order: null };
 }
 
+/** Money that nothing of ours asked for: on a transfer that names nobody, or on no line. */
+const isStray = (movement: DifferenceRead["movement"]): boolean => movement === "other" || movement === "off_statement";
+
 /**
  * Which corrections a difference has, each with the sum it's about (docs/plans/stage-4-contract.md section 3). What left is
- * written off only if `mayWriteOff`: its statements have it all, our own movement beside it too, and no word of the
- * partner's says otherwise; or, with no line, once our books are known to miss it, and nothing of ours may still be it.
+ * written off only if `may`: its statements have it all, our own movement beside it too, and no word of the partner's says
+ * otherwise; or, with no line, once our books are known to miss it, and nothing of ours may still be it. What came in for
+ * nothing of ours has no answer before `may` too, once nothing else explains it: an earlier one would close for good what
+ * may be Mon Bro's own.
  */
-function kindsOf(
-  row: DifferenceRead,
-  facts: Facts,
-  mayWriteOff: boolean,
-): readonly (readonly [CorrectionKind, number])[] {
+function kindsOf(row: DifferenceRead, facts: Facts, may: boolean): readonly (readonly [CorrectionKind, number])[] {
   const { movement, direction, kind } = row;
   const [ours, theirs] = [row.ours_xof ?? 0, (row.partner_xof ?? 0) * (row.partner_times ?? 0)];
   const more = theirs - ours;
@@ -160,9 +163,16 @@ function kindsOf(
   const keeps = ["keep_ours", 0] as const;
   // Not less, but in parts, of one that still waits for its whole sum.
   if (more <= 0) return [keeps];
-  // Money that came in with no line has no payer to give it back to: only our side may stand.
-  if (direction === "in" || movement === "taken_back") return movement === "off_statement" ? [keeps] : [];
-  if (!mayWriteOff) return [keeps];
+  if (movement === "taken_back") return [];
+  // Money that came in for nothing of ours has no payer to give it back to: it's Mon Bro's own, all of it (FQ149); or our
+  // side stands: our books have it already, by a payment it has under another name or money it had taken and puts back.
+  if (direction === "in") {
+    if (!isStray(movement)) return [];
+    // More that comes later under one of its references isn't Mon Bro's by itself: that's another kind (0089).
+    if (kind !== "partner_only") return [keeps];
+    return may ? [keeps, ["own_money", more]] : [];
+  }
+  if (!may) return [keeps];
   // Money its buyer has by mistake and money still owed to them are settled together, not one written off.
   const owed = movement === "refund" && facts.owes_more;
   return [
@@ -186,21 +196,23 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
         certain &&
         (reference === row.provider_reference || (row.kind === "twice" && amountXof === row.partner_xof)),
     );
-  const mayWriteOff =
+  const itself = { id: row.id, xof: (row.partner_xof ?? 0) * (row.partner_times ?? 0) };
+  const mayWriteOff = async () =>
     doubts.length === 0 &&
     (await hasStated(tx, facts, row, its)) &&
-    (row.movement !== "off_statement" ||
-      (!facts.on_its_way &&
-        (await lacksIt(tx, facts, { id: row.id, xof: row.partner_xof ?? 0 })) &&
-        !(await mayBeGone(tx, facts, { xof: row.partner_xof ?? 0, day: row.day }))));
+    (row.movement !== "off_statement" || (!facts.on_its_way && (await lacksIt(tx, facts, itself)))) &&
+    !(isStray(row.movement) && (await mayBeGone(tx, facts, { ...itself, day: row.day, movement: row.movement })));
   // Another of its movements may still be the money we asked for.
-  const kinds = kindsOf(row, facts, mayWriteOff).filter(([kind]) => !confirms || clears(kind));
+  const may = await (row.direction === "in" ? nothingElseCame(tx, facts) : mayWriteOff());
+  const kinds = kindsOf(row, facts, may).filter(([kind]) => !confirms || clears(kind));
   const ends = confirms || its?.confirmed === true || its?.failed === true;
   const frees = new Map<boolean, Effect["frees"]>();
   for (const [kind] of kinds) {
     const then = { clears: clears(kind) && ends, confirms };
     if (!frees.has(then.clears)) frees.set(then.clears, await freed(tx, row, its, now, then));
   }
+  const loss = kinds.find(([kind]) => kind === "loss");
+  const uncovered = loss === undefined || its === null ? null : await uncoveredBy(tx, facts, its, loss[1]);
   return kinds.map(([kind, amount]) => ({
     kind,
     effect: {
@@ -212,11 +224,33 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
       left_xof: 0,
       ...(kind === "match_payment" && facts.order !== null ? { order: facts.order } : {}),
       ...(confirms ? { confirms_xof: its.amount_xof } : {}),
-      frees: frees.get(clears(kind) && ends) ?? [],
+      frees: (frees.get(clears(kind) && ends) ?? []).map((sale) =>
+        kind === "loss" && sale.sale_id === uncovered
+          ? { ...sale, still_held_by: withReason(sale.still_held_by, "loss_to_cover") }
+          : sale,
+      ),
     },
-    // Our side needs the partner's written answer; so does money that no line of its says anything of (T34).
-    needs_proof: (kind === "keep_ours" || row.movement === "off_statement") && !facts.has_proof,
+    // Our side needs the partner's written answer; so does money that no line of its says anything of (T34), and Mon Bro's
+    // own needs what says where it came from.
+    needs_proof: (kind === "keep_ours" || kind === "own_money" || row.movement === "off_statement") && !facts.has_proof,
   }));
+}
+
+/**
+ * The sale whose own payment a refund written off for `xof` was of, when Mon Bro hasn't put enough at the partner to cover
+ * that loss too: its share then waits for it (./own-funds.ts). None for a payout, whose loss is about no payment.
+ */
+async function uncoveredBy(
+  tx: Tx,
+  partner: Partner,
+  its: NonNullable<Facts["its"]>,
+  xof: number,
+): Promise<string | null> {
+  if (its.kind !== "refund" || (await coversMore(tx, partner, xof))) return null;
+  const [sale] = await tx<{ id: string }[]>`
+    SELECT o.id FROM app.refund r JOIN app.paid_order o ON o.paid_by = r.debit_id WHERE r.id = ${its.id}
+  `;
+  return sale?.id ?? null;
 }
 
 /** Each sale it holds, with what would still hold it once it's settled so. */
@@ -339,6 +373,8 @@ export async function approve(
     await payWith(tx, row.payment?.id ?? "", { ...source, because: "amount_mismatch" }, now);
   else if (its.kind === "partner_fee")
     await postOutside(tx, difference, { kind: "partner_fee", amount: its.amount_xof }, source, now);
+  else if (its.kind === "own_money")
+    await postOutside(tx, difference, { kind: "own_money_in", amount: its.amount_xof }, source, now);
   else if (its.kind === "loss") {
     const event = { kind: "money_out_lost", amount: its.amount_xof } as const;
     // What a buyer had by the partner's mistake counts as given back to them (T39).

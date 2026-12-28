@@ -183,7 +183,7 @@ const BRANCH_PAYOUT = [
 /** À traiter's « Finances » (S01): counts alone, for finance and administration. */
 const FINANCE_WORK = [
   ...["payments_to_check", "refunds_to_check", "payouts_to_send", "payouts_to_check"],
-  ...["money_cases", "differences_to_examine", "simulated"],
+  ...["money_cases", "differences_to_examine", "to_cover_xof", "simulated"],
 ] as const;
 /**
  * Payouts and the sales that wait (S11; T7, T9, T13, T42): each shop's sum, its account by the network and the last two
@@ -255,7 +255,7 @@ const DIFFERENCES = {
   "StudioMoneyHealth.oldest_open_refund": OLDEST,
   "StudioMoneyHealth.oldest_unsettled_payout": OLDEST,
   "StudioMoneyHealth.oldest_open_difference": OLDEST,
-  StudioStatementPage: ["items", "missing_days", "next_cursor", "server_time"],
+  StudioStatementPage: ["items", "missing_days", "to_cover_xof", "next_cursor", "server_time"],
   StudioStatementSummary: STATEMENT,
   StudioStatement: [
     ...STATEMENT,

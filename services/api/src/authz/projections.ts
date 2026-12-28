@@ -2612,6 +2612,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "payouts_to_send",
       "payouts_to_check",
       "differences_to_examine",
+      "to_cover_xof",
       "money_cases",
       "simulated",
     ],
@@ -2872,7 +2873,13 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     "StudioMoneyHealth.oldest_open_difference": ["id", "reference", "since"],
     // The partner's statements and the differences with it, for the same two (S12; F13; T7, T9, T38, T40, T56): sums and
     // the partner's references; never a statement's file or its lines, a buyer, or a shop but by its branch.
-    StudioStatementPage: ["items:StudioStatementSummary[]", "missing_days[]", "next_cursor", "server_time"],
+    StudioStatementPage: [
+      "items:StudioStatementSummary[]",
+      "missing_days[]",
+      "to_cover_xof",
+      "next_cursor",
+      "server_time",
+    ],
     StudioStatementSummary: [
       "id",
       "simulated",

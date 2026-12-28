@@ -47,6 +47,7 @@ import {
 } from "./money/difference-reads.ts";
 import { addDifferenceStep, changeDifference } from "./money/differences.ts";
 import { giveBack } from "./money/give-back.ts";
+import { toCoverXof } from "./money/own-funds.ts";
 import { ASKED_RECENTLY_MS, type PartnerReply } from "./money/partner-talk.ts";
 import { askPartner } from "./money/payment-jobs.ts";
 import type { Partner } from "./money/payments.ts";
@@ -122,6 +123,7 @@ export async function listStudioStatements(
       tx`${cursor === undefined ? tx`true` : tx`s.day < ${cursor}::date`} ORDER BY s.day DESC, s.id COLLATE "C" LIMIT ${limit + 1}`,
     );
     const missing = deps.partner === undefined ? [] : await missingDays(tx, deps.partner, now);
+    const toCover = deps.partner === undefined ? 0 : await toCoverXof(tx, deps.partner);
     await record(tx, request, operator.userId, "statement.list", null, null, now);
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
@@ -129,6 +131,7 @@ export async function listStudioStatements(
       page: {
         items: shown.map(statementSummary),
         missing_days: missing,
+        ...(toCover === 0 ? {} : { to_cover_xof: toCover }),
         ...(last === undefined ? {} : { next_cursor: last.day }),
         server_time: contractInstant(now.epochMicroseconds),
       },
