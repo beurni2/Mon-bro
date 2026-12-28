@@ -26,6 +26,13 @@ const DECIDED = "2026-12-03T15:00:00Z";
 const REQUEST = `req_${"u".repeat(22)}`;
 const REFUSED = "23000";
 
+/** The number of the last migration before the one named `name`, whose own number is fixed only when it merges. */
+async function before(name: string): Promise<number> {
+  const file = (await readdir(MIGRATIONS)).find((one) => one.slice(5) === `${name}.sql`);
+  if (file === undefined) throw new Error(`no migration is named ${name}`);
+  return Number(file.slice(0, 4)) - 1;
+}
+
 /** `url` naming a scratch database instead of its own. */
 function inScratch(url: string, name: string): string {
   const parsed = new URL(url);
@@ -636,6 +643,34 @@ describe("0077 on the shops sent or decided before it (FQ88, FQ146; docs/plans/s
           second: draft ? null : "to_send",
         });
       }
+    }),
+  );
+});
+
+describe("the first use of an access token, on the tokens issued before it was kept (ADR-080, FQ147; T59)", () => {
+  it(
+    "counts each as used, and nothing of a refresh token",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(await before("session_token_used")));
+      const [user, session] = [randomId("usr"), randomId("ses")];
+      const hash = (letter: string) => Buffer.from(letter.repeat(32));
+      await sql`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${user}, 1, ${AT}, ${AT})`;
+      await sql`
+        INSERT INTO app.session (id, user_id, client, installation_id, created_at)
+        VALUES (${session}, ${user}, 'app', '3f0c6f0e-6d1b-4e0f-9d56-0a4b1c2d3e4f', ${AT})`;
+      await sql`
+        INSERT INTO app.session_token (token_hash, session_id, kind, issued_at, expires_at, spent_at, successor_seed)
+        VALUES (${hash("a")}, ${session}, 'access', ${AT}, ${LATER}, NULL, NULL),
+               (${hash("r")}, ${session}, 'refresh', ${AT}, ${LAST}, ${LATER}, ${hash("s")}),
+               (${hash("n")}, ${session}, 'refresh', ${LATER}, ${LAST}, NULL, NULL)`;
+      await migrate(sql, MIGRATIONS);
+      const rows = await sql<{ kind: string; at_issue: boolean | null }[]>`
+        SELECT kind, used_at = issued_at AS at_issue FROM app.session_token ORDER BY kind, issued_at`;
+      expect([...rows]).toEqual([
+        { kind: "access", at_issue: true },
+        { kind: "refresh", at_issue: null },
+        { kind: "refresh", at_issue: null },
+      ]);
     }),
   );
 });
