@@ -539,7 +539,7 @@ describe("the script, through the ops tool's own entry, on a database with dev's
           (error: unknown) => String(error),
         );
         expect(refused).toMatch(
-          /money: failed \(SQLSTATE 23514, constraint a_test_refuses\b[^)]*\); what that act did/u,
+          /money: failed \(SQLSTATE 23514, constraint a_test_refuses\b[^)]*\); look at the order \(show\)/u,
         );
         for (const word of [at.buyer, at.product, "4321", "Failing row"]) expect(refused).not.toContain(word);
       } finally {

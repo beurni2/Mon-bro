@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-28 07:59 UTC, api/st6-dev-plans
+**Updated:** 2026-12-28 08:15 UTC, api/st6-dev-plans
 
 - **PRs:**
     - `api/st6-dev-plans` (from `main` at `c8b2661`), its PR next: Stage 6's slice 11, sample buyers for a plan on `dev` (`docs/plans/stage-6-sample-buyers.md`). The script `money` gains `join`, `leave` and `plan` (`services/api/src/ops/money.ts`, `ops/sample-buyers.ts`): up to sixty accounts without a number join a plan by the app's own routes, answer the simulated partner's page, and leave. It prints counts and what everyone reads of the plan. No migration.
