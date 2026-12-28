@@ -339,6 +339,27 @@ test("the page left while a message goes: on return it may have arrived, until i
   expect(sent("POST", `/v1/threads/${thr.id}/messages`)).toHaveLength(1);
 });
 
+test("the page left while its conversation opens: on return the message is on its way, and it's sent once (T10)", async () => {
+  const { intent, offer } = asked();
+  const url = `/recherches/${intent.id}/conversation?offre=${offer.id}`;
+  await open(url);
+  await write(QUESTION);
+  const slow = held("answer");
+  reply(`POST /v1/offers/${offer.id}/threads`, slow.reply);
+  await press("thread-send");
+  expect(screen.queryByText(tb("thread.lostTitle"))).toBeNull();
+  await screen.unmount();
+  await open(url);
+  expect(screen.getByText(tb("thread.lostTitle"))).toBeTruthy();
+  expect(screen.getByTestId("thread-field").props).toMatchObject({ value: QUESTION, editable: false });
+  await press("thread-retry");
+  await act(slow.release);
+  await settle();
+  expect(world.threads).toHaveLength(1);
+  expect(world.threads[0]?.messages.map((one) => one.body)).toEqual([QUESTION]);
+  expect(screen.getByTestId("thread-field").props).toMatchObject({ value: "", editable: true });
+});
+
 /** A first send of `QUESTION` still on its way, its page left, and the conversation opened again. */
 async function leftOnItsWay() {
   const { intent, offer } = asked();
@@ -730,7 +751,8 @@ test("a thread whose opening was lost opens again under the same key; nothing wa
   });
   await press("thread-send");
   expect(screen.getByText(tb("thread.openLostBody"))).toBeTruthy();
-  expect(screen.getByTestId("thread-field").props.value).toBe(QUESTION);
+  // The message never left: its words can still change.
+  expect(screen.getByTestId("thread-field").props).toMatchObject({ value: QUESTION, editable: true });
   expect(world.threads[0]?.messages).toEqual([]);
   await press("thread-retry");
   const opened = sent("POST", `/v1/offers/${offer.id}/threads`);
@@ -927,7 +949,10 @@ test("M06: a send whose answer was lost is tried again under the same delivery i
   reply(route, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
   await press("thread-command-retry");
   expect(screen.getByTestId("thread-command-refusal")).toBeTruthy();
-  await press("thread-send");
+  // It judged nothing: still in doubt, its words held, and « Réessayer » the one way on.
+  expect(screen.getByTestId("thread-field").props.editable).toBe(false);
+  expect(screen.getByTestId("thread-send").props.accessibilityState).toMatchObject({ disabled: true });
+  await press("thread-command-retry");
   const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
   expect(sends).toHaveLength(3);
   expect(new Set(sends.map((one) => one.key)).size).toBe(1);

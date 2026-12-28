@@ -120,13 +120,20 @@ describe("the preview's lines (F42)", () => {
 });
 
 describe("after a conflict (the review's fix)", () => {
+  /** The cards as they'd be saved. */
+  const saved = (groups: Group[]): Period[] => {
+    const read = periodsFrom(groups);
+    if ("errors" in read) throw new Error("hours to finish");
+    return read.periods;
+  };
+
   test("the days changed here keep what was typed; the others take the server's week", () => {
     const mine: Period[] = f41.map((one) => (one.day === "monday" ? { ...one, closes: "17:00" } : one));
     const theirs: Period[] = [
       ...f41.map((one) => (one.day === "tuesday" ? { ...one, opens: "09:00" } : one)),
       { day: "sunday", opens: "09:00", closes: "13:00" },
     ];
-    const merged = mergeWeek(f41, mine, theirs);
+    const merged = saved(mergeWeek(f41, groupsOf(mine), theirs));
     expect(merged.filter((one) => one.day === "monday")).toEqual([{ day: "monday", opens: "08:00", closes: "17:00" }]);
     expect(merged.filter((one) => one.day === "tuesday")).toEqual([
       { day: "tuesday", opens: "09:00", closes: "18:00" },
@@ -140,9 +147,28 @@ describe("after a conflict (the review's fix)", () => {
       .filter((one) => one.day !== "saturday")
       .map((one) => (one.day === "friday" ? { ...one, closes: "16:00" } : one));
     const theirs = f41.map((one) => (one.day === "friday" ? { ...one, closes: "20:00" } : one));
-    const merged = mergeWeek(f41, mine, theirs);
+    const merged = saved(mergeWeek(f41, groupsOf(mine), theirs));
     expect(merged.some((one) => one.day === "saturday")).toBe(false);
     expect(merged.filter((one) => one.day === "friday")).toEqual([{ day: "friday", opens: "08:00", closes: "16:00" }]);
+  });
+
+  test("a time not finished stays as typed, on its days alone; the others take the server's week", () => {
+    const typed: Group[] = [
+      { days: ["monday"], closed: false, slots: [{ opens: "8 h", closes: "" }] },
+      { days: ["tuesday"], closed: false, slots: [{ opens: "8 h", closes: "18 h" }] },
+      ...groupsOf(f41.filter((one) => one.day !== "monday" && one.day !== "tuesday")).slice(1),
+    ];
+    const theirs = f41.map((one) => (one.day === "tuesday" ? { ...one, opens: "09:00" } : one));
+    expect(mergeWeek(f41, typed, theirs)).toEqual([
+      { days: ["monday"], closed: false, slots: [{ opens: "8 h", closes: "" }] },
+      { days: ["tuesday"], closed: false, slots: [{ opens: "09:00", closes: "18:00" }] },
+      {
+        days: ["wednesday", "thursday", "friday", "saturday"],
+        closed: false,
+        slots: [{ opens: "08:00", closes: "18:00" }],
+      },
+      { days: ["sunday"], closed: true, slots: [{ opens: "", closes: "" }] },
+    ]);
   });
 
   test("the same week in any order is the same; a period moved is not", () => {

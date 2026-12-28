@@ -30,6 +30,8 @@ export interface Try {
   sent: () => void;
   /** Whether the message may have arrived, and none of its sends was answered. */
   failed: (error: unknown) => boolean;
+  /** Its conversation wasn't opened, so this send never left: whether another of its sends may have arrived. */
+  unsent: () => boolean;
 }
 
 /** The words of the conversation kept under `queryKey`, as the page writes and sends them. */
@@ -77,22 +79,24 @@ export function useKeptWords(queryKey: QueryKey) {
         },
         turn: (was?.turn ?? 0) + 1,
       });
+      const end = (left: (one: Tried) => Tried | null) => {
+        setMine(null);
+        settle(key, (held, one) => ({ text: held.text, tried: left(one) }));
+        const still = now()?.tried;
+        return still?.key === key && (still.doubt || still.going > 0);
+      };
       return {
         key,
         sent: () => {
           setMine(null);
           settle(key, (held) => ({ text: held.text.trim() === body ? "" : held.text, tried: null }));
         },
-        failed: (error) => {
-          setMine(null);
-          settle(key, (held, one) => ({
-            text: held.text,
-            // No answer leaves it in doubt; a refusal that judged nothing, as it was; one on its merits ends it.
-            tried: keepsKey(error) ? { ...one, doubt: one.doubt || retryable(error), going: one.going - 1 } : null,
-          }));
-          const left = now()?.tried;
-          return left?.key === key && (left.doubt || left.going > 0);
-        },
+        // No answer leaves it in doubt; a refusal that judged nothing, as it was; one on its merits ends it.
+        failed: (error) =>
+          end((one) =>
+            keepsKey(error) ? { ...one, doubt: one.doubt || retryable(error), going: one.going - 1 } : null,
+          ),
+        unsent: () => end((one) => ({ ...one, going: one.going - 1 })),
       };
     },
   };

@@ -12,7 +12,7 @@ import { act, fireEvent, renderRouter, screen, within } from "expo-router/testin
 import { queryClient } from "../src/api/client.ts";
 import { isPersistedKey, keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
-import { typedKey } from "../src/pro/StorefrontFlow.tsx";
+import { typedKey, typedWeekKey } from "../src/pro/StorefrontFlow.tsx";
 import {
   addMerchant,
   app,
@@ -269,6 +269,36 @@ describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
     expect(queryClient.getQueryData(typedKey(BRANCH))).toBeUndefined();
   });
 
+  test("what a second visit typed stays, once another phone made the first one's change", async () => {
+    await fromM02();
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    await leaveAndReturn();
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Awa Centre");
+    const branch = world.branches.get(BRANCH);
+    if (branch) Object.assign(branch, { address: "Rue 7", version: 2 });
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    expect(await screen.findByText(tp("storefront.conflict"))).toBeTruthy();
+    await leaveAndReturn();
+    expect(screen.getByTestId("fiche-name").props.value).toBe("Awa Centre");
+  });
+
+  test("what a second visit typed stays, once the first one's save is answered", async () => {
+    await fromM02();
+    const { reply: hold, release } = held();
+    reply(`PATCH ${PATH}`, hold);
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await leaveAndReturn();
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Awa Centre");
+    await release();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(400);
+    });
+    expect(world.branches.get(BRANCH)?.address).toBe("Rue 7");
+    await leaveAndReturn();
+    expect(screen.getByTestId("fiche-name").props.value).toBe("Awa Centre");
+  });
+
   test("everything put back: nothing is kept", async () => {
     await fromM02();
     await fireEvent.changeText(screen.getByTestId("fiche-name"), "Maison");
@@ -472,6 +502,166 @@ describe("a further branch", () => {
     expect(router.getPathname()).toBe("/pro/boutique");
     expect(screen.queryByTestId("register-branch")).toBeNull();
     expect(world.calls.filter((call) => call.method !== "GET")).toEqual([]);
+  });
+});
+
+describe("the hours left with changes", () => {
+  /** M02, the fiche, then the hours, as a person comes to them. */
+  async function fromFiche() {
+    await openAs("/pro/boutique/fiche");
+    await fireEvent.press(await screen.findByTestId("fiche-hours"));
+    await screen.findByTestId("hours-0-0-closes");
+  }
+  async function leaveAndReturn() {
+    await act(() => {
+      navigation.back();
+    });
+    await fireEvent.press(await screen.findByTestId("fiche-hours"));
+    await screen.findByTestId("hours-0-0-closes");
+  }
+  const kept = () => queryClient.getQueryData(typedWeekKey(BRANCH));
+  const elsewhere = (hours: { day: string; opens: string; closes: string }[]) => {
+    const branch = world.branches.get(BRANCH);
+    if (branch) Object.assign(branch, { hours, version: branch.version + 1 });
+  };
+  const weekdays = (closes: string) => WEEKDAYS.map((day) => ({ day, opens: "08:00", closes }));
+  const SUNDAY = { day: "sunday", opens: "09:00", closes: "13:00" };
+
+  test("what's typed is there on the way back, a day set apart and a time not finished too, in memory only, and goes once saved", async () => {
+    await fromFiche();
+    await fireEvent.press(screen.getByTestId("hours-0-split"));
+    await fireEvent.changeText(screen.getByTestId("hours-5-0-closes"), "1");
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-opens"), "");
+    await leaveAndReturn();
+    expect(screen.getByTestId("hours-5-0-closes").props.value).toBe("1");
+    expect(screen.getByTestId("hours-0-0-opens").props.value).toBe("");
+    expect(screen.queryByText(tp("storefront.hoursConflict"))).toBeNull();
+    expect(patches()).toHaveLength(0);
+    expect(isPersistedKey(typedWeekKey(BRANCH))).toBe(false);
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-opens"), "7 h 30");
+    await fireEvent.changeText(screen.getByTestId("hours-5-0-closes"), "12 h");
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    expect(await screen.findByTestId("fiche-hours")).toBeTruthy();
+    const { hours } = patches()[0]?.body as { hours: { day: string; opens: string; closes: string }[] };
+    expect(hours.find((one) => one.day === "monday")).toEqual({ day: "monday", opens: "07:30", closes: "18:00" });
+    expect(hours.find((one) => one.day === "saturday")).toEqual({ day: "saturday", opens: "08:00", closes: "12:00" });
+    expect(kept()).toBeUndefined();
+  });
+
+  test("changed from another phone meanwhile: said, the days typed kept, the others the server's, saved at the new version", async () => {
+    await fromFiche();
+    await fireEvent.press(screen.getByTestId("hours-0-split"));
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    elsewhere([...weekdays("19:00"), SUNDAY]);
+    await leaveAndReturn();
+    expect(await screen.findByText(tp("storefront.hoursConflict"))).toBeTruthy();
+    expect(screen.getByTestId("hours-0-0-closes").props.value).toBe("17:00");
+    expect(screen.getByTestId("hours-1-0-closes").props.value).toBe("19:00");
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    await screen.findByTestId("fiche-hours");
+    expect(patches().map((call) => call.ifMatch)).toEqual(['"2"']);
+    const { hours } = patches()[0]?.body as { hours: { day: string; opens: string; closes: string }[] };
+    expect(hours).toEqual([{ day: "monday", opens: "08:00", closes: "17:00" }, ...weekdays("19:00").slice(1), SUNDAY]);
+  });
+
+  test("a save that met another phone's change once the person had gone back: said on return, nothing overwritten", async () => {
+    await fromFiche();
+    await fireEvent.press(screen.getByTestId("hours-0-split"));
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    elsewhere(weekdays("19:00"));
+    const slow = held("answer");
+    reply(`PATCH ${PATH}`, slow.reply);
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    await act(() => {
+      navigation.back();
+    });
+    await act(slow.release);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(400);
+    });
+    await fireEvent.press(await screen.findByTestId("fiche-hours"));
+    expect((await screen.findByTestId("hours-0-0-closes")).props.value).toBe("17:00");
+    expect(await screen.findByText(tp("storefront.hoursConflict"))).toBeTruthy();
+    expect(screen.getByTestId("hours-1-0-closes").props.value).toBe("19:00");
+    expect(world.branches.get(BRANCH)?.hours).toEqual(weekdays("19:00"));
+  });
+
+  test("what a second visit typed stays, once another phone made the first one's change", async () => {
+    await fromFiche();
+    await fireEvent.press(screen.getByTestId("hours-0-split"));
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    await leaveAndReturn();
+    await fireEvent.changeText(screen.getByTestId("hours-1-0-closes"), "16 h");
+    elsewhere([{ day: "monday", opens: "08:00", closes: "17:00" }, ...weekdays("18:00").slice(1)]);
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    expect(await screen.findByText(tp("storefront.hoursConflict"))).toBeTruthy();
+    await leaveAndReturn();
+    expect(screen.getByTestId("hours-0-0-closes").props.value).toBe("17:00");
+    expect(screen.getByTestId("hours-1-0-closes").props.value).toBe("16:00");
+  });
+
+  test("what a second visit typed stays, once the first one's save is answered", async () => {
+    await fromFiche();
+    await fireEvent.press(screen.getByTestId("hours-0-split"));
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    const slow = held("answer");
+    reply(`PATCH ${PATH}`, slow.reply);
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    await leaveAndReturn();
+    await fireEvent.changeText(screen.getByTestId("hours-1-0-closes"), "16 h");
+    await act(slow.release);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(400);
+    });
+    expect(world.branches.get(BRANCH)?.hours.find((one) => one.day === "monday")?.closes).toBe("17:00");
+    await leaveAndReturn();
+    expect(screen.getByTestId("hours-0-0-closes").props.value).toBe("17:00");
+    expect(screen.getByTestId("hours-1-0-closes").props.value).toBe("16 h");
+  });
+
+  test("the same change made from another phone, with one more: nothing is left to save, and nothing is said", async () => {
+    await fromFiche();
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    elsewhere([...weekdays("17:00"), SUNDAY]);
+    await leaveAndReturn();
+    expect(screen.queryByText(tp("storefront.hoursConflict"))).toBeNull();
+    expect(screen.getByTestId("hours-0-0-closes").props.value).toBe("17:00");
+    expect(screen.getByTestId("hours-1-0-opens").props.value).toBe("09:00");
+    expect(kept()).toBeUndefined();
+  });
+
+  test("saved, but the answer lost: on the way back nothing is said to have changed, and nothing is kept", async () => {
+    await fromFiche();
+    reply(`PATCH ${PATH}`, (next) => {
+      next();
+      return Promise.reject(new TypeError("Network request failed"));
+    });
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    expect(await screen.findByTestId("hours-stopped")).toBeTruthy();
+    await leaveAndReturn();
+    expect(screen.getByTestId("hours-0-0-closes").props.value).toBe("17:00");
+    expect(screen.queryByText(tp("storefront.hoursConflict"))).toBeNull();
+    expect(kept()).toBeUndefined();
+  });
+
+  test("put back as they were: nothing is kept", async () => {
+    await fromFiche();
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    expect(kept()).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "18 h");
+    expect(kept()).toBeUndefined();
+  });
+
+  test("the right gone meanwhile takes them off the phone (T20)", async () => {
+    await fromFiche();
+    await fireEvent.changeText(screen.getByTestId("hours-0-0-closes"), "17 h");
+    const access = world.pro.branches[0];
+    if (access) Object.assign(access, { roles: ["cashier"], capabilities: ["confirm_pickups"] });
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.pro(), exact: true });
+    });
+    expect(kept()).toBeUndefined();
   });
 });
 

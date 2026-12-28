@@ -8,6 +8,8 @@
 //   branch named; M05 names the thread afterwards;
 // - an expired or paused lead's conversation is read, never written; a refusal closes it; a lead the
 //   branch can't read reads « Cette conversation n’est pas disponible » (T7);
+// - what the branch wrote and hasn't sent is there on return, with a send left in doubt, for that request
+//   and branch alone, in memory only (T14, T20, T52, T54);
 // - another branch chosen closes it (T20); nothing of it on the phone (T14), nothing planted shown.
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
@@ -474,4 +476,190 @@ test("part 6c: the offer's conversation, its offer unreadable, « Réessayer » 
   await waitOut();
   expect(screen.getByText(tp("thread.yourOffer", { product: TCL.title }))).toBeTruthy();
   expect(leadReads(lead.id)).toBeGreaterThan(0);
+});
+
+describe("what the branch wrote and hasn't sent", () => {
+  /** The conversation opened again, as someone who left it comes back. */
+  const again = async (url: string) => {
+    await screen.unmount();
+    await open(url);
+  };
+  const field = () => screen.getByTestId("thread-field").props;
+
+  test("is there on return, by the request or by its offer, for that request alone, never on the phone; once sent it's gone (T14, T52)", async () => {
+    const lead = awaWithLead();
+    const offer = addOffer(lead);
+    const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
+    const other = addLead(BRANCH);
+    const byLead = `/pro/demandes/conversation?demande=${lead.id}`;
+    await open(byLead);
+    await write(FIRST);
+    expect(persisted()).not.toContain(FIRST);
+    await again(`/pro/offres/conversation?id=${offer.id}`);
+    expect(field().value).toBe(FIRST);
+    expect(screen.queryByTestId("thread-command-stopped")).toBeNull();
+    await again(`/pro/demandes/conversation?demande=${other.id}`);
+    expect(field().value).toBe("");
+    await again(byLead);
+    await press("thread-send");
+    expect(field().value).toBe("");
+    await again(byLead);
+    expect(field().value).toBe("");
+    expect(thr.messages.map((one) => one.body)).toEqual([ANSWER, FIRST]);
+    expect(persisted()).not.toContain(FIRST);
+  });
+
+  test("a send whose answer was lost is still said on return, and « Réessayer » sends the same one, once (T10, T54)", async () => {
+    const lead = awaWithLead();
+    const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
+    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    await open(url);
+    await write(FIRST);
+    reply(`POST /v1/threads/${thr.id}/messages`, (next) => {
+      next();
+      return Promise.reject(new TypeError("Network request failed"));
+    });
+    await press("thread-send");
+    await again(url);
+    expect(screen.getByTestId("thread-command-stopped")).toBeTruthy();
+    expect(field()).toMatchObject({ value: FIRST, editable: false });
+    await press("thread-command-retry");
+    const sends = sent("POST", `/v1/threads/${thr.id}/messages`);
+    expect(sends).toHaveLength(2);
+    expect(sends[1]?.key).toBe(sends[0]?.key);
+    expect(thr.messages.map((one) => one.body)).toEqual([ANSWER, FIRST]);
+    expect(screen.queryByTestId("thread-command-stopped")).toBeNull();
+    expect(field()).toMatchObject({ value: "", editable: true });
+  });
+
+  test("a send left in doubt in a conversation closed since: nothing more to send there (T7)", async () => {
+    const lead = awaWithLead();
+    addOffer(lead);
+    const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
+    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    await open(url);
+    await write(FIRST);
+    reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
+    await press("thread-send");
+    thr.state = "read_only";
+    lead.state = "ended";
+    await screen.unmount();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(THREAD_REFRESH_MS + 1000);
+    });
+    await open(url);
+    expect(screen.getByTestId("thread-closed")).toBeTruthy();
+    expect(screen.queryByTestId("thread-command-stopped")).toBeNull();
+  });
+
+  test("an opening whose answer was lost, the page left: the words are there, and one thread holds one message (T10)", async () => {
+    const lead = awaWithLead();
+    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    await open(url);
+    await write(FIRST);
+    reply(`POST /v1/intents/${lead.id}/threads`, (next) => {
+      next();
+      return Promise.reject(new TypeError("Network request failed"));
+    });
+    await press("thread-send");
+    await again(url);
+    // Nothing of the message went: no doubt to say, the words as they were.
+    expect(screen.queryByTestId("thread-command-stopped")).toBeNull();
+    expect(field()).toMatchObject({ value: FIRST, editable: true });
+    await press("thread-send");
+    expect(world.threads).toHaveLength(1);
+    expect(world.threads[0]?.messages.map((one) => one.body)).toEqual([FIRST]);
+  });
+
+  test("left while its conversation opens: on return the message is on its way, and it's sent once, as it was (T10)", async () => {
+    const lead = awaWithLead();
+    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    await open(url);
+    await write(FIRST);
+    const slow = held("answer");
+    reply(`POST /v1/intents/${lead.id}/threads`, slow.reply);
+    await press("thread-send");
+    // Under way on its own page: no doubt said.
+    expect(screen.queryByTestId("thread-command-stopped")).toBeNull();
+    await again(url);
+    expect(screen.getByTestId("thread-command-stopped")).toBeTruthy();
+    expect(field()).toMatchObject({ value: FIRST, editable: false });
+    await press("thread-command-retry");
+    await act(slow.release);
+    await settle();
+    expect(world.threads).toHaveLength(1);
+    expect(world.threads[0]?.messages.map((one) => one.body)).toEqual([FIRST]);
+    expect(
+      new Set(
+        world.calls.filter((one) => one.path.endsWith("/messages") && one.method === "POST").map((one) => one.key),
+      ).size,
+    ).toBe(1);
+    expect(field()).toMatchObject({ value: "", editable: true });
+    expect(screen.queryByTestId("thread-command-stopped")).toBeNull();
+  });
+
+  test("a conversation that isn't there any more takes its own words along, and leaves another's, its send in doubt too (T7)", async () => {
+    const lead = awaWithLead();
+    const other = addLead(BRANCH);
+    const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
+    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    await open(url);
+    await write(FIRST);
+    reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
+    await press("thread-send");
+    const gone = thread(other.id, other.branch, [{ author: "buyer", body: ANSWER }]);
+    await again(`/pro/demandes/conversation?demande=${other.id}`);
+    await write("Bonsoir.");
+    world.leads.set(
+      BRANCH,
+      (world.leads.get(BRANCH) ?? []).filter((one) => one.id !== other.id),
+    );
+    world.threads.splice(world.threads.indexOf(gone), 1);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(THREAD_REFRESH_MS + 400);
+    });
+    expect(screen.getByTestId("thread-gone")).toBeTruthy();
+    expect(queryClient.getQueryData(keys.branch(BRANCH, "thread-draft", other.id))).toBeUndefined();
+    await again(url);
+    expect(screen.getByTestId("thread-command-stopped")).toBeTruthy();
+    expect(field().value).toBe(FIRST);
+  });
+
+  test("a request that opened again after it read as gone: its words and its send in doubt are still there (T7, T10)", async () => {
+    const lead = awaWithLead();
+    const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
+    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    await open(url);
+    await write(FIRST);
+    reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
+    await press("thread-send");
+    const leads = world.leads.get(BRANCH) ?? [];
+    world.leads.set(
+      BRANCH,
+      leads.filter((one) => one.id !== lead.id),
+    );
+    await screen.unmount();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5 * 60_000);
+    });
+    await open(`/pro/demandes/demande?id=${lead.id}`);
+    expect(queryClient.getQueryData(keys.branch(BRANCH, "lead", lead.id))).toMatchObject({ data: null });
+    world.leads.set(BRANCH, leads);
+    await again(url);
+    await settle();
+    expect(screen.getByTestId("thread-command-stopped")).toBeTruthy();
+    expect(field()).toMatchObject({ value: FIRST, editable: false });
+  });
+
+  test("another branch of the shop has its own words for the same request (T20)", async () => {
+    signIn();
+    addMerchant("Maison Awa", [gounghin, pissy], "approved");
+    registered(BRANCH, TCL, { condition: "new", availability: "available" });
+    registered("brn_mer_1_2", TCL, { condition: "new", availability: "available" });
+    const lead = addLead(BRANCH);
+    await open(`/pro/demandes/conversation?demande=${lead.id}`);
+    await write(FIRST);
+    expect(queryClient.getQueryData(keys.branch(BRANCH, "thread-draft", lead.id))).toMatchObject({ text: FIRST });
+    expect(queryClient.getQueryData(keys.branch("brn_mer_1_2", "thread-draft", lead.id))).toBeUndefined();
+  });
 });

@@ -153,6 +153,8 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // Slice 6c: the branch's side of a thread with a buyer (M06 / Conversation; the contract's
   // listThreadMessages for staff).
   ["thread", "answer_requests"],
+  // What the branch wrote there and hasn't sent (src/requests/keptWords.ts), in memory alone.
+  ["thread-draft", "answer_requests"],
   // Slice 7c: the branch's reservations (M12; the contract's listBranchReservations), read only with
   // `confirm_pickups`.
   ["reservations", "confirm_pickups"],
@@ -165,6 +167,11 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   ["purchase-reference", "confirm_pickups"],
   // Handoff 4's part 6 (M20, F47): the fiche as typed and not saved, only for whoever may change it.
   ["fiche-typed", "manage_branches"],
+  ["hours-typed", "manage_branches"],
+  // M07's proposal and its answer to Studio as typed and not sent (src/pro/ProposalsFlow.tsx), for whoever may propose:
+  // src/pro/words.ts `CATALOG_TASKS`.
+  ["proposal-typed", ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"]],
+  ["proposal-answer", ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"]],
   // Slice 8d: Accueil's counts (M04; the contract's getBranchDashboard), each for one of these rights:
   // they go once none is held, and Accueil shows none without its own (src/pro/homeWords.ts).
   [

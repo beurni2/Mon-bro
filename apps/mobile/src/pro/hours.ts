@@ -26,19 +26,27 @@ const dayPeriods = (hours: readonly Period[], day: Day): Slot[] =>
 const sameSlots = (a: readonly Slot[], b: readonly Slot[]) =>
   a.length === b.length && a.every((slot, index) => slot.opens === b[index]?.opens && slot.closes === b[index].closes);
 
-/** The cards for a branch's hours: consecutive days with the same periods together, as F41 draws
- * "Lundi à samedi" and "Dimanche". */
-export function groupsOf(hours: readonly Period[]): Group[] {
+type DayHours = { closed: boolean; slots: Slot[] };
+
+const dayHours = (hours: readonly Period[], day: Day): DayHours => {
+  const slots = dayPeriods(hours, day);
+  return slots.length === 0 ? { closed: true, slots: [{ ...EMPTY }] } : { closed: false, slots };
+};
+
+/** A week's cards, each day as `hoursOn` gives it: consecutive days with the same periods together. */
+function cardsOf(hoursOn: (day: Day) => DayHours): Group[] {
   const groups: Group[] = [];
   for (const day of WEEK) {
-    const slots = dayPeriods(hours, day);
-    const closed = slots.length === 0;
+    const { closed, slots } = hoursOn(day);
     const last = groups.at(-1);
     if (last && last.closed === closed && (closed || sameSlots(last.slots, slots))) last.days.push(day);
-    else groups.push({ days: [day], closed, slots: closed ? [{ ...EMPTY }] : slots });
+    else groups.push({ days: [day], closed, slots });
   }
   return groups;
 }
+
+/** The cards for a branch's hours, as F41 draws "Lundi à samedi" and "Dimanche". */
+export const groupsOf = (hours: readonly Period[]): Group[] => cardsOf((day) => dayHours(hours, day));
 
 /** "Régler chaque jour": the card at `index` becomes one card for each of its days, the same hours. */
 export function splitGroup(groups: readonly Group[], index: number): Group[] {
@@ -92,14 +100,17 @@ export function periodsFrom(groups: readonly Group[]): { periods: Period[] } | {
   return { periods: WEEK.flatMap((day) => byDay.get(day) ?? []) };
 }
 
-/** After a conflict on the hours: the days the person changed (against the week they started from)
- * keep what they typed; every other day takes the week the server holds now, so nobody else's change
- * to another day is lost by the next save (T54). */
-export function mergeWeek(base: readonly Period[], mine: readonly Period[], theirs: readonly Period[]): Period[] {
-  return WEEK.flatMap((day) => {
-    const own = dayPeriods(mine, day);
-    const source = sameSlots(own, dayPeriods(base, day)) ? theirs : mine;
-    return dayPeriods(source, day).map((slot) => ({ day, ...slot }));
+/** The cards once the hours changed elsewhere: the days the person changed (against the week they
+ * started from) keep what they typed, a time not finished included; every other day takes the week the
+ * server holds now, so nobody else's change to another day is lost by the next save (T54). */
+export function mergeWeek(base: readonly Period[], typed: readonly Group[], theirs: readonly Period[]): Group[] {
+  return cardsOf((day) => {
+    const card = typed.find((one) => one.days.includes(day));
+    if (!card) return dayHours(theirs, day);
+    const read = periodsFrom([{ ...card, days: [day] }]);
+    if ("errors" in read) return { closed: false, slots: card.slots };
+    const untouched = sameSlots(dayPeriods(read.periods, day), dayPeriods(base, day));
+    return dayHours(untouched ? theirs : read.periods, day);
   });
 }
 

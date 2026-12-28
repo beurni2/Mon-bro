@@ -11,14 +11,15 @@
 //   What's typed and not saved is kept for the branch while the app runs (handoff 4's part 6, F47):
 //   back to Boutique and the fiche again shows it, or says the fiche changed meanwhile.
 // - `HoursFlow` (F41): the week as cards (src/pro/hours.ts), saved alone the same way; after a
-//   conflict, the days the person changed keep what they typed and the others show the server's.
+//   conflict, the days the person changed keep what they typed and the others show the server's. What's typed
+//   and not saved is kept as the fiche's is.
 // - `PreviewFlow` (F42): the server's public projection (src/api/storefront.ts), memory only, with
 //   the time of its answer offline.
 // A read refused (the right or the branch gone) reads Espace Pro again, so the gate says where it stands.
 // Each form belongs to the branch it opened for: another branch chosen starts it again for that one
 // (`key`), so nothing typed for one branch is ever sent for another (ux §17). Offline, the branch as
 // last read shows with the time of its last answer, and the saves are held (T52).
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -129,14 +130,18 @@ function useStart(branch: ReturnType<typeof useBranch>, same: (a: OwnBranch, b: 
 type Typed = { name: string | null; address: string | null; over: { name: string; address: string } };
 export const typedKey = (branchId: string) => keys.branch(branchId, "fiche-typed");
 
+/** The week as typed and not saved, with the hours it was typed over: kept the same way. */
+type TypedWeek = { groups: Group[]; over: OwnBranch["hours"] };
+export const typedWeekKey = (branchId: string) => keys.branch(branchId, "hours-typed");
+
 /** What a conflict comes to: saved already, worth sending again at the new version, or a refusal to
  * say, with the form now starting from the server's copy. */
 type Conflict = "saved" | "again" | { said: string };
 
-/** A save's end and its refusals, shared by the fiche and the hours. `saved` runs whenever the answer
- * comes; `done` leaves the page, only while it's the one in front: an answer that lands after the
- * person went back never closes the page they're on by then. */
-function useSave(branchId: string, done: () => void, saved?: () => void) {
+/** A save's end and its refusals, shared by the fiche and the hours. `done` leaves the page, only while it's the one in
+ * front: an answer that lands after the person went back never closes the page they're on by then. What was typed, kept
+ * under `typed`, has then done its work, whenever the answer comes; but not what another visit typed since. */
+function useSave(branchId: string, typed: QueryKey, done: () => void) {
   const send = useApi();
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -154,10 +159,10 @@ function useSave(branchId: string, done: () => void, saved?: () => void) {
 
   /** Saved, now or by an earlier try: the branch's name shows in Espace Pro's header and lists
    * (`GET /v1/me/pro`), its public projection in the preview. */
-  function landed() {
+  function landed(sent: unknown) {
     void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
     client.removeQueries({ queryKey: previewKey(branchId), exact: true });
-    saved?.();
+    if (client.getQueryData(typed) === sent) client.removeQueries({ queryKey: typed, exact: true });
     if (front.current) done();
   }
 
@@ -167,6 +172,7 @@ function useSave(branchId: string, done: () => void, saved?: () => void) {
     handlers: { conflict: (now: OwnBranch) => Conflict; field: (failure: Failure) => boolean | string },
   ) {
     if (flying.current) return;
+    const sent = client.getQueryData(typed);
     flying.current = true;
     setBusy(true);
     setStopped(null);
@@ -178,7 +184,7 @@ function useSave(branchId: string, done: () => void, saved?: () => void) {
         try {
           const answer = await updateBranch(send, branchId, at, change);
           client.setQueryData(keys.branch(branchId), answer);
-          landed();
+          landed(sent);
           return;
         } catch (error) {
           const failure = failureOf(error);
@@ -201,7 +207,7 @@ function useSave(branchId: string, done: () => void, saved?: () => void) {
           if (!now) return;
           const said = handlers.conflict(now.data);
           if (said === "saved") {
-            landed();
+            landed(sent);
             return;
           }
           if (said === "again" && tries < 2) {
@@ -253,14 +259,14 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
   const [name, setName] = useState<string | null>(typed?.name ?? null);
   const [address, setAddress] = useState<string | null>(typed?.address ?? null);
   const [errors, setErrors] = useState<{ name?: string | undefined; address?: string | undefined }>({});
-  /** Saved, or nothing to save: what was typed has done its work. */
+  /** Nothing to save. */
   const forget = () => {
     client.removeQueries({ queryKey: typedKey(branchId), exact: true });
   };
   const leave = () => {
     router.back();
   };
-  const { busy, stopped, refusal, save } = useSave(branchId, leave, forget);
+  const { busy, stopped, refusal, save } = useSave(branchId, typedKey(branchId), leave);
   /** What was typed is what the fiche holds by now: an earlier save whose answer was lost. Nothing is
    * kept or said for it. */
   const settled =
@@ -268,9 +274,11 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
     start !== null &&
     oneLine(typed.name ?? start.name) === start.name &&
     oneLine(typed.address ?? start.address) === start.address;
+  /** Until something is typed on this visit: that is kept in its place. */
+  const asFound = name === (typed?.name ?? null) && address === (typed?.address ?? null);
   useEffect(() => {
-    if (settled) client.removeQueries({ queryKey: typedKey(branchId), exact: true });
-  }, [settled, client, branchId]);
+    if (settled && asFound) client.removeQueries({ queryKey: typedKey(branchId), exact: true });
+  }, [settled, asFound, client, branchId]);
   if (!start)
     return <ProWaiting header={header} testID="fiche-waiting" stopped={stopOf(branch, () => void branch.refetch())} />;
   const shownName = name ?? start.name;
@@ -384,26 +392,52 @@ export function HoursFlow() {
   return <Hours key={context.active.branch.id} context={context} active={context.active} />;
 }
 
+/** Whether a week as typed is the one saved. */
+function holds(groups: readonly Group[], hours: OwnBranch["hours"]): boolean {
+  const read = periodsFrom(groups);
+  return !("errors" in read) && sameWeek(read.periods, hours);
+}
+
 function Hours({ context, active }: { context: ProContextState; active: BranchAccess }) {
   const branchId = active.branch.id;
   const header = useProHeader(context);
+  const client = useQueryClient();
   const router = useRouter();
   const online = useOnline();
   const branch = useBranch(branchId);
   const stale = useStale(branch);
   const [start, setStart] = useStart(branch, (a, b) => sameWeek(a.hours, b.hours));
+  const [typed] = useState(() => client.getQueryData<TypedWeek>(typedWeekKey(branchId)));
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [errors, setErrors] = useState<HoursErrors>({});
-  const { busy, stopped, refusal, save } = useSave(branchId, () => {
+  const forget = () => {
+    client.removeQueries({ queryKey: typedWeekKey(branchId), exact: true });
+  };
+  const leave = () => {
     router.back();
-  });
+  };
+  const { busy, stopped, refusal, save } = useSave(branchId, typedWeekKey(branchId), leave);
+  /** What was typed, over the hours as they are now; nothing of it left to save, as for the fiche. */
+  const merged = typed && start ? mergeWeek(typed.over, typed.groups, start.hours) : null;
+  const settled = merged !== null && start !== null && holds(merged, start.hours);
+  useEffect(() => {
+    // Until something is typed on this visit: that is kept in its place.
+    if (settled && groups === null) client.removeQueries({ queryKey: typedWeekKey(branchId), exact: true });
+  }, [settled, groups, client, branchId]);
   if (!start)
     return <ProWaiting header={header} testID="hours-waiting" stopped={stopOf(branch, () => void branch.refetch())} />;
-  const shown = groups ?? groupsOf(start.hours);
+  /** Typed earlier over hours that have changed since: said, as after a refused save. */
+  const moved = typed !== undefined && !settled && !sameWeek(typed.over, start.hours);
+  const kept = settled ? null : moved ? merged : typed?.groups;
+  const shown = groups ?? kept ?? groupsOf(start.hours);
 
   function change(next: Group[]) {
     setGroups(next);
     setErrors({});
+    if (!start) return;
+    // Typed back to the hours saved: nothing to keep.
+    if (holds(next, start.hours)) forget();
+    else client.setQueryData<TypedWeek>(typedWeekKey(branchId), { groups: next, over: start.hours });
   }
   const at = (index: number, update: (group: Group) => Group) =>
     shown.map((group, one) => (one === index ? update(group) : group));
@@ -416,7 +450,8 @@ function Hours({ context, active }: { context: ProContextState; active: BranchAc
       return;
     }
     if (sameWeek(read.periods, start.hours)) {
-      router.back();
+      forget();
+      leave();
       return;
     }
     void save(
@@ -430,7 +465,7 @@ function Hours({ context, active }: { context: ProContextState; active: BranchAc
           if (untouched) return "again";
           // Someone changed the hours meanwhile: the days changed here keep what was typed, the
           // others show what's saved now, and nothing is sent before the person looks.
-          setGroups(groupsOf(mergeWeek(start.hours, read.periods, now.hours)));
+          setGroups(mergeWeek(start.hours, shown, now.hours));
           setErrors({});
           return { said: tp("storefront.hoursConflict") };
         },
@@ -475,7 +510,7 @@ function Hours({ context, active }: { context: ProContextState; active: BranchAc
       onSave={onSave}
       busy={busy}
       stopped={stopped ? { kind: stopped, retry: onSave } : null}
-      refusal={refusal}
+      refusal={refusal ?? (moved ? tp("storefront.hoursConflict") : undefined)}
       offline={!online}
     />
   );
