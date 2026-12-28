@@ -36,6 +36,7 @@ import {
   type PlanDays,
   type PlanWaitsProps,
 } from "../screens/PlanEditor.tsx";
+import { PlanDescribe } from "../screens/PlanDescribe.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { AllocationRefused } from "../screens/Stock.tsx";
@@ -49,11 +50,14 @@ import { francsOf, warrantyChoices } from "./offerWords.ts";
 import {
   changePlan,
   dropPlan,
+  fillPlan,
   holdSent,
+  pastSaid,
   planDraft,
   releaseSent,
   restorePlans,
   usePlanDraft,
+  usePlanSaid,
   usePlansFull,
   usePlansUnread,
   usePlansWritten,
@@ -74,7 +78,9 @@ import {
   type PlanFields,
   type PlanPage,
 } from "./planForm.ts";
+import { usePlanGuide } from "./planGuide.ts";
 import { OFFERS, PLAN_FROM_OFFERS, SHOP_PLAN } from "./planRoutes.ts";
+import { fillOf, saidOn } from "./planSaid.ts";
 import { conditionWord } from "./productWords.ts";
 import {
   cardOf,
@@ -235,6 +241,7 @@ function useEditor(page: PlanPage, over = false) {
   const opened = useOpenedFor(branchId);
   const here = allowed && opened === branchId && produit !== "";
   const { fields, sent } = usePlanDraft(branchId, produit);
+  const said = saidOn(usePlanSaid(branchId, produit), page);
   const unread = useUnread(header);
   const branch = useQuery({
     queryKey: keys.branch(branchId),
@@ -362,6 +369,7 @@ function useEditor(page: PlanPage, over = false) {
       errors: all,
       attempt,
       offline: !online,
+      said,
     },
   };
 }
@@ -384,7 +392,10 @@ function useNext(editor: Editor, page: EarlierPage, to: Exclude<keyof typeof ROU
     try {
       const { data } = await editor.ask();
       if (data.problems.some((one) => pageOf(one) === page)) editor.refuse();
-      else if (inFront()) router.push({ pathname: editor.routes[to], params: { produit: editor.produit } });
+      else if (inFront()) {
+        pastSaid(editor.branchId, editor.produit, page);
+        router.push({ pathname: editor.routes[to], params: { produit: editor.produit } });
+      }
     } catch (error) {
       const failure = failureOf(error);
       const { typed } = editor;
@@ -426,23 +437,74 @@ export function PlanPiecesFlow() {
   const full = usePlansFull(editor.branchId, editor.produit);
   const { next, ...sending } = useNext(editor, "pieces", "prices");
   const [open, setOpen] = useState(false);
+  const { answer, fields, branchId, produit, cacheTag, client } = editor;
+  // Its terms in the shop's own words (docs/plans/stage-6-app-guided-terms.md): they fill the three pages, which it checks.
+  const [words, setWords] = useState("");
+  const guide = usePlanGuide({
+    send: useApi(),
+    branchId,
+    inFront: useInFront(editor.focused),
+    onHeard: (session) => {
+      const fill = fillOf(session, planDraft(branchId, produit).fields);
+      if (fill.said.filled.length + fill.said.left.length === 0) return false;
+      fillPlan(cacheTag, branchId, produit, fill);
+      setWords("");
+      return true;
+    },
+    onAccess: () => void client.invalidateQueries({ queryKey: keys.pro(), exact: true }),
+  });
+  const { view } = guide;
+  const describing = view.kind === "describe";
+  useAndroidBack(describing ? guide.close : null);
   const instead = editor.instead();
   if (instead) return instead;
-  const { answer, fields } = editor;
   if (!answer) return null;
+  const card = cardOf(answer.card);
+  // Back from the words is back to the page: no swipe off it on an iPhone.
+  const gesture = <Stack.Screen options={{ gestureEnabled: !describing }} />;
+  if (describing)
+    return (
+      <>
+        {gesture}
+        <PlanDescribe
+          header={editor.page.header}
+          title={card.title}
+          words={words}
+          onWords={setWords}
+          busy={view.busy}
+          line={view.line}
+          limited={view.line?.kind === "limited" ? tooManyPro(view.line.wait) : undefined}
+          onFill={() => {
+            guide.describe(words);
+          }}
+          onClose={guide.close}
+          offline={editor.page.offline}
+        />
+      </>
+    );
   return (
-    <PlanPieces
-      {...editor.page}
-      {...sending}
-      full={full}
-      card={cardOf(answer.card)}
-      condition={conditionWord(answer.condition)}
-      free={tp(answer.free < 2 ? "plans.freeOne" : "plans.free", { count: grouped(answer.free) })}
-      warranties={warrantyChoices(false, fields.warranty)}
-      open={open}
-      onOpen={setOpen}
-      onNext={next}
-    />
+    <>
+      {gesture}
+      <PlanPieces
+        {...editor.page}
+        {...sending}
+        said={view.note ? tp(`plans.say.${view.note}`) : editor.page.said}
+        onSay={guide.begin}
+        focused={editor.focused}
+        full={full}
+        card={card}
+        condition={conditionWord(answer.condition)}
+        free={tp(answer.free < 2 ? "plans.freeOne" : "plans.free", { count: grouped(answer.free) })}
+        warranties={warrantyChoices(false, fields.warranty)}
+        open={open}
+        onOpen={setOpen}
+        onNext={() => {
+          // Read, and the page is being filled by hand: it isn't said again.
+          if (view.note) guide.close();
+          next();
+        }}
+      />
+    </>
   );
 }
 

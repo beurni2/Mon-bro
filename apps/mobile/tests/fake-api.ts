@@ -355,6 +355,9 @@ export const world: {
    * test turns it on (AI_UNAVAILABLE, so Stage 2's tests see M06's form as before), the shop's session,
    * and the answers lined up for the next messages (`offerDraftedTurn` when none). */
   offerGuide: { on: boolean; session: FakeOfferGuide | null; next: OfferGuideTurn[] };
+  /** Stage 6 slice 12 (M13): a plan's terms in the shop's own words: off unless a test turns it on, the shop's sessions,
+   * and what the next messages say (`PLAN_HEARD` when none). */
+  planGuide: { on: boolean; sessions: Map<string, FakePlanGuide>; next: PlanGuideTurn[] };
   /** Slice 4 (B05's voice): whether sessions offer voice, the account's consent and the disclosure
    * in force, the recordings issued (their declared size, whether their bytes arrived), and what the
    * next transcriptions answer: a transcript, or a refusal's code (`transcript` when none). */
@@ -449,6 +452,7 @@ export const world: {
   selection: { on: false, session: null, next: [], afterTaps: [] },
   dayGuide: { on: false, session: null, next: [], afterTaps: [] },
   offerGuide: { on: false, session: null, next: [] },
+  planGuide: { on: false, sessions: new Map(), next: [] },
   voice: newVoice(),
 };
 
@@ -6216,6 +6220,99 @@ function offerGuideAnswer(method: string, path: string, ifMatch: string | undefi
   return json(201, session);
 }
 
+// Stage 6, slice 12 (M13; ai §10.1): a plan's terms in the shop's own words, as the contract's `createCampaignGuidance`
+// and its messages describe them: a session for a branch, each message standing by itself.
+export type PlanGuideTurn = {
+  status?: string;
+  step?: GuidanceStep;
+  heard?: Record<string, unknown>;
+  unsure?: string[];
+};
+export type FakePlanGuide = Omit<FakeOfferGuide, "mode" | "intent_id" | "intent_revision" | "draft"> & {
+  mode: "merchant_offering_plan_creation";
+  heard: Record<string, unknown>;
+  unsure: string[];
+};
+/** The contract's own example, said in one sentence. */
+export const PLAN_HEARD = {
+  places: 30,
+  minimum: 10,
+  warranty_months: 6,
+  tiers: [
+    { from: 1, unit_xof: 15_000 },
+    { from: 10, unit_xof: 13_500 },
+    { from: 20, unit_xof: 12_000 },
+  ],
+  upfront: "deposit",
+  deposit_xof: 3_000,
+  closes_on: "2026-12-11",
+  closes_time: "18:00",
+  pickup_from: "2026-12-12",
+  pickup_until: "2026-12-18",
+};
+
+function planGuideAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const route = /^\/v1\/branches\/([^/]+)\/campaign-guidance(?:\/([^/]+)(?:\/(messages|discard))?)?$/.exec(path);
+  if (!route) return null;
+  const [, branchId = "", id, sub] = route;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("publish_offers")) return refusal(403, "FORBIDDEN");
+  const { planGuide } = world;
+  if (id === undefined) {
+    if (method !== "POST") return null;
+    if (!planGuide.on) return refusal(409, "AI_UNAVAILABLE");
+    const now = guidanceNow();
+    const session: FakePlanGuide = {
+      id: `aig_plan_${String(planGuide.sessions.size + 1)}`,
+      mode: "merchant_offering_plan_creation",
+      branch: access.branch,
+      version: 1,
+      status: "created",
+      step: guidanceStep("describe", "describe_terms"),
+      heard: {},
+      unsure: [],
+      voice_available: false,
+      messages_left: 30,
+      created_at: now,
+      expires_at: new Date(Date.parse(now) + GUIDANCE_DAY).toISOString(),
+      server_time: now,
+    };
+    planGuide.sessions.set(session.id, session);
+    return json(201, session);
+  }
+  const session = planGuide.sessions.get(id);
+  if (session?.branch.id !== branchId) return refusal(404, "NOT_FOUND");
+  if (method === "GET" && sub === undefined) return json(200, session);
+  if (method !== "POST" || sub === undefined) return null;
+  if (sub === "discard") {
+    Object.assign(session, { status: "discarded", version: session.version + 1 });
+    return json(201, session);
+  }
+  if (ifMatch !== `"${String(session.version)}"`)
+    return refusal(409, "VERSION_CONFLICT", { current_version: session.version });
+  if (session.status === "expired") return refusal(409, "SESSION_EXPIRED");
+  if (["understanding", "discarded", "failed"].includes(session.status) || session.messages_left === 0)
+    return refusal(409, "STATE_CONFLICT");
+  if (!planGuide.on) {
+    session.status = "failed";
+    return refusal(409, "AI_UNAVAILABLE");
+  }
+  const { text } = body as { text?: unknown };
+  if (typeof text !== "string" || text.trim() === "" || text.length > 500)
+    return refusal(422, "INVALID_REQUEST", { param: "text" });
+  const turn: PlanGuideTurn = planGuide.next.shift() ?? { heard: PLAN_HEARD };
+  Object.assign(session, {
+    status: turn.status ?? "ready_for_review",
+    step: turn.step ?? guidanceStep("confirm_values", "confirm_values"),
+    heard: structuredClone(turn.heard ?? {}),
+    unsure: turn.unsure ?? [],
+    version: session.version + 1,
+    messages_left: session.messages_left - 1,
+  });
+  return json(201, session);
+}
+
 // Stage 6, slice 7 (M13): a shop's own plans, as the contract's second part describes them
 // (`getBranchCampaignReadiness`, `previewBranchCampaign`, `publishBranchCampaign`; spec §10, §18; T23, T31, T54): the
 // checks FQ131 to FQ133 and FQ141 default to, and one publication for each key.
@@ -6547,6 +6644,7 @@ export function answer(
     selectionAnswer(method, path, ifMatch, body) ??
     dayGuideAnswer(method, path, ifMatch, body) ??
     offerGuideAnswer(method, path, ifMatch, body) ??
+    planGuideAnswer(method, path, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
@@ -6683,6 +6781,7 @@ export async function installFakeApi(): Promise<void> {
   world.selection = { on: false, session: null, next: [], afterTaps: [] };
   world.dayGuide = { on: false, session: null, next: [], afterTaps: [] };
   world.offerGuide = { on: false, session: null, next: [] };
+  world.planGuide = { on: false, sessions: new Map(), next: [] };
   world.voice = newVoice();
   sentCount = 0;
   resetFiles();
