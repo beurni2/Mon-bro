@@ -183,7 +183,7 @@ async function offersOf(tx: Tx, row: DifferenceRead, facts: Facts, now: ServerNo
     (row.movement !== "off_statement" ||
       (!facts.on_its_way &&
         (await lacksIt(tx, facts, { id: row.id, xof: row.partner_xof ?? 0 })) &&
-        !(await mayBeGone(tx, facts, row.partner_xof ?? 0))));
+        !(await mayBeGone(tx, facts, { xof: row.partner_xof ?? 0, day: row.day }))));
   // Another of its movements may still be the money we asked for.
   const kinds = kindsOf(row, facts, mayWriteOff).filter(([kind]) => !confirms || clears(kind));
   const ends = confirms || its?.confirmed === true || its?.failed === true;
