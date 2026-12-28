@@ -65,7 +65,7 @@ test("S11: whoever works in the shop reads its payout, and doesn't send it, alon
   await page.goto("/finances/versements/envoi");
   const left = page.getByRole("region", { name: "Ne partent pas", exact: true });
   await expect(left.getByRole("listitem")).toHaveText([
-    /^Boutique Awa · Pissy\s*L6RC-9WKB\s*Vous travaillez dans cette boutique\s: une autre personne doit l’envoyer\.\s*Ouvrir le versement L6RC-9WKB$/su,
+    /^Boutique Awa · Pissy\s*L6RC-9WKB\s*Vous travaillez dans cette boutique\s: une autre personne doit envoyer ce versement\.\s*Ouvrir le versement L6RC-9WKB$/su,
   ]);
   await expect(left.getByRole("link")).toHaveAttribute("href", "/finances/versements/pyo_awa_1208");
   await expect(button(page, /^Envoyer ce versement/u)).toBeVisible();
@@ -81,20 +81,23 @@ test("S12: whoever made the purchase reads the difference, and neither settles i
   await expect(another(page, SETTLE).locator("p")).toHaveText([BUYER]);
   await expect(link(page, "Corriger nos comptes")).toHaveCount(0);
   await expect(link(page, "Rendre cet argent")).toHaveCount(0);
-  // The partner's own record stays theirs to ask for.
+  // The partner's own record stays theirs to ask for; its written answer, and what may still be chosen, are another's.
   await expect(page.getByRole("heading", { name: "Suivi" })).toBeVisible();
+  await expect(link(page, "Joindre une preuve")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("choix");
   await accessible(page);
   await shoot(page, "S12-difference-autre-personne");
 
-  // The two pages that settle it, opened by their address.
+  // The pages that settle it, or help to, opened by their address.
   for (const [page_, name] of [
     ["corriger", "Corriger nos comptes"],
     ["rendre", "Rendre cet argent"],
+    ["preuve", "Joindre une preuve"],
   ] as const) {
     await page.goto(`${DIFFERENCE}/${page_}?curseur=page-2`);
     await expect(title(page)).toHaveText(name);
     await expect(another(page, SETTLE).locator("p")).toHaveText([BUYER]);
-    await expect(page.getByRole("button", { name: /Proposer|Rendre/u })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Proposer|Rendre|Joindre/u })).toHaveCount(0);
     await accessible(page);
     await shoot(page, `S12-${page_}-autre-personne`, ["390"]);
     await link(page, "Revenir à la différence").click();
@@ -131,4 +134,31 @@ test("S07: whoever works in the shop reads the case whole, and takes no step on 
   }
   // Not even the preview of a decision was asked for.
   expect(await onlyRead()).toEqual([]);
+});
+
+test("S07: of a case that waits for nobody, whoever has a part in it reads that there's nothing to do", async ({
+  page,
+  context,
+}) => {
+  const actions = page.getByRole("region", { name: "Actions", exact: true });
+  await open(page, context, CASE, { getStudioSupportCase: "example=web-money-case-yours-decided" });
+  await expect(page.getByRole("heading", { name: "Décision", exact: true })).toBeVisible();
+  await expect(another(page, HANDLE)).toHaveCount(0);
+  await expect(actions.locator("p")).toHaveText(["Rien à faire sur ce dossier."]);
+  await accessible(page);
+  await shoot(page, "S07-dossier-autre-personne-decide", ["390", "1280"]);
+
+  // One that ends once the shop has given the money back says so.
+  await mock(context, { getStudioSupportCase: "example=web-money-recovery-yours" });
+  await page.goto(CASE);
+  await expect(another(page, HANDLE)).toHaveCount(0);
+  await expect(actions.locator("p")).toHaveText([/^Vous n’avez pas à fermer ce dossier/u]);
+
+  // Who bears a payment taken back is still to settle: another person does.
+  await mock(context, { getStudioSupportCase: "example=web-correct-case-yours" });
+  await page.goto(CASE);
+  await expect(another(page, HANDLE).locator("p")).toHaveText([BUYER]);
+  await expect(link(page, "Décider qui paie")).toHaveCount(0);
+  await expect(actions.locator("p")).toHaveCount(1);
+  await accessible(page);
 });

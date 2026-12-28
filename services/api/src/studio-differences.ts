@@ -395,6 +395,7 @@ export async function addStudioDifferenceProofs(
   return keyedStep(deps, request, reply, {
     operationId: "addStudioDifferenceProofs",
     uploads,
+    settles: true,
     run: async (tx, held, operatorId, now) => {
       const refused = await proofsRefused(tx, request, uploads, now);
       if (refused !== undefined) return refused;
@@ -427,6 +428,7 @@ export async function giveBackStudioDifference(
   return keyedStep(deps, request, reply, {
     operationId: "giveBackStudioDifference",
     movesMoney: true,
+    settles: true,
     run: async (tx, held, operatorId, now) => {
       const row = await differenceRow(tx, id, now);
       if (mayGiveBack(row, await correcting(tx, row, now)) === null) return { refusal: "STATE_CONFLICT" };
@@ -451,6 +453,7 @@ export async function proposeStudioDifferenceCorrection(
   return keyedStep(deps, request, reply, {
     operationId: "proposeStudioDifferenceCorrection",
     movesMoney: true,
+    settles: true,
     run: async (tx, _held, operatorId, now) => {
       const made = await propose(tx, await differenceRow(tx, id, now), kind, { operatorId, reason }, now);
       if (made === null) return { refusal: "STATE_CONFLICT" };
@@ -465,11 +468,10 @@ interface Step {
   readonly operationId: string;
   /** The operator's own uploads it attaches: the last of its locks (T24). */
   readonly uploads?: readonly string[];
-  /**
-   * Whether it moves the money of what the difference is about: that's then locked first, as its own words do (ADR-077), and
-   * the step is another person's than whoever has a part in it (FQ150).
-   */
+  /** Whether it moves the money of what the difference is about: that's then locked first, as its own words do (ADR-077). */
   readonly movesMoney?: boolean;
+  /** Whether it settles that money, or weighs on how it's settled: another person's than whoever has a part in it (FQ150). */
+  readonly settles?: boolean;
   readonly run: (tx: Tx, held: HeldDifference, operatorId: string, now: ServerNow) => Promise<Refused | undefined>;
 }
 
@@ -506,7 +508,7 @@ async function step(
   its: Step,
 ): Promise<FastifyReply> {
   const { difference_id: id } = request.params as { difference_id: string };
-  const { operationId, uploads, movesMoney, run } = its;
+  const { operationId, uploads, movesMoney, settles, run } = its;
   return runCommand(
     deps,
     reply,
@@ -522,9 +524,10 @@ async function step(
       const now = await deps.clock.sample(tx);
       const operator = studioActor(request, operationId, now);
       if ("refusal" in operator) return operator;
-      const own =
-        movesMoney === true && ownMoney(viewerOf(request), await moneyOfDifference(tx, id), "difference_id", now);
-      if (own) return own;
+      if (settles === true) {
+        const own = await ownMoney(tx, viewerOf(request), await moneyOfDifference(tx, id), "difference_id", now);
+        if (own !== undefined) return own;
+      }
       const expected = ifMatch(request.headers["if-match"]);
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };

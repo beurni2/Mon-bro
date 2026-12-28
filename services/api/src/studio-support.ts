@@ -41,7 +41,7 @@ import { lockIntentOf } from "./intents.ts";
 import { jobAt } from "./jobs.ts";
 import { caseMoney, paymentOfCase } from "./money/case-money.ts";
 import { holdStill } from "./money/payment-reads.ts";
-import { moneyOfCase, ownMoney, yourPart } from "./money/whose.ts";
+import { moneyOfCase, ownMoney, partOf, yourPart } from "./money/whose.ts";
 import { operatorOf } from "./operators.ts";
 import { endHold, idsOf, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { readBranchRef, reservationAt } from "./reservations.ts";
@@ -124,11 +124,12 @@ export async function studioCase(
   const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
   const its = await sideCaseOf(tx, caseId);
   const follows = its === caseId ? undefined : { endedAt: fromMicros(row.resolved_us) };
-  const reader = { actor: viewerOf(request), money: await moneyOfCase(tx, caseId) };
+  const viewer = viewerOf(request);
+  const part = MONEY_CASES.includes(row.kind) ? await partOf(tx, viewer, await moneyOfCase(tx, caseId), now) : null;
   // Who bears a payment taken back is for finance and administration to read, and to settle (FQ127).
   const corrections =
     row.kind === "money_recovery" && follows === undefined && mayCorrect(request, now)
-      ? await caseCorrections(tx, caseId, reader, now)
+      ? await caseCorrections(tx, caseId, { actor: viewer, hasPart: part !== null }, now)
       : {};
   const side = await sideOf(tx, its);
   const proofs = await proofsOf(tx, caseId);
@@ -149,7 +150,7 @@ export async function studioCase(
     ...(proofs.length === 0 ? {} : { proofs }),
     ...nextNewsOf(row),
     ...(money === null ? {} : { can_decide: mayDecide(row) }),
-    ...(MONEY_CASES.includes(row.kind) ? yourPart(reader.actor, reader.money, now) : {}),
+    ...yourPart(part),
     on_hold: row.on_hold,
     ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),
     history: await historyOf(
@@ -252,7 +253,7 @@ export async function caseActor(
 ) {
   const operator = caseOperator(request, operationId, kind, now);
   if ("refusal" in operator || !MONEY_CASES.includes(kind)) return operator;
-  return ownMoney(viewerOf(request), await moneyOfCase(tx, caseId), "case_id", now) ?? operator;
+  return (await ownMoney(tx, viewerOf(request), await moneyOfCase(tx, caseId), "case_id", now)) ?? operator;
 }
 
 /** The kinds of case the caller reads. */

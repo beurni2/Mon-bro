@@ -15,6 +15,7 @@ import { idOf } from "../../../../../../src/reading.ts";
 import { cursorIn } from "../../../../../../src/review-reports.ts";
 import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
+import { AnotherPerson } from "../../../../another-person.tsx";
 import { AttachProof } from "../../../../assistance/dossiers/[id]/preuve/attach.tsx";
 import { WithReferences } from "../../../../assistance/masked.tsx";
 import { PageHead } from "../../../../head.tsx";
@@ -65,6 +66,18 @@ export default async function DifferenceProofPage({
   const place = [listOf(query), cursorIn(query)] as const;
   const goneHead = <PageHead title={t("cases.proofs.pageTitle")} />;
   const back = differenceHref(differenceId, ...place);
+  if (difference !== null && difference.yourPart !== null) {
+    return (
+      <>
+        {goneHead}
+        <AnotherPerson to="difference" part={difference.yourPart}>
+          <Link className="secondary-button" href={back} prefetch={false}>
+            {t("differences.page.back")}
+          </Link>
+        </AnotherPerson>
+      </>
+    );
+  }
   return (
     <AttachProof
       // Another difference's page starts anew; the same one keeps its place, so that a proof just joined is still said,

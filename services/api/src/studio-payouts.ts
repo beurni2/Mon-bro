@@ -40,7 +40,7 @@ import {
 } from "./money/payout-reads.ts";
 import { addPayoutStep, changePayout, lockPayouts, type PayoutState } from "./money/payouts.ts";
 import { us } from "./money/reads.ts";
-import { isYourShop } from "./money/whose.ts";
+import { yourShops } from "./money/whose.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { viewerOf } from "./studio-support.ts";
@@ -177,10 +177,10 @@ const digestOf = (rows: readonly PayoutRow[]): Buffer =>
     )
     .digest();
 const totalOf = (rows: readonly PayoutRow[]): number => rows.reduce((sum, { amount_xof: xof }) => sum + xof, 0);
-/** Those of `ids` that wait to be sent and have something to pay, whole; none to a shop where `operator` works (FQ150). */
-const leavingNow = async (tx: Tx, operator: Actor, ids: readonly string[], now: ServerNow) =>
+/** Those of `ids` that wait to be sent and have something to pay, whole; none to one of the operator's own shops (FQ150). */
+const leavingNow = async (tx: Tx, yours: (merchantId: string) => boolean, ids: readonly string[], now: ServerNow) =>
   (await payoutRows(tx, tx`p.state = 'preparing' AND p.id = ANY (${[...ids]})`, now, true)).filter(
-    (row) => !isYourShop(operator, row.merchant_id, now),
+    (row) => !yours(row.merchant_id),
   );
 
 /**
@@ -217,8 +217,8 @@ export async function previewStudioPayouts(
     `;
     if (named.length < asked.length) return { refusal: "NOT_FOUND" as const };
     const place = ({ id }: { readonly id: string }) => asked.indexOf(id);
-    const viewer = viewerOf(request);
-    const leaving = (await leavingNow(tx, viewer, asked, now)).sort((a, b) => place(a) - place(b));
+    const yours = await yourShops(tx, viewerOf(request), now);
+    const leaving = (await leavingNow(tx, yours, asked, now)).sort((a, b) => place(a) - place(b));
     const leftOut = named.filter(({ id }) => !leaving.some((row) => row.id === id)).sort((a, b) => place(a) - place(b));
     const id = newId("psp");
     const expiresAt = later(now.epochMicroseconds, PREVIEW_MS);
@@ -243,7 +243,7 @@ export async function previewStudioPayouts(
           payout_id: row.id,
           reference: row.reference,
           branch: branchOf(row),
-          why: row.sent ? "already_sent" : isYourShop(viewer, row.merchant_id, now) ? "your_shop" : "nothing_left",
+          why: row.sent ? "already_sent" : yours(row.merchant_id) ? "your_shop" : "nothing_left",
         })),
         total_xof: totalOf(leaving),
         expires_at: contractInstant(expiresAt),
@@ -328,7 +328,8 @@ export async function sendStudioPayouts(
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, operationId, now);
     if ("refusal" in operator) return operator;
-    const leaving = await leavingNow(tx, viewerOf(request), preview.payout_ids, now);
+    const yours = await yourShops(tx, viewerOf(request), now);
+    const leaving = await leavingNow(tx, yours, preview.payout_ids, now);
     if (now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n) || !digestOf(leaving).equals(preview.digest))
       return { refusal: "PREVIEW_STALE" };
 

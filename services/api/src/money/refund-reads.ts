@@ -28,7 +28,7 @@ import {
 import { lacksFor, lostTrace, mayBeOf, mayLeaveAgain, notHad, stillNotHad, type NextSending } from "./differences.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
-import { moneyOfRefund, yourPart } from "./whose.ts";
+import { moneyOfRefund, partOf, yourPart } from "./whose.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -319,7 +319,7 @@ export async function studioRefund(
     // The one next step: another is made, or this one is asked about.
     can_check: !canResend && canAskAbout({ state: row.stored_state, trouble: row.trouble, asking: row.asking }),
     can_resend: canResend,
-    ...yourPart(viewer, await moneyOfRefund(tx, refundId), now),
+    ...yourPart(await partOf(tx, viewer, await moneyOfRefund(tx, refundId), now)),
     version: row.version,
     server_time: contractInstant(now.epochMicroseconds),
   };

@@ -293,7 +293,7 @@ export async function relaunchStudioRefund(
     const { held, operatorId } = may;
     const { its: refund, now } = held;
     const viewer = viewerOf(request);
-    const own = ownMoney(viewer, await moneyOfRefund(tx, refundId), "refund_id", now);
+    const own = await ownMoney(tx, viewer, await moneyOfRefund(tx, refundId), "refund_id", now);
     if (own !== undefined) return own;
     const { debitId, amountXof } = refund;
     if (!canMakeAgain({ ...refund, doubted: !mayLeave(held) })) return { refusal: "STATE_CONFLICT" };

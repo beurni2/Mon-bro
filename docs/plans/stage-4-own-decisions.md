@@ -16,30 +16,31 @@
 | **A case about money** (S07) | Every step: taking it, a note, a message, a question to the shop, a date for the buyer's news, a proof, a decision and its preview, the answer to an appeal, a correction | Reading it |
 | **A refund** (S10) | Making another one once it was refused | Reading it, following it, asking the partner about it |
 | **A payout** (S11) | Sending it, alone or among others | Reading it, asking the partner about it |
-| **A difference with the partner** (S12) | Proposing, approving, refusing or taking back a correction; giving the money back | Reading it, following it, joining a proof, asking the partner about it |
+| **A difference with the partner** (S12) | Proposing, approving, refusing or taking back a correction; joining the proof that opens one; giving the money back | Reading it, following it, asking the partner about it |
 
 - **Why reading, following and asking stay:** none moves money or says who's right. What the partner answers is the partner's word, whoever asked (T34).
 - **Why every step of a case is refused:** what's written to its shop, when it's asked and what proof is kept all weigh on the decision.
 - **The shop's money is every role's:** a cashier isn't paid by a payout, but works for whoever is. A role that ended gives no part any more.
 - **A payout has no buyer.** Whoever bought something in it may send it: they receive nothing of it.
-- **A difference that's about nothing of ours** (money the partner has and we don't know, or moved with no line) is nobody's: two people settle it as before (FQ127).
+- **A difference that's about nothing of ours** (money the partner has and we don't know, or moved with no line) is nobody's: it's settled as before. Once the partner names somebody's payment for such money, it's theirs, as that payment is: giving it back ends their payment.
 
 **What Studio needs, then:** a second person with the right role whenever the one who's there has a part in the money. Nothing waits in silence: the page says so in place of the button.
 
 ## 2. How
 
 - `services/api/src/authz/decide.ts`: the action `money.decide`, with `MoneyFacts`, the buyer's account and the shop's merchant; `partIn` says which part an operator has. It's asked after the role, so what a role lacks is refused as before (T6, T7).
-- `services/api/src/auth/sessions.ts`, `authz/actor.ts`: whoever is signed in to Studio carries the roles they hold at shops, read with each request, as the app's do.
-- `services/api/src/money/whose.ts`: whose money a case, a refund, a payout or a difference is about, read from the sale itself. Nothing is written anywhere: a role given or ended counts at the next step.
+- `services/api/src/money/whose.ts`: whose money a case, a refund, a payout or a difference is about, read from the sale itself, and the roles the operator holds at shops, read as they are then (`services/api/src/grants.ts`). Nothing is written anywhere: a role given or ended counts at the next step, even one that waits for its locks.
 - Each step asks it **once the locks are held**, in the transaction that would decide: `studio-support.ts` `caseActor`, for every step on a case; `studio-refunds.ts`, `studio-payouts.ts`, `studio-differences.ts`, `studio-corrections.ts`. The refusal is `FORBIDDEN`, naming the record.
 - **Among the payouts of the day,** those of their shops stay behind with that reason, `your_shop`, and the others leave. A preview made before they joined the shop sends nothing: it's asked for again (`PREVIEW_STALE`).
 - **`your_part`,** `buyer` or `shop`, in `StudioSupportCase`, `StudioRefund`, `StudioPayout` and `StudioDifference`, to that operator alone; absent for everybody else. No other answer has it: no shop, buyer or colleague learns who works where (T9).
 
 ## 3. Studio
 
-In place of the steps, one panel, and nothing to press: « Une autre personne doit traiter ce dossier » (« relancer ce remboursement », « envoyer ce versement », « régler cette différence »), then why: « Vous avez fait cet achat. » or « Vous travaillez dans cette boutique. » Among the payouts of the day, under « Ne partent pas »: « Vous travaillez dans cette boutique : une autre personne doit l'envoyer. »
+In place of the steps, one panel, and nothing to press: « Une autre personne doit traiter ce dossier » (« relancer ce remboursement », « envoyer ce versement », « régler cette différence »), then why: « Vous avez fait cet achat. » or « Vous travaillez dans cette boutique. » Among the payouts of the day, under « Ne partent pas »: « Vous travaillez dans cette boutique : une autre personne doit envoyer ce versement. »
 
 - `app/(studio)/another-person.tsx`, on the four records; and on the pages of one step each, opened by their address: « Décider de ce dossier », « Décider qui paie », « Joindre une preuve », « Corriger nos comptes », « Rendre cet argent ». The first doesn't even ask for the decision's preview.
+- **A case that waits for nobody** says « Rien à faire sur ce dossier. » instead: once it's resolved, or while its decision waits for a payout. One that ends by itself says so, as to everybody, unless who bears it is still to settle.
+- A difference's page says neither what may be chosen soon, nor how to join a proof, to whoever won't choose.
 - An operator who joins a shop between reading a page and pressing its button gets the usual refusal, then this panel once the page is read again.
 
 ## 4. Tests first
@@ -55,4 +56,7 @@ In place of the steps, one panel, and nothing to press: « Une autre personne do
 - **Cancelling a Plan d'offre from Studio** (S06): the api lane covers it with the same action, for whoever works in the shop.
 - **Stage 6's case about a purchase nobody collected** (FQ135) gives money back: it joins the kinds covered when its slice merges.
 - **What was decided before** stands.
+- **Another account of the same person's.** The rule goes by accounts: a purchase, or a role at a shop, under a second number gives no part. Nothing ties two numbers to one person.
+- **An invitation to a shop that isn't accepted yet** gives no role there, so no part.
+- **For the few minutes of a deployment,** the API is new and Studio isn't: to somebody whose own shop has a payout to send, the sending page says that it can't be read. Nothing leaves, and the new Studio reads it.
 - **On `dev`,** the founder's own tries: a test number that isn't in Studio buys, and the founder decides.

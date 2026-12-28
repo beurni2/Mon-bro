@@ -14,7 +14,7 @@
 // the stages that build them (docs/plans/stage-0-schema.md).
 
 import type { ServerNow } from "../time/clock.ts";
-import type { Actor, StaffGrant, StaffRole, StudioRole, StudioStaff } from "./actor.ts";
+import type { Actor, StaffGrant, StaffRole, StudioRole } from "./actor.ts";
 import { capabilitiesOf, type Capability } from "./capabilities.ts";
 
 export type Refusal = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND";
@@ -63,6 +63,11 @@ export interface MoneyFacts {
   readonly buyerId: string | null;
   readonly merchantId: string | null;
 }
+/** Somebody of Studio's before some money: who they are, and the roles they hold at shops, in the app. */
+export interface BeforeMoney {
+  readonly money: MoneyFacts;
+  readonly atShops: readonly StaffGrant[];
+}
 
 /** What the actor asks to do, with the object's facts as the database has them. */
 export type Request =
@@ -108,7 +113,7 @@ export type Request =
    * Any step in Studio that decides about money (S07, S10, S11, S12; FQ150), after `studio.call`: anyone but whoever made
    * that purchase, and but whoever holds a role at that shop now (FORBIDDEN). They still read it.
    */
-  | { readonly action: "money.decide"; readonly money: MoneyFacts }
+  | ({ readonly action: "money.decide" } & BeforeMoney)
   /**
    * A case of `kind`, or its place in the queue (S04, S07; FQ71), after `studio.call`: support and administration read
    * every kind; finance those about money alone (`MONEY_CASES`), and any other is missing to it (T7).
@@ -374,9 +379,9 @@ function worksAt(grants: readonly StaffGrant[], merchantId: string, now: ServerN
 }
 
 /** What an operator is to some money, if anything: they made the purchase, or they work at the shop now (FQ150). */
-export function partIn(operator: StudioStaff, money: MoneyFacts, now: ServerNow): "buyer" | "shop" | null {
-  if (operator.userId === money.buyerId) return "buyer";
-  return money.merchantId !== null && worksAt(operator.atShops, money.merchantId, now) ? "shop" : null;
+export function partIn(userId: string, { money, atShops }: BeforeMoney, now: ServerNow): "buyer" | "shop" | null {
+  if (userId === money.buyerId) return "buyer";
+  return money.merchantId !== null && worksAt(atShops, money.merchantId, now) ? "shop" : null;
 }
 
 /** True when the actor holds the owner's active grant at the merchant. */
@@ -469,7 +474,7 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     return actor.userId === request.authorId ? refuse("FORBIDDEN") : ALLOW;
   }
   if (request.action === "money.decide") {
-    return actor.kind !== "studio" || partIn(actor, request.money, now) !== null ? refuse("FORBIDDEN") : ALLOW;
+    return actor.kind !== "studio" || partIn(actor.userId, request, now) !== null ? refuse("FORBIDDEN") : ALLOW;
   }
   if (request.action === "case.studio") {
     if (actor.kind !== "studio") return refuse("FORBIDDEN");

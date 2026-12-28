@@ -144,7 +144,7 @@ export async function decideStudioCorrection(
     if ("refusal" in operator) return operator;
     const viewer = viewerOf(request);
     const money = "case" in about ? await moneyOfCase(tx, about.case) : await moneyOfDifference(tx, about.difference);
-    const own = ownMoney(viewer, money, "correction_id", now);
+    const own = await ownMoney(tx, viewer, money, "correction_id", now);
     if (own !== undefined) return own;
     const expected = ifMatch(request.headers["if-match"]);
     if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
@@ -169,7 +169,7 @@ export async function decideStudioCorrection(
       requestId: request.id,
       now,
     });
-    const value = (await correctionsOf(tx, about, NOTHING_TO_CORRECT, { actor: viewer, money }, now)).find(
+    const value = (await correctionsOf(tx, about, NOTHING_TO_CORRECT, { actor: viewer, hasPart: false }, now)).find(
       (each) => each["id"] === id,
     );
     if (value === undefined) throw new Error("studio-corrections: a correction went missing");

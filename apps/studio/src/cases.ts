@@ -755,6 +755,23 @@ export const appealChanged = ({ appeal, resolution }: Pick<SupportCase, "appeal"
   appeal.answer === resolution.message &&
   Date.parse(resolution.decidedAt) >= Date.parse(appeal.sentAt);
 
+/** What ends a case nobody closes (`Allowed.endsAlone`): never one whose decision waits, which says so itself. */
+function endsAlone(c: Pick<SupportCase, "kind" | "state" | "money" | "canDecide">): Allowed["endsAlone"] {
+  if ((c.state !== "open" && c.state !== "in_review") || waitingDecision(c) !== null) return null;
+  if (c.kind === "money_recovery") return "money";
+  return c.kind !== "purchase_not_collected" ? null : c.canDecide ? "purchase" : "purchase_over";
+}
+
+/** Whether a case waits for somebody: what whoever has a part in its money leaves to another person (FQ150). Not once it's
+ * resolved, nor while its decision waits for a payout, nor when it ends by itself and there's nothing to settle in it. */
+export function waitsForSomeone(c: Pick<SupportCase, "kind" | "state" | "money" | "canDecide">): boolean {
+  if (c.state === "resolved" || waitingDecision(c) !== null) return false;
+  const alone = endsAlone(c);
+  if (alone !== "money") return alone !== "purchase_over";
+  const correcting = c.money?.correcting ?? null;
+  return correcting !== null && (proposedIn(correcting) !== null || correcting.options.length > 0);
+}
+
 /** Whoever has a part in a case's money does nothing on it, not even taking it (FQ150). */
 const NOTHING: Allowed = {
   take: false,
@@ -779,7 +796,7 @@ export function allowedFor(
   >,
   roles: readonly StudioRole[] | null,
 ): Allowed {
-  if (c.yourPart !== null) return NOTHING;
+  if (c.yourPart !== null) return waitsForSomeone(c) ? NOTHING : { ...NOTHING, endsAlone: endsAlone(c) };
   const admin = roles === null || roles.includes("admin");
   const decided = c.state === "resolved";
   const unresolved = c.state === "open" || c.state === "in_review";
@@ -809,16 +826,7 @@ export function allowedFor(
     decide: admin && decidable,
     decideAfter,
     forAdmin: admin ? null : closable || answerable || decidable ? "decision" : shopWaits ? "shopAnswer" : null,
-    endsAlone:
-      !unresolved || waits
-        ? null
-        : c.kind === "money_recovery"
-          ? "money"
-          : c.kind === "purchase_not_collected"
-            ? c.canDecide
-              ? "purchase"
-              : "purchase_over"
-            : null,
+    endsAlone: endsAlone(c),
   };
 }
 

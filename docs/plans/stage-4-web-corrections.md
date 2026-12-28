@@ -38,7 +38,7 @@ Only the partner says that money moved (T34). When its word doesn't explain a di
 - **What changed meanwhile** (`PREVIEW_STALE`, `STATE_CONFLICT`, `VERSION_CONFLICT`) moves nothing: the record is read again, and what was typed stays. A note written for one correction never stands under another: it's kept beside, to copy.
 - **A receipt counts only if it holds what was sent:** the proposal of that kind, waiting; the correction decided that way; the difference settled by money given back.
 - **Support reads none of it:** the API gives it neither options nor corrections, and its case page shows the resolution alone.
-- **For whoever made the purchase, or works in its shop** (FQ150; `docs/plans/stage-4-own-decisions.md`): in place of « Régler cette différence », and on « Corriger nos comptes » and « Rendre cet argent », that another person must settle it, and why.
+- **For whoever made the purchase, or works in its shop** (FQ150; `docs/plans/stage-4-own-decisions.md`): in place of « Régler cette différence », and on « Corriger nos comptes », « Rendre cet argent » and « Joindre une preuve », that another person must settle it, and why. What may be chosen, and when, isn't said to them.
 
 ## 4. Tests first
 

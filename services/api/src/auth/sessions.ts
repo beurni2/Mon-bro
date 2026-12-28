@@ -180,8 +180,8 @@ const BEARER = /^Bearer ([A-Za-z0-9_-]{1,200})$/u;
 /**
  * The actor behind `Authorization: Bearer <access token>`, from the session and the database alone
  * (T6): null for no header, a malformed one, a token that isn't an access token, an unknown,
- * expired or revoked one, or a session past its end, all alike. Whoever it is, their staff grants (../grants.ts)
- * and, for a Studio session, their roles there are read at each request, so a revoked one stops at once; a Studio
+ * expired or revoked one, or a session past its end, all alike. A person's staff grants (../grants.ts)
+ * and a Studio session's roles are read at each request, so a revoked one stops at once; a Studio
  * session's second factor is the session's own record of it.
  */
 export async function authenticate(deps: Deps, header: string | undefined): Promise<Authenticated | null> {
@@ -198,8 +198,8 @@ export async function authenticate(deps: Deps, header: string | undefined): Prom
         AND s.revoked_at IS NULL AND (s.ends_at IS NULL OR s.ends_at > ${at})
     `;
     if (!row) return null;
-    const grants = await grantsOf(tx, row.user_id, sampled);
     if (row.client === "app") {
+      const grants = await grantsOf(tx, row.user_id, sampled);
       return { actor: { kind: "person", userId: row.user_id, grants }, sessionId: row.session_id, now: sampled };
     }
     return {
@@ -208,7 +208,6 @@ export async function authenticate(deps: Deps, header: string | undefined): Prom
         userId: row.user_id,
         roles: await activeStudioRoles(tx, row.user_id),
         secondFactorVerified: row.second_factor,
-        atShops: grants,
       },
       sessionId: row.session_id,
       now: sampled,

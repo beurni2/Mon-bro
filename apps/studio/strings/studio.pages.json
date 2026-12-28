@@ -81,7 +81,8 @@
     "difference": "Une autre personne doit régler cette différence",
     "case": "Une autre personne doit traiter ce dossier",
     "buyer": "Vous avez fait cet achat.",
-    "shop": "Vous travaillez dans cette boutique."
+    "shop": "Vous travaillez dans cette boutique.",
+    "nothing": "Rien à faire sur ce dossier."
   },
   "common": {
     "pageLoading": "Chargement de la page…",
@@ -1744,7 +1745,7 @@
       "more": "Voici les {n} premiers versements. Les autres partiront dans un deuxième envoi.",
       "leftOutTitle": "Ne partent pas",
       "already_sent": "Déjà envoyé",
-      "your_shop": "Vous travaillez dans cette boutique : une autre personne doit l’envoyer.",
+      "your_shop": "Vous travaillez dans cette boutique : une autre personne doit envoyer ce versement.",
       "nothing_left": "Ses achats sont maintenant bloqués.",
       "back": "Revenir aux versements",
       "backOne": "Revenir au versement"

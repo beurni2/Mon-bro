@@ -42,6 +42,7 @@ import {
   reservationWords,
   takesProofs,
   waitingDecision,
+  waitsForSomeone,
   type Reader,
   type SupportCase,
 } from "../../../../../src/cases.ts";
@@ -143,14 +144,21 @@ export default async function CasePage({
   const answer = c.shop === null ? null : shopAnswer(c.shop, c.history);
   const correcting = c.money?.correcting ?? null;
   const leftXof = leftToSettle(c);
+  const allowed = allowedFor(c, roles);
   const canAttach = takesProofs(c) && c.yourPart === null && (roles === null || allows(roles, "addStudioCaseProofs"));
   return (
     <CaseFlow
       caseId={c.id}
       version={c.version}
       readAt={c.serverTime}
-      allowed={allowedFor(c, roles)}
-      instead={c.yourPart === null ? null : <AnotherPerson to="case" part={c.yourPart} level={3} />}
+      allowed={allowed}
+      instead={
+        c.yourPart === null || allowed.endsAlone !== null ? null : waitsForSomeone(c) ? (
+          <AnotherPerson to="case" part={c.yourPart} level={3} />
+        ) : (
+          <p>{t("anotherPerson.nothing")}</p>
+        )
+      }
       reader={reader}
       saysTheEnd={saysTheEnd(c)}
       // The server's own case too, when its shop reads it: the sale's buyer never does (T9).

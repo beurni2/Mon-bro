@@ -46,6 +46,16 @@ export async function paymentAbout(
 }
 
 /**
+ * The order whose payment the partner named last for a movement that isn't that payment's debit: one nobody asked for, whose
+ * record may say later that it paid for that order (./give-back.ts). A value to select, null where it named none.
+ */
+export const orderNamedFor = (tx: Tx, { provider, environment }: Partner, theirs: string) => tx`(
+  SELECT p.order_id FROM app.payment_event e JOIN app.payment p ON p.id = e.payment_id
+  WHERE e.provider_reference = ${theirs} AND p.provider = ${provider} AND p.environment = ${environment}
+    AND p.order_id IS NOT NULL
+  ORDER BY e.seq DESC LIMIT 1)`;
+
+/**
  * The refund or the payout of ours, once it was sent: by our reference, else by a movement the partner once named for it.
  * One nobody here asked for is a difference, for a person.
  */

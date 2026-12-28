@@ -4,8 +4,10 @@
 
 import type postgres from "postgres";
 import type { Actor } from "../authz/actor.ts";
-import { decide, partIn, type MoneyFacts } from "../authz/decide.ts";
+import { decide, partIn, type BeforeMoney, type MoneyFacts } from "../authz/decide.ts";
+import { grantsOf } from "../grants.ts";
 import type { ServerNow } from "../time/clock.ts";
+import { orderNamedFor } from "./about.ts";
 import { differenceKept, subjectOfDifference } from "./difference-subjects.ts";
 import type { Sql } from "./reads.ts";
 
@@ -46,7 +48,10 @@ export const moneyOfRefund = (tx: Tx, refundId: string): Promise<MoneyFacts> =>
 export const moneyOfPayout = (tx: Tx, payoutId: string): Promise<MoneyFacts> =>
   factsOf(tx`SELECT NULL AS buyer, p.merchant_id AS merchant FROM app.payout p WHERE p.id = ${payoutId}`);
 
-/** What a difference with the partner is about: nobody's while nothing here is about its movement. */
+/**
+ * What a difference with the partner is about. A movement that's about nothing asked for here is of whoever's payment the
+ * partner named for it, if it named one, and nobody's otherwise.
+ */
 export async function moneyOfDifference(tx: Tx, id: string): Promise<MoneyFacts> {
   const its = await differenceKept(tx, id);
   if (its === undefined) return NOBODYS;
@@ -55,23 +60,31 @@ export async function moneyOfDifference(tx: Tx, id: string): Promise<MoneyFacts>
   if (subject.kind === "payout") return moneyOfPayout(tx, subject.id);
   if (subject.kind === "debt")
     return ofOrder(tx, orderOfDebit(tx, tx`(SELECT t.debit_id FROM app.shop_debt t WHERE t.id = ${subject.id})`));
-  if (subject.kind === "payment")
+  if (subject.kind === "payment" && subject.asked)
     return ofOrder(tx, tx`(SELECT p.order_id FROM app.payment p WHERE p.id = ${subject.id})`);
-  return NOBODYS;
+  return ofOrder(tx, orderNamedFor(tx, its, its.provider_reference));
 }
 
-/** Whether a payout to that shop is the operator's own money, for a page of them. */
-export const isYourShop = (operator: Actor, merchantId: string, now: ServerNow): boolean =>
-  ownMoney(operator, { buyerId: null, merchantId }, "payout_ids", now) !== undefined;
+/** The operator before that money, with the roles they hold at shops as they are now: read once the locks are held. */
+const before = async (tx: Tx, operator: Actor, money: MoneyFacts, now: ServerNow): Promise<BeforeMoney> => ({
+  money,
+  atShops: operator.kind === "studio" ? await grantsOf(tx, operator.userId, now) : [],
+});
 
 /** The refusal of a step that decides about it, naming what it's about; none for whoever has no part in it (T6). */
-export function ownMoney(operator: Actor, money: MoneyFacts, param: string, now: ServerNow) {
-  const decision = decide(operator, { action: "money.decide", money }, now);
+export async function ownMoney(tx: Tx, operator: Actor, money: MoneyFacts, param: string, now: ServerNow) {
+  const decision = decide(operator, { action: "money.decide", ...(await before(tx, operator, money, now)) }, now);
   return decision.allowed ? undefined : { refusal: decision.refusal, facts: { param } };
 }
+/** Whether a shop's payout is the operator's own money, for a page of them. */
+export async function yourShops(tx: Tx, operator: Actor, now: ServerNow): Promise<(merchantId: string) => boolean> {
+  const { atShops } = await before(tx, operator, NOBODYS, now);
+  return (merchantId) =>
+    !decide(operator, { action: "money.decide", money: { buyerId: null, merchantId }, atShops }, now).allowed;
+}
 
-/** What the operator reads of their own part in it (the contract's `your_part`). */
-export const yourPart = (operator: Actor, money: MoneyFacts, now: ServerNow) => {
-  const part = operator.kind === "studio" ? partIn(operator, money, now) : null;
-  return part === null ? {} : { your_part: part };
-};
+/** The operator's own part in it (the contract's `your_part`), or none. */
+export const partOf = async (tx: Tx, operator: Actor, money: MoneyFacts, now: ServerNow) =>
+  operator.kind === "studio" ? partIn(operator.userId, await before(tx, operator, money, now), now) : null;
+/** What the operator reads of it: nothing without one. */
+export const yourPart = (part: Awaited<ReturnType<typeof partOf>>) => (part === null ? {} : { your_part: part });

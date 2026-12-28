@@ -27,7 +27,7 @@ import {
   type Sql,
 } from "./reads.ts";
 import { eachOnce, nothingKeeps, salesMoney, whatKeeps, type Hold } from "./shares.ts";
-import { moneyOfPayout, yourPart } from "./whose.ts";
+import { moneyOfPayout, partOf, yourPart } from "./whose.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -297,7 +297,7 @@ export async function studioPayout(
     ...(next === undefined ? {} : { next_sending: next }),
     kept_by: keptBy.map(holdShown),
     can_check: row.asks,
-    ...yourPart(viewer, await moneyOfPayout(tx, payoutId), now),
+    ...yourPart(await partOf(tx, viewer, await moneyOfPayout(tx, payoutId), now)),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }

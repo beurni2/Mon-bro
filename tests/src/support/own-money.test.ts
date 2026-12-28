@@ -4,8 +4,9 @@
 // that money is another person's. Each answer is checked against the contract.
 import { randomUUID } from "node:crypto";
 import { ensureStatements, type Movement } from "@monbro/api/testing";
+import type postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { appSql } from "../database.ts";
+import { appSql, onceWaiting } from "../database.ts";
 import { answered, ask, people, readAs, someone, type Json, type StudioRole } from "../money/asks.ts";
 import {
   attachAnswer,
@@ -76,7 +77,7 @@ const joinsStudio = ({ sql: at }: PaymentWorld, who: string, role: StudioRole = 
   INSERT INTO app.studio_role (id, user_id, role, granted_at) VALUES (${randomId("srl")}, ${who}, ${role}, ${OPENED})`;
 /** Gives `who`, an operator, a role at a shop too, from `starts` until `ends`. */
 const joinsShop = (
-  { sql: at }: PaymentWorld,
+  { sql: at }: { readonly sql: PaymentWorld["sql"] | postgres.TransactionSql },
   who: string,
   { merchant, branch }: Shop,
   { role = "cashier", starts = OPENED, ends = null }: { role?: StaffRole; starts?: string; ends?: string | null } = {},
@@ -231,6 +232,36 @@ describe("a case about money (S07; FQ150)", () => {
     }),
   );
   it(
+    "asks who works there once the case's lock is held, and a step sent again answers what it did (T54)",
+    trial(async (world) => {
+      const its = await paidOut(world);
+      const { caseId } = await answeredCase(world, its);
+      const who = await operator(world, "admin");
+      const { version } = await studioCase(world, who, caseId);
+      const [first, late] = [randomUUID(), randomUUID()];
+      const noted = (key: string, text: string, at: number) =>
+        send(...([world, who, `${studioPath}/${caseId}/actions`, { action: "note", text }] as const), {
+          ...{ version: at, key },
+        });
+      const done = await noted(first, "Vu avec la boutique.", Number(version));
+      expect(done.statusCode).toBe(201);
+      let answer: Answer | undefined;
+      await onceWaiting(
+        world.sql,
+        async (tx) => {
+          await tx`SELECT id FROM app.support_case WHERE id = ${caseId} FOR UPDATE`;
+          await joinsShop({ sql: tx }, who, its.shop);
+        },
+        async () => {
+          answer = await noted(late, "Vu une seconde fois.", Number(version) + 1);
+        },
+      );
+      expect(answer?.json()).toMatchObject({ code: "FORBIDDEN", param: "case_id" });
+      const again = await noted(first, "Vu avec la boutique.", Number(version));
+      expect([again.statusCode, again.json<Json>()["id"]]).toEqual([201, caseId]);
+    }),
+  );
+  it(
     "isn't concerned when it's about no money: a shop's restriction is worked as before",
     trial(async (world) => {
       const shop = await shopOf(world, (await paid(world)).order);
@@ -382,6 +413,45 @@ describe("payouts (S11; FQ124, FQ150)", () => {
     }),
   );
   it(
+    "nor by someone who came to work there while their sending waited for the payout",
+    trial(async (world) => {
+      const shop = await paidShop(world);
+      await waiting(world, shop);
+      const payout = await onlyPayout(world, shop);
+      const admin = await operator(world, "admin");
+      const { preview_id: seen } = await preview(world, admin, [payout.id]);
+      let answer: Answer | undefined;
+      await onceWaiting(
+        world.sql,
+        async (tx) => {
+          await tx`SELECT id FROM app.payout WHERE id = ${payout.id} FOR UPDATE`;
+          await joinsShop({ sql: tx }, admin, shop);
+        },
+        async () => {
+          answer = await sending(world, admin, seen);
+        },
+      );
+      expect(answer?.json()).toMatchObject({ code: "PREVIEW_STALE" });
+      expect(await onlyPayout(world, shop)).toMatchObject({ state: "preparing" });
+    }),
+  );
+  it(
+    "answer what they did, to someone who sent them, then came to work there, and sends them again (T54)",
+    trial(async (world) => {
+      const shop = await paidShop(world);
+      await waiting(world, shop);
+      const payout = await onlyPayout(world, shop);
+      const admin = await operator(world, "admin");
+      const { preview_id: seen } = await preview(world, admin, [payout.id]);
+      const key = randomUUID();
+      const first = await sending(world, admin, seen, key);
+      await joinsShop(world, admin, shop);
+      const again = await sending(world, admin, seen, key);
+      expect([first.statusCode, again.statusCode]).toEqual([201, 201]);
+      expect(again.json()).toEqual(first.json());
+    }),
+  );
+  it(
     "are no buyer's money: whoever bought something there may send them",
     trial(async (world) => {
       const shop = await paidShop(world);
@@ -407,7 +477,7 @@ describe("a difference with the partner (S12; F13; FQ127, FQ150)", () => {
   const OWN = ["FORBIDDEN", "difference_id"];
 
   it(
-    "about a payment is neither given back nor corrected by its buyer or its shop's people, who may still add a proof",
+    "about a payment is neither given back nor corrected, nor given a proof, by its buyer or its shop's people",
     scripted(async (world) => {
       const its = await asked(world);
       world.record(its.say({ amount: 16_000 }));
@@ -431,7 +501,8 @@ describe("a difference with the partner (S12; F13; FQ127, FQ150)", () => {
         expect(await refused(giveBack(world, who, id, before["version"]))).toEqual(OWN);
         expect(await refused(proposing(world, who, id, "match_payment", before["version"]))).toEqual(OWN);
       }
-      expect(await attachAnswer(world, clerk, id)).toMatchObject({ your_part: "shop", state: "open" });
+      // The partner's written answer opens a choice: another person brings it too.
+      await expect(attachAnswer(world, clerk, id)).rejects.toThrow('"param":"difference_id"');
 
       const { id: correction } = await proposed(world, author, id, "match_payment");
       expect(await readDifference(world, buyer, id)).toMatchObject({ corrections: [{ can_approve: false }] });
@@ -498,6 +569,36 @@ describe("a difference with the partner (S12; F13; FQ127, FQ150)", () => {
       await joinsStudio(world, its.buyer, "finance");
       await settledByAnother(world, its.buyer, id, "buyer");
       await settledByAnother(world, await insider(world, its.shop, "finance"), id, "shop");
+    }),
+  );
+  it(
+    "about a debit nobody asked for, which the partner then named for someone's payment, is another person's to give back",
+    scripted(async (world) => {
+      const { order, say } = await asked(world);
+      const theirs = await world.plays.debitUnasked(null, 15_000);
+      world.record();
+      await world.pass(MINUTE);
+      const { id } = await onlyDifference(world);
+      const [row] = await world.sql<[{ user_id: string }]>`SELECT user_id FROM app.paid_order WHERE id = ${order}`;
+      const buyer = row.user_id;
+      await joinsStudio(world, buyer, "finance");
+      const clerk = await insider(world, await shopOf(world, order), "finance");
+      const author = await someone(world, "finance");
+      expect(await readDifference(world, buyer, id)).not.toHaveProperty("your_part");
+
+      await world.tell(say({ providerReference: theirs }));
+      await world.pass(MINUTE);
+      for (const [who, part] of [
+        [buyer, "buyer"],
+        [clerk, "shop"],
+      ] as const) {
+        const read = await readDifference(world, who, id);
+        expect(read).toMatchObject({ your_part: part, give_back_xof: 15_000 });
+        expect(await refused(giveBack(world, who, id, read["version"]))).toEqual(OWN);
+      }
+      const read = await readDifference(world, author, id);
+      expect(read).not.toHaveProperty("your_part");
+      expect((await giveBack(world, author, id, read["version"])).statusCode).toBe(201);
     }),
   );
   it(
