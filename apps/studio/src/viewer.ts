@@ -7,7 +7,8 @@ import { cache } from "react";
 
 import { call, type ApiResult, type OverviewBody } from "./api.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
-import type { StudioRole } from "./roles.ts";
+import { instant } from "./reading.ts";
+import { allows, type StudioRole } from "./roles.ts";
 
 /** The overview for this request's session, or null without one. */
 export const overview = cache(async (): Promise<ApiResult<OverviewBody> | null> => {
@@ -40,6 +41,17 @@ export async function aiStoppedOf(): Promise<boolean | null> {
   const result = await overview();
   if (result?.ok !== true) return null;
   return result.data.ai_spending?.stopped === true;
+}
+
+/** Whether « Travail automatique » lists something late (spec §33) and the viewer may read it. The API sends the time
+ * with the overview, by the same reading as that page's, so a link given on it never leads to « Tout avance ». */
+export async function workIsLate(): Promise<boolean> {
+  const result = await overview();
+  return (
+    result?.ok === true &&
+    allows(result.data.viewer_roles, "getStudioServiceHealth") &&
+    instant(result.data.late_since) !== null
+  );
 }
 
 /** The API's environment, or null when the overview didn't answer: on `dev`, paid joins run only

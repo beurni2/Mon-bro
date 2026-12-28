@@ -476,6 +476,37 @@ test("S06 / Places en cours de traitement: how many, a moment after the end; wha
   );
 });
 
+test("S06 / Travail automatique: an administrator goes from a late plan to what waits, once something is listed there", async ({
+  page,
+  context,
+}) => {
+  const waits = page.getByRole("link", { name: "Voir ce qui attend" });
+  const tells = page.getByText("Signalez-le à la personne qui s’occupe de la technique.");
+  for (const [plan, name] of [
+    ["example=late", "Le résultat est en retard"],
+    ["example=web-plan-settling-late", "Des acheteurs attendent peut-être"],
+  ] as const) {
+    await signedIn(context, { getStudioCampaign: plan, getStudioOverview: "example=late" });
+    await page.goto(PLAN);
+    await expect(part(page, name).getByRole("link")).toHaveAttribute("href", "/reglages/ia/service");
+    await expect(waits).toHaveCount(1);
+    await expect(tells).toHaveCount(0);
+    await accessible(page);
+    if (plan === "example=late") await shoot(page, "S06-liste-de-cloture-en-retard-travail");
+    // The page is the administrators' alone, whatever the overview holds.
+    await mock(context, { getStudioCampaign: plan, getStudioOverview: "example=web-overview-late-support" });
+    await page.goto(PLAN);
+    await expect(tells).toHaveCount(1);
+    await expect(waits).toHaveCount(0);
+  }
+  // A plan on time says nothing of it.
+  await mock(context, { getStudioCampaign: "example=verifying", getStudioOverview: "example=late" });
+  await page.goto(PLAN);
+  await expect(badge(page)).toBeVisible();
+  await expect(waits).toHaveCount(0);
+  await expect(tells).toHaveCount(0);
+});
+
 test("S06 / nobody in it: no money said to go back, nor pieces that others wait for", async ({ page, context }) => {
   await signedIn(context, { getStudioCampaign: "example=web-plan-nobody" });
   await page.goto(PLAN);
