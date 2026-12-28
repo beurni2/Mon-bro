@@ -11,8 +11,7 @@
 // A refusal keeps every choice on the screen; "Réessayer" repeats what failed, with the choices as
 // they are when it's pressed.
 import { type FetchStatus, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { BackHandler } from "react-native";
+import { useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import type { Failure } from "../api/failures.ts";
@@ -28,6 +27,7 @@ import {
 } from "../api/profile.ts";
 import type { MeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import {
   InactiveStep,
   InterestsStep,
@@ -290,15 +290,7 @@ export function PreferencesFlow({
     else setStep("name");
   }
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      back();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  });
+  useAndroidBack(back);
 
   const offline = !online;
 

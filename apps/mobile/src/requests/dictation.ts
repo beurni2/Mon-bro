@@ -15,7 +15,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RecordingStatus } from "expo-audio";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, BackHandler, Linking } from "react-native";
+import { AccessibilityInfo, AppState, Linking } from "react-native";
 
 import { newCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
@@ -37,6 +37,7 @@ import {
   type VoicePlace,
 } from "../api/voice.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { stopwatch } from "../signin/clock.ts";
 import { forgetRecording, LONGEST_MS, micPermission, useRecorder, type Take } from "./recorder.ts";
 
@@ -473,16 +474,13 @@ export function useVoice<S extends VoiceSession>({
   // Android's Back on a voice step: as its chevron, back to the words with nothing sent (and the
   // recording abandoned and deleted).
   const stepShown = view.kind !== "idle" && view.kind !== "refused";
-  useEffect(() => {
-    if (!stepShown) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      latest.current.write();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [stepShown]);
+  useAndroidBack(
+    stepShown
+      ? () => {
+          latest.current.write();
+        }
+      : null,
+  );
 
   // Another page opened over this one: nothing starts, records or speaks under it. A transcript waits to be read.
   const focused = useIsFocused();

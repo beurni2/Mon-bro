@@ -1,7 +1,7 @@
-// Android's Back where a screen gives it a meaning of its own: closing a question it asks (M03 /
-// Garder le brouillon) or leaving a page refused for Boutique (M03 / Accès refusé). Only the screen
-// in view answers it: a tab left open behind another one keeps its screen, whose Back isn't the
-// reader's. iOS has no such key.
+// Android's Back where a screen gives it a meaning of its own: closing a question it asks, a step
+// back in a form (B02, B03), leaving a page refused for Boutique (M03 / Accès refusé). Only the screen
+// in view answers it: a page left open behind another, or on another tab, keeps its question, whose
+// Back isn't the reader's. iOS has no such key.
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef } from "react";
 import { BackHandler } from "react-native";

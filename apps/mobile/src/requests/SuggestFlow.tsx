@@ -34,7 +34,6 @@ import { holdsContactAddress, holdsContactDetails } from "@monbro/domain/text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keepsKey, newCommand } from "../api/commands.ts";
@@ -52,6 +51,7 @@ import {
   type OwnSuggestion,
 } from "../api/suggestions.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import {
@@ -89,20 +89,7 @@ const cut = (text: string, most: number) => {
 
 /** Android's Back and iOS's swipe close the number's warning, not the screen under it. */
 function useCloseOnBack(open: boolean, close: () => void) {
-  const closeRef = useRef(close);
-  useEffect(() => {
-    closeRef.current = close;
-  });
-  useEffect(() => {
-    if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      closeRef.current();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [open]);
+  useAndroidBack(open ? close : null);
   return <Stack.Screen options={{ gestureEnabled: !open }} />;
 }
 

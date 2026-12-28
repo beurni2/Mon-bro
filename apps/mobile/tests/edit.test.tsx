@@ -15,7 +15,7 @@
 //   product the same way; a product archived meanwhile saves nothing.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -484,8 +484,13 @@ test("leaving with changes asks first; leaving without changes doesn't", async (
   signIn();
   published();
   await startEdit();
-  // Nothing changed: Back goes straight back to the request.
-  expect(await pressBack()).toBe(false);
+  // Nothing changed: Back is the navigation's own, straight back to the request.
+  await pressBack();
+  await waitFor(() => {
+    expect(screen.queryByTestId("edit-form")).toBeNull();
+  });
+  expect(screen.queryByTestId("edit-leave")).toBeNull();
+  expect(screen.getByTestId("manage-commands")).toBeTruthy();
 
   await startEdit();
   await fireEvent.changeText(screen.getByTestId("compose-quantity"), "2");

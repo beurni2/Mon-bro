@@ -10,8 +10,9 @@
 // screen after all once the save answers. The question closes by itself if nothing is left to ask
 // about.
 import { usePreventRemove } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { BackHandler } from "react-native";
+import { useRef, useState } from "react";
+
+import { useAndroidBack } from "../nav/back.ts";
 
 export function useLeaveGuard(changed: boolean, busy = false) {
   /** The leave that was held, to go on with. */
@@ -27,16 +28,13 @@ export function useLeaveGuard(changed: boolean, busy = false) {
   // Nothing left to ask about (the changes saved or undone elsewhere): the question closes.
   if (asking && !changed && !busy) setAsking(false);
 
-  useEffect(() => {
-    if (!asking) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!busy) setAsking(false);
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [asking, busy]);
+  useAndroidBack(
+    asking
+      ? () => {
+          if (!busy) setAsking(false);
+        }
+      : null,
+  );
 
   return {
     /** The question is showing. */

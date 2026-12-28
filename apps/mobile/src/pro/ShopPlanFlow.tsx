@@ -70,12 +70,6 @@ export function usePlanRights() {
   };
 }
 
-/** Nothing typed waits on these pages: only the connection, or the server, is said. */
-const stoppedAt = (query: Parameters<typeof stopOf>[0], retry: () => void): Stopped | null => {
-  const stopped = stopOf(query, retry);
-  return stopped && { ...stopped, nothingKept: true };
-};
-
 const NO_LIST = new FailureError({ kind: "missing", param: null });
 
 /** How many of those over Offres shows before « Voir les plans plus anciens ». */
@@ -126,7 +120,7 @@ export function useShopPlans(): {
     if (reads) readAgain(client, queryKey, queryFn);
   };
   if (!reads) return { plans: null, known: true, stopped: null, read: null, retry };
-  if (!read) return { plans: null, known: false, stopped: stoppedAt(query, retry), read: null, retry };
+  if (!read) return { plans: null, known: false, stopped: stopOf(query, retry), read: null, retry };
   const running = items.filter(isRunning);
   const over = items.filter((one) => !isRunning(one));
   const shown = [...running, ...(older === branchId ? over : over.slice(0, LAST))];
@@ -315,7 +309,7 @@ function OnePlan({ planId }: { planId: string }) {
             }
           : null
       }
-      stopped={gone || plan ? null : stoppedAt(query, retry)}
+      stopped={gone || plan ? null : stopOf(query, retry)}
       stale={stale}
       since={stale || (plan && moves(plan) && isAged(readAt, now)) ? at : null}
       offline={!online}

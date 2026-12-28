@@ -200,7 +200,8 @@ test("an answer naming another branch's lead is refused: nothing of it is shown 
   reply(`GET ${LEADS}`, elsewhere, elsewhere, elsewhere);
   await open();
   await waitRetries();
-  expect(await screen.findByTestId("leads-stopped")).toBeTruthy();
+  // A list holds nothing typed, so nothing is said to be kept.
+  expect(within(await screen.findByTestId("leads-stopped")).getByText(tp("stopped.unavailableBody"))).toBeTruthy();
   expect(screen.queryByText("Ailleurs")).toBeNull();
   expect(savedCache()).not.toContain("Ailleurs");
 });

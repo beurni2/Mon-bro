@@ -12,7 +12,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { BackHandler, type Pressable } from "react-native";
+import type { Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -23,6 +23,7 @@ import type { Fetched } from "../api/query.ts";
 import { reservationQuery, type TheirReservation } from "../api/reservations.ts";
 import { addToCase, appealCase, caseQuery } from "../api/support.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import { CasePage, type CasePageProps, type SendNotice } from "../screens/Support.tsx";
 import { useHere } from "../session/here.ts";
@@ -186,21 +187,7 @@ function CaseOf({ caseId, sent }: { caseId: string; sent: string | null }) {
     else router.replace("/moi/dossiers", { withAnchor: true });
   };
   // Android's Back closes what's being written first; its words stay until the case closes.
-  const closing = useRef(close);
-  useEffect(() => {
-    closing.current = close;
-  });
-  const writing = kind !== null;
-  useEffect(() => {
-    if (!writing) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      closing.current();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [writing]);
+  useAndroidBack(kind === null ? null : close);
 
   const start = (next: Kind) => () => {
     setTold(null);

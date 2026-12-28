@@ -736,7 +736,8 @@ test("F15: a withdrawal nobody knows the end of says so in its sheet, held but f
   reply(`POST ${route}`, new TypeError("Network request failed"));
   await fireEvent.press(screen.getByTestId("offer-withdraw-confirm"));
   const sheet = () => within(screen.getByTestId("offer-withdraw-ask"));
-  expect(await sheet().findByTestId("offer-command-stopped")).toBeTruthy();
+  // Nothing is typed to withdraw an offer, so nothing is said to be kept.
+  expect(within(await sheet().findByTestId("offer-command-stopped")).getByText(tp("stopped.offlineBody"))).toBeTruthy();
   expect(isHeld("offer-withdraw-confirm")).toBe(true);
   expect(isHeld("offer-withdraw-cancel")).toBe(false);
 
@@ -905,7 +906,8 @@ test("an answer naming another branch's offer is no answer (T20)", async () => {
   reply(`GET /v1/branches/${BRANCH}/offers`, elsewhere, elsewhere, elsewhere);
   await open("/pro/offres");
   await waitRetries();
-  expect(await screen.findByTestId("offers-stopped")).toBeTruthy();
+  // A list holds nothing typed, so nothing is said to be kept.
+  expect(within(await screen.findByTestId("offers-stopped")).getByText(tp("stopped.unavailableBody"))).toBeTruthy();
   expect(screen.queryByTestId(`offers-item-${offer.id}`)).toBeNull();
 });
 
