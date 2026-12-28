@@ -54,16 +54,32 @@ export function withLines(its: Statement, change: (lines: readonly StatementLine
 /** A statement with more lines than its books', after days whose own brought `before` more into the account. */
 export const withMore = (its: Statement, before: number, more: readonly StatementLine[]): Statement =>
   withLines({ ...its, opening: its.opening + before }, (lines) => [...lines, ...more]);
-/** Has the statement of `day` changed so; the others are its books'. */
+/** Has the statement of `day` changed so. The others have its books' lines, and those after it what that brought. */
 export function amend(
   world: PaymentWorld,
   day: string,
   change: (lines: readonly StatementLine[]) => StatementLine[],
 ): void {
   const { statement: before } = world.script;
+  const saidOf = async (its: Statement | null, asked: string) => (before === null ? its : before(its, asked));
+  let brought: number | null = null;
+  world.script.statement = async (its, asked) => {
+    const said = await saidOf(its, asked);
+    if (said === null || asked < day) return said;
+    if (asked === day) return withLines(said, change);
+    if (brought === null) {
+      const own = await saidOf(await world.books(day), day);
+      brought = own === null ? null : withLines(own, change).closing - own.closing;
+    }
+    return withMore(said, brought ?? 0, []);
+  };
+}
+/** The partner's account has `xof` more from the start of `day` on, or less below 0, and no line of its says so. */
+export function changes(world: PaymentWorld, day: string, xof: number): void {
+  const { statement: before } = world.script;
   world.script.statement = async (its, asked) => {
     const said = before === null ? its : await before(its, asked);
-    return said === null || asked !== day ? said : withLines(said, change);
+    return said === null || asked < day ? said : withMore(said, xof, []);
   };
 }
 

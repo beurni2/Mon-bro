@@ -73685,6 +73685,233 @@
                         }
                       ]
                     }
+                  },
+                  "off_statement": {
+                    "summary": "1 200 left the partner with no line: two people settle it",
+                    "value": {
+                      "id": "dif_sans_ligne",
+                      "reference": "T6KH-3WPM",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "off_statement",
+                      "state": "open",
+                      "statement_id": "stm_1209",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "direction": "out",
+                        "amount_xof": 1200,
+                        "times": 1,
+                        "at": "2026-12-09T00:00:00Z"
+                      },
+                      "gap_xof": -1200,
+                      "blocks": [],
+                      "opened_at": "2026-12-10T05:52:00Z",
+                      "updated_at": "2026-12-10T05:52:00Z",
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [
+                        {
+                          "kind": "keep_ours",
+                          "effect": {
+                            "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        },
+                        {
+                          "kind": "partner_fee",
+                          "effect": {
+                            "amount_xof": 1200,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        },
+                        {
+                          "kind": "loss",
+                          "effect": {
+                            "amount_xof": 1200,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 1200,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        }
+                      ],
+                      "can_check": false,
+                      "version": 1,
+                      "server_time": "2026-12-10T08:00:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-10T05:52:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "off_statement_counted": {
+                    "summary": "The same, that our accounts may count already: only our side may stand for now",
+                    "value": {
+                      "id": "dif_sans_ligne",
+                      "reference": "T6KH-3WPM",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "off_statement",
+                      "state": "open",
+                      "statement_id": "stm_1209",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "direction": "out",
+                        "amount_xof": 1200,
+                        "times": 1,
+                        "at": "2026-12-09T00:00:00Z"
+                      },
+                      "gap_xof": -1200,
+                      "blocks": [],
+                      "opened_at": "2026-12-10T05:52:00Z",
+                      "updated_at": "2026-12-10T05:52:00Z",
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [
+                        {
+                          "kind": "keep_ours",
+                          "effect": {
+                            "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        }
+                      ],
+                      "can_check": false,
+                      "version": 1,
+                      "server_time": "2026-12-10T08:00:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-10T05:52:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "off_statement_in": {
+                    "summary": "1 200 came in with no line: only our side may stand",
+                    "value": {
+                      "id": "dif_sans_ligne_entree",
+                      "reference": "Q4ZR-7NFC",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "off_statement",
+                      "state": "open",
+                      "statement_id": "stm_1209",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "direction": "in",
+                        "amount_xof": 1200,
+                        "times": 1,
+                        "at": "2026-12-09T00:00:00Z"
+                      },
+                      "gap_xof": 1200,
+                      "blocks": [],
+                      "opened_at": "2026-12-10T05:52:00Z",
+                      "updated_at": "2026-12-10T05:52:00Z",
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [
+                        {
+                          "kind": "keep_ours",
+                          "effect": {
+                            "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        }
+                      ],
+                      "can_check": false,
+                      "version": 1,
+                      "server_time": "2026-12-10T08:00:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-10T05:52:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "off_statement_first": {
+                    "summary": "100 000 were there before the first payment",
+                    "value": {
+                      "id": "dif_sans_ligne_premier_jour",
+                      "reference": "B9KV-6RTD",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "off_statement",
+                      "state": "open",
+                      "statement_id": "stm_1202",
+                      "day": "2026-12-02",
+                      "partner": {
+                        "direction": "in",
+                        "amount_xof": 100000,
+                        "times": 1,
+                        "at": "2026-12-02T00:00:00Z"
+                      },
+                      "gap_xof": 100000,
+                      "blocks": [],
+                      "opened_at": "2026-12-03T05:50:00Z",
+                      "updated_at": "2026-12-03T05:50:00Z",
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [
+                        {
+                          "kind": "keep_ours",
+                          "effect": {
+                            "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        }
+                      ],
+                      "can_check": false,
+                      "version": 1,
+                      "server_time": "2026-12-03T08:00:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-03T05:50:00Z"
+                        }
+                      ],
+                      "first_day": true
+                    }
                   }
                 }
               }
@@ -90544,6 +90771,40 @@
                       "gap_xof": 0,
                       "to_cover_xof": 500,
                       "server_time": "2026-12-09T05:51:00Z"
+                    }
+                  },
+                  "off_statement": {
+                    "summary": "It began with 1 200 less than the day before had ended with",
+                    "value": {
+                      "id": "stm_1209",
+                      "simulated": true,
+                      "day": "2026-12-09",
+                      "received_at": "2026-12-10T05:50:00Z",
+                      "state": "differs",
+                      "lines": 4,
+                      "same": 4,
+                      "differences": 1,
+                      "open_differences": 1,
+                      "currency": "XOF",
+                      "partner": {
+                        "opening_xof": 570300,
+                        "in_xof": 21000,
+                        "out_xof": 0,
+                        "corrections_xof": 0,
+                        "closing_xof": 591300
+                      },
+                      "ours": {
+                        "opening_xof": 571500,
+                        "in_xof": 21000,
+                        "out_xof": 0,
+                        "corrections_xof": 0,
+                        "closing_xof": 592500
+                      },
+                      "opening_gap_xof": -1200,
+                      "gap_xof": -1200,
+                      "to_cover_xof": 500,
+                      "server_time": "2026-12-10T08:00:00Z",
+                      "off_statement_xof": -1200
                     }
                   }
                 }
@@ -108276,7 +108537,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "The partner's reference for it, as this side has it. The partner's own: never in a buyer's or a shop's answer (T9)."
+            "description": "The partner's reference for it, as this side has it. None for `off_statement`. The partner's own: never in a buyer's or a shop's answer (T9)."
           },
           "direction": {
             "type": "string",
@@ -108302,7 +108563,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When it moved, as this side has it."
+            "description": "When it moved, as this side has it; for `off_statement`, the start of the day that shows it."
           },
           "recorded": {
             "type": "boolean",
@@ -108324,7 +108585,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "The partner's reference for it, as this side has it. The partner's own: never in a buyer's or a shop's answer (T9)."
+            "description": "The partner's reference for it, as this side has it. None for `off_statement`. The partner's own: never in a buyer's or a shop's answer (T9)."
           },
           "direction": {
             "type": "string",
@@ -108350,7 +108611,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When it moved, as this side has it."
+            "description": "When it moved, as this side has it; for `off_statement`, the start of the day that shows it."
           }
         }
       },
@@ -111350,7 +111611,7 @@
         ]
       },
       "MovementKind": {
-        "description": "What moved: payment, a buyer's; refund, to a buyer; payout, to a shop; taken_back, a payment the partner took back; shop_return, what a shop gave back; fee, one the partner names as its own; other, one nothing explains.",
+        "description": "What moved: payment, a buyer's; refund, to a buyer; payout, to a shop; taken_back, a payment the partner took back; shop_return, what a shop gave back; fee, one the partner names as its own; other, one nothing explains; off_statement, money that came in or left with no line at all: a day began with more or less than the day before had ended with, and the account's first day with anything but nothing.",
         "type": "string",
         "enum": [
           "payment",
@@ -111359,7 +111620,8 @@
           "taken_back",
           "shop_return",
           "fee",
-          "other"
+          "other",
+          "off_statement"
         ]
       },
       "MyCampaign": {
@@ -121189,6 +121451,11 @@
             "const": "XOF",
             "description": "The amounts' currency (T38)."
           },
+          "first_day": {
+            "type": "boolean",
+            "const": true,
+            "description": "Of an `off_statement` whose day is the account's first: it should have begun with nothing, as no payment came before. Absent of any other."
+          },
           "payment": {
             "type": "object",
             "required": [
@@ -121283,7 +121550,7 @@
             "items": {
               "$ref": "#/components/schemas/CorrectionOption"
             },
-            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny."
+            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart, and no refund or payout sent before still waits for its answer: until then it may be counted already, or be that one's, and keep_ours alone is there. With no line to say what that money was, each of the three needs the partner's written answer."
           },
           "options_wait_for": {
             "$ref": "#/components/schemas/CorrectionWait"
@@ -125636,7 +125903,7 @@
               "differs",
               "settled"
             ],
-            "description": "checking: its lines are being compared with ours; agrees: nothing on either side lacks its equal; differs: a difference it showed isn't settled; settled: each is."
+            "description": "checking: its lines are being compared with ours; agrees: it showed no difference, so nothing on either side lacks its equal, and it began with what the day before had ended with, once that day's statement is here too; differs: a difference it showed isn't settled; settled: each is."
           },
           "lines": {
             "type": "integer",
@@ -125673,7 +125940,13 @@
             "type": "integer",
             "minimum": -1000000000000,
             "maximum": 1000000000000,
-            "description": "The partner's opening sum less ours: what earlier days left. In whole F CFA; it can be below 0."
+            "description": "The partner's opening sum less ours: what earlier days left, and `off_statement_xof`. In whole F CFA; it can be below 0."
+          },
+          "off_statement_xof": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000,
+            "description": "What it began with more than the day before had ended with, or the first day with more than nothing; less, below 0. No line says it: a difference about `off_statement` does. Absent when it began as it should, and while the statement of the day before isn't here. In whole F CFA; it can be below 0."
           },
           "gap_xof": {
             "type": "integer",
@@ -125778,7 +126051,7 @@
               "differs",
               "settled"
             ],
-            "description": "checking: its lines are being compared with ours; agrees: nothing on either side lacks its equal; differs: a difference it showed isn't settled; settled: each is."
+            "description": "checking: its lines are being compared with ours; agrees: it showed no difference, so nothing on either side lacks its equal, and it began with what the day before had ended with, once that day's statement is here too; differs: a difference it showed isn't settled; settled: each is."
           },
           "lines": {
             "type": "integer",

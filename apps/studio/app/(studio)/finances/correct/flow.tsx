@@ -439,6 +439,7 @@ function Fields({
     );
   }
   const sent = held ? job.choices.find((choice) => choice.kind === kind) : undefined;
+  // Where each of them needs the partner's answer first, that's said once, under them all.
   const open = mayPropose(job);
   return (
     <>
@@ -471,11 +472,13 @@ function Fields({
                 <span>
                   <span className="strong block">{choice.name}</span>
                   <Lines lines={choice.lines} />
-                  {choice.needsProof ? <span className="block secondary">{t("corrections.needsProof")}</span> : null}
+                  {choice.needsProof && open ? (
+                    <span className="block secondary">{t("corrections.needsProof")}</span>
+                  ) : null}
                 </span>
               </label>
-              {choice.needsProof ? (
-                <Link className={open ? "link-button of-choice" : "primary"} href={job.proofHref} prefetch={false}>
+              {choice.needsProof && open ? (
+                <Link className="link-button of-choice" href={job.proofHref} prefetch={false}>
                   {t("cases.proofs.pageTitle")}
                 </Link>
               ) : null}
@@ -485,6 +488,14 @@ function Fields({
             {lacks("kind") ? t(words.missingKind) : null}
           </p>
         </fieldset>
+      )}
+      {open ? null : (
+        <div className="stack">
+          <p>{t("corrections.needsProof")}</p>
+          <Link className="primary" href={job.proofHref} prefetch={false}>
+            {t("cases.proofs.pageTitle")}
+          </Link>
+        </div>
       )}
       {job.freed.length === 0 ? null : (
         <Facts facts={[{ label: t("corrections.freesTitle"), value: <Lines lines={job.freed} />, long: true }]} />

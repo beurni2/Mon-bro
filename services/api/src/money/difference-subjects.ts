@@ -1,21 +1,24 @@
 // What a difference with the partner is about (spec §15, §16; F13; T1, T24, T34, T41; ADR-077;
-// docs/plans/stage-4-reconciliation.md section 4): a payment with its repeats, a refund, a payout, a shop's debt, or a
-// movement nothing here is about. Here each is found, locked as its own words lock it, looked at (./differences.ts), and
-// asked about when it's an instruction of ours, for a statement's comparison (./statements.ts) and for an operator
-// (../studio-differences.ts).
+// docs/plans/stage-4-reconciliation.md section 4): a payment with its repeats, a refund, a payout, a shop's debt, a
+// movement nothing here is about, or the account itself. Here each is found, locked as its own words lock it, looked at
+// (./differences.ts), and asked about when it's an instruction of ours, for a statement's comparison (./statements.ts)
+// and for an operator (../studio-differences.ts).
 
 import type postgres from "postgres";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { debtAbout, instructionAbout, paymentAbout } from "./about.ts";
 import {
+  examineAccount,
   examineDebt,
   examinePayments,
   examineStray,
+  KIND_OF,
   lockStray,
   strayLock,
   type DifferenceMovement,
 } from "./differences.ts";
 import { compared, confirmOurs, corrected } from "./instruction-word.ts";
+import { accountLock } from "./partner-account.ts";
 import type { Movement, StatementLine } from "./partner.ts";
 import { askRecord, lockCase, lockUnasked } from "./payment-word.ts";
 import { lockPayments, type Partner } from "./payments.ts";
@@ -33,14 +36,16 @@ export interface MovementNamed {
   /** Ours, as the partner gave it back. */
   readonly reference: string | null;
 }
-export type Subject =
+/** What a movement of the partner's is about here. */
+export type MovementSubject =
   /** The payment asked for, whatever repeats it; or that of a debit nobody asked for. */
   | { readonly kind: "payment"; readonly id: string; readonly asked: boolean }
   | { readonly kind: "refund" | "payout" | "debt"; readonly id: string }
   | { readonly kind: "stray"; readonly movement: MovementNamed };
+/** Or the account at the partner itself, for what it changed by with no line. */
+export type Subject = MovementSubject | { readonly kind: "account" };
 
-/** What a movement of the partner's is about here. */
-export async function subjectOf(tx: Tx, partner: Partner, movement: MovementNamed): Promise<Subject> {
+export async function subjectOf(tx: Tx, partner: Partner, movement: MovementNamed): Promise<MovementSubject> {
   const { kind, providerReference: theirs, reference: ours } = movement;
   const named = { theirs, ours };
   if (kind === "collection" || kind === "reversal") {
@@ -56,15 +61,6 @@ export async function subjectOf(tx: Tx, partner: Partner, movement: MovementName
   return { kind: "stray", movement };
 }
 
-export const KIND_OF: Readonly<Record<DifferenceMovement, StatementLine["kind"]>> = {
-  payment: "collection",
-  taken_back: "reversal",
-  refund: "refund",
-  payout: "payout",
-  shop_return: "repayment",
-  fee: "fee",
-  other: "withdrawal",
-};
 /** A difference as it's kept: whose it is, and what it's about. */
 export interface KeptDifference extends Partner {
   readonly movement: DifferenceMovement;
@@ -101,6 +97,7 @@ export async function subjectOfDifference(tx: Tx, its: KeptDifference): Promise<
   if (refund !== null) return { kind: "refund", id: refund };
   if (payout !== null) return { kind: "payout", id: payout };
   if (debt !== null) return { kind: "debt", id: debt };
+  if (its.movement === "off_statement") return { kind: "account" };
   if (payment === null)
     return subjectOf(tx, its, {
       kind: KIND_OF[its.movement],
@@ -157,6 +154,12 @@ export async function lockSubject(tx: Tx, clock: Clock, partner: Partner, subjec
         first.sentAt === null ? null : { askedAt: first.askedAt, ask: (afterMs) => askRecord(tx, first, now, afterMs) },
     };
   }
+  if (subject.kind === "account") {
+    await accountLock(tx, partner);
+    const now = await clock.sample(tx);
+    const examine = (at = now) => examineAccount(tx, partner, at);
+    return { now, examine, corrected: examine, record: null };
+  }
   if (subject.kind === "stray") {
     const { kind, providerReference } = subject.movement;
     await strayLock(tx, partner, providerReference);
@@ -199,7 +202,7 @@ export async function lockSubject(tx: Tx, clock: Clock, partner: Partner, subjec
 }
 
 /** The differences `f` about it, as a condition. */
-export const aboutSubject = (tx: Tx, subject: Subject): Sql => {
+export const aboutSubject = (tx: Tx, subject: MovementSubject): Sql => {
   if (subject.kind === "payment")
     return tx`(f.movement IN ('payment', 'taken_back')
                AND f.payment_id IN (SELECT id FROM app.payment WHERE id = ${subject.id} OR repeats = ${subject.id}))`;
