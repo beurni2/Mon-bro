@@ -127,26 +127,36 @@ type Reserved =
   | { readonly kind: "reserved" }
   | { readonly kind: "replay" | "mismatch"; readonly status: number; readonly answer: string };
 
-/** Step 1: reserves the receipt, or finds the one stored under the same key. */
-async function reserve(tx: postgres.TransactionSql, receipt: Receipt): Promise<Reserved> {
-  const inserted = await tx`
-    INSERT INTO app.idempotency_record (caller_id, operation_id, idempotency_key, request_sha256)
-    VALUES (${receipt.callerId}, ${receipt.operationId}, ${receipt.key}, ${receipt.hash})
-    ON CONFLICT DO NOTHING
-    RETURNING 1
-  `;
-  if (inserted.length > 0) return { kind: "reserved" };
-  const [stored] = await tx<{ request_sha256: Buffer; status: number | null; answer: string | null }[]>`
-    SELECT request_sha256, status, answer FROM app.idempotency_record
-    WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
-      AND idempotency_key = ${receipt.key}
-  `;
-  if (!stored || stored.status === null || stored.answer === null) {
+/**
+ * Step 1: reserves the receipt, or finds the one stored under the same key. The hourly job
+ * (./records-sweep.ts) may delete an old one between the two statements: the key is then free, and
+ * reserved on the second try.
+ */
+export async function reserve(
+  tx: postgres.TransactionSql,
+  receipt: Pick<Receipt, "callerId" | "operationId" | "key" | "hash">,
+): Promise<Reserved> {
+  for (let tries = 0; tries < 2; tries += 1) {
+    const inserted = await tx`
+      INSERT INTO app.idempotency_record (caller_id, operation_id, idempotency_key, request_sha256)
+      VALUES (${receipt.callerId}, ${receipt.operationId}, ${receipt.key}, ${receipt.hash})
+      ON CONFLICT DO NOTHING
+      RETURNING 1
+    `;
+    if (inserted.length > 0) return { kind: "reserved" };
+    const [stored] = await tx<{ request_sha256: Buffer; status: number | null; answer: string | null }[]>`
+      SELECT request_sha256, status, answer FROM app.idempotency_record
+      WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+        AND idempotency_key = ${receipt.key}
+    `;
+    if (stored === undefined) continue;
     // A committed receipt always holds its answer (db/migrations/0005); this would be a bug.
-    throw new Error("command: a receipt was found without its answer");
+    if (stored.status === null || stored.answer === null)
+      throw new Error("command: a receipt was found without its answer");
+    const kind = stored.request_sha256.equals(receipt.hash) ? "replay" : "mismatch";
+    return { kind, status: stored.status, answer: stored.answer };
   }
-  const kind = stored.request_sha256.equals(receipt.hash) ? "replay" : "mismatch";
-  return { kind, status: stored.status, answer: stored.answer };
+  throw new Error("command: a receipt was there, then gone, twice");
 }
 
 /**

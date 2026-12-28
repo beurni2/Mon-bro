@@ -21,7 +21,7 @@ Also in this PR, from slice 7: section 2's "Starting a workflow through REST" ro
 | pnpm | 12.26.0 | The root `packageManager`; its two tarballs checked against `pnpm-lock.yaml`'s integrity, as `ci`'s `setup-pnpm` does |
 | Docker | 29.9.3 in the session; GitHub's `ubuntu-24.04` runner's own in `ci` | BuildKit reads `<Dockerfile>.dockerignore` beside the Dockerfile in place of the root's |
 
-**Moved on 28 December 2026** to `node:26.15.1-trixie-slim@sha256:a74d6378…c27e`, in the three images (`infra/api`, `infra/site`, `infra/studio`). Node asks every 26.x to move to 26.15.1 ([its notice of 17 December](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)), and 26.15.0 was a security release too ([9 December](https://nodejs.org/en/blog/release/v26.15.0)). A session's own Node was 26.15.1 already; `ci`'s was 26.13.1, since `setup-node` asked for « 26 » takes the release its runner holds.
+**Moved on 28 December 2026** to `node:26.15.1-trixie-slim@sha256:a74d6378…c27e`, in the three images (`infra/api`, `infra/site`, `infra/studio`). Node asks every 26.x to move to 26.15.1 ([its notice of 17 December](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)), and 26.15.0 was a security release too ([9 December](https://nodejs.org/en/blog/release/v26.15.0)). A session's own Node was 26.15.1 already; `ci`'s was 26.13.1, since `setup-node` asked for « 26 » takes the release its runner holds. The workflows name the whole release since that day (`tools/ci/toolchain.py` `NODE_VERSION`).
 
 ## The image
 

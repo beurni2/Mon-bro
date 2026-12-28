@@ -19,7 +19,7 @@
 // wait in a cycle.
 //
 // The invited number is cleared when the invitation is accepted (spec §32); a revoked or ended one
-// keeps it so its invitee still gets the contract's STATE_CONFLICT, until a retention job clears it.
+// keeps it 30 days, so its invitee still gets the contract's STATE_CONFLICT, then ./records-sweep.ts clears it.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";

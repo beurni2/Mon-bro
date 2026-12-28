@@ -4,8 +4,9 @@
 //
 // Each command locks the number's counters, then the installation's, then the code, and only then reads the clock (T1).
 //
-// A code that expired and counters nobody uses any more stay until the worker's sweep, which comes before `prod`
-// (docs/plans/stage-0-identity.md).
+// A code that expired, and counters whose window has passed, go with the worker's sweep (../records-sweep.ts). Whoever
+// asked for the code reads the same answer, for an expired code is answered as one that isn't there, and such counters
+// count nothing. Somebody else who tries a payout account's reads that it's expired, instead of wrong.
 
 import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
@@ -34,14 +35,16 @@ interface Counters {
   readonly lastCodeAt: bigint | null;
 }
 
-/** Locks the counters at `key`, making them if they don't exist yet; read before the clock. */
-async function lockCounters(tx: Tx, key: string): Promise<void> {
+/**
+ * Locks the counters at `key`, making them if they don't exist yet; read before the clock. One statement does both, so
+ * the sweep can't delete them in between and leave nothing to count in.
+ */
+export async function lockCounters(tx: Tx, key: string): Promise<void> {
   await tx`
     INSERT INTO app.sign_in_limit (limit_key, window_started_at, codes, wrong_tries, last_code_at)
     VALUES (${key}, '-infinity', 0, 0, NULL)
-    ON CONFLICT (limit_key) DO NOTHING
+    ON CONFLICT (limit_key) DO UPDATE SET limit_key = EXCLUDED.limit_key
   `;
-  await tx`SELECT limit_key FROM app.sign_in_limit WHERE limit_key = ${key} FOR UPDATE`;
 }
 
 /** The counters at `key` as they stand at `now`: a window that has passed counts nothing. */

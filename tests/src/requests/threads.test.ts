@@ -711,6 +711,77 @@ describe("sendThreadMessage, listThreadMessages and listIntentThreads (B09, M06;
     expect(row?.body).toBe("Appelez le 70 12 34 56");
   });
 
+  it("answers the message already sent to a retry whose receipt has gone, once; other words or another conversation are refused (T54; FQ151)", async () => {
+    const { at, seller: sam, awa, intent, zone } = await scene();
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    const rival = await seller(zone);
+    const rivalThread = idOf(made(await openLead(rival.owner, idOf(intent), rival.branchId)));
+    const key = randomUUID();
+    const asked = made(await say(awa, threadId, ASK, undefined, key));
+    // As the worker's `records.sweep` does, thirty days after the command.
+    const forget = () => kit.sql`
+      DELETE FROM app.idempotency_record WHERE operation_id = 'sendThreadMessage' AND idempotency_key = ${key}`;
+    await forget();
+    expect(made(await say(awa, threadId, ASK, undefined, key))).toEqual(asked);
+    // Its receipt is back, and a refusal leaves none.
+    expect(made(await say(awa, threadId, ASK, undefined, key))).toEqual(asked);
+    await forget();
+    // Over since: that message was sent all the same, and nothing new is.
+    await set(at, "pause");
+    expect(made(await say(awa, threadId, ASK, undefined, key))).toEqual(asked);
+    expect((await say(awa, threadId, ASK)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+    await set(at, "resume");
+    await forget();
+    for (const [thread, words] of [
+      [threadId, `${ASK} !`],
+      [rivalThread, ASK],
+    ] as const) {
+      const refused = await say(awa, thread, words, undefined, key);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json<Json>()).toMatchObject({ code: "IDEMPOTENCY_MISMATCH" });
+    }
+    await kit.sql`UPDATE app.thread_message SET hidden_at = sent_at WHERE id = ${idOf(asked)}`;
+    const hidden = await say(awa, threadId, ASK, undefined, key);
+    expect(made(hidden)).toEqual({ ...asked, body: "", hidden: true });
+    expect(hidden.body).not.toContain(ASK);
+    // Nor does its new receipt keep what Studio hid (T13).
+    const [receipt] = await kit.sql<{ answer: string }[]>`
+      SELECT answer::text AS answer FROM app.idempotency_record
+      WHERE operation_id = 'sendThreadMessage' AND idempotency_key = ${key}`;
+    expect(receipt?.answer).toContain(idOf(asked));
+    expect(receipt?.answer).not.toContain(ASK);
+    expect(items(await messages(awa, threadId))).toHaveLength(1);
+    expect(items(await messages(awa, rivalThread))).toHaveLength(0);
+    expect((await eventsOf(threadId)).filter((event) => event.event_type === "thread.message_sent")).toHaveLength(1);
+  });
+
+  it("leaves no copy of a message hidden while a retry whose receipt has gone answers it, whichever comes first (T13, T24; ADR-059)", async () => {
+    const { at, seller: sam, awa, intent } = await scene();
+    const boss = await operator(kit, "admin");
+    const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));
+    for (const retryFirst of [true, false]) {
+      const key = randomUUID();
+      const text = `Appelez le 70 12 34 ${retryFirst ? "56" : "57"}`;
+      const message = made(await say(sam, threadId, text, at.branchId, key));
+      const reported = made(await report(awa, threadId, idOf(message), { reason: "contact_details" }));
+      await kit.sql`
+        DELETE FROM app.idempotency_record WHERE operation_id = 'sendThreadMessage' AND idempotency_key = ${key}`;
+      const retry = () => say(sam, threadId, text, at.branchId, key);
+      const hide = () => decideMessage(boss, idOf(reported), { outcome: "hidden", reason: "Numéro de téléphone" });
+      const [first, second] = await inTurn(
+        (tx) => tx`SELECT 1 FROM app.thread_message WHERE id = ${idOf(message)} FOR UPDATE`,
+        retryFirst ? retry : hide,
+        retryFirst ? hide : retry,
+      );
+      made(first);
+      made(second);
+      const [receipt] = await kit.sql<{ answer: string }[]>`
+        SELECT answer FROM app.idempotency_record
+        WHERE operation_id = 'sendThreadMessage' AND idempotency_key = ${key}`;
+      expect(JSON.parse(receipt?.answer ?? "{}")).toMatchObject({ id: idOf(message), body: "", hidden: true });
+    }
+  });
+
   it("counts 60 messages in ten minutes per account across its threads, before anything is looked up; an answered key passes", async () => {
     const { at, seller: sam, awa, intent, zone } = await scene();
     const threadId = idOf(made(await openLead(sam, idOf(intent), at.branchId)));

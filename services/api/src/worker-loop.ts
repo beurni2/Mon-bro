@@ -37,6 +37,7 @@ import { followRefund } from "./money/refund-jobs.ts";
 import { compareStatement, ensureStatements, fetchStatements } from "./money/statements.ts";
 import { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 import { drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
+import { ensureRecordsSweep, sweepRecords } from "./records-sweep.ts";
 import { lapseReservation } from "./reservation-lapse.ts";
 import { endUncollected, openUncollected } from "./purchase-cases.ts";
 import { StorageFault } from "./storage/supabase.ts";
@@ -80,6 +81,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "campaign.purchase": endPurchase,
   "purchase.uncollected": openUncollected,
   "purchase_case.end": endUncollected,
+  "records.sweep": (deps, job) => sweepRecords(deps, job),
 };
 
 /** The wait between looks when no job is due. */
@@ -90,7 +92,8 @@ export const CLAIM_RETRY_MS = 5_000;
  * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`,
  * ./ai/purge.ts `ensureAiPurge`, ./catalog-index.ts `ensureCatalogUpkeep`, ./voice-sweep.ts
  * `ensureVoiceSweep`, ./price-check-jobs.ts `ensurePriceChecks`, ./money/payout-jobs.ts `ensurePayouts`, ./money/statements.ts
- * `ensureStatements`), gives those that gave up a day ago another round of tries (./late-work.ts `ensureSecondTries`) and
+ * `ensureStatements`, ./records-sweep.ts `ensureRecordsSweep`), gives those that gave up a day ago another round of tries
+ * (./late-work.ts `ensureSecondTries`) and
  * looks for storefront photos whose public copy is missing or no longer shown
  * (./branch-photo-jobs.ts `ensureBranchPhotoCopies`), in the process's own time: at its start, then
  * hourly, so one that died comes back.
@@ -287,6 +290,7 @@ export async function runWorker(
     { name: "price_checks", run: ensurePriceChecks, at: performance.now() },
     { name: "payouts", run: ensurePayouts, at: performance.now() },
     { name: "statements", run: ensureStatements, at: performance.now() },
+    { name: "records_sweep", run: ensureRecordsSweep, at: performance.now() },
     { name: "second_tries", run: ensureSecondTries, at: performance.now() },
   ];
   const ensure = async () => {

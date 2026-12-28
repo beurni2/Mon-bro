@@ -6,7 +6,7 @@
 // (a test writes a platform switch as the API does), and the work left for after an answer (the privacy
 // harness's test app runs it as the API does).
 export { runAfterReplies } from "./after-reply.ts";
-export { lockSwitches, requestHash } from "./command.ts";
+export { lockSwitches, requestHash, reserve } from "./command.ts";
 export { fakeClock, type FakeClock } from "./time/testing.ts";
 export {
   fakeAnswer,
@@ -176,6 +176,17 @@ export {
   retainUploads,
   UNATTACHED_KEEP_MS,
 } from "./upload-retention.ts";
+export { lockCounters } from "./auth/code-limits.ts";
+export {
+  ANSWER_KEEP_MS,
+  ensureRecordsSweep,
+  GUIDED_COMMANDS,
+  GUIDED_KEEP_MS,
+  INVITATION_KEEP_MS,
+  RECORDS_EVERY_MS,
+  RECORDS_SUBJECT,
+  sweepRecords,
+} from "./records-sweep.ts";
 export {
   backoffMs,
   claimJob,
