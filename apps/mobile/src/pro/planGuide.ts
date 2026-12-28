@@ -218,6 +218,8 @@ export function usePlanGuide({
       opening.current = null;
       discard(held.current);
       held.current = null;
+      // Nothing is under way in the branch that's left: its page is the form again if the shop comes back to it.
+      setView(FORM);
     },
     // Once for each branch: it reads everything through refs, and `send` is the app's.
     // eslint-disable-next-line react-hooks/exhaustive-deps

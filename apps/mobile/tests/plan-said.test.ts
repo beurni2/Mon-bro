@@ -87,8 +87,9 @@ test("a field the words don't speak of keeps what it had, and nothing is made up
   expect(fill({ places: 30 }, typed)).toEqual({
     patch: { places: "30" },
     said: { filled: ["places"], left: [], seen: [] },
+    gone: [],
   });
-  expect(fill({}, typed)).toEqual({ patch: {}, said: { filled: [], left: [], seen: [] } });
+  expect(fill({}, typed)).toEqual({ patch: {}, said: { filled: [], left: [], seen: [] }, gone: [] });
   // No deposit is written for a shop that didn't say how much.
   expect(fill({ upfront: "deposit" }).patch).toEqual({ upfront: "deposit" });
   // Everything paid now: the deposit typed before goes with it.
@@ -144,15 +145,10 @@ test("prices said from the first buyer on are all the plan's; one alone, or othe
   ]);
 });
 
-test("the days to collect follow the end, and wait for it", () => {
-  // Another end: the days chosen for the old one go, as on the page.
-  expect(fill({ closes_on: "2026-12-08" }, typed).patch).toEqual({
-    endDay: "2026-12-08",
-    pickupFrom: "",
-    pickupUntil: "",
-  });
-  expect(fill({ closes_on: "2026-12-04" }, typed).patch).toEqual({ endDay: "2026-12-04" });
-  expect(fill({ pickup_from: "2026-12-07" }, typed).patch).toEqual({ pickupFrom: "2026-12-07", pickupUntil: "" });
+test("each day said changes alone, and the days to collect wait for the end", () => {
+  // The contract leaves every field the words don't give as it is: a day chosen before isn't lost in silence.
+  expect(fill({ closes_on: "2026-12-08" }, typed).patch).toEqual({ endDay: "2026-12-08" });
+  expect(fill({ pickup_from: "2026-12-07" }, typed).patch).toEqual({ pickupFrom: "2026-12-07" });
   expect(fill({ pickup_until: "2026-12-10" }, typed).patch).toEqual({ pickupUntil: "2026-12-10" });
   // No end yet: its fields aren't there, so the shop is told.
   const early = fill({ pickup_from: "2026-12-07", pickup_until: "2026-12-10" });
@@ -262,8 +258,8 @@ test("the days to collect are named apart when only one of them was understood",
 
 test("later words join what earlier ones did on the pages not seen yet, and only there", () => {
   const { said: first } = fill({ places: 30, closes_time: "18:00" }, NEW_PLAN, ["tiers", "closes_on"]);
-  const { said: last } = fill({ closes_on: "2026-12-04" }, NEW_PLAN, ["places"]);
-  expect(joinSaid(null, last)).toEqual(last);
+  const last = fill({ closes_on: "2026-12-04" }, NEW_PLAN, ["places"]);
+  expect(joinSaid(null, last)).toEqual(last.said);
   expect(joinSaid(first, last)).toEqual({
     filled: ["closes_on", "closes_time"],
     left: ["places", "tiers"],
@@ -274,4 +270,33 @@ test("later words join what earlier ones did on the pages not seen yet, and only
     left: ["places"],
     seen: [],
   });
+});
+
+test("a deposit said, then « tout payé d'avance »: the line speaks of the payment, no more of a deposit", () => {
+  const now = { ...typed, upfront: "deposit" as const, deposit: "3 000" };
+  const full = fill({ upfront: "full" }, now);
+  expect(full.patch).toEqual({ upfront: "full", deposit: "" });
+  for (const [before, unsure] of [
+    [{ upfront: "deposit", deposit_xof: 3_000 }, []],
+    [{ upfront: "deposit" }, ["deposit_xof"]],
+  ] satisfies [Heard, SaidField[]][])
+    expect(plain(saidOn(joinSaid(fill(before, NEW_PLAN, unsure).said, full), "prices"))).toBe(
+      "Rempli d’après vos mots : paiement. À vérifier.",
+    );
+  // Nor is a deposit asked for beside it, where its field isn't.
+  expect(fill({ upfront: "full" }, now, ["deposit_xof"]).said).toMatchObject({ filled: ["upfront"], left: [] });
+});
+
+test("days said, then another end: they are still on the page, as the line says", () => {
+  const first = fill({ closes_on: "2026-12-11", pickup_from: "2026-12-14", pickup_until: "2026-12-16" });
+  const held = { ...NEW_PLAN, ...first.patch };
+  const last = fill({ closes_on: "2026-12-10" }, held);
+  expect({ ...held, ...last.patch }).toMatchObject({
+    endDay: "2026-12-10",
+    pickupFrom: "2026-12-14",
+    pickupUntil: "2026-12-16",
+  });
+  expect(plain(saidOn(joinSaid(first.said, last), "publish"))).toBe(
+    "Rempli d’après vos mots : jour de fin et jours de retrait. À vérifier.",
+  );
 });

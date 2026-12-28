@@ -72,13 +72,18 @@ function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[]): P
   return all.length <= MOST_ROWS ? all : null;
 }
 
+/** `gone`: the fields these words emptied, which earlier ones may have filled. */
+export type PlanFill = { patch: Partial<PlanFields>; said: PlanSaid; gone: readonly SaidField[] };
+
 /** The fields to write for what was heard, beside those the pages hold, and what there is to say of it. */
 export function fillOf(
   { heard, unsure }: Pick<CampaignGuidanceBody, "heard" | "unsure">,
   fields: PlanFields,
-): { patch: Partial<PlanFields>; said: PlanSaid } {
+): PlanFill {
   const patch: Partial<PlanFields> = {};
   const filled = new Set<SaidField>();
+  // Everything is paid now: no deposit stays behind, and its field isn't there to write one in.
+  const gone: SaidField[] = heard.upfront === "full" ? ["deposit_xof"] : [];
   /** `value` null: the field can't hold what was said. */
   const write = <V>(field: SaidField, value: V | null, put: (value: V) => void) => {
     if (value === null) return;
@@ -94,31 +99,26 @@ export function fillOf(
   if (upfront !== undefined)
     write("upfront", upfront, (chosen) => {
       patch.upfront = chosen;
-      // Everything is paid now: no deposit stays behind.
       if (chosen === "full") patch.deposit = "";
     });
   // Its field is there only for a deposit.
   if (deposit_xof !== undefined && (upfront ?? fields.upfront) === "deposit")
     write("deposit_xof", francsOf(deposit_xof), (typed) => (patch.deposit = typed));
-  if (closes_on !== undefined)
-    write("closes_on", isDay(closes_on) ? closes_on : null, (day) => {
-      // As on the page: the days to collect follow the end.
-      if (day !== fields.endDay) Object.assign(patch, { pickupFrom: "", pickupUntil: "" });
-      patch.endDay = day;
-    });
+  // The days to collect already chosen stay as they are: one the new end leaves out of bounds is still shown on its page,
+  // and the server's check says so on it.
+  if (closes_on !== undefined) write("closes_on", isDay(closes_on) ? closes_on : null, (day) => (patch.endDay = day));
   if (closes_time !== undefined) write("closes_time", timeWord(closes_time), (typed) => (patch.endTime = typed));
   // Asked once the end has its day.
   const ends = (patch.endDay ?? fields.endDay) !== "";
   const dayOf = (day: string) => (ends && isDay(day) ? day : null);
   if (heard.pickup_from !== undefined)
-    write("pickup_from", dayOf(heard.pickup_from), (day) => {
-      Object.assign(patch, { pickupFrom: day, pickupUntil: "" });
-    });
+    write("pickup_from", dayOf(heard.pickup_from), (day) => (patch.pickupFrom = day));
   if (heard.pickup_until !== undefined)
     write("pickup_until", dayOf(heard.pickup_until), (day) => (patch.pickupUntil = day));
-  const spoken = (field: SaidField) => heard[field] !== undefined || unsure.includes(field);
+  const spoken = (field: SaidField) => !gone.includes(field) && (heard[field] !== undefined || unsure.includes(field));
   return {
     patch,
+    gone,
     said: {
       filled: FIELDS.filter((field) => filled.has(field)),
       left: FIELDS.filter((field) => spoken(field) && !filled.has(field)),
@@ -144,9 +144,9 @@ function named(fields: readonly SaidField[]): string {
 }
 
 /** What the last words say, with what earlier ones did on the pages the shop hasn't gone past yet: that is still to check,
- * unless the last words speak of it. */
-export function joinSaid(before: PlanSaid | null, last: PlanSaid): PlanSaid {
-  const spoken = [...last.filled, ...last.left];
+ * unless the last words speak of it or emptied it. */
+export function joinSaid(before: PlanSaid | null, { said: last, gone }: Pick<PlanFill, "said" | "gone">): PlanSaid {
+  const spoken = [...last.filled, ...last.left, ...gone];
   const still = (field: SaidField) => !before?.seen.includes(PAGE_OF[field]) && !spoken.includes(field);
   const join = (which: "filled" | "left") =>
     FIELDS.filter((field) => last[which].includes(field) || (before?.[which].includes(field) && still(field)));

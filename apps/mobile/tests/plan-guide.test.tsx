@@ -240,6 +240,34 @@ test("switched off once the shop has written its words, or an answer the app can
   expect(valueOf("plan-places")).toBe("");
 });
 
+test.each([
+  ["that names another branch (T20)", { branch: { id: "brn_mer_9_1" } }],
+  ["whose reading failed", { status: "failed" }],
+])("an answer %s fills nothing", async (_, changed: { branch?: { id: string }; status?: string }) => {
+  await open();
+  const held = world.planGuide.sessions.get("aig_plan_1") as unknown as { branch: object };
+  const body = {
+    ...held,
+    version: 2,
+    heard: { places: 30 },
+    ...changed,
+    branch: { ...held.branch, ...changed.branch },
+  };
+  reply(`POST ${MESSAGES}`, () => Promise.resolve(new Response(JSON.stringify(body), { status: 201 })));
+  await say();
+  expect(textOf("plan-said")).toBe(plain(tp("plans.say.unavailable")));
+  expect(valueOf("plan-places")).toBe("");
+});
+
+test("the same answer, unchanged, is one the app reads", async () => {
+  await open();
+  const held = world.planGuide.sessions.get("aig_plan_1");
+  const body = { ...held, version: 2, heard: { places: 30 } };
+  reply(`POST ${MESSAGES}`, () => Promise.resolve(new Response(JSON.stringify(body), { status: 201 })));
+  await say();
+  expect(valueOf("plan-places")).toBe("30");
+});
+
 test("no answer: the words stay, and the same ones go again under the same key (T54)", async () => {
   await open();
   reply(`POST ${MESSAGES}`, network);
@@ -391,6 +419,27 @@ test("another branch chosen while the words are read: nothing is written in it, 
   expect(planDraft("brn_mer_1_2", PRODUCT).fields).toEqual(NEW_PLAN);
 });
 
+test("away to another branch and back while the words are read: the page isn't left waiting for them", async () => {
+  await open({ zones: [gounghin, pissy] });
+  reply(`POST ${MESSAGES}`, held().reply);
+  await say();
+  // The switch is made from another tab: the plan's page stays open under its own.
+  await act(async () => {
+    navigation.navigate("/pro/boutique");
+    await jest.advanceTimersByTimeAsync(300);
+  });
+  await switchTo("brn_mer_1_2");
+  await switchTo(BRANCH);
+  await act(async () => {
+    navigation.navigate(`/pro/offres/creer/pieces?produit=${PRODUCT}`);
+    await jest.advanceTimersByTimeAsync(700);
+  });
+  expect(screen.queryByTestId("plan-describe-reading")).toBeNull();
+  await press("plan-say");
+  await say();
+  expect(valueOf("plan-places")).toBe("30");
+});
+
 test("another branch chosen while the session opens: the words never go, and the session is discarded", async () => {
   await open({ zones: [gounghin, pissy], describe: false });
   const slow = held();
@@ -429,6 +478,30 @@ test("the shop gone to another tab: the answer changes nothing there or here, an
   const [first, again] = sent("POST", MESSAGES);
   expect(again?.key).toBe(first?.key);
   expect(valueOf("plan-places")).toBe("30");
+});
+
+test("told the help isn't there while the shop is on another tab: it's said once the page is back", async () => {
+  await open({ describe: false });
+  world.planGuide.on = false;
+  const slow = held();
+  reply(`POST ${GUIDE}`, slow.reply);
+  await press("plan-say");
+  await act(async () => {
+    navigation.navigate("/pro/boutique");
+    await jest.advanceTimersByTimeAsync(300);
+  });
+  const announced = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  announced.mockClear();
+  const said = () => announced.mock.calls.filter(([words]) => plain(words) === plain(tp("plans.say.unavailable")));
+  await slow.release();
+  await settle();
+  expect(said()).toHaveLength(0);
+  await act(async () => {
+    navigation.navigate(`/pro/offres/creer/pieces?produit=${PRODUCT}`);
+    await jest.advanceTimersByTimeAsync(700);
+  });
+  expect(textOf("plan-said")).toBe(plain(tp("plans.say.unavailable")));
+  expect(said()).toHaveLength(1);
 });
 
 test("what the words left on a page not seen yet is still said after others", async () => {

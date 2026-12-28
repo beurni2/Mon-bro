@@ -20,7 +20,7 @@ import { useSyncExternalStore } from "react";
 import { KEEP, PRO_PLANS } from "../session/storage.ts";
 import { registerDraft } from "./drafts.ts";
 import { isDay, NEW_PLAN, type PlanFields, type PlanPage } from "./planForm.ts";
-import { joinSaid, type PlanSaid } from "./planSaid.ts";
+import { joinSaid, type PlanFill, type PlanSaid } from "./planSaid.ts";
 
 /** The most kept, newest last, beside those sent: secure storage takes 2 KB. */
 const MOST = 3;
@@ -236,16 +236,11 @@ export const usePlanSaid = (branchId: string, registration: string): PlanSaid | 
   useSyncExternalStore(subscribe, () => said.get(keyOf(branchId, registration)) ?? null);
 
 /** Writes what the shop's words said, as `changePlan` does what it types, and keeps which fields came from them. */
-export function fillPlan(
-  tag: string | null,
-  branchId: string,
-  registration: string,
-  { patch, said: words }: { patch: Partial<PlanFields>; said: PlanSaid },
-) {
+export function fillPlan(tag: string | null, branchId: string, registration: string, fill: PlanFill) {
   if (tag === null || tag !== noteTag || planDraft(branchId, registration).sent) return;
   const key = keyOf(branchId, registration);
-  said.set(key, joinSaid(said.get(key) ?? null, words));
-  if (Object.keys(patch).length > 0) changePlan(tag, branchId, registration, patch);
+  said.set(key, joinSaid(said.get(key) ?? null, fill));
+  if (Object.keys(fill.patch).length > 0) changePlan(tag, branchId, registration, fill.patch);
   else hold(new Map(drafts));
 }
 
