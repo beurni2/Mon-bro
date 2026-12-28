@@ -116899,6 +116899,10 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When it was collected."
           },
+          "simulated": {
+            "type": "boolean",
+            "description": "With a purchase from a Plan d'offre alone: whether what was paid online was the simulated partner's money, shown with « Simulation — aucun argent réel » (T44; ADR-009)."
+          },
           "reference": {
             "$ref": "#/components/schemas/SavingReference"
           },

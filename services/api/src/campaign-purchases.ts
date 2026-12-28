@@ -43,11 +43,11 @@ export const ofPlan = (tx: Tx, at: string) => tx`
   CASE WHEN plan.campaign_id IS NOT NULL THEN r.deadline <= ${at} AND ${heldAt(tx, at)} END AS plan_late,
   CASE WHEN r.state <> 'collected' THEN plan.ended_because END AS plan_ended`;
 
-/** What `ofPlan` reads, joined to the reservation `r`. */
+/** What `ofPlan` reads, and the plan's warranty, joined to the reservation `r`. */
 export const fromPlan = (tx: Tx) => tx`
   LEFT JOIN LATERAL (
-    SELECT q.campaign_id, c.simulated, LEAST(o.due_now_xof, r.total_xof)::int4 AS paid_xof, y.id AS payment_id,
-           q.ended_because
+    SELECT q.campaign_id, c.simulated, c.warranty_months, LEAST(o.due_now_xof, r.total_xof)::int4 AS paid_xof,
+           y.id AS payment_id, q.ended_because
     FROM app.participation q
     JOIN app.campaign c ON c.id = q.campaign_id
     JOIN app.paid_order o ON o.id = q.order_id

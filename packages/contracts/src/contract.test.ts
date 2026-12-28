@@ -1106,6 +1106,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "collected_at",
           "reference",
           "saved_xof",
+          "simulated",
           "refunded_xof",
           "corrected_at",
         ]),

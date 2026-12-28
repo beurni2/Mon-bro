@@ -42,5 +42,5 @@ The plan, shared; the product, shared; the stock line; then the order, and what 
 ## 6. What the next slices take from here
 
 - **7d, `api/st6-purchase-ends`:** what ends a purchase with its money. `docs/plans/stage-6-purchase-ends.md`.
-- **8a, `api/st6-counter`:** the handover, and with it the shop's share.
+- **8a, `api/st6-counter`:** the handover, and with it the shop's share. `docs/plans/stage-6-counter.md`.
 - **9, `api/st6-studio`:** S06 counts the buyers of a decided plan whose order is still open minutes later. `campaign.place` never gives up (`worker-loop.ts` `NEVER_DEAD`), so one that keeps failing is only in the worker's log today.

@@ -440,6 +440,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "branch:BranchRef",
       "paid_xof",
       "collected_at",
+      "simulated",
       "reference:SavingReference",
       "saved_xof",
     ],
