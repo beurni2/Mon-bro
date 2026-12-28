@@ -38,6 +38,9 @@ defaults:
   run:
     shell: bash
 
+# GitHub's download of the repository sometimes stands still for ten or twenty minutes, and its job is cut
+# (docs/LIMITATIONS.md, 2026-12-28). So each job gives it two minutes, when it takes seconds, and asks for it once more when
+# it didn't come. Nothing else may fail and be passed over (tools/ci/deploy_dev_steps_test.py): without its files, a job fails.
 jobs:
   # Holds no secret, only the job's read-only token.
   ci:
@@ -48,7 +51,16 @@ jobs:
       contents: read
       actions: read  # this commit's ci runs
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - if: steps.files.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 3
         with:
           persist-credentials: false
           sparse-checkout: tools/ci
@@ -69,8 +81,15 @@ jobs:
     env:
       OPS_SCRIPT: migrate
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        timeout-minutes: 5
+      - id: files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.files.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 3
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
@@ -111,8 +130,15 @@ jobs:
     env:
       OPS_SCRIPT: deploy-api
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        timeout-minutes: 5
+      - id: files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.files.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 3
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
@@ -153,8 +179,15 @@ jobs:
     env:
       OPS_SCRIPT: deploy-studio
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        timeout-minutes: 5
+      - id: files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.files.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 3
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
@@ -195,8 +228,15 @@ jobs:
     env:
       OPS_SCRIPT: deploy-site
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        timeout-minutes: 5
+      - id: files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.files.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 3
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
@@ -242,8 +282,15 @@ jobs:
     env:
       OPS_SCRIPT: supabase-probe
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        timeout-minutes: 5
+      - id: files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.files.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 3
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
