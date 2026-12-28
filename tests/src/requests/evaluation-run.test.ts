@@ -1006,10 +1006,10 @@ describe("ops ai-eval", () => {
           say: (line) => said.push(line),
         });
         expect(said.at(-1)).toMatch(
-          /^@cf\/mistralai\/mistral-small-3\.1-24b-instruct: 920 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u,
+          /^@cf\/mistralai\/mistral-small-3\.1-24b-instruct: 940 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u,
         );
         const report = await readFile(join(folder, "ai", "report.md"), "utf8");
-        expect(report).toContain("920 of 920 cases done");
+        expect(report).toContain("940 of 940 cases done");
         expect(report).toContain("- language: `@cf/mistralai/mistral-small-3.1-24b-instruct` (cloudflare_workers_ai).");
         expect(report).toContain("- embedding: `@cf/google/embeddinggemma-2` (cloudflare_workers_ai).");
         expect(report).toContain("- speech: `@cf/openai/whisper-large-v3-turbo` (cloudflare_workers_ai).");
@@ -1099,7 +1099,7 @@ describe("ops ai-eval", () => {
         );
         expect(
           said.filter((line) => line.startsWith("run aev_")).map((line) => line.replace(/^run aev_[^,]+, /u, "")),
-        ).toEqual([GRANITE, GEMMA, MISTRAL].map(({ model }) => `${model}: 92 cases`));
+        ).toEqual([GRANITE, GEMMA, MISTRAL].map(({ model }) => `${model}: 94 cases`));
         // The same words, in the same order, to each; and no recording to the speech model.
         const [granite, gemma, mistral] = [GRANITE, GEMMA, MISTRAL].map(({ model }) => asked.get(model) ?? []);
         expect(new Set(granite).size).toBeGreaterThan(70);
@@ -1111,12 +1111,12 @@ describe("ops ai-eval", () => {
         );
         const report = await readFile(join(folder, "report.md"), "utf8");
         expect(report).toMatch(
-          /^# AI evaluation\n\nThe same 92 sentences for each language model, one after another\./u,
+          /^# AI evaluation\n\nThe same 94 sentences for each language model, one after another\./u,
         );
         expect(report).toContain(
-          "**`@cf/google/gemma-4-26b-a4b-it` read 10 of the 92 sentences before its run stopped",
+          "**`@cf/google/gemma-4-26b-a4b-it` read 10 of the 94 sentences before its run stopped",
         );
-        expect(report).toContain("| Sentences answered in time | all | 92 of 92 | 0 of 10 | 92 of 92 |");
+        expect(report).toContain("| Sentences answered in time | all | 94 of 94 | 0 of 10 | 94 of 94 |");
         expect(report).toContain("\n## `@cf/mistralai/mistral-small-3.1-24b-instruct`\n");
         // The publishing job reads the first run's id, time and scores; the others are beside them.
         const file = JSON.parse(await readFile(join(folder, "scores.json"), "utf8")) as {
@@ -1141,7 +1141,7 @@ describe("ops ai-eval", () => {
         const again = { sql: pool, models: COMPARED, out: folder, say: () => undefined };
         await aiEval({ ...again, run: file.id, sleep: read });
         const whole = await readFile(join(folder, "report.md"), "utf8");
-        expect(whole).toContain("| Sentences answered in time | all | 92 of 92 | 92 of 92 | 92 of 92 |");
+        expect(whole).toContain("| Sentences answered in time | all | 94 of 94 | 94 of 94 | 94 of 94 |");
         expect(whole).not.toContain("before its run stopped");
         expect([GRANITE, GEMMA, MISTRAL].map(({ model }) => asked.get(model)?.length)).toEqual([
           granite?.length,
@@ -1232,7 +1232,7 @@ describe("ops ai-eval", () => {
           say: (line) => said.push(line),
         });
         await expect(asking).rejects.toThrow(
-          /60 minutes are over and @cf\/google\/gemma-4-26b-a4b-it's run hasn't ended \(0 of its 92 cases read\); /u,
+          /60 minutes are over and @cf\/google\/gemma-4-26b-a4b-it's run hasn't ended \(0 of its 94 cases read\); /u,
         );
         expect(waited).toBe(3_600_000);
         const ids = said.flatMap((line) => /^run (aev_[^,]+),/u.exec(line)?.slice(1) ?? []);

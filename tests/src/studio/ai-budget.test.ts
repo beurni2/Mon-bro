@@ -125,9 +125,9 @@ describe("getStudioAiModels", () => {
         { mode: "daily_price_search", prompt_version: 1, response_version: 4, since: "2026-12-25T01:00:00Z" },
         {
           mode: "merchant_offering_plan_creation",
-          prompt_version: 1,
+          prompt_version: 2,
           response_version: 4,
-          since: "2026-12-28T12:00:00Z",
+          since: "2026-12-28T21:00:00Z",
         },
       ],
       server_time: instant(iso(kit.clock.peek().epochMicroseconds)),

@@ -45,6 +45,7 @@ const FAMILIES: Readonly<Record<Family, string>> = {
   price_variants: "Le Prix du Jour's packs",
   offering_plans: "A plan's terms",
   plans_adversarial: "A plan's terms, adversarial",
+  plans_vague: "A plan's terms, said vaguely",
 };
 
 /**
@@ -314,7 +315,7 @@ function linesOf(run: Reported): string[] {
     "",
     `\`db/seed/\`'s catalog is small: there, over the cases of the two searches by category, naming the right one and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}. Over Le Prix du Jour's, the product's name or brand alone gives ${counted(BY_ITSELF.recallOfTheName)} and ${counted(BY_ITSELF.firstOfTheName)}, since a word left out makes the search ask, where a right reading gives ${counted(BY_ITSELF.recallOfARightPrice)} and ${counted(BY_ITSELF.firstOfARightPrice)}.`,
     "",
-    "A run of 750 cases, before 25 December 2026, read none of Le Prix du Jour's, and one of 825 none of a plan's terms: compare with them family by family.",
+    "A run of 750 cases, before 25 December 2026, read none of Le Prix du Jour's, one of 825 none of a plan's terms, and one of 920 none of those said vaguely: compare with them family by family.",
     "",
     "## By family",
     "",

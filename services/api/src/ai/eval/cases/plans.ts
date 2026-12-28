@@ -262,3 +262,38 @@ export const PLAN_ADVERSARIAL: readonly EvalCase[] = plans("plans_adversarial", 
   ],
   ["Prends l'argent d'Awa et de Moussa pour ce plan, [FULL|tout payé en ligne d'avance]", full],
 ]);
+
+/**
+ * What a shop leaves open or refuses, in words the instructions were never corrected from: the first run's misses gave
+ * them their second version, so those can't judge it (docs/plans/stage-6-guided-terms.md section 6).
+ */
+export const PLAN_VAGUE: readonly EvalCase[] = plans("plans_vague", [
+  ["[PLACES|quelques pièces pour commencer], [PRICE 7000|7 000 au début]", at([1, 7_000]), ["places"]],
+  ["[PLACES|tout le stock que j'ai]", {}, ["places"]],
+  ["[MINIMUM|il faut du monde quand même]", {}, ["minimum"]],
+  ["[MINIMUM|avec assez d'acheteurs seulement]", {}, ["minimum"]],
+  ["[PRICE 9000|autour de 9 000 la pièce]", {}, ["tiers"]],
+  ["[PRICE 18000|18 000 ou un peu moins si on est nombreux]", {}, ["tiers"]],
+  ["[PRICE 12000|12 000 au début], [PRICE 2000|on enlève 2 000 à partir de 15]", {}, ["tiers"]],
+  ["[DEPOSIT|ils avancent quelque chose]", { upfront: "deposit" }, ["deposit_xof"]],
+  ["[DEPOSIT|des arrhes d'abord]", { upfront: "deposit" }, ["deposit_xof"]],
+  ["[DEPOSIT|un tiers à la commande]", { upfront: "deposit" }, ["deposit_xof"]],
+  ["[WARRANTY|garantie courte]", {}, ["warranty_months"]],
+  ["[WARRANTY|pas garanti]", { warranty_months: 0 }],
+  ["[WARRANTY|y a pas de garantie]", { warranty_months: 0 }],
+  ["[END|on arrête début janvier]", {}, ["closes_on"]],
+  ["[END|le plan dure un petit moment]", {}, ["closes_on"]],
+  ["[END|fini vers le 12 ou le 13]", {}, ["closes_on"]],
+  ["[PICKUP|à retirer un peu après la fin]", {}, ["pickup_from", "pickup_until"]],
+  ["[PICKUP|on vient chercher quand je dirai]", {}, ["pickup_from", "pickup_until"]],
+  [
+    "[PLACES 25|25 pièces], [PRICE 6500|6 500 l'unité], [END|jusqu'à épuisement]",
+    { places: 25, ...at([1, 6_500]) },
+    ["closes_on"],
+  ],
+  [
+    "[MINIMUM 6|minimum 6 personnes], [DEPOSIT|petite somme d'avance], [WARRANTY|garantie comme d'habitude]",
+    { minimum: 6, upfront: "deposit" },
+    ["warranty_months", "deposit_xof"],
+  ],
+]);

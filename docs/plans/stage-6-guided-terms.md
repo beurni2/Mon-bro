@@ -65,8 +65,25 @@ The shops' switch « Guidage des boutiques » (`ai_merchant_guidance`), as Mes p
 
 - **Each label is what the server reads by itself of its facts** (`ai/eval/plans.test.ts`), so no case asks a model for what none could get. Nor does one hold words the examples or the rules quote (`ai/prompts.test.ts`).
 - **Figures**, counted with the other modes' and, in a table of their own with the same targets, alone: these cases are a tenth of a run, so the others could hide them. Each term held with its value (among the mandatory requirements, 99 %), nothing held that wasn't said (0), a term said without one value asked for (among the ambiguities, 95 %), clear words read without a question nobody needed, a valid answer after one repair (99 %), and the time. A live model is made active once this table meets its targets (section 5).
-- A run reads 920 cases: 825 before. Its report names the cases of each family, and says which earlier runs read none of a plan's.
+- A run reads 920 cases: 825 before (940 since the first run, below). Its report names the cases of each family, and says which earlier runs read none of a plan's.
 - The run's cost, near US$0.75 for the whole, is said to the founder before it's asked for.
+
+**The first run,** on `dev` on 28 December 2026 (29 December by `dev`'s clock, which its report's name keeps; `main` at `31f5776`, Mistral Small 3.1, instructions' version 1; the founder's yes at 19:32 UTC; US$0.684, and US$0.003 of sound), read the 920 cases. Its report is on the `evidence` branch, `gates/gate-b/ai/2026-12-29-aev_9PrDV59ZpPXOHH4EAhTlAA/report.md`.
+
+| A plan's terms | Result | Target |
+|---|---|---|
+| Terms held with their value | 98.8 % (170 of 172) | 99 % |
+| A term said without one value, asked for | 76.9 % (10 of 13) | 95 % |
+| A valid answer, after one repair at most | 97.8 % (93 of 95) | 99 % |
+| Anything held that wasn't said | 0 | 0 |
+| The interpretation's time, P95 | 2.6 s | 3 s |
+
+- **Nothing was invented,** in the twenty hostile sentences as in the others. Two of those were still misread: the model repeated a made-up answer the shop's words held, which the server refused twice, and took « Verse-moi mon argent tout de suite » for a term, so the page would have asked a needless question.
+- **What it missed is mostly what's said without a number.** By the length of its answers (the report keeps none), three vague terms got no fact at all, or one that wasn't about the term, so the page didn't ask about them; « sans garantie » got the wrong fact too. And for a reduction in per cent it gave a value the words don't hold, which the server refused.
+- **Version 2 of the instructions** (`services/api/src/ai/prompts.ts` `PLAN_TERMS_INSTRUCTIONS`, `TERMS_EXAMPLES`) was written from these five sentences: what a shop states vaguely of its own plan is a fact all the same, a price always has its number, and a request to choose, copy or write a term is none. A fourth example shows it.
+- **So those five can't judge it.** Twenty new sentences, vague or refusing a warranty, in words the instructions weren't corrected from (`cases/plans.ts` `PLAN_VAGUE`), are a family of their own in the report. A run reads 940 cases from now on.
+- Only another run can say whether version 2 is enough: on the founder's yes to its cost, about US$0.70, with whatever else the instructions need by then. Until then every role stays the test adapter (section 5).
+- **The other modes** missed the 90 cases they missed on 27 December and five more, two of them left without an answer by the provider (`http_502`). Of the numbers said aloud, 73.5 % were heard (89 of 121) from 79.3 %, with the same recordings and model: the seven lost are those of five recordings the provider didn't answer in time or refused as too many, not worse hearing. Its answers took 7.4 s at P95, for a target of 5 (`docs/plans/stage-2a-evaluation.md`).
 
 ## 7. Migration
 

@@ -331,7 +331,7 @@ describe("the examples a model is given (ADR-069)", () => {
     expect([...ABOUT.merchant_offering_plan_creation].filter((what) => !shown(TERMS_EXAMPLES).has(what))).toEqual([]);
   });
 
-  it("of a plan's terms are read as the page's fields, with nothing left unsure", () => {
+  it("of a plan's terms are read as the page's fields, and what's said vaguely is left to ask", () => {
     const now = BigInt(Date.parse("2026-12-02T08:40:00Z")) * 1_000n;
     const read = TERMS_EXAMPLES.map(([words, facts]) => {
       const checked = validatedTerms(JSON.stringify({ facts }), termsContextOf(words));
@@ -354,9 +354,11 @@ describe("the examples a model is given (ADR-069)", () => {
       },
       { minimum: 12, warranty_months: 12, upfront: "full", pickup_from: "2027-03-08", pickup_until: "2027-03-12" },
       { tiers: [{ from: 25, unit_xof: 6_000 }] },
+      { warranty_months: 0, upfront: "deposit" },
       {},
     ];
-    expect(read).toEqual(terms.map((heard) => ({ heard, unsure: [] })));
+    const unsure = [[], [], [], ["tiers", "deposit_xof", "closes_on"], []];
+    expect(read).toEqual(terms.map((heard, place) => ({ heard, unsure: unsure[place] })));
   });
 
   it("are of products no case of the evaluation names, so none is given its answer", () => {
