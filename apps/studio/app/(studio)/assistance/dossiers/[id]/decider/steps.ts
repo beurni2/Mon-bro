@@ -163,7 +163,9 @@ export async function decide(
     case "STATE_CONFLICT":
       return end(known, { kind: "state", ...mine }, true);
     default: {
-      const field = code === "INVALID_REQUEST" ? FIELDS[param ?? ""] : undefined;
+      const named = code === "INVALID_REQUEST" ? FIELDS[param ?? ""] : undefined;
+      // Words the form doesn't ask for aren't missing from it.
+      const field = named === "message" && typed.message === null ? undefined : named;
       // The product was handed over since the page read the case: read again, it asks what became of it.
       return field === undefined
         ? end(state, { kind: "refused", reference })

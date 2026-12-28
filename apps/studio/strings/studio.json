@@ -1677,7 +1677,13 @@
       "decideHelp": "Vous verrez d’abord ce que chaque décision change.",
       "shopAppealOpen": "Répondre à la boutique qui conteste",
       "shopAppealHelp": "La décision reste en place, et aucun argent ne bouge.",
-      "doneAnswerShop": "Réponse envoyée à la boutique"
+      "doneAnswerShop": "Réponse envoyée à la boutique",
+      "endsWithPurchase": "Ce dossier se ferme seul si le produit est remis à l’acheteur, ou si son argent lui est rendu.",
+      "purchaseOver": "Rien à décider ici : l’achat est terminé, ou le dossier ouvert par l’acheteur passe d’abord.",
+      "askShopFirst": "Demandez d’abord à la boutique ce qui s’est passé. Elle a deux jours pour répondre.",
+      "shopAnswersFirst": "La décision viendra quand la boutique aura répondu, ou à la fin de ses deux jours.",
+      "decideHelpOne": "Vous verrez d’abord ce que la décision change.",
+      "closedSilentHelp": "Rien ne change dans Mon Bro, et personne n’est prévenu."
     },
     "outcome": {
       "hold_lifted": "Blocage levé",
@@ -1721,7 +1727,8 @@
       "given_back": "Pas fourni comme convenu",
       "loss_to_shop": "La perte est pour la boutique",
       "loss_not_to_shop": "La perte est pour Mon Bro",
-      "shared": "La boutique paie une partie, Mon Bro paie le reste"
+      "shared": "La boutique paie une partie, Mon Bro paie le reste",
+      "money_back": "Rendre l’argent à l’acheteur"
     },
     "money": {
       "otherCase": "Un autre dossier est ouvert sur cet achat."
@@ -1819,7 +1826,18 @@
       "productHelp": "Si l’acheteur l’a encore, il doit d’abord le rapporter à la boutique.",
       "lastRefused": "Votre dernier envoi n’a rien changé. Un envoi précédent, resté sans réponse, a peut-être été enregistré.",
       "lastTyped": "Votre dernier texte",
-      "writtenTitle": "Autres messages et notes"
+      "writtenTitle": "Autres messages et notes",
+      "notYetTitle": "Pas encore de décision possible",
+      "soldAgain": "Le produit pourra de nouveau être vendu.",
+      "uncollected": {
+        "askFirst": "Demandez d’abord à la boutique ce qui s’est passé, dans le dossier. Elle a deux jours pour répondre.",
+        "askAgain": "Posez de nouveau la question à la boutique, dans le dossier. Elle a deux jours pour répondre.",
+        "waitForShop": "Attendez la réponse de la boutique, ou la fin de ses deux jours.",
+        "waitForShopUntil": "Attendez la réponse de la boutique. Elle a jusqu’au {when}.",
+        "confirm": "Confirmer et rendre l’argent",
+        "done": "La boutique peut la lire.",
+        "moved": "Rien n’a été décidé. Relisez ce que la décision change avant de confirmer : vos textes sont gardés."
+      }
     }
   },
   "reviews": {

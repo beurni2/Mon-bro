@@ -53,14 +53,20 @@ export interface Asked {
 
 /** Why no choice is open: the sums couldn't be read, or the case has nothing left to decide. */
 export type Closed =
-  { readonly kind: "unread"; readonly reference: string | null } | { readonly kind: "decided" | "waits" | "nothing" };
+  | { readonly kind: "unread"; readonly reference: string | null }
+  | { readonly kind: "decided" | "waits" | "nothing" }
+  /** The shop is asked, or answers, first: `words` say which. */
+  | { readonly kind: "notYet"; readonly words: string };
 
 const CONFIRM: Readonly<Record<Choice, StringKey>> = {
   supplied_as_agreed: "cases.decide.confirmAgreed",
   given_back: "cases.decide.confirmBack",
   keep: "cases.decide.confirmKeep",
 };
-const choiceWords = (choice: Choice): string => t(choice === "keep" ? "cases.decide.keep" : `cases.end.${choice}`);
+const confirmWords = (choice: Choice, uncollected: boolean): string =>
+  t(uncollected ? "cases.decide.uncollected.confirm" : CONFIRM[choice]);
+const choiceWords = (choice: Choice, uncollected: boolean): string =>
+  t(choice === "keep" ? "cases.decide.keep" : uncollected ? "cases.end.money_back" : `cases.end.${choice}`);
 
 /** Where the focus goes for a field that lacks something. */
 const FIELD_IDS: Readonly<Record<Missing, string>> = {
@@ -100,6 +106,7 @@ export function DecideFlow({
   caseId,
   version,
   handedOver,
+  uncollected,
   back,
   head,
   goneHead,
@@ -112,6 +119,8 @@ export function DecideFlow({
   readonly version: number;
   /** Whether the product was handed over. */
   readonly handedOver: boolean;
+  /** A purchase nobody collected (FQ135): one decision, said rather than chosen, and no words for its buyer. */
+  readonly uncollected: boolean;
   /** The case's page, as it was left. */
   readonly back: string;
   readonly head: ReactNode;
@@ -133,7 +142,11 @@ export function DecideFlow({
   const [written, setTyped] = useState<Typed>(() => state.last?.typed ?? NOTHING_TYPED);
   // A choice no longer open since it was made is made again.
   const open = asked === null || asked.offers.some((one) => one.choice === written.choice);
-  const typed: Typed = open ? written : { ...written, choice: null };
+  const typed: Typed = {
+    ...written,
+    choice: uncollected ? (asked?.offers[0]?.choice ?? null) : open ? written.choice : null,
+    message: uncollected ? null : (written.message ?? ""),
+  };
   // Which button sent the step that runs.
   const [sent, setSent] = useState<"confirm" | "renew" | null>(null);
   const shown = useRef<DecideState | null>(null);
@@ -195,7 +208,10 @@ export function DecideFlow({
                 ? "cases.decide.doneWaits"
                 : ending.choice === "keep"
                   ? "cases.decide.doneKept"
-                  : "cases.decide.done",
+                  : // As it was sent: the case may not be read again.
+                    state.last?.typed.message === null
+                    ? "cases.decide.uncollected.done"
+                    : "cases.decide.done",
             )}
           </p>
         </StatusPanel>
@@ -233,7 +249,7 @@ export function DecideFlow({
       <>
         {head}
         <StatusPanel tone="neutral" title={t(`cases.decide.${closed.kind}Title`)} role="status" titleId="result-title">
-          <p>{t(`cases.decide.${closed.kind}`)}</p>
+          <p>{closed.kind === "notYet" ? closed.words : t(`cases.decide.${closed.kind}`)}</p>
         </StatusPanel>
         {mySend}
         {toCase}
@@ -282,7 +298,13 @@ export function DecideFlow({
         <section className="record-actions" aria-labelledby="actions-title">
           <h2 id="actions-title">{t("cases.decide.title")}</h2>
           {ending === undefined ? null : (
-            <EndingPanel ending={ending} doubt={doubt} read={asked !== null} moved={caseMoved(ending, version)} />
+            <EndingPanel
+              ending={ending}
+              doubt={doubt}
+              read={asked !== null}
+              moved={caseMoved(ending, version)}
+              uncollected={uncollected}
+            />
           )}
           {asked === null ? (
             <>
@@ -301,6 +323,7 @@ export function DecideFlow({
               key={asked.id}
               asked={asked}
               handedOver={handedOver}
+              uncollected={uncollected}
               typed={typed}
               onType={setTyped}
               ending={ending}
@@ -351,7 +374,7 @@ function MySend({ typed, fate }: { readonly typed: Typed; readonly fate: Fate })
   const { said, words } = FATES[fate];
   const texts = (
     [
-      ["cases.actions.buyerMessageLabel", message],
+      ["cases.actions.buyerMessageLabel", message ?? ""],
       // Kept, the first decision has no words for the shop.
       ["cases.actions.shopMessageLabel", choice === "keep" ? "" : shopMessage],
       ["cases.actions.reasonLabel", reason],
@@ -383,7 +406,7 @@ function Kept({ typed }: { readonly typed: Typed }) {
     <>
       {choice === null ? null : <input type="hidden" name="choice" value={choice} />}
       {product === null ? null : <input type="hidden" name="product" value={product} />}
-      <input type="hidden" name="message" value={message} />
+      {message === null ? null : <input type="hidden" name="message" value={message} />}
       <input type="hidden" name="shop-message" value={shopMessage} />
       <input type="hidden" name="reason" value={reason} />
     </>
@@ -397,6 +420,7 @@ function EndingPanel({
   doubt,
   read,
   moved,
+  uncollected,
 }: {
   readonly ending: Ending;
   readonly doubt: boolean;
@@ -404,6 +428,8 @@ function EndingPanel({
   readonly read: boolean;
   /** Whether the case itself changed since what was typed. */
   readonly moved: boolean;
+  /** Only one decision was shown. */
+  readonly uncollected: boolean;
 }) {
   const earlier = doubt ? <p className="strong">{t("common.earlier")}</p> : null;
   const said = (title: StringKey, line: StringKey) => (
@@ -422,7 +448,9 @@ function EndingPanel({
         </StatusPanel>
       );
     case "stale":
-      return read ? said("cases.decide.movedTitle", "cases.decide.moved") : null;
+      return read
+        ? said("cases.decide.movedTitle", uncollected ? "cases.decide.uncollected.moved" : "cases.decide.moved")
+        : null;
     case "changed":
     case "state":
       return said("cases.actions.changedTitle", "cases.decide.changed");
@@ -453,6 +481,7 @@ const checking = (ending: Ending | undefined): boolean =>
 function Choices({
   asked,
   handedOver,
+  uncollected,
   typed,
   onType,
   ending,
@@ -469,6 +498,7 @@ function Choices({
 }: {
   readonly asked: Asked;
   readonly handedOver: boolean;
+  readonly uncollected: boolean;
   readonly typed: Typed;
   readonly onType: (typed: Typed) => void;
   readonly ending: Ending | undefined;
@@ -522,7 +552,7 @@ function Choices({
         {hidden}
         <input type="hidden" name="choice" value={offer.choice} />
         {withProduct && product !== null ? <input type="hidden" name="product" value={product} /> : null}
-        <input type="hidden" name="message" value={message} />
+        {message === null ? null : <input type="hidden" name="message" value={message} />}
         {withShop ? <input type="hidden" name="shop-message" value={shopMessage} /> : null}
         <input type="hidden" name="reason" value={reason} />
         <DecisionReview
@@ -531,7 +561,7 @@ function Choices({
               label: t("cases.actions.outcomeLabel"),
               value: (
                 <>
-                  <span className="strong block">{choiceWords(offer.choice)}</span>
+                  <span className="strong block">{choiceWords(offer.choice, uncollected)}</span>
                   <Lines lines={offer.lines} />
                 </>
               ),
@@ -539,10 +569,12 @@ function Choices({
             withProduct && product !== null
               ? { label: t("cases.case.handed"), value: t(`cases.handed.${product}`) }
               : null,
-            {
-              label: t("cases.actions.buyerMessageLabel"),
-              value: <span className="kept-text">{message.trim()}</span>,
-            },
+            message === null
+              ? null
+              : {
+                  label: t("cases.actions.buyerMessageLabel"),
+                  value: <span className="kept-text">{message.trim()}</span>,
+                },
             withShop
               ? {
                   label: t("cases.actions.shopMessageLabel"),
@@ -551,7 +583,7 @@ function Choices({
               : null,
             { label: t("cases.actions.reasonLabel"), value: <span className="kept-text">{reason.trim()}</span> },
           ]}
-          confirm={t(CONFIRM[offer.choice])}
+          confirm={confirmWords(offer.choice, uncollected)}
           disabled={pending}
           sending={confirming}
           asked={shownHere}
@@ -563,39 +595,53 @@ function Choices({
   const textMissing = (field: "message" | "shopMessage", none: StringKey): string | null =>
     !lacks(field)
       ? null
-      : typed[field].trim().length > TEXT_MAX
+      : (typed[field] ?? "").trim().length > TEXT_MAX
         ? t("cases.actions.tooLong", { max: TEXT_MAX })
         : t(none);
   return (
     <form {...form} className="stack" noValidate>
       <PressKey />
       {hidden}
-      <fieldset className="choices" aria-describedby="choice-error">
-        <legend id="choice-legend" tabIndex={-1} className="card-lead">
-          {t("cases.decide.question")}
-        </legend>
-        {asked.offers.map((one) => (
-          <label key={one.choice} className="choice helped">
-            <input
-              type="radio"
-              name="choice"
-              value={one.choice}
-              aria-invalid={lacks("choice")}
-              checked={choice === one.choice}
-              onChange={() => {
-                onType({ ...typed, choice: one.choice });
-              }}
-            />
-            <span>
-              <span className="strong block">{choiceWords(one.choice)}</span>
-              <Lines lines={one.lines} />
-            </span>
-          </label>
-        ))}
-        <p id="choice-error" className="field-error" role="alert">
-          {lacks("choice") ? t("cases.actions.missingOutcome") : null}
-        </p>
-      </fieldset>
+      {uncollected && offer !== undefined ? (
+        <div>
+          <input type="hidden" name="choice" value={offer.choice} />
+          <p id="choice-legend" tabIndex={-1} className="strong">
+            {choiceWords(offer.choice, uncollected)}
+          </p>
+          <ul className="plain-list">
+            {offer.lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <fieldset className="choices" aria-describedby="choice-error">
+          <legend id="choice-legend" tabIndex={-1} className="card-lead">
+            {t("cases.decide.question")}
+          </legend>
+          {asked.offers.map((one) => (
+            <label key={one.choice} className="choice helped">
+              <input
+                type="radio"
+                name="choice"
+                value={one.choice}
+                aria-invalid={lacks("choice")}
+                checked={choice === one.choice}
+                onChange={() => {
+                  onType({ ...typed, choice: one.choice });
+                }}
+              />
+              <span>
+                <span className="strong block">{choiceWords(one.choice, uncollected)}</span>
+                <Lines lines={one.lines} />
+              </span>
+            </label>
+          ))}
+          <p id="choice-error" className="field-error" role="alert">
+            {lacks("choice") ? t("cases.actions.missingOutcome") : null}
+          </p>
+        </fieldset>
+      )}
       {asked.notYet === null ? null : <p>{asked.notYet}</p>}
       {withProduct ? (
         <fieldset className="choices" aria-describedby="product-help product-error">
@@ -623,17 +669,19 @@ function Choices({
           </p>
         </fieldset>
       ) : null}
-      <TextField
-        id="field-message"
-        name="message"
-        label={t("cases.actions.buyerMessageLabel")}
-        help={t("cases.actions.buyerHelp")}
-        missing={textMissing("message", "cases.actions.missingMessage")}
-        value={message}
-        onChange={(next) => {
-          onType({ ...typed, message: next });
-        }}
-      />
+      {message === null ? null : (
+        <TextField
+          id="field-message"
+          name="message"
+          label={t("cases.actions.buyerMessageLabel")}
+          help={t("cases.actions.buyerHelp")}
+          missing={textMissing("message", "cases.actions.missingMessage")}
+          value={message}
+          onChange={(next) => {
+            onType({ ...typed, message: next });
+          }}
+        />
+      )}
       {withShop ? (
         <TextField
           id="field-shop-message"

@@ -22,7 +22,7 @@ export async function decideStep(previous: unknown, form: FormData): Promise<Dec
   const typed = typedOf({
     choice: form.get("choice"),
     product: form.get("product"),
-    message: field(form, "message"),
+    message: form.has("message") ? field(form, "message") : null,
     shopMessage: field(form, "shop-message"),
     reason: field(form, "reason"),
   });
