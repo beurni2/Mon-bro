@@ -2892,6 +2892,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "oldest_unresolved_payment:StudioMoneyHealth.oldest_unresolved_payment",
       "waiting_messages",
       "oldest_waiting_message_at",
+      "unread_messages",
+      "last_unread_message_at",
       "open_refunds",
       "oldest_open_refund:StudioMoneyHealth.oldest_open_refund",
       "payouts_to_send",

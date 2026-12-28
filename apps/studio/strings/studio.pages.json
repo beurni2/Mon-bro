@@ -2058,6 +2058,10 @@
       "one": "1 message du partenaire n’est pas encore traité, depuis le {when}.",
       "many": "{n} messages du partenaire ne sont pas encore traités, le premier depuis le {when}."
     },
+    "unread": {
+      "one": "1 message du partenaire n’a pas été compris, le {when}. Demander au partenaire ce qu’il disait.",
+      "many": "Depuis 30 jours, {n} messages du partenaire n’ont pas été compris, le dernier le {when}. Demander au partenaire ce qu’ils disaient."
+    },
     "refunds": {
       "one": "1 remboursement n’est pas encore terminé, sans compter ceux qui attendent l’argent d’une boutique. Il est à rendre depuis le {when}.",
       "many": "{n} remboursements ne sont pas encore terminés, sans compter ceux qui attendent l’argent d’une boutique. Le plus ancien est à rendre depuis le {when}.",

@@ -81479,6 +81479,8 @@
                         "since": "2026-12-05T06:00:00Z"
                       },
                       "waiting_messages": 0,
+                      "unread_messages": 1,
+                      "last_unread_message_at": "2026-12-06T16:20:00Z",
                       "open_refunds": 2,
                       "oldest_open_refund": {
                         "id": "ref_ben_kit",
@@ -81516,6 +81518,7 @@
                       "simulated": true,
                       "unresolved_payments": 0,
                       "waiting_messages": 0,
+                      "unread_messages": 0,
                       "open_refunds": 0,
                       "payouts_to_send": 0,
                       "unanswered_payouts": 0,
@@ -123989,6 +123992,17 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When the first of them came."
+          },
+          "unread_messages": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The partner's signed messages of the last 30 days that Mon Bro didn't understand, and that name nothing it can ask about: only the partner can say what they told."
+          },
+          "last_unread_message_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the last of them came. Absent when there's none."
           },
           "open_refunds": {
             "type": "integer",

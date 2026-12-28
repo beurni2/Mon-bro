@@ -22,6 +22,9 @@ import { contractInstant, pgInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
+/** How long a message nobody understood is counted: nothing settles it here, so its line goes by itself. */
+const UNREAD_SHOWN_US = 30n * 86_400_000_000n;
+
 /** The first of what waits, and since when. */
 interface Oldest {
   readonly id: string;
@@ -34,6 +37,8 @@ interface Measures {
   readonly oldest_payment: Oldest | null;
   readonly messages: number;
   readonly oldest_message_us: string | null;
+  readonly unread: number;
+  readonly last_unread_us: string | null;
   readonly refunds: number;
   readonly oldest_refund: Oldest | null;
   readonly to_send: number;
@@ -77,7 +82,7 @@ async function measures(tx: Tx, partner: Deps["partner"], now: ServerNow): Promi
     )
     SELECT ${madeUp} AS simulated,
            (SELECT count(*) FROM payment)::int4 AS payments, ${first(tx`payment`)} AS oldest_payment,
-           m.messages, m.oldest_message_us,
+           m.messages, m.oldest_message_us, u.unread, u.last_unread_us,
            (SELECT count(*) FROM refund)::int4 AS refunds, ${first(tx`refund`)} AS oldest_refund,
            ${payoutsToSend(tx, now)} AS to_send,
            (SELECT count(*) FROM unsettled WHERE state = 'sent')::int4 AS unanswered,
@@ -86,7 +91,16 @@ async function measures(tx: Tx, partner: Deps["partner"], now: ServerNow): Promi
            ${salesHeld(tx, now)} AS held,
            (SELECT count(*) FROM difference)::int4 AS differences, ${first(tx`difference`)} AS oldest_difference
     FROM (SELECT count(*)::int4 AS messages, ${us(tx, tx`min(received_at)`)} AS oldest_message_us
-          FROM app.partner_message WHERE handled_at IS NULL) m
+          FROM app.partner_message WHERE handled_at IS NULL) m,
+         -- Not one that tells of money that moved under a reference nobody here knows, which has its difference, nor one
+         -- of money that hasn't moved.
+         (SELECT count(*)::int4 AS unread, ${us(tx, tx`max(received_at)`)} AS last_unread_us
+          FROM app.partner_message its
+          WHERE outcome = 'unread'
+            AND (said IS NULL OR said ->> 'status' NOT IN ('pending', 'failed') AND NOT EXISTS (
+              SELECT 1 FROM app.difference f WHERE f.provider = its.provider AND f.environment = its.environment
+                AND f.provider_reference = its.said ->> 'providerReference'))
+            AND received_at > ${pgInstant(now.epochMicroseconds - UNREAD_SHOWN_US)}) u
   `;
   if (row === undefined) throw new Error("studio-money-health: measures without a row");
   return row;
@@ -114,6 +128,8 @@ export async function getStudioMoneyHealth(
         ...shown("oldest_unresolved_payment", its.oldest_payment),
         waiting_messages: its.messages,
         ...(its.oldest_message_us === null ? {} : { oldest_waiting_message_at: instantOf(its.oldest_message_us) }),
+        unread_messages: its.unread,
+        ...(its.last_unread_us === null ? {} : { last_unread_message_at: instantOf(its.last_unread_us) }),
         open_refunds: its.refunds,
         ...shown("oldest_open_refund", its.oldest_refund),
         payouts_to_send: its.to_send,

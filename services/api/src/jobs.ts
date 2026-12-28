@@ -110,15 +110,29 @@ export function backoffMs(attempt: number, random: () => number = Math.random): 
  * none waits behind a plan given back to its thousand buyers, or a night's upkeep.
  */
 const PAYERS: readonly JobKind[] = ["payment.follow", "partner.message", "campaign.close"];
+/**
+ * The other jobs that ask the partner something, and may wait twenty seconds for each answer: money going back or to a
+ * shop, a shop's account, the statements. They're apart too, so a silent partner holds neither who's paying nor what has
+ * nothing to ask it (a reservation past its time, a photo, a price).
+ */
+const ASKERS: readonly JobKind[] = ["refund.follow", "payout.follow", "payout_account.check", "statements.fetch"];
 
-/** Which jobs a claim takes: any, only payers' jobs, or only the others. */
-export type Claimable = "any" | "payers" | "others";
+/** Which jobs a claim takes: any, only payers' jobs, only the partner's other ones, or only the others. */
+export type Claimable = "any" | "payers" | "askers" | "others";
+/** The kinds a claim takes, or none of. */
+const CLAIMED: Record<Claimable, { readonly kinds: readonly JobKind[]; readonly taken: boolean }> = {
+  any: { kinds: [], taken: false },
+  payers: { kinds: PAYERS, taken: true },
+  askers: { kinds: ASKERS, taken: true },
+  others: { kinds: [...PAYERS, ...ASKERS], taken: false },
+};
 
 /** Claims the next due job among those `which` names, or nothing when none is due. */
 export async function claimJob(
   deps: Pick<Deps, "sql" | "clock">,
   which: Claimable = "any",
 ): Promise<ClaimedJob | undefined> {
+  const { kinds, taken } = CLAIMED[which];
   return deps.sql.begin(async (tx) => {
     // Due now: queued and its time come, or running with its lease run out (a worker that stopped).
     const before = await deps.clock.sample(tx);
@@ -126,7 +140,7 @@ export async function claimJob(
       SELECT id, kind, subject_id FROM app.job
       WHERE state IN ('queued', 'running') AND run_at <= ${at(before)}
         AND (lease_until IS NULL OR lease_until <= ${at(before)})
-        AND (${which === "any"} OR (kind = ANY (${PAYERS as JobKind[]})) = ${which === "payers"})
+        AND (kind = ANY (${kinds as JobKind[]})) = ${taken}
       ORDER BY run_at, id
       LIMIT 1
       FOR UPDATE SKIP LOCKED

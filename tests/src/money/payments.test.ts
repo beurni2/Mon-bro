@@ -9,6 +9,7 @@ import {
   OUTCOME_NAMES,
   PartnerUnreachable,
   PartnerUnreadable,
+  type Movement,
   setFinalPrice,
   type EndedBecause,
   type OutcomeName,
@@ -406,6 +407,52 @@ describe("what the partner says again, late, or against itself (T34, T56; F03, F
         expect(kept).toEqual({ raw: "<html>…</html>", readable: false });
         world.record(say());
         await world.pass(2 * MINUTE);
+        expect(await world.payment(order)).toMatchObject({ state: "confirmed", trouble: null, pays: true });
+      },
+      undefined,
+      false,
+    ),
+  );
+  it.each<[string, (now: bigint) => Partial<Movement>]>([
+    ["in 1970", () => ({ effectiveAt: 0n })],
+    ["the day before Mon Bro's first", () => ({ effectiveAt: BigInt(Date.UTC(2026, 10, 30, 23)) * 1000n })],
+    ["in two hours", (now) => ({ effectiveAt: now + 7_200_000_000n })],
+    ["in the year 58993", () => ({ effectiveAt: BigInt(Date.UTC(58_993, 0, 1)) * 1000n })],
+    ["back in two hours", (now) => ({ status: "reversed", reversedAt: now + 7_200_000_000n })],
+  ])("money it says moved %s is an answer that can't be read, and no day is asked for since (T56)", (_, when) =>
+    trial(
+      async (world) => {
+        const { order, payment, say } = await asked(world);
+        const wrong = say(when(world.now().epochMicroseconds));
+        // Its message tells nothing whole: the partner is asked, and its record says the same.
+        world.record(wrong);
+        await world.tell(wrong);
+        await world.pass(MINUTE);
+        const doubted = await world.payment(order);
+        expect(doubted).toMatchObject({ state: "to_verify", trouble: "unknown_status", debit: null });
+        const told = await world.sql<{ readable: boolean; whole: boolean }[]>`
+          SELECT DISTINCT a.readable, m.said IS NOT NULL AS whole
+          FROM app.partner_answer a, app.partner_message m
+          WHERE a.reference = ${payment.reference} AND m.about_reference = ${payment.reference}`;
+        expect([...told]).toEqual([{ readable: false, whole: false }]);
+        // It corrects its record: the payment is the buyer's.
+        world.record(say());
+        await world.pass(2 * MINUTE);
+        expect(await world.payment(order)).toMatchObject({ state: "confirmed", trouble: null, pays: true });
+      },
+      undefined,
+      false,
+    )(),
+  );
+  it(
+    "money its clock dates an hour ahead of ours is read (T1)",
+    trial(
+      async (world) => {
+        const { order, say } = await asked(world);
+        const ahead = say({ effectiveAt: world.now().epochMicroseconds + 3_600_000_000n });
+        world.record(ahead);
+        await world.tell(ahead);
+        await world.work();
         expect(await world.payment(order)).toMatchObject({ state: "confirmed", trouble: null, pays: true });
       },
       undefined,

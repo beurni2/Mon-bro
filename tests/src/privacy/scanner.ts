@@ -247,6 +247,8 @@ const DIFFERENCES = {
       "oldest_unresolved_payment",
       "waiting_messages",
       "oldest_waiting_message_at",
+      "unread_messages",
+      "last_unread_message_at",
     ],
     ...["open_refunds", "oldest_open_refund", "payouts_to_send", "unanswered_payouts", "payouts_to_check"],
     ...["oldest_unsettled_payout", "held_sales", "open_differences", "oldest_open_difference", "last_statement"],
