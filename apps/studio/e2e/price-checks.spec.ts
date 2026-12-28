@@ -109,7 +109,6 @@ test("S05 / Prix du jour: the prices drawn for the day, then the checks done und
 
   await mock(context, { listStudioPriceChecks: "example=web-checks-done" });
   await filters(page).getByRole("combobox", { name: "Contrôles" }).selectOption({ label: "Faits" });
-  await filters(page).getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${LIST}?etat=faits`);
   expect(queryOf((await sent(CHECKS)).at(-1)?.path ?? "")).toEqual({ state: "checked" });
   await expect(page.getByText("Prix respectés · 17 sur 20 contrôles sur 30 jours", { exact: true })).toBeVisible();

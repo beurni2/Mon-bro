@@ -1,6 +1,8 @@
 "use client";
 // What a page says while a send waits on the connection (./use-step.ts), under the page: what became of
-// it, and the one thing to do. It takes the focus, and covers nothing of what was typed (studio §4.3).
+// it, and the one thing to do. It takes the focus, and covers nothing of what was typed (studio §4.3);
+// from whoever types in a search, which leaves by itself (./(studio)/use-live-search.ts), it takes none
+// (T51): it's heard, as an alert.
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { t } from "../src/strings.ts";
@@ -19,7 +21,10 @@ export function Interrupted({ signingIn = false }: { readonly signingIn?: boolea
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!shown) return;
-    document.getElementById("interrupted-title")?.focus({ preventScroll: true });
+    const on = document.activeElement;
+    if (!(on instanceof HTMLInputElement && on.type === "search")) {
+      document.getElementById("interrupted-title")?.focus({ preventScroll: true });
+    }
     panel.current?.scrollIntoView({ block: "nearest" });
   }, [shown]);
   if (waiting === null) return null;
@@ -64,7 +69,7 @@ export function Doing({
   children,
 }: {
   readonly pending: boolean;
-  readonly busy: string;
+  readonly busy: ReactNode;
   readonly children?: ReactNode;
 }) {
   const waiting = useInterruption();

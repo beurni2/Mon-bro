@@ -143,7 +143,6 @@ test("an empty catalog and a search with no result are told apart, and what is a
   await search(page).getByRole("searchbox").fill("  télé   43 ");
   await search(page).getByRole("combobox", { name: "Catégorie" }).selectOption("cat_televiseurs");
   await search(page).getByRole("combobox", { name: "État" }).selectOption("draft");
-  await search(page).getByRole("button", { name: "Rechercher" }).click();
   await expect(page).toHaveURL(/\/catalogue\/produits\?q=/u);
   const none = page.getByRole("region", { name: "Aucun produit ne correspond" });
   await expect(none).toContainText("Changez les mots cherchés ou les filtres.");
@@ -196,7 +195,6 @@ test("a category the list is filtered by is still shown, and cleared, when the c
   await expect(search(page).getByRole("combobox", { name: "Catégorie" })).toHaveValue("cat_televiseurs");
   await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/catalogue/produits");
   await search(page).getByRole("searchbox").fill("télé");
-  await search(page).getByRole("button", { name: "Rechercher" }).click();
   await expect(page).toHaveURL(/categorie=cat_televiseurs/u);
 });
 

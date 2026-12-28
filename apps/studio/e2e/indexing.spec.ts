@@ -195,7 +195,6 @@ test("S02 / Indexation: a state as the page's address, an empty state, the API's
   // A state chosen in the page.
   await mock(context, { ...RUNNING, listStudioIndexingJobs: "example=web-indexing-failed" });
   await filter(page).selectOption({ label: "En échec" });
-  await page.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${LIST}?etat=en-echec`);
 });
 
@@ -705,8 +704,6 @@ test("S02 / Indexation from the keyboard alone: a state, a job and its retry", a
   await expect(page.getByRole("link", { name: "Voir les échecs" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(filter(page)).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Afficher" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: /^Ouvrir Écranor/u })).toBeFocused();
 

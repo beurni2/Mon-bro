@@ -13,7 +13,6 @@
 // without its original the page says so and offers nothing until it's read again. Enter in a field sends
 // nothing, so one key never approves. What was chosen and typed is the page's own state, kept on every
 // failure (`sendWith`) and through each reading, and cleared once the decision is recorded.
-import Form from "next/form";
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
@@ -28,10 +27,12 @@ import {
   type PhotoKind,
   type Rights,
 } from "../../../../../src/photos.ts";
+import { askedBy } from "../../../../../src/live-search.ts";
 import { t } from "../../../../../src/strings.ts";
 import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { DecisionEnding } from "../../../decision-ending.tsx";
+import { useLiveForm } from "../../../live-form.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { sendWith } from "../../../send-with.ts";
@@ -111,6 +112,27 @@ export function PhotoRecord({
   const [state, act, pending] = useStep(decisionStep, initial);
   const shownOriginal = useOriginalShown();
   const results: readonly Offered[] = found?.variants ?? [];
+  const nothing =
+    found === null
+      ? null
+      : found.variants === null
+        ? t("photos.decision.variantsUnavailable")
+        : found.more
+          ? t("photos.decision.variantsMore", { q: found.q })
+          : found.variants.length === 0
+            ? t("photos.decision.variantsNone", { q: found.q })
+            : null;
+  const {
+    form: searchForm,
+    drawn,
+    status: searchStatus,
+  } = useLiveForm({
+    action: search,
+    // The field stands before the form's own, in the approval.
+    shown: askedBy([["variante", found?.q ?? ""], ...place]),
+    says: nothing,
+    held: pending,
+  });
   const last = state.last;
   // What was chosen and typed, kept when the send didn't go through; a decision recorded starts the
   // forms empty.
@@ -273,9 +295,10 @@ export function PhotoRecord({
       </fieldset>
       {kind === "exact" ? (
         <div className="stack">
-          <div className="fieldbox" role="search">
+          <div className="fieldbox search-row" role="search">
             <label htmlFor="variant-q">{t("photos.decision.searchLabel")}</label>
             <input
+              key={drawn}
               id="variant-q"
               form={SEARCH}
               name="variante"
@@ -288,17 +311,9 @@ export function PhotoRecord({
             <p id="variant-q-help" className="secondary">
               {t("photos.decision.searchHelp")}
             </p>
-            <button type="submit" form={SEARCH} className="secondary-button" disabled={pending}>
-              {t("photos.decision.search")}
-            </button>
+            {searchStatus}
           </div>
-          {found === null ? null : found.variants === null ? (
-            <p role="alert">{t("photos.decision.variantsUnavailable")}</p>
-          ) : found.more ? (
-            <p role="status">{t("photos.decision.variantsMore", { q: found.q })}</p>
-          ) : found.variants.length === 0 ? (
-            <p role="status">{t("photos.decision.variantsNone", { q: found.q })}</p>
-          ) : null}
+          {nothing === null ? null : <p>{nothing}</p>}
           {offered.length === 0 ? null : (
             <fieldset className="choices" aria-invalid={missing("variant")} aria-describedby="variant-error">
               <legend>{t("photos.decision.variantLabel")}</legend>
@@ -432,11 +447,11 @@ export function PhotoRecord({
                   {t("photos.decision.waitingOriginal")}
                 </p>
               )}
-              <Form id={SEARCH} action={search} scroll={false} role="search" hidden>
+              <form ref={searchForm} id={SEARCH} method="get" action={search} role="search" hidden>
                 {place.map(([name, value]) => (
                   <input key={name} type="hidden" name={name} value={value} />
                 ))}
-              </Form>
+              </form>
             </>
           ) : (
             <p>{t("photos.image.adminOnly")}</p>

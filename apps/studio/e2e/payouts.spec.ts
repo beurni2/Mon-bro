@@ -111,7 +111,6 @@ test("S11 / À vérifier, Envoyés, Terminés: every payout is in one list, and 
   await page.goto(LIST);
   const filter = page.locator(".filters-wide");
   await filter.getByRole("combobox", { name: "État" }).selectOption({ label: "À vérifier" });
-  await filter.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${LIST}?etat=a-verifier`);
   expect((await sent(API)).at(-1)?.path).toBe(`${API}?state=to_verify`);
   await expect(rows(page, "Versements à vérifier")).toHaveText([
@@ -897,7 +896,8 @@ test("S11 / Argent bloqué: every reason with where it's settled, and nothing th
     "href",
     "/finances/differences/dif_ventilateur",
   );
-  await expect(page.locator("main form:visible button")).toHaveText(["Afficher"]);
+  await expect(page.locator("main form:visible")).toHaveCount(1);
+  await expect(page.locator("main form:visible button")).toHaveCount(0);
   await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S11-argent-bloque");
@@ -954,7 +954,6 @@ test("S11 / Argent bloqué / one shop's: what the partner holds for it, until wh
   const filter = page.locator(".filters-wide");
   await filter.getByRole("combobox", { name: "État" }).selectOption({ label: "En attente" });
   await mock(context, { listStudioHeldSales: "example=web-held-whole-branch-waiting" });
-  await filter.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${shop}&etat=en-attente`);
   await expect(link(page, "Voir toutes les boutiques")).toHaveAttribute("href", `${HELD}?etat=en-attente`);
 

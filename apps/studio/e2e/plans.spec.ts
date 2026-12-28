@@ -91,7 +91,6 @@ test("S06 / Plans d'offre: those still to end, then those that ended, and the wa
   await mock(context, { listStudioCampaigns: "example=web-plans-ended" });
   const filters = page.getByRole("form", { name: "Filtrer la liste" });
   await filters.getByRole("combobox", { name: "Plans" }).selectOption({ label: "Terminés" });
-  await filters.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${LIST}?etat=termines`);
   expect((await asked()).at(-1)).toBe(`${API}?view=ended`);
   await expect(rows(page, "Plans terminés")).toHaveText([

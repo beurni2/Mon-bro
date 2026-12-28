@@ -94,10 +94,7 @@ test("words, a state and a zone go to the API, and the way back finds the list a
   const zone = search(page).getByRole("combobox", { name: "Zone" });
   await expect(zone.getByRole("option").first()).toHaveText("Toutes les zones");
   await zone.selectOption("zone_pissy");
-  // A choice changes nothing until "Rechercher".
-  await expect(page).toHaveURL(`${BASE}/boutiques`);
-  await search(page).getByRole("button", { name: "Rechercher" }).click();
-  await expect(page).toHaveURL(/\/boutiques\?q=\+*awa\+*&statut=approved&zone=zone_pissy$/u);
+  await expect(page).toHaveURL(/\/boutiques\?q=awa&statut=approved&zone=zone_pissy$/u);
   expect((await asked(SHOPS)).at(-1)).toEqual({ q: "awa", status: "approved", zone_id: "zone_pissy" });
   await expect(rows(page, "Boutiques trouvées")).toHaveCount(5);
   await accessible(page);
@@ -136,8 +133,7 @@ test("words, a state and a zone go to the API, and the way back finds the list a
   await expect(page).toHaveURL(`${BASE}/boutiques`);
   // A whole locality is a choice of its own.
   await zone.selectOption({ label: "Ouagadougou, toutes les zones" });
-  await search(page).getByRole("button", { name: "Rechercher" }).click();
-  await expect(page).toHaveURL(/zone=localite\.loc_ouagadougou$/u);
+  await expect(page).toHaveURL(/\/boutiques\?zone=localite\.loc_ouagadougou$/u);
   expect((await asked(SHOPS)).at(-1)).toEqual({ locality_id: "loc_ouagadougou" });
 });
 
@@ -323,7 +319,6 @@ test("a branch's products: each with its condition, its state, its stock as the 
   // The state chosen goes to the API, and where the list of shops was stays in the address.
   const filters = page.getByRole("form", { name: "Filtrer la liste" });
   await filters.getByRole("combobox", { name: "État" }).selectOption({ label: "En pause" });
-  await filters.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${PRODUCTS}?statut=approved&etat=paused`);
   expect((await asked(API)).at(-1)).toEqual({ state: "paused" });
   await page.getByRole("link", { name: "Page suivante" }).click();

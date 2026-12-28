@@ -1,15 +1,16 @@
 // Which family a new variant goes in (cat §2.1: a variant is made in a family), among those of one
 // category, drafts included and archived ones never, on Studio's server: first the search among them
-// by name (`?q=`, listStudioCatalog's `q`), for one past the first page; then each with the values
+// by name as it's typed (`?q=`, listStudioCatalog's `q`), for one past the first page; then each with the values
 // every variant of it states, and its own "Ajouter une variante"; then a new family. Shared by "Ajouter
 // un produit" (./nouveau/page.tsx) and the variant prepared for a shop's proposal
 // (./nouvelle-variante/page.tsx), which also says what the proposal states otherwise.
-import Form from "next/form";
 import Link from "next/link";
 
 import type { CatalogEntryBody } from "../../../../src/api.ts";
 import { attributesLine, stateWords, titleOf, type Attribute } from "../../../../src/entries.ts";
+import { askedBy } from "../../../../src/live-search.ts";
 import { t } from "../../../../src/page-strings.ts";
+import { LiveForm } from "../../live-form.tsx";
 
 /** The words a family search takes, as listStudioCatalog's `q` does (1 to 100 characters), or null. */
 export function familyQueryOf(value: unknown): string | null {
@@ -45,11 +46,23 @@ export function FamilyChoice({
   readonly differs?: (values: readonly Attribute[]) => string | null;
 }) {
   const offered = families.filter((family) => family.kind === "family" && family.state !== "archived");
+  const none =
+    offered.length > 0 || more
+      ? null
+      : q === null
+        ? t("catalog.entries.create.noFamilies")
+        : t("catalog.entries.create.noFamiliesFound", { q });
   const all = `${here.path}?${new URLSearchParams(here.kept).toString()}`;
   return (
     <>
       {offered.length === 0 && !more && q === null ? null : (
-        <Form action={here.path} className="filters" role="search">
+        <LiveForm
+          action={here.path}
+          shown={askedBy([...Object.entries(here.kept), ["q", q ?? ""]])}
+          says={none}
+          className="filters"
+          role="search"
+        >
           {Object.entries(here.kept).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
@@ -57,15 +70,12 @@ export function FamilyChoice({
             <span className="secondary">{t("catalog.entries.create.searchFamiliesLabel")}</span>
             <input name="q" type="search" className="text-input" maxLength={100} defaultValue={q ?? ""} />
           </label>
-          <button type="submit" className="secondary-button">
-            {t("filters.search")}
-          </button>
           {q === null ? null : (
             <Link className="link-button" href={all} prefetch={false}>
               {t("catalog.entries.create.allFamilies")}
             </Link>
           )}
-        </Form>
+        </LiveForm>
       )}
       {/* None on this page while the API has more: the search finds them. */}
       {offered.length > 0 ? (
@@ -92,10 +102,8 @@ export function FamilyChoice({
             );
           })}
         </ul>
-      ) : more ? null : (
-        <p>
-          {q === null ? t("catalog.entries.create.noFamilies") : t("catalog.entries.create.noFamiliesFound", { q })}
-        </p>
+      ) : none === null ? null : (
+        <p>{none}</p>
       )}
       {more ? <p>{t("catalog.entries.create.moreFamilies")}</p> : null}
       <Link className="secondary-button" href={newFamily} prefetch={false}>

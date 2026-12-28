@@ -80,10 +80,37 @@ export default async function VocabularyPage({
     }
   }
   const page = result.ok ? pickVocabularyPage(result.data) : null;
+  // It stays over a list that couldn't be read, with what's being typed and the way to the whole list.
+  const search = (none: boolean, failed = false) => (
+    <Filters
+      list={LIST}
+      none={none}
+      failed={failed}
+      search={{
+        name: "recherche",
+        label: t("vocabulary.search"),
+        value: filters.q ?? "",
+        maxLength: SEARCH_MAX,
+      }}
+      filters={[
+        {
+          name: "type",
+          label: t("vocabulary.type"),
+          value: filters.kind === null ? "" : kindParam(filters.kind),
+          choices: [
+            { value: "", label: t("vocabulary.typeAll") },
+            ...KINDS.map((kind) => ({ value: kindParam(kind), label: kindWords(kind) })),
+          ],
+        },
+      ]}
+    />
+  );
   if (page === null) {
     return (
       <>
         <PageHead title={title} />
+        <p>{t("vocabulary.about")}</p>
+        {search(false, true)}
         <StatusPanel tone="critical" title={t("vocabulary.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -97,12 +124,6 @@ export default async function VocabularyPage({
           <Link className="link-button" href={vocabularyHref(filters, cursor)} prefetch={false}>
             {t("common.retry")}
           </Link>
-          {/* A search the API keeps refusing doesn't trap the page: the whole list is one link away. */}
-          {any ? (
-            <Link className="link-button" href={LIST} prefetch={false}>
-              {t("filters.clear")}
-            </Link>
-          ) : null}
         </StatusPanel>
       </>
     );
@@ -127,29 +148,7 @@ export default async function VocabularyPage({
         ) : null}
       </PageHead>
       <p>{t("vocabulary.about")}</p>
-      {items.length === 0 && !any ? null : (
-        <Filters
-          list={LIST}
-          none={items.length === 0}
-          search={{
-            name: "recherche",
-            label: t("vocabulary.search"),
-            value: filters.q ?? "",
-            maxLength: SEARCH_MAX,
-          }}
-          filters={[
-            {
-              name: "type",
-              label: t("vocabulary.type"),
-              value: filters.kind === null ? "" : kindParam(filters.kind),
-              choices: [
-                { value: "", label: t("vocabulary.typeAll") },
-                ...KINDS.map((kind) => ({ value: kindParam(kind), label: kindWords(kind) })),
-              ],
-            },
-          ]}
-        />
-      )}
+      {items.length === 0 && !any ? null : search(items.length === 0)}
       {items.length > 0 ? (
         <Terms items={items} place={place} />
       ) : any ? (

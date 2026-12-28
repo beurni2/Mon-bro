@@ -51,7 +51,6 @@ test("S07: the list names both, each with its product and its shop, and can be a
 
   const filters = page.getByRole("form", { name: "Filtrer la liste" });
   await filters.getByRole("combobox", { name: "Type" }).selectOption({ label: "Produit non fourni par la boutique" });
-  await filters.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(/objet=purchase_not_supplied$/u);
   const asked = (await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/support-cases"));
   expect(new URL(asked.at(-1)?.path ?? "", "http://api").searchParams.get("kind")).toBe("purchase_not_supplied");

@@ -1,6 +1,6 @@
 // S14 / Nouvel interrupteur (spec §19, §40; studio §10.3; T9): a feature's switch at a locality or a zone,
 // or at a merchant or one of its branches found by name (`?commerce=<words>`, listStudioShops' first page,
-// so the search works without JavaScript). It's previewed, then set with its reason, as the list's own are
+// so the search works without JavaScript too). It's previewed, then set with its reason, as the list's own are
 // (../flow.tsx). A search that failed, or that the API refused, says so in the form.
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -92,8 +92,6 @@ export default async function NewSwitchPage({
         : { q, items: null, place: null, more: false };
   return (
     <NewSwitchFlow
-      // Another search starts from what it found.
-      key={q ?? ""}
       list={result.data}
       places={places.ok ? places.data : null}
       merchants={merchants}

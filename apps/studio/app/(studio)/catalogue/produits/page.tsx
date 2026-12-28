@@ -94,10 +94,61 @@ export default async function CatalogListPage({
       </>
     );
   }
+  const list = catalogHref(NO_FILTERS);
+  const known = categories.ok ? categories.data.items : [];
+  const names = new Map(known.map((category) => [category.id, category.name]));
+  // It stays over a list that couldn't be read, with what's being typed.
+  const search = (none: boolean, failed = false) => (
+    <Filters
+      list={list}
+      none={none}
+      failed={failed}
+      search={{ name: "q", label: t("catalog.entries.q"), value: filters.q ?? "", maxLength: 100 }}
+      filters={[
+        ...(known.length === 0 && filters.category === null
+          ? []
+          : [
+              {
+                name: "categorie",
+                label: t("catalog.entries.category"),
+                value: filters.category ?? "",
+                choices: [
+                  { value: "", label: t("catalog.entries.categoryAll") },
+                  ...categoryOptions(known).map(({ id, label }) => ({ value: id, label })),
+                  // The one the list is filtered by, still shown and cleared when it can't be named.
+                  ...(filters.category === null || names.has(filters.category)
+                    ? []
+                    : [{ value: filters.category, label: filters.category }]),
+                ],
+              },
+            ]),
+        {
+          name: "statut",
+          label: t("catalog.entries.state"),
+          value: filters.state ?? "",
+          choices: [
+            { value: "", label: t("catalog.entries.stateAll") },
+            ...STATES.map((state) => ({ value: state, label: t(`catalog.entries.stateWord.${state}`) })),
+          ],
+        },
+        {
+          name: "prix",
+          label: t("catalog.entries.daily.fact"),
+          value: filters.followed === null ? "" : FOLLOWED[filters.followed ? "yes" : "no"],
+          choices: [
+            { value: "", label: t("catalog.entries.daily.all") },
+            { value: FOLLOWED.yes, label: t("catalog.entries.daily.yes") },
+            { value: FOLLOWED.no, label: t("catalog.entries.daily.no") },
+          ],
+        },
+      ]}
+    />
+  );
   if (!result.ok) {
     return (
       <>
         <PageHead title={title} />
+        {search(false, true)}
         <StatusPanel tone="critical" title={t("catalog.entries.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -120,12 +171,9 @@ export default async function CatalogListPage({
   if (cursor !== null && items.length === 0) redirect(catalogHref(filters));
   const { answeredAt } = result;
   const when = (at: string) => formatDateTime(at, { now: answeredAt ?? at });
-  const known = categories.ok ? categories.data.items : [];
-  const names = new Map(known.map((category) => [category.id, category.name]));
   const any = filtered(filters);
   // No product followed at all, apart from none that the other choices leave.
   const onlyFollowed = filters.followed === true && !filtered({ ...filters, followed: null });
-  const list = catalogHref(NO_FILTERS);
   return (
     <>
       <PageHead title={title}>
@@ -138,49 +186,7 @@ export default async function CatalogListPage({
           </Link>
         ) : null}
       </PageHead>
-      <Filters
-        list={list}
-        none={items.length === 0}
-        search={{ name: "q", label: t("catalog.entries.q"), value: filters.q ?? "", maxLength: 100 }}
-        filters={[
-          ...(known.length === 0 && filters.category === null
-            ? []
-            : [
-                {
-                  name: "categorie",
-                  label: t("catalog.entries.category"),
-                  value: filters.category ?? "",
-                  choices: [
-                    { value: "", label: t("catalog.entries.categoryAll") },
-                    ...categoryOptions(known).map(({ id, label }) => ({ value: id, label })),
-                    // The one the list is filtered by, still shown and cleared when it can't be named.
-                    ...(filters.category === null || names.has(filters.category)
-                      ? []
-                      : [{ value: filters.category, label: filters.category }]),
-                  ],
-                },
-              ]),
-          {
-            name: "statut",
-            label: t("catalog.entries.state"),
-            value: filters.state ?? "",
-            choices: [
-              { value: "", label: t("catalog.entries.stateAll") },
-              ...STATES.map((state) => ({ value: state, label: t(`catalog.entries.stateWord.${state}`) })),
-            ],
-          },
-          {
-            name: "prix",
-            label: t("catalog.entries.daily.fact"),
-            value: filters.followed === null ? "" : FOLLOWED[filters.followed ? "yes" : "no"],
-            choices: [
-              { value: "", label: t("catalog.entries.daily.all") },
-              { value: FOLLOWED.yes, label: t("catalog.entries.daily.yes") },
-              { value: FOLLOWED.no, label: t("catalog.entries.daily.no") },
-            ],
-          },
-        ]}
-      />
+      {search(items.length === 0)}
       {items.length > 0 ? (
         <table
           className="datatable worklist"

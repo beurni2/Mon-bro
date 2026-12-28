@@ -45,6 +45,12 @@ async function choose(page: Page, name: string) {
   await row.locator("summary").click();
   return row.getByRole("form", { name, exact: true });
 }
+/** What was found is shown and said, and whoever types keeps the field (T51). */
+async function saidInField(page: Page, found: string): Promise<void> {
+  await expect(page.getByRole("heading", { name: found, exact: true })).toBeVisible();
+  await expect(page.getByRole("search").getByRole("status")).toHaveText(found);
+  await expect(field(page)).toBeFocused();
+}
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
 
 /** No whole number in the page: Ben's (+22600000001, the contract's world) never reaches it, nor any
@@ -81,7 +87,7 @@ async function searchFor(page: Page, typed: string): Promise<Response> {
   const answer = page.waitForResponse(
     (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/assistance/comptes",
   );
-  await page.getByRole("button", { name: "Rechercher" }).click();
+  await field(page).press("Enter");
   return answer;
 }
 
@@ -100,7 +106,7 @@ test("S04 / Recherche masquée: the digits go to the API in the body, never in t
   await expect(field(page)).toHaveAttribute("autocomplete", "off");
   const answers = await actionAnswers(page, "/assistance/comptes");
   await searchFor(page, "70 00 00 01");
-  await expect(page.getByRole("heading", { name: "2 comptes trouvés" })).toBeFocused();
+  await saidInField(page, "2 comptes trouvés");
   // The address holds no digits, and neither does the page's answer: the field keeps them itself.
   expect(page.url()).toBe(`${BASE}/assistance/comptes`);
   expect(answers).toHaveLength(1);
@@ -138,13 +144,12 @@ test("S04 / Aucun compte trouvé: a reference in any case, apart from a refusal 
   await page.goto("/assistance/comptes");
   // What the field can't take is refused beside it, before anything is sent.
   await field(page).fill("27");
-  await page.getByRole("button", { name: "Rechercher" }).click();
+  await field(page).press("Enter");
   await expect(page.getByText("Saisissez de 4 à 8 derniers chiffres, ou une référence comme AB12-CD34.")).toBeVisible();
   await expect(field(page)).toBeFocused();
   expect(await sent("/v1/studio/account-searches")).toEqual([]);
   await searchFor(page, "b3kd5rwu");
-  // The button pressed was disabled while the search ran: focus goes to the outcome (T51).
-  await expect(page.getByRole("heading", { name: "Aucun compte trouvé" })).toBeFocused();
+  await saidInField(page, "Aucun compte trouvé");
   const none = page.getByRole("region", { name: "Aucun compte trouvé" });
   await expect(none).toContainText("Vérifiez la référence ou les chiffres saisis, puis cherchez de nouveau.");
   await expect(none.getByText(/^Dernière actualisation · 3\s+décembre à 11:40$/u)).toBeVisible();
@@ -170,7 +175,8 @@ test("S04 / Recherche masquée: past its limit, the search says when to try agai
   await searchFor(page, "0001");
   const limited = page.getByRole("alert").filter({ hasText: "Recherche non aboutie" });
   await expect(limited).toHaveText(/Trop de recherches en peu de temps\. Réessayez dans 2\smin 05\ss\./u);
-  await expect(page.locator("#problem-title")).toBeFocused();
+  // Heard as an alert, and whoever types keeps the field (T51).
+  await expect(field(page)).toBeFocused();
   // A limit, not a failure: nothing to report, no reference, and no results.
   await expect(limited).not.toContainText("Si le problème continue");
   await expect(limited).not.toContainText("Référence");
@@ -212,6 +218,8 @@ test("S04 / Motif d'accès: the operator's own account is refused, with the way 
   await page.getByRole("button", { name: "Revenir à la recherche" }).click();
   await expect(title(page)).toHaveText("Comptes");
   expect(await sent("/v1/studio/account-accesses")).toHaveLength(1);
+  // The number is still in its field: its accounts are found again, with nothing to press.
+  await expect(openLine(page, "B3KD-5RWU")).toBeVisible();
 });
 
 test("S04 / Motif d'accès: no case opens on the operator's own account, not even one in doubt, and the way back keeps the results", async ({
@@ -672,7 +680,7 @@ test.describe("before the page's scripts run", () => {
     const answer = page.waitForResponse(
       (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/assistance/comptes",
     );
-    await page.getByRole("button", { name: "Rechercher" }).click();
+    await field(page).press("Enter");
     await answer;
     await page.waitForLoadState();
     expect(page.url()).toBe(`${BASE}/assistance/comptes`);

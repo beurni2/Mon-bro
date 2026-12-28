@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { FeatureSwitchListBody, LocalityListBody, ShopPageBody, OverviewBody } from "../../../../src/api.ts";
+import { askedBy } from "../../../../src/live-search.ts";
 import { t } from "../../../../src/strings.ts";
 import {
   aiPick,
@@ -40,6 +41,7 @@ import { useStep } from "../../../use-step.ts";
 import type { Fact } from "../../facts.tsx";
 import { Facts } from "../../facts.tsx";
 import { PageHead } from "../../head.tsx";
+import { LiveForm } from "../../live-form.tsx";
 import { sendWith } from "../../send-with.ts";
 import { StatusPanel } from "../../status.tsx";
 import { ChangeEnded, ChangeForm, ChangeRefused, ProblemPanel, useStepFocus, type Back } from "../change.tsx";
@@ -63,9 +65,9 @@ export interface MerchantFound {
   readonly branches: ShopPageBody["items"][number]["branches"];
 }
 
-/** A search for a merchant by its name or a branch's (`?commerce=`): the words, the first page found
- * (null when the search failed or was refused), the scope it proposes, and whether more merchants match
- * than it shows. */
+/** A search for a merchant by its name or a branch's as it's typed (`?commerce=`): the words, the first
+ * page found (null when the search failed or was refused), the scope it proposes, and whether more
+ * merchants match than it shows. */
 export interface MerchantSearch {
   readonly q: string;
   readonly items: readonly MerchantFound[] | null;
@@ -157,14 +159,6 @@ export function SwitchFlow({
 
 export function NewSwitchFlow(known: Known) {
   const { state, ...steps } = useSwitchSteps(LIST);
-  // A merchant search is a page load of its own: that load says what it found, once, where the search
-  // was typed.
-  const searched = useRef(known.merchants !== null);
-  useEffect(() => {
-    if (!searched.current) return;
-    searched.current = false;
-    document.getElementById("merchant-results")?.focus();
-  }, []);
   const shared: Shared = { ...known, ...steps, back: { words: t("switches.back"), href: HERE } };
   return state.view === "list" ? <NewSwitch {...shared} problem={state.problem} /> : <Step {...shared} state={state} />;
 }
@@ -349,9 +343,22 @@ function ListView({
   );
 }
 
-/** A new switch at a locality, a zone, a merchant or a branch. The merchant comes from a search by name,
- * a page load of its own (`?commerce=`), which adds what it found to "Où" and chooses the one that was
- * named. The preview's form sends its three fields; the server makes the pick. */
+/** Whether "Où" still offers a place, once another search found other merchants. */
+function isOffered(place: string, places: LocalityListBody | null, merchants: MerchantSearch | null): boolean {
+  const [kind, id] = place.split(":");
+  switch (kind) {
+    case "merchant":
+      return merchants?.items?.some((merchant) => merchant.id === id) === true;
+    case "branch":
+      return merchants?.items?.some(({ branches }) => branches.some((branch) => branch.id === id)) === true;
+    default:
+      return places !== null;
+  }
+}
+
+/** A new switch at a locality, a zone, a merchant or a branch. The merchant comes from a search by name
+ * as it's typed (`?commerce=`, ../../live-form.tsx), which adds what it found to "Où" and chooses the one
+ * that was named. The preview's form sends its three fields; the server makes the pick. */
 function NewSwitch({
   places,
   merchants,
@@ -364,8 +371,25 @@ function NewSwitch({
   const [key, setKey] = useState<string>(FEATURES[0]);
   const [place, setPlace] = useState(merchants?.place ?? firstPlace(places));
   const [turned, setTurned] = useState<"on" | "off">("off");
-  const found = merchants?.items ?? [];
+  // Another search: the place it names, else the one chosen while it's still there. One that found
+  // nothing, or failed, leaves what's offered as it is (adjusting state during render, React's own
+  // pattern).
+  const [offered, setOffered] = useState(merchants);
+  if (merchants?.items?.length && (offered?.q !== merchants.q || offered.items === null)) {
+    setOffered(merchants);
+    if (merchants.place != null) setPlace(merchants.place);
+    else if (!isOffered(place, places, merchants)) setPlace(firstPlace(places));
+  }
+  const found = offered?.items ?? [];
   const localities = places?.items ?? [];
+  const said =
+    merchants === null
+      ? null
+      : merchants.items === null
+        ? t("switches.new.searchUnavailable")
+        : merchants.items.length === 0
+          ? t("switches.new.noMerchant", { q: merchants.q })
+          : t(merchants.more ? "switches.new.foundMore" : "switches.new.found", { q: merchants.q });
   return (
     <>
       <PageHead title={t("switches.new.title")} titleRef={titleRef}>
@@ -376,7 +400,14 @@ function NewSwitch({
       </PageHead>
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" gone={t("switches.gone")} />}
       <div className="edit-form">
-        <form action={`${HERE}/nouveau`} method="get" className="stack" role="search">
+        <LiveForm
+          action={`${HERE}/nouveau`}
+          shown={askedBy([["commerce", merchants?.q ?? ""]])}
+          says={said}
+          held={pending}
+          className="stack"
+          role="search"
+        >
           <div className="filters">
             <label className="filter filter-search">
               <span className="card-lead">{t("switches.new.search")}</span>
@@ -385,15 +416,10 @@ function NewSwitch({
                 type="search"
                 className="text-input"
                 defaultValue={merchants?.q ?? ""}
-                required
-                pattern={".*\\S.*"}
                 maxLength={80}
                 aria-describedby="merchant-search-help"
               />
             </label>
-            <button type="submit" className="secondary-button">
-              {t("switches.new.searchButton")}
-            </button>
           </div>
           <p
             id="merchant-search-help"
@@ -402,16 +428,8 @@ function NewSwitch({
           >
             {t("switches.new.searchHelp")}
           </p>
-          {merchants === null ? null : (
-            <p tabIndex={-1} id="merchant-results">
-              {merchants.items === null
-                ? t("switches.new.searchUnavailable")
-                : found.length === 0
-                  ? t("switches.new.noMerchant", { q: merchants.q })
-                  : t(merchants.more ? "switches.new.foundMore" : "switches.new.found", { q: merchants.q })}
-            </p>
-          )}
-        </form>
+          {said === null ? null : <p>{said}</p>}
+        </LiveForm>
         {places === null ? <p>{t("switches.new.unavailable")}</p> : null}
         {localities.length === 0 && found.length === 0 ? null : (
           <form action={act} onSubmit={sendWith(act)} className="edit-fields">

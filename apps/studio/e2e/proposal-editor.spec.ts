@@ -396,7 +396,6 @@ test("the editor says when the proposal is missing or no longer waiting, when it
   ).toBeVisible();
   await resetSeen();
   await page.getByRole("searchbox", { name: "Chercher un produit général de cette catégorie" }).fill("43 pouces");
-  await page.getByRole("button", { name: "Rechercher" }).click();
   await expect(page).toHaveURL(
     /\/catalogue\/produits\/nouvelle-variante\?proposition=cpr_telesahel_43ts&q=43\+pouces$/u,
   );

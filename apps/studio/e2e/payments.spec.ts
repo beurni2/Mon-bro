@@ -47,7 +47,14 @@ const badge = (page: Page) => page.locator(".page-head .badge").first();
 
 async function find(page: Page, typed: string): Promise<void> {
   await reference(page).fill(typed);
-  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
+  await reference(page).press("Enter");
+}
+
+/** What was found is shown and said, and whoever types keeps the field (T51). */
+async function saidInField(page: Page, found: string): Promise<void> {
+  await expect(page.getByRole("heading", { name: found, exact: true })).toBeVisible();
+  await expect(page.getByRole("search").getByRole("status")).toHaveText(found);
+  await expect(reference(page)).toBeFocused();
 }
 
 /** The ids the pages don't need never reach their HTML or their payload (T9, T13). */
@@ -121,7 +128,7 @@ test("S09 / À vérifier / none, an old page, one refused and no answer: each sa
   // The search doesn't need the list.
   await mock(context, { listStudioPaymentsToCheck: "code=502", searchStudioPayments: "example=one" });
   await find(page, "P7QM-4TXD");
-  await expect(page.getByRole("heading", { name: "1 paiement trouvé" })).toBeFocused();
+  await saidInField(page, "1 paiement trouvé");
   // Simulated money says so, whatever else couldn't be read (T44).
   await expect(section(page, "1 paiement trouvé").getByText(SIMULATION, { exact: true })).toBeVisible();
   await expect(page.getByText(/Simulation/u)).toHaveCount(1);
@@ -138,7 +145,7 @@ test("S09 / Recherche: one whole reference, sent in the form alone; the payments
   await page.goto(LIST);
   await expect(page.getByText(/^Retrouvez un paiement avec une référence/u)).toBeVisible();
   // Nothing typed, or only a part: said at the field, and nothing is sent.
-  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
+  await reference(page).press("Enter");
   await expect(page.getByText("Saisissez une référence.")).toBeVisible();
   await expect(reference(page)).toBeFocused();
   await expect(reference(page)).toHaveAttribute("aria-invalid", "true");
@@ -150,8 +157,7 @@ test("S09 / Recherche: one whole reference, sent in the form alone; the payments
 
   // As someone reads it out: it goes as it's written.
   await find(page, " a8hv 2nze ");
-  const results = page.getByRole("heading", { name: "4 paiements trouvés" });
-  await expect(results).toBeFocused();
+  await saidInField(page, "4 paiements trouvés");
   expect(await sent(SEARCHES, "POST")).toMatchObject([
     { path: SEARCHES, bearer: TOKEN, body: { reference: "A8HV-2NZE" }, idempotencyKey: null },
   ]);
@@ -172,8 +178,9 @@ test("S09 / Recherche: one whole reference, sent in the form alone; the payments
 
   await page.getByRole("button", { name: "Revenir aux paiements à vérifier" }).click();
   await expect(rows(page, "Paiements à vérifier")).toHaveCount(4);
+  // The field and the page say the same: no reference typed, the payments to check.
   await expect(reference(page)).toBeFocused();
-  await expect(reference(page)).toHaveValue(" a8hv 2nze ");
+  await expect(reference(page)).toHaveValue("");
 
   // A sum taken that isn't the one asked is named beside it, confirmed or not (T34).
   await mock(context, { searchStudioPayments: "example=web-payment-search-differ" });
@@ -192,7 +199,7 @@ test("S09 / Recherche / none, past the limit, no answer: nothing found is apart 
   await signedIn(context, { listStudioPaymentsToCheck: "example=some", searchStudioPayments: "example=none" });
   await page.goto(LIST);
   await find(page, "ZZZZ-ZZZZ");
-  await expect(page.getByRole("heading", { name: "Aucun paiement trouvé" })).toBeFocused();
+  await saidInField(page, "Aucun paiement trouvé");
   await expect(page.getByRole("table")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S09-recherche-aucun", ["390", "1280"]);
@@ -201,7 +208,8 @@ test("S09 / Recherche / none, past the limit, no answer: nothing found is apart 
   await find(page, "P7QM-4TXD");
   const problem = page.getByRole("alert", { name: "Recherche non aboutie" });
   await expect(problem).toContainText(/Trop de recherches en peu de temps\. Réessayez dans 2\smin 05\ss\./u);
-  await expect(page.locator("#problem-title")).toBeFocused();
+  // Heard as an alert, and whoever types keeps the field (T51).
+  await expect(reference(page)).toBeFocused();
   // The payments to check stand again under it.
   await expect(rows(page, "Paiements à vérifier")).toHaveCount(4);
   await mock(context, { searchStudioPayments: "code=502" });

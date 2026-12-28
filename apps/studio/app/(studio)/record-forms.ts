@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { decisionStepOf } from "../../src/decision.ts";
 import { useStep } from "../use-step.ts";
 import { sendWith } from "./send-with.ts";
+import { focusLost } from "./use-live-search.ts";
 
 /** What a form's last step left. */
 export interface FormLeft<V extends string, D> {
@@ -73,6 +74,8 @@ export function useRecordForms<V extends string, D, F extends FormLeft<V, D>, O 
   );
   const [open, setOpen] = useState<V | null>(first?.view ?? null);
   const [check, setCheck] = useState<number | null>(() => (first === null ? null : checkedAt(first, version, null)));
+  // The last step was a search, which leaves by itself: what's opened or typed meanwhile stays.
+  const [searched, setSearched] = useState(false);
   const draftOf = (view: V): D => typed[view] ?? blank(view);
 
   // Adjusting state during render, React's own pattern, so the page never shows a stale field.
@@ -81,7 +84,7 @@ export function useRecordForms<V extends string, D, F extends FormLeft<V, D>, O 
     setSeen(state);
     if (isForm(state)) {
       const now = carried(left[state.view], state);
-      setOpen(now.view);
+      if (!searched) setOpen(now.view);
       setCheck(checkedAt(now, version, check));
       setLeft({ ...left, [now.view]: now });
       const views = new Set([...(Object.keys(typed) as V[]), now.view]);
@@ -103,14 +106,14 @@ export function useRecordForms<V extends string, D, F extends FormLeft<V, D>, O 
   useEffect(() => {
     const before = shown.current;
     shown.current = state;
-    if (before === null || before === state) return;
+    if (before === null || before === state || (searched && !focusLost())) return;
     for (const id of focusOn(state)) {
       const target = document.getElementById(id);
       if (target === null) continue;
       target.focus();
       return;
     }
-  }, [state, focusOn]);
+  }, [state, focusOn, searched]);
 
   // The button pressed says "Envoi…" while its step runs; the others keep their names, disabled.
   const [pressed, setPressed] = useState<V | null>(null);
@@ -131,16 +134,20 @@ export function useRecordForms<V extends string, D, F extends FormLeft<V, D>, O 
     /** What the form's own last step left, whichever step came since. */
     leftOf: (view: V): F | undefined => left[view],
     checking: (view: V) => check === version && isForm(state) && state.view === view,
+    /** A step is on its way, or a check stands, which a search's answer would close. */
+    busy: pending || (here && check === version),
     sending: (view: V) => pending && pressed === view,
     submit: (view: V) => (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
       const asked = new FormData(event.currentTarget, event.nativeEvent.submitter).get("step");
       const wanted = decisionStepOf(asked);
       if (asked !== "search" && wanted !== "confirm") {
         event.preventDefault();
+        setSearched(false);
         setOwn({ over: answered, state: review(answered, view, draftOf(view), wanted) });
         return;
       }
       setPressed(view);
+      setSearched(asked === "search");
       sendWith(act)(event);
     },
   };
