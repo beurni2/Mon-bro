@@ -33,7 +33,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
-import { decide } from "./authz/decide.ts";
+import { decide, type BranchFacts } from "./authz/decide.ts";
 import { campaignPart, fromPlan, ofPlan, paymentPart, type PlanPart, type Reader } from "./campaign-purchases.ts";
 import { variantCard, versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import {
@@ -402,27 +402,35 @@ async function mayReserve(
   return withinBudget(owner) ? { ...who, intentId: owner.intent_id } : NOT_FOUND;
 }
 
+/** What the counter of a branch asks of whoever reads there. */
+const confirming = (branch: BranchFacts) =>
+  ({ action: "branch.capability", branch, capability: "confirm_pickups" }) as const;
+
 /**
- * The policy on a branch's reservations (`confirm_pickups`; M12; T20): the branch's other staff FORBIDDEN;
- * anyone else, and anyone at a branch that isn't there, NOT_FOUND (T7), a guest UNAUTHENTICATED either way. With what they
- * read there: `reads_cases`, whoever may also read the case of a sale at the branch (M19).
+ * The policy on what a branch's counter reads: its reservations (`confirm_pickups`; M12; T20), or what `asks` says of the
+ * branch. The branch's other staff FORBIDDEN; anyone else, and anyone at a branch that isn't there, NOT_FOUND (T7), a
+ * guest UNAUTHENTICATED either way. With what they read there: `reads_cases`, whoever may also read the case of a sale at
+ * the branch (M19); and `confirms`, whoever confirms its pickups.
  */
 export async function mayConfirm(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   branchId: string,
-): Promise<{ readonly person: Person; readonly now: ServerNow; readonly reader: Reader } | Refused> {
+  asks: (branch: BranchFacts) => Parameters<typeof decide>[1] = confirming,
+): Promise<
+  { readonly person: Person; readonly now: ServerNow; readonly reader: Reader; readonly confirms: boolean } | Refused
+> {
   const branch = await branchFacts(tx, branchId);
   if (branch === null) {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);
     return "refusal" in who ? who : NOT_FOUND;
   }
-  const pickups = { action: "branch.capability", branch, capability: "confirm_pickups" } as const;
-  const who = await allowed(deps, tx, request, pickups, false);
+  const who = await allowed(deps, tx, request, asks(branch), false);
   if ("refusal" in who) return who;
   const cases = decide(who.person, { action: "branch.case", branch, kind: "dispute" }, who.now);
-  return { ...who, reader: cases.allowed ? "reads_cases" : "counter" };
+  const confirms = decide(who.person, confirming(branch), who.now).allowed;
+  return { ...who, reader: cases.allowed ? "reads_cases" : "counter", confirms };
 }
 
 // ---- Reserving.

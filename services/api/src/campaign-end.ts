@@ -175,7 +175,7 @@ export async function finishPlace(deps: WorkerDeps, job: ClaimedJob): Promise<Pl
 /** Gives the buyer of a place that counted the final price and what they collect. False when that's done, or their order has ended. */
 async function sell(
   tx: Tx,
-  { pickupKeys }: WorkerDeps,
+  { pickupKeys, clock }: WorkerDeps,
   place: { readonly placeId: string; readonly line: Line; readonly order: PaidOrder; readonly finalXof: number },
   now: ServerNow,
 ): Promise<boolean> {
@@ -184,7 +184,7 @@ async function sell(
   // It counted, so it's paid, and its order ends with whatever takes that money away.
   if (!(await setFinalPrice(tx, place.order, place.finalXof, now)))
     throw new Error("campaign-end: a place that counted has no money");
-  await makePurchase(tx, place.line, place.placeId, { keys: pickupKeys, now });
+  await makePurchase(tx, place.line, place.placeId, { keys: pickupKeys, clock, now });
   return true;
 }
 
@@ -263,8 +263,9 @@ export type PurchaseOutcome = "ended" | "over" | "gone" | "superseded";
 
 /**
  * The worker's `campaign.purchase` job, once a buyer's money goes back after their purchase was made: the partner took
- * their payment back, or a case returned it. It read ended from that instant (./reservation-holds.ts `endedWithMoney`),
- * so nobody hands it over. Here its unit goes back to the shop's free stock, once (T22), and its code is void (T13).
+ * their payment back, a case returned it, or the shop said it can't supply the piece. It read ended from that instant
+ * (./reservation-holds.ts `endedWithMoney`), so nobody hands it over. Here its unit goes back to the shop's free stock,
+ * once (T22), and its code is void (T13).
  */
 export async function endPurchase(deps: WorkerDeps, job: ClaimedJob): Promise<PurchaseOutcome> {
   return deps.sql.begin(async (tx): Promise<PurchaseOutcome> => {

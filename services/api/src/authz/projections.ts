@@ -443,6 +443,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "simulated",
       "reference:SavingReference",
       "saved_xof",
+      "refunded_xof",
+      "corrected_at",
     ],
     SavingReference: ["shop:DailyPriceShop", "amount_xof", "total_xof", "confirmed_at"],
     // Mes alertes, for their buyer alone (B25; T8): the target, and the lowest price that reached it, which is anyone's.

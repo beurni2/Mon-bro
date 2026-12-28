@@ -462,9 +462,9 @@ export const SAVED_EXAMPLES: Record<string, Examples> = {
       },
     },
     corrected: {
-      summary: "A part of what was paid for the rice given back since: its saving stays as it was (A13)",
+      summary: "A part of what was paid for the rice given back since, its product returned: it saved nothing (A13)",
       value: {
-        total_xof: 500,
+        total_xof: 0,
         items: [
           {
             purchase_id: "pur_debby_riz_25kg",
@@ -479,8 +479,34 @@ export const SAVED_EXAMPLES: Record<string, Examples> = {
               total_xof: 14_300,
               confirmed_at: day("11:00"),
             },
-            saved_xof: 500,
+            saved_xof: 0,
             refunded_xof: 1_000,
+            corrected_at: next("08:15"),
+          },
+        ],
+        server_time: next("09:30"),
+      },
+    },
+    given_back: {
+      summary: "All that was paid for the rice given back since: it stays in the list, and saved nothing (A13)",
+      value: {
+        total_xof: 0,
+        items: [
+          {
+            purchase_id: "pur_debby_riz_25kg",
+            product: riceBought,
+            quantity: 1,
+            branch: branches.maisonAwaGounghin,
+            paid_xof: 13_800,
+            collected_at: day("16:00"),
+            reference: {
+              shop: alimentationWend,
+              amount_xof: 14_300,
+              total_xof: 14_300,
+              confirmed_at: day("11:00"),
+            },
+            saved_xof: 0,
+            refunded_xof: 13_800,
             corrected_at: next("08:15"),
           },
         ],

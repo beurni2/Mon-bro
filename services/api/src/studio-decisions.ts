@@ -45,7 +45,10 @@ type Tx = postgres.TransactionSql;
 interface Ends {
   readonly side: HeldSide;
   readonly order: PaidOrder;
-  /** What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead. */
+  /**
+   * What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead, and
+   * once the shop said that it can't supply it.
+   */
   readonly agreed: readonly HoldReason[] | null;
   /** Null while the shop has to be asked, or has time to answer. */
   readonly back: Back | null;
@@ -68,11 +71,14 @@ async function endsNow(tx: Tx, caseId: string, { state }: LockedCase, now: Serve
   const sale = await saleMoney(tx, order.id, now);
   // As it would stand right after: its hours still to come (FQ125), so nothing of what holds every sale of the shop.
   const stillHeldBy = reasonsOf(sale.own_holds.filter(({ reason, id }) => reason !== "dispute" || id !== caseId));
-  const waitsFor = backWaitsFor(side, now);
+  // The shop said since that it can't supply it (FQ140), and all its buyer paid is owed back: there's nothing left to ask
+  // the shop, and nobody may say any more that it was supplied.
+  const [unsupplied] = await tx`SELECT 1 FROM app.paid_order WHERE id = ${order.id} AND ended_because = 'not_supplied'`;
+  const waitsFor = unsupplied === undefined ? backWaitsFor(side, now) : null;
   return {
     side,
     order,
-    agreed: state === "appealed" ? null : stillHeldBy,
+    agreed: state === "appealed" || unsupplied !== undefined ? null : stillHeldBy,
     back: waitsFor === null ? await backLeft(tx, order) : null,
     backWaitsFor: waitsFor,
   };

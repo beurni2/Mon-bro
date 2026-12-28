@@ -24,7 +24,8 @@
 // ended otherwise, reads past its deadline with no case holding it, or was a plan's and ended with its buyer's money,
 // whatever has been released; ready until then. Its buyer reads it (B23, B24) with the receipt, never the staff member who confirmed it; the
 // branch's staff with `confirm_pickups` read it at the counter (M16, M17) with that member's role, never a
-// code, the buyer or the request (T8, T13; FQ48). Anyone else NOT_FOUND (T7).
+// code, the buyer or the request (T8, T13; FQ48), and those who may publish its plans read what those made (FQ140; `mayRead`).
+// Anyone else NOT_FOUND (T7).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -305,6 +306,10 @@ async function readOne(tx: postgres.TransactionSql, purchaseId: string, now: Ser
   return row;
 }
 
+/** The answer of a command at the counter: the purchase as the command leaves it, for anyone there who may give it. */
+export const purchaseAtCounter = async (tx: postgres.TransactionSql, deps: Deps, purchaseId: string, now: ServerNow) =>
+  branchPurchaseOf(await readOne(tx, purchaseId, now), deps, now, "counter");
+
 // ---- The policies.
 
 /**
@@ -327,14 +332,32 @@ export async function mayOwn(
   return allowed(deps, tx, request, { action: "reservation.own", buyerId: owner.user_id }, false);
 }
 
-/** Whether the purchase is the branch's: another branch's reads as a missing one (T7). */
-async function atBranch(tx: postgres.TransactionSql, purchaseId: string, branchId: string): Promise<boolean> {
+/** Whether a Plan d'offre made the purchase of the reservation `r` (ADR-078). */
+const madeByPlan = (tx: postgres.TransactionSql) => tx`r.source = 'campaign'`;
+
+/**
+ * Whether the purchase is the branch's, or one of those its plans made (`plansOnly`): another branch's reads as a missing
+ * one (T7).
+ */
+export async function atBranch(
+  tx: postgres.TransactionSql,
+  purchaseId: string,
+  branchId: string,
+  plansOnly = false,
+): Promise<boolean> {
   const rows = await tx`
     SELECT 1 FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id
-    WHERE p.id = ${purchaseId} AND r.branch_id = ${branchId}
+    WHERE p.id = ${purchaseId} AND r.branch_id = ${branchId} AND ${plansOnly ? madeByPlan(tx) : tx`true`}
   `;
   return rows.length > 0;
 }
+
+/**
+ * The policy on reading the branch's purchases (T20): whoever confirms its pickups reads them all; whoever may publish its
+ * plans, those its plans made and no other (FQ140), so a manager finds the one that can't be supplied.
+ */
+const mayRead = (deps: Deps, tx: postgres.TransactionSql, request: FastifyRequest, branchId: string) =>
+  mayConfirm(deps, tx, request, branchId, (branch) => ({ action: "branch.purchases", branch }));
 
 /**
  * The roles whose capabilities hold `confirm_pickups` (the owner and a cashier: FQ35's default), as the
@@ -404,9 +427,9 @@ export async function getBranchPurchase(
 ): Promise<FastifyReply> {
   const { branch_id: branchId, purchase_id: purchaseId } = request.params as { branch_id: string; purchase_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayConfirm(deps, tx, request, branchId);
+    const who = await mayRead(deps, tx, request, branchId);
     if ("refusal" in who) return who;
-    if (!(await atBranch(tx, purchaseId, branchId))) return NOT_FOUND;
+    if (!(await atBranch(tx, purchaseId, branchId, !who.confirms))) return NOT_FOUND;
     return { value: branchPurchaseOf(await readOne(tx, purchaseId, who.now), deps, who.now, who.reader) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
@@ -535,7 +558,8 @@ export async function countBranchPickups(
 }
 
 /**
- * The branch's purchases (listBranchPurchases; M16), for its staff holding `confirm_pickups` (T20): by M16's
+ * The branch's purchases (listBranchPurchases; M16), for its staff holding `confirm_pickups`, or those its plans made for
+ * whoever may publish them (T20; `mayRead`): by M16's
  * view, or the one with the reference the buyer shows (spec §14: looked up without the secret; another
  * branch's reference lists nothing); ready first, the nearest deadline first, then the others, the newest
  * first; then id; each state as of this read (T1). Never a code, the buyer or the request (T8, T13; FQ48).
@@ -554,7 +578,7 @@ export async function listBranchPurchases(
     limit?: number;
   };
   const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayConfirm(deps, tx, request, branchId);
+    const who = await mayRead(deps, tx, request, branchId);
     if ("refusal" in who) return who;
     const at = pgInstant(who.now.epochMicroseconds);
     const reference = query.reference === undefined ? tx`true` : tx`p.reference = ${query.reference}`;
@@ -565,7 +589,7 @@ export async function listBranchPurchases(
         : tx`r.participation_id IN (SELECT q.id FROM app.participation q WHERE q.campaign_id = ${query.campaign_id})`;
     const page = await pageOf(
       tx,
-      tx`r.branch_id = ${branchId}`,
+      tx`r.branch_id = ${branchId} AND ${who.confirms ? tx`true` : madeByPlan(tx)}`,
       tx`${viewFilter(tx, query.view, at)} AND ${reference} AND ${plan}`,
       { first: firstKey(tx, at), second: secondKey(tx, at) },
       query,
@@ -883,7 +907,7 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
         ...(seen.intent_id === null ? {} : { intent_id: seen.intent_id }),
       },
     });
-    const value = branchPurchaseOf(await readOne(tx, purchaseId, now), deps, now, "counter");
+    const value = await purchaseAtCounter(tx, deps, purchaseId, now);
     return { ok: { status: 201, audience: "branch", schema: "BranchPurchase", value, now } };
   });
 }

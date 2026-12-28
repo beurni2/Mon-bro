@@ -7,7 +7,7 @@ Stage 6's slice 6d (`docs/plans/stage-6-api.md` section 9), by the api thread, o
 | What | Where |
 |---|---|
 | `cancelParticipation`: `POST /v1/participations/{participation_id}/cancellation` | `services/api/src/campaign-leave.ts` |
-| `leavePlace`, beside `settlePlace`: the place, then its order, whose money is owed back in the same transaction | `services/api/src/campaign-places.ts` |
+| `endPlace`, beside `settlePlace`: the place, then its order, whose money is owed back in the same transaction | `services/api/src/campaign-places.ts` |
 | A plan's cancellation counts who had paid, and writes a job for each place still in it | `services/api/src/campaign-end.ts` `endCampaign` |
 | `campaign.place`, the worker's job that ends one place of a cancelled plan | the same, `finishPlace` since 7c |
 | What a page says of a cancelled plan, for its shop, for everyone and for each buyer, read from the decision itself | `services/api/src/campaign-view.ts`, `participations.ts`, `money/payment-reads.ts` |

@@ -847,7 +847,7 @@ export const StudioCaseEnd = named(
 
 export const StudioCaseDecisionPreview = named(
   "StudioCaseDecisionPreview",
-  "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Changes nothing.",
+  "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Once the shop itself said that it can't supply it (`reportPurchaseNotSupplied`; FQ140), given_back alone, at once: it moves nothing more. Changes nothing.",
   Type.Object({
     preview_id: id("The operator's own: the decision applies exactly what was previewed."),
     case_id: id(),
@@ -859,7 +859,7 @@ export const StudioCaseDecisionPreview = named(
     given_back_waits_for: opt(
       Type.Enum(["shop_question", "shop_answer"], {
         description:
-          "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are.",
+          "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are, and once it said that it can't supply it.",
       }),
     ),
     expires_at: instant("When it can no longer be applied: ten minutes after."),

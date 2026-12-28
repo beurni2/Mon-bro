@@ -8,7 +8,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { lockCampaign } from "./campaign-end.ts";
-import { leavePlace } from "./campaign-places.ts";
+import { endPlace } from "./campaign-places.ts";
 import { idempotencyKey, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { lockOrder } from "./money/paid-orders.ts";
@@ -70,7 +70,7 @@ export async function cancelParticipation(
     if ("refusal" in its) return its;
     const { place, now } = its;
     if (!mayLeave(place)) return { refusal: "STATE_CONFLICT" };
-    await leavePlace(tx, orderId, request.id, now);
+    await endPlace(tx, orderId, "buyer_cancelled", request.id, now);
     const [left] = await placesAt(tx, tx`r.id = ${id}`, now);
     if (left === undefined) throw new Error("campaign-leave: a place went missing in its own transaction");
     const value = { participation: participationOf(left), server_time: contractInstant(now.epochMicroseconds) };

@@ -697,6 +697,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
   await tx`ALTER TABLE app.redemption DISABLE TRIGGER redemption_kept`;
   await tx`DELETE FROM app.redemption WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.redemption ENABLE TRIGGER redemption_kept`;
+  await unkept(tx, ["not_supplied"], () => tx`DELETE FROM app.not_supplied WHERE purchase_id IN (${purchases})`);
   await tx`ALTER TABLE app.purchase DISABLE TRIGGER purchase_kept`;
   await tx`DELETE FROM app.purchase WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.purchase ENABLE TRIGGER purchase_kept`;
