@@ -5290,9 +5290,9 @@ export async function plantWorld(
 
   /**
    * What the owning buyer collects from `planId`, whose place `placeId` counted (`PlantedWorld["campaigns"]`; B23, M16;
-   * ADR-078; 0091), as `makePurchase` writes it: the reservation at the final price, its unit from the plan's pool, the
-   * purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's counter's; its code the
-   * buyer's alone, in getPickupCode alone (T13).
+   * ADR-078; 0091, 0092), as `finishPlace` writes it: their order's price, the reservation at that price, its unit from
+   * the plan's pool, the purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's
+   * counter's; its code the buyer's alone, in getPickupCode alone (T13).
    */
   async function plantCollected(planId: string, placeId: string): Promise<PlantedWorld["campaigns"]["collected"]> {
     const keys = pickupKeys(auth.pickupKey);
@@ -5307,12 +5307,18 @@ export async function plantWorld(
       { label: `${label}: its pickup code`, forms: [code], visibleTo: ["buyer.owner"], onlyIn: ["getPickupCode"] },
     );
     const branchId = await sql.begin(async (tx) => {
-      const [plan] = await tx<{ branch_id: string; variant_id: string; person: string; due: number }[]>`
-        SELECT c.branch_id, c.variant_id, c.published_by AS person, (e.final_xof - c.upfront_xof)::int AS due
+      const [plan] = await tx<{ branch_id: string; variant_id: string; person: string; price: number; due: number }[]>`
+        SELECT c.branch_id, c.variant_id, c.published_by AS person, e.final_xof::int AS price,
+               (e.final_xof - c.upfront_xof)::int AS due
         FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id WHERE c.id = ${planId}`;
       if (plan === undefined) throw new Error("privacy: the plan with a purchase wasn't decided");
       const line = await lockLine(tx, { branchId: plan.branch_id, variantId: plan.variant_id, condition: "new" });
-      const at = isoOf(await clock.sample(tx));
+      const [place] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
+      const order = await lockOrder(tx, place?.order_id ?? "");
+      const now = await clock.sample(tx);
+      const at = isoOf(now);
+      // Its price and the purchase together (0092).
+      await setFinalPrice(tx, order, plan.price, now);
       await tx`
         INSERT INTO app.reservation (id, user_id, source, participation_id, branch_id, registration_id, variant_id,
                                      catalog_version, condition, alternative, quantity, unit_price_xof, fees, total_xof,

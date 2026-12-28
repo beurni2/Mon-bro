@@ -87,7 +87,8 @@ interface Counted {
  * Makes what the buyer of the place `placeId` collects, once its plan has succeeded with them counted: their reservation
  * with one unit of the plan's pool (`allot`; T22), its purchase, its first code (T13) and its event (T46). The database
  * takes one for a place, and only of one that counted and hasn't ended since (0091). The caller holds the plan, shared,
- * the variant, shared, and `line`, the plan's own, and read `now` after its locks (T1, T24).
+ * the variant, shared, and `line`, the plan's own, and read `now` after its locks (T1, T24). It gives the buyer's order the
+ * plan's final price in the same transaction: a commit with one and not the other is refused (0092).
  */
 export async function makePurchase(
   tx: Tx,
