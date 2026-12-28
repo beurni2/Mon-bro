@@ -62,8 +62,19 @@ export interface Heard {
    * the answer to a question, where no movement means it hasn't had the instruction, or has turned it down before.
    */
   readonly declined: string | null;
+  /**
+   * Where the buyer pays: the address of a page of its own, for a collection it asks for that way, while nobody has
+   * answered there. `isPageAddress`, or its answer can't be read.
+   */
+  readonly page?: string;
   readonly raw: string;
 }
+
+/** An address the buyer's phone may open: HTTPS, with no name or password in it, and what a link holds. */
+export const isPageAddress = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= 2_048 &&
+  /^https:\/\/[a-z0-9][a-z0-9.-]*(?::\d{1,5})?\/[\u0021-\u007e]*$/u.test(value);
 
 interface Instruction {
   /** Ours, drawn and committed before the call, and never changed: the operation's key (T33, T41). */
@@ -72,7 +83,14 @@ interface Instruction {
   /** The shop the money is for, by its reference at the partner. */
   readonly merchant: string;
 }
-export type CollectionInstruction = Instruction;
+export interface CollectionInstruction extends Instruction {
+  /**
+   * For a place in a Plan d'offre, held only so long: the network its buyer chose, one of `collectionNetworks`, and when
+   * it ends, in epoch microseconds. Nothing may be taken after that but what the buyer answered before, and the partner
+   * then says that nothing was (T35; FQ21).
+   */
+  readonly place?: { readonly network: string; readonly until: bigint };
+}
 export interface RefundInstruction extends Omit<Instruction, "merchant"> {
   /** Null for a debit nobody asked for: no shop was named for it. */
   readonly merchant: string | null;

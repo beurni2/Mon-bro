@@ -31,7 +31,7 @@ const sql = connect(url, API_LINK);
 const healthSql = connect(url, HEALTH_LINK);
 const clock = await prepareClock(environment, sql);
 await simulatedPartnerPresent(environment, sql);
-const partner = devPartner(environment, process.env, sql, clock)?.partner;
+const paying = devPartner(environment, process.env, sql, clock);
 // Every role is the test adapter: only the worker's evaluation reads a live model (./ai/models.ts; FQ93).
 const language = fakeLanguage();
 const embedding = fakeEmbedding();
@@ -47,7 +47,8 @@ const app = buildApp({
   language,
   embedding,
   speech,
-  partner,
+  partner: paying?.partner,
+  partnerPages: paying?.theirs,
 });
 const port = Number(process.env["PORT"] ?? "8080");
 await app.listen({ host: "0.0.0.0", port });

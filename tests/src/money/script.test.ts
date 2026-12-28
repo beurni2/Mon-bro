@@ -18,6 +18,7 @@ import {
   sealNumber,
   SIGNATURE_HEADER,
   signedAt,
+  simulatedPagesPresent,
   simulatedPartnerPresent,
 } from "@monbro/api/testing";
 import { runScript } from "@monbro/ops";
@@ -491,6 +492,15 @@ describe("the script, through the ops tool's own entry, on a database with dev's
         `money: open: made the order ${reference}, 15000 F CFA to pay now of 15000 at most`,
         `money: show: ${reference}: open`,
       ]);
+      // Books made before the partner had pages of its own get them, and lose nothing.
+      await sql`DROP TABLE app.simulated_page`;
+      await sql`DROP FUNCTION app.simulated_page_kept()`;
+      expect(await simulatedPagesPresent(sql)).toBe(false);
+      expect(await ops(at.phone)).toEqual([
+        "money: the simulated partner's books are there",
+        "money: made its pages, which they lacked",
+      ]);
+      expect(await simulatedPagesPresent(sql)).toBe(true);
       await expect(ops(at.phone, "--play", at.open.replace("buyer=1", "buyer=2"))).rejects.toThrow(
         /^money: DEV_TEST_CODES lists 1 numbers, not 2$/u,
       );
@@ -587,7 +597,16 @@ describe("the script, through the ops tool's own entry, on a database with dev's
         }).catch((error: unknown) => {
           throw new Error(`${String(error)}: ${heard.join("")}`);
         });
-        for (const secret of [env.SIMULATED_PARTNER_KEY, env.PICKUP_KEY]) expect(heard.join("")).not.toContain(secret);
+        // And the API serves the partner's own page for a place (B18).
+        const token = key();
+        await sql`
+          INSERT INTO app.simulated_page
+            (token, provider_reference, reference, merchant, network, amount_xof, outcome, made_at, ends_at)
+          VALUES (${token}, 'SIM-PAY-0123456789AB', 'QKZ5-C4GT', 'mer_a', 'reseau_a', 3000, 'success', ${AT}, '2099-01-01T00:00:00Z')`;
+        const page = await fetch(`http://127.0.0.1:${port}/simulation/paiement/${token}`);
+        expect([page.status, await page.text()]).toEqual([200, expect.stringContaining("QKZ5-C4GT")]);
+        for (const secret of [env.SIMULATED_PARTNER_KEY, env.PICKUP_KEY, token])
+          expect(heard.join("")).not.toContain(secret);
       } finally {
         const over = [api, worker].map((child) => new Promise((resolve) => child.once("exit", resolve)));
         api.kill("SIGTERM");
@@ -818,6 +837,28 @@ describe("the partner's messages, over HTTP", () => {
 });
 
 describe("dev's partner", () => {
+  it("gives a page for a place, at the API's own address, and none where that isn't HTTPS (B18)", async () => {
+    const world = await paymentWorld(sql);
+    const asked = async (address: string) => {
+      const theirs = devPartner(
+        "dev",
+        { SIMULATED_PARTNER_KEY: world.signingKey.toString("base64url"), MONBRO_API_URL: address },
+        sql,
+        world.clock,
+      );
+      const { epochMicroseconds: now } = await sql.begin((tx) => world.clock.sample(tx));
+      const place = { network: "reseau_a", until: now + 300_000_000n };
+      const reference = randomId("pay").slice(4, 24);
+      return theirs?.partner.startCollection({ reference, amount: 3_000, merchant: "mer_a", place });
+    };
+    expect((await asked("https://monbro-api-dev.fly.dev"))?.page).toMatch(
+      /^https:\/\/monbro-api-dev\.fly\.dev\/simulation\/paiement\/[A-Za-z0-9_-]{43}$/u,
+    );
+    const none = await asked("http://monbro-api-dev.fly.dev");
+    expect(none?.movements).toHaveLength(1);
+    expect(none).not.toHaveProperty("page");
+  });
+
   const key = randomBytes(32).toString("base64url");
   const clock = fakeClock("2027-01-04T08:00:00Z");
 
