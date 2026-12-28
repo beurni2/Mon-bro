@@ -251,7 +251,7 @@ describe("Usage IA (getStudioAiUsage)", () => {
 
   it("names Le Prix du Jour's guidance, after Trouve-moi ça's, once the API counts it (ai §3, §8.1)", () => {
     const answer = usage();
-    // Whether the contract's example counts it, or a Plan d'offre's conditions, yet or not.
+    // Whether the contract's example counts them or not.
     const modes = (answer["by_mode"] as readonly Record<string, unknown>[]).filter(
       (row) => row["mode"] !== "daily_price_search" && row["mode"] !== "merchant_offering_plan_creation",
     );
@@ -264,7 +264,7 @@ describe("Usage IA (getStudioAiUsage)", () => {
     ]);
   });
 
-  it("names the conditions of a Plan d'offre, before the indexing, once the API counts them (ai §3, §10.1)", () => {
+  it("names the conditions of a Plan d'offre, before the indexing (ai §3, §10.1)", () => {
     const answer = usage();
     const mode = "merchant_offering_plan_creation";
     const modes = (answer["by_mode"] as readonly Record<string, unknown>[]).filter((row) => row["mode"] !== mode);

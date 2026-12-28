@@ -68,7 +68,12 @@ const figures = (fields: object) => ({
   ...fields,
 });
 
-const prompts = ["individual_search", "merchant_product_selection", "merchant_private_offer"].map((mode) => ({
+const prompts = [
+  "individual_search",
+  "merchant_product_selection",
+  "merchant_private_offer",
+  "merchant_offering_plan_creation",
+].map((mode) => ({
   mode,
   prompt_version: 1,
   response_version: 1,
@@ -107,7 +112,7 @@ export const AI_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ...PLANTED_AI,
     },
   },
-  // S13 / IA / Vue d'ensemble, last month: every Stage 2A mode, the indexing, and the test adapter,
+  // S13 / IA / Vue d'ensemble, last month: every mode, the indexing, and the test adapter,
   // with what a usage answer must never carry planted on every row and at its top (T68).
   "web-ai-usage-last-month": {
     operation: "getStudioAiUsage",
@@ -130,6 +135,18 @@ export const AI_FIXTURES: Readonly<Record<string, WebFixture>> = {
           latency_median_ms: 800,
           latency_p95_ms: 2100,
           cost_usd_micros: 60_400,
+        }),
+        usage({
+          mode: "merchant_offering_plan_creation",
+          role: "language",
+          model: GRANITE,
+          requests: 42,
+          input_tokens: 12_600,
+          output_tokens: 4_200,
+          errors: 1,
+          latency_median_ms: 1400,
+          latency_p95_ms: 3600,
+          cost_usd_micros: 24_800,
         }),
         usage({
           mode: "individual_search",
@@ -205,17 +222,17 @@ export const AI_FIXTURES: Readonly<Record<string, WebFixture>> = {
       // The rows above added up by hand, the test adapter's apart; each cache share is the hits over
       // a language model's calls and the hits together, in hundredths of a percent, rounded down.
       total: figures({
-        requests: 1694,
-        input_tokens: 258_800,
-        output_tokens: 50_160,
+        requests: 1736,
+        input_tokens: 271_400,
+        output_tokens: 54_360,
         audio_seconds: 2475,
         cache_hits: 340,
-        errors: 8,
+        errors: 9,
         policy_rejects: 2,
         latency_median_ms: 900,
         latency_p95_ms: 2600,
-        cost_usd_micros: 514_970,
-        cache_share_basis_points: 2132,
+        cost_usd_micros: 539_770,
+        cache_share_basis_points: 2078,
         ...PLANTED_USE,
       }),
       by_mode: [
@@ -268,6 +285,17 @@ export const AI_FIXTURES: Readonly<Record<string, WebFixture>> = {
           cache_share_basis_points: 0,
         }),
         figures({
+          mode: "merchant_offering_plan_creation",
+          requests: 42,
+          input_tokens: 12_600,
+          output_tokens: 4_200,
+          errors: 1,
+          latency_median_ms: 1400,
+          latency_p95_ms: 3600,
+          cost_usd_micros: 24_800,
+          cache_share_basis_points: 0,
+        }),
+        figures({
           requests: 194,
           input_tokens: 8_000,
           errors: 1,
@@ -281,16 +309,16 @@ export const AI_FIXTURES: Readonly<Record<string, WebFixture>> = {
           role: "language",
           provider: "cloudflare_workers_ai",
           model: GRANITE,
-          requests: 1254,
-          input_tokens: 250_800,
-          output_tokens: 50_160,
+          requests: 1296,
+          input_tokens: 263_400,
+          output_tokens: 54_360,
           cache_hits: 340,
-          errors: 6,
+          errors: 7,
           policy_rejects: 2,
           latency_median_ms: 900,
           latency_p95_ms: 2400,
-          cost_usd_micros: 475_850,
-          cache_share_basis_points: 2132,
+          cost_usd_micros: 500_650,
+          cache_share_basis_points: 2078,
           ...PLANTED_USE,
         }),
         figures({
