@@ -251,9 +251,12 @@ describe("sent once, under one reference, and asked about until its outcome is k
       expect(await look()).toMatchObject({ state: "submitted", trouble: null, reference: refund.reference });
       // One line says it went without an answer, however often it was asked.
       expect(await world.refundSteps(refund.id)).toEqual(["created", "sent", "no_answer"]);
+      // Studio says that it waits, though nothing failed on our side (spec §33).
+      expect(await world.late()).toEqual(["refunds 1"]);
       world.recordRefund(say());
       await world.pass(6 * HOUR);
       expect(await look()).toMatchObject({ state: "confirmed" });
+      expect(await world.late()).toEqual([]);
     }),
   );
   it(

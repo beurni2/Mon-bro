@@ -353,6 +353,8 @@ import {
   type OfferFields,
 } from "../screens/Offers.tsx";
 import { OfferDescribe, OfferExplain } from "../screens/OfferGuide.tsx";
+import { PlanDescribe, type PlanDescribeProps } from "../screens/PlanDescribe.tsx";
+import { fillOf, saidOn } from "../pro/planSaid.ts";
 import { describeCardOf, explainOf, proposalsOf, proposedViewOf, waitingWords } from "../pro/offerGuided.ts";
 import {
   checkOffer,
@@ -384,6 +386,7 @@ import {
   PlanPublish,
   PlanPublished,
   PlanWaits,
+  type PlanPiecesProps,
   type PlanPublishProps,
   type PlanWaitsProps,
 } from "../screens/PlanEditor.tsx";
@@ -605,6 +608,7 @@ const planPage = (fields: PlanFields, problems: readonly PlanProblem[] = [], dep
   stopped: null,
   refusal: undefined,
   offline: false,
+  said: null,
 });
 const planWaits = (why: PlanWaitsProps["why"]) =>
   shop(
@@ -617,10 +621,15 @@ const planWaits = (why: PlanWaitsProps["why"]) =>
       onProducts={why === "sold" ? noop : null}
     />,
   );
-const planPieces = (fields: PlanFields, problems: readonly PlanProblem[] = [], free = labEditor.free, full = false) =>
+const planPieces = (
+  fields: PlanFields,
+  problems: readonly PlanProblem[] = [],
+  free = labEditor.free,
+  more: Partial<PlanPiecesProps> = {},
+) =>
   shop(
     <PlanPieces
-      full={full}
+      full={false}
       {...planPage(fields, problems)}
       card={cardOf(labEditor.card)}
       condition={conditionWord("new")}
@@ -628,7 +637,27 @@ const planPieces = (fields: PlanFields, problems: readonly PlanProblem[] = [], f
       warranties={warrantyChoices(false, fields.warranty)}
       open={false}
       onOpen={noop}
+      onSay={noop}
+      focused
       onNext={noop}
+      {...more}
+    />,
+  );
+/** What the shop's words filled (slice 12), and what they left it to write. */
+const planFilled = fillOf(labEditor.said, NEW_PLAN);
+const planDescribe = (more: Partial<PlanDescribeProps> = {}) =>
+  shop(
+    <PlanDescribe
+      header={ownerHeader}
+      title={labEditor.card.title}
+      words=""
+      onWords={noop}
+      busy={false}
+      line={null}
+      onFill={noop}
+      onClose={noop}
+      offline={false}
+      {...more}
     />,
   );
 const planPrices = (fields: PlanFields, problems: readonly PlanProblem[], deposit: NonNullable<PlanCheck["deposit"]>) =>
@@ -4533,8 +4562,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-chargement": () => shop(<ProWaiting header={ownerHeader} testID="plan-waiting" />),
   "M13-echec": () =>
     shop(<ProWaiting header={ownerHeader} testID="plan-waiting" stopped={{ kind: "unavailable", retry: noop }} />),
-  "M13-trois-brouillons": () => planPieces(NEW_PLAN, [], labEditor.free, true),
+  "M13-trois-brouillons": () => planPieces(NEW_PLAN, [], labEditor.free, { full: true }),
   "M13-produit-et-stock": () => planPieces(labEditor.fields),
+  "M13-dire-mes-conditions": () => planDescribe(),
+  "M13-dire-mes-conditions-lecture": () => planDescribe({ words: labEditor.words, busy: true }),
+  "M13-dire-mes-conditions-perdu": () =>
+    planDescribe({ words: labEditor.words, line: { kind: "lost", offline: false } }),
+  "M13-produit-et-stock-rempli": () =>
+    planPieces({ ...NEW_PLAN, ...planFilled.patch }, [], labEditor.free, { said: saidOn(planFilled.said, "pieces") }),
+  "M13-produit-et-stock-aide-indisponible": () =>
+    planPieces(NEW_PLAN, [], labEditor.free, { said: tp("plans.say.unavailable") }),
   "M13-pieces-insuffisantes": () => planPieces(labEditor.fields, labEditor.short, "22"),
   "M13-paliers-et-paiement": () => planPrices(labEditor.fields, [], labEditor.deposit),
   "M13-paliers-invalides": () => planPrices(labEditor.wrong, labEditor.problems, labEditor.wrongDeposit),
