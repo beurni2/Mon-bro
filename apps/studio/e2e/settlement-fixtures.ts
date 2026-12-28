@@ -52,6 +52,11 @@ const [fan, rice] = [difference("amount"), difference("wrong_amount")];
 const open = contractExample("listStudioDifferences", "open");
 const [, , , payoutRow] = contractExample("listStudioDifferences", "all")["items"] as [object, object, object, object];
 const [, , fanRow] = open["items"] as [object, object, object];
+/** Money that left with no line, as the list has it. */
+const noLineRow = without(
+  difference("off_statement"),
+  ...["currency", "proofs", "corrections", "options", "history", "can_check", "version", "server_time"],
+);
 /** The rice's, followed by Ben until the next day at 9:00. */
 const followed = {
   ...rice,
@@ -331,10 +336,22 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       gap_xof: -500,
     },
   },
+  // The day no line explains the start of, after days that had left a difference already.
+  "web-statement-start-of-both": {
+    ...statement,
+    status: 200,
+    body: {
+      ...contractExample("getStudioStatement", "off_statement"),
+      ours: { opening_xof: 572_000, in_xof: 21_000, out_xof: 0, corrections_xof: 0, closing_xof: 593_000 },
+      opening_gap_xof: -1_700,
+      gap_xof: -1_700,
+    },
+  },
   "web-statement-missing": { ...statement, status: 404, body: error("NOT_FOUND", "req_web_statement_missing") },
   "web-differences-first-page": { ...list, body: { ...open, next_cursor: "page-2" } },
   "web-differences-settled": { ...list, body: { ...open, items: [payoutRow] } },
   "web-differences-of-day": { ...list, body: { ...open, items: [fanRow] } },
+  "web-differences-of-day-no-line": { ...list, body: { ...open, items: [noLineRow] } },
   "web-differences-of-day-settled": { ...list, body: { ...open, items: [{ ...fanRow, state: "settled" }] } },
   "web-differences-page-emptied": {
     ...list,

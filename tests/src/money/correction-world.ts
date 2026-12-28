@@ -73,14 +73,15 @@ export const deciding = (
 export const decided = async (world: PaymentWorld, who: string, id: unknown, decision: "approve" | "refuse") =>
   readAs("decideStudioCorrection", await deciding(world, who, id, decision));
 
-/** One person proposes `kind`, with the partner's answer when it needs one, and another approves it. */
+/** One person proposes `kind`, with the partner's answer when it still needs one, and another approves it. */
 export async function correct(
   world: PaymentWorld,
   { author, approver }: { readonly author: string; readonly approver: string },
   id: string,
   kind: string,
 ): Promise<Json> {
-  if (kind === "keep_ours") await attachAnswer(world, author, id);
+  if (offered(await readDifference(world, author, id))[kind]?.["needs_proof"] === true)
+    await attachAnswer(world, author, id);
   return decided(world, approver, (await proposed(world, author, id, kind))["id"], "approve");
 }
 

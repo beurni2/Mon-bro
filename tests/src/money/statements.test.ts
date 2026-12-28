@@ -203,6 +203,31 @@ describe("a day of the partner's account (spec §16; T40, T42)", () => {
     ])
       expect(() => statementOf(its(over)), Object.keys(over).join()).toThrow(PartnerUnreadable);
   });
+  it("nor is one whose balances are so far apart that what a night changed them by couldn't be kept", () => {
+    const most = 500_000_000_000;
+    const moving = (opening: number, change: number): Statement => {
+      const line: StatementLine = {
+        ...{ kind: "withdrawal", direction: change > 0 ? "in" : "out", amount: Math.abs(change), currency: "XOF" },
+        ...{ merchant: null, reference: null, providerReference: "SIM-OTH-1" },
+        effectiveAt: BigInt(Date.parse("2027-01-04T10:00:00Z")) * 1000n,
+      };
+      return { day: "2027-01-04", opening, closing: opening + change, lines: [line], raw: "{}" };
+    };
+    for (const [opening, change] of [
+      [most, -1],
+      [-most, 1],
+      [most - 1, 1],
+      [1 - most, -1],
+    ] as const)
+      expect(statementOf(moving(opening, change)).opening).toBe(opening);
+    for (const [opening, change] of [
+      [most, 1],
+      [-most, -1],
+      [most + 1, -1],
+      [-most - 1, 1],
+    ] as const)
+      expect(() => statementOf(moving(opening, change)), String(opening)).toThrow(PartnerUnreadable);
+  });
   it(
     "that fails keeps no other from coming, and is tried again",
     trial(async (world) => {

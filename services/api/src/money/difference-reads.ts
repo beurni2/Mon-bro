@@ -12,6 +12,7 @@ import { correctionsOf, optionsOf, type Correcting } from "./correction-records.
 import { correcting } from "./corrections.ts";
 import type { DifferenceKind, DifferenceMovement, SettledBy } from "./differences.ts";
 import { givesBackXof } from "./give-back.ts";
+import { changesOf } from "./partner-account.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
 import { salesMoney } from "./shares.ts";
 
@@ -113,12 +114,14 @@ export async function studioStatement(tx: Tx, statementId: string, now: ServerNo
   `;
   if (sums === undefined || borne === undefined) throw new Error("difference-reads: a statement went missing");
   const { theirs, ours } = sums;
+  const off = (await changesOf(tx, row)).find((change) => change.statementId === statementId);
   return {
     ...statementSummary(row),
     currency: "XOF",
     partner: theirs,
     ours,
     opening_gap_xof: theirs.opening_xof - ours.opening_xof,
+    ...(off === undefined || off.xof === 0 ? {} : { off_statement_xof: off.xof }),
     gap_xof: theirs.closing_xof - ours.closing_xof,
     to_cover_xof: borne.to_cover_xof,
     server_time: contractInstant(now.epochMicroseconds),
@@ -137,6 +140,8 @@ interface DifferenceRow {
   readonly kind: DifferenceKind;
   readonly statement_id: string | null;
   readonly day: string;
+  /** Whether that's the account's first day, of money that moved with no line. */
+  readonly first_day: boolean;
   readonly ours_reference: string | null;
   readonly ours_xof: number | null;
   readonly ours_us: string | null;
@@ -182,6 +187,10 @@ export async function differenceRows(tx: Tx, rest: Sql, now: ServerNow): Promise
   const rows = await tx<DifferenceRow[]>`
     SELECT f.id, f.reference, f.simulated, f.movement, f.provider_reference, f.direction, f.kind, f.statement_id,
            f.day::text AS day, f.ours_reference, f.ours_xof::float8 AS ours_xof, ${us(tx, tx`f.ours_at`)} AS ours_us,
+           -- It was only found because that day should have begun with nothing (./partner-account.ts).
+           f.movement = 'off_statement' AND NOT EXISTS (
+             SELECT 1 FROM app.partner_statement b
+             WHERE b.provider = f.provider AND b.environment = f.environment AND b.day = f.day - 1) AS first_day,
            f.ours_recorded, f.partner_xof::float8 AS partner_xof, f.partner_times,
            ${us(tx, tx`f.partner_at`)} AS partner_us, f.assignee_id, u.display_name AS assignee_name,
            ${us(tx, tx`f.next_check_at`)} AS next_check_us, ${us(tx, tx`f.opened_at`)} AS opened_us,
@@ -265,7 +274,8 @@ export const differenceSummary = (row: DifferenceRead, waits: boolean) => ({
     ? {}
     : {
         partner: {
-          reference: row.provider_reference,
+          // The partner named nothing for money that moved with no line: the day stands there.
+          ...(row.movement === "off_statement" ? {} : { reference: row.provider_reference }),
           direction: row.direction,
           amount_xof: row.partner_xof,
           times: row.partner_times,
@@ -343,6 +353,7 @@ export async function studioDifference(
   return {
     ...differenceSummary(row, may.proposed !== null),
     currency: "XOF",
+    ...(row.first_day ? { first_day: true } : {}),
     ...(row.payment === null ? {} : { payment: row.payment }),
     ...(row.refund === null ? {} : { refund: row.refund }),
     ...(row.payout === null ? {} : { payout: row.payout }),

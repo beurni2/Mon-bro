@@ -11,6 +11,7 @@ import type { ServerNow } from "../time/clock.ts";
 import { fromMicros, pgInstant } from "../time/instants.ts";
 import type { PaidOrder } from "./paid-orders.ts";
 import type { MovementStatus, PartnerAdapter } from "./partner.ts";
+import type { Sql } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -87,12 +88,15 @@ const paymentOf = (row: Row): Payment => ({
  * Locks a payment and those that repeat it, the first one first. Its order is locked before, when it has one (ADR-077),
  * so none is added meanwhile.
  */
-export async function lockPayments(tx: Tx, paymentId: string): Promise<readonly [Payment, ...Payment[]]> {
+export const lockPayments = (tx: Tx, paymentId: string) => paymentsFrom(tx, paymentId, tx`FOR UPDATE OF p`);
+/** The same as they are, unlocked. */
+export const readPayments = (tx: Tx, paymentId: string) => paymentsFrom(tx, paymentId, tx``);
+async function paymentsFrom(tx: Tx, paymentId: string, locked: Sql): Promise<readonly [Payment, ...Payment[]]> {
   const [first, ...repeats] = await tx<Row[]>`
     SELECT ${tx.unsafe(COLUMNS)} FROM app.payment p LEFT JOIN app.debit d ON d.id = p.debit_id
     WHERE p.id = ${paymentId} OR p.repeats = ${paymentId}
     ORDER BY p.repeats IS NOT NULL, p.started_at, p.id
-    FOR UPDATE OF p
+    ${locked}
   `;
   if (first === undefined) throw new Error("payments: no such payment");
   return [paymentOf(first), ...repeats.map(paymentOf)];
