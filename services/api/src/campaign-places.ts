@@ -1,8 +1,9 @@
 // A buyer's place in a Plan d'offre follows its payment (spec §11, §12, §15, §17; T24, T32, T34 to T37; F03 to F06, F10, F13,
 // F15, P07; ADR-079; docs/plans/stage-6-admit.md, stage-6-leave.md). The partner's word, a case or two people change the
 // place's order and its payment, in ./money; then `settlePlace` brings the place to what they say, in the same transaction,
-// and the database refuses to keep one without the other (migration 0086). Nothing else confirms a place. A cancelled plan
-// gives none, whatever else is said of it: each of its places then ends by that alone.
+// and the database refuses to keep one without the other (migration 0086). Nothing else confirms a place. A plan that has
+// ended gives none, whatever else is said of it: each place still open then ends as that end says, but for those that
+// counted in a plan that succeeded.
 //
 // Whoever may change one takes its plan's lock before the order's (`lockPlanOf`): how many places are free is counted
 // under it, so the last one goes to one buyer.
@@ -11,6 +12,7 @@ import type postgres from "postgres";
 import { campaignRows, isFull } from "./campaign-view.ts";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
+import { jobDue } from "./jobs.ts";
 import { endOrder, lockOrder, type EndedBecause } from "./money/paid-orders.ts";
 import type { PaymentState } from "./money/payments.ts";
 import { us } from "./reservations.ts";
@@ -52,12 +54,14 @@ export async function mayAdmit(tx: Tx, orderId: string, takenAt: bigint, now: Se
 }
 
 /**
- * Why a place ends (the contract's ParticipationEnd): its buyer leaves, its plan was cancelled; or else what its order says
- * once that has ended, or what its payment came to.
+ * Why a place ends (the contract's ParticipationEnd): its buyer leaves; its plan ended, and says why (`app.campaign_says`,
+ * 0090); or else what its order says once that has ended, or what its payment came to.
  */
 type EndsBecause =
   | "buyer_cancelled"
   | "plan_cancelled"
+  | "minimum_not_met"
+  | "not_confirmed"
   | "payment_failed"
   | "no_place"
   | "amount_mismatch"
@@ -65,7 +69,7 @@ type EndsBecause =
   | "dispute";
 /** Why its order ends with it, when nothing ended that before: whoever cancelled, else nobody will pay it (T35, T39). */
 const orderEnds = (because: EndsBecause): EndedBecause => {
-  if (because === "buyer_cancelled") return because;
+  if (because === "buyer_cancelled" || because === "minimum_not_met") return because;
   return because === "plan_cancelled" ? "seller_cancelled" : "no_place";
 };
 
@@ -74,7 +78,8 @@ interface Settling {
   readonly campaign_id: string;
   readonly version: number;
   readonly confirmed: boolean;
-  readonly plan_cancelled: boolean;
+  /** What its plan's end says of it; null while the plan runs, and once it counted in one that succeeded. */
+  readonly plan_says: EndsBecause | null;
   /** Its order has ended, and why; null while it goes on. */
   readonly over: string | null;
   readonly paid: boolean;
@@ -84,16 +89,16 @@ interface Settling {
   readonly another_sum: boolean;
 }
 
-/** What `its` comes to: confirmed, ended, or nothing yet. Once its plan was cancelled its buyer reads that, for good. */
+/** What `its` comes to: confirmed, ended, or nothing yet. Once its plan ended its buyer reads what that says, for good. */
 function comesTo({
   confirmed,
-  plan_cancelled: planCancelled,
+  plan_says: planSays,
   over,
   paid,
   payment,
   another_sum: anotherSum,
 }: Settling): "confirmed" | EndsBecause | null {
-  if (planCancelled) return "plan_cancelled";
+  if (planSays !== null) return planSays;
   if (over === "payment_taken_back" || over === "dispute") return over;
   if (over !== null) throw new Error(`campaign-places: a plan's order ended by itself, ${over}`);
   if (paid) return confirmed ? null : "confirmed";
@@ -108,8 +113,7 @@ function comesTo({
 async function openPlaceOf(tx: Tx, orderId: string): Promise<Settling | undefined> {
   const [its] = await tx<Settling[]>`
     SELECT r.id, r.campaign_id, r.version, r.confirmed_at IS NOT NULL AS confirmed,
-           EXISTS (SELECT 1 FROM app.campaign_end e
-                   WHERE e.campaign_id = r.campaign_id AND e.outcome = 'cancelled') AS plan_cancelled,
+           app.campaign_says(r.id) AS plan_says,
            CASE WHEN o.state IN ('cancelled', 'failed') THEN o.ended_because END AS over, o.paid_by IS NOT NULL AS paid,
            p.state AS payment, coalesce(d.taken_xof <> o.due_now_xof + o.buyer_fees_xof, false) AS another_sum
     FROM app.participation r
@@ -122,7 +126,7 @@ async function openPlaceOf(tx: Tx, orderId: string): Promise<Settling | undefine
 
 /**
  * Brings the place of this order, if it has one that hasn't ended, to what its plan, the order and its payment now say:
- * confirmed once it's paid, ended once it can't be or once the plan was cancelled (T34). The plan and the order are locked,
+ * confirmed once it's paid, ended once it can't be or once the plan's end says so (T34). The plan and the order are locked,
  * and `now` was read after them. Whether it changed.
  */
 export async function settlePlace(tx: Tx, orderId: string, now: ServerNow): Promise<boolean> {
@@ -136,7 +140,7 @@ export async function settlePlace(tx: Tx, orderId: string, now: ServerNow): Prom
 /** Its buyer leaves it (F06), who may (./campaign-leave.ts), by `requestId`. The plan and the order are locked. */
 export async function leavePlace(tx: Tx, orderId: string, requestId: string, now: ServerNow): Promise<void> {
   const its = await openPlaceOf(tx, orderId);
-  if (its === undefined || its.plan_cancelled || its.over !== null)
+  if (its === undefined || its.plan_says !== null || its.over !== null)
     throw new Error("campaign-places: nobody leaves a place that ended");
   await changePlace(tx, orderId, its, "buyer_cancelled", now, requestId);
 }
@@ -171,4 +175,14 @@ async function changePlace(
     now,
     payload: { campaign_id: its.campaign_id },
   });
+  await lookAtOnce(tx, its.campaign_id, now);
+}
+
+/** Has a plan that closed looked at again at once: it's decided as soon as no payment of its list waits any more (FQ142). */
+async function lookAtOnce(tx: Tx, campaignId: string, now: ServerNow): Promise<void> {
+  const [closed] = await tx`
+    SELECT 1 FROM app.campaign c
+    WHERE c.id = ${campaignId} AND c.closes_at <= ${pgInstant(now.epochMicroseconds)}
+      AND NOT EXISTS (SELECT 1 FROM app.campaign_end e WHERE e.campaign_id = c.id)`;
+  if (closed !== undefined) await jobDue(tx, "campaign.close", campaignId, newId("job"), now);
 }

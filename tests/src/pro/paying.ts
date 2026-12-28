@@ -53,13 +53,17 @@ export class Paying {
     return did === "idle" ? null : line;
   }
   /** The worker takes this payment's turn before any other job: what it did, as its log line says. */
-  async worked(paymentId: string): Promise<unknown> {
+  worked(paymentId: string): Promise<unknown> {
+    return this.works("payment.follow", paymentId);
+  }
+  /** The worker takes the queued job of `kind` about `subjectId` before any other: what it did, as its log line says. */
+  async works(kind: string, subjectId: string): Promise<unknown> {
     const taken = await this.kit.sql`
       UPDATE app.job SET run_at = '2020-01-01T00:00:00Z'
-      WHERE kind = 'payment.follow' AND subject_id = ${paymentId} AND state = 'queued'`;
-    if (taken.count !== 1) throw new Error("paying: the payment has no turn queued");
+      WHERE kind = ${kind} AND subject_id = ${subjectId} AND state = 'queued'`;
+    if (taken.count !== 1) throw new Error(`paying: no ${kind} is queued`);
     const line = await this.turn();
-    if (line?.["kind"] !== "payment.follow") throw new Error(`paying: the worker did ${JSON.stringify(line)}`);
+    if (line?.["kind"] !== kind) throw new Error(`paying: the worker did ${JSON.stringify(line)}`);
     return line["outcome"];
   }
   /** The messages the partner has to send now reach our route, and the worker hears them. */

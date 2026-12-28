@@ -16425,6 +16425,12 @@ export const MATRIX: readonly Row[] = [
         params: planAt("first", "over"),
         cells: followerCells(ofBranch(200)),
       },
+      {
+        name: "one decided, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
     ],
   },
   {
@@ -16452,6 +16458,13 @@ export const MATRIX: readonly Row[] = [
         params: planAt("first", "over"),
         request: planCancelled("fresh"),
         cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one decided already, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        request: planCancelled("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
       },
       {
         name: "no Idempotency-Key",
@@ -16553,6 +16566,12 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        name: "one decided, at its final price",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "the first branch's, whose page isn't public",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.first }),
@@ -16592,6 +16611,12 @@ export const MATRIX: readonly Row[] = [
         name: "one that shop cancelled, where the owning buyer had paid",
         database: "answers",
         params: buyersPlan("ended"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "one decided, where the owning buyer counted and the other's money never came",
+        database: "answers",
+        params: buyersPlan("sold"),
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
       {
@@ -16775,6 +16800,13 @@ export const MATRIX: readonly Row[] = [
         name: "in a plan its shop cancelled",
         database: "answers",
         params: placeAt("cancelled"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "that counted in a plan since decided",
+        database: "answers",
+        params: placeAt("counted"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
         cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
       },

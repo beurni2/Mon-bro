@@ -547,15 +547,15 @@ describe("claims, leases and backoff (T1, T55)", () => {
     for (const ticket of tickets) expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
   });
 
-  it("takes what concerns someone who's paying before other jobs due, but for those an hour late (T35)", async () => {
+  it("takes what concerns someone who's paying apart from the others, each by its hour (T35, F15)", async () => {
     await settleOthers();
     const now = Number(kit.clock.peek().epochMicroseconds / 1000n);
     const due = [
       ["payment.follow", 0],
       ["refund.follow", 5],
       ["partner.message", 1],
-      ["campaign.place", 59],
-      ["upload.check", 62],
+      ["campaign.place", 3],
+      ["campaign.close", 2],
     ] as const;
     for (const [kind, minutes] of due) {
       const at = new Date(now - minutes * 60_000).toISOString();
@@ -563,10 +563,18 @@ describe("claims, leases and backoff (T1, T55)", () => {
         INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
         VALUES (${`job_${randomUUID().replaceAll("-", "")}`}, ${kind}, 'nobody', 'queued', 0, 0, 0, ${at}, ${at}, ${at})`;
     }
-    const taken: string[] = [];
-    for (let job = await claimJob(deps); job !== undefined; job = await claimJob(deps)) taken.push(job.kind);
+    const taken = async (which?: "payers" | "others") => {
+      const kinds: string[] = [];
+      for (let job = await claimJob(deps, which); job; job = await claimJob(deps, which)) kinds.push(job.kind);
+      await kit.sql`UPDATE app.job SET state = 'queued', lease_until = NULL WHERE subject_id = 'nobody'`;
+      return kinds;
+    };
+    expect(await taken("payers")).toEqual(["campaign.close", "partner.message", "payment.follow"]);
+    expect(await taken("others")).toEqual(["refund.follow", "campaign.place"]);
+    expect(await taken()).toEqual([
+      ...["refund.follow", "campaign.place", "campaign.close", "partner.message", "payment.follow"],
+    ]);
     await kit.sql`DELETE FROM app.job WHERE subject_id = 'nobody'`;
-    expect(taken).toEqual(["upload.check", "partner.message", "payment.follow", "campaign.place", "refund.follow"]);
   });
 
   it("gives a job whose lease ran out to the next claim, and refuses the first claim's finish", async () => {

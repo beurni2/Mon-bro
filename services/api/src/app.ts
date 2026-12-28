@@ -50,6 +50,8 @@ export interface AppOptions {
   /** Where the log lines go: stdout by default; the tests read them (the leak scanner). */
   readonly logStream?: { write(line: string): void };
   readonly logLevel?: "info" | "warn" | "error" | "silent";
+  /** How each request is named, in its answer and its log line: at random by default; the privacy matrix's hold no digit. */
+  readonly requestId?: () => string;
 }
 
 /** The operations any session may call, the app's or Studio's, named one by one: only signing out. */
@@ -177,7 +179,7 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     logController: new LogController({ disableRequestLogging: true }),
     // The request id is the server's own: a client's header is never taken, nor echoed.
     requestIdHeader: false,
-    genReqId: () => newId("req"),
+    genReqId: options.requestId ?? (() => newId("req")),
     bodyLimit: BODY_LIMIT,
     exposeHeadRoutes: false,
     return503OnClosing: false,

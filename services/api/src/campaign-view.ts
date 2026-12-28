@@ -6,7 +6,8 @@
 //
 // Three numbers (T37): confirmed, being paid and free, which add up to its places while it takes buyers; once it has
 // closed or been cancelled, none is free. A place counts as being paid while its five minutes run, whatever became of
-// its payment (T35); after the close, those that ran then are what's left to check (spec §12).
+// its payment (T35). After the close, those that ran then are what's left to check, and nothing that happens from then on
+// takes away one that was paid (spec §12; db/migrations/0090).
 
 import { nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
@@ -26,7 +27,7 @@ type Tx = postgres.TransactionSql;
 type Rest = postgres.PendingQuery<postgres.Row[]>;
 
 /** Where a plan stands: from the clock alone until it's decided or cancelled (T1), then for good (T36). */
-export type CampaignState = "scheduled" | "open" | "verifying" | "unsuccessful" | "cancelled";
+export type CampaignState = "scheduled" | "open" | "verifying" | "successful" | "unsuccessful" | "cancelled";
 
 const RUNNING: readonly CampaignState[] = ["scheduled", "open", "verifying"];
 /** Whether it takes buyers now, or will: neither closed nor cancelled. */
@@ -57,12 +58,16 @@ export interface CampaignRow {
   readonly state: CampaignState;
   /** When it ended; null while it runs. */
   readonly ended_us: string | null;
+  /** « Prix final », of a plan that succeeded (T36). */
+  readonly final_xof: number | null;
   /** Published or ended after the time it's read at (`campaignsAt`). */
   readonly ahead: boolean;
   readonly stops: readonly Stop[];
   /** Its places that a partner's word gave, and those held while it's asked. */
   readonly confirmed: number;
   readonly being_paid: number;
+  /** Its buyers whose money cancelling it gives back; those it gave back, once it's cancelled. */
+  readonly gives_back: number;
   /** Its terms as published, by their hash: what each buyer accepts names it (T33). */
   readonly terms_hash: string;
   readonly product: VersionJson;
@@ -87,8 +92,9 @@ export const laterThan = (tx: Tx, id: string): Rest => tx`(${bySoonest(tx)}) >
  * zone `place`, with its order and limit), each as it stands at `now`: ended if it has, else open from its opening,
  * closed from its close (T3: a half-open window). Its line is short of units when more are uncovered than its lapsed reservations will give back.
  * Its places are counted in the same statement, and as they stood at `now` (T1, T37): one taken after it doesn't count
- * yet, and one confirmed after it was still being paid. So they're never more than the plan has. Once it has ended they're
- * its end's, for good (T36), whatever its places have become.
+ * yet, and one confirmed after it was still being paid. So they're never more than the plan has. From its close until it's
+ * decided they're its list's: those that count, and those left to check. Once it has ended they're its end's, for good
+ * (T36), whatever its places have become.
  */
 export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
   const at = pgInstant(now.epochMicroseconds);
@@ -106,8 +112,10 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
                 WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
                 WHEN ${at}::timestamptz < c.closes_at THEN 'open' ELSE 'verifying' END AS state,
            ${campaignStops(tx, { branch: tx`c.branch_id`, missing })} AS stops, snapshot.version AS product,
-           ${us(tx, tx`e.ended_at`)} AS ended_us, COALESCE(e.confirmed, taken.confirmed) AS confirmed,
-           CASE WHEN e.campaign_id IS NULL THEN taken.being_paid ELSE 0 END AS being_paid, c.terms_hash,
+           ${us(tx, tx`e.ended_at`)} AS ended_us, e.final_xof::int4 AS final_xof,
+           COALESCE(e.confirmed, list.confirmed, taken.confirmed) AS confirmed,
+           CASE WHEN e.campaign_id IS NULL THEN COALESCE(list.to_check, taken.being_paid) ELSE 0 END AS being_paid,
+           COALESCE(e.confirmed, taken.confirmed) AS gives_back, c.terms_hash,
            (c.published_at > ${at} OR COALESCE(e.ended_at > ${at}, false)) AS ahead, shop.public_id AS shop_public_id, shop.name AS shop_name,
            place.id AS zone_id, place.name AS zone_name
     FROM app.campaign c
@@ -116,10 +124,14 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
     JOIN LATERAL (${versionNumbered(tx, tx`c.variant_id`, tx`c.catalog_version`)}) snapshot ON true
     CROSS JOIN LATERAL (
       SELECT count(*) FILTER (WHERE r.confirmed_at <= ${at})::int4 AS confirmed,
-             count(*) FILTER (WHERE COALESCE(r.confirmed_at > ${at}, true)
-                                AND r.held_until > LEAST(${at}, c.closes_at))::int4 AS being_paid
+             count(*) FILTER (WHERE COALESCE(r.confirmed_at > ${at}, true) AND r.held_until > ${at})::int4 AS being_paid
       FROM app.participation r WHERE r.campaign_id = c.id AND r.ended_at IS NULL AND r.taken_at <= ${at}
     ) taken
+    LEFT JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE l.counted)::int4 AS confirmed,
+             count(*) FILTER (WHERE l.listed AND l.still_open AND NOT l.counted)::int4 AS to_check
+      FROM app.places_at_close(c.id) l HAVING e.campaign_id IS NULL AND c.closes_at <= ${at}
+    ) list ON true
     WHERE ${rest}
   `;
 }
@@ -166,6 +178,9 @@ export function maximumOf(row: CampaignRow): number {
   if (first === undefined) throw new Error("campaign-view: a plan without a price");
   return first.price;
 }
+
+/** The price in force, if any: as things stand while it runs, then the final one of a plan that succeeded (T28, T36). */
+const inForce = (row: CampaignRow): number | null => (RUNNING.includes(row.state) ? provisionalOf(row) : row.final_xof);
 
 const scheduleOf = (row: CampaignRow): Schedule => ({
   tiers: row.tiers,
@@ -217,6 +232,7 @@ function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, u
     places: row.places,
     minimum: row.minimum,
     ...(RUNNING.includes(row.state) ? { provisional_xof: provisionalOf(row) } : {}),
+    ...(row.final_xof === null ? {} : { final_xof: row.final_xof }),
     maximum_xof: maximumOf(row),
     opens_at: instant(row.opens_us),
     closes_at: instant(row.closes_us),
@@ -226,17 +242,16 @@ function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, u
 /** What a plan's page says to its shop and to everyone alike, beside its line. */
 function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknown> {
   const next = takesBuyers(row.state) ? nextTier(scheduleOf(row), row.confirmed) : null;
-  const running = RUNNING.includes(row.state);
+  const decided = row.state === "successful" || row.state === "unsuccessful";
   return {
     warranty_months: row.warranty_months,
-    // No price is in force once it ended without one (T36).
-    tiers: tiersOf(row.tiers, row.places, running ? provisionalOf(row) : null),
+    tiers: tiersOf(row.tiers, row.places, inForce(row)),
     upfront: upfrontOf(row.upfront, row.upfront_xof),
     cancel_before: instant(row.cancel_before_us),
     pickup: pickupTermsOf(row),
     ...(next === null ? {} : { next: { missing: next.more, unit_xof: next.tier.price } }),
     result_expected_at: contractInstant(BigInt(row.closes_us) + VERIFICATION_US),
-    ...(row.state === "unsuccessful" && row.ended_us !== null ? { decided_at: instant(row.ended_us) } : {}),
+    ...(decided && row.ended_us !== null ? { decided_at: instant(row.ended_us) } : {}),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }
@@ -260,13 +275,15 @@ export function branchCampaignOf(
   deps: Pick<Deps, "storage">,
   now: ServerNow,
 ): Record<string, unknown> {
-  const { confirmed } = row;
-  const back_xof = confirmed * row.upfront_xof;
+  const buyers = row.gives_back;
+  const back_xof = buyers * row.upfront_xof;
+  // What a plan that succeeded brings (M15, `result`) comes with its purchases (docs/plans/stage-6-close.md section 8).
+  const money = RUNNING.includes(row.state) ? { if_cancelled: { buyers, back_xof } } : { back_xof };
   return {
     ...branchCardOf(row, deps),
     ...termsOf(row, now),
     registration_id: row.registration_id,
-    ...(RUNNING.includes(row.state) ? { if_cancelled: { buyers: confirmed, back_xof } } : { back_xof }),
+    ...(row.state === "successful" ? {} : money),
     // Mon Bro cancels none yet (`api/st6-studio`).
     ...(row.state === "cancelled" && row.ended_us !== null
       ? { cancelled: { at: instant(row.ended_us), by: "shop" } }
