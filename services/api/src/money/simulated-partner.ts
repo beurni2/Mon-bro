@@ -1,7 +1,10 @@
 // The simulated payment partner itself (ADR-009, ADR-076; T44; docs/plans/stage-4-partner.md): a stand-in for a
-// company outside Mon Bro, on `dev` and in the tests alone. It keeps its own books (db/dev/simulated_partner.sql),
-// which nothing else of ours reads, and speaks as a partner would: a text for each answer, a signed message for each
-// event, a statement for each day. ./simulated-adapter.ts reads those texts as it would a real partner's.
+// company outside Mon Bro, on `dev` and in the tests alone. It keeps its own books (db/dev/simulated_partner.sql,
+// simulated_pages.sql), which nothing else of ours reads, and speaks as a partner would: a text for each answer, a signed
+// message for each event, a statement for each day. ./simulated-adapter.ts reads those texts as it would a real partner's.
+//
+// A payment for a place in a Plan d'offre is asked for on a page of its own (./simulated-page.ts), which ends with the
+// place's time: until someone answers there it's in progress, and with no answer nothing is taken (FQ21).
 //
 // It holds no phone, name or account number, not even of an account it checks, and no money: whoever shows what it says shows
 // « Simulation — aucun argent réel », from the record's `simulated` (T44).
@@ -26,6 +29,8 @@ import { canPlay, outcomeOf, type Outcome, type OutcomeName } from "./simulated-
 
 /** The tables of db/dev/simulated_partner.sql. */
 const TABLES = ["simulated_play", "simulated_movement", "simulated_message", "simulated_misstatement"];
+/** The table of db/dev/simulated_pages.sql, made after them. */
+const PAGES = "simulated_page";
 
 /**
  * Whether the simulated partner's books are in this database, once, at start. Only `dev` may have them: any other
@@ -36,13 +41,20 @@ export async function simulatedPartnerPresent(environment: Environment, sql: Sql
   // From the catalog, so neither the search path nor a privilege can hide a table.
   const rows = await sql<{ name: string }[]>`
     SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-     WHERE n.nspname = 'app' AND c.relname = ANY(${TABLES})`;
+     WHERE n.nspname = 'app' AND c.relname = ANY(${[...TABLES, PAGES]})`;
   if (rows.length > 0 && environment !== "dev") {
     throw new Error(
       `money: ${environment} refuses the simulated partner, and this database has its books (T44, ADR-009)`,
     );
   }
-  return rows.length === TABLES.length;
+  return TABLES.every((table) => rows.some(({ name }) => name === table));
+}
+/** Whether it has its pages too: the script `money` makes them, in books made before it had any. */
+export async function simulatedPagesPresent(tx: Sql | TransactionSql): Promise<boolean> {
+  const [found] = await tx<{ there: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'app' AND c.relname = ${PAGES}) AS there`;
+  return found?.there ?? false;
 }
 
 /** The account's one network, and its one currency. */
@@ -80,6 +92,9 @@ const newReference = (kind: keyof typeof PREFIXES) =>
   `SIM-${PREFIXES[kind]}-${Array.from({ length: 12 }, () => LETTERS[randomInt(LETTERS.length)]).join("")}`;
 const newEventId = () => `sim_evt_${randomBytes(16).toString("base64url")}`;
 
+/** Where its pages are, under the API's own address, each by its token (./simulated-page.ts). */
+export const PAGE_PATH = "/simulation/paiement";
+
 interface MovementRow {
   provider_reference: string;
   kind: keyof typeof PREFIXES;
@@ -100,6 +115,54 @@ const COLUMNS = `provider_reference, kind, reference, collection, merchant, aske
   (extract(epoch FROM taken_back_at) * 1000000)::int8::text AS taken_back_us`;
 
 const microsOf = (text: string | null) => (text === null ? null : BigInt(text));
+
+interface PageRow {
+  token: string;
+  provider_reference: string;
+  reference: string;
+  merchant: string;
+  network: string;
+  amount_xof: string;
+  outcome: string;
+  silent_us: string | null;
+  ends_us: string;
+  answer: "paid" | "refused" | null;
+}
+const PAGE_COLUMNS = `token, provider_reference, reference, merchant, network, amount_xof::text, outcome, answer,
+  (extract(epoch FROM silent_until) * 1000000)::int8::text AS silent_us,
+  (extract(epoch FROM ends_at) * 1000000)::int8::text AS ends_us`;
+
+/** A page as whoever has its address sees it: nobody has answered yet, someone did, or it ended with no answer. */
+export interface PageSeen {
+  readonly state: "open" | "paid" | "refused" | "over";
+  /** Our reference for the payment. */
+  readonly reference: string;
+  readonly amount: number;
+  readonly network: string;
+  readonly endsAt: bigint;
+}
+const seen = (page: PageRow, now: bigint): PageSeen => ({
+  state: page.answer ?? (now < BigInt(page.ends_us) ? "open" : "over"),
+  reference: page.reference,
+  amount: Number(page.amount_xof),
+  network: NETWORK,
+  endsAt: BigInt(page.ends_us),
+});
+/** What a page nobody has answered says of its debit: in progress, then refused at its end, since nothing was taken. */
+const debitOf = (page: PageRow): MovementRow => ({
+  provider_reference: page.provider_reference,
+  kind: "collection",
+  reference: page.reference,
+  collection: null,
+  merchant: page.merchant,
+  asked_xof: page.amount_xof,
+  amount_xof: page.amount_xof,
+  silent_us: page.silent_us,
+  settles_us: page.ends_us,
+  settles_as: "failed",
+  code_unmapped: false,
+  taken_back_us: null,
+});
 
 /** Where a movement stands at `now`: its code, when it was done or refused, and when it was taken back. */
 interface Standing {
@@ -143,20 +206,46 @@ export interface SimulatedPartnerDeps {
   readonly clock: Clock;
   /** What it signs its messages with, and the adapter checks them by. */
   readonly signingKey: Buffer;
+  /**
+   * The API's own address, HTTPS, where its pages are (./dev-partner.ts). Without one it has no page to give, and a
+   * payment for a place goes as any other.
+   */
+  readonly pages?: string | undefined;
 }
 
 /** What the partner does when it's spoken to. Each answer is its own text; no answer is `PartnerUnreachable`. */
-export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDeps) {
+export function simulatedPartner({ sql, clock, signingKey, pages }: SimulatedPartnerDeps) {
   /** The movements it holds under our reference at `now`; it says nothing while silent about one of them. */
-  function answer(rows: readonly MovementRow[], now: bigint, what: string): string {
+  function answer({ rows, page }: Held, now: bigint, what: string): string {
     if (rows.some((row) => row.silent_us !== null && now < BigInt(row.silent_us))) throw new PartnerUnreachable(what);
-    return JSON.stringify({ simulation: true, transactions: rows.map((row) => told(row, standing(row, now))) });
+    const open = page !== undefined && pages !== undefined && seen(page, now).state === "open";
+    return JSON.stringify({
+      simulation: true,
+      transactions: rows.map((row) => told(row, standing(row, now))),
+      ...(open ? { page: `${pages}${PAGE_PATH}/${page.token}` } : {}),
+    });
   }
 
-  const held = (tx: TransactionSql, kind: InstructionKind, reference: string) =>
-    tx<MovementRow[]>`
+  /** What it holds under one of our references. */
+  interface Held {
+    readonly rows: readonly MovementRow[];
+    readonly page: PageRow | undefined;
+  }
+  /**
+   * A page is held still first: an answer being given there is waited for, so the clock read after this says the same of
+   * it as the answer did (T1).
+   */
+  async function held(tx: TransactionSql, kind: InstructionKind, reference: string): Promise<Held> {
+    const [page] =
+      kind === "collection" && (await simulatedPagesPresent(tx))
+        ? await tx<PageRow[]>`
+            SELECT ${tx.unsafe(PAGE_COLUMNS)} FROM app.simulated_page WHERE reference = ${reference} FOR SHARE`
+        : [];
+    const rows = await tx<MovementRow[]>`
       SELECT ${tx.unsafe(COLUMNS)} FROM app.simulated_movement
        WHERE kind = ${kind} AND reference = ${reference} ORDER BY copy`;
+    return { rows: page?.answer === null ? [debitOf(page)] : rows, page };
+  }
 
   /** How it was told to answer this instruction, counting the call; a success when nobody said. */
   async function played(
@@ -164,7 +253,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
     kind: InstructionKind,
     reference: string,
     subjects: readonly string[],
-  ): Promise<{ readonly outcome: Outcome; readonly calls: number }> {
+  ): Promise<{ readonly name: string; readonly outcome: Outcome; readonly calls: number }> {
     const [row] = await tx<{ outcome: string; calls: number }[]>`
       UPDATE app.simulated_play SET used_by = ${reference}, calls = calls + 1
        WHERE id = (SELECT id FROM app.simulated_play
@@ -172,9 +261,8 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
                       AND (used_by = ${reference} OR (used_by IS NULL AND subject = ANY(${[...subjects]})))
                     ORDER BY used_by NULLS LAST, made_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING outcome, calls`;
-    return row === undefined
-      ? { outcome: outcomeOf("success"), calls: 1 }
-      : { ...row, outcome: outcomeOf(row.outcome) };
+    const name = row?.outcome ?? "success";
+    return { name, outcome: outcomeOf(name), calls: row?.calls ?? 1 };
   }
 
   /** Locks a debit, so what's left of it is counted by one at a time and the clock is read after the wait (T1). */
@@ -228,16 +316,52 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
     }
   }
 
+  /** Writes what comes of an instruction in its books, `first` its first movement's reference, with its messages. */
+  async function move(
+    tx: TransactionSql,
+    { kind, reference, merchant, collection, amount, silent, first }: Asked,
+    outcome: Made,
+    now: bigint,
+  ): Promise<void> {
+    const settles = later(now, outcome.settlesAfterMs);
+    for (const copy of outcome.twice ? [1, 2] : [1]) {
+      const mine = copy === 1 && first !== undefined ? first : newReference(kind);
+      await tx`
+        INSERT INTO app.simulated_movement
+          (provider_reference, kind, reference, copy, collection, merchant, asked_xof, amount_xof, received_at,
+           silent_until, settles_at, settles_as, code_unmapped)
+        VALUES (${mine}, ${kind}, ${reference}, ${copy}, ${collection}, ${merchant}, ${amount},
+                ${outcome.wrongAmount ? wrong(amount) : amount}, ${pgInstant(now)},
+                ${silent === null ? null : pgInstant(silent)},
+                ${pgInstant(settles)}, ${outcome.as}, ${outcome.unmapped ?? false})`;
+      await announce(tx, mine, outcome, settles);
+    }
+  }
+  interface Asked {
+    readonly kind: InstructionKind;
+    readonly reference: string;
+    readonly merchant: string | null;
+    readonly collection: string | null;
+    readonly amount: number;
+    /** It answers no question about it before this. */
+    readonly silent: bigint | null;
+    readonly first?: string;
+  }
+
   /**
    * Takes an instruction under its key: the same one again finds what the first made, and another under the same key
-   * is refused (T41). Its answer may be lost on the way, whatever it did.
+   * is refused (T41). Its answer may be lost on the way, whatever it did. One for a place makes a page, and moves
+   * nothing by itself.
    */
   async function instruct(
     kind: InstructionKind,
     { reference, amount, merchant }: Pick<RefundInstruction, "reference" | "amount" | "merchant">,
     collection: string | null,
+    place?: CollectionInstruction["place"],
   ): Promise<string> {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("simulated partner: a whole number of francs");
+    if (place !== undefined && place.network !== SIMULATED_NETWORK.id)
+      throw new Error("simulated partner: it takes no payment from that network");
     const what = `${kind} ${reference}`;
     const heard = await sql.begin(async (tx) => {
       // One key at a time, whether it has a row yet or not.
@@ -249,50 +373,94 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
         if (of === undefined) throw new Error(`simulated partner: no collection is ${collection}`);
         if (of.reference !== null) subjects.push(of.reference);
       }
-      const [first] = await held(tx, kind, reference);
+      const { rows, page } = await held(tx, kind, reference);
+      const [first] = rows;
       if (first !== undefined) {
         const same =
-          Number(first.asked_xof) === amount && first.merchant === merchant && first.collection === collection;
+          Number(first.asked_xof) === amount &&
+          first.merchant === merchant &&
+          first.collection === collection &&
+          (page === undefined || (place?.network === page.network && place.until === BigInt(page.ends_us)));
         if (!same) throw new PartnerReferenceReused(what);
       } else {
-        const { outcome, calls } = await played(tx, kind, reference, subjects);
+        const { name, outcome, calls } = await played(tx, kind, reference, subjects);
         if (calls <= (outcome.lostCalls ?? 0)) return "lost";
         if (kind === "payout" && amount > PAYOUT_NETWORK.mostXof) return { declined: CODES.aboveCeiling };
         if (!isMade(outcome))
           return { declined: outcome.becauseOf === "account" ? CODES.accountDeclined : CODES.declined };
         const debit = collection === null ? undefined : await lockDebit(tx, collection);
         const now = (await clock.sample(tx)).epochMicroseconds;
-        const moves = outcome.wrongAmount ? wrong(amount) : amount;
         // More than a debit has left goes nowhere, at once.
         const beyond = debit !== undefined && amount > (await left(tx, debit, now));
         const made: Made = beyond ? { as: "failed", settlesAfterMs: 0, messages: "once" } : outcome;
-        const settles = later(now, made.settlesAfterMs);
-        for (const copy of made.twice ? [1, 2] : [1]) {
-          const mine = newReference(kind);
+        const silent = made.silentForMs === undefined ? null : later(now, made.silentForMs);
+        if (place === undefined || pages === undefined)
+          await move(tx, { kind, reference, merchant, collection, amount, silent }, made, now);
+        // The time it was to be paid in is over: nothing is asked of anyone.
+        else if (place.until <= now) return { declined: CODES.declined };
+        else
           await tx`
-            INSERT INTO app.simulated_movement
-              (provider_reference, kind, reference, copy, collection, merchant, asked_xof, amount_xof, received_at,
-               silent_until, settles_at, settles_as, code_unmapped)
-            VALUES (${mine}, ${kind}, ${reference}, ${copy}, ${collection}, ${merchant}, ${amount},
-                    ${beyond ? amount : moves}, ${pgInstant(now)},
-                    ${made.silentForMs === undefined ? null : pgInstant(later(now, made.silentForMs))},
-                    ${pgInstant(settles)}, ${made.as}, ${made.unmapped ?? false})`;
-          await announce(tx, mine, made, settles);
-        }
+            INSERT INTO app.simulated_page
+              (token, provider_reference, reference, merchant, network, amount_xof, outcome, made_at, silent_until, ends_at)
+            VALUES (${randomBytes(32).toString("base64url")}, ${newReference("collection")}, ${reference}, ${merchant},
+                    ${place.network}, ${amount}, ${name}, ${pgInstant(now)},
+                    ${silent === null ? null : pgInstant(silent)}, ${pgInstant(place.until)})`;
       }
-      return { rows: await held(tx, kind, reference), now: (await clock.sample(tx)).epochMicroseconds };
+      return { held: await held(tx, kind, reference), now: (await clock.sample(tx)).epochMicroseconds };
     });
     if (heard === "lost") throw new PartnerUnreachable(what);
     if ("declined" in heard) return JSON.stringify({ simulation: true, transactions: [], declined: heard.declined });
-    return answer(heard.rows, heard.now, what);
+    return answer(heard.held, heard.now, what);
   }
 
   async function lookup(kind: InstructionKind, reference: string): Promise<string> {
-    const { rows, now } = await sql.begin(async (tx) => ({
-      rows: await held(tx, kind, reference),
+    const found = await sql.begin(async (tx) => ({
+      held: await held(tx, kind, reference),
       now: (await clock.sample(tx)).epochMicroseconds,
     }));
-    return answer(rows, now, `${kind} ${reference}`);
+    return answer(found.held, found.now, `${kind} ${reference}`);
+  }
+
+  /** The page its address's token names, as it stands; null when there's none. */
+  async function open(token: string): Promise<PageSeen | null> {
+    return sql.begin(async (tx) => {
+      const [page] = (await simulatedPagesPresent(tx))
+        ? await tx<
+            PageRow[]
+          >`SELECT ${tx.unsafe(PAGE_COLUMNS)} FROM app.simulated_page WHERE token = ${token} FOR SHARE`
+        : [];
+      return page === undefined ? null : seen(page, (await clock.sample(tx)).epochMicroseconds);
+    });
+  }
+
+  /**
+   * « Payer » or « Refuser » on that page: the first answer counts, while it's open, and any other finds what was
+   * answered. The money moves as it was told to beforehand (./simulated-outcomes.ts), and its message says so.
+   */
+  async function decide(token: string, answered: "paid" | "refused"): Promise<PageSeen | null> {
+    return sql.begin(async (tx) => {
+      const [page] = (await simulatedPagesPresent(tx))
+        ? await tx<
+            PageRow[]
+          >`SELECT ${tx.unsafe(PAGE_COLUMNS)} FROM app.simulated_page WHERE token = ${token} FOR UPDATE`
+        : [];
+      if (page === undefined) return null;
+      const now = (await clock.sample(tx)).epochMicroseconds;
+      const before = seen(page, now);
+      if (before.state !== "open") return before;
+      const outcome = outcomeOf(page.outcome);
+      if (!isMade(outcome)) throw new Error("simulated partner: an instruction turned down has no page");
+      const { reference, merchant, provider_reference: first } = page;
+      const silent = microsOf(page.silent_us);
+      await move(
+        tx,
+        { kind: "collection", reference, merchant, collection: null, amount: before.amount, silent, first },
+        answered === "paid" ? outcome : { as: "failed", settlesAfterMs: 0, messages: "once" },
+        now,
+      );
+      await tx`UPDATE app.simulated_page SET answer = ${answered}, answered_at = ${pgInstant(now)} WHERE token = ${token}`;
+      return { ...before, state: answered };
+    });
   }
 
   /**
@@ -435,7 +603,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
 
   return {
     instruct: {
-      collection: (asked: CollectionInstruction) => instruct("collection", asked, null),
+      collection: (asked: CollectionInstruction) => instruct("collection", asked, null, asked.place),
       refund: (asked: RefundInstruction) => instruct("refund", asked, asked.collection),
       payout: (asked: PayoutInstruction) => instruct("payout", asked, null),
     },
@@ -443,9 +611,13 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
     account,
     statement,
     sendDue,
+    open,
+    decide,
   };
 }
 export type SimulatedPartner = ReturnType<typeof simulatedPartner>;
+/** Its pages, for the API to serve on `dev` (./simulated-page.ts). */
+export type SimulatedPages = Pick<SimulatedPartner, "open" | "decide">;
 
 /** Whether `header` signs `body` under `key`, and the time it was signed at, in epoch microseconds; null when it doesn't. */
 export function signedAt(signingKey: Buffer, header: string, body: Uint8Array): bigint | null {

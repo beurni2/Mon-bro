@@ -815,7 +815,7 @@ const AUDIENCES: Readonly<
       "refund_owed_xof",
       "refund_state",
     ],
-    // A plan's payment names the plan (B28).
+    // A plan's payment names the plan (B28), and where to pay while the place is held (B18): its buyer's alone.
     Payment: [
       "id",
       "reference",
@@ -839,6 +839,7 @@ const AUDIENCES: Readonly<
       "refunds",
       "problems",
       "case_id",
+      "pay_url",
       "can_check",
       "server_time",
     ],

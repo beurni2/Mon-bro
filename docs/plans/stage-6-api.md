@@ -130,7 +130,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 4c | `api/st6-end` | 0081 (`docs/plans/stage-6-end.md`): the end of a plan nobody has joined: its cancellation, its close, its units back; M18's running plans | F07's failure, with nobody | M13, M14, M18's line |
 | 5 | `api/st6-plans-read` | No migration (`docs/plans/stage-6-reads.md`): the list, the plan, its conditions, the public plan, a shop's open plans; suspension | A14's reads | B15, B16, B31, W01 |
 | 6a | `api/st6-join` | The quote, the acceptances, the place and its payment (`docs/plans/stage-6-join.md`). « Paid joins » stays off on `dev` until 7d | F01, F02, A11 | B17's quote |
-| 6b | `api/st6-partner-page` | The page's address, and the simulated partner's page | | |
+| 6b | `api/st6-partner-page` | The page's address, and the simulated partner's page (`docs/plans/stage-6-partner-page.md`) | | B18 |
 | 6c | `api/st6-admit` | The partner's word and the place; late money; one taken back, or a case decided, before the end; another sum | F03 to F05, F10's first half, F13's admission, P07, CAT-11 | |
 | 6d | `api/st6-leave` | Cancelling a place; a plan cancelled with places paid, by the shop | F06 | |
 | 7a | `api/st6-close` | The roster, the check, the decision | F07, F08, F15 | |

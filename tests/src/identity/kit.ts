@@ -19,7 +19,7 @@ import {
   type FakeStorage,
   type RecordingSms,
 } from "@monbro/api/testing";
-import type { AuthConfig, PartnerAdapter } from "@monbro/api/testing";
+import type { AuthConfig, PartnerAdapter, SimulatedPages } from "@monbro/api/testing";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import type { Sql } from "postgres";
 import { installationId, removeAccounts, syntheticNumber } from "../accounts.ts";
@@ -113,6 +113,8 @@ interface KitOptions {
   readonly limited?: boolean;
   /** The payment partner, where the server has one. */
   readonly partner?: PartnerAdapter;
+  /** That partner's own pages, which `dev`'s server has. */
+  readonly partnerPages?: SimulatedPages;
 }
 
 export function makeKit(options: KitOptions = {}): Kit {
@@ -141,6 +143,7 @@ export function makeKit(options: KitOptions = {}): Kit {
       embedding,
       speech,
       ...(options.partner === undefined ? {} : { partner: options.partner }),
+      ...(options.partnerPages === undefined ? {} : { partnerPages: options.partnerPages }),
     },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
