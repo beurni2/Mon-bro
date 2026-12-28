@@ -1,0 +1,61 @@
+# watch: every half hour, asks Mon Bro's server whether what it does by itself goes on, and tells the founder by an issue
+# assigned to them, which GitHub e-mails, when it doesn't (spec §33; FQ152; docs/plans/stage-6-service-page.md).
+# Thin on purpose: the logic and its tests are in tools/ci/watch_steps.py and watch_steps_test.py, which reads this file.
+# It holds no secret, only the job's token, which may read this repository and write its issues.
+# GitHub starts a scheduled run late, or drops it, when it's busy, most of all at the top of the hour, and stops
+# scheduling at all after 60 days without activity in a public repository (docs/LIMITATIONS.md, 2026-12-28).
+# CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+name: watch
+
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: Open the issue as a trial, to see that its e-mail comes. The next run closes it.
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One look at a time, so that two never open two issues.
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  look:
+    name: look
+    # A run started by hand from a branch would run that branch's script with the right to write issues.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # GitHub's download can stand still until its job is cut (docs/LIMITATIONS.md, 2026-12-28): asked for once more.
+      - id: files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - if: steps.files.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - name: look
+        timeout-minutes: 13
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TRIAL: ${{ inputs.trial }}
+        run: python3 tools/ci/watch_steps.py look
