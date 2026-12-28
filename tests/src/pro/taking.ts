@@ -69,8 +69,15 @@ export class Taking {
     return place(made(await this.leave(placeId, who)));
   }
 
-  /** `its` buyer's case, answered by the shop, up to the decision that gives everything back, still to be sent (T43; F14). */
-  async deciding(at: Ready, its: Taken): Promise<() => Promise<LightMyRequestResponse>> {
+  /**
+   * `its` buyer's case, answered by the shop, up to its decision, still to be sent (T43; F14): the one that gives
+   * everything back, unless `decision` says the shop was right.
+   */
+  async deciding(
+    at: Ready,
+    its: Taken,
+    decision: "given_back" | "supplied_as_agreed" = "given_back",
+  ): Promise<() => Promise<LightMyRequestResponse>> {
     const { kit } = this;
     const write = (who: { access: string }, path: string, payload?: Json, version?: number) =>
       call(kit, "POST", path, who.access, {
@@ -91,11 +98,11 @@ export class Taking {
     made(await write(at.owner, `${cases}/${side}/messages`, { text: "C’est une erreur de notre part." }));
     const version = await standsAt();
     const preview = answered(await write(admin, `${path}/decision-previews`));
-    const decision = {
-      ...{ preview_id: preview["preview_id"], decision: "given_back", message: "La boutique a reconnu son erreur." },
+    const said = {
+      ...{ preview_id: preview["preview_id"], decision, message: "Nous avons lu ce que la boutique a écrit." },
       ...{ shop_message: "Le dossier est clos.", reason: "La boutique l’a écrit." },
     };
-    return () => write(admin, `${path}/decision`, decision, version);
+    return () => write(admin, `${path}/decision`, said, version);
   }
 
   /** The partner takes back what it took for this place; it says so when it's next heard (F10). */

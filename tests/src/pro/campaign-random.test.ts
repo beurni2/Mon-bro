@@ -160,12 +160,14 @@ interface Outcome {
   readonly price: number | null;
   readonly due_now: number;
   readonly bought: number | null;
+  /** What became of what they collect: reserved for them, or its piece given back. */
+  readonly holds: string | null;
   /** The partner had its money when the plan was decided. */
   readonly in_time: boolean;
 }
 const outcomes = (planId: string) => kit.sql<Outcome[]>`
   SELECT r.id, w.counted, r.ended_because AS ended, o.state, o.final_price_xof::int AS price, o.due_now_xof::int AS due_now,
-         v.total_xof::int AS bought,
+         v.total_xof::int AS bought, v.state AS holds,
          EXISTS (SELECT 1 FROM app.payment p JOIN app.simulated_movement m ON m.reference = p.reference
                  WHERE p.order_id = o.id AND m.kind = 'collection' AND m.settles_as = 'confirmed'
                    AND m.settles_at <= e.ended_at) AS in_time
@@ -244,6 +246,8 @@ async function played(number: number): Promise<void> {
     expect(one.state, `${one.id}: nobody waits any more`).not.toBe("open");
     // Sold at the one price, or not at all: with the purchase, and never one without the other (T36).
     expect([one.price, one.bought]).toEqual(one.price === null ? [null, null] : [end.final, end.final]);
+    // It holds a piece for its buyer until it's collected, or until their money goes back (F10).
+    if (one.bought !== null) expect(one.holds, one.id).toBe(one.ended === null ? "reserved" : "resolved");
     if (one.counted !== true) {
       expect([one.state, one.price]).toEqual(["cancelled", null]);
       continue;
@@ -269,7 +273,7 @@ async function played(number: number): Promise<void> {
   const [line] = await kit.sql<Json[]>`
     SELECT on_hand, free, reserved, pooled, uncovered FROM app.branch_stock
     WHERE branch_id = ${at.branchId} AND on_hand > 0`;
-  const held = all.filter(({ bought }) => bought !== null).length;
+  const held = sold.size;
   expect(line).toEqual({ on_hand: UNITS, free: UNITS - held, reserved: held, pooled: 0, uncovered: 0 });
 
   seen.tooFew += end.final === null ? 1 : 0;

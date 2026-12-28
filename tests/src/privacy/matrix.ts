@@ -5506,6 +5506,12 @@ export const MATRIX: readonly Row[] = [
         cells: FINANCE_CELLS(studio(200)),
       })),
       {
+        name: "the payment of a place that counted in a plan since decided",
+        database: "answers",
+        params: (world) => ({ payment_id: planted(world).campaigns.places.counted.payment }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
         name: "an unknown payment",
         database: "answers",
         params: paymentAt("unknown"),

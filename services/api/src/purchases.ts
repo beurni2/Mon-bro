@@ -20,8 +20,8 @@
 // reissue locks one reservation and its code, so no two transactions wait on each other there.
 //
 // A purchase's state is read at each read (T1): collected once redeemed; cancelled once its reservation
-// ended otherwise or reads past its deadline with no case holding it, whatever has been released; ready
-// until then. Its buyer reads it (B23, B24) with the receipt, never the staff member who confirmed it; the
+// ended otherwise, reads past its deadline with no case holding it, or was a plan's and ended with its buyer's money,
+// whatever has been released; ready until then. Its buyer reads it (B23, B24) with the receipt, never the staff member who confirmed it; the
 // branch's staff with `confirm_pickups` read it at the counter (M16, M17) with that member's role, never a
 // code, the buyer or the request (T8, T13; FQ48). Anyone else NOT_FOUND (T7).
 
@@ -30,7 +30,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person, StaffRole } from "./authz/actor.ts";
 import { CAPABILITIES_BY_ROLE } from "./authz/capabilities.ts";
-import { campaignPart, fromPlan, ofPlan, paymentPart, type PlanPart } from "./campaign-purchases.ts";
+import { campaignPart, fromPlan, ofPlan, paymentPart, type PlanPart, type Reader } from "./campaign-purchases.ts";
 import { versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outcome, type Receipt } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -40,7 +40,7 @@ import type { Fee } from "./offer-states.ts";
 import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { secondsLeft } from "./read-limits.ts";
-import { heldAt, releaseLapsed } from "./reservation-holds.ts";
+import { heldAt, heldByCase, releaseLapsed } from "./reservation-holds.ts";
 import { agreedVariant, agreedVersion, offerAgreed, type SourceType } from "./reservation-making.ts";
 import { myReviewOf, reviewsOfPurchases, type ReviewRow } from "./review-reads.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
@@ -152,7 +152,7 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
            r.alternative, r.quantity, r.total_xof::int4 AS total_xof, r.source, r.fees, ov.warranty_months,
            (CASE WHEN ${readState(tx, at)} = 'ready' THEN p.amount_due_xof ELSE 0 END)::int4 AS amount_due_xof,
            ${us(tx, tx`r.deadline`)} AS deadline_us, ${us(tx, tx`p.created_at`)} AS created_us,
-           ${readState(tx, at)} AS state, r.on_hold, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
+           ${readState(tx, at)} AS state, ${heldByCase(tx)} AS on_hold, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
            z.name AS zone_name, ${ofPlan(tx, at)}, snapshot.version AS product,
            CASE WHEN d.id IS NULL THEN NULL ELSE ${us(tx, tx`d.handed_over_at`)} END AS handed_over_us,
            d.branch_name AS receipt_branch_name, d.zone_id AS receipt_zone_id, d.zone_name AS receipt_zone_name,
@@ -221,7 +221,12 @@ export async function receiptsOf(
 }
 
 /** The fields the buyer and the branch both read (the contract's purchaseFields). */
-function fieldsOf(row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow): Record<string, unknown> {
+function fieldsOf(
+  row: PurchaseRow,
+  deps: Pick<Deps, "storage">,
+  now: ServerNow,
+  reader: Reader,
+): Record<string, unknown> {
   const receipt = receiptOf(row, deps);
   return {
     id: row.id,
@@ -234,7 +239,7 @@ function fieldsOf(row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow)
     on_hold: row.on_hold,
     reservation_id: row.reservation_id,
     deadline: instant(row.deadline_us),
-    ...campaignPart(row),
+    ...campaignPart(row, reader),
     ...(receipt === undefined ? {} : { receipt }),
     server_time: contractInstant(now.epochMicroseconds),
   };
@@ -250,15 +255,15 @@ const reviewable = (row: PurchaseRow, review?: ReviewRow) =>
 
 /** The contract's Purchase, for its buyer: its review once written; never who confirmed the handover. */
 const purchaseOf = (row: PurchaseRow, review: ReviewRow | undefined, deps: Pick<Deps, "storage">, now: ServerNow) => ({
-  ...fieldsOf(row, deps, now),
+  ...fieldsOf(row, deps, now, "buyer"),
   ...paymentPart(row),
   ...(review === undefined ? {} : { review: myReviewOf(review) }),
   reviewable: reviewable(row, review),
 });
 
 /** The contract's BranchPurchase, for the branch's counter: the role that confirmed it, kept for audit. */
-const branchPurchaseOf = (row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow) => ({
-  ...fieldsOf(row, deps, now),
+const branchPurchaseOf = (row: PurchaseRow, deps: Pick<Deps, "storage">, now: ServerNow, reader: Reader) => ({
+  ...fieldsOf(row, deps, now, reader),
   ...(row.handed_over_by === null ? {} : { handed_over_by: row.handed_over_by }),
 });
 
@@ -273,11 +278,11 @@ const summaryOf = (row: PurchaseRow) => ({
   ...(row.handed_over_us === null ? {} : { handed_over_at: instant(row.handed_over_us) }),
   on_hold: row.on_hold,
   reviewable: reviewable(row),
-  ...campaignPart(row),
+  ...campaignPart(row, "buyer"),
 });
 
 /** The contract's BranchPurchaseSummary: its product built as the BranchPurchase's (`productOf`). */
-const branchSummaryOf = (row: PurchaseRow, deps: Pick<Deps, "storage">) => ({
+const branchSummaryOf = (row: PurchaseRow, deps: Pick<Deps, "storage">, reader: Reader) => ({
   id: row.id,
   reference: row.reference,
   state: row.state,
@@ -287,7 +292,7 @@ const branchSummaryOf = (row: PurchaseRow, deps: Pick<Deps, "storage">) => ({
   amount_due_xof: row.amount_due_xof,
   on_hold: row.on_hold,
   deadline: instant(row.deadline_us),
-  ...campaignPart(row),
+  ...campaignPart(row, reader),
   ...(row.handed_over_us === null ? {} : { handed_over_at: instant(row.handed_over_us) }),
 });
 
@@ -399,7 +404,7 @@ export async function getBranchPurchase(
     const who = await mayConfirm(deps, tx, request, branchId);
     if ("refusal" in who) return who;
     if (!(await atBranch(tx, purchaseId, branchId))) return NOT_FOUND;
-    return { value: branchPurchaseOf(await readOne(tx, purchaseId, who.now), deps, who.now) };
+    return { value: branchPurchaseOf(await readOne(tx, purchaseId, who.now), deps, who.now, who.reader) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "branch", "BranchPurchase", answer.value);
@@ -495,9 +500,9 @@ function viewFilter(tx: postgres.TransactionSql, view: BranchView | undefined, a
     case undefined:
       return tx`true`;
     case "ready":
-      return tx`(${readState(tx, at)} = 'ready' AND NOT r.on_hold)`;
+      return tx`(${readState(tx, at)} = 'ready' AND NOT ${heldByCase(tx)})`;
     case "on_hold":
-      return tx`(${readState(tx, at)} = 'ready' AND r.on_hold)`;
+      return tx`(${readState(tx, at)} = 'ready' AND ${heldByCase(tx)})`;
     case "collected":
     case "cancelled":
       return tx`${readState(tx, at)} = ${view}`;
@@ -567,7 +572,7 @@ export async function listBranchPurchases(
     const last = page.more ? page.rows.at(-1) : undefined;
     return {
       page: {
-        items: page.rows.map((row) => branchSummaryOf(row, deps)),
+        items: page.rows.map((row) => branchSummaryOf(row, deps, who.reader)),
         ...(last === undefined ? {} : { next_cursor: last.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },
@@ -847,7 +852,7 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
         ...(seen.intent_id === null ? {} : { intent_id: seen.intent_id }),
       },
     });
-    const value = branchPurchaseOf(await readOne(tx, purchaseId, now), deps, now);
+    const value = branchPurchaseOf(await readOne(tx, purchaseId, now), deps, now, "counter");
     return { ok: { status: 201, audience: "branch", schema: "BranchPurchase", value, now } };
   });
 }
