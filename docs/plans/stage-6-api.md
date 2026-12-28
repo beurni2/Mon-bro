@@ -141,7 +141,7 @@ The job of a plan's close is written when it's published. Each step is one trans
 | 8b | `api/st6-not-supplied` | A piece the shop can't supply; one nobody collected; savings | F12, A13 | M16, B27 |
 | 9 | `api/st6-studio` | S06, its three acts, the close's delay; the refund's word when Mon Bro cancels; a payment's plan, an archived product's plans, and the cases and payments to check of one plan | FQ143 | S06 |
 | 10 | `api/st6-guided-terms` | Guided terms for a plan (ai §10.1), evaluated before its switch | ai's gate | M13 |
-| 11 | `api/st6-dev-plans` | An `ops` script that fills a plan on `dev` with sample buyers, for the tries. Its own CI pull request for the workflow's line (T58) | | All of it |
+| 11 | `api/st6-dev-plans` | Three acts of the script `money` that fill a plan on `dev` with sample buyers, for the tries (`docs/plans/stage-6-sample-buyers.md`) | | All of it |
 
 - The contract goes first, so the app and web lanes build on the mock from the start. 2a and 2b come before slice 3; 2c can follow 4c.
 - **Two switches keep `dev` honest while it's built:** no plan can be published there before one can end, and none joined before a buyer's money and purchase can follow the close.
