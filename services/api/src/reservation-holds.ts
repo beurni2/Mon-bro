@@ -14,10 +14,10 @@
 //
 // A reservation made at a price has no request and no offer (ADR-072): only its ids differ here. One a Plan d'offre made
 // (./campaign-purchases.ts) has no hold to lapse: its buyer paid online, so it waits for them past its last day too, and
-// no deadline ever ends it (T43; FQ135; `lapsedAt`). It ends with their money: the partner takes their payment back, or a
-// case decides it's returned. Their place in the plan then ends, and what it gave them reads ended from that instant
-// (`endedWithMoney`), whatever still holds its unit: a job gives that back a moment later (./campaign-end.ts
-// `endPurchase`), since the money's locks come after the line's (T24).
+// no deadline ever ends it (T43; FQ135; `lapsedAt`). It ends with their money: the partner takes their payment back, a
+// case decides it's returned, or the shop says it can't supply it (FQ140). Their place in the plan then ends, and what it
+// gave them reads ended from that instant (`endedWithMoney`), whatever still holds its unit: a job gives that back a
+// moment later (./campaign-end.ts `endPurchase`), since the money's locks come after the line's (T24).
 //
 // A release at the deadline never touches the request: its lock comes before the line's (ADR-042), so a
 // command holding a line can't take it. A request whose hold has passed reads as it would unreserved

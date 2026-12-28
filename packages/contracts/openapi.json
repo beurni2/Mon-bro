@@ -42698,9 +42698,9 @@
                     }
                   },
                   "corrected": {
-                    "summary": "A part of what was paid for the rice given back since: its saving stays as it was (A13)",
+                    "summary": "A part of what was paid for the rice given back since, its product returned: it saved nothing (A13)",
                     "value": {
-                      "total_xof": 500,
+                      "total_xof": 0,
                       "items": [
                         {
                           "purchase_id": "pur_debby_riz_25kg",
@@ -42750,8 +42750,69 @@
                             "total_xof": 14300,
                             "confirmed_at": "2026-12-03T11:00:00Z"
                           },
-                          "saved_xof": 500,
+                          "saved_xof": 0,
                           "refunded_xof": 1000,
+                          "corrected_at": "2026-12-04T08:15:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-04T09:30:00Z"
+                    }
+                  },
+                  "given_back": {
+                    "summary": "All that was paid for the rice given back since: it stays in the list, and saved nothing (A13)",
+                    "value": {
+                      "total_xof": 0,
+                      "items": [
+                        {
+                          "purchase_id": "pur_debby_riz_25kg",
+                          "product": {
+                            "variant": {
+                              "id": "var_riz_parfume_marque_du_marche_25kg",
+                              "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                              "brand": "Marque du Marché",
+                              "grade": "parfumé",
+                              "generic": false,
+                              "pack": {
+                                "count": 1,
+                                "size": {
+                                  "value": 25,
+                                  "unit": "kg"
+                                },
+                                "container": "sac"
+                              },
+                              "attributes": []
+                            },
+                            "catalog_version": 1,
+                            "condition": "new",
+                            "alternative": false
+                          },
+                          "quantity": 1,
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "paid_xof": 13800,
+                          "collected_at": "2026-12-03T16:00:00Z",
+                          "reference": {
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14300,
+                            "total_xof": 14300,
+                            "confirmed_at": "2026-12-03T11:00:00Z"
+                          },
+                          "saved_xof": 0,
+                          "refunded_xof": 13800,
                           "corrected_at": "2026-12-04T08:15:00Z"
                         }
                       ],
@@ -116910,7 +116971,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "With `reference`: its total less what was paid, or 0 when that isn't more, or when all that was paid for the product was given back since. Never negative, and never more because a sum was given back (A13). In whole F CFA."
+            "description": "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). Never negative. In whole F CFA."
           },
           "refunded_xof": {
             "type": "integer",
@@ -116927,7 +116988,7 @@
         }
       },
       "SavingReference": {
-        "description": "What the saving is measured against: the lowest price that counted at another merchant's shop when the buyer reserved, for the same pack, new, kept with the reservation (FQ109; T45). Never a budget.",
+        "description": "What the saving is measured against: the lowest price that counted at another merchant's shop when the buyer reserved, for the same pack, new, kept with the reservation (FQ109; T45). Of a Plan d'offre, that's when its one price was set and became theirs, not when they joined. Never a budget.",
         "type": "object",
         "required": [
           "shop",
@@ -116971,7 +117032,7 @@
           "total_xof": {
             "type": "integer",
             "minimum": 0,
-            "description": "The sum of `saved_xof` over every purchase, not this page's alone, so it may pass one amount's bound. In whole F CFA."
+            "description": "The sum of `saved_xof` over every purchase, not this page's alone, so it may pass one amount's bound; but for those with `simulated: true`, since nobody saved real money there (T44, T45). In whole F CFA."
           },
           "items": {
             "type": "array",
@@ -120460,7 +120521,7 @@
         "additionalProperties": false
       },
       "StudioCaseDecisionPreview": {
-        "description": "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Changes nothing.",
+        "description": "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Once the shop itself said that it can't supply it (`reportPurchaseNotSupplied`; FQ140), given_back alone, at once: it moves nothing more. Changes nothing.",
         "type": "object",
         "required": [
           "preview_id",
@@ -120499,7 +120560,7 @@
               "shop_question",
               "shop_answer"
             ],
-            "description": "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are."
+            "description": "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are, and once it said that it can't supply it."
           },
           "expires_at": {
             "type": "string",

@@ -625,7 +625,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 3.
 - **FQ109. What proves a saving.**
     - Spec §20 asks for a "reference amount, dated evidence, equivalent variant/condition", and doesn't say which price is the reference when several shops have one, nor whether a purchase made through Trouve-moi ça counts.
-    - **Default:** the lowest price another shop had confirmed for the same pack, new, in the buyer's zones, at the moment they reserved. When it isn't higher than what was paid, or there's none, the purchase shows what was paid and stays out of the total. Every collected purchase is measured the same way, whatever feature it came from, because Mes économies belongs to Moi and shows only what was bought.
+    - **Default:** the lowest price another shop had confirmed for the same pack, new, in the buyer's zones, at the moment they reserved. When it isn't higher than what was paid, or there's none, the purchase shows what was paid and stays out of the total. Every collected purchase is measured the same way, whatever feature it came from, because Mes économies belongs to Moi and shows only what was bought. (Stage 6, `docs/plans/stage-6-savings.md`: of a Plan d'offre, the moment is when its one price is set and becomes theirs, a few moments after the close, not when they joined: nobody knew the price then. And a purchase whose money came back, its product returned or never received, saved nothing.)
     - The other readings: the middle price, or the highest one, which would both show larger savings; or only the purchases made from Le Prix du Jour.
     - Needed by: Stage 3.
 - **FQ110. How long a private price answer holds.**

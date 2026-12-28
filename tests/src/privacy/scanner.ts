@@ -526,7 +526,7 @@ const AUDIENCES: Readonly<
     Savings: ["total_xof", "items", "next_cursor", "server_time"],
     Saving: [
       ...["purchase_id", "product", "quantity", "branch", "paid_xof", "collected_at", "simulated"],
-      ...["reference", "saved_xof"],
+      ...["reference", "saved_xof", "refunded_xof", "corrected_at"],
     ],
     SavingReference: ["shop", "amount_xof", "total_xof", "confirmed_at"],
     // The prices a buyer waits for (B25; T8, T46): their target and zones, and the lowest price that reaches it now.
@@ -2994,6 +2994,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   publishBranchCampaign: [squares("branch", "product", "variant", "image")],
   getBranchCampaign: [squares("branch", "product", "variant", "image")],
   cancelBranchCampaign: [squares("branch", "product", "variant", "image")],
+  reportPurchaseNotSupplied: [squares("branch", "product", "variant", "image")],
   listBranchCampaigns: [squares("branch", "items", "[]", "product", "variant", "image")],
   registerBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
   updateBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],

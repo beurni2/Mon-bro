@@ -61,4 +61,4 @@ A plan's reservation can be `resolved` only once its buyer's place has ended, an
 ## 7. What the next slices take from here
 
 - **8a, `api/st6-counter`** (done, `docs/plans/stage-6-counter.md`): the handover itself. The reservation's own row doesn't settle it: a place ends, and a case opens, under the order's lock. So it reads again, once it holds the order, that the purchase hasn't ended and that no case holds it (T25; `endedWithMoney`, `heldByCase`, not the stored `on_hold`), and the database refuses `collected` for a place that has ended. Its tests are also the first to read `handed_over`, and what's left to collect apart from the counter's total.
-- **8b, `api/st6-not-supplied`:** « Je ne peux pas fournir » (M16) ends a purchase by this same path, and its reason is said at the counter.
+- **8b, `api/st6-not-supplied`** (done, `docs/plans/stage-6-not-supplied.md`): « Je ne peux pas fournir » (M16) ends a purchase by this same path, and its reason is said at the counter.

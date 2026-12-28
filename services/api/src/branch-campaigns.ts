@@ -68,9 +68,10 @@ type MayReplay = (tx: Tx) => Promise<Refusing>;
 
 /**
  * What a command on the branch's plans is known by (T54): its caller, its key if it has one, and who may read its answer
- * again: whoever may publish there, once `unseen`, for a command about one plan, finds that plan at the branch (T7).
+ * again: whoever may publish there, once `unseen`, for a command about one plan or one purchase, finds it at the branch
+ * (T7).
  */
-function receiptOf(
+export function receiptOf(
   deps: Deps,
   request: FastifyRequest,
   operationId: string,
@@ -91,7 +92,7 @@ function receiptOf(
 }
 
 /** A command without its key: refused as any other of the caller's, then for the key. */
-async function keyless(deps: Deps, reply: FastifyReply, mayReplay: MayReplay): Promise<FastifyReply> {
+export async function keyless(deps: Deps, reply: FastifyReply, mayReplay: MayReplay): Promise<FastifyReply> {
   const refused = await deps.sql.begin(mayReplay);
   if (refused) return problem(reply, refused.refusal, refused.facts);
   return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
