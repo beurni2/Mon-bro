@@ -158,7 +158,15 @@ export {
 } from "./media/testing.ts";
 export { mp4LengthMs } from "./media/mp4.ts";
 export { marginOf, SQUARE_SIDES } from "./media/squares.ts";
-export { failureKind, isTransient, runWorker, workOnce, type LogSink, type WorkerDeps } from "./worker-loop.ts";
+export {
+  failureKind,
+  isTransient,
+  PAYERS_AT_ONCE,
+  runWorker,
+  workOnce,
+  type LogSink,
+  type WorkerDeps,
+} from "./worker-loop.ts";
 export {
   ensureRetention,
   RETENTION_BATCH,

@@ -323,7 +323,7 @@ export interface OwnZones {
 
 /** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
 export type PlantedPlan =
-  "first" | "competitor" | "over" | "shown" | "ended" | "leaving" | "again" | "joined" | "joining";
+  "first" | "competitor" | "over" | "shown" | "ended" | "sold" | "leaving" | "again" | "joined" | "joining";
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
 export type PaymentOf =
@@ -675,9 +675,15 @@ export interface PlantedWorld extends World {
    */
   readonly campaigns: Readonly<Record<PlantedPlan, string>> & {
     readonly open: { readonly branch: string; readonly registration: string };
-    /** The two buyers' places in `joined`; and the owning buyer's in `ended`, whose shop then cancelled it. */
+    /**
+     * The two buyers' places in `joined`; the owning buyer's in `ended`, whose shop then cancelled it; and in `sold`,
+     * which was decided, the owning buyer's, who counted, and the other's, whose money never came.
+     */
     readonly places: Readonly<
-      Record<"buyer.owner" | "buyer.other" | "cancelled", { readonly id: string; readonly payment: string }>
+      Record<
+        "buyer.owner" | "buyer.other" | "cancelled" | "counted" | "late",
+        { readonly id: string; readonly payment: string }
+      >
     >;
     /** What someone who's no role read of `shown` before « Payer ». */
     readonly strangersQuote: string;
@@ -1660,6 +1666,10 @@ const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
 /** When the addresses with their own check were added: after their shops' files (FQ146). */
 const ADDED_AT = "2026-12-02T09:00:00Z";
+/** `now`, `hours` hours earlier; and an instant of the server's as text. */
+const hoursAgo = (now: ServerNow, hours: number): ServerNow =>
+  Object.assign({}, now, { epochMicroseconds: now.epochMicroseconds - BigInt(hours * 3_600_000_000) });
+const isoOf = (now: ServerNow) => new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
 /** When the owning buyer reserved at the first branch's price of the day (`plantPriced`). */
 const PRICED_AT = "2026-12-03T14:00:00Z";
 /**
@@ -5144,12 +5154,12 @@ export async function plantWorld(
       }
     });
     const now = await sql.begin((tx) => clock.sample(tx));
-    const plain = (keeper: { user: string; branch: string }, places = 2) =>
+    const plain = (keeper: { user: string; branch: string }, places = 2, change = {}) =>
       plantedWithUnits(
         sql,
         {
           ...{ branchId: keeper.branch, variantId: pack, imageId: images.approved, personId: keeper.user, places },
-          change: { simulated: true },
+          change: { simulated: true, ...change },
         },
         now,
       );
@@ -5159,8 +5169,12 @@ export async function plantWorld(
     await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
     const [ended, leaving, again] = [await plain(owner), await plain(owner), await plain(owner)];
     const [joined, joining] = [await plain(owner, 4), await plain(owner, 200)];
+    // One that closed an hour ago, after an hour.
+    const [opened, closed] = [isoOf(hoursAgo(now, 2)), isoOf(hoursAgo(now, 1))];
+    const hour = { published_at: opened, opens_at: opened, closes_at: closed, cancel_before: closed };
+    const sold = await plain(owner, 2, hour);
     return {
-      ...{ ...ids, over, ended, leaving, again, joined, joining },
+      ...{ ...ids, over, ended, sold, leaving, again, joined, joining },
       open: { branch: paid.branch, registration },
     };
   }
@@ -5168,19 +5182,22 @@ export async function plantWorld(
   /**
    * The two buyers' places in the plan `joined`, as joinCampaign leaves one: the owning buyer's, which the partner's word
    * then confirmed; the other's, still being paid. And the owning buyer's, paid, in `ended`, which its shop then cancels
-   * (`by`), its worker still to come. Each is its buyer's alone (T9), its payment Studio's finance's too.
+   * (`by`), its worker still to come; and both in `sold`, decided since: the owning buyer's counted, the other's payment
+   * never came. Each is its buyer's alone (T9), its payment Studio's finance's too.
    * And a quote of `quoted` that `stranger`, who's no role, holds.
    */
   async function plantPlaces(
-    { joined, ended, shown: quoted }: Readonly<Record<"joined" | "ended" | "shown", string>>,
+    { joined, ended, sold, shown: quoted }: Readonly<Record<"joined" | "ended" | "sold" | "shown", string>>,
     stranger: string,
     by: string,
   ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote">> {
     const partner = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
     const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean, campaignId = joined) => {
-      const label = campaignId === joined ? `${role}'s place` : `${role}'s place in a plan since cancelled`;
+      const since = { [joined]: "", [ended]: " in a plan since cancelled", [sold]: " in a plan since decided" };
+      const label = `${role}'s place${since[campaignId] ?? ""}`;
       const { place, theirs } = await sql.begin(async (tx) => {
-        const now = await clock.sample(tx);
+        const sampled = await clock.sample(tx);
+        const now = campaignId === sold ? hoursAgo(sampled, 1.5) : sampled;
         const made = await plantPlace(tx, { campaignId, userId, partner }, now);
         return { place: made, theirs: paid ? [await confirmPlace(tx, made.id, now)] : [] };
       });
@@ -5219,10 +5236,17 @@ export async function plantWorld(
       "buyer.owner": await planted("buyer.owner", owner, true),
       "buyer.other": await planted("buyer.other", other, false),
       cancelled: await planted("buyer.owner", owner, true, ended),
+      counted: await planted("buyer.owner", owner, true, sold),
+      late: await planted("buyer.other", other, false, sold),
     };
     await sql.begin(async (tx) => {
-      const at = new Date(Number((await clock.sample(tx)).epochMicroseconds / 1000n)).toISOString();
+      const at = isoOf(await clock.sample(tx));
       await plantEnd(tx, { campaignId: ended, at, by, change: { confirmed: 1 } });
+      const change = { outcome: "successful", confirmed: 1, final_xof: 15_000 };
+      await plantEnd(tx, { campaignId: sold, at, change });
+      await tx`
+        INSERT INTO app.campaign_roll (campaign_id, participation_id, listed, counted, because)
+        SELECT ${sold}, participation_id, listed, counted, because FROM app.places_at_close(${sold})`;
     });
     const strangersQuote = random("cqt");
     await sql.begin(async (tx) => {
