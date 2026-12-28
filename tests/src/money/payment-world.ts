@@ -216,6 +216,8 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     partner,
     /** The simulated partner's own side: what it holds, and the messages it sends. */
     theirs,
+    /** A day's statement as its books give it, whatever a test makes of the one we get. */
+    books: (day: string) => simulated.statement(day),
     signingKey,
     storage,
     app,

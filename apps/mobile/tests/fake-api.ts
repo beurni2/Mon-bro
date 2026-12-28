@@ -1276,7 +1276,15 @@ function shopAnswer(method: string, path: string): Response | null {
   const found = world.shops.get(id);
   if (!found) return refusal(404, "NOT_FOUND");
   if (route[2]) return json(200, world.shopReviews.get(id) ?? { summary: { reviews: 0 }, items: [] });
-  return json(200, { server_time: SERVER_TIME, ...found });
+  // Its plans that run or will: all it has to say of them (`PublicStorefrontView.campaigns`).
+  const plans = world.plans.filter(
+    (plan) => slug(plan.shop) === id && ["scheduled", "open"].includes(planStateOf(plan)),
+  );
+  return json(200, {
+    server_time: plans.length > 0 ? world.priceTime : SERVER_TIME,
+    ...found,
+    ...(plans.length > 0 ? { campaigns: plans.map(planCardBody) } : {}),
+  });
 }
 
 function proAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
@@ -3888,6 +3896,8 @@ export type FakePlan = {
   address?: string;
   /** From how many buyers, the price of each. The last one's count is the plan's places. */
   steps: [from: number, price: number][];
+  /** How many it takes, when the last price comes before the last place. */
+  places?: number;
   upfront: { kind: "deposit" | "full"; amount: number };
   opensAt: string;
   closesAt: string;
@@ -3969,7 +3979,7 @@ function planCardBody(plan: FakePlan) {
     full_for_now: plan.full && state === "open",
     suspended: plan.suspended && (state === "open" || state === "scheduled"),
     confirmed: plan.confirmed,
-    places: plan.steps.at(-1)?.[0] ?? 0,
+    places: plan.places ?? plan.steps.at(-1)?.[0] ?? 0,
     minimum: plan.minimum,
     ...(plan.ended ? {} : { provisional_xof: unit }),
     ...(plan.ended === "successful" ? { final_xof: unit } : {}),
@@ -3999,7 +4009,7 @@ function planBody(plan: FakePlan) {
     lowest_xof: steps.at(-1)?.[1] ?? 0,
     tiers: steps.map(([from, price], index) => ({
       from,
-      to: (steps[index + 1]?.[0] ?? from + 1) - 1,
+      to: (steps[index + 1]?.[0] ?? (plan.places ?? from) + 1) - 1,
       unit_xof: price,
       current: price === (unit ?? card.final_xof),
       ...plantedInPlan,
@@ -4464,8 +4474,8 @@ export type FakeSaving = {
   paid: number;
   collectedAt: string;
   reference: { shop: string; zone: Place; amount: number; confirmedAt: string } | null;
-  /** Given back since they collected it; `all` of what the product cost, when true (A13). */
-  givenBack?: { amount: number; at: string; all?: boolean };
+  /** Given back since they collected it: it saved nothing any more (A13). */
+  givenBack?: { amount: number; at: string };
 };
 /** What no buyer may read there, planted in each: who else keeps it, and a budget nothing is measured by (T45). */
 export const SAVED_SENTINELS = { kept_by: "Debby-sentinel-b26", budget_xof: 765_432 };
@@ -4517,7 +4527,7 @@ function savingBody({ id, entry, quantity = 1, shop, paid, collectedAt, referenc
             total_xof: total,
             confirmed_at: reference.confirmedAt,
           },
-          saved_xof: givenBack?.all ? 0 : Math.max(0, total - paid),
+          saved_xof: givenBack ? 0 : Math.max(0, total - paid),
         }
       : {}),
     ...(givenBack ? { refunded_xof: givenBack.amount, corrected_at: givenBack.at } : {}),

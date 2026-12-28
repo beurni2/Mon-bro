@@ -847,13 +847,14 @@ test("money given back since is said once, in a refund's own words, and never as
   const at = "2026-12-03T18:00:00.000Z";
   world.savings = [
     bought({ quantity: 2, paid: 28_000, givenBack: { amount: 1_000, at } }),
-    bought({ id: "pur_rendu", paid: 13_000, givenBack: { amount: 13_000, at, all: true } }),
+    bought({ id: "pur_rendu", paid: 13_000, givenBack: { amount: 13_000, at } }),
     bought({ id: "pur_sans", reference: null, givenBack: { amount: 2_000, at } }),
   ];
   await open("/economies");
-  // A part: what was paid and what was saved stay as they were.
-  expect(words("saving-pur_riz")).toMatch(/Payé 28 000 F CFA pour 2 .* 600 F CFA économisés 1 000 F CFA remboursés$/u);
-  expect(spoken("saving-pur_riz")).toMatch(/600 francs CFA économisés\. 1000 francs CFA remboursés$/u);
+  // A part: what was paid stays as it was, and it saved nothing.
+  expect(words("saving-pur_riz")).toMatch(/Payé 28 000 F CFA pour 2 .* 1 000 F CFA remboursés$/u);
+  expect(spoken("saving-pur_riz")).toMatch(/\. 1000 francs CFA remboursés$/u);
+  expect([words("saving-pur_riz"), spoken("saving-pur_riz")].join(" ")).not.toContain("économis");
   // All of it: still there, and it saved nothing.
   expect(words("saving-pur_rendu")).toMatch(/Payé 13 000 F CFA .* 13 000 F CFA remboursés$/u);
   expect(words("saving-pur_rendu")).not.toContain("économis");

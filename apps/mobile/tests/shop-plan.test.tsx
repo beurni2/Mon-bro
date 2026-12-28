@@ -10,7 +10,7 @@
 import openapi from "@monbro/contracts/openapi.json";
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Share } from "react-native";
 
 import { persistOptions } from "../src/api/cache.ts";
 import { appTokens, queryClient } from "../src/api/client.ts";
@@ -348,8 +348,29 @@ describe("the plan's page", () => {
     ])
       expect(words).toContain(line);
     expect(words).not.toContain("Prix final");
-    // No button promises what isn't there yet (docs/plans/stage-6-app.md §4).
-    expect(words).not.toContain("Partager");
+  });
+
+  test("« Partager le plan » sends what its public page says, nothing the shop alone reads (T9)", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "dismissedAction", activityType: undefined });
+    boutique();
+    has(example("running"));
+    await open(PAGE);
+    await press("shop-plan-share");
+    const said = share.mock.calls.map(([content]) => ("message" in content ? content.message : undefined));
+    expect(said).toHaveLength(1);
+    expect(plain(said[0])).toBe(
+      `${PRODUCT.title} Neuf · garantie 6 mois Boutique A · Gounghin Simulation — aucun argent réel ` +
+        `https://monbro-site-dev.fly.dev/plan-offre/${FAN}`,
+    );
+    expect(said[0]).not.toMatch(/F CFA|paiement|place|acheteur/u);
+  });
+
+  test.each(["stopped", "verifying", "successful"])("%s: nothing to share", async (name) => {
+    boutique();
+    has(example(name));
+    await open(PAGE);
+    expect(screen.getByTestId("shop-plan")).toBeTruthy();
+    expect(screen.queryByTestId("shop-plan-share")).toBeNull();
   });
 
   test("M15: one final price, what was paid online and what's left to collect, where its pieces are (T36, T38)", async () => {

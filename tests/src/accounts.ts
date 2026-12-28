@@ -53,6 +53,15 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
   for (const table of tables) await tx`ALTER TABLE app.${tx(table)} ENABLE TRIGGER USER`;
 }
 
+/** Removes the differences with the partner `which` selects, with their corrections, their proofs and their history. */
+export async function removeDifferences(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  const aboutThem = ["correction", "difference_proof", "difference_event", "statement_difference"] as const;
+  await unkept(tx, [...aboutThem, "difference"], async () => {
+    for (const table of aboutThem) await tx`DELETE FROM app.${tx(table)} WHERE difference_id IN (${which})`;
+    await tx`DELETE FROM app.difference WHERE id IN (${which})`;
+  });
+}
+
 /**
  * Removes the paid orders `which` selects and the payments and debits `unasked` (nobody asked for), with the cases about
  * them, their debits and refunds, the payouts they're in, the journal's entries about them, and what the partner said of
@@ -86,15 +95,12 @@ export async function removePaidOrders(
   await tx`
     DELETE FROM app.job WHERE subject_id = ANY(${ids})
       OR subject_id IN (SELECT id FROM app.partner_message WHERE about_reference = ANY(${references}))`;
-  const differences = tx`
-    SELECT id FROM app.difference
-    WHERE payment_id = ANY(${ids}) OR refund_id = ANY(${ids}) OR payout_id = ANY(${ids})
-      OR debt_id = ANY(${debts.map(({ id }) => id)})`;
-  const aboutThem = ["correction", "difference_proof", "difference_event", "statement_difference"] as const;
-  await unkept(tx, [...aboutThem, "difference"], async () => {
-    for (const table of aboutThem) await tx`DELETE FROM app.${tx(table)} WHERE difference_id IN (${differences})`;
-    await tx`DELETE FROM app.difference WHERE id IN (${differences})`;
-  });
+  await removeDifferences(
+    tx,
+    tx`SELECT id FROM app.difference
+       WHERE payment_id = ANY(${ids}) OR refund_id = ANY(${ids}) OR payout_id = ANY(${ids})
+         OR debt_id = ANY(${debts.map(({ id }) => id)})`,
+  );
   await removeCases(
     tx,
     tx`SELECT id FROM app.support_case WHERE payment_id = ANY(${payments.map(({ id }) => id)})

@@ -133,6 +133,8 @@ export type ShopPlanView = {
   cancel: Said | null;
   /** It sold nothing: another may start from its prices. */
   again: boolean;
+  /** Buyers can still join it, now or once it opens: « Partager le plan ». */
+  shared: boolean;
 };
 
 const counted = (count: number, one: ProKey, many: ProKey, vars: Record<string, string> = {}) =>
@@ -238,13 +240,15 @@ function backSaid(
   return { text: line(formatAmount(back)), spoken: line(spokenAmount(back)) };
 }
 
-function cancelSaid({ ifCancelled, beingPaid }: ShopPlan): Said | null {
+function cancelSaid({ ifCancelled, beingPaid, confirmed }: ShopPlan): Said | null {
   if (!ifCancelled) return null;
   const said =
     backSaid(ifCancelled.buyers, ifCancelled.back, {
       one: "plans.own.cancel.bodyOne",
       many: "plans.own.cancel.body",
-    }) ?? same(tp("plans.own.cancel.bodyNone"));
+    }) ??
+    // Someone who counts can have their money already: the partner took their payment back (T36).
+    same(tp(confirmed === 0 ? "plans.own.cancel.bodyNone" : "plans.own.cancel.bodyOver"));
   if (beingPaid === 0) return said;
   const also = tp("plans.own.cancel.paying");
   return { text: `${said.text} ${also}`, spoken: `${said.spoken} ${also}` };
@@ -301,7 +305,8 @@ export function shopPlanViewOf(
   const back =
     plan.back === null
       ? null
-      : backSaid(plan.confirmed, plan.back, { one: "plans.own.backToOne", many: "plans.own.backTo" });
+      : // Those it goes back to: one who counted can have their money already (T36).
+        backSaid(plan.back / plan.upfront.amount, plan.back, { one: "plans.own.backToOne", many: "plans.own.backTo" });
   return {
     simulated: plan.simulated,
     title: plan.card.title,
@@ -371,6 +376,7 @@ export function shopPlanViewOf(
     ],
     cancel: may ? cancelSaid(plan) : null,
     again: may && (stage === "unsuccessful" || stage === "cancelled"),
+    shared: live && stage !== "suspended",
   };
 }
 

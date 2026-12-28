@@ -412,6 +412,34 @@ describe("the statements' and differences' examples", () => {
     }
   });
 
+  it("say what came in or left with no line: a day that didn't begin as the one before had ended (T40)", () => {
+    const page = (operation: string, name: string) =>
+      values(operation).find(({ where }) => where.endsWith(`/${name}`))?.value ?? {};
+    const [before, day] = [page("getStudioStatement", "agrees"), page("getStudioStatement", "off_statement")];
+    const its = page("getStudioDifference", "off_statement");
+    const [closed, opened] = [before.partner as JsonObject, day.partner as JsonObject];
+    expect([num(opened.opening_xof) - num(closed.closing_xof), day.off_statement_xof]).toEqual([
+      its.gap_xof,
+      its.gap_xof,
+    ]);
+    expect(day.opening_gap_xof).toBe(num(before.gap_xof) + num(its.gap_xof));
+    expect([its.statement_id, its.day]).toEqual([day.id, day.day]);
+    const all = differences.filter(({ value }) => value.movement === "off_statement");
+    expect(all).toHaveLength(4);
+    for (const { where, value } of all) {
+      expect([value.kind, value.blocks], where).toEqual(["partner_only", []]);
+      // The partner named nothing, and nothing of ours is asked about.
+      expect("reference" in (value.partner as JsonObject), where).toBe(false);
+      for (const about of ["payment", "refund", "payout"]) expect(about in value, `${where} ${about}`).toBe(false);
+      expect(value.can_check, where).toBe(false);
+    }
+    // The account's first day alone should have begun with nothing: no statement is of an earlier one.
+    const first = page("getStudioDifference", "off_statement_first");
+    expect(differences.filter(({ value }) => "first_day" in value).map(({ value }) => value)).toEqual([first]);
+    const days = values("listStudioStatements").flatMap(({ value }) => list(value.items).map((one) => at(one.day)));
+    expect(at(first.day)).toBeLessThan(Math.min(...days));
+  });
+
   it("hold every sale of a payout refused and then found paid, so it isn't paid twice", () => {
     const page = values("getStudioDifference").find(({ where }) => where.endsWith("/paid_after_refusal"))?.value;
     const refused = values("getStudioPayout").find(({ where }) => where.endsWith("/refused"))?.value;
@@ -466,6 +494,9 @@ describe("the statements' and differences' examples", () => {
         case "payout":
           if (less || kind === "partner_only") return ["keep_ours"];
           return kind === "twice" ? ["keep_ours", "loss"] : ["keep_ours", "loss", "partner_fee"];
+        case "off_statement":
+          // Or our side alone, while our accounts may count it already.
+          return out && list(value.options).length > 1 ? ["keep_ours", "loss", "partner_fee"] : ["keep_ours"];
         default:
           return out ? ["keep_ours", "loss", "partner_fee"] : [];
       }
@@ -547,8 +578,9 @@ describe("the statements' and differences' examples", () => {
       expect(value === undefined || one.kind !== "shop_bears", where).toBe(true);
       if (value !== undefined && (one.kind === "partner_fee" || one.kind === "loss"))
         expect(partner?.direction, where).toBe("out");
-      // Ours are kept only on the partner's written answer.
-      expect(one.needs_proof, where).toBe(one.kind === "keep_ours" && list(value?.proofs).length === 0);
+      // Ours are kept only on the partner's written answer, and money that no line says is nothing without it either.
+      const onAnswer = one.kind === "keep_ours" || value?.movement === "off_statement";
+      expect(one.needs_proof, where).toBe(onAnswer && list(value?.proofs).length === 0);
       if (one.kind === "match_payment") {
         expect(ours?.recorded, where).toBe(false);
         expect(of("refund"), where).toBeGreaterThanOrEqual(0);

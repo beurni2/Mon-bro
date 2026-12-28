@@ -1821,6 +1821,7 @@
       "closing": "À la fin du jour",
       "openingGap": "Différence au début du jour",
       "fromBefore": "Elle vient des jours d’avant.",
+      "fromBeforeToo": "Elle compte aussi ce qu’ont laissé les jours d’avant.",
       "gap": "Différence à la fin du jour",
       "otherDay": "Un même mouvement ne compte pas le même jour chez nous et chez le partenaire.",
       "toCover": "À remettre chez le partenaire, en tout",
@@ -1852,7 +1853,11 @@
       "partner_only_in": "{movement} : {amount}. Mon Bro n’avait rien noté pour cet argent.",
       "both": "{movement} : {ours} chez nous, {partner} chez le partenaire.",
       "asked": "{movement} : {ours} demandés, {partner} chez le partenaire.",
-      "inParts": "{movement} : {amount} demandés. Le partenaire a la même somme, en plusieurs fois."
+      "inParts": "{movement} : {amount} demandés. Le partenaire a la même somme, en plusieurs fois.",
+      "offStatementIn": "{movement} : {amount}. Le {day}, le compte chez le partenaire a commencé avec cette somme de plus que la veille au soir.",
+      "offStatementOut": "{movement} : {amount}. Le {day}, le compte chez le partenaire a commencé avec cette somme de moins que la veille au soir.",
+      "firstDayIn": "{movement} : {amount}. Le compte chez le partenaire avait déjà cette somme au début du {day}.",
+      "firstDayOut": "{movement} : {amount}. Il manquait déjà cette somme au compte chez le partenaire au début du {day}."
     },
     "movement": {
       "payment": "Paiement d’un acheteur",
@@ -1862,7 +1867,9 @@
       "shop_return": "Argent rendu par une boutique",
       "fee": "Frais du partenaire",
       "otherIn": "Argent entré, sans explication",
-      "otherOut": "Argent sorti, sans explication"
+      "otherOut": "Argent sorti, sans explication",
+      "offStatementIn": "Argent entré, absent des relevés",
+      "offStatementOut": "Argent sorti, absent des relevés"
     },
     "state": {
       "open": "À régler",
@@ -1979,7 +1986,8 @@
       "choices": {
         "soon": "Mon Bro vient d’interroger le partenaire. Les choix pour régler cette différence peuvent s’afficher ici dans quelques minutes : actualisez la page.",
         "later": "Les choix pour régler cette différence peuvent s’afficher ici après un prochain relevé ou une réponse du partenaire.",
-        "others": "D’autres choix peuvent s’ajouter après un prochain relevé ou une réponse du partenaire."
+        "others": "D’autres choix peuvent s’ajouter après un prochain relevé ou une réponse du partenaire.",
+        "counted": "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, parti avec un remboursement ou un versement encore sans réponse, ou expliqué par un relevé qui manque."
       }
     }
   },
