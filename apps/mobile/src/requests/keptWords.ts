@@ -1,61 +1,97 @@
 // What someone writes in a conversation and hasn't sent, and the message whose answer never came, with its key: kept as
 // they leave the page and come back (T52, T54), in memory alone (T14), and emptied with the cache at sign-out. So a message
-// that may have arrived is still said so on return, and « Réessayer » sends the same one, never a second (T10).
-import { skipToken, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+// that may have arrived is still said so on return, and « Réessayer » sends the same one, never a second (T10). The memory
+// is the one truth: two pages of a conversation, or the answer of a page left, change it only for the message they sent.
+import { hashKey, skipToken, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { keepsKey, newCommand } from "../api/commands.ts";
+import { retryable } from "../api/query.ts";
 
+interface Tried {
+  readonly body: string;
+  readonly key: string;
+  /** Nobody knows whether it arrived. */
+  readonly doubt: boolean;
+  /** Its sends still on their way: until they end, it may have arrived, for whoever comes back meanwhile. */
+  readonly going: number;
+}
 interface Kept {
   readonly text: string;
-  /** The last try: what it sent and its key, until the server has judged it. `doubt`: nobody knows whether it arrived. */
-  readonly tried: { readonly body: string; readonly key: string; readonly doubt: boolean } | null;
+  /** The last message tried, until the server has judged it. */
+  readonly tried: Tried | null;
+  /** Counts the changes: the later of what's typed here and what's kept is shown. */
+  readonly turn: number;
 }
 
-/** A try under way: its key, and what its answer, or its failure, does to what's kept. */
+/** One send of a message. */
 export interface Try {
   readonly key: string;
   sent: () => void;
-  /** `doubt`: whether it may have arrived. */
-  failed: (error: unknown, doubt: boolean) => void;
+  /** Whether the message may have arrived, and none of its sends was answered. */
+  failed: (error: unknown) => boolean;
 }
 
 /** The words of the conversation kept under `queryKey`, as the page writes and sends them. */
 export function useKeptWords(queryKey: QueryKey) {
   const client = useQueryClient();
   const kept = useQuery<Kept>({ queryKey, queryFn: skipToken }).data;
-  /** As typed on this page: the field answers at once, whatever the memory does. */
-  const [typed, setTyped] = useState<string | null>(null);
-  const [doubt, setDoubt] = useState<boolean | null>(null);
-  /** Changed by an answer that may come after leaving: never written anew, so nothing comes back into the memory that
-   * signing out emptied (T14). */
-  const amend = (change: Partial<Kept>) => {
-    client.setQueryData<Kept>(queryKey, (was) => was && { ...was, ...change });
+  const conversation = hashKey(queryKey);
+  /** As typed on this page: the field answers at once, before the memory tells the page. */
+  const [typed, setTyped] = useState<{ conversation: string; text: string; turn: number } | null>(null);
+  /** The key of the send under way from this page, which says « Envoi… » and no doubt. */
+  const [mine, setMine] = useState<string | null>(null);
+  const now = () => client.getQueryData<Kept>(queryKey);
+  /** What an answer changes, for its own message alone. It may come after leaving, and never writes anew: nothing comes
+   * back into the memory that signing out emptied (T14). */
+  const settle = (key: string, change: (was: Kept, tried: Tried) => Pick<Kept, "text" | "tried">) => {
+    client.setQueryData<Kept>(queryKey, (was) =>
+      was?.tried?.key === key ? { ...change(was, was.tried), turn: was.turn + 1 } : was,
+    );
   };
+  const tried = kept?.tried ?? null;
   return {
-    text: typed ?? kept?.text ?? "",
-    doubt: doubt ?? kept?.tried?.doubt ?? false,
+    text: typed?.conversation === conversation && typed.turn > (kept?.turn ?? 0) ? typed.text : (kept?.text ?? ""),
+    doubt: tried !== null && (tried.doubt || (tried.going > 0 && tried.key !== mine)),
+    /** Whether `key`'s message is still the one held. */
+    holds: (key: string) => tried?.key === key,
     write: (text: string) => {
-      setTyped(text);
-      client.setQueryData<Kept>(queryKey, (was) => ({ tried: was?.tried ?? null, text }));
+      const was = now();
+      const turn = (was?.turn ?? 0) + 1;
+      setTyped({ conversation, text, turn });
+      client.setQueryData<Kept>(queryKey, { text, tried: was?.tried ?? null, turn });
     },
-    /** Sends `body`: until its answer comes, it may have arrived, for whoever leaves meanwhile. */
+    /** Sends `body`, under the key it went with if it's the message held. */
     attempt: (body: string): Try => {
-      const last = client.getQueryData<Kept>(queryKey)?.tried;
-      const key = last?.body === body ? last.key : newCommand().key;
-      setDoubt((was) => was ?? last?.doubt ?? false);
-      client.setQueryData<Kept>(queryKey, { text: body, tried: { body, key, doubt: true } });
+      const was = now();
+      const last = was?.tried?.body === body ? was.tried : null;
+      const key = last?.key ?? newCommand().key;
+      setMine(key);
+      client.setQueryData<Kept>(queryKey, {
+        text: was?.text ?? body,
+        tried: {
+          body,
+          key,
+          doubt: last !== null && (last.doubt || last.going > 0),
+          going: (last?.going ?? 0) + 1,
+        },
+        turn: (was?.turn ?? 0) + 1,
+      });
       return {
         key,
         sent: () => {
-          setTyped("");
-          setDoubt(false);
-          // Emptied rather than removed: the page opened again meanwhile reads it.
-          amend({ text: "", tried: null });
+          setMine(null);
+          settle(key, (held) => ({ text: held.text.trim() === body ? "" : held.text, tried: null }));
         },
-        failed: (error, doubted) => {
-          setDoubt(doubted);
-          amend({ tried: keepsKey(error) ? { body, key, doubt: doubted } : null });
+        failed: (error) => {
+          setMine(null);
+          settle(key, (held, one) => ({
+            text: held.text,
+            // No answer leaves it in doubt; a refusal that judged nothing, as it was; one on its merits ends it.
+            tried: keepsKey(error) ? { ...one, doubt: one.doubt || retryable(error), going: one.going - 1 } : null,
+          }));
+          const left = now()?.tried;
+          return left?.key === key && (left.doubt || left.going > 0);
         },
       };
     },

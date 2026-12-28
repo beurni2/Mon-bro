@@ -83,9 +83,10 @@ export async function keepAnswer(client: QueryClient, answer: Fetched<IntentBody
   const key = keys.intent(answer.data.id);
   // A read still out would draw the request as it was over the answer.
   await client.cancelQueries({ queryKey: key });
-  client.setQueryData<Fetched<IntentBody | null>>(key, (old) =>
-    old?.data && old.data.version > answer.data.version ? old : { data: answer.data, at: answer.at },
-  );
+  const held = client.getQueryData<Fetched<IntentBody | null>>(key)?.data;
+  // A later read stays, with the time it was read at, from which the server's time goes on (T1; `changeKept`).
+  if (!held || held.version <= answer.data.version)
+    client.setQueryData<Fetched<IntentBody | null>>(key, { data: answer.data, at: answer.at });
   void client.invalidateQueries({ queryKey: keys.myIntents() });
 }
 
@@ -367,9 +368,11 @@ export function AddZonesScreen() {
     ids.every((zoneId) => holder.zones.some((zone) => zone.id === zoneId));
 
   const add = async () => {
-    if (sending.current || pending.length === 0 || blocked) return;
+    if (sending.current || pending.length === 0) return;
     const ids = pending.map((zone) => zone.id);
     const body = `${String(found.version)}:${[...ids].sort().join(",")}`;
+    // The request over meanwhile: a try with no answer is still asked about, as it may have added them.
+    if (blocked && lost.current !== body) return;
     if (!online) {
       say({ kind: lost.current === body ? "lost" : "offline" });
       return;

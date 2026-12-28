@@ -192,6 +192,38 @@ test("a request in front learns by itself that a shop answered, or wrote, and sa
   expect(sent("GET", `/v1/intents/${intent.id}`)).toHaveLength(before);
 });
 
+test("an offer that leaves, its shop now above the budget, is never said as one that came (T8)", async () => {
+  signIn();
+  serverClockRuns();
+  const intent = published({ offers_received: 2 });
+  await open(`/recherches/${intent.id}`);
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+  Object.assign(intent, { offers_received: 1 });
+  await wait(FOLLOW_MS);
+  expect(screen.getByTestId("request-offers")).toHaveTextContent(new RegExp(tb("mine.offersTitleOne"), "u"));
+  expect(say).not.toHaveBeenCalled();
+  Object.assign(intent, { offers_received: 2 });
+  await wait(FOLLOW_MS);
+  expect(say.mock.calls).toEqual([[tb("mine.offersTitle", { count: "2" })]]);
+});
+
+test("« Fermer ma recherche ? » open while the request is read again, then ends: the question stays, and its answer still goes, for the server to judge (T1, T54)", async () => {
+  signIn();
+  serverClockRuns();
+  const intent = published({ expires_at: "2026-12-09T08:00:50.000Z" });
+  await open(`/recherches/${intent.id}`);
+  await fireEvent.press(screen.getByTestId("manage-close"));
+  await settle();
+  expect(screen.getByTestId("manage-confirm")).toBeTruthy();
+  await wait(FOLLOW_MS);
+  await wait(FOLLOW_MS);
+  expect(screen.getByTestId("manage-confirm")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("manage-confirm"));
+  await settle();
+  expect(sent("POST", `/v1/intents/${intent.id}/closure`)).toHaveLength(1);
+  expect(screen.queryByTestId("manage-confirm")).toBeNull();
+});
+
 test("a request that's over is read again by nobody: its answer can't change without its buyer", async () => {
   signIn();
   serverClockRuns();

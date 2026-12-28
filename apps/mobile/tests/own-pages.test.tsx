@@ -45,7 +45,7 @@ async function press(found: ReturnType<typeof screen.getByTestId>) {
   await settle();
 }
 
-test.each([
+const PAGES: [string, string][] = [
   ["/recherches/int_1", "/recherches"],
   ["/recherches/int_1/offres", "/recherches"],
   ["/recherches/int_1/offre?offre=off_1", "/recherches"],
@@ -57,7 +57,9 @@ test.each([
   ["/recu/pur_1", "/moi"],
   ["/recu/pur_1/avis", "/moi"],
   ["/assistance/case_1", "/moi"],
-])("a guest who opens %s is on %s, and nothing of it was asked for", async (url, tab) => {
+];
+
+test.each(PAGES)("a guest who opens %s is on %s, and nothing of it was asked for", async (url, tab) => {
   await open(url);
   expect(screen).toHavePathname(tab);
   expect(screen.getByTestId(tab === "/moi" ? "me-sign-in" : "searches")).toBeTruthy();
@@ -65,13 +67,12 @@ test.each([
   expect(world.calls.filter((call) => own.test(call.path)).map((call) => call.path)).toEqual([]);
 });
 
-test("signed in, the same address opens the page", async () => {
+test.each(PAGES)("signed in, %s stays: never a guest's tab while the session is read from the phone", async (url) => {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
   world.profile = ben();
-  const intent = published({ offers_received: 1 });
-  theirOffer(intent);
-  await open(`/recherches/${intent.id}/offres`);
-  expect(screen).toHavePathname(`/recherches/${intent.id}/offres`);
+  theirOffer(published({ offers_received: 1 }));
+  await open(url);
+  expect(screen).toHavePathname(url.split("?")[0] ?? "");
 });
 
 test("« Numéro perdu » opened by its address goes back to sign-in", async () => {

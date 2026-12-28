@@ -240,7 +240,9 @@ export function BuyerThreadScreen() {
   const opening = useCommand();
   const flying = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [said, setNotice] = useState<Notice | null>(null);
+  // `about`: the key of the message it's about, and it's said only while that one is held: another send of it, from before
+  // the page was left, may be answered meanwhile.
+  const [said, setNotice] = useState<(Notice & { about: string | null }) | null>(null);
   const [closedNow, setClosedNow] = useState(false);
   const [goneNow, setGoneNow] = useState(false);
   const turns = useRef(0);
@@ -253,7 +255,7 @@ export function BuyerThreadScreen() {
   // Too many tries while in doubt: counted down, then « Réessayer » again (F34, F38).
   const sendWait = useWaitDown(said, (ended) => {
     turns.current += 1;
-    const again = { ...sendLost(), turn: turns.current };
+    const again = { ...sendLost(), turn: turns.current, about: ended.about };
     setNotice((now) => (now === ended ? again : now));
   });
   const [reportTurns, setReportTurns] = useState(0);
@@ -280,8 +282,14 @@ export function BuyerThreadScreen() {
       : // Not named by the list as read now (a copy from before may miss a thread opened since).
         (list.isFetchedAfterMount && list.isSuccess && !listed) || (isMissing(list.error) && !list.data)) ||
     (threadId !== null && isMissing(thread.error) && !page);
-  // Left in doubt on an earlier visit: said again on return, with the same « Réessayer », where a message can be written.
-  const notice = said ?? (doubt && !busy && who && !closed && !gone ? { ...sendLost(), turn: 0 } : null);
+  // Of a message still held, or of one refused; left in doubt on an earlier visit, it's said again on return with the same
+  // « Réessayer », where a message can be written.
+  const notice =
+    said && (said.about === null || words.holds(said.about))
+      ? said
+      : doubt && !busy && who && !closed && !gone
+        ? { ...sendLost(), turn: 0 }
+        : null;
   useAnnounce(notice ? `notice:${String(notice.turn)}` : null, notice ? `${notice.title}. ${notice.body}` : "");
 
   const toOffer = () => {
@@ -346,9 +354,8 @@ export function BuyerThreadScreen() {
     } catch (error) {
       const kind = failureOf(error).kind;
       // Only a message sent may have arrived; a thread not opened sent nothing yet.
-      const inDoubt = trying !== null && doubtAfter(error, doubt);
+      const inDoubt = trying?.failed(error) ?? false;
       if (trying === null) opening.settle(error);
-      else trying.failed(error, inDoubt);
       if (kind === "stateConflict") {
         // The request ended for the branch meanwhile: the thread reads closed, still readable.
         setClosedNow(true);
@@ -362,7 +369,11 @@ export function BuyerThreadScreen() {
         return;
       }
       turns.current += 1;
-      setNotice({ ...sendNotice(error, trying === null ? "open" : "send", inDoubt), turn: turns.current });
+      setNotice({
+        ...sendNotice(error, trying === null ? "open" : "send", inDoubt),
+        turn: turns.current,
+        about: trying && keepsKey(error) ? trying.key : null,
+      });
     } finally {
       flying.current = false;
       setBusy(false);

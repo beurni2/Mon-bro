@@ -224,7 +224,8 @@ export function MineDetailScreen() {
         ? offersTitle(received)
         : undefined,
     focused,
-    (was) => !was.startsWith("active:"),
+    // Fewer: a shop's offer went over the budget, which nobody says (T8).
+    (was) => !was.startsWith("active:") || (state === "active" && received < Number(was.slice("active:".length))),
   );
   // The request changed here (closed, reopened, edited): its threads' states may have too, read on
   // the server (a thread is read-only once the request ended for its branch).
