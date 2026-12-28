@@ -133,6 +133,12 @@ test("« de » before a vowel is « d’ », accents and capitals too, and stays
   expect(fill("De {least} à {most}", { least: 5, most: 10 })).toBe("De 5 à 10");
   expect(fill("De {name}", { name: "Awa" })).toBe("D’Awa");
   expect(fill("Le monde {name}, à côté de {name}", { name: "Awa" })).toBe("Le monde Awa, à côté d’Awa");
+  // « Ou » before a vowel is said « w »: the city, the names.
+  for (const name of ["Ouagadougou", "Ouaga Mobile", "Ouédraogo", "OUÉDRAOGO", "Ouattara et fils"]) {
+    expect(fill("Boutique de {name}", { name })).toBe(`Boutique de ${name}`);
+  }
+  expect(fill("Boutique de {name}", { name: "Ousmane" })).toBe("Boutique d’Ousmane");
+  expect(fill("Zone de {name}", { name: "Ouest" })).toBe("Zone d’Ouest");
   // « de » at the end of another word isn't « de ».
   expect(fill("Commande {name}", { name: "Awa" })).toBe("Commande Awa");
   expect(fill("Remède {name}", { name: "Awa" })).toBe("Remède Awa");

@@ -24,7 +24,8 @@ No new page, no new package, nothing asked of the server.
 
 ## What stays as it was
 
-- Names are never guessed at (T47): « de » changes with the letter, nothing else. A name that starts with « h » keeps « de ».
+- Names are never guessed at (T47): « de » changes with the letters, nothing else. A name that starts with « h » keeps
+  « de », and so does one that starts with « ou » and a vowel, which is said « w »: « de Ouagadougou », « de Ouédraogo ».
 - The public site and Studio have sentences of their own with « de {nom} »: their repairs come with Studio's.
 - An amount typed in a field is read as its figures, then its unit.
 
@@ -39,4 +40,5 @@ reads every state of the Lab as a screen reader hears it: no « F CFA » left.
 
 A fresh reader at `c469101d`, corrected: a figure somebody typed with other spaces could be said as another sum; a link, a
 card's title, a help and a line said when it appears weren't covered; « œ » is a vowel too; a product's name after « de »;
-the test on the type looked at one file alone.
+the test on the type looked at one file alone. Another, reading the same rule for Studio: « d’Ouagadougou » isn't how it's
+said.

@@ -36,7 +36,8 @@ export function fill(template: string, vars: Vars = {}): string {
   });
 }
 
-const startsWithVowel = (word: string) => /^[aeiouœæ]/iu.test(word.normalize("NFD"));
+/** « Ou » before a vowel is said « w » and keeps « de », « l’Université de Ouagadougou », but « Ouest ». */
+const startsWithVowel = (word: string) => /^(?!ou(?!est\b)[aeiouœæ])[aeiouœæ]/iu.test(word.normalize("NFD"));
 
 export const tb = (key: BuyerKey, vars?: Vars) => fill(lookup(buyer, key), vars);
 export const tp = (key: ProKey, vars?: Vars) => fill(lookup(pro, key), vars);
