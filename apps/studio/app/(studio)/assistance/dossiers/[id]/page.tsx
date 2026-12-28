@@ -26,6 +26,7 @@ import {
   allowedFor,
   appealChanged,
   decidedLater,
+  endKey,
   freesTheShare,
   holdsTheShare,
   leftToSettle,
@@ -35,6 +36,7 @@ import {
   pickCase,
   purchaseWords,
   readerOf,
+  saysTheEnd,
   shopAnswer,
   simulatedCase,
   reservationWords,
@@ -64,7 +66,7 @@ import { caseHref, correctHref, cursorOf, decideHref, filterOf, proofHref } from
 import { CaseFlow } from "./case-actions.tsx";
 import { History } from "./history.tsx";
 import { MoneySection, ProofsSection, ShopSection, shopSays } from "./money.tsx";
-import { Appeal, Statement } from "./said.tsx";
+import { Appeal, Statement, WhyNotSupplied } from "./said.tsx";
 import { caseIdOf, UNSENT } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("cases.case.pageTitle") };
@@ -150,6 +152,7 @@ export default async function CasePage({
       allowed={allowedFor(c, roles)}
       instead={c.yourPart === null ? null : <AnotherPerson to="case" part={c.yourPart} level={3} />}
       reader={reader}
+      saysTheEnd={saysTheEnd(c)}
       // The server's own case too, when its shop reads it: the sale's buyer never does (T9).
       unread={
         c.yourPart !== null
@@ -192,6 +195,7 @@ export default async function CasePage({
             when={when}
           />
           {c.statement === null ? null : <Statement c={c} statement={c.statement} when={when} />}
+          {c.notSupplied === null ? null : <WhyNotSupplied said={c.notSupplied} when={when} />}
           {c.shop === null || !shopSays(c.shop) ? null : <ShopSection shop={c.shop} answer={answer} when={when} />}
           {c.money === null ? null : (
             <MoneySection
@@ -229,7 +233,7 @@ export default async function CasePage({
             />
           )}
           {c.resolution === null ? null : <Decision c={c} reader={reader} when={when} />}
-          {waitingDecision(c) === null ? null : <DecisionWaiting />}
+          {waitingDecision(c) === null ? null : <DecisionWaiting c={c} />}
           {c.appeal === null ? null : (
             <Appeal
               title={t("cases.case.appealTitle")}
@@ -454,11 +458,11 @@ const READS: Readonly<Record<Reader, StringKey>> = {
 };
 
 /** Decided for the buyer while the shop's payout is on its way: neither of them reads it yet (ADR-077). */
-function DecisionWaiting() {
+function DecisionWaiting({ c }: { readonly c: SupportCase }) {
   return (
     <section className="card stack" aria-labelledby="waiting-title">
       <h2 id="waiting-title">{t("cases.case.waitingTitle")}</h2>
-      <p className="strong">{t("cases.end.given_back")}</p>
+      <p className="strong">{t(endKey(c.kind, "given_back"))}</p>
       <p>{t("cases.case.decisionWaits")}</p>
     </section>
   );
@@ -474,7 +478,7 @@ function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reade
   return (
     <section className="card stack" aria-labelledby="resolution-title">
       <h2 id="resolution-title">{t("cases.case.resolutionTitle")}</h2>
-      <p className="strong">{end === null ? outcomeWords(resolution.outcome) : t(`cases.end.${end}`)}</p>
+      <p className="strong">{end === null ? outcomeWords(resolution.outcome) : t(endKey(c.kind, end))}</p>
       <p className="secondary">
         {resolution.by.name === null
           ? t("cases.case.decidedByTeam", { time: when(resolution.decidedAt) })
@@ -493,11 +497,13 @@ function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reade
                 { label: t("cases.case.paidCounter"), value: formatAmount(money.paidAtCounterXof), figure: true },
                 { label: t("cases.case.refundDue"), value: formatAmount(money.refundDueXof), figure: true },
               ]),
-          {
-            label: t(READS[reader]),
-            value: <span className="kept-text">{resolution.message}</span>,
-            long: true,
-          },
+          resolution.message === null
+            ? null
+            : {
+                label: t(READS[reader]),
+                value: <span className="kept-text">{resolution.message}</span>,
+                long: true,
+              },
           shopMessage === null
             ? null
             : {

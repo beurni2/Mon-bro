@@ -9,6 +9,7 @@
 // - What we posted is never undone here: when the record itself disagrees with it, a person looks.
 
 import type postgres from "postgres";
+import { lockPlanOf, mayAdmit, settlePlace } from "../campaign-places.ts";
 import { newId } from "../ids.ts";
 import { jobAt } from "../jobs.ts";
 import { openRecovery, recovered } from "../money-recovery.ts";
@@ -47,8 +48,9 @@ export interface Case {
 }
 
 /**
- * Locks the order, then its debits, then its payment and those that repeat it (ADR-077), and reads the clock (T1). Only
- * a payment of this partner's, in this environment: another's word says nothing of it (T34).
+ * Locks the plan its order is a place in, if any (ADR-079), the order, then its debits, then its payment and those that
+ * repeat it (ADR-077), and reads the clock (T1). Only a payment of this partner's, in this environment: another's word
+ * says nothing of it (T34).
  */
 export async function lockCase(tx: Tx, clock: Clock, partner: Partner, paymentId: string): Promise<Case> {
   const [of] = await tx<{ order_id: string; merchant_id: string }[]>`
@@ -57,6 +59,7 @@ export async function lockCase(tx: Tx, clock: Clock, partner: Partner, paymentId
     WHERE p.id = ${paymentId} AND p.provider = ${partner.provider} AND p.environment = ${partner.environment}
   `;
   if (of === undefined) throw new Error("payment-word: no such payment of an order at this partner");
+  await lockPlanOf(tx, tx`SELECT ${of.order_id}::text`);
   const order = await lockOrder(tx, of.order_id);
   await tx`SELECT 1 FROM app.debit WHERE order_id = ${order.id} ORDER BY id FOR NO KEY UPDATE`;
   const payments = await lockPayments(tx, paymentId);
@@ -90,10 +93,12 @@ const agrees = (held: Case, payment: Payment, movement: Movement): boolean =>
 
 /**
  * Applies the partner's word to a payment we asked for. Money that moved is recorded, whoever says so. The rest is the
- * record's to say: a message only has it asked. What then differs between the two is a difference (F13).
+ * record's to say: a message only has it asked. What then differs between the two is a difference (F13), and a place in a
+ * Plan d'offre follows its payment.
  */
 export async function applyWord(tx: Tx, held: Case, word: Word): Promise<void> {
   await hearWord(tx, held, word);
+  await settlePlace(tx, held.order.id, held.now);
   await examinePayments(tx, held.partner, await lockPayments(tx, held.payments[0].id), held.now, word);
 }
 async function hearWord(tx: Tx, held: Case, word: Word): Promise<void> {
@@ -375,9 +380,15 @@ async function takeIn(
   const { tx, held } = hearing;
   const { partner, order, now } = held;
   const [first] = held.payments;
-  // The buyer of one that failed was told it took nothing, and may have paid again: what it took after all goes back.
-  const mayPay = payment !== null && payment.settledAt === null && movement.status === "confirmed";
-  const { debitId, outcome } = await recordDebit(tx, order, takenOf(partner, movement), now, mayPay);
+  const debit = takenOf(partner, movement);
+  // The buyer of one that failed was told it took nothing, and may have paid again: what it took after all goes back. So
+  // does what comes for a place that can no longer be given (F05).
+  const mayPay =
+    payment !== null &&
+    payment.settledAt === null &&
+    movement.status === "confirmed" &&
+    (await mayAdmit(tx, order.id, debit.takenAt, now));
+  const { debitId, outcome } = await recordDebit(tx, order, debit, now, mayPay);
   if (outcome === "known" || outcome === "contradicts") return false;
 
   const columns = {
@@ -526,6 +537,7 @@ export async function payWith(tx: Tx, paymentId: string, source: Source, now: Se
     throw new Error("payment-word: only a payment of an order's pays for it");
   await payAfterAll(tx, await lockOrder(tx, payment.orderId), payment.debitId, source, now);
   await confirmTaken(tx, payment, takenAt, now);
+  await settlePlace(tx, payment.orderId, now);
 }
 
 /**

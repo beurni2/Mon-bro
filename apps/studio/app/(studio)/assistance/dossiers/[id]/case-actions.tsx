@@ -75,6 +75,13 @@ const READS: Readonly<Record<Reader, { readonly label: StringKey; readonly missi
   team: { label: "cases.actions.studioMessageLabel", missing: "cases.actions.missingStudioMessage" },
 };
 
+/** What's said of a case nobody closes. */
+const ENDS_ALONE: Readonly<Record<NonNullable<Allowed["endsAlone"]>, StringKey>> = {
+  money: "cases.actions.endsAlone",
+  purchase: "cases.actions.endsWithPurchase",
+  purchase_over: "cases.actions.purchaseOver",
+};
+
 /** The operation an action sends, for a refusal of the operator's roles. */
 const OPERATION: Readonly<Record<CaseAction, StudioOperation>> = {
   take: "updateStudioSupportCase",
@@ -223,6 +230,7 @@ export function CaseFlow({
   allowed,
   instead,
   reader,
+  saysTheEnd,
   unread,
   withShop,
   warnShop,
@@ -248,6 +256,8 @@ export function CaseFlow({
   readonly instead: ReactNode;
   /** Who reads what a decision says. */
   readonly reader: Reader;
+  /** Whether closing the case writes to that reader. */
+  readonly saysTheEnd: boolean;
   /** What says that no buyer reads the case, for one its buyer didn't open. */
   readonly unread: StringKey | null;
   /** Whether a shop reads a side of the case too. */
@@ -279,7 +289,7 @@ export function CaseFlow({
   const [outcome, setOutcome] = useState<Outcome | null>(() => typedFor("resolve")?.outcome ?? null);
   const wordsFor = (action: Decided): Words => {
     const typed = typedFor(action);
-    return typed === null ? NO_WORDS : { reply: typed.message, reason: typed.reason };
+    return typed === null ? NO_WORDS : { reply: typed.message ?? "", reason: typed.reason };
   };
   const [words, setWords] = useState<Readonly<Record<Decided, Words>>>(() => ({
     resolve: wordsFor("resolve"),
@@ -301,6 +311,8 @@ export function CaseFlow({
       : outcome !== null && allowed.resolve.includes(outcome)
         ? outcome
         : null;
+  /** Whether a decision writes to someone: closing a case may tell nobody. */
+  const writes = (action: Decided) => action !== "resolve" || saysTheEnd;
   // The button pressed says "Envoi…" while its step runs; the others keep their names, disabled.
   const [pressed, setPressed] = useState<string | null>(null);
   const submitFor = (action: CaseAction) => {
@@ -311,7 +323,7 @@ export function CaseFlow({
         event.preventDefault();
         const typed: Typed = {
           text: "",
-          message: words[action].reply,
+          message: writes(action) ? words[action].reply : null,
           reason: words[action].reason,
           outcome: action === "resolve" ? chosen : null,
           question: false,
@@ -360,7 +372,11 @@ export function CaseFlow({
     const { action, result } = state.last;
     const fields = fieldsOf(isDecided(action) ? action : "resolve");
     const first =
-      action === "resolve" && document.getElementById("outcome-legend") !== null ? "outcome-legend" : fields.reply;
+      action === "resolve" && document.getElementById("outcome-legend") !== null
+        ? "outcome-legend"
+        : document.getElementById(fields.reply) === null
+          ? fields.reason
+          : fields.reply;
     const target =
       result.kind === "review"
         ? "check-title"
@@ -431,7 +447,9 @@ export function CaseFlow({
   const effect = (choice: Outcome) => (
     <>
       <span className="strong block">{t(`cases.actions.${choice}`)}</span>
-      <span className="secondary block">{t(`cases.actions.${choice}Help`)}</span>
+      <span className="secondary block">
+        {t(choice === "closed" && !saysTheEnd ? "cases.actions.closedSilentHelp" : `cases.actions.${choice}Help`)}
+      </span>
     </>
   );
 
@@ -470,7 +488,7 @@ export function CaseFlow({
       check?.action === action && check.version === version && ready ? (
         <>
           <input type="hidden" name="outcome" value={action === "resolve" ? (chosen ?? "") : ""} />
-          <input type="hidden" name="message" value={reply} />
+          {writes(action) ? <input type="hidden" name="message" value={reply} /> : null}
           <input type="hidden" name="reason" value={reason} />
           <DecisionReview
             facts={[
@@ -489,7 +507,7 @@ export function CaseFlow({
                   ),
               },
               ...concerns,
-              { label: forReader, value: <span className="kept-text">{reply.trim()}</span> },
+              writes(action) ? { label: forReader, value: <span className="kept-text">{reply.trim()}</span> } : null,
               { label: t("cases.actions.reasonLabel"), value: <span className="kept-text">{reason.trim()}</span> },
             ]}
             confirm={
@@ -535,23 +553,25 @@ export function CaseFlow({
               </p>
             </fieldset>
           )}
-          <TextField
-            id={ids.reply}
-            name="message"
-            label={forReader}
-            help={never}
-            missing={
-              !missing(action, "message")
-                ? null
-                : tooLong(reply, TEXT_MAX)
-                  ? t("cases.actions.tooLong", { max: TEXT_MAX })
-                  : t(READS[to].missing)
-            }
-            value={reply}
-            onChange={(next) => {
-              type({ reply: next });
-            }}
-          />
+          {writes(action) ? (
+            <TextField
+              id={ids.reply}
+              name="message"
+              label={forReader}
+              help={never}
+              missing={
+                !missing(action, "message")
+                  ? null
+                  : tooLong(reply, TEXT_MAX)
+                    ? t("cases.actions.tooLong", { max: TEXT_MAX })
+                    : t(READS[to].missing)
+              }
+              value={reply}
+              onChange={(next) => {
+                type({ reply: next });
+              }}
+            />
+          ) : null}
           <ReasonField
             {...(ids.form === undefined ? {} : { form: ids.form })}
             label={t("cases.actions.reasonLabel")}
@@ -627,6 +647,11 @@ export function CaseFlow({
               <p className="secondary">{t("cases.actions.takeHelp")}</p>
             </form>
           )}
+          {refusal !== null || allowed.decideAfter === null ? null : (
+            <p>
+              {t(allowed.decideAfter === "question" ? "cases.actions.askShopFirst" : "cases.actions.shopAnswersFirst")}
+            </p>
+          )}
           {refusal !== null || !allowed.decide ? null : (
             <div className="stack">
               <Link
@@ -636,7 +661,9 @@ export function CaseFlow({
               >
                 {t("cases.actions.decide")}
               </Link>
-              <p className="secondary">{t("cases.actions.decideHelp")}</p>
+              <p className="secondary">
+                {t(allowed.endsAlone === "purchase" ? "cases.actions.decideHelpOne" : "cases.actions.decideHelp")}
+              </p>
             </div>
           )}
           {refusal !== null || !allowed.note ? null : (
@@ -768,7 +795,7 @@ export function CaseFlow({
               {allowed.answerShop ? decision("answer_shop", "cases.actions.shopAppealOpen") : null}
             </div>
           )}
-          {refusal === null && allowed.endsAlone ? <p>{t("cases.actions.endsAlone")}</p> : null}
+          {refusal === null && allowed.endsAlone !== null ? <p>{t(ENDS_ALONE[allowed.endsAlone])}</p> : null}
           {refusal === null && allowed.forAdmin !== null ? (
             <p>{t(allowed.forAdmin === "decision" ? "cases.actions.adminOnly" : "cases.actions.adminAnswers")}</p>
           ) : null}

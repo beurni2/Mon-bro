@@ -26,7 +26,7 @@ export async function caseStep(previous: unknown, form: FormData): Promise<CaseA
   if (session === null) return sessionOver(form);
   const typed = typedOf({
     text: field(form, "text"),
-    message: field(form, "message"),
+    message: form.has("message") ? field(form, "message") : null,
     reason: field(form, "reason"),
     outcome: form.get("outcome"),
     question: form.get("question"),

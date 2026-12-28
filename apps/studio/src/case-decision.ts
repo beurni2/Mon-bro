@@ -129,18 +129,23 @@ function linesOf(end: CaseEnd, money: Pick<MoneySide, "sale" | "holdsShare">): r
   ];
 }
 
-/** What may be chosen now: the preview's ends and, for a buyer who contests a decision, to keep it. */
+/** What may be chosen now: the preview's ends and, for a buyer who contests a decision, to keep it. Of a purchase nobody
+ * collected (`uncollected`; FQ135), whose piece is still set aside, that it may be sold again too. */
 export function offersOf(
   preview: Preview,
   { sale: asRead, holdsShare }: Pick<MoneySide, "sale" | "holdsShare">,
   contested: boolean,
+  uncollected = false,
 ): readonly Offer[] {
   const sale = saleSaid(
     asRead,
     preview.ends.some((end) => end.waitsForPayout),
   );
   const money = { sale, holdsShare };
-  const ends = preview.ends.map((end) => ({ choice: end.decision, lines: linesOf(end, money) }));
+  const ends = preview.ends.map((end) => ({
+    choice: end.decision,
+    lines: [...linesOf(end, money), ...(uncollected ? [t("cases.decide.soldAgain")] : [])],
+  }));
   if (!contested) return ends;
   // What else holds the shop's money, but this case.
   const others = (sale?.share.reasons ?? []).filter((reason) => reason !== "dispute" || holdsShare === false);
@@ -152,7 +157,8 @@ export interface Typed {
   readonly choice: Choice | null;
   /** What became of a product already handed over, when its money goes back. */
   readonly product: ProductEnd | null;
-  readonly message: string;
+  /** Null when the buyer isn't written to, and it isn't asked: of a purchase nobody collected (FQ135). */
+  readonly message: string | null;
   readonly shopMessage: string;
   readonly reason: string;
 }
@@ -172,7 +178,8 @@ export const typedOf = (fields: {
 }): Typed => ({
   choice: oneOf(CHOICES)(fields.choice),
   product: oneOf(PRODUCT_ENDS)(fields.product),
-  message: kept(fields.message, TEXT_MAX),
+  // A form that doesn't ask for it has no such field.
+  message: typeof fields.message === "string" ? kept(fields.message, TEXT_MAX) : null,
   shopMessage: kept(fields.shopMessage, TEXT_MAX),
   reason: kept(fields.reason, REASON_MAX),
 });
@@ -186,7 +193,7 @@ export type DecisionBody =
         readonly preview_id: string;
         readonly decision: Decision;
         readonly product?: ProductEnd;
-        readonly message: string;
+        readonly message?: string;
         readonly shop_message: string;
         readonly reason: string;
       };
@@ -207,18 +214,20 @@ export function decisionBody(
   handedOver: boolean,
 ): { readonly ok: true; readonly value: DecisionBody } | { readonly ok: false; readonly missing: readonly Missing[] } {
   const { choice, product } = typed;
-  const message = textOf(typed.message);
+  const silent = typed.message === null && choice !== "keep";
+  const message = textOf(typed.message ?? "");
   const shopMessage = textOf(typed.shopMessage);
   const reason = textOf(typed.reason, REASON_MAX);
   const missing: readonly Missing[] = [
     ...(choice === null ? (["choice"] as const) : []),
     ...(asksProduct(choice, handedOver) && product === null ? (["product"] as const) : []),
-    ...(message === null ? (["message"] as const) : []),
+    ...(message === null && !silent ? (["message"] as const) : []),
     ...(choice !== "keep" && shopMessage === null ? (["shopMessage"] as const) : []),
     ...(reason === null ? (["reason"] as const) : []),
   ];
-  if (missing.length > 0 || choice === null || message === null || reason === null) return { ok: false, missing };
+  if (missing.length > 0 || choice === null || reason === null) return { ok: false, missing };
   if (choice === "keep") {
+    if (message === null) return { ok: false, missing: ["message"] };
     return {
       ok: true,
       value: { operation: "resolveStudioSupportCase", body: { action: "answer_appeal", message, reason } },
@@ -233,7 +242,7 @@ export function decisionBody(
         preview_id: previewId,
         decision: choice,
         ...(asksProduct(choice, handedOver) && product !== null ? { product } : {}),
-        message,
+        ...(message === null ? {} : { message }),
         shop_message: shopMessage,
         reason,
       },

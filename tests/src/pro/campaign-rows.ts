@@ -223,12 +223,15 @@ export async function plantPlace(
   return { id, quoteId, orderId, paymentId: started.paymentId };
 }
 
-/** The partner took what it was asked for: the place's order is paid, and it isn't confirmed yet. Its own reference of it. */
-export async function payPlace(tx: TransactionSql, placeId: string, now: ServerNow): Promise<string> {
+/**
+ * The partner took what it was asked for: the place's order is paid, and it isn't confirmed yet. Its own reference of it.
+ * `forgets` the plan's row, which whoever pays for a place takes first (ADR-079).
+ */
+export async function payPlace(tx: TransactionSql, placeId: string, now: ServerNow, forgets = false): Promise<string> {
   const [its] = await tx<{ order_id: string; campaign_id: string }[]>`
     SELECT order_id, campaign_id FROM app.participation WHERE id = ${placeId}`;
   if (its === undefined) throw new Error("campaign-rows: no such place");
-  await tx`SELECT 1 FROM app.campaign WHERE id = ${its.campaign_id} FOR NO KEY UPDATE`;
+  if (!forgets) await tx`SELECT 1 FROM app.campaign WHERE id = ${its.campaign_id} FOR NO KEY UPDATE`;
   const order = await lockOrder(tx, its.order_id);
   const debit = taken(now, order.dueNowXof + order.buyerFeesXof);
   const paid = await recordDebit(tx, order, debit, now);
