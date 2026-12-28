@@ -17,6 +17,7 @@ import {
   buyersWords,
   isBeforeEnd,
   isRunning,
+  keptKey,
   moreGoesBack,
   pickPlan,
   pickPlanPage,
@@ -226,6 +227,9 @@ describe("a list of plans", () => {
   it("every state is on one side, and places are taken before the end alone", () => {
     expect(PLAN_STATES.filter(isRunning)).toEqual(["scheduled", "open", "verifying"]);
     expect(PLAN_STATES.filter(isBeforeEnd)).toEqual(["scheduled", "open"]);
+    // Nobody new may join: those who paid keep their place to the end, and past it if there are enough of them.
+    expect(keptKey({ confirmed: 9, minimum: 10 })).toBe("plans.stopsBelow");
+    expect(keptKey({ confirmed: 10, minimum: 10 })).toBe("plans.stopsKept");
   });
 });
 

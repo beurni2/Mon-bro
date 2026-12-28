@@ -130,19 +130,21 @@
       "jpeg": "Photo JPEG",
       "png": "Photo PNG"
     },
-    "eligibility": {
-      "status": {
-        "not_started": "Non évalués",
-        "pending": "En attente",
-        "eligible": "Éligibles",
-        "suspended": "Suspendus"
+    "plans": {
+      "eligible": "La boutique peut en publier.",
+      "eligible_somewhere": "La boutique peut en publier, à une de ses adresses au moins.",
+      "pending": "La boutique ne peut pas encore en publier.",
+      "restricted": "La boutique ne peut pas en publier tant qu’elle est restreinte.",
+      "suspended": "La boutique ne peut pas en publier tant qu’elle est suspendue.",
+      "not_permitted": "La boutique ne peut pas en publier : son approbation ne le permet pas, et Studio ne permet pas encore de le changer.",
+      "lacks": "Il manque : {items}.",
+      "lack": {
+        "account": "un compte de versement vérifié",
+        "approval": "l’approbation de la boutique",
+        "address": "une adresse approuvée",
+        "opening": "l’ouverture des Plans d’offre pour cette boutique"
       },
-      "missing": {
-        "settlement_identity": "Identité de règlement",
-        "operational_readiness": "Préparation opérationnelle",
-        "paid_feature": "Activation du service"
-      },
-      "toCheck": "À vérifier à part : {items}."
+      "afterwards": "Pour publier un Plan d’offre, il lui faudra aussi {items}."
     },
     "day": {
       "monday": "Lundi",
@@ -2090,6 +2092,7 @@
     },
     "stopsTitle": "Ce plan ne prend pas de nouveaux acheteurs",
     "stopsKept": "Les acheteurs qui ont payé gardent leur place, et le plan se termine à la date prévue.",
+    "stopsBelow": "Les acheteurs qui ont payé gardent leur place jusqu’à la fin du plan. Si le minimum n’est pas atteint, leur argent leur revient.",
     "placeEnd": {
       "payment_failed": "Paiement refusé",
       "not_confirmed": "Partenaire sans réponse à temps",

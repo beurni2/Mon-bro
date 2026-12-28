@@ -38,6 +38,7 @@ import {
   dates,
   isDecided,
   opensToo,
+  plansAfter,
   scopeOf,
   shopFile,
   ShopHead,
@@ -161,7 +162,7 @@ export default async function ShopPage({
         scope: scopeOf(verification),
         several: verification.branches.length > 1,
         opensToo: opensToo(result.data),
-        plansChecked: verification.campaign_eligibility.status === "eligible",
+        plansNote: plansAfter(verification),
         moneyWaits: holdsMoney(verification.status === "restricted", verification.permitted_activities),
         naming,
       }}
