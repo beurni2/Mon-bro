@@ -4,6 +4,7 @@
 
 import { refundable } from "@monbro/domain/money";
 import type postgres from "postgres";
+import type { Actor } from "../authz/actor.ts";
 import { branchOf } from "../reservations.ts";
 import { operatorOf } from "../operators.ts";
 import type { ServerNow } from "../time/clock.ts";
@@ -27,6 +28,7 @@ import {
 import { lacksFor, lostTrace, mayBeOf, mayLeaveAgain, notHad, stillNotHad, type NextSending } from "./differences.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
+import { moneyOfRefund, partOf, yourPart } from "./whose.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -283,7 +285,12 @@ async function nextSending(
 }
 
 /** One refund as finance reads it (the contract's StudioRefund): every sum is given, and none is left to work out (T38). */
-export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Promise<Record<string, unknown>> {
+export async function studioRefund(
+  tx: Tx,
+  refundId: string,
+  viewer: Actor,
+  now: ServerNow,
+): Promise<Record<string, unknown>> {
   const [row] = await refundRows(tx, tx`r.id = ${refundId}`, now);
   if (row === undefined) throw new Error("refund-reads: a refund went missing");
   const kept = [
@@ -314,6 +321,7 @@ export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Pr
     // The one next step: another is made, or this one is asked about.
     can_check: !canResend && canAskAbout({ state: row.stored_state, trouble: row.trouble, asking: row.asking }),
     can_resend: canResend,
+    ...yourPart(await partOf(tx, viewer, await moneyOfRefund(tx, refundId), now)),
     version: row.version,
     server_time: contractInstant(now.epochMicroseconds),
   };

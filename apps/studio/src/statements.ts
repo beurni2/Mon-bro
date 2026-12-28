@@ -61,6 +61,8 @@ export interface StatementPage {
   readonly items: readonly StatementRow[];
   /** The days over whose statement hasn't come, the last first. */
   readonly missing: readonly string[];
+  /** What Mon Bro has to put back at the partner now; null for nothing. */
+  readonly toCoverXof: number | null;
   readonly next: string | null;
   readonly serverTime: string;
 }
@@ -69,6 +71,7 @@ export const pickStatementPage = (value: unknown): StatementPage | null =>
   whole(() => ({
     ...must(value, (v) => pickPage(v, pickRow)),
     missing: each(record(value)["missing_days"], (day) => must(day, dayOf), DAYS_MAX),
+    toCoverXof: may(record(value)["to_cover_xof"], amount),
   }));
 
 /** A day of the account at the partner, as one side has it. */
@@ -98,7 +101,7 @@ export interface Statement extends StatementRow {
   /** What of it is this very day's, which began with another sum than the one before had ended with; null for nothing. */
   readonly offStatementXof: number | null;
   readonly gapXof: number;
-  /** What Mon Bro has to put back at the partner: the fees it kept and the losses, approved so far. */
+  /** What Mon Bro had to put back at the partner that day: the fees it kept and the losses approved, less what it had put. */
   readonly toCoverXof: number;
   readonly serverTime: string;
 }

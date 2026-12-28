@@ -19,6 +19,7 @@ import {
   phoneSuffix,
   serverTime,
   timedPage,
+  totalXof,
   VariantRef,
   version,
   ZoneRef,
@@ -118,6 +119,11 @@ export const StudioFinanceWork = named(
     money_cases: opt(
       count(
         "The cases finance reads (S07) that wait for someone at Mon Bro: about money, not resolved or with an appeal that waits. For whoever reads no other: absent for an administrator, whose `support_cases` counts them.",
+      ),
+    ),
+    to_cover_xof: opt(
+      totalXof(
+        "What Mon Bro has to put at the partner now, for the fees and the losses it bears (S12; FQ149). Absent when that's nothing.",
       ),
     ),
     simulated: Type.Boolean({

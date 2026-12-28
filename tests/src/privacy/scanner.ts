@@ -183,7 +183,7 @@ const BRANCH_PAYOUT = [
 /** À traiter's « Finances » (S01): counts alone, for finance and administration. */
 const FINANCE_WORK = [
   ...["payments_to_check", "refunds_to_check", "payouts_to_send", "payouts_to_check"],
-  ...["money_cases", "differences_to_examine", "simulated"],
+  ...["money_cases", "differences_to_examine", "to_cover_xof", "simulated"],
 ] as const;
 /**
  * Payouts and the sales that wait (S11; T7, T9, T13, T42): each shop's sum, its account by the network and the last two
@@ -200,7 +200,8 @@ const PAYOUTS = {
   StudioPayout: [
     ...PAYOUT,
     ...["last_refused", "currency", "provider_reference", "lines", "branch_money", "case", "difference", "history"],
-    ...["can_send", "next_sending", "kept_by", "can_check", "server_time"],
+    // Whether whoever reads it has a part in its money themselves (FQ150): said to them alone, of nobody else.
+    ...["can_send", "next_sending", "kept_by", "can_check", "your_part", "server_time"],
   ],
   "StudioPayout.last_refused": ["id", "reference"],
   "StudioPayout.case": ["id", "reference", "resolved"],
@@ -255,7 +256,7 @@ const DIFFERENCES = {
   "StudioMoneyHealth.oldest_open_refund": OLDEST,
   "StudioMoneyHealth.oldest_unsettled_payout": OLDEST,
   "StudioMoneyHealth.oldest_open_difference": OLDEST,
-  StudioStatementPage: ["items", "missing_days", "next_cursor", "server_time"],
+  StudioStatementPage: ["items", "missing_days", "to_cover_xof", "next_cursor", "server_time"],
   StudioStatementSummary: STATEMENT,
   StudioStatement: [
     ...STATEMENT,
@@ -279,7 +280,7 @@ const DIFFERENCES = {
     ...["currency", "payment", "refund", "payout", "settled_by", "settled_at", "proofs", "corrections", "options"],
     ...["first_day", "options_wait_for"],
     // What of its debit may go back to whoever paid it: a sum, of nobody's order.
-    ...["give_back_xof", "history", "can_check", "version", "server_time"],
+    ...["give_back_xof", "history", "can_check", "your_part", "version", "server_time"],
   ],
   "StudioDifference.blocks": ["sale_id", "reference", "branch", "share_xof"],
   "StudioDifference.payment": ["id", "reference"],
@@ -466,6 +467,9 @@ const AUDIENCES: Readonly<
       "refund_owed_xof",
       "refunded_xof",
       "refund_state",
+      // What it became once its plan succeeded, theirs too (B21).
+      "reservation_id",
+      "purchase_id",
     ],
     // What joining would commit them to, and what came of « Payer » (T33, T34).
     CampaignQuote: [
@@ -716,6 +720,8 @@ const AUDIENCES: Readonly<
       "pickup",
       "server_time",
     ],
+    // What a plan adds to what it made (B23, M12, M16; ADR-078): the plan, the final price, what of it was paid online.
+    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late"],
     Reservation: [
       "id",
       "source",
@@ -729,12 +735,14 @@ const AUDIENCES: Readonly<
       "deadline",
       "on_hold",
       "stock_exception",
+      "campaign",
       "purchase_id",
       "created_at",
       "version",
       "intent_id",
       "offer_id",
       "offer_version",
+      "payment_id",
       "unit_price_xof",
       "fees",
       "pickup",
@@ -757,6 +765,7 @@ const AUDIENCES: Readonly<
       "deadline",
       "on_hold",
       "stock_exception",
+      "campaign",
       "ended_at",
     ],
     PickupCode: ["reservation_id", "code", "expires_at", "server_time"],
@@ -774,8 +783,10 @@ const AUDIENCES: Readonly<
       "on_hold",
       "reservation_id",
       "deadline",
+      "campaign",
       "receipt",
       "server_time",
+      "payment_id",
       "review",
       "reviewable",
     ],
@@ -835,6 +846,7 @@ const AUDIENCES: Readonly<
       "id",
       "reference",
       "campaign_id",
+      "purchase_id",
       "kind",
       "state",
       "simulated",
@@ -884,6 +896,7 @@ const AUDIENCES: Readonly<
       "handed_over_at",
       "on_hold",
       "reviewable",
+      "campaign",
     ],
     // The buyer's own cases (B30; slice 8): never an internal note or reason, an operator, a case Studio
     // opened, nor the subject's code or budget.
@@ -1147,6 +1160,7 @@ const AUDIENCES: Readonly<
       "version_after",
       "note",
       "recorded_by",
+      "campaign_id",
       "recorded_at",
     ],
     "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
@@ -1197,6 +1211,8 @@ const AUDIENCES: Readonly<
     BranchProductChanged: ["outcome", "registration_id", "registration"],
     BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration"],
     BranchProductRejected: ["outcome", "variant_id", "condition", "registration_id", "reason"],
+    // What a plan adds to what it made (B23, M12, M16; ADR-078): the plan, the final price, what of it was paid online.
+    CampaignPurchase: ["campaign_id", "final_xof", "paid_online_xof", "simulated", "late"],
     // The branch's reservations (M12; spec §14; FQ45, FQ48; T8, T13): each by its purchase's reference, the
     // product as reserved, the quantity, what the counter collects, the deadline and its state now; never a
     // code, the buyer, the request or its budget.
@@ -1214,6 +1230,7 @@ const AUDIENCES: Readonly<
       "deadline",
       "on_hold",
       "stock_exception",
+      "campaign",
       "purchase_id",
       "created_at",
     ],
@@ -1231,6 +1248,7 @@ const AUDIENCES: Readonly<
       "on_hold",
       "reservation_id",
       "deadline",
+      "campaign",
       "receipt",
       "server_time",
       "handed_over_by",
@@ -1260,6 +1278,7 @@ const AUDIENCES: Readonly<
       "amount_due_xof",
       "on_hold",
       "deadline",
+      "campaign",
       "handed_over_at",
     ],
     // The branch's reviews (spec §20; FQ44, FQ70; T8, T13): as public, with whether it reported one and
@@ -2177,6 +2196,7 @@ const AUDIENCES: Readonly<
       "next_news_at",
       "can_ask_shop",
       "can_decide",
+      "your_part",
       "statement",
       "evidence",
       "proofs",
@@ -2470,6 +2490,7 @@ const AUDIENCES: Readonly<
       "next_sending",
       "can_check",
       "can_resend",
+      "your_part",
       "version",
       "server_time",
     ],
@@ -2719,6 +2740,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "next_sending",
     "can_check",
     "can_resend",
+    "your_part",
     "version",
     "server_time",
   ],
@@ -3033,7 +3055,11 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   reconcileStudioDifference: [{ ...PROOFS, path: ["difference", ...PROOFS.path] }],
   getStudioPayment: [squares("studio", "order", "for", "variant", "image")],
   checkStudioPayment: [squares("studio", "payment", "order", "for", "variant", "image")],
-  // A purchase's product on the counter's board, at the version reserved (M16; T72): its variant's squares.
+  // A purchase's product, at the version reserved (T72), to its buyer and on the shop's boards (M12, M16): its variant's
+  // squares.
+  getPurchase: [squares("self", "product", "variant", "image")],
+  listBranchReservations: [squares("branch", "items", "[]", "product", "variant", "image")],
+  getBranchPurchase: [squares("branch", "product", "variant", "image")],
   listBranchPurchases: [squares("branch", "items", "[]", "product", "variant", "image")],
   // Slice 3's second part: a lead's photos (each its own checked copy), its product's image and the
   // branch's matched variants' squares, to the branch's staff the predicate admits (T14, T65).

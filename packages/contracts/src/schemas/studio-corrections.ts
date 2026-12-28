@@ -16,8 +16,8 @@ const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 
 export const CorrectionKind = named(
   "CorrectionKind",
-  "What a correction says happened. keep_ours: our record is right, whatever the partner's says, and it wrote so: nothing moves, and the same words of its open nothing again, unless they're then about money that a statement has at last or that's still to give back; but for a refund or a payout still waiting, then confirmed at our sum (`effect.confirms_xof`). match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
-  Type.Enum(["keep_ours", "match_payment", "partner_fee", "loss", "shop_bears"]),
+  "What a correction says happened. keep_ours: our record is right, whatever the partner's says, and it wrote so: nothing moves, and the same words of its open nothing again, unless they're then about money that a statement has at last or that's still to give back; but for a refund or a payout still waiting, then confirmed at our sum (`effect.confirms_xof`). match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). own_money: Mon Bro itself put it at the partner, for the fees and the losses it bears, or the partner gave some of those back; it's all of money that came in for nothing of ours, and nobody else's (FQ149). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
+  Type.Enum(["keep_ours", "match_payment", "partner_fee", "loss", "own_money", "shop_bears"]),
 );
 
 export const CorrectionOrder = named(
@@ -57,7 +57,7 @@ export const CorrectionEffect = named(
       {
         maxItems: 200,
         description:
-          "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left. Of a correction that waits, as it is now; once decided, as it was proposed.",
+          "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left; with own_money too, though a sale that waits for that money (`loss_to_cover`) may then be paid. Of a correction that waits, as it is now; once decided, as it was proposed.",
       },
     ),
   }),
@@ -119,7 +119,7 @@ export const StudioCorrection = named(
 export const StudioCorrectionProposal = named(
   "StudioCorrectionProposal",
   "Propose one of the difference's `options`. No amount: the server works each out again (T43).",
-  input({ kind: Type.Enum(["keep_ours", "match_payment", "partner_fee", "loss"]), reason: reason() }),
+  input({ kind: Type.Enum(["keep_ours", "match_payment", "partner_fee", "loss", "own_money"]), reason: reason() }),
 );
 
 export const StudioCaseCorrectionProposal = named(

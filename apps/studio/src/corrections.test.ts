@@ -48,7 +48,9 @@ const enumOf = (schema: unknown): readonly string[] =>
 describe("what a correction would do", () => {
   it("is said for each kind, and never empty", () => {
     const said = (kind: CorrectionKind, effect: Partial<Effect>) => plain(effectLines(kind, { ...NOTHING, ...effect }));
-    expect(said("keep_ours", {})).toEqual(["Nos comptes ne changent pas : c’est au partenaire de corriger son côté."]);
+    expect(said("keep_ours", {})).toEqual([
+      "Nos comptes ne changent pas. Si le partenaire s’est trompé, c’est à lui de corriger son côté.",
+    ]);
     // A refund or a payout that still waited for the partner's word is then confirmed, at our sum: something changes.
     expect(said("keep_ours", { confirmsXof: 45_000 })).toEqual(["45 000 F CFA comptent comme envoyés."]);
     expect(said("partner_fee", { amountXof: 500, confirmsXof: 45_000 })).toEqual([
@@ -104,6 +106,18 @@ describe("what a correction would do", () => {
     const [free] = difference("amount").options;
     expect(plain(freedLines(free?.effect ?? NOTHING))).toEqual([
       "Achat H6WN-2PQD : 10 000 F CFA pour Boutique A · Gounghin ne seront plus bloqués.",
+    ]);
+  });
+
+  it("says that it waits for what Mon Bro lost, and for another reason too (T42, FQ149)", () => {
+    const effect = difference("amount").options[0]?.effect ?? NOTHING;
+    const held = (...stillHeldBy: Effect["frees"][number]["stillHeldBy"]) =>
+      plain(freedLines({ ...effect, frees: effect.frees.map((sale) => ({ ...sale, stillHeldBy })) }));
+    expect(held("loss_to_cover")).toEqual([
+      "Achat H6WN-2PQD : 10 000 F CFA pour Boutique A · Gounghin resteront bloqués jusqu’à ce que Mon Bro remette l’argent perdu chez le partenaire.",
+    ]);
+    expect(held("dispute", "loss_to_cover")).toEqual([
+      "Achat H6WN-2PQD : 10 000 F CFA pour Boutique A · Gounghin resteront bloqués pour une autre raison. Mon Bro doit aussi remettre l’argent perdu chez le partenaire.",
     ]);
   });
 });
@@ -175,7 +189,7 @@ describe("what's open now", () => {
     const job = correctionJob("difference", difference("amount"), AT);
     if (job.act !== "propose") throw new Error(job.act);
     expect(job.version).toBe(7);
-    expect(job.choices.map(({ kind, needsProof }) => [kind, needsProof])).toEqual([
+    expect(job.choices.map(({ kind, proof }) => [kind, proof !== null])).toEqual([
       ["partner_fee", false],
       ["keep_ours", true],
       ["loss", false],

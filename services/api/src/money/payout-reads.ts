@@ -5,6 +5,7 @@
 // verified, whatever the worker has done.
 
 import type postgres from "postgres";
+import type { Actor } from "../authz/actor.ts";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
@@ -26,6 +27,7 @@ import {
   type Sql,
 } from "./reads.ts";
 import { eachOnce, nothingKeeps, salesMoney, whatKeeps, type Hold } from "./shares.ts";
+import { moneyOfPayout, partOf, yourPart } from "./whose.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -263,6 +265,7 @@ async function nextSending(
 export async function studioPayout(
   tx: Tx,
   payoutId: string,
+  viewer: Actor,
   now: ServerNow,
 ): Promise<Record<string, unknown> | undefined> {
   const [row] = await payoutRows(tx, tx`p.id = ${payoutId}`, now, true);
@@ -294,6 +297,7 @@ export async function studioPayout(
     ...(next === undefined ? {} : { next_sending: next }),
     kept_by: keptBy.map(holdShown),
     can_check: row.asks,
+    ...yourPart(await partOf(tx, viewer, await moneyOfPayout(tx, payoutId), now)),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }

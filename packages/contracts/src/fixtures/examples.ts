@@ -950,6 +950,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           payouts_to_send: 2,
           payouts_to_check: 0,
           differences_to_examine: 3,
+          to_cover_xof: 1_700,
           simulated: true,
         },
         server_time: SERVER_TIME,

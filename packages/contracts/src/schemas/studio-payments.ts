@@ -106,7 +106,7 @@ export const MoneyEvent = named(
 
 export const HoldReason = named(
   "HoldReason",
-  "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back.",
+  "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back; loss_to_cover, its money left the partner by a loss that Mon Bro bears, and Mon Bro hasn't put as much back yet, the oldest first (FQ149). No shop reads that one: it reads partner_difference.",
   Type.Enum([
     "dispute",
     "partner_difference",
@@ -114,6 +114,7 @@ export const HoldReason = named(
     "shop_restricted",
     "refund_open",
     "payment_reversed",
+    "loss_to_cover",
   ]),
 );
 
@@ -218,6 +219,12 @@ export const StudioRefundPage = timedPage(
   StudioRefundSummary,
 );
 
+export const YourPart = named(
+  "YourPart",
+  "Absent for nearly everyone. The operator who reads this has a part in its money (FQ150): `buyer`, they made that purchase; `shop`, they hold a role at that shop now. They read it all, and every step that decides about it is another person's: FORBIDDEN naming it, whatever else says that the step is open.",
+  Type.Enum(["buyer", "shop"]),
+);
+
 export const StudioRefund = named(
   "StudioRefund",
   "One refund as finance reads it (S10): why it's owed, what was asked of the partner, what it answered, and the one next step allowed. Every sum is given: Studio subtracts none (T38).",
@@ -254,6 +261,7 @@ export const StudioRefund = named(
       description:
         "Another may be made for the same sum: this one failed for good, or the partner has no trace of it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
     }),
+    your_part: opt(YourPart),
     version: version(),
     server_time: serverTime(),
   }),

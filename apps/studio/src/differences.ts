@@ -30,6 +30,8 @@ import {
   theirs,
   versionIn,
   whole,
+  yourPartIn,
+  type YourPart,
 } from "./reading.ts";
 import { t } from "./page-strings.ts";
 import { dayWords } from "./usage.ts";
@@ -206,6 +208,7 @@ export interface Difference extends DifferenceRow, Correcting {
   readonly giveBackXof: number | null;
   readonly history: readonly DifferenceStep[];
   readonly canCheck: boolean;
+  readonly yourPart: YourPart | null;
   readonly version: number;
   readonly serverTime: string;
 }
@@ -235,10 +238,16 @@ export const pickDifference = (value: unknown): Difference | null =>
         step.kind === "refused" && takenBack.includes(step.at) ? { ...step, kind: "withdrawn" } : step,
       ),
       canCheck: must(difference["can_check"], flag),
+      yourPart: yourPartIn(difference),
       version: must(difference["version"], versionIn),
       serverTime: must(difference["server_time"], instant),
     };
   });
+
+/** Whether it waits for somebody: what whoever has a part in it leaves to another person (FQ150). Not once it's settled, nor
+ * while nothing may settle it yet. */
+export const differenceWaits = ({ state, options, giveBackXof }: Difference): boolean =>
+  state === "correction_proposed" || (state === "open" && (options.length > 0 || giveBackXof !== null));
 
 /** How long the server may take, once it has asked the partner, to say again what may go back. */
 const ASKED_LATELY_MS = 10 * 60 * 1000;
@@ -260,16 +269,20 @@ const choicesSoon = (difference: Difference): boolean =>
  *   its day hasn't been compared, or something else of it is in doubt.
  * - `others`: what the partner says it sent more of may be a fee or a loss only once its statements have it all and nothing
  *   else is in doubt. Until then, only our side may stand.
- * - `counted`: so does money that left with no line, once our accounts are known not to count it already, and no refund
- *   nor payout that left before waits for its answer. */
-export function choicesToCome(difference: Difference): "soon" | "later" | "others" | "counted" | null {
+ * - `counted`: so does money that left for nothing of ours, once our accounts are known not to count it already and, with
+ *   no line, no refund nor payout that left before waits for its answer.
+ * - `own`: nothing may be said of money that came in for nothing of ours until every statement is there, and no payment our
+ *   accounts have is missing at the partner: it may be that one, or Mon Bro's own. */
+export function choicesToCome(difference: Difference): "soon" | "later" | "others" | "counted" | "own" | null {
   if (choicesSoon(difference)) return "soon";
   const { state, movement, ours: own, partner, options, waitsFor } = difference;
   if (state !== "open" || waitsFor !== null) return null;
   const more = totalOf(partner) - totalOf(own);
+  const isStray = movement === "other" || movement === "off_statement";
+  if (isStray && partner?.direction === "in") return options.length === 0 ? "own" : null;
   if (options.length > 0) {
     if (options.some(({ kind }) => kind !== "keep_ours")) return null;
-    if (movement === "off_statement") return partner?.direction === "out" ? "counted" : null;
+    if (isStray) return partner?.direction === "out" ? "counted" : null;
     return (movement === "refund" || movement === "payout") && own !== null && more > 0 ? "others" : null;
   }
   const out = (own ?? partner)?.direction === "out" && movement !== "taken_back";

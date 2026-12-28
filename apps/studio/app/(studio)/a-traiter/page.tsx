@@ -10,7 +10,7 @@
 // finance or safety incident banner may appear once"). It shows only to the roles that may read the
 // budget (FQ95), as the API sends it, and a line the contract doesn't allow is left out rather than
 // guessed (src/ai.ts).
-import { formatDateTime } from "@monbro/domain/format";
+import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,19 +28,22 @@ import { LastRefreshed, Refreshed } from "./refreshed.tsx";
 export const metadata: Metadata = { title: t("overview.title") };
 
 function Queue({ row }: { readonly row: QueueRow }) {
+  const title = t(row.title);
   return (
     <li className="work-row">
-      <h3>{t(row.title)}</h3>
+      <h3>{title}</h3>
       {row.waiting === 0 ? (
         <p className="secondary">{t("overview.nothing")}</p>
       ) : (
-        <p className="work-count">{t("overview.waiting", { count: row.waiting })}</p>
+        <p className="work-count">
+          {row.isSum ? formatAmount(row.waiting) : t("overview.waiting", { count: row.waiting })}
+        </p>
       )}
       {row.link === null ? null : (
         <Link className="link-button" href={row.link.href} prefetch={false}>
           <span>
             {t(row.link.label)}
-            <span className="visually-hidden">{t("overview.actionFor", { queue: t(row.title) })}</span>
+            <span className="visually-hidden">{t("overview.actionFor", { queue: title })}</span>
           </span>
           <Icon name="chevron" />
         </Link>

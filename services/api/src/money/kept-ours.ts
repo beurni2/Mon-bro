@@ -15,6 +15,7 @@ import {
   gapsOfInstruction,
   gapsOfPayments,
   settledAsOurs,
+  type DifferenceMovement,
   type Gap,
 } from "./differences.ts";
 import type { InstructionTable } from "./instructions.ts";
@@ -117,25 +118,28 @@ async function dayFirstLeft(tx: Tx, table: InstructionTable, id: string): Promis
 }
 
 /**
- * Whether `xof`, which `day` began without and no line says anything of, may be money our books already have as gone, by
- * something kept as ours: the partner still holds it past our books, no more than `xof`, and nothing kept since says that
- * it left. That's as much that left with no line, or by a line that's nothing of ours, each standing for one: after it, for
- * what our books had move; before or after, for money that came in with no line, since either may have undone the other. A
- * refund or a payout that first left on that day or later isn't that money, and takes first what may stand for it.
+ * Whether `xof` that left for nothing of ours may be money our books already have as gone, by something kept as ours: the
+ * partner still holds it past our books, and nothing kept since says that it left. That's as much that left with no line,
+ * or by a line that's nothing of ours, each standing for one: after it, for what our books had move; before or after, for
+ * money that came in for nothing of ours, since either may have undone the other. `day` began without `xof` when no line
+ * says anything of it, and it may hide other movements: any sum up to it counts. On a line it left that day, by one
+ * movement: the very same sum alone does. A refund or a payout that first left later than that isn't this money, and takes
+ * first what may stand for it.
  *
- * Asked after our books were found to miss `xof` (`lacksIt`), so that one kept between the two questions is seen here.
+ * With no line, it's asked after our books were found to miss `xof` (`lacksIt`): one kept between the two is seen here.
  */
 export async function mayBeGone(
   tx: Tx,
   partner: Partner,
-  { xof, day }: { readonly xof: number; readonly day: string },
+  { xof, day, movement }: { readonly xof: number; readonly day: string; readonly movement: DifferenceMovement },
 ): Promise<boolean> {
+  const isLine = movement !== "off_statement";
   const held: Held[] = [];
   for (const its of await subjectsKept(tx, partner)) held.push(...(await heldBy(tx, partner, its)));
   // The first to leave first: each then takes the one that fewest others could.
   const left = held.filter(({ moreXof, isOurs }) => moreXof < 0 && !isOurs).toSorted((a, b) => Number(a.at - b.at));
-  const isLater = ({ firstLeft: its }: Held) => its !== null && its >= day;
-  const past = held.filter(({ moreXof }) => moreXof > 0 && moreXof <= xof);
+  const isLater = ({ firstLeft: its }: Held) => its !== null && (isLine ? its > day : its >= day);
+  const past = held.filter(({ moreXof }) => moreXof > 0 && (isLine ? moreXof === xof : moreXof <= xof));
   for (const one of [...past.filter(isLater), ...past.filter((its) => !isLater(its))]) {
     const place = left.findIndex(({ moreXof, at }) => -moreXof === one.moreXof && (!one.isCounted || at >= one.at));
     if (place !== -1) left.splice(place, 1);

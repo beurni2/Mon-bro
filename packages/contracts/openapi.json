@@ -70771,6 +70771,39 @@
                       "decision_note": "Vu avec le partenaire."
                     }
                   },
+                  "own_money_approved": {
+                    "summary": "Approved: that money is Mon Bro's own",
+                    "value": {
+                      "id": "cor_argent_mon_bro",
+                      "reference": "E3TX-8GRM",
+                      "simulated": true,
+                      "difference_id": "dif_argent_mon_bro",
+                      "kind": "own_money",
+                      "effect": {
+                        "amount_xof": 1700,
+                        "refund_xof": 0,
+                        "shop_loses_xof": 0,
+                        "shop_owes_xof": 0,
+                        "lost_xof": 0,
+                        "left_xof": 0,
+                        "frees": []
+                      },
+                      "state": "approved",
+                      "reason": "Virement du compte de Mon Bro : 500 F de frais et 1 200 F de perte.",
+                      "by": {
+                        "user_id": "usr_founder"
+                      },
+                      "proposed_at": "2026-12-10T08:20:00Z",
+                      "can_approve": false,
+                      "version": 2,
+                      "decided_by": {
+                        "user_id": "usr_finance",
+                        "display_name": "Fatou"
+                      },
+                      "decided_at": "2026-12-10T09:30:00Z",
+                      "decision_note": "Le reçu du virement est joint."
+                    }
+                  },
                   "refused": {
                     "summary": "Refused: nothing moves, and another may be proposed",
                     "value": {
@@ -73330,6 +73363,74 @@
                       ]
                     }
                   },
+                  "yours": {
+                    "summary": "The same, read by whoever made that purchase: another person settles it (FQ150)",
+                    "value": {
+                      "id": "dif_trop",
+                      "reference": "M4VT-8ZQB",
+                      "simulated": true,
+                      "kind": "amount",
+                      "movement": "payment",
+                      "state": "open",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "reference": "SIM-PAY-000402",
+                        "direction": "in",
+                        "amount_xof": 3500,
+                        "times": 1,
+                        "at": "2026-12-09T14:01:00Z"
+                      },
+                      "gap_xof": 500,
+                      "blocks": [],
+                      "opened_at": "2026-12-09T14:01:00Z",
+                      "updated_at": "2026-12-09T14:01:00Z",
+                      "ours": {
+                        "reference": "SIM-PAY-000402",
+                        "direction": "in",
+                        "amount_xof": 3000,
+                        "times": 1,
+                        "at": "2026-12-09T14:00:00Z",
+                        "recorded": false
+                      },
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [
+                        {
+                          "kind": "match_payment",
+                          "effect": {
+                            "amount_xof": 3500,
+                            "refund_xof": 500,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": [],
+                            "order": {
+                              "id": "ord_awa_riz",
+                              "reference": "W4BZ-9KPS"
+                            }
+                          },
+                          "needs_proof": false
+                        }
+                      ],
+                      "can_check": true,
+                      "version": 1,
+                      "server_time": "2026-12-09T15:00:00Z",
+                      "payment": {
+                        "id": "pay_awa_riz",
+                        "reference": "C9NL-7KHG"
+                      },
+                      "give_back_xof": 3500,
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-09T14:01:00Z"
+                        }
+                      ],
+                      "your_part": "buyer"
+                    }
+                  },
                   "twice": {
                     "summary": "A refund that left twice, on a sale a customer's report holds too",
                     "value": {
@@ -73813,7 +73914,7 @@
                     }
                   },
                   "off_statement_in": {
-                    "summary": "1 200 came in with no line: only our side may stand",
+                    "summary": "1 200 came in with no line: our side may stand, or it's Mon Bro's own",
                     "value": {
                       "id": "dif_sans_ligne_entree",
                       "reference": "Q4ZR-7NFC",
@@ -73841,6 +73942,19 @@
                           "kind": "keep_ours",
                           "effect": {
                             "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        },
+                        {
+                          "kind": "own_money",
+                          "effect": {
+                            "amount_xof": 1200,
                             "refund_xof": 0,
                             "shop_loses_xof": 0,
                             "shop_owes_xof": 0,
@@ -73899,6 +74013,19 @@
                             "frees": []
                           },
                           "needs_proof": true
+                        },
+                        {
+                          "kind": "own_money",
+                          "effect": {
+                            "amount_xof": 100000,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
                         }
                       ],
                       "can_check": false,
@@ -73911,6 +74038,308 @@
                         }
                       ],
                       "first_day": true
+                    }
+                  },
+                  "own_money": {
+                    "summary": "1 700 came in for nothing of ours: what Mon Bro put there itself",
+                    "value": {
+                      "id": "dif_argent_mon_bro",
+                      "reference": "W7BN-4KQE",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "other",
+                      "state": "open",
+                      "statement_id": "stm_1209",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "reference": "SIM-IN-000412",
+                        "direction": "in",
+                        "amount_xof": 1700,
+                        "times": 1,
+                        "at": "2026-12-09T15:20:00Z"
+                      },
+                      "gap_xof": 1700,
+                      "blocks": [],
+                      "opened_at": "2026-12-10T05:52:00Z",
+                      "updated_at": "2026-12-10T05:52:00Z",
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [
+                        {
+                          "kind": "keep_ours",
+                          "effect": {
+                            "amount_xof": 0,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        },
+                        {
+                          "kind": "own_money",
+                          "effect": {
+                            "amount_xof": 1700,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "needs_proof": true
+                        }
+                      ],
+                      "can_check": false,
+                      "version": 1,
+                      "server_time": "2026-12-10T08:00:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-10T05:52:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "own_money_waits": {
+                    "summary": "The same, while a statement or a payment is missing: it may explain it, so nothing may be said yet",
+                    "value": {
+                      "id": "dif_argent_mon_bro",
+                      "reference": "W7BN-4KQE",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "other",
+                      "state": "open",
+                      "statement_id": "stm_1209",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "reference": "SIM-IN-000412",
+                        "direction": "in",
+                        "amount_xof": 1700,
+                        "times": 1,
+                        "at": "2026-12-09T15:20:00Z"
+                      },
+                      "gap_xof": 1700,
+                      "blocks": [],
+                      "opened_at": "2026-12-10T05:52:00Z",
+                      "updated_at": "2026-12-10T05:52:00Z",
+                      "currency": "XOF",
+                      "proofs": [],
+                      "corrections": [],
+                      "options": [],
+                      "can_check": false,
+                      "version": 1,
+                      "server_time": "2026-12-10T08:00:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-10T05:52:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "own_money_to_decide": {
+                    "summary": "The same, with what shows where it came from: another person approves it",
+                    "value": {
+                      "id": "dif_argent_mon_bro",
+                      "reference": "W7BN-4KQE",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "other",
+                      "state": "correction_proposed",
+                      "statement_id": "stm_1209",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "reference": "SIM-IN-000412",
+                        "direction": "in",
+                        "amount_xof": 1700,
+                        "times": 1,
+                        "at": "2026-12-09T15:20:00Z"
+                      },
+                      "gap_xof": 1700,
+                      "blocks": [],
+                      "opened_at": "2026-12-10T05:52:00Z",
+                      "updated_at": "2026-12-10T08:20:00Z",
+                      "currency": "XOF",
+                      "proofs": [
+                        {
+                          "id": "upl_proof_ecart",
+                          "content_type": "application/pdf",
+                          "url": "https://storage.example.invalid/object/sign/private/proofs/upl_proof_ecart?token=mock",
+                          "url_expires_at": "2026-12-10T09:30:00Z",
+                          "added_at": "2026-12-10T08:10:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        }
+                      ],
+                      "corrections": [
+                        {
+                          "id": "cor_argent_mon_bro",
+                          "reference": "E3TX-8GRM",
+                          "simulated": true,
+                          "difference_id": "dif_argent_mon_bro",
+                          "kind": "own_money",
+                          "effect": {
+                            "amount_xof": 1700,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "state": "proposed",
+                          "reason": "Virement du compte de Mon Bro : 500 F de frais et 1 200 F de perte.",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "proposed_at": "2026-12-10T08:20:00Z",
+                          "can_approve": true,
+                          "version": 1
+                        }
+                      ],
+                      "options": [],
+                      "can_check": false,
+                      "version": 3,
+                      "server_time": "2026-12-10T08:30:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-10T05:52:00Z"
+                        },
+                        {
+                          "kind": "proof_added",
+                          "at": "2026-12-10T08:10:00Z",
+                          "proofs": 1,
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "note": "Le reçu du virement."
+                        },
+                        {
+                          "kind": "proposed",
+                          "at": "2026-12-10T08:20:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "note": "Virement du compte de Mon Bro : 500 F de frais et 1 200 F de perte."
+                        }
+                      ]
+                    }
+                  },
+                  "own_money_settled": {
+                    "summary": "Approved: it's Mon Bro's, and makes up for what it lost",
+                    "value": {
+                      "id": "dif_argent_mon_bro",
+                      "reference": "W7BN-4KQE",
+                      "simulated": true,
+                      "kind": "partner_only",
+                      "movement": "other",
+                      "state": "settled",
+                      "statement_id": "stm_1209",
+                      "day": "2026-12-09",
+                      "partner": {
+                        "reference": "SIM-IN-000412",
+                        "direction": "in",
+                        "amount_xof": 1700,
+                        "times": 1,
+                        "at": "2026-12-09T15:20:00Z"
+                      },
+                      "gap_xof": 1700,
+                      "blocks": [],
+                      "opened_at": "2026-12-10T05:52:00Z",
+                      "updated_at": "2026-12-10T09:30:00Z",
+                      "currency": "XOF",
+                      "proofs": [
+                        {
+                          "id": "upl_proof_ecart",
+                          "content_type": "application/pdf",
+                          "url": "https://storage.example.invalid/object/sign/private/proofs/upl_proof_ecart?token=mock",
+                          "url_expires_at": "2026-12-10T09:30:00Z",
+                          "added_at": "2026-12-10T08:10:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        }
+                      ],
+                      "corrections": [
+                        {
+                          "id": "cor_argent_mon_bro",
+                          "reference": "E3TX-8GRM",
+                          "simulated": true,
+                          "difference_id": "dif_argent_mon_bro",
+                          "kind": "own_money",
+                          "effect": {
+                            "amount_xof": 1700,
+                            "refund_xof": 0,
+                            "shop_loses_xof": 0,
+                            "shop_owes_xof": 0,
+                            "lost_xof": 0,
+                            "left_xof": 0,
+                            "frees": []
+                          },
+                          "state": "approved",
+                          "reason": "Virement du compte de Mon Bro : 500 F de frais et 1 200 F de perte.",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "proposed_at": "2026-12-10T08:20:00Z",
+                          "can_approve": false,
+                          "version": 2,
+                          "decided_by": {
+                            "user_id": "usr_finance",
+                            "display_name": "Fatou"
+                          },
+                          "decided_at": "2026-12-10T09:30:00Z",
+                          "decision_note": "Le reçu du virement est joint."
+                        }
+                      ],
+                      "options": [],
+                      "can_check": false,
+                      "version": 4,
+                      "server_time": "2026-12-10T09:30:00Z",
+                      "history": [
+                        {
+                          "kind": "found",
+                          "at": "2026-12-10T05:52:00Z"
+                        },
+                        {
+                          "kind": "proof_added",
+                          "at": "2026-12-10T08:10:00Z",
+                          "proofs": 1,
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "note": "Le reçu du virement."
+                        },
+                        {
+                          "kind": "proposed",
+                          "at": "2026-12-10T08:20:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "note": "Virement du compte de Mon Bro : 500 F de frais et 1 200 F de perte."
+                        },
+                        {
+                          "kind": "approved",
+                          "at": "2026-12-10T09:30:00Z",
+                          "by": {
+                            "user_id": "usr_finance",
+                            "display_name": "Fatou"
+                          },
+                          "note": "Le reçu du virement est joint."
+                        },
+                        {
+                          "kind": "settled",
+                          "at": "2026-12-10T09:30:00Z"
+                        }
+                      ],
+                      "settled_by": "correction",
+                      "settled_at": "2026-12-10T09:30:00Z"
                     }
                   }
                 }
@@ -77982,6 +78411,41 @@
                       "server_time": "2026-12-10T11:30:00Z"
                     }
                   },
+                  "loss_to_cover": {
+                    "summary": "On the 9th, a payment taken back that Mon Bro bears: the shop's share waits for Mon Bro's money",
+                    "value": {
+                      "items": [
+                        {
+                          "sale_id": "ord_ben_polo",
+                          "reference": "S3YN-5HGQ",
+                          "simulated": true,
+                          "payment_id": "pay_ben_polo",
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "product_title": "Polo en coton · taille M",
+                          "amount_xof": 1000,
+                          "state": "held",
+                          "since": "2026-12-08T15:00:00Z",
+                          "collected_at": "2026-12-04T17:30:00Z",
+                          "payable_from": "2026-12-06T17:30:00Z",
+                          "holds": [
+                            {
+                              "reason": "loss_to_cover",
+                              "since": "2026-12-08T15:00:00Z"
+                            }
+                          ]
+                        }
+                      ],
+                      "server_time": "2026-12-09T10:00:00Z"
+                    }
+                  },
                   "none": {
                     "summary": "Nothing held",
                     "value": {
@@ -80949,6 +81413,7 @@
                         "payouts_to_send": 2,
                         "payouts_to_check": 0,
                         "differences_to_examine": 3,
+                        "to_cover_xof": 1700,
                         "simulated": true
                       },
                       "server_time": "2026-12-02T08:40:00Z"
@@ -83109,6 +83574,60 @@
                       "server_time": "2026-12-08T10:02:00Z"
                     }
                   },
+                  "your_shop": {
+                    "summary": "The second is for a shop where the operator holds a role: another person sends it (FQ150)",
+                    "value": {
+                      "preview_id": "prv_payouts_5",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "payouts": [
+                        {
+                          "id": "pyo_a_1208",
+                          "reference": "G7VM-5RPS",
+                          "simulated": true,
+                          "state": "preparing",
+                          "amount_xof": 40000,
+                          "fees_xof": 0,
+                          "sales": 1,
+                          "network": "Réseau A",
+                          "number_suffix": "42",
+                          "prepared_at": "2026-12-08T06:00:00Z",
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "holder": "shop",
+                          "account_verified_at": "2026-11-20T09:02:00Z",
+                          "no_trace": false,
+                          "refused_before": 0
+                        }
+                      ],
+                      "left_out": [
+                        {
+                          "payout_id": "pyo_awa_1208",
+                          "reference": "L6RC-9WKB",
+                          "branch": {
+                            "id": "br_boutique_awa_pissy",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Boutique Awa",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "why": "your_shop"
+                        }
+                      ],
+                      "total_xof": 40000,
+                      "expires_at": "2026-12-08T10:12:00Z",
+                      "server_time": "2026-12-08T10:02:00Z"
+                    }
+                  },
                   "refused_before": {
                     "summary": "Two shops, and the partner has refused the money of one twice",
                     "value": {
@@ -84109,6 +84628,64 @@
                       "kept_by": [],
                       "can_check": false,
                       "server_time": "2026-12-08T10:00:00Z"
+                    }
+                  },
+                  "yours": {
+                    "summary": "The same, read by somebody with a role at that shop: another person sends it (FQ150)",
+                    "value": {
+                      "id": "pyo_a_1208",
+                      "reference": "G7VM-5RPS",
+                      "simulated": true,
+                      "state": "preparing",
+                      "amount_xof": 40000,
+                      "fees_xof": 0,
+                      "sales": 1,
+                      "network": "Réseau A",
+                      "number_suffix": "42",
+                      "prepared_at": "2026-12-08T06:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "holder": "shop",
+                      "account_verified_at": "2026-11-20T09:02:00Z",
+                      "no_trace": false,
+                      "refused_before": 0,
+                      "currency": "XOF",
+                      "lines": [
+                        {
+                          "sale_id": "ord_kit_c4tm",
+                          "reference": "C4TM-8NXR",
+                          "payment_id": "pay_kit_c4tm",
+                          "product_title": "Kit solaire",
+                          "amount_xof": 40000,
+                          "collected_at": "2026-12-05T17:00:00Z"
+                        }
+                      ],
+                      "branch_money": {
+                        "simulated": true,
+                        "at_partner_xof": 180000,
+                        "ready_xof": 40000,
+                        "on_its_way_xof": 0,
+                        "waiting_xof": 120000,
+                        "blocked_xof": 20000
+                      },
+                      "history": [
+                        {
+                          "kind": "created",
+                          "at": "2026-12-08T06:00:00Z"
+                        }
+                      ],
+                      "can_send": true,
+                      "kept_by": [],
+                      "can_check": false,
+                      "server_time": "2026-12-08T10:00:00Z",
+                      "your_part": "shop"
                     }
                   },
                   "refused_before": {
@@ -86902,6 +87479,74 @@
                       "can_resend": true,
                       "version": 2,
                       "server_time": "2026-12-05T10:00:00Z"
+                    }
+                  },
+                  "yours": {
+                    "summary": "The same, read by whoever made that purchase: another person makes the new one (FQ150)",
+                    "value": {
+                      "id": "ref_ben_kit",
+                      "reference": "V3PC-7HYD",
+                      "payment_id": "pay_ben_kit",
+                      "payment_reference": "J4XN-2MGT",
+                      "simulated": true,
+                      "amount_xof": 5000,
+                      "reason": "seller_cancelled",
+                      "state": "to_verify",
+                      "awaiting_recovery": false,
+                      "late": false,
+                      "trouble": "refused",
+                      "no_trace": false,
+                      "product_title": "Kit solaire",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "partner": {
+                        "status": "failed",
+                        "heard_at": "2026-12-05T07:15:00Z"
+                      },
+                      "owed_since": "2026-12-05T07:00:00Z",
+                      "updated_at": "2026-12-05T07:15:00Z",
+                      "currency": "XOF",
+                      "provider_reference": "SIM-REF-000231",
+                      "received_xof": 5000,
+                      "fees_xof": 0,
+                      "confirmed_back_xof": 0,
+                      "refund_owed_xof": 5000,
+                      "taken_back_xof": 0,
+                      "still_refundable_xof": 0,
+                      "sent_at": "2026-12-05T07:01:00Z",
+                      "history": [
+                        {
+                          "kind": "created",
+                          "at": "2026-12-05T07:00:00Z"
+                        },
+                        {
+                          "kind": "sent",
+                          "at": "2026-12-05T07:01:00Z",
+                          "amount_xof": 5000
+                        },
+                        {
+                          "kind": "heard",
+                          "at": "2026-12-05T07:15:00Z",
+                          "said": "failed",
+                          "effective_at": "2026-12-05T07:14:00Z"
+                        },
+                        {
+                          "kind": "failed",
+                          "at": "2026-12-05T07:15:00Z"
+                        }
+                      ],
+                      "can_check": false,
+                      "can_resend": true,
+                      "version": 2,
+                      "server_time": "2026-12-05T10:00:00Z",
+                      "your_part": "buyer"
                     }
                   },
                   "in_progress": {
@@ -90506,6 +91151,38 @@
                         "2026-12-05"
                       ],
                       "next_cursor": "c3RtXzEyMDQ",
+                      "server_time": "2026-12-08T10:00:00Z"
+                    }
+                  },
+                  "to_cover": {
+                    "summary": "Every day agrees, and Mon Bro has 1 700 to put at the partner",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "stm_1206",
+                          "simulated": true,
+                          "day": "2026-12-06",
+                          "received_at": "2026-12-07T05:50:00Z",
+                          "state": "agrees",
+                          "lines": 9,
+                          "same": 9,
+                          "differences": 0,
+                          "open_differences": 0
+                        },
+                        {
+                          "id": "stm_1204",
+                          "simulated": true,
+                          "day": "2026-12-04",
+                          "received_at": "2026-12-05T05:50:00Z",
+                          "state": "agrees",
+                          "lines": 11,
+                          "same": 11,
+                          "differences": 0,
+                          "open_differences": 0
+                        }
+                      ],
+                      "missing_days": [],
+                      "to_cover_xof": 1700,
                       "server_time": "2026-12-08T10:00:00Z"
                     }
                   },
@@ -107467,18 +108144,19 @@
               }
             },
             "maxItems": 200,
-            "description": "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left. Of a correction that waits, as it is now; once decided, as it was proposed."
+            "description": "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left; with own_money too, though a sale that waits for that money (`loss_to_cover`) may then be paid. Of a correction that waits, as it is now; once decided, as it was proposed."
           }
         }
       },
       "CorrectionKind": {
-        "description": "What a correction says happened. keep_ours: our record is right, whatever the partner's says, and it wrote so: nothing moves, and the same words of its open nothing again, unless they're then about money that a statement has at last or that's still to give back; but for a refund or a payout still waiting, then confirmed at our sum (`effect.confirms_xof`). match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
+        "description": "What a correction says happened. keep_ours: our record is right, whatever the partner's says, and it wrote so: nothing moves, and the same words of its open nothing again, unless they're then about money that a statement has at last or that's still to give back; but for a refund or a payout still waiting, then confirmed at our sum (`effect.confirms_xof`). match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). own_money: Mon Bro itself put it at the partner, for the fees and the losses it bears, or the partner gave some of those back; it's all of money that came in for nothing of ours, and nobody else's (FQ149). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
         "type": "string",
         "enum": [
           "keep_ours",
           "match_payment",
           "partner_fee",
           "loss",
+          "own_money",
           "shop_bears"
         ]
       },
@@ -109861,7 +110539,7 @@
         }
       },
       "HoldReason": {
-        "description": "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back.",
+        "description": "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back; loss_to_cover, its money left the partner by a loss that Mon Bro bears, and Mon Bro hasn't put as much back yet, the oldest first (FQ149). No shop reads that one: it reads partner_difference.",
         "type": "string",
         "enum": [
           "dispute",
@@ -109869,7 +110547,8 @@
           "account_not_verified",
           "shop_restricted",
           "refund_open",
-          "payment_reversed"
+          "payment_reversed",
+          "loss_to_cover"
         ]
       },
       "ImageReadUrl": {
@@ -117464,7 +118143,7 @@
                   "reservation",
                   "campaign"
                 ],
-                "description": "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); campaign for a Plan d'offre's own three, which name no one either; branch for a handover, under the grant of the staff member who confirmed it at the counter."
+                "description": "studio for a merge; reservation for a reserve or a release, which names no one: never the buyer (FQ48); campaign for a Plan d'offre's own three, which name no one either, but the plan (`campaign_id`); branch for a handover, under the grant of the staff member who confirmed it at the counter."
               },
               "grant_id": {
                 "type": "string",
@@ -117476,6 +118155,11 @@
                 "description": "With branch, if the person has a name."
               }
             }
+          },
+          "campaign_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "With campaign: the plan whose units moved."
           },
           "recorded_at": {
             "type": "string",
@@ -121275,7 +121959,8 @@
               "keep_ours",
               "match_payment",
               "partner_fee",
-              "loss"
+              "loss",
+              "own_money"
             ]
           },
           "reason": {
@@ -121550,7 +122235,7 @@
             "items": {
               "$ref": "#/components/schemas/CorrectionOption"
             },
-            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart, and no refund or payout sent before still waits for its answer: until then it may be counted already, or be that one's, and keep_ours alone is there. With no line to say what that money was, each of the three needs the partner's written answer."
+            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny; or that left with no line, once our accounts are known to hold as much more than the partner, what the other differences explain apart, and no refund or payout sent before still waits for its answer: until then it may be counted already, or be that one's, and keep_ours alone is there; so it is of money on a line that's nothing of ours, while something kept as ours may be that very sum. With no line to say what that money was, each of the three needs the partner's written answer. For money that came in for nothing of ours, none is there until every statement is here and compared, and no payment our accounts have is missing there: then keep_ours and own_money, and its proof says which."
           },
           "options_wait_for": {
             "$ref": "#/components/schemas/CorrectionWait"
@@ -121571,6 +122256,9 @@
           "can_check": {
             "type": "boolean",
             "description": "Asking the partner about that movement is allowed now: it isn't settled, and it's a payment, a refund or a payout of ours that the partner was asked for. Only a statement says more of any other."
+          },
+          "your_part": {
+            "$ref": "#/components/schemas/YourPart"
           },
           "version": {
             "type": "integer",
@@ -121884,6 +122572,12 @@
             "minimum": 0,
             "description": "The cases finance reads (S07) that wait for someone at Mon Bro: about money, not resolved or with an appeal that waits. For whoever reads no other: absent for an administrator, whose `support_cases` counts them."
           },
+          "to_cover_xof": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "What Mon Bro has to put at the partner now, for the fees and the losses it bears (S12; FQ149). Absent when that's nothing. In whole F CFA."
+          },
           "simulated": {
             "type": "boolean",
             "description": "The simulated partner's money: shown with « Simulation — aucun argent réel » (T44; ADR-009)."
@@ -122045,7 +122739,7 @@
                 "description": "Its reference. Random: it names nothing else and is never a secret (T13)."
               }
             },
-            "description": "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch."
+            "description": "Where it's followed: with `dispute` or `payment_reversed`, the case (S07); with `refund_open`, the refund (S10); with `partner_difference`, the difference (S12), absent for the moment it takes to find it. Absent for the two that hold the whole branch, and with `loss_to_cover`: `listStudioStatements` says what Mon Bro has to put back."
           }
         }
       },
@@ -123897,6 +124591,9 @@
             "type": "boolean",
             "description": "Asking the partner about this very payout is allowed now: it's `sent` or `to_verify`, and the partner was told of it, which the server does a moment after the operator sends it."
           },
+          "your_part": {
+            "$ref": "#/components/schemas/YourPart"
+          },
           "server_time": {
             "type": "string",
             "format": "date-time",
@@ -123922,7 +124619,7 @@
         }
       },
       "StudioPayoutLeftOut": {
-        "description": "A payout asked for that can't leave now: already_sent, someone sent it since; nothing_left, each of its sales is held now.",
+        "description": "A payout asked for that can't leave now: already_sent, someone sent it since; your_shop, it's for a shop where the operator holds a role, so another person sends it (FQ150); nothing_left, each of its sales is held now.",
         "type": "object",
         "required": [
           "payout_id",
@@ -123948,6 +124645,7 @@
             "type": "string",
             "enum": [
               "already_sent",
+              "your_shop",
               "nothing_left"
             ]
           }
@@ -124891,6 +125589,9 @@
           "can_resend": {
             "type": "boolean",
             "description": "Another may be made for the same sum: this one failed for good, or the partner has no trace of it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known."
+          },
+          "your_part": {
+            "$ref": "#/components/schemas/YourPart"
           },
           "version": {
             "type": "integer",
@@ -125958,7 +126659,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "The fees the partner kept and the losses, approved up to that day: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes. In whole F CFA."
+            "description": "The fees the partner kept and the losses, approved up to that day, less what Mon Bro had put in by then: Mon Bro's to put back at the partner, never a buyer's or a shop's. What nobody has decided yet isn't in it: a payment taken back has its case, and so has what a shop owes. In whole F CFA."
           },
           "server_time": {
             "type": "string",
@@ -125993,6 +126694,12 @@
             "maxItems": 366,
             "uniqueItems": true,
             "description": "Every day over, since the first payment was asked for or taken, whose statement isn't here, the last first, on every page. The server keeps asking, and a day stays until its statement comes."
+          },
+          "to_cover_xof": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "What Mon Bro has to put at the partner now, on every page: the fees and the losses approved so far, less what it already put in (`own_money`). Absent when that's nothing. In whole F CFA."
           },
           "next_cursor": {
             "type": "string",
@@ -126224,6 +126931,9 @@
           "can_decide": {
             "type": "boolean",
             "description": "A decision about the shop's money is open (`previewStudioCaseDecision` answers), whoever may make it: a payment_problem about the shop (`not_supplied`, `asked_more`, `defective`, `different`), either open or in_review, or appealed by its buyer while the decision is supplied_as_agreed; and no `decision_waiting`. Absent without `money`."
+          },
+          "your_part": {
+            "$ref": "#/components/schemas/YourPart"
           },
           "on_hold": {
             "type": "boolean"
@@ -129042,6 +129752,14 @@
           }
         }
       },
+      "YourPart": {
+        "description": "Absent for nearly everyone. The operator who reads this has a part in its money (FQ150): `buyer`, they made that purchase; `shop`, they hold a role at that shop now. They read it all, and every step that decides about it is another person's: FORBIDDEN naming it, whatever else says that the step is open.",
+        "type": "string",
+        "enum": [
+          "buyer",
+          "shop"
+        ]
+      },
       "Zone": {
         "description": "A zone someone can choose (spec §2).",
         "type": "object",
@@ -129154,7 +129872,7 @@
         }
       },
       "FORBIDDEN": {
-        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), Studio without a Studio session or the Studio role the operation names, or a right sign-in code verified with `client: studio`, or a second factor's step, for a number that isn't Studio staff.",
+        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), Studio without a Studio session or the Studio role the operation names, or a right sign-in code verified with `client: studio`, or a second factor's step, for a number that isn't Studio staff. A role's refusal names nothing; in Studio, `param` names what the operator may not act on with the right role: their own account, their own proposal, or money they have a part in (`YourPart`; FQ150).",
         "value": {
           "code": "FORBIDDEN",
           "message": "Ce compte n’a pas le droit de faire cette action.",

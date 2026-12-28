@@ -208,7 +208,7 @@ async function heldAtPrices(
     SELECT COALESCE(pg_catalog.bool_or(branch_id = ${quoted.branch_id} AND variant_id = ${quoted.pack}), false) AS here,
            pg_catalog.count(*)::int4 AS held
     FROM app.reservation
-    WHERE user_id = ${userId} AND source <> 'offer' AND state = 'reserved'
+    WHERE user_id = ${userId} AND source IN ('daily_price', 'price_answer') AND state = 'reserved'
       AND (on_hold OR deadline > ${pgInstant(now.epochMicroseconds)})
   `;
   if (row === undefined) throw new Error("price-reservations: a count answered nothing");

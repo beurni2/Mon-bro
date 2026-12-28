@@ -184,7 +184,7 @@ test("S12 / Relevé: a day that agrees, with a correction and what's to put back
     /^Corrections\s*\u2212500\s+F\s+CFA\s*0\s+F\s+CFA$/su,
   );
   await expect(fact(sums, "À remettre chez le partenaire, en tout")).toHaveText(
-    /^500\s+F\s+CFA\s*Les frais et les pertes approuvés jusqu’au 8\s+décembre\s2026\. Mon Bro les paie, jamais un acheteur ni une boutique\.$/su,
+    /^500\s+F\s+CFA\s*Les frais et les pertes approuvés jusqu’au 8\s+décembre\s2026, moins ce que Mon Bro a déjà remis\. Un acheteur ou une boutique ne les paie jamais\.$/su,
   );
   // What was apart at the start came from the day before, and this day's correction ended it.
   await expect(fact(sums, "Différence au début du jour")).toHaveText(

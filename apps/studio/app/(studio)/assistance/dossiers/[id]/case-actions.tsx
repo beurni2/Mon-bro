@@ -228,6 +228,7 @@ export function CaseFlow({
   version,
   readAt,
   allowed,
+  instead,
   reader,
   saysTheEnd,
   unread,
@@ -251,6 +252,8 @@ export function CaseFlow({
   /** The API's time of the page's read (its `server_time`). */
   readonly readAt: string;
   readonly allowed: Allowed;
+  /** What stands in place of the steps, for whoever has a part in the case's money (FQ150). */
+  readonly instead: ReactNode;
   /** Who reads what a decision says. */
   readonly reader: Reader;
   /** Whether closing the case writes to that reader. */
@@ -624,6 +627,7 @@ export function CaseFlow({
               <></>
             </Refused>
           )}
+          {refusal === null ? instead : null}
           {refusal !== null ? null : (
             <LeftWords
               texts={goneSteps.flatMap(textsOf)}
@@ -662,7 +666,7 @@ export function CaseFlow({
               </p>
             </div>
           )}
-          {refusal !== null ? null : (
+          {refusal !== null || !allowed.note ? null : (
             <div className="action-rows">
               {row(
                 "note",

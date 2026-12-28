@@ -51,6 +51,7 @@ An account is « Réseau A · +226 •• •• •• 42 », never its number 
 - **The fees** show only when there are some: there are none before the partner's contract (FQ21).
 - **What the partner holds for a shop** adds up from the API's own four sums; a sum of nothing isn't listed.
 - **A difference with the partner** is named by its reference; its page comes with slice 6 (S12).
+- **For whoever works in the shop** (FQ150; `docs/plans/stage-4-own-decisions.md`): in place of « Envoyer ce versement », that another person must send it. Among the payouts of the day it stays, under « Ne partent pas », and the others leave.
 
 ## 5. Tests first
 

@@ -33,7 +33,7 @@ import type { Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { answerSideAppeal, backWaitsFor, sideOf, type CaseDecision, type HeldSide } from "./shop-side.ts";
 import { stepOnCase } from "./studio-cases.ts";
-import { caseOperator, mayDecide } from "./studio-support.ts";
+import { caseActor, mayDecide } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
 import { bumpCase, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -106,7 +106,7 @@ export async function previewStudioCaseDecision(
     const held = await lockCaseAndOrder(tx, caseId);
     if (held === undefined) return { refusal: "NOT_FOUND" as const };
     const now = await deps.clock.sample(tx);
-    const operator = caseOperator(request, operationId, held.kind, now);
+    const operator = await caseActor(tx, request, operationId, caseId, held, now);
     if ("refusal" in operator) return operator;
     if (!mayDecide(held)) return { refusal: "STATE_CONFLICT" as const };
     const { agreed, back, backWaitsFor: waitsFor } = await endsNow(tx, caseId, held, now);
@@ -142,7 +142,7 @@ export async function previewStudioCaseDecision(
       },
     };
   });
-  if ("refusal" in answer) return problem(reply, answer.refusal);
+  if ("refusal" in answer) return problem(reply, answer.refusal, "facts" in answer && answer.facts ? answer.facts : {});
   return send(reply, 200, "studio", "StudioCaseDecisionPreview", answer.value);
 }
 

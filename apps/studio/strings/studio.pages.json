@@ -55,6 +55,7 @@
       "payouts_to_send": "Versements à envoyer",
       "payouts_to_check": "Versements à vérifier",
       "differences_to_examine": "Différences à régler",
+      "to_cover_xof": "Argent que Mon Bro doit remettre",
       "money_cases": "Dossiers à suivre"
     },
     "waiting": "{count} à traiter",
@@ -74,6 +75,15 @@
   },
   "notFound": {
     "title": "Page introuvable"
+  },
+  "anotherPerson": {
+    "refund": "Une autre personne doit relancer ce remboursement",
+    "payout": "Une autre personne doit envoyer ce versement",
+    "difference": "Une autre personne doit régler cette différence",
+    "case": "Une autre personne doit traiter ce dossier",
+    "buyer": "Vous avez fait cet achat.",
+    "shop": "Vous travaillez dans cette boutique.",
+    "nothing": "Rien à faire sur ce dossier."
   },
   "common": {
     "pageLoading": "Chargement de la page…",
@@ -1738,6 +1748,7 @@
       "more": "Voici les {n} premiers versements. Les autres partiront dans un deuxième envoi.",
       "leftOutTitle": "Ne partent pas",
       "already_sent": "Déjà envoyé",
+      "your_shop": "Vous travaillez dans cette boutique : une autre personne doit envoyer ce versement.",
       "nothing_left": "Ses achats sont maintenant bloqués.",
       "back": "Revenir aux versements",
       "backOne": "Revenir au versement"
@@ -1763,6 +1774,7 @@
       "openCase": "Ouvrir le dossier {reference}",
       "openDifference": "Ouvrir la différence {reference}",
       "openPayment": "Ouvrir le paiement",
+      "openStatements": "Voir combien Mon Bro doit remettre",
       "takenBackApart": "Ces montants ne comptent pas l’argent que le partenaire a repris.",
       "allShops": "Voir toutes les boutiques",
       "emptyHeldTitle": "Aucun argent bloqué",
@@ -1789,6 +1801,11 @@
       "more": "et {n} autres",
       "body": "Mon Bro le redemande au partenaire automatiquement.",
       "bodyMany": "Mon Bro les redemande au partenaire automatiquement."
+    },
+    "toCover": {
+      "title": "Mon Bro doit remettre {amount} chez le partenaire",
+      "why": "C’est ce que Mon Bro a perdu ou payé en frais, moins ce qu’il a déjà remis. Un acheteur ou une boutique ne le paie jamais.",
+      "how": "Si ce virement n’est pas déjà parti, faites-le depuis le compte de Mon Bro. Quand il apparaît dans un relevé, ouvrez sa différence, joignez la preuve du virement et choisissez « Argent de Mon Bro ». Une autre personne l’approuve, et cette somme disparaît d’ici."
     },
     "list": {
       "caption": "Relevés, un par jour",
@@ -1825,7 +1842,7 @@
       "gap": "Différence à la fin du jour",
       "otherDay": "Un même mouvement ne compte pas le même jour chez nous et chez le partenaire.",
       "toCover": "À remettre chez le partenaire, en tout",
-      "toCoverWhy": "Les frais et les pertes approuvés jusqu’au {day}. Mon Bro les paie, jamais un acheteur ni une boutique.",
+      "toCoverWhy": "Les frais et les pertes approuvés jusqu’au {day}, moins ce que Mon Bro a déjà remis. Un acheteur ou une boutique ne les paie jamais.",
       "lines": "Mouvements du partenaire",
       "same": "Identiques chez nous",
       "received": "Relevé reçu",
@@ -1953,6 +1970,7 @@
         "match_payment": "Compter ce paiement pour son achat",
         "partner_fee": "Frais gardés par le partenaire",
         "loss": "Perte à la charge de Mon Bro",
+        "own_money": "Argent de Mon Bro",
         "shop_bears": "À la charge de la boutique"
       },
       "state": {
@@ -1987,13 +2005,18 @@
         "soon": "Mon Bro vient d’interroger le partenaire. Les choix pour régler cette différence peuvent s’afficher ici dans quelques minutes : actualisez la page.",
         "later": "Les choix pour régler cette différence peuvent s’afficher ici après un prochain relevé ou une réponse du partenaire.",
         "others": "D’autres choix peuvent s’ajouter après un prochain relevé ou une réponse du partenaire.",
-        "counted": "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, parti avec un remboursement ou un versement encore sans réponse, ou expliqué par un relevé qui manque."
+        "counted": "Pour l’instant, cet argent ne peut être noté ni en frais ni en perte : il est peut-être déjà compté ailleurs, parti avec un remboursement ou un versement encore sans réponse, ou expliqué par un relevé qui manque.",
+        "own": "Les choix pour régler cette différence s’afficheront ici quand tous les relevés seront arrivés et que les paiements qui manquent chez le partenaire seront réglés."
       }
     }
   },
   "corrections": {
     "pageTitle": "Corriger nos comptes",
     "about": "Rien ne change tant qu’une autre personne n’a pas approuvé la correction.",
+    "needsProof": {
+      "answer": "Il faut d’abord joindre la réponse écrite du partenaire.",
+      "money": "Il faut d’abord joindre une preuve : celle du virement, ou la réponse écrite du partenaire."
+    },
     "effect": {
       "proposed": "Ce qui était proposé"
     },
