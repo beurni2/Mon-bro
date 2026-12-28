@@ -3,7 +3,7 @@
 import type { ComponentRef, ReactNode, Ref } from "react";
 import { StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
 
-import { aloud } from "./aloud.ts";
+import { saying } from "./aloud.ts";
 import { color, font, type } from "./theme.ts";
 
 export type Variant = "amount" | "title" | "section" | "strong" | "body" | "sub" | "fine" | "tab";
@@ -60,11 +60,10 @@ export const ROOM_MARGIN = -0.72;
 
 export function Txt({ variant = "body", tone, style, children, ...rest }: Props) {
   const heading = variant === "title" || variant === "section" || variant === "amount";
-  const heard = typeof children === "string" ? aloud(children) : children;
   return (
     <Text
       accessibilityRole={heading ? "header" : undefined}
-      {...(typeof heard === "string" && heard !== children ? { accessibilityLabel: heard } : {})}
+      {...(typeof children === "string" ? saying(children) : {})}
       {...rest}
       style={[styles.base, variants[variant], tone ? { color: tones[tone] } : null, style]}
     >

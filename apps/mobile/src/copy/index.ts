@@ -36,7 +36,7 @@ export function fill(template: string, vars: Vars = {}): string {
   });
 }
 
-const startsWithVowel = (word: string) => /^[aeiou]/iu.test(word.normalize("NFD"));
+const startsWithVowel = (word: string) => /^[aeiouœæ]/iu.test(word.normalize("NFD"));
 
 export const tb = (key: BuyerKey, vars?: Vars) => fill(lookup(buyer, key), vars);
 export const tp = (key: ProKey, vars?: Vars) => fill(lookup(pro, key), vars);

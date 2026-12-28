@@ -9,7 +9,7 @@
 // - `OfferPreview`: the offer as the buyer will read it (F23); « Envoyer mon offre », « Modifier mon
 //   offre ». The catalog's photo keeps its label and stays apart from the shop's own (T71).
 // - The branch's offer by its state (`OfferPage`): F26 · Revoir votre offre for one to reconfirm,
-//   F25 · Offre refusée, F24 · Révision acceptée for one the buyer reserved, and, built from
+//   F25 · Offre déclinée, F24 · Révision acceptée for one the buyer reserved, and, built from
 //   components, sent, withdrawn, expired and ended.
 // - Offres (`OffersList`): the branch's offers, newest sent first.
 // Handoff 4's part 6 draws the form refused (F13: each refused field on the critical edge with its

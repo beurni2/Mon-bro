@@ -63,7 +63,7 @@ export function CheckRow({
       accessibilityRole="checkbox"
       accessibilityState={disabled ? { checked, disabled: true } : { checked }}
       accessibilityLabel={aloud(spoken ?? label)}
-      {...(error ? { accessibilityHint: error } : {})}
+      {...(error ? { accessibilityHint: aloud(error) } : {})}
       testID={testID}
       style={[styles.row, children ? styles.top : null]}
     >

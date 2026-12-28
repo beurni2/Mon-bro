@@ -2,12 +2,15 @@
 // that starts with a vowel (src/copy/index.ts; T47).
 import { formatAmount, formatAmountShort } from "@monbro/domain/format";
 import { render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo } from "react-native";
 
 import { fill, tp } from "../src/copy/index.ts";
+import { useAnnounce, useAnnounceRefusal } from "../src/ui/a11y.ts";
 import { aloud } from "../src/ui/aloud.ts";
 import { Button } from "../src/ui/Button.tsx";
-import { ActionCard, Rows } from "../src/ui/Card.tsx";
+import { ActionCard, FailurePanel, Rows, StatusCard } from "../src/ui/Card.tsx";
 import { CheckRow, Chip, RadioRow } from "../src/ui/Choice.tsx";
+import { Link } from "../src/ui/Link.tsx";
 import { RowLink } from "../src/ui/RowLink.tsx";
 import { TextField } from "../src/ui/TextField.tsx";
 import { Timeline } from "../src/ui/Timeline.tsx";
@@ -24,6 +27,11 @@ test("an amount as written is said in figures and « francs CFA »", () => {
   // The unit alone: a field's, or a sentence's.
   expect(aloud("Budget total, F\u00A0CFA")).toBe("Budget total, francs CFA");
   expect(aloud("Saisissez un prix entier en F CFA.")).toBe("Saisissez un prix entier en francs CFA.");
+  // A figure somebody typed another way is never read by halves: "0 franc" for « 12 000 F ».
+  for (const typed of ["12 000", "12\u00A0000", "12.000", "2000"])
+    expect(aloud(`Payé ${typed}\u00A0F, reste ${typed}\u00A0F\u00A0CFA`)).toBe(
+      `Payé ${typed}\u00A0F, reste ${typed}\u00A0francs CFA`,
+    );
   // Nothing else changes.
   expect(aloud("Boutique 12 F, Rue 13.12")).toBe("Boutique 12 F, Rue 13.12");
   expect(aloud("Pour 25\u00A0Foyers")).toBe("Pour 25\u00A0Foyers");
@@ -60,7 +68,14 @@ test("a text, a row and a button that show an amount say it so, and one that say
 test("so do a choice, a line or a card that opens, a field and a history", async () => {
   const price = `Prix confirmé, ${formatAmount(9_800)}`;
   const line = `Total ${formatAmount(9_800)}`;
-  const tried = { price, line, unit: "F\u00A0CFA", other: "Bonjour", empty: "" };
+  const tried = {
+    price,
+    line,
+    unit: "F\u00A0CFA",
+    other: "Bonjour",
+    stopped: `Encore ${formatAmount(9_800)}`,
+    empty: "",
+  };
   const step = { title: price, when: { text: "Hier", spoken: "Hier" }, lines: [line], done: true };
   const words = { done: "Étape terminée", now: "Étape en cours" };
   await render(
@@ -70,6 +85,11 @@ test("so do a choice, a line or a card that opens, a field and a history", async
       <Chip label={price} checked onPress={noop} testID="chip" />
       <RowLink title={tried.other} line={line} onPress={noop} testID="line" />
       <ActionCard title={tried.other} line={line} onPress={noop} testID="card" />
+      <Link label={price} onPress={noop} testID="link" />
+      <Button label={tried.other} hint={line} onPress={noop} testID="hinted" />
+      <CheckRow label={tried.other} checked={false} error={line} onPress={noop} testID="refused" />
+      <StatusCard icon="check" title={price} />
+      <FailurePanel tone="wait" icon="clock" title={tried.stopped} />
       <TextField label={price} value={tried.empty} onChange={noop} suffix={tried.unit} hint={line} testID="field" />
       <Timeline steps={[step]} words={words} testID="history" />
     </>,
@@ -83,7 +103,25 @@ test("so do a choice, a line or a card that opens, a field and a history", async
   expect(props("line").accessibilityLabel).toBe(`Bonjour. ${under}`);
   expect(props("card").accessibilityLabel).toBe(`Bonjour. ${under}`);
   expect(props("field")).toMatchObject({ accessibilityLabel: `${said}, francs CFA`, accessibilityHint: under });
+  expect(props("link").accessibilityLabel).toBe(said);
+  expect(props("hinted").accessibilityHint).toBe(under);
+  expect(props("refused").accessibilityHint).toBe(under);
+  expect(screen.getByRole("header", { name: said })).toBeTruthy();
+  expect(screen.getByLabelText("Encore 9800 francs CFA")).toBeTruthy();
   expect(props("history-0").accessibilityLabel).toContain(`Hier. ${under}`);
+});
+
+function Announced({ line, refusal }: { line: string; refusal: string }) {
+  useAnnounce("line", line);
+  useAnnounceRefusal("over", refusal, 1, true);
+  return null;
+}
+
+test("and a line said when it appears", async () => {
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  await render(<Announced line={`Reste ${formatAmount(9_000)}`} refusal={`Au plus ${formatAmount(150_000)}`} />);
+  expect(said.mock.calls).toEqual([["Reste 9000 francs CFA"], ["Au plus 150000 francs CFA"]]);
+  said.mockRestore();
 });
 
 test("« de » before a vowel is « d’ », accents and capitals too, and stays « de » before anything else", () => {
@@ -91,6 +129,7 @@ test("« de » before a vowel is « d’ », accents and capitals too, and stays
   expect(tp("staff.askTitle", { name: "Issa" })).toBe("Retirer l’accès d’Issa\u00A0?");
   expect(tp("staff.seeRights", { name: "Salif" })).toBe("Voir les droits de Salif");
   expect(fill("Boutique de {name}", { name: "Électronique 2000" })).toBe("Boutique d’Électronique 2000");
+  expect(fill("Sac de {name}", { name: "Œufs" })).toBe("Sac d’Œufs");
   expect(fill("De {least} à {most}", { least: 5, most: 10 })).toBe("De 5 à 10");
   expect(fill("De {name}", { name: "Awa" })).toBe("D’Awa");
   expect(fill("Le monde {name}, à côté de {name}", { name: "Awa" })).toBe("Le monde Awa, à côté d’Awa");

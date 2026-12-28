@@ -860,7 +860,7 @@
     "photoFailed": "Photo non disponible",
     "photoSpokenOf": "{alt}. Photo du catalogue, {kind}",
     "availabilityLabel": "Disponibilité",
-    "availabilityOf": "Disponibilité de {title}",
+    "availabilityOf": "Disponibilité, {title}",
     "availabilityBusy": "Envoi…",
     "availabilityFailed": "La disponibilité n’a pas été modifiée. Réessayez.",
     "availabilityUnknown": "La réponse n’est pas arrivée. Vérifiez la disponibilité affichée avant de réessayer.",

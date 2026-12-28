@@ -57,7 +57,7 @@ export function Button({
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={aloud(busy && busyLabel ? busyLabel : (spoken ?? label))}
-      accessibilityHint={hint}
+      accessibilityHint={hint === undefined ? undefined : aloud(hint)}
       accessibilityState={{ disabled: inactive, busy: Boolean(busy), ...(expanded === undefined ? {} : { expanded }) }}
       style={({ pressed }) => [
         styles.base,
