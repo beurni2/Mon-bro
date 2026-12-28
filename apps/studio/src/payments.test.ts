@@ -69,6 +69,10 @@ const named = (name: string) => {
   return schema;
 };
 
+/** What Studio knows before the contract has it, for the server to send it safely the day it does: a refund of a Plan
+ * d'offre that Mon Bro cancelled (S06). */
+const AHEAD: Readonly<Record<string, readonly string[]>> = { RefundReason: ["plan_cancelled"] };
+
 describe("the contract's closed lists", () => {
   it("are Studio's, value for value, each with its words", () => {
     const words = strings.payments;
@@ -83,7 +87,8 @@ describe("the contract's closed lists", () => {
       ["ShareState", SHARE_STATES, words.share],
       ["PaidOrderState", ORDER_STATES, words.order],
     ] as const) {
-      expect([...(named(schema).enum ?? [])].sort(), schema).toEqual([...values].sort());
+      const known = new Set([...(named(schema).enum ?? []), ...(AHEAD[schema] ?? [])]);
+      expect([...known].sort(), schema).toEqual([...values].sort());
       expect(Object.keys(its).sort(), schema).toEqual([...values].sort());
     }
     expect([...(named("PartnerReply").enum ?? [])].sort()).toEqual([...REPLIES].sort());
@@ -262,8 +267,15 @@ describe("one payment", () => {
         maximumXof: 15_000,
         finalXof: 10_000,
         share: { amountXof: 10_000, state: "held", reasons: ["refund_open"] },
+        planId: null,
       },
     });
+    // The Plan d'offre it was made in, when the API names it.
+    const planned = pickPayment(
+      changed(example("getStudioPayment", "confirmed"), "order.campaign_id", "pl_ventilateur"),
+    );
+    expect(planned?.sale?.planId).toBe("pl_ventilateur");
+    expect(pickPayment(changed(example("getStudioPayment", "confirmed"), "order.campaign_id", "../equipe"))).toBeNull();
     // Sums that don't add up are shown as they came: the page doesn't correct the server.
     const odd = pickPayment(changed(example("getStudioPayment", "confirmed"), "refund_owed_xof", 1));
     expect(odd?.owedBackXof).toBe(1);

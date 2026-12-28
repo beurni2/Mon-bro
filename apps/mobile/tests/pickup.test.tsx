@@ -13,6 +13,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { AccessibilityInfo, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
@@ -37,6 +38,7 @@ import {
   reply,
   reservation,
   sent,
+  serverClockRuns,
   session,
   theirOffer,
   world,
@@ -53,7 +55,10 @@ jest.mock("expo-crypto", () => ({
   },
 }));
 
-beforeEach(installFakeApi);
+beforeEach(async () => {
+  await installFakeApi();
+  serverClockRuns();
+});
 afterEach(removeFakeApi);
 afterAll(() => {
   queryClient.clear();
@@ -251,14 +256,14 @@ test("the code is never kept on the phone, and once the page closes nothing in m
 
 test("at the deadline by the server's clock the code goes at once and the page reads Expiré", async () => {
   signIn();
-  // The server's time is 08:00: thirty seconds left.
-  reserved({ deadline: "2026-12-09T08:00:30.000Z" });
+  // The server's time is 08:00: fifteen seconds left, so the page's own countdown says it, before any read again.
+  reserved({ deadline: "2026-12-09T08:00:15.000Z" });
   await open("/reservations/res_1");
   expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
   await act(async () => {
-    await jest.advanceTimersByTimeAsync(28_000);
+    await jest.advanceTimersByTimeAsync(13_000);
   });
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
   await act(async () => {
@@ -271,6 +276,86 @@ test("at the deadline by the server's clock the code goes at once and the page r
   expect(screen.queryByTestId("pickup-show")).toBeNull();
   // Nothing in memory holds it: its query was removed (the page, still open, may name an empty one).
   expect(codeQuery()?.state.data).toBeUndefined();
+  expect(inMemory()).not.toContain(PICKUP_CODE);
+});
+
+const wait = (ms: number) =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(ms);
+  });
+const reservationReads = () => sent("GET", "/v1/reservations/res_1").length;
+
+test("handed over at the counter while its code is on screen: within half a minute the page says so by itself, once by ear, and the code is gone", async () => {
+  const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  signIn();
+  const one = reserved();
+  await open("/reservations/res_1");
+  await showCode();
+  expect(text("pickup-digits")).toBe(PICKUP_CODE);
+  announce.mockClear();
+  one.state = "collected";
+  await wait(30_000);
+  expect(screen.queryByTestId("pickup-digits")).toBeNull();
+  expect(screen.getByTestId("reservation-collected")).toBeTruthy();
+  expect(inMemory()).not.toContain(PICKUP_CODE);
+  expect(announce.mock.calls.flat()).toEqual([tb("pickup.collectedTitle")]);
+  // Ended, nothing more is asked.
+  const reads = reservationReads();
+  await wait(90_000);
+  expect(reservationReads()).toBe(reads);
+  expect(announce).toHaveBeenCalledTimes(1);
+});
+
+test("a read that fails meanwhile leaves the code on screen; one held by a case meanwhile takes it away and says so", async () => {
+  const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  signIn();
+  const one = reserved();
+  await open("/reservations/res_1");
+  await showCode();
+  announce.mockClear();
+  reply("GET /v1/reservations/res_1", ...[1, 2, 3].map(() => refusal(503, "UNAVAILABLE")));
+  await wait(45_000);
+  expect(text("pickup-digits")).toBe(PICKUP_CODE);
+  one.on_hold = true;
+  await wait(60_000);
+  expect(screen.queryByTestId("pickup-digits")).toBeNull();
+  expect(screen.getByTestId("reservation-held")).toBeTruthy();
+  expect(announce.mock.calls.flat()).toEqual([`${tb("pickup.heldTitle")}. ${tb("pickup.heldBody")}`]);
+});
+
+test("opened once handed over, the page announces nothing: it's what it says", async () => {
+  const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  announce.mockClear();
+  signIn();
+  reserved({ state: "collected" });
+  await open("/reservations/res_1");
+  expect(screen.getByTestId("reservation-collected")).toBeTruthy();
+  expect(announce).not.toHaveBeenCalled();
+});
+
+test("under another page, « Ma réservation » asks nothing; back in front, it's read at once and says what it became", async () => {
+  signIn();
+  const one = reserved();
+  await open("/reservations/res_1");
+  await showCode();
+  await act(async () => {
+    router.push("/economies");
+    await Promise.resolve();
+  });
+  await settle();
+  expect(screen).toHavePathname("/economies");
+  const reads = reservationReads();
+  one.state = "collected";
+  await wait(90_000);
+  expect(reservationReads()).toBe(reads);
+  await act(async () => {
+    router.back();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(reservationReads()).toBe(reads + 1);
+  expect(screen.getByTestId("reservation-collected")).toBeTruthy();
+  expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(inMemory()).not.toContain(PICKUP_CODE);
 });
 
@@ -472,17 +557,18 @@ test("while « Remplacer mon code » is sent, the code is hidden at once and the
 
 test("a new code answered past the deadline reads no code and keeps none", async () => {
   signIn();
-  // The server's time is 08:00: thirty seconds left.
-  reserved({ deadline: "2026-12-09T08:00:30.000Z" });
+  // The server's time is 08:00: fifteen seconds left, so it's the page's own countdown, before any read again.
+  reserved({ deadline: "2026-12-09T08:00:15.000Z" });
   await open("/reservations/res_1");
   expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
-  const slow = held();
+  // Made in time, its answer on the way past the deadline.
+  const slow = held("answer");
   reply("POST /v1/reservations/res_1/pickup-code-reissues", slow.reply);
   await press("pickup-reissue");
   await press("pickup-reissue-confirm");
   await act(async () => {
-    await jest.advanceTimersByTimeAsync(31_000);
+    await jest.advanceTimersByTimeAsync(16_000);
   });
   await slow.release();
   await settle();
@@ -782,15 +868,15 @@ describe("the code, the cancellation and a new code on one page", () => {
     "%s asked, then past the deadline: the question goes with the code, and Back leaves the page",
     async (question) => {
       signIn();
-      // The server's time is 08:00: thirty seconds left.
-      const due = reserved({ deadline: "2026-12-09T08:00:30.000Z" });
+      // The server's time is 08:00: fifteen seconds left.
+      const due = reserved({ deadline: "2026-12-09T08:00:15.000Z" });
       await open("/moi/reservations");
       await press(`reservation-card-${due.id}-open`);
       expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
       await showCode();
       await press(question);
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(31_000);
+        await jest.advanceTimersByTimeAsync(16_000);
       });
       expect(screen.getByTestId("reservation-expired")).toBeTruthy();
       expect(screen.queryByTestId(`${question}-ask`)).toBeNull();

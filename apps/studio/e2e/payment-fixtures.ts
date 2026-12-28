@@ -49,11 +49,13 @@ const [difference] = ventilateur["refunds"] as [object];
 const [late] = huile["refunds"] as [Readonly<Record<string, unknown>>];
 const ben = { user_id: "usr_founder", display_name: "Ben" };
 
-/** The last step of the sale's money: collected, its share leaves 48 hours later, its refund confirmed. */
+/** The last step of the sale's money: collected, its share leaves 48 hours later, its refund confirmed. It was made in
+ * a Plan d'offre. */
 const collected = {
   ...ventilateur,
   order: {
     ...(ventilateur["order"] as object),
+    campaign_id: "pl_ventilateur_boutique_a",
     collected_at: "2026-12-05T09:30:00Z",
     share: { amount_xof: 10_000, state: "waiting", reasons: [], payable_from: "2026-12-07T09:30:00Z" },
   },

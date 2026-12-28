@@ -68,18 +68,20 @@ test("“Archiver” previews what archiving touches, and the archive goes with 
     "Offres ouvertes",
     "Réservations en cours",
     "Unités en stock dans les boutiques",
+    "Plans d’offre en cours",
   ]);
-  await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "1", "4"]);
+  await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "1", "4", "1"]);
   await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveText([
     "Les boutiques ne peuvent plus l’ajouter. Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande.",
     "Les boutiques qui le vendent ne reçoivent plus de demandes pour lui.",
     "Les demandes ouvertes pour lui restent ouvertes, mais aucune boutique ne peut plus y répondre.",
     /^Ces offres ouvertes prennent fin\s: plus personne ne peut les réserver\.$/u,
-    "Les unités que personne n’a réservées restent comptées, mais ne peuvent plus être vendues ni corrigées.",
+    "Les unités que personne n’a réservées et qu’aucun Plan d’offre ne garde restent comptées, mais ne peuvent plus être vendues.",
   ]);
   await expect(page.getByRole("region", { name: "Ce qui reste" }).locator("p")).toHaveText([
     "Les réservations, les ventes et les dossiers de litige, chacun avec sa version.",
     "Une réservation en cours continue jusqu’au retrait, à l’annulation ou à son échéance.",
+    "Un Plan d’offre en cours continue jusqu’à sa fin, aux mêmes conditions.",
   ]);
   // Said before it's confirmed: nothing undoes an archive (FQ78).
   await expect(actions(page)).toContainText(
@@ -171,6 +173,9 @@ test("archiving a product followed in Le Prix du Jour counts what ends there too
   await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "1", "4", "2", "1", "3"]);
   const stops = page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem");
   await expect(stops).toHaveCount(8);
+  await expect(stops.nth(4)).toHaveText(
+    "Les unités que personne n’a réservées restent comptées, mais ne peuvent plus être vendues ni corrigées.",
+  );
   await expect(stops.nth(5)).toHaveText(/^Il quitte Le Prix du Jour\s: ses prix ne s’affichent plus\.$/u);
   await expect(stops.nth(6)).toHaveText("Les demandes de prix ouvertes se terminent.");
   await expect(stops.nth(7)).toHaveText("Les alertes de prix ne préviennent plus.");

@@ -62,8 +62,19 @@ export interface Heard {
    * the answer to a question, where no movement means it hasn't had the instruction, or has turned it down before.
    */
   readonly declined: string | null;
+  /**
+   * Where the buyer pays: the address of a page of its own, for a collection it asks for that way, while nobody has
+   * answered there. `isPageAddress`, or its answer can't be read.
+   */
+  readonly page?: string;
   readonly raw: string;
 }
+
+/** An address the buyer's phone may open: HTTPS, with no name or password in it, and what a link holds. */
+export const isPageAddress = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= 2_048 &&
+  /^https:\/\/[a-z0-9][a-z0-9.-]*(?::\d{1,5})?\/[\u0021-\u007e]*$/u.test(value);
 
 interface Instruction {
   /** Ours, drawn and committed before the call, and never changed: the operation's key (T33, T41). */
@@ -72,7 +83,14 @@ interface Instruction {
   /** The shop the money is for, by its reference at the partner. */
   readonly merchant: string;
 }
-export type CollectionInstruction = Instruction;
+export interface CollectionInstruction extends Instruction {
+  /**
+   * For a place in a Plan d'offre, held only so long: the network its buyer chose, one of `collectionNetworks`, and when
+   * it ends, in epoch microseconds. Nothing may be taken after that but what the buyer answered before, and the partner
+   * then says that nothing was (T35; FQ21).
+   */
+  readonly place?: { readonly network: string; readonly until: bigint };
+}
 export interface RefundInstruction extends Omit<Instruction, "merchant"> {
   /** Null for a debit nobody asked for: no shop was named for it. */
   readonly merchant: string | null;
@@ -170,9 +188,11 @@ const WAYS: Readonly<Record<StatementLine["kind"], StatementLine["direction"] | 
   fee: "out",
   withdrawal: null,
 };
-/** The largest sum and balance our tables take. */
+/** The largest sum our tables take; and the largest balance, half of it, so that what a night changed it by is one too. */
 const MOST_XOF = 1_000_000_000_000;
+const MOST_HELD_XOF = MOST_XOF / 2;
 const isSum = (value: number, least: number) => Number.isInteger(value) && value >= least && value <= MOST_XOF;
+const isHeld = (value: number) => Number.isInteger(value) && Math.abs(value) <= MOST_HELD_XOF;
 const isLineOfText = (value: string | null) => value === null || /^[^\p{Cc}\p{Cs}]{1,128}$/u.test(value);
 /**
  * A day's statement, as every adapter gives it once its text is read: each line fits our tables, goes its kind's way and
@@ -183,8 +203,8 @@ export function statementOf(statement: Statement): Statement {
   const { day, opening, closing, lines, raw } = statement;
   const moved = lines.reduce((sum, { direction, amount }) => sum + (direction === "in" ? amount : -amount), 0);
   const whole =
-    isSum(opening, -MOST_XOF) &&
-    isSum(closing, -MOST_XOF) &&
+    isHeld(opening) &&
+    isHeld(closing) &&
     lines.every(
       ({ kind, providerReference, reference, merchant, direction, amount, currency, effectiveAt }) =>
         /^[^\s\p{Cc}\p{Cs}]{1,128}$/u.test(providerReference) &&

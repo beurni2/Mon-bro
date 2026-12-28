@@ -259,7 +259,16 @@ const DIFFERENCES = {
   StudioStatementSummary: STATEMENT,
   StudioStatement: [
     ...STATEMENT,
-    ...["currency", "partner", "ours", "opening_gap_xof", "gap_xof", "to_cover_xof", "server_time"],
+    ...[
+      "currency",
+      "partner",
+      "ours",
+      "opening_gap_xof",
+      "off_statement_xof",
+      "gap_xof",
+      "to_cover_xof",
+      "server_time",
+    ],
   ],
   StatementSide: ["opening_xof", "in_xof", "out_xof", "corrections_xof", "closing_xof"],
   StudioDifferencePage: ["items", "next_cursor", "server_time"],
@@ -268,7 +277,7 @@ const DIFFERENCES = {
   StudioDifference: [
     ...DIFFERENCE,
     ...["currency", "payment", "refund", "payout", "settled_by", "settled_at", "proofs", "corrections", "options"],
-    "options_wait_for",
+    ...["first_day", "options_wait_for"],
     // What of its debit may go back to whoever paid it: a sum, of nobody's order.
     ...["give_back_xof", "history", "can_check", "version", "server_time"],
   ],
@@ -815,7 +824,7 @@ const AUDIENCES: Readonly<
       "refund_owed_xof",
       "refund_state",
     ],
-    // A plan's payment names the plan (B28).
+    // A plan's payment names the plan (B28), and where to pay while the place is held (B18): its buyer's alone.
     Payment: [
       "id",
       "reference",
@@ -839,6 +848,7 @@ const AUDIENCES: Readonly<
       "refunds",
       "problems",
       "case_id",
+      "pay_url",
       "can_check",
       "server_time",
     ],

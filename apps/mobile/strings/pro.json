@@ -482,6 +482,8 @@
     "short": "À régler : il manque {units} pour vos réservations.",
     "movements": "Historique",
     "noMovements": "Rien d’enregistré pour le moment.",
+    "older": "Voir les mouvements plus anciens",
+    "olderUnread": "Les mouvements plus anciens n’ont pas pu être lus.",
     "reason": {
       "received": "Réception",
       "shelf_sale": "Vente en boutique",
@@ -1555,6 +1557,7 @@
     },
     "own": {
       "sales": "Voir les réservations à remettre",
+      "share": "Partager le plan",
       "section": "Plans d’offre",
       "private": "Offres privées",
       "older": "Voir les plans plus anciens",
@@ -1638,6 +1641,7 @@
         "body": "Il s’arrête pour de bon. {amount} reviennent à {count} acheteurs.",
         "bodyOne": "Il s’arrête pour de bon. {amount} reviennent à {count} acheteur.",
         "bodyNone": "Il s’arrête pour de bon. Personne n’a encore payé.",
+        "bodyOver": "Il s’arrête pour de bon.",
         "paying": "Un paiement en cours revient aussi, s’il passe.",
         "keep": "Garder le plan",
         "busy": "Annulation en cours…",
@@ -1869,6 +1873,7 @@
     "titles": {
       "dispute": "Un client a signalé un problème",
       "payment_taken_back": "Le prestataire a repris un paiement",
+      "not_collected": "Un produit n’a pas été retiré à temps",
       "sale": "Votre question sur une vente",
       "payout": "Votre question sur un versement",
       "restriction": "Votre question sur la restriction",

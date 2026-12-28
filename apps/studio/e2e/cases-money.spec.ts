@@ -7,7 +7,19 @@
 // on the same page. An answer lost on its way is e2e/resend.spec.ts's.
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
-import { accessible, BASE, fact, mock, plant, resetSeen, seenByApi, shoot, studioSession, wayBack } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  fact,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  sentHtml,
+  shoot,
+  studioSession,
+  wayBack,
+} from "./helpers.ts";
 
 const LIST = "/assistance/dossiers";
 const FAN = `${LIST}/cas_ben_ventilateur`;
@@ -49,7 +61,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 /** What the page never needs stays out of its HTML and its payload (T9, T13): an id of the shop's or the
  * sale's, an operator's, a whole number, or the partner's reference, which is the payment's own page's. */
 async function nothingUnshown(page: Page): Promise<void> {
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["br_", "zone_", "ord_", "usr_", "var_"]) expect(html, id).not.toContain(`"${id}`);
   expect(html).not.toMatch(/\+226\s*\d|SIM-/u);
 }

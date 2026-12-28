@@ -8,6 +8,7 @@
 // where the money is, and does what would have been done then, in its operator's words and name.
 
 import type postgres from "postgres";
+import { settlePlace } from "./campaign-places.ts";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
 import { finishJob, jobAt, jobDue, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
@@ -101,6 +102,7 @@ export async function endCase(
 ): Promise<number> {
   if (back !== null) {
     const debtId = await giveBack(tx, order, caseId, now);
+    await settlePlace(tx, order.id, now);
     if (order.paidBy !== null) await bornByShare(tx, order.paidBy, now);
     if (debtId !== null) await openDebtCase(tx, debtId, now);
   }

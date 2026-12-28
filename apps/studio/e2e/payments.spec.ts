@@ -14,6 +14,7 @@ import {
   plant,
   resetSeen,
   seenByApi,
+  sentHtml,
   shoot,
   standsIn,
   studioSession,
@@ -51,7 +52,7 @@ async function find(page: Page, typed: string): Promise<void> {
 
 /** The ids the pages don't need never reach their HTML or their payload (T9, T13). */
 async function nothingUnshown(page: Page): Promise<void> {
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["br_", "zone_", "ord_", "usr_", "var_"]) expect(html, id).not.toContain(`"${id}`);
   expect(html).not.toMatch(/\+226|Debby/u);
 }
@@ -420,6 +421,7 @@ test("S09 / Paiement: the sale's final price, the shop's money and its refunds, 
   await expect(money.getByText("Remboursé à l’acheteur")).toHaveCount(0);
   await expect(fact(sale, "Prix maximum")).toHaveText(/^15\s+000/u);
   await expect(fact(sale, "Prix final")).toHaveText(/^10\s+000/u);
+  await expect(sale.getByRole("link")).toHaveCount(0);
   await expect(fact(sale, "Argent de la boutique")).toHaveText(
     /^10\s+000\s+F\s+CFA · Bloqué\s*Un remboursement de cet achat n’est pas terminé\.$/u,
   );
@@ -443,6 +445,11 @@ test("S09 / Paiement: the sale's final price, the shop's money and its refunds, 
   await expect(fact(money, "Remboursé à l’acheteur")).toHaveText(/^5\s+000\s+F\s+CFA$/u);
   await expect(money.getByText("Reste à rendre à l’acheteur")).toHaveCount(0);
   await expect(fact(sale, "Retrait en boutique")).toHaveText(/^5\s+décembre à 09:30$/u);
+  // Made in a Plan d'offre: the way to it (S06).
+  await expect(fact(sale, "Plan d’offre").getByRole("link", { name: "Voir le plan" })).toHaveAttribute(
+    "href",
+    "/assistance/marche/plans-offre/pl_ventilateur_boutique_a",
+  );
   await expect(fact(sale, "Argent de la boutique")).toHaveText(
     /^10\s+000\s+F\s+CFA · En attente\s*À verser à partir du 7\s+décembre à 09:30, si rien ne bloque d’ici là$/u,
   );

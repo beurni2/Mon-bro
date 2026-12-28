@@ -280,6 +280,7 @@ describe("a place (app.participation; T32 to T35)", () => {
     await rolledBack(sql, async (tx) => {
       const [plan, userId] = [await planned(tx), await buyer(tx)];
       const placeId = await takes(tx, plan, userId);
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.participation`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => confirms(sp, placeId, after(MINUTE)))).toBe(REFUSED);
       await pays(tx, placeId, after(MINUTE));
       for (const change of [
@@ -306,7 +307,6 @@ describe("a place (app.participation; T32 to T35)", () => {
       await ends(tx, placeId, after(2 * MINUTE), "buyer_cancelled");
       expect(await sqlState(tx, (sp) => ends(sp, placeId, after(3 * MINUTE), "buyer_cancelled"))).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.participation WHERE id = ${placeId}`)).toBe(REFUSED);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.participation`)).toBe(REFUSED);
     });
   });
 

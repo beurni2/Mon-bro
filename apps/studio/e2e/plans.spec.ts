@@ -12,6 +12,7 @@ import {
   plant,
   resetSeen,
   seenByApi,
+  sentHtml,
   shoot,
   standsIn,
   studioSession,
@@ -52,7 +53,7 @@ const asked = async () => (await seenByApi()).filter((r) => r.path.split("?")[0]
 /** The ids the pages don't need never reach their HTML or their payload (T9). */
 async function nothingUnshown(page: Page, ...more: readonly string[]): Promise<void> {
   await page.reload();
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["br_boutique", "zone_gounghin", "var_", "usr_studio", ...more]) expect(html).not.toContain(id);
 }
 

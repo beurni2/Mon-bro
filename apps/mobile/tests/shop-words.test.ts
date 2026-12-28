@@ -5,7 +5,7 @@ import openapi from "@monbro/contracts/openapi.json";
 import { BRANCH_TIME_ZONE } from "@monbro/domain/format";
 
 import type { Period } from "../src/api/pro.ts";
-import type { StorefrontBody, StorefrontReviewsBody } from "../src/api/shapes.ts";
+import { isPublicStorefront, type StorefrontBody, type StorefrontReviewsBody } from "../src/api/shapes.ts";
 import { reviewsOf, shopOf } from "../src/api/storefront.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { categoryLine, closedTodayOf, newestLine, reviewViewOf, shopViewOf } from "../src/requests/shopWords.ts";
@@ -23,6 +23,9 @@ const example = (path: string, name: string) => {
 const PAGE = "/v1/storefronts/{public_id}";
 const awa = example(PAGE, "maison_awa") as StorefrontBody;
 const priced = example(PAGE, "with_prices") as StorefrontBody;
+const [theirPlan] = (example(PAGE, "with_a_plan") as StorefrontBody).campaigns ?? [];
+if (!theirPlan) throw new Error("no plan in the example");
+const plan = { ...theirPlan, shop: { ...theirPlan.shop, public_id: awa.storefront.public_id } };
 const several = example(`${PAGE}/reviews`, "several") as StorefrontReviewsBody;
 
 const at = (iso: string) => Date.parse(iso);
@@ -44,13 +47,22 @@ test("only the public projection's fields get past shopOf, and never a photo or 
     other_branches: awa.other_branches.map((one) => ({ ...one, address: "SENTINEL" })),
     prices: priced.prices?.map((one) => ({ ...one, stock: "SENTINEL", private_answer: 9_000, phone: "27" })),
     price_count: 99,
+    campaigns: [{ ...plan, buyers: ["SENTINEL"], shop: { ...plan.shop, phone: "SENTINEL" }, floor_xof: 9_000 }],
   } as unknown as StorefrontBody;
   const shop = shopOf(planted);
-  expect(Object.keys(shop).sort()).toEqual(["front", "others", "prices", "serverTime"]);
+  expect(Object.keys(shop).sort()).toEqual(["front", "others", "plans", "prices", "serverTime"]);
   // Its prices of the day (Stage 3, slice 4b): the pack, the amount, when it was confirmed and its end.
   expect(shop.prices).toHaveLength(2);
   for (const one of shop.prices)
     expect(Object.keys(one).sort()).toEqual(["amount", "confirmedAt", "entry", "expiresAt", "id"]);
+  // Its Plans d'offre (Stage 6, slice 11): what B15's line reads of them.
+  expect(shop.plans).toHaveLength(1);
+  expect(shop.plans[0]?.shop).toEqual({
+    publicId: plan.shop.public_id,
+    name: plan.shop.name,
+    zone: plan.shop.zone.name,
+    zoneId: plan.shop.zone.id,
+  });
   expect(Object.keys(shop.front).sort()).toEqual(
     [
       "address",
@@ -68,7 +80,21 @@ test("only the public projection's fields get past shopOf, and never a photo or 
   expect(shop.others.map((one) => Object.keys(one).sort())).toEqual([["name", "publicId", "standing", "zone"]]);
   expect(JSON.stringify(shop)).not.toMatch(/sentinel|226|phone|private/i);
   // A server that gives none yet leaves the page as it is.
-  expect(shopOf(awa).prices).toEqual([]);
+  expect(shopOf(awa)).toMatchObject({ prices: [], plans: [] });
+  // Another shop's plan isn't its own, and one this version can't read doesn't take the page away.
+  const others = [
+    { ...plan, shop: { ...plan.shop, public_id: "bq_autre" } },
+    { ...plan, id: "cmp_new", state: "postponed" },
+  ];
+  const page = { ...planted, campaigns: [plan, ...others] } as unknown as StorefrontBody;
+  expect(isPublicStorefront(page)).toBe(true);
+  expect(shopOf(page).plans.map(({ id }) => id)).toEqual([plan.id]);
+  // « Simulation » is the plans' shown, not one's that has closed.
+  const [simulated] = shop.plans;
+  if (!simulated) throw new Error("no plan");
+  const real = { ...simulated, id: "cmp_real", simulated: false, closesAt: "2027-01-01T18:00:00.000Z" };
+  const after = Date.parse(simulated.closesAt) + 1_000;
+  expect(shopViewOf({ ...shop, plans: [simulated, real] }, after)).toMatchObject({ simulated: false });
 });
 
 test("a review keeps its ratings, text, month and response: never its buyer, a day or a price (FQ44)", () => {

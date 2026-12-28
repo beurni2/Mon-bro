@@ -123,6 +123,7 @@ import {
   isPriceInquiry,
   isPriceInquiryCount,
   isPriceInquiryPage,
+  REFUND_REASONS,
 } from "../src/api/shapes.ts";
 import { myReservationsQuery, reservationQuery } from "../src/api/reservations.ts";
 import { ownCase } from "../src/api/support.ts";
@@ -1792,17 +1793,19 @@ test("Favoris and Mes économies are read as the contract gives them: a price on
       corrected_at: proved.collected_at,
       saved_xof: (proved.saved_xof as number) + 1_000,
     },
-    // All of it given back saved nothing.
+    // All of it given back saved nothing; and never more comes back than was paid.
     { ...proved, refunded_xof: proved.paid_xof },
+    { ...proved, refunded_xof: (proved.paid_xof as number) + 200, saved_xof: 0 },
   ])
     expect([one, withPurchase(one)]).toEqual([one, false]);
-  // Given back since: a part leaves the saving as it was, all of it leaves none, fees in it or not (A13).
+  // Given back since, a part as the whole: it saved nothing, fees in it or not (A13). A server that still leaves the
+  // saving for a part is read too.
   const since = { refunded_xof: proved.paid_xof, corrected_at: proved.collected_at };
   for (const one of [
+    { ...proved, ...since, refunded_xof: 1_000, saved_xof: 0 },
     { ...proved, ...since, refunded_xof: 1_000 },
     { ...proved, ...since, saved_xof: 0 },
     { ...proved, ...since, refunded_xof: (proved.paid_xof as number) - 200, saved_xof: 0 },
-    { ...proved, ...since, refunded_xof: (proved.paid_xof as number) + 200, saved_xof: 0 },
     { ...bare, ...since },
   ])
     expect([one, withPurchase(one)]).toEqual([one, true]);
@@ -2005,6 +2008,8 @@ test("a shop's cases are read as the contract gives them: what Mon Bro asks and 
   const kept = shopCase(later as never);
   expect(kept).toMatchObject({ kind: null, problem: null, decision: { outcome: null } });
   expect(JSON.stringify(kept)).not.toContain("SENTINEL");
+  // A plan's buyer who didn't come (FQ135): read for what it is, before the contract has it.
+  expect(shopCase({ ...later, kind: "not_collected" } as never).kind).toBe("not_collected");
   // The shop's photos are a count, never an address (T14).
   const answered = read.find((one) => (one.evidence as unknown[]).length > 0);
   expect(JSON.stringify(shopCase(answered as never))).not.toMatch(/https?:|upl_/u);
@@ -2139,6 +2144,13 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
     await lineOf({ ...sums, refund_state: "cancelled" }),
     await lineOf(sums),
   ]).toEqual([{ state: "due", amount: 700 }, { state: "confirmed", amount: 300 }, null, null]);
+  // Every reason of the contract is one the app knows, so none of them is ever read as another.
+  for (const reason of openapi.components.schemas.RefundReason.enum) expect(REFUND_REASONS).toContain(reason);
+  // Mon Bro cancelled the plan: read for what it is, before the contract has it.
+  const cancelled = { ...paid, refunds: [{ ...given, reason: "plan_cancelled" }] };
+  expect((await paymentQuery(answering(cancelled), idOf(cancelled))()).data.refunds).toMatchObject([
+    { reason: "plan_cancelled" },
+  ]);
   // What this version of the app doesn't know yet is read as still being checked: never as confirmed, with no
   // place, no time and no reason of its own (T34).
   const later = { ...paid, state: "settled", has_place: true, refunds: [{ ...given, state: "sent", reason: "gift" }] };
@@ -2610,6 +2622,39 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { currency: "EUR" },
   ])
     expect([wrong, isBranchPlan({ ...open, ...wrong })]).toEqual([wrong, false]);
+  // Being checked, one whose payment the partner took back still counts, and has their money already (T36).
+  const checked = by("verifying");
+  const buyers = checked.confirmed as number;
+  const each = (checked.upfront as Body).amount_xof as number;
+  for (const [back, read] of [
+    [buyers, true],
+    [buyers - 1, true],
+    [0, true],
+    [buyers + 1, false],
+    [-1, false],
+  ] as const)
+    expect([
+      back,
+      isBranchPlan({ ...checked, if_cancelled: { buyers: back, back_xof: back * each } }),
+      // Any other state has them all.
+      isBranchPlan({ ...open, if_cancelled: { buyers: back, back_xof: back * each } }),
+    ]).toEqual([back, read, back === open.confirmed]);
+  // What goes back is what each of them paid for the product, never another sum.
+  for (const wrong of [
+    { buyers, back_xof: (buyers - 1) * each },
+    { buyers: buyers - 1, back_xof: buyers * each },
+    { buyers: 0, back_xof: each },
+  ])
+    expect([wrong, isBranchPlan({ ...checked, if_cancelled: wrong })]).toEqual([wrong, false]);
+  const [few, paid] = [missed.confirmed as number, (missed.upfront as Body).amount_xof as number];
+  expect(missed.back_xof).toBe(few * paid);
+  for (const [back, read] of [
+    [few * paid, true],
+    [(few - 1) * paid, true],
+    [few * paid - 1, false],
+    [(few + 1) * paid, false],
+  ] as const)
+    expect([back, isBranchPlan({ ...missed, back_xof: back })]).toEqual([back, read]);
   // A reason this version doesn't know still stops it.
   expect(isBranchPlan({ ...open, stops: ["another_word"] })).toBe(true);
   const result = sold.result as Body;

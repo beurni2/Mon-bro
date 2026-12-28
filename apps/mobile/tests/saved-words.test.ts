@@ -55,14 +55,14 @@ test("a saving names its reference; without one it claims nothing; the year is s
   expect(plain(totalOf(500).text)).toBe("500 F CFA");
 });
 
-test("money given back since says how much, and lowers nothing (A13)", () => {
+test("money given back since says how much, a part as the whole, and no saving any more (A13)", () => {
   expect(savingViewOf(proved, labSaved.now).givenBack).toBeNull();
-  const [part, whole] = labSaved.givenBack.map((one) => savingViewOf(one, labSaved.now));
+  const [part, kept] = labSaved.givenBack.map((one) => savingViewOf(one, labSaved.now));
   expect(plain(part?.givenBack?.text)).toBe("1 000 F CFA remboursés");
   expect(plain(part?.givenBack?.spoken)).toBe("1000 francs CFA remboursés");
-  expect([plain(part?.paid.text), plain(part?.saved?.text)]).toEqual([
-    "Payé 13 800 F CFA · Maison Awa · Gounghin",
-    "500 F CFA économisés",
-  ]);
-  expect([plain(whole?.paid.text), whole?.saved]).toEqual(["Payé 6 000 F CFA · Alimentation Wend · Pissy", null]);
+  expect([plain(part?.paid.text), part?.saved]).toEqual(["Payé 13 800 F CFA · Maison Awa · Gounghin", null]);
+  // What it's compared with stays: only the saving goes.
+  expect(plain(part?.reference?.shop.text)).toBe("14 300 F CFA · Alimentation Wend · Pissy");
+  // Another purchase keeps its own.
+  expect([kept?.givenBack, plain(kept?.saved?.text)]).toEqual([null, "500 F CFA économisés"]);
 });

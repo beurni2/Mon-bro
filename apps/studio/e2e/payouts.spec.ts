@@ -18,6 +18,7 @@ import {
   resetSeen,
   scripted,
   seenByApi,
+  sentHtml,
   shoot,
   standsIn,
   studioSession,
@@ -64,7 +65,7 @@ const reason = (page: Page) => page.getByRole("textbox", { name: "Motif", exact:
 /** What the pages don't need never reaches their HTML or their payload (T9, T13): no account's number, only its last
  * two digits. */
 async function nothingUnshown(page: Page): Promise<void> {
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["zone_", "ord_", "usr_", "var_"]) expect(html, id).not.toContain(`"${id}`);
   expect(html).not.toMatch(/\+226\s?\d|Debby/u);
 }

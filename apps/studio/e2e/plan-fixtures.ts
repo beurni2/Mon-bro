@@ -94,6 +94,21 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       upfront: { ...upfront, kind: "full", amount_xof: running["maximum_xof"], fees_xof: 150 },
     },
   },
+  // Its result awaited, and the partner gave a payment back since the close, or two, or its only one: each counts for the
+  // price (T36), and gets nothing more.
+  "web-plan-given-back": { ...read, body: { ...plan("late"), if_cancelled: { buyers: 27, back_xof: 81_000 } } },
+  "web-plan-given-back-two": { ...read, body: { ...plan("late"), if_cancelled: { buyers: 26, back_xof: 78_000 } } },
+  "web-plan-given-back-all": {
+    ...read,
+    body: {
+      ...plan("late"),
+      confirmed: 1,
+      being_paid: 0,
+      close: { listed: 1, to_check: 0, not_counted: [] },
+      tiers: (plan("late")["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
+      if_cancelled: { buyers: 0, back_xof: 0 },
+    },
+  },
   // A piece broke after the close, with five still to collect.
   "web-plan-short": {
     ...read,

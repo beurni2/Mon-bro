@@ -54,8 +54,6 @@ async function measures(tx: Tx, partner: Deps["partner"], now: ServerNow): Promi
   // Without a partner, what was taken while there was one keeps its own word (T44).
   const madeUp =
     partner === undefined ? tx`EXISTS (SELECT 1 FROM app.payment WHERE simulated)` : tx`${partner.simulated}::boolean`;
-  // Over few rows, compiling this query takes ten times as long as answering it.
-  await tx`SET LOCAL jit = off`;
   const [row] = await tx<Measures[]>`
     WITH payment AS (
       -- One we never asked for, nobody's or a second debit of the same payment, waits since it was taken.

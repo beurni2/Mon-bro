@@ -13,6 +13,7 @@ import {
   resetSeen,
   scripted,
   seenByApi,
+  sentHtml,
   shoot,
   studioSession,
 } from "./helpers.ts";
@@ -67,7 +68,7 @@ async function nothingUnshown(page: Page): Promise<void> {
   // Read on its own: a page reached by a link still holds the payload of the one before.
   await page.reload();
   await scripted(page, "form.edit-form");
-  const html = await page.content();
+  const html = await sentHtml(page);
   for (const id of ["br_", "zone_", "mer_", "ord_", "usr_", "upl_"]) expect(html, id).not.toContain(`"${id}`);
   expect(html).not.toMatch(/\+226\s*\d|SIM-/u);
 }
@@ -162,6 +163,20 @@ test("S12 / Corriger nos comptes: what each kind of difference offers, in the se
   await expect(link(page, "Joindre une preuve")).toHaveAttribute("href", `${LIST}/dif_versement/preuve?curseur=page-2`);
   await accessible(page);
   await shoot(page, "S12-corriger-preuve-d-abord");
+  // Of money that no line says, each of the three needs it: that's said once, and so is the way to attach it.
+  await mock(context, read("off_statement"));
+  await page.goto(`${LIST}/dif_sans_ligne/corriger`);
+  await expect(choices(page)).toHaveText([
+    /^Nos comptes sont justes\s*Nos comptes ne changent pas\s: c’est au partenaire de corriger son côté\.$/u,
+    /^Frais gardés par le partenaire\s*Mon Bro paie 1\s200\sF\sCFA de frais\.$/u,
+    /^Perte à la charge de Mon Bro\s*Mon Bro perd 1\s200\sF\sCFA\. Ni l’acheteur ni la boutique ne les paient\.$/u,
+  ]);
+  await expect(page.getByText("Il faut d’abord joindre la réponse écrite du partenaire.")).toHaveCount(1);
+  await expect(link(page, "Joindre une preuve")).toHaveAttribute("href", `${LIST}/dif_sans_ligne/preuve`);
+  await expect(button(page, "Proposer la correction")).toHaveCount(0);
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S12-corriger-preuve-pour-tous");
 
   // A payout of which a message alone says another sum: a statement may give more to choose from.
   await mock(context, read("web-difference-before-statement"));

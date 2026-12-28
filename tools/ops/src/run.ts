@@ -22,6 +22,7 @@ import {
   readKey,
   readTestCodes,
   runStaffCommand,
+  simulatedPagesPresent,
   simulatedPartnerPresent,
   simulatedPlays,
   STAFF_COMMANDS,
@@ -504,18 +505,24 @@ const moneyScript: Script = {
       throw refused(error);
     }
     const db = devDatabase(ctx);
-    const makeSql = await readFile(join(ctx.repo, "db", "dev", "simulated_partner.sql"), "utf8");
+    const books = (file: string) => readFile(join(ctx.repo, "db", "dev", file), "utf8");
+    const [makeSql, pagesSql] = [await books("simulated_partner.sql"), await books("simulated_pages.sql")];
     await asApp(ctx, "money", db.appUrl, async (sql) => {
       const clock = await prepareClock("dev", sql);
       const there = await simulatedPartnerPresent("dev", sql);
-      await sql.begin(async (tx) => {
+      // Books made before the partner had pages lack them alone.
+      const pages = await sql.begin(async (tx) => {
         if (!there) await tx.unsafe(makeSql);
+        const already = await simulatedPagesPresent(tx);
+        if (!already) await tx.unsafe(pagesSql);
         const open = await closedProblems(tx);
         if (open.length > 0) {
           throw new OpsError(`money: the schema app isn't closed (T15), so nothing is changed: ${open.join("; ")}`);
         }
+        return already;
       });
       say(there ? "the simulated partner's books are there" : "made the simulated partner's books");
+      if (there && !pages) say("made its pages, which they lacked");
       try {
         await playMoney(
           {

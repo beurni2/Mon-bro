@@ -13,6 +13,7 @@ import {
   flag,
   idOf,
   instant,
+  may,
   must,
   oneOf,
   pickPage,
@@ -94,6 +95,8 @@ export interface Statement extends StatementRow {
   readonly ours: Side;
   /** What the partner has more than we do, or less: at the start of the day, left by earlier ones, then at its end. */
   readonly openingGapXof: number;
+  /** What of it is this very day's, which began with another sum than the one before had ended with; null for nothing. */
+  readonly offStatementXof: number | null;
   readonly gapXof: number;
   /** What Mon Bro has to put back at the partner: the fees it kept and the losses, approved so far. */
   readonly toCoverXof: number;
@@ -108,6 +111,7 @@ export const pickStatement = (value: unknown): Statement | null =>
       partner: pickSide(statement["partner"]),
       ours: pickSide(statement["ours"]),
       openingGapXof: must(statement["opening_gap_xof"], signed),
+      offStatementXof: may(statement["off_statement_xof"], signed),
       gapXof: must(statement["gap_xof"], signed),
       toCoverXof: must(statement["to_cover_xof"], amount),
       serverTime: must(statement["server_time"], instant),
@@ -130,6 +134,13 @@ export const statementHref = (id: string, cursor: string | null = null): string 
 export function statementWords({ state, open }: Pick<StatementRow, "state" | "open">): string {
   if (state !== "differs") return t(`statements.state.${state}`);
   return open === 1 ? t("statements.state.differsOne") : t("statements.state.differsMany", { n: String(open) });
+}
+
+/** Where what a day began with comes from: the days before, them too, or null for that very day alone, whose differences say
+ * it. */
+export function openingGapWords({ openingGapXof, offStatementXof }: Statement): string | null {
+  if (offStatementXof === null) return t("statements.page.fromBefore");
+  return offStatementXof === openingGapXof ? null : t("statements.page.fromBeforeToo");
 }
 
 /** A sum that may be below 0, its sign in front: "−500 F CFA". */

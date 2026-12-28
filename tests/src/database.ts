@@ -14,6 +14,7 @@ export const ROOT = join(import.meta.dirname, "..", "..");
 export const MIGRATIONS = join(ROOT, "db", "migrations");
 export const DEV_CLOCK_SQL = join(ROOT, "db", "dev", "dev_clock.sql");
 export const SIMULATED_PARTNER_SQL = join(ROOT, "db", "dev", "simulated_partner.sql");
+export const SIMULATED_PAGES_SQL = join(ROOT, "db", "dev", "simulated_pages.sql");
 export const BOOTSTRAP_SQL = join(ROOT, "db", "bootstrap.sql");
 
 /** tools/ci/toolchain.py's pins, read from the file, so the tests and ci's image never disagree. */
@@ -50,12 +51,15 @@ export function adminUrl(): string {
   return url;
 }
 
-/** A pool as `monbro_app`, READ COMMITTED as the API's (services/api/src/db/connection.ts), with a test's own `settings`. */
+/**
+ * A pool as `monbro_app`, READ COMMITTED and compiling nothing, as the API's (services/api/src/db/connection.ts), with
+ * a test's own `settings`.
+ */
 export function appSql(max = 4, settings: Readonly<Record<string, string>> = {}): Sql {
   return postgres(databaseUrl(), {
     max,
     onnotice: () => undefined,
-    connection: { default_transaction_isolation: "read committed", ...settings },
+    connection: { default_transaction_isolation: "read committed", jit: "off", ...settings },
   });
 }
 

@@ -9,6 +9,7 @@ import {
   accessible,
   BASE,
   box,
+  inPlace,
   menu,
   mock,
   pagesOf,
@@ -294,6 +295,7 @@ test("each role sees only the areas and the pages it may read", async ({ page, c
 test("the menu keeps its words from 768 points, and folds behind Menu below", async ({ page, context }) => {
   await signedIn(context);
   await page.goto("/catalogue/produits");
+  await inPlace(page);
   for (const width of [1440, 1024, 1023, 768]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(menu(page).getByRole("link")).toHaveText(ADMIN_AREAS);

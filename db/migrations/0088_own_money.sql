@@ -1,4 +1,4 @@
--- 0085: money that Mon Bro itself puts at the partner, for the losses and the partner's fees that it bears
+-- 0088: money that Mon Bro itself puts at the partner, for the losses and the partner's fees that it bears
 -- (docs/plans/stage-4-own-money.md; spec §15, §16; T34, T38, T40, T43; FQ127, FQ128, FQ149): an entry of its own,
 -- outside any payment, that only a correction approved by a second person posts, about money that came in and that nothing
 -- of ours explains. It pays no buyer and no shop by itself. No row changes.

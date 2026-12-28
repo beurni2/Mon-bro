@@ -26,8 +26,8 @@ import { lookAt, type Look } from "./follow.ts";
 import { pickPlace, type Place } from "./payments.ts";
 import { each, whole } from "./reading.ts";
 import { financeAlone, type StudioRole } from "./roles.ts";
-import { t } from "./strings.ts";
-import { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
+import { t, type StringKey } from "./strings.ts";
+import { ASKED_KINDS, CASE_KINDS, ofPlan, type CaseKind, type CaseState } from "./support.ts";
 
 export { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
 
@@ -392,8 +392,9 @@ export interface CaseResolution {
   readonly decision: End | null;
   /** With a loss to the shop: it bore only a part, and Mon Bro the rest. */
   readonly restLost: boolean;
-  /** What the buyer reads; on a case without a buyer, what the shop reads. */
-  readonly message: string;
+  /** What the buyer reads; on a case without a buyer, what the shop reads. Null on a Plan d'offre's purchase (FQ135,
+   * FQ140): its buyer reads what became of it on their own page. */
+  readonly message: string | null;
   /** What the shop reads, with a decision about its money. */
   readonly shopMessage: string | null;
   /** The internal reason, never the buyer's or the shop's. */
@@ -417,9 +418,9 @@ function pickMoney(value: unknown): CaseMoney | null {
 }
 
 function pickResolution(value: unknown): CaseResolution | null {
-  if (!isRecord(value) || !isText(value["message"]) || !isText(value["reason"]) || !isInstant(value["decided_at"])) {
-    return null;
-  }
+  if (!isRecord(value) || !isText(value["reason"]) || !isInstant(value["decided_at"])) return null;
+  const message = optional(value["message"], (v) => (isText(v) ? v : null));
+  if (message === undefined) return null;
   const outcome = oneOf(OUTCOMES, value["outcome"]);
   const by = pickOperator(value["by"]);
   const deadline = optional(value["new_deadline"], (v) => (isInstant(v) ? v : null));
@@ -436,7 +437,7 @@ function pickResolution(value: unknown): CaseResolution | null {
     outcome,
     decision,
     restLost: restLost === true,
-    message: value["message"],
+    message,
     shopMessage,
     reason: value["reason"],
     by,
@@ -463,6 +464,20 @@ function pickAppeal(value: unknown): CaseAppeal | null {
   return { statement: value["statement"], sentAt: value["sent_at"], answer, answeredAt };
 }
 
+/** Why a shop can't supply a piece of its Plan d'offre, in its own words (FQ140). */
+export interface NotSupplied {
+  readonly reason: string;
+  /** Who said it; null when they gave no name. */
+  readonly by: string | null;
+  readonly at: string;
+}
+
+function pickNotSupplied(value: unknown): NotSupplied | null {
+  if (!isRecord(value) || !isText(value["reason"]) || !isInstant(value["said_at"])) return null;
+  const by = optional(value["said_by"], (v) => (isText(v) ? v : null));
+  return by === undefined ? null : { reason: value["reason"], by, at: value["said_at"] };
+}
+
 /** A case as Studio reads it (StudioSupportCase). */
 export interface SupportCase extends Omit<
   CaseSummary,
@@ -484,6 +499,8 @@ export interface SupportCase extends Omit<
   readonly proofs: readonly Proof[];
   /** Oldest first. */
   readonly history: readonly CaseEvent[];
+  /** What its shop said, on a purchase it can't supply. */
+  readonly notSupplied: NotSupplied | null;
   readonly resolution: CaseResolution | null;
   readonly appeal: CaseAppeal | null;
   readonly version: number;
@@ -504,6 +521,7 @@ export function pickCase(value: unknown): SupportCase | null {
   const proofs = optional(value["proofs"], (v) => whole(() => each(v, pickProof, FILES_MAX)));
   const evidence = value["evidence"];
   const history = value["history"];
+  const notSupplied = optional(value["not_supplied"], pickNotSupplied);
   const resolution = optional(value["resolution"], pickResolution);
   const appeal = optional(value["appeal"], pickAppeal);
   if (
@@ -520,7 +538,10 @@ export function pickCase(value: unknown): SupportCase | null {
     evidence.length > FILES_MAX ||
     !Array.isArray(history) ||
     history.length > 500 ||
+    notSupplied === undefined ||
     resolution === undefined ||
+    // Only a Plan d'offre's purchase ends with nothing written to its reader.
+    (resolution?.message === null && !ofPlan(summary.kind)) ||
     appeal === undefined ||
     !isVersion(value["version"]) ||
     !isInstant(value["server_time"])
@@ -550,6 +571,7 @@ export function pickCase(value: unknown): SupportCase | null {
     evidence: photos,
     proofs: proofs ?? [],
     history: events,
+    notSupplied,
     resolution,
     appeal,
     version: value["version"],
@@ -564,19 +586,35 @@ export type Reader = "buyer" | "shop" | "team";
 export const readerOf = (c: Pick<SupportCase, "openedBy" | "shop">): Reader =>
   c.openedBy === "buyer" ? "buyer" : c.shop === null ? "team" : "shop";
 
-/** The kinds about money (S07): a payment, money to get back, a shop's question about a sale or a payout. */
-const MONEY_KINDS: readonly CaseKind[] = ["payment_problem", "money_recovery", "shop_sale", "shop_payout"];
+/** The kinds about money (S07): a payment, money to get back, a shop's question about a sale or a payout, a Plan
+ * d'offre's purchase nobody collected or its shop can't supply (FQ135, FQ140). */
+const MONEY_KINDS: readonly CaseKind[] = [
+  "payment_problem",
+  "money_recovery",
+  "shop_sale",
+  "shop_payout",
+  "purchase_not_collected",
+  "purchase_not_supplied",
+];
 
 /** Whether proofs may be attached: to a case about money alone. */
 export const takesProofs = (c: Pick<SupportCase, "kind">): boolean => MONEY_KINDS.includes(c.kind);
 
-/** Whether a case is about a payment or a shop, never about a buyer's account: a shop's question about its
- * restriction is one, though it moves no money. */
+/** Whether a case is about a payment, a purchase in a Plan d'offre or a shop, never about a buyer's account: a shop's
+ * question about its restriction is one, though it moves no money. */
 export const aboutMoney = (c: Pick<SupportCase, "kind">): boolean => takesProofs(c) || c.kind === "shop_restriction";
 
-/** The kinds these roles read (FQ71): finance alone, those about money; support and administration, every one. */
+/** Whether the server opened it by itself: money to get back, or a Plan d'offre's purchase (FQ135, FQ140). */
+export const openedByServer = (c: Pick<SupportCase, "kind">): boolean => c.kind === "money_recovery" || ofPlan(c.kind);
+
+/** The kinds these roles may ask the queue for (FQ71): finance alone, those about money; support and administration,
+ * every one it can be asked for. */
 export const kindsFor = (roles: readonly StudioRole[] | null): readonly CaseKind[] =>
-  roles !== null && financeAlone(roles) ? MONEY_KINDS : CASE_KINDS;
+  roles !== null && financeAlone(roles) ? ASKED_KINDS.filter((kind) => MONEY_KINDS.includes(kind)) : ASKED_KINDS;
+
+/** Whether it ends with words for its buyer, or for its shop when it has no buyer: never a Plan d'offre's purchase,
+ * whose shop reads the ones written to it alone. */
+export const saysTheEnd = (c: Pick<SupportCase, "kind">): boolean => !ofPlan(c.kind);
 
 /** The outcomes a case may resolve with (StudioCaseResolve): with hold_lifted or
  * reservation_cancelled while it holds a purchase, with closed when it holds nothing. */
@@ -603,24 +641,51 @@ export interface Allowed {
   readonly answerAppeal: boolean;
   /** Answering the shop that contests a decision: it moves no money (FQ128). */
   readonly answerShop: boolean;
-  /** Deciding about what the shop supplied (FQ128), on its own page. */
+  /** Deciding what becomes of a sale (FQ128), on its own page. */
   readonly decide: boolean;
+  /** What a decision about a purchase nobody collected still waits for (FQ135): that its shop is asked, or its answer.
+   * There's nothing else to decide of it until then, so « Décider » isn't offered. */
+  readonly decideAfter: "question" | "answer" | null;
   /** What an administrator alone does next here, for an operator who isn't one: the decision, or the answer to an
    * appeal; or only the answer to the shop, while finance may still say who bears the rest (FQ71, FQ127). */
   readonly forAdmin: "decision" | "shopAnswer" | null;
-  /** Whether the case ends by itself: nobody closes one about money to get back. */
-  readonly endsAlone: boolean;
+  /** What ends the case by itself, when nobody closes it: all the money to get back, or a purchase handed over or whose
+   * money goes back. `purchase_over`: nothing may be decided of that purchase now, since it's over already, or since its
+   * buyer's own case about it comes first. */
+  readonly endsAlone: "money" | "purchase" | "purchase_over" | null;
 }
 
-/** Whether what the shop supplied is decided in this case (FQ128): the one its buyer opened about that. The
- * payment's other cases, and the money to get back, name the same decision, and it isn't theirs. */
+/** Whether what becomes of a sale is decided in this case (FQ128): the one its buyer opened about what the shop supplied,
+ * or the one about a purchase nobody collected (FQ135). The payment's other cases, and the money to get back, name the
+ * same decision, and it isn't theirs. */
 const decides = ({ kind, money }: Pick<SupportCase, "kind" | "money">): boolean =>
-  kind === "payment_problem" && reportsTheShop(money);
+  kind === "purchase_not_collected" || (kind === "payment_problem" && reportsTheShop(money));
+
+/** Whether a purchase nobody collected is another case's to decide: nobody may decide it here, nothing decided waits
+ * for a payout, and it wasn't handed over meanwhile, so its buyer's own case about it comes first. */
+const buyersCaseFirst = ({ kind, money, canDecide }: Pick<SupportCase, "kind" | "money" | "canDecide">): boolean =>
+  kind === "purchase_not_collected" &&
+  !canDecide &&
+  money?.decisionWaits !== true &&
+  (money?.sale?.collectedAt ?? null) === null;
+
+/** What a decision about a purchase nobody collected waits for: its shop asked, or its answer within its two days. When
+ * the shop can't be asked, nothing is waited for: the decision's page says what's possible. */
+function decidedAfter({
+  kind,
+  shop,
+  canAskShop,
+  canDecide,
+}: Pick<SupportCase, "kind" | "shop" | "canAskShop" | "canDecide">): Allowed["decideAfter"] {
+  if (kind !== "purchase_not_collected" || !canDecide || shop === null) return null;
+  if (shop.question === null) return canAskShop ? "question" : null;
+  return shop.question.waits && !shop.question.late ? "answer" : null;
+}
 
 /** Whether a case that holds the shop's money is this one: about what the shop supplied, and not decided yet. A
  * payment may have another beside it (FQ130), and a sale reported again holds nothing by itself (FQ145). */
-export const holdsTheShare = (c: Pick<SupportCase, "kind" | "money" | "state">): boolean =>
-  decides(c) && c.state !== "resolved" && c.money?.holdsShare !== false;
+export const holdsTheShare = (c: Pick<SupportCase, "kind" | "money" | "state" | "canDecide">): boolean =>
+  decides(c) && c.state !== "resolved" && c.money?.holdsShare !== false && !buyersCaseFirst(c);
 
 /** Whether the shop's money goes its way beside this case, which would hold it once the shop is asked about it: a sale
  * reported again (FQ145), whose money no payout took yet (F14). */
@@ -699,13 +764,15 @@ export function allowedFor(
   const shopWaits = c.state === "appealed" && c.shop?.appeal?.answer === null;
   const shopAlone = shopWaits && (c.appeal === null || c.appeal.answer !== null);
   const buyers = unresolved || (c.state === "appealed" && !shopAlone);
-  // Money to get back ends by itself, and what a shop supplied is decided (FQ128): neither is closed here.
+  // Money to get back ends by itself, and what becomes of a sale is decided (FQ128, FQ135): neither is closed here.
   const closable = unresolved && c.kind !== "money_recovery" && !decides(c);
   // Answering a buyer who contests « Remis comme convenu » keeps it, and lets the shop's money go: it's one of the
   // choices of the decision's page, never offered here alone.
   const waits = waitingDecision(c) !== null;
   const answerable = c.state === "appealed" && buyers && !c.canDecide && !waits;
   const shop = !decided && c.shop !== null && c.canAskShop;
+  const decideAfter = decidedAfter(c);
+  const decidable = c.canDecide && decideAfter === null;
   return {
     take: c.state === "open" || c.state === "appealed",
     note: true,
@@ -716,9 +783,19 @@ export function allowedFor(
     resolve: admin && closable ? outcomesFor(c.onHold) : [],
     answerAppeal: admin && answerable,
     answerShop: admin && shopWaits,
-    decide: admin && c.canDecide,
-    forAdmin: admin ? null : closable || answerable || c.canDecide ? "decision" : shopWaits ? "shopAnswer" : null,
-    endsAlone: unresolved && c.kind === "money_recovery",
+    decide: admin && decidable,
+    decideAfter,
+    forAdmin: admin ? null : closable || answerable || decidable ? "decision" : shopWaits ? "shopAnswer" : null,
+    endsAlone:
+      !unresolved || waits
+        ? null
+        : c.kind === "money_recovery"
+          ? "money"
+          : c.kind === "purchase_not_collected"
+            ? c.canDecide
+              ? "purchase"
+              : "purchase_over"
+            : null,
   };
 }
 
@@ -768,7 +845,7 @@ export type ActionBody =
       readonly body: {
         readonly action: "resolve";
         readonly outcome: Outcome;
-        readonly message: string;
+        readonly message?: string;
         readonly reason: string;
       };
     }
@@ -781,7 +858,8 @@ export type ActionBody =
  * internal reason (a decision), and the outcome chosen. */
 export interface Typed {
   readonly text: string;
-  readonly message: string;
+  /** What the case's reader reads of a decision; null when nobody does, and it isn't asked (`saysTheEnd`). */
+  readonly message: string | null;
   readonly reason: string;
   readonly outcome: Outcome | null;
   /** Whether what's written to the shop asks for an answer. */
@@ -821,12 +899,19 @@ export function actionBody(
           value: { operation: "promiseStudioCaseNews", body: { next_news_at: lookAt(typed.look, readAt) } },
         };
   }
-  const message = textOf(typed.message);
+  const silent = action === "resolve" && typed.message === null;
+  const message = textOf(typed.message ?? "");
   const reason = textOf(typed.reason, reasonMax);
   const missing: Missing[] = [];
   if (action === "resolve" && typed.outcome === null) missing.push("outcome");
-  if (message === null) missing.push("message");
+  if (message === null && !silent) missing.push("message");
   if (reason === null) missing.push("reason");
+  if (silent && reason !== null && typed.outcome !== null) {
+    return {
+      ok: true,
+      value: { operation: "resolveStudioSupportCase", body: { action, outcome: typed.outcome, reason } },
+    };
+  }
   if (missing.length > 0 || message === null || reason === null) return { ok: false, missing };
   if (action === "answer_shop")
     return { ok: true, value: { operation: "answerStudioShopAppeal", body: { message, reason } } };
@@ -880,7 +965,10 @@ export function shows(c: SupportCase, sent: ActionBody, since: string): boolean 
       return (
         c.resolution !== null &&
         c.resolution.outcome === body.outcome &&
-        c.resolution.message === body.message &&
+        // With no words for a reader, the internal reason is what tells it from another's.
+        (body.message === undefined
+          ? c.resolution.message === null && c.resolution.reason === body.reason
+          : c.resolution.message === body.message) &&
         after(c.resolution.decidedAt)
       );
     case "answer_appeal":
@@ -891,8 +979,12 @@ export function shows(c: SupportCase, sent: ActionBody, since: string): boolean 
 export const caseActionOf = (value: unknown): CaseAction | null => oneOf(CASE_ACTIONS, value);
 export const outcomeOf = (value: unknown): Outcome | null => oneOf(OUTCOMES, value);
 export const caseStateOf = (value: unknown): CaseState | null => oneOf(CASE_STATES, value);
-export const caseKindOf = (value: unknown): CaseKind | null => oneOf(CASE_KINDS, value);
+export const caseKindOf = (value: unknown): CaseKind | null => oneOf(ASKED_KINDS, value);
 
+/** How a decision's end reads: a purchase nobody collected wasn't supplied otherwise than agreed, its money goes back and
+ * nothing more is said (FQ135). */
+export const endKey = (kind: CaseKind, end: End | "shared"): StringKey =>
+  kind === "purchase_not_collected" && end === "given_back" ? "cases.end.money_back" : `cases.end.${end}`;
 export const outcomeWords = (outcome: Outcome): string => t(`cases.outcome.${outcome}`);
 export const reservationWords = (state: ReservationState): string => t(`cases.reservation.${state}`);
 export const purchaseWords = (state: PurchaseState): string => t(`cases.purchase.${state}`);

@@ -26,9 +26,11 @@ export { routeOf, runSender } from "./money/simulated-sender.ts";
 export {
   SIGNATURE_HEADER,
   signedAt,
+  simulatedPagesPresent,
   simulatedPartner,
   simulatedPartnerPresent,
   simulatedPlays,
+  type SimulatedPages,
   type SimulatedPartner,
   type SimulatedPlays,
 } from "./money/simulated-partner.ts";
@@ -72,6 +74,7 @@ export { askPartner } from "./money/payment-jobs.ts";
 export { askRefund } from "./money/refund-jobs.ts";
 export { askPayout, ensurePayouts } from "./money/payout-jobs.ts";
 export { addDifferenceStep, changeDifference } from "./money/differences.ts";
+export { accountLock } from "./money/partner-account.ts";
 export { differenceRow } from "./money/difference-reads.ts";
 export { lockCorrection } from "./money/correction-records.ts";
 export { propose as proposeCorrection } from "./money/corrections.ts";

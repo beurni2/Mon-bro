@@ -1,14 +1,16 @@
 // The partner's statements over days when some of what it says is lost, late or wrong (spec §16; F13; T34, T40, T42, T55;
-// docs/plans/stage-4-reconciliation.md sections 2 to 5). Shops sell, buyers get their money back, payments are taken back,
-// finance sends payouts, the partner takes fees and debits nobody asked for, finance gives back what may go back of those,
-// and two people correct the rest or refuse to. Its messages are lost for hours, its record is silent for others, and its
-// statements come late, some without a line or with another sum in it, which a later one may put right, as it may give
-// back money that nothing here explained.
+// docs/plans/stage-4-reconciliation.md sections 2 to 5, stage-4-off-statement.md). Shops sell, buyers get their money
+// back, payments are taken back, finance sends payouts, the partner takes fees and debits nobody asked for, finance gives
+// back what may go back of those, and two people correct the rest or refuse to. Its messages are lost for hours, its
+// record is silent for others, and its statements come late, some without a line or with another sum in it, which a later
+// one may put right, as it may give back money that nothing here explained. Some nights its account changes with no line
+// at all, and another night may put it back: two people settle each of them.
 //
 // In the end, whatever was lost was told by a statement: our books have every movement of its books, once; and money that
 // came for nothing of ours went back, or has a difference still open. What the last statement's balance has more or less
 // than ours is exactly what the differences still open say, and what two people kept of our side, to the franc: none of
-// them explains nothing, and nothing goes unexplained. What a correction said it would do is what it did.
+// them explains nothing, and nothing goes unexplained. What a correction said it would do is what it did, and nothing is
+// written off that our books don't have more of than the partner.
 //
 // Each run is drawn from its number, so one that fails is played again by it: `STATEMENT_RUNS=17-17`.
 import { randomUUID } from "node:crypto";
@@ -47,10 +49,11 @@ const met = new Map<string, number>();
 const meet = (what: string, times = 1) => void met.set(what, (met.get(what) ?? 0) + times);
 
 /**
- * What the last difference of each movement says the partner's balance has more than ours, or less: one still open, or one
- * where two people kept our side. What they said is a fee or lost left our books too, and is on our side of any later one;
- * one that the partner settled leaves nothing, nor does one where we kept our side and its statements came to say the same.
- * Money nobody asked for that its statements lack is there all the same once two people said so, and still to give back.
+ * What the last difference of each movement that a line names says the partner's balance has more than ours, or less: one
+ * still open, or one where two people kept our side. What they said is a fee or lost left our books too, and is on our
+ * side of any later one; one that the partner settled leaves nothing, nor does one where we kept our side and its
+ * statements came to say the same. Money nobody asked for that its statements lack is there all the same once two people
+ * said so, and still to give back.
  */
 async function explained({ sql: own }: PaymentWorld): Promise<number> {
   const [row] = await own<[{ xof: number }]>`
@@ -62,7 +65,8 @@ async function explained({ sql: own }: PaymentWorld): Promise<number> {
                    AND l.kind = CASE f.movement WHEN 'payment' THEN 'collection' ELSE f.movement END
                  HAVING sum(CASE l.direction WHEN f.direction THEN l.amount_xof ELSE -l.amount_xof END) = f.ours_xof)
              ) AS counts
-      FROM app.difference f ORDER BY f.movement, f.provider_reference, f.settled_at DESC NULLS FIRST, f.opened_at DESC
+      FROM app.difference f WHERE f.movement <> 'off_statement'
+      ORDER BY f.movement, f.provider_reference, f.settled_at DESC NULLS FIRST, f.opened_at DESC
     )
     SELECT coalesce(sum(CASE f.direction WHEN 'in' THEN 1 ELSE -1 END * (CASE WHEN f.counts THEN
              coalesce(f.partner_xof * f.partner_times, 0) - CASE
@@ -84,6 +88,31 @@ async function explained({ sql: own }: PaymentWorld): Promise<number> {
         AND x.id <> f.id AND f.ours_recorded IS NOT TRUE) m ON true`;
   return row.xof;
 }
+/** What its account began a day with more than it should have, or less, though no line says it. */
+interface Night {
+  readonly day: string;
+  readonly xof: number;
+}
+/** How each of those nights ended: still open, our side kept, or written off by two people. Nothing else settles one. */
+async function endsOf({ sql: own }: PaymentWorld, nights: readonly Night[]) {
+  const found = await own<(Night & { readonly end: "open" | "keep_ours" | "partner_fee" | "loss" })[]>`
+    SELECT f.provider_reference AS day, (CASE f.direction WHEN 'in' THEN 1 ELSE -1 END * f.partner_xof)::float8 AS xof,
+           coalesce(c.kind, f.settled_by, 'open') AS end
+    FROM app.difference f LEFT JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved'
+    WHERE f.movement = 'off_statement' ORDER BY f.day`;
+  expect(found.map(({ day, xof }) => ({ day, xof }))).toEqual(nights);
+  for (const { end } of found) expect(["open", "keep_ours", "partner_fee", "loss"]).toContain(end);
+  return found;
+}
+/** What the partner holds less than our books, as its last statement ended; below 0 where it holds more. */
+async function heldLess({ sql: own }: PaymentWorld): Promise<number> {
+  const [row] = await own<[{ xof: number }]>`
+    SELECT (SELECT coalesce(sum(m.change_xof), 0) FROM app.account_move m
+            WHERE m.provider = s.provider AND m.environment = s.environment AND (m.side = 'corrected' OR m.day <= s.day)
+           )::float8 - s.closing_xof::float8 AS xof
+    FROM app.partner_statement s ORDER BY s.day DESC LIMIT 1`;
+  return row.xof;
+}
 
 /** Its days, drawn from its number. */
 const week = (run: number): (() => Promise<void>) => {
@@ -99,6 +128,7 @@ describe("made-up days, each with its statement", () => {
       ...["a payment told by a statement", "a refund", "a payout", "taken back", "late", "left out", "misstated"],
       ...["ours_only", "partner_only", "amount", "given back", "corrected: refused", "corrected: keep_ours"],
       ...["corrected: a fee or a loss", "put right", "brought back", "borne: shop_bears", "borne: loss"],
+      ...["changed at night", "changed back", "a night's: open", "a night's: our side", "a night's: written off"],
     ];
     const lacking = () => all.filter((what) => (met.get(what) ?? 0) === 0);
     // A run's ids are new each time, and what it comes across with them: until all of it came, others follow.
@@ -129,14 +159,22 @@ async function play(world: PaymentWorld, run: number, hears: { messages: boolean
   /** The lines of its later statements that its books don't have, each under its day. */
   const more: More[] = [];
   const of = (day: string) => more.filter((its) => its.day === day).map(({ line }) => line);
+  const nights: Night[] = [];
   const broughtBefore = (day: string) =>
     more
       .filter((its) => its.day < day)
-      .reduce((sum, { line }) => sum + (line.direction === "in" ? line.amount : -line.amount), 0);
+      .reduce((sum, { line }) => sum + (line.direction === "in" ? line.amount : -line.amount), 0) +
+    nights.filter((its) => its.day <= day).reduce((sum, { xof }) => sum + xof, 0);
   const open = new Set<string>();
   // The first statement asked for is that of the day of the first payment: what moved before isn't Mon Bro's.
   await world.start(await world.order());
   for (let day = 0; day < DAYS; day += 1) {
+    if (draw.chance(0.4)) {
+      const back = nights.length > 0 && draw.chance(0.5);
+      const xof = back ? -draw.one(nights).xof : draw.one([-1, 1]) * 1_000 * (1 + draw.upTo(4));
+      nights.push({ day: today(world), xof });
+      meet(back ? "changed back" : "changed at night");
+    }
     if (draw.chance(0.5)) await sendReady(world, admin);
     for (let step = 0; step <= 2 + draw.upTo(3); step += 1) {
       hears.messages = !draw.chance(0.35);
@@ -160,7 +198,12 @@ async function play(world: PaymentWorld, run: number, hears: { messages: boolean
 
   const last = await compared(world, today(world, -1));
   expect(last).toMatchObject({ compared: true });
-  expect((last?.theirs ?? 0) - (last?.ours ?? 0)).toBe(await explained(world));
+  const ends = await endsOf(world, nights);
+  // What was written off left our books too.
+  const left = ends.filter(({ end }) => end === "open" || end === "keep_ours").reduce((sum, { xof }) => sum + xof, 0);
+  expect((last?.theirs ?? 0) - (last?.ours ?? 0)).toBe((await explained(world)) + left);
+  for (const { end } of ends)
+    meet(`a night's: ${end === "open" ? end : end === "keep_ours" ? "our side" : "written off"}`);
   // Money that nobody has said yet whose it is has a way out: a difference that says so, still open.
   const stuck = await world.sql<{ id: string }[]>`
     SELECT d.id FROM app.debit d
@@ -327,11 +370,14 @@ const listed = async (world: PaymentWorld, who: string, state: string): Promise<
 async function decideOne(world: PaymentWorld, draw: Draw, { finance }: Two): Promise<boolean> {
   const waiting = await listed(world, finance, "correction_proposed");
   if (waiting.length === 0) return false;
-  const { corrections } = await readDifference(world, finance, draw.one(waiting));
+  const { corrections, movement } = await readDifference(world, finance, draw.one(waiting));
   const [its] = corrections as Json[];
   if (its?.["can_approve"] !== true) return false;
   const decision = await decideAsSaid(world, draw, finance, its);
   const kind = its["kind"] === "partner_fee" || its["kind"] === "loss" ? "a fee or a loss" : String(its["kind"]);
+  // Written off, what no line says never brings our books below what the partner holds.
+  if (movement === "off_statement" && decision === "approve" && kind === "a fee or a loss")
+    expect(await heldLess(world)).toBeGreaterThanOrEqual(0);
   meet(`corrected: ${decision === "refuse" ? "refused" : kind}`);
   return true;
 }

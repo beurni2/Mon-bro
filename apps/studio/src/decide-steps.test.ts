@@ -242,7 +242,7 @@ describe("the form's action", () => {
       reason: TYPED.reason,
       ...fields,
     };
-    for (const [name, value] of Object.entries(all)) data.set(name, value);
+    for (const [name, value] of Object.entries(all)) if (value !== null) data.set(name, value);
     return data;
   };
 
@@ -259,6 +259,25 @@ describe("the form's action", () => {
     answer(took(example("given_back")));
     expect((await decideStep(shown, form({ step: "confirm" }))).last?.ending).toMatchObject({ kind: "done" });
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("writes to the shop alone for a form without the buyer's words, and never sends them empty (FQ135)", async () => {
+    const mute = form({ step: "confirm" });
+    mute.delete("message");
+    answer(took(example("given_back")));
+    expect((await decideStep(UNSENT, mute)).last).toMatchObject({ typed: { message: null }, ending: { kind: "done" } });
+    expect(sent()[0]?.body).not.toHaveProperty("message");
+    expect((await decideStep(UNSENT, form({ step: "confirm", message: "" }))).last?.ending).toEqual({
+      kind: "missing",
+      fields: ["message"],
+    });
+    expect(called).toHaveBeenCalledOnce();
+    // The API naming words that the form doesn't ask for: a refusal is said, never a field that isn't there.
+    answer(refusal(422, "INVALID_REQUEST", { param: "message" }));
+    expect((await decideStep(UNSENT, mute)).last?.ending).toEqual({
+      kind: "refused",
+      reference: "req_invalid_request",
+    });
   });
 
   it("reads the sums again when asked, and keeps the words and what's in doubt", async () => {

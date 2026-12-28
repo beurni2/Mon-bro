@@ -859,7 +859,15 @@ const telesahelRef = { id: "var_telesahel_43ts", kind: "variant", title: telesah
 const telesahelArchivePreview = {
   preview_id: "prv_archive_telesahel_43ts_web",
   entry: telesahelRef,
-  affected: { variants: 0, registrations: 2, open_requests: 1, open_offers: 1, reservations: 1, units: 4 },
+  affected: {
+    variants: 0,
+    registrations: 2,
+    open_requests: 1,
+    open_offers: 1,
+    reservations: 1,
+    units: 4,
+    campaigns: 1,
+  },
   expires_at: "2026-12-02T08:50:00Z",
   server_time: SERVER_TIME,
 };
@@ -2383,17 +2391,28 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // F22: archiving Télésahel 43TS would stop two registrations; one open request and one open offer
   // name it and keep their snapshot.
   "web-archive-telesahel": { ...archivePreview, body: telesahelArchivePreview },
-  // Followed in Le Prix du Jour (Stage 3): its prices, the price requests and the alerts end too.
+  // Followed in Le Prix du Jour (Stage 3): its prices, the price requests and the alerts end too, and no plan sells it.
   "web-archive-telesahel-followed": {
     ...archivePreview,
-    body: { ...telesahelArchivePreview, affected: { ...telesahelArchivePreview.affected, daily_pack: dailyUse } },
+    body: {
+      ...telesahelArchivePreview,
+      affected: { ...telesahelArchivePreview.affected, campaigns: 0, daily_pack: dailyUse },
+    },
   },
   // Nobody sells it, asks for it or holds it.
   "web-archive-telesahel-unused": {
     ...archivePreview,
     body: {
       ...telesahelArchivePreview,
-      affected: { variants: 0, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 },
+      affected: {
+        variants: 0,
+        registrations: 0,
+        open_requests: 0,
+        open_offers: 0,
+        reservations: 0,
+        units: 0,
+        campaigns: 0,
+      },
     },
   },
   // Le Prix du Jour (Stage 3): Télésahel 43TS followed; stopping it previewed, with every count, with

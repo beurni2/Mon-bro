@@ -19,7 +19,7 @@ import {
   type BranchCaseSummaryBody,
 } from "./shapes.ts";
 
-const KINDS = ["dispute", "payment_taken_back", "sale", "payout", "restriction"] as const;
+const KINDS = ["dispute", "payment_taken_back", "not_collected", "sale", "payout", "restriction"] as const;
 const OUTCOMES = ["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop", "closed"] as const;
 /** The steps with words of the shop's or to it, and those that say where the case stands. */
 const STEPS = [
