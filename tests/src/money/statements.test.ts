@@ -259,6 +259,30 @@ describe("a day of the partner's account (spec §16; T40, T42)", () => {
     }),
   );
   it(
+    "that can't be read, nor kept aside, keeps no other from coming either, and is tried again",
+    trial(async (world) => {
+      const [first, second] = [today(world), today(world, 1)];
+      await paid(world);
+      world.script.statement = () => null;
+      await nextDay(world);
+      await nextDay(world);
+      let broken: string | undefined;
+      world.script.statement = (its, day) => {
+        broken ??= day;
+        // A reason that our table doesn't know, for the day that's asked first.
+        if (day === broken) throw new PartnerUnreadable("a statement", "{}", "unheard_of" as "text");
+        return its;
+      };
+      await lookIsDue(world);
+      await turn(world);
+      expect(await daysKept(world)).toEqual([first, second].filter((day) => day !== broken));
+      expect(await world.sql`SELECT day FROM app.unread_statement`).toEqual([]);
+      expect(await world.sql`SELECT state, attempts FROM app.job WHERE kind = 'statements.fetch'`).toEqual([
+        { state: "queued", attempts: 1 },
+      ]);
+    }),
+  );
+  it(
     "that never answers keeps no other from coming, though a look ends after three without an answer",
     trial(async (world) => {
       const days = Array.from({ length: 5 }, (_, day) => today(world, day));

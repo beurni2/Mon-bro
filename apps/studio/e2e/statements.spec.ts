@@ -117,14 +117,14 @@ test("S12 / Relevés: none yet, many days missing, a page that emptied, and a li
   await mock(context, { listStudioStatements: "example=unread" });
   await page.reload();
   await expect(missing).toHaveText(
-    /^Le relevé du 5\s+décembre\s2026 ne peut pas être lu\s*Une de ses lignes porte la date d’un autre jour\.\s*Demandez au partenaire de le corriger\.\s*Mon Bro le redemande au partenaire automatiquement\.$/u,
+    /^Le relevé du 5\s+décembre\s2026 ne peut pas être lu\s*Il est daté d’un autre jour, ou une de ses lignes l’est\.\s*Demandez au partenaire de le corriger\.\s*Mon Bro le redemande au partenaire automatiquement\.$/u,
   );
   await accessible(page);
   await shoot(page, "S12-releve-illisible");
   await mock(context, { listStudioStatements: "example=web-statements-some-unread" });
   await page.reload();
   await expect(missing.getByRole("listitem").first()).toHaveText(
-    /^5\s+décembre\s2026\s*Ses lignes et ses soldes ne vont pas ensemble\.$/u,
+    /^5\s+décembre\s2026\s*Ses soldes manquent ou ne vont pas avec ses lignes\.$/u,
   );
   await expect(missing.getByRole("listitem").last()).toHaveText(/^3\s+décembre\s2026$/u);
   await expect(missing).toContainText("Demandez au partenaire de corriger ceux qui ne peuvent pas être lus.");

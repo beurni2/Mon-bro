@@ -350,7 +350,7 @@ export const StudioStatementPage = named(
           day: day("One of `missing_days`."),
           why: Type.Enum(["another_day", "sums", "lines", "text"], {
             description:
-              "another_day, a line of it is dated another day; sums, its lines don't make its closing balance; lines, a line of it isn't one of a statement's; text, nothing in it can be read.",
+              "another_day, it or a line of it is dated another day; sums, a balance is missing, or its lines don't make its closing balance; lines, a line of it isn't one of a statement's, or it isn't in F CFA; text, nothing in it can be read.",
           }),
           heard_at: instant("When it last came."),
         }),

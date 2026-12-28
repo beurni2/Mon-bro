@@ -167,7 +167,8 @@ async function hear(hearing: Hearing, movement: Movement): Promise<boolean> {
 
   const before = (await lastSaid(tx, first, movement))?.said;
   const words = await says(hearing, first, status, movement);
-  if (moved(movement) && right && (await takeIn(hearing, movement, first, words))) return false;
+  // Its record may have another one beside it, taken for another shop: only an answer says what came of that one.
+  if (moved(movement) && right && (await takeIn(hearing, movement, first, words))) return hasElsewhere(tx, first);
   await tellOfNobody(hearing, movement);
   await write(hearing, first, words);
   if (!right || moved(movement)) return true;
@@ -240,6 +241,11 @@ async function conclude(hearing: Hearing, answer: Answer): Promise<void> {
       ...(!agreed && believed && payment.state !== "reversed" ? doubtful(payment, "answers_disagree", now) : {}),
     });
   }
+}
+
+/** Whether the partner's record named, at its last answer, a payment under this one's reference for another shop. */
+async function hasElsewhere(tx: Tx, { id }: Payment): Promise<boolean> {
+  return (await tx`SELECT 1 FROM app.payment_elsewhere WHERE payment_id = ${id} LIMIT 1`).length > 0;
 }
 
 /** How long the partner's record may still put right the shop that it says a payment was for. */

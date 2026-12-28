@@ -1811,9 +1811,9 @@
     "unread": {
       "one": "Le relevé du {day} ne peut pas être lu",
       "why": {
-        "another_day": "Une de ses lignes porte la date d’un autre jour.",
-        "sums": "Ses lignes et ses soldes ne vont pas ensemble.",
-        "lines": "Une de ses lignes n’est pas valable.",
+        "another_day": "Il est daté d’un autre jour, ou une de ses lignes l’est.",
+        "sums": "Ses soldes manquent ou ne vont pas avec ses lignes.",
+        "lines": "Sa monnaie ou une de ses lignes n’est pas valable.",
         "text": "Son contenu est illisible."
       },
       "next": "Demandez au partenaire de le corriger.",

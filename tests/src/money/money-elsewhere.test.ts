@@ -201,6 +201,37 @@ describe("a payment taken for another shop (F13, T34)", () => {
       expect(await world.refunds(first?.debit ?? "")).toEqual([]);
     }),
   );
+  it.each([
+    ["an hour", HOUR],
+    ["a day and more", 31 * HOUR],
+  ])("is recorded beside the one we asked for, when a message says that one was taken after %s", (_, after) =>
+    scripted(async (world) => {
+      const { order, say } = await asked(world);
+      const elsewhere = say({ merchant: OTHER });
+      const ours = { providerReference: `${elsewhere.providerReference}-B` };
+      world.record(elsewhere, say({ ...ours, status: "pending", effectiveAt: null }));
+      await world.pass(after);
+      world.record(elsewhere, say(ours));
+      await world.tell(say(ours));
+      await world.pass(DAY + 7 * HOUR);
+      const [first, second] = await world.payments(order);
+      expect(first).toMatchObject({ state: "confirmed", trouble: null, pays: true, taken: 15_000 });
+      expect(second).toMatchObject({ state: "to_verify", trouble: "mismatch", pays: false, taken: 15_000 });
+    })(),
+  );
+  it(
+    "is recorded all the same when the one we asked for was refused",
+    scripted(async (world) => {
+      const { order, say } = await asked(world);
+      const elsewhere = say({ merchant: OTHER });
+      const refused = say({
+        ...{ providerReference: `${elsewhere.providerReference}-B`, status: "failed", effectiveAt: null },
+      });
+      world.record(elsewhere, refused);
+      await world.pass(31 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ trouble: "mismatch", taken: 15_000, pays: false });
+    }),
+  );
   it.each<[string, Partial<Movement> | null]>([
     ["refused, for our shop", { status: "failed", effectiveAt: null }],
     ["of another sum", { merchant: OTHER, amount: 14_000 }],
