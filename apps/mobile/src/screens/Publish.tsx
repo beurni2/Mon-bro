@@ -13,7 +13,7 @@
 //   one request, opened by "Voir ma recherche".
 // The count being read or stopped, and a publish that stopped, are said on "Vérifie ta recherche".
 // The flow (src/requests/PublishFlow.tsx) holds every piece of state; these screens only draw it.
-import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -138,7 +138,7 @@ export function PrivateBudget({
         <Icon name="lock" color={color.ink} />
         <View style={styles.grow}>
           {before !== undefined ? (
-            <View accessible accessibilityLabel={`${tb("edit.before")}, ${formatAmount(before)}`}>
+            <View accessible accessibilityLabel={`${tb("edit.before")}, ${spokenAmount(before)}`}>
               <Txt variant="fine" tone="forest" style={styles.semibold}>
                 {tb("edit.before")}
               </Txt>

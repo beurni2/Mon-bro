@@ -22,8 +22,7 @@ import { counts, priceViewOf, shopsWords, zonesText, type DayPriceView } from ".
 const atZones = (zones: readonly Named[]) => zonesText(zones.map(({ name }) => tb("ask.at", { zone: name })));
 
 /** « Réponse privée de Maison Awa », « d’Alimentation Wend ». */
-const answerOf = (shop: string) =>
-  tb(/^[aeiou]/iu.test(shop.normalize("NFD")) ? "ask.answerOfVowel" : "ask.answerOf", { shop });
+const answerOf = (shop: string) => tb("ask.answerOf", { shop });
 
 type Named = { id: string; name: string };
 

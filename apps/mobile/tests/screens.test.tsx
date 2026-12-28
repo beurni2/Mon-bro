@@ -96,6 +96,15 @@ function texts(node: TestInstance | null): string[] {
   return [...own, ...node.children.flatMap((c) => (typeof c === "string" ? [] : texts(c)))];
 }
 
+/** What a screen reader says on a page: each thing's own words, or else those written in it. */
+function heard(node: TestInstance | null): string[] {
+  if (!node || node.props.importantForAccessibility === "no-hide-descendants") return [];
+  const { accessibilityLabel: label, accessibilityHint: hint } = node.props as Record<string, string | undefined>;
+  if (label !== undefined) return [label, hint ?? ""];
+  const own = node.children.filter((c) => typeof c === "string").join("");
+  return [...(own ? [own] : []), ...node.children.flatMap((c) => (typeof c === "string" ? [] : heard(c)))];
+}
+
 function controls(node: TestInstance | null): TestInstance[] {
   if (!node) return [];
   const role = node.props.accessibilityRole as string | undefined;
@@ -185,6 +194,8 @@ describe.each(STATES.map((s) => s.id))("%s", (id) => {
     if (!id.startsWith("B30")) expect(all.join("\n")).not.toMatch(/Recherche [A-Z0-9]{4}\W*-/u);
     if (/^(?:B04|B22-mes-reservations)/u.test(id)) expect(all.join("\n")).not.toMatch(/Réservation [A-Z0-9]{4}/u);
     expect(all).not.toContain("Visuel non disponible");
+    // An amount is said in francs CFA, never « F » (T48; src/ui/aloud.ts).
+    expect(heard(root).filter((one) => /F[\s]CFA|\d\u00A0F(?![\p{L}\p{N}])/u.test(one))).toEqual([]);
   });
 
   test("names every control for a screen reader: buttons, links, tabs, boxes, choices and fields", async () => {

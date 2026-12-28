@@ -12,7 +12,7 @@
 // - F17 to F21 by state, and a role without `answer_requests` reads nothing.
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { StyleSheet } from "react-native";
 
@@ -257,7 +257,7 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   expect(draws(screen.getByTestId("lead-suspended-panel"), ICONS.refresh)).toBe(true);
   expect(screen.getByText(tp("leads.suspendedBody"))).toBeTruthy();
   expect((await screen.findByTestId("lead-offer-total")).props.accessibilityLabel).toBe(
-    `${tp("leads.oldTotalOne")}, ${formatAmount(135_000)}`,
+    `${tp("leads.oldTotalOne")}, ${spokenAmount(135_000)}`,
   );
   // On Android the badge read « À », then « À reconfirme » (the shots of ad54963 and fdfc7c2): « À »
   // keeps to « reconfirmer », and the words get a space of room past their width, centred.
@@ -278,7 +278,7 @@ test("F20: a lead already answered shows the offer's state, total, warranty and 
   expect(await screen.findByTestId("lead-answered")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.answered"))).toBeTruthy();
   expect((await screen.findByTestId("lead-offer-total")).props.accessibilityLabel).toBe(
-    `${tp("leads.yourTotal", { count: 2 })}, ${formatAmount(270_000)}`,
+    `${tp("leads.yourTotal", { count: 2 })}, ${spokenAmount(270_000)}`,
   );
   expect(screen.getByTestId("lead-offer-warranty").props.accessibilityLabel).toBe(
     `${tp("leads.offerWarranty")}, ${tp("leads.months", { count: 12 })}`,
@@ -313,10 +313,10 @@ test("F21: a lead that ended reads the same neutral words whatever ended it, its
   expect(await screen.findByTestId("lead-closed")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.closed"))).toBeTruthy();
   expect(await screen.findByText(tp("leads.badges.ended"))).toBeTruthy();
-  expect(screen.getByLabelText(`${tp("leads.unitPrice")}, ${formatAmount(135_000)}`)).toBeTruthy();
-  expect(screen.getByLabelText(`${tp("leads.fees")}, ${formatAmount(5_000)}`)).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("leads.unitPrice")}, ${spokenAmount(135_000)}`)).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("leads.fees")}, ${spokenAmount(5_000)}`)).toBeTruthy();
   expect(screen.getByTestId("lead-offer-total").props.accessibilityLabel).toBe(
-    `${tp("leads.totalOne")}, ${formatAmount(140_000)}`,
+    `${tp("leads.totalOne")}, ${spokenAmount(140_000)}`,
   );
   expect(screen.getByText(tp("leads.historyNote"))).toBeTruthy();
   // The request itself isn't shown again, nor anything the buyer shared.
@@ -501,7 +501,7 @@ test("an offer newer than the version the lead names is shown, and read a bounde
   world.offers.set(offer.id, { ...offer, version: 2, unit_price_xof: 130_000, total_xof: 130_000 });
   await open(`/pro/demandes/demande?id=${lead.id}`);
   expect((await screen.findByTestId("lead-offer-total")).props.accessibilityLabel).toBe(
-    `${tp("leads.yourTotalOne")}, ${formatAmount(130_000)}`,
+    `${tp("leads.yourTotalOne")}, ${spokenAmount(130_000)}`,
   );
   await act(async () => {
     await jest.advanceTimersByTimeAsync(10_000);
