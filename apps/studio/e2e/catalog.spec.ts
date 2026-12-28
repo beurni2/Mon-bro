@@ -352,6 +352,13 @@ test("two products that aren't the same say how they differ, beside the checks",
   ]);
   await accessible(page);
   await shoot(page, "S02-fusion-differences");
+
+  // Two sizes of one product: the size alone says it.
+  await openMerge(page, context, { getVariant: "example=web-merge-two-sizes" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  await expect(checks.locator(".notice")).toHaveText([
+    /^«\sÉcran\s» n’est pas pareil\s: «\s55 pouces\s» et «\s43 pouces\s»\.$/u,
+  ]);
 });
 
 const UNFIT =

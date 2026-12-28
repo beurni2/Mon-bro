@@ -2,6 +2,8 @@
 // (vous) and shared.json (neither); the Lab's own words are in shared.lab.json, read only by the
 // Lab (src/lab/copy.ts), so a production build leaves them out with it (metro.config.js). The copy lint reads those files (T47, T48); the lint rule
 // `monbro/no-inline-copy` keeps copy out of components.
+import { fill as filled } from "@monbro/domain/text";
+
 import buyer from "../../strings/buyer.json";
 import pro from "../../strings/pro.json";
 import shared from "../../strings/shared.json";
@@ -24,20 +26,15 @@ export function lookup(file: unknown, key: string): string {
   return node;
 }
 
-/** Fills `{name}` placeholders; a missing value is an error, never an empty gap on screen. « de » before a word that
- * starts with a vowel is « d’ », as French writes it: « Voir les droits d’Awa » (T47). */
+/** Fills `{name}` placeholders; a missing value is an error, never an empty gap on screen. « de » before a vowel is
+ * « d’ », as on every page of Mon Bro's (@monbro/domain/text). */
 export function fill(template: string, vars: Vars = {}): string {
-  return template.replace(/(?:(^|[\s(«])([Dd])e )?\{([A-Za-z][A-Za-z0-9]*)\}/g, (_, before, d, name: string) => {
+  return filled(template, (name) => {
     const value = vars[name];
     if (value === undefined) throw new Error(`missing {${name}}`);
-    const word = String(value);
-    if (d === undefined) return word;
-    return `${String(before)}${String(d)}${startsWithVowel(word) ? "’" : "e "}${word}`;
+    return String(value);
   });
 }
-
-/** « Ou » before a vowel is said « w » and keeps « de », « l’Université de Ouagadougou », but « Ouest ». */
-const startsWithVowel = (word: string) => /^(?!ou(?!est\b)[aeiouœæ])[aeiouœæ]/iu.test(word.normalize("NFD"));
 
 export const tb = (key: BuyerKey, vars?: Vars) => fill(lookup(buyer, key), vars);
 export const tp = (key: ProKey, vars?: Vars) => fill(lookup(pro, key), vars);

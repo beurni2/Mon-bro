@@ -2,6 +2,8 @@
 // it, and components hold no copy of their own (eslint's monbro/no-inline-copy). Keys are typed from the file, so a
 // missing key fails typecheck. strings/studio.json holds what the browser needs, and every page downloads it whole: a
 // sentence that Studio's server alone writes goes in strings/studio.pages.json, read by ./page-strings.ts.
+import { fill } from "@monbro/domain/text";
+
 import strings from "../strings/studio.json";
 
 export type KeyOf<T, Prefix extends string = ""> = {
@@ -22,7 +24,7 @@ export function read<File>(file: File, key: KeyOf<File> & string, values: Values
     .split(".")
     .reduce<unknown>((node, part) => (node as Readonly<Record<string, unknown>> | undefined)?.[part], file);
   if (typeof template !== "string") throw new Error(`Studio's strings have none at ${key}`);
-  return template.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/gu, (_match, name: string) => {
+  return fill(template, (name) => {
     const value = values[name];
     if (value === undefined) throw new Error(`${key} needs a value for {${name}}`);
     return String(value);

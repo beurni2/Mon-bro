@@ -117,8 +117,53 @@ describe("what two products to merge don't share", () => {
     }
   });
 
-  it("says nothing of a brand one of them doesn't name: a duplicate often lacks it", () => {
-    expect(differences(product({}), product({ brand: "Marque du Marché" }))).toEqual([]);
+  it("says nothing of what one of them doesn't state: a duplicate often lacks it", () => {
+    const storage = { key: "stockage", label: "Stockage", value: "128 Go" };
+    const full = product({ brand: "Marque du Marché", grade: "Parfumé", specs: [storage] });
+    expect(differences(product({}), full)).toEqual([]);
+    expect(differences(full, product({}))).toEqual([]);
+  });
+
+  it("names a grade and each characteristic that both state and that isn't the same", () => {
+    const phone = (storage: string, colour = "Noir", grade = "Neuf d’origine") =>
+      product({
+        grade,
+        pack: { count: 1 },
+        specs: [
+          { key: "stockage", label: "Stockage", value: storage },
+          { key: "couleur", label: "Couleur", value: colour },
+        ],
+      });
+    expect(differences(phone("128 Go"), phone("128go", "NOIR", "neuf d'origine"))).toEqual([]);
+    expect(differences(phone("128 Go"), phone("256 Go", "Noir", "Importé"))).toEqual([
+      t("catalog.merge.differs.grade", { source: "Neuf d’origine", target: "Importé" }),
+      t("catalog.merge.differs.spec", { label: "Stockage", source: "128 Go", target: "256 Go" }),
+    ]);
+    for (const [one, other] of [
+      ["1,5 L", "1.5 l"],
+      ["1 000 Go", "1000 Go"],
+      ["USB-C", "usb c"],
+      ["Bœuf d’origine", "Boeuf d'origine"],
+    ] as const) {
+      expect(differences(phone(one), phone(other)), one).toEqual([]);
+    }
+    for (const [one, other] of [
+      ["1,5 L", "15 L"],
+      ["1/2 L", "12 L"],
+      ["Galaxy A15", "Galaxy A15+"],
+    ] as const) {
+      expect(differences(phone(one), phone(other)), one).toEqual([
+        t("catalog.merge.differs.spec", { label: "Stockage", source: one, target: other }),
+      ]);
+    }
+  });
+
+  it("compares no characteristic of two categories: that they aren't one says it", () => {
+    const of = (category_id: string, value: string) =>
+      product({ category_id, specs: [{ key: "taille", label: "Taille", value }] });
+    expect(differences(of("cat_tv", "43 pouces"), of("cat_ventilateur", "16 pouces"))).toEqual([
+      t("catalog.merge.differs.category"),
+    ]);
   });
 });
 

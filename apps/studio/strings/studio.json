@@ -539,7 +539,9 @@
       "differs": {
         "category": "Ces deux produits ne sont pas dans la même catégorie.",
         "brand": "Ces deux produits n’ont pas la même marque : « {source} » et « {target} ».",
-        "pack": "Ces deux produits n’ont pas le même conditionnement : « {source} » et « {target} »."
+        "grade": "Ces deux produits n’ont pas la même qualité : « {source} » et « {target} ».",
+        "pack": "Ces deux produits n’ont pas le même conditionnement : « {source} » et « {target} ».",
+        "spec": "« {label} » n’est pas pareil : « {source} » et « {target} »."
       },
       "checksMissing": "Cochez les trois contrôles avant de fusionner.",
       "reason": "Motif",

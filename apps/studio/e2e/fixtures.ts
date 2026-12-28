@@ -1634,6 +1634,21 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       [tvKept.id]: { ...tvKept, brand: "Marque Écran" },
     },
   },
+  // Two sizes of one product, the same in all else.
+  "web-merge-two-sizes": {
+    operation: "getVariant",
+    method: "GET",
+    path: "/v1/catalog/variants/{variant_id}",
+    status: 200,
+    body: tvKept,
+    bodies: {
+      [tvDuplicate.id]: {
+        ...tvDuplicate,
+        specs: [{ key: "ecran_pouces", label: "Écran", value: "55 pouces" }],
+      },
+      [tvKept.id]: tvKept,
+    },
+  },
   // A merge that removes three of five registrations: two at branches that have the product kept already, one
   // in a condition it isn't sold in.
   "web-merge-removes": {

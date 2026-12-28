@@ -130,7 +130,7 @@ test("S02 / Photothèque: every photo, newest first, by state and by page; the C
   }
   await expect(
     page.getByRole("link", {
-      name: /^Ouvrir la photo de Écranor 43EX1 · 43 pouces, envoyée le 1er\s+décembre à 09:50$/u,
+      name: /^Ouvrir la photo d’Écranor 43EX1 · 43 pouces, envoyée le 1er\s+décembre à 09:50$/u,
     }),
   ).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute(
