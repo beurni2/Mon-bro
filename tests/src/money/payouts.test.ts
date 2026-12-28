@@ -248,7 +248,7 @@ describe("the preparation, when something goes wrong", () => {
   // Its tables grow from nothing in seconds, faster than the database counts them again, which it does once a minute: told
   // that they hold nothing, it compares each sale with every other, and this took from 2 to 24 seconds. So here they're
   // read by their indexes, and counted once they hold a few sales, as they are long before a shop has two hundred.
-  const indexed = appSql(8, { enable_seqscan: "off", jit: "off" });
+  const indexed = appSql(8, { enable_seqscan: "off" });
   const admin = postgres(adminUrl(), { max: 1 });
   afterAll(() => Promise.all([indexed.end({ timeout: 5 }), admin.end({ timeout: 5 })]));
   it("puts two hundred sales in one payout, the first collected, and the next in another", async () => {
