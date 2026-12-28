@@ -1,4 +1,4 @@
--- 0087: a plan that ends with buyers in it, and a place its buyer gives back (spec §11, §12; F06; T3, T34, T36, T37, T39;
+-- 0088: a plan that ends with buyers in it, and a place its buyer gives back (spec §11, §12; F06; T3, T34, T36, T37, T39;
 -- docs/plans/stage-6-leave.md). A plan's cancellation is decided in one row, which says how many had paid; each of its places
 -- then ends by a job of its own, beside its order (0086), and says why: its plan was cancelled, whatever came since. A
 -- plan still isn't decided by its close while someone is in it (`api/st6-close`). Expansion only (T59).

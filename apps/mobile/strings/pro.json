@@ -1557,6 +1557,7 @@
     },
     "own": {
       "sales": "Voir les réservations à remettre",
+      "share": "Partager le plan",
       "section": "Plans d’offre",
       "private": "Offres privées",
       "older": "Voir les plans plus anciens",
@@ -1640,6 +1641,7 @@
         "body": "Il s’arrête pour de bon. {amount} reviennent à {count} acheteurs.",
         "bodyOne": "Il s’arrête pour de bon. {amount} reviennent à {count} acheteur.",
         "bodyNone": "Il s’arrête pour de bon. Personne n’a encore payé.",
+        "bodyOver": "Il s’arrête pour de bon.",
         "paying": "Un paiement en cours revient aussi, s’il passe.",
         "keep": "Garder le plan",
         "busy": "Annulation en cours…",

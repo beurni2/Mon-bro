@@ -16,8 +16,8 @@
 //   F19's search field opened the same page, and nothing could be typed in it.
 // - Le Prix du Jour (Stage 3, slice 4b; handoff 6's F01): two packs with their prices in Mes zones, and
 //   « Comparer » (src/screens/HomePrices.tsx).
-// - Les bons plans: the running plans the buyer takes part in, and « Voir tout » (Stage 6, slice 5;
-//   src/screens/MyPlans.tsx). Nothing to someone who takes part in none.
+// - Les bons plans: the running plans the buyer takes part in, then others of their zones, two in all, and « Voir
+//   tout » (Stage 6, slices 5 and 11; src/screens/MyPlans.tsx). Nothing when there's none.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";

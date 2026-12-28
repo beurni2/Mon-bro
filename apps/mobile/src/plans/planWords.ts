@@ -23,6 +23,7 @@ import { refundLineOf } from "../payments/paymentWords.ts";
 import { conditionWord, place, type Said } from "../requests/matchWords.ts";
 import { countText } from "../requests/terms.ts";
 import { entryLine } from "../requests/termWords.ts";
+import type { SharedPlan } from "./share.ts";
 
 /** A plan as a buyer finds it at an instant: `running` alone takes someone new, and `full` may again. `ended`:
  * its end has passed since it was read, so what became of it isn't known. */
@@ -202,8 +203,8 @@ export type PlanLineView = {
   entry: BuyerEntry;
   /** What tells the exact product and its title doesn't say: its brand, its specifications (T64). */
   exact: string;
-  /** « Boutique A · Gounghin ». */
-  shop: string;
+  /** « Boutique A · Gounghin »; null on that shop's own page. */
+  shop: string | null;
   price: string;
   maximum: string;
   upfront: string;
@@ -217,7 +218,7 @@ export type PlanLineView = {
 };
 
 /** One of B15's plans; null once its end has passed: the list holds those that can still be joined. */
-export function planLineOf(plan: PlanCard, now: number, readAt: string): PlanLineView | null {
+export function planLineOf(plan: PlanCard, now: number, readAt: string, named = true): PlanLineView | null {
   const stage = stageAt(plan, now, readAt);
   if (!isLive(stage) || plan.price === null) return null;
   const price = amountSaid(plan.price);
@@ -226,7 +227,7 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string): PlanLin
   const count = countSaid(plan);
   const when = stage === "scheduled" ? dated("plan.opens", plan.opensAt, now) : dated("plan.until", plan.closesAt, now);
   const held = stage === "full" ? tb("plan.fullShort") : stage === "suspended" ? tb("plan.suspended") : null;
-  const shop = placeOf(plan);
+  const shop = named ? placeOf(plan) : null;
   const exact = entryLine(plan.entry);
   return {
     id: plan.id,
@@ -370,7 +371,12 @@ export type PlanView = {
   outcome: OutcomeView | null;
   /** « Je participe · 3 000 F CFA », to someone who may; null otherwise. */
   join: Said | null;
+  /** « Partager », and what it sends (src/plans/share.ts); null once nobody can join any more. */
+  share: ShareView | null;
 };
+
+/** `first`: the page's own button, for a buyer who takes part; a quiet line for anyone else. */
+export type ShareView = { label: string; first: boolean; plan: SharedPlan };
 
 /** The result, for a buyer who had a place in it (B21). */
 export type OutcomeView = {
@@ -548,23 +554,41 @@ function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
   };
 }
 
+/** « Partager pour payer moins » as long as one more buyer may still lower the price, else « Partager » (handoff 8's D20).
+ * Not one that takes nobody new: whoever opens it could do nothing there. */
+function shareOf(plan: TheirPlan, stage: PlanStage, facts: string): ShareView | null {
+  if (!isLive(stage) || stage === "suspended") return null;
+  return {
+    label: tb(stage === "running" && plan.next !== null ? "plan.shareLess" : "plan.share"),
+    first: plan.place?.state === "confirmed" && !plan.place.checking,
+    plan: {
+      id: plan.id,
+      title: plan.entry.title,
+      exact: [entryLine(plan.entry), facts].filter(Boolean).join(" · "),
+      shop: placeOf(plan),
+      simulated: plan.simulated,
+    },
+  };
+}
+
 /** B16, at the server's time `now` (milliseconds). */
 export function planViewOf(plan: TheirPlan, now: number): PlanView {
   const stage = stageAt(plan, now, plan.serverTime);
   const live = isLive(stage);
   // The price of a plan that has ended isn't known until the server says it.
   const provisional = live || stage === "verifying" ? plan.price : null;
+  const facts =
+    plan.warrantyMonths > 0
+      ? tb("plan.condition", {
+          condition: conditionWord(plan.condition),
+          warranty: tb("compare.factWarranty", { count: countText(plan.warrantyMonths) }),
+        })
+      : conditionWord(plan.condition);
   return {
     simulated: plan.simulated,
     entry: plan.entry,
     exact: entryLine(plan.entry),
-    facts:
-      plan.warrantyMonths > 0
-        ? tb("plan.condition", {
-            condition: conditionWord(plan.condition),
-            warranty: tb("compare.factWarranty", { count: countText(plan.warrantyMonths) }),
-          })
-        : conditionWord(plan.condition),
+    facts,
     shop: placeOf(plan),
     status: statusOf(stage, plan, now),
     price:
@@ -592,6 +616,7 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
           spoken: tb("plan.join", { amount: spokenAmount(plan.upfront.total) }),
         }
       : null,
+    share: shareOf(plan, stage, facts),
   };
 }
 

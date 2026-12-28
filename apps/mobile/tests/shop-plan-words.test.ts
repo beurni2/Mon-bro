@@ -172,6 +172,11 @@ test("too few buyers, or cancelled: why, what goes back, and never « remboursé
   const one = viewOf({ ...missed, confirmed: 1, back: 3_000 });
   expect(plain(one.status?.body ?? "")).toContain("1 acheteur sur les 10 nécessaires.");
   expect(texts(one.notes)).toEqual(["3 000 F CFA reviennent à 1 acheteur."]);
+  // One of them had their money already: it goes back to the others alone.
+  expect(texts(viewOf({ ...missed, confirmed: 8, back: 21_000 }).notes)).toEqual([
+    "21 000 F CFA reviennent à 7 acheteurs.",
+  ]);
+  expect(viewOf({ ...missed, confirmed: 1, back: 0 }).notes).toEqual([]);
   const nobody = viewOf({ ...missed, confirmed: 0, back: 0 });
   expect(nobody.status?.body).toContain("Personne n’a payé");
   expect(nobody.notes).toEqual([]);
@@ -187,7 +192,16 @@ test("what cancelling gives back is said before it's asked; for nobody else (T20
     "Il s’arrête pour de bon. 3 000 F CFA reviennent à 1 acheteur.",
   );
   expect(viewOf(running, false).cancel).toBeNull();
-  expect(viewOf(verifying).cancel).not.toBeNull();
+  // Being checked, the partner took one's payment back: they count for the price, and have their money already (T36).
+  const taken = (confirmed: number, buyers: number) =>
+    plain(
+      viewOf({ ...verifying, confirmed, beingPaid: 0, ifCancelled: { buyers, back: buyers * 3_000 } }).cancel?.text ??
+        "",
+    );
+  expect(taken(28, 27)).toBe("Il s’arrête pour de bon. 81 000 F CFA reviennent à 27 acheteurs.");
+  expect(taken(2, 1)).toBe("Il s’arrête pour de bon. 3 000 F CFA reviennent à 1 acheteur.");
+  expect(taken(1, 0)).toBe("Il s’arrête pour de bon.");
+  expect(taken(0, 0)).toBe("Il s’arrête pour de bon. Personne n’a encore payé.");
 });
 
 test("what each buyer pays now: a deposit or the whole price, with its fees apart (T28, T38)", () => {

@@ -1793,17 +1793,19 @@ test("Favoris and Mes économies are read as the contract gives them: a price on
       corrected_at: proved.collected_at,
       saved_xof: (proved.saved_xof as number) + 1_000,
     },
-    // All of it given back saved nothing.
+    // All of it given back saved nothing; and never more comes back than was paid.
     { ...proved, refunded_xof: proved.paid_xof },
+    { ...proved, refunded_xof: (proved.paid_xof as number) + 200, saved_xof: 0 },
   ])
     expect([one, withPurchase(one)]).toEqual([one, false]);
-  // Given back since: a part leaves the saving as it was, all of it leaves none, fees in it or not (A13).
+  // Given back since, a part as the whole: it saved nothing, fees in it or not (A13). A server that still leaves the
+  // saving for a part is read too.
   const since = { refunded_xof: proved.paid_xof, corrected_at: proved.collected_at };
   for (const one of [
+    { ...proved, ...since, refunded_xof: 1_000, saved_xof: 0 },
     { ...proved, ...since, refunded_xof: 1_000 },
     { ...proved, ...since, saved_xof: 0 },
     { ...proved, ...since, refunded_xof: (proved.paid_xof as number) - 200, saved_xof: 0 },
-    { ...proved, ...since, refunded_xof: (proved.paid_xof as number) + 200, saved_xof: 0 },
     { ...bare, ...since },
   ])
     expect([one, withPurchase(one)]).toEqual([one, true]);
@@ -2620,6 +2622,39 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { currency: "EUR" },
   ])
     expect([wrong, isBranchPlan({ ...open, ...wrong })]).toEqual([wrong, false]);
+  // Being checked, one whose payment the partner took back still counts, and has their money already (T36).
+  const checked = by("verifying");
+  const buyers = checked.confirmed as number;
+  const each = (checked.upfront as Body).amount_xof as number;
+  for (const [back, read] of [
+    [buyers, true],
+    [buyers - 1, true],
+    [0, true],
+    [buyers + 1, false],
+    [-1, false],
+  ] as const)
+    expect([
+      back,
+      isBranchPlan({ ...checked, if_cancelled: { buyers: back, back_xof: back * each } }),
+      // Any other state has them all.
+      isBranchPlan({ ...open, if_cancelled: { buyers: back, back_xof: back * each } }),
+    ]).toEqual([back, read, back === open.confirmed]);
+  // What goes back is what each of them paid for the product, never another sum.
+  for (const wrong of [
+    { buyers, back_xof: (buyers - 1) * each },
+    { buyers: buyers - 1, back_xof: buyers * each },
+    { buyers: 0, back_xof: each },
+  ])
+    expect([wrong, isBranchPlan({ ...checked, if_cancelled: wrong })]).toEqual([wrong, false]);
+  const [few, paid] = [missed.confirmed as number, (missed.upfront as Body).amount_xof as number];
+  expect(missed.back_xof).toBe(few * paid);
+  for (const [back, read] of [
+    [few * paid, true],
+    [(few - 1) * paid, true],
+    [few * paid - 1, false],
+    [(few + 1) * paid, false],
+  ] as const)
+    expect([back, isBranchPlan({ ...missed, back_xof: back })]).toEqual([back, read]);
   // A reason this version doesn't know still stops it.
   expect(isBranchPlan({ ...open, stops: ["another_word"] })).toBe(true);
   const result = sold.result as Body;

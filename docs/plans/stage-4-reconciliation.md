@@ -43,6 +43,7 @@ Slice 10's measures need no migration. Until 9b and 9c, a difference offers no c
 | A movement twice | `twice` | Recorded, once |
 | A movement we recorded, on a day whose statement doesn't have it, or has it for another shop; a debit nobody asked for and what a shop gave back included | `ours_only` | Recorded |
 | A refund or a payout refused, or a refund closed, that the partner has | `partner_only` | Nothing |
+| A day that begins with another sum than the one before ended with, which no line says (`off_statement`; `stage-4-off-statement.md`) | `partner_only` | Nothing |
 
 - **One function finds them,** `examine`, from what the database holds at that moment: the subject's own rows, the statement's lines, and what the partner last said of each movement. It opens what's missing, brings up to date what's open, and settles what no longer differs (`settled_by` `partner`). Doing it twice changes nothing.
 - **It's called in two places:** at the end of any word applied to a payment, a refund, a payout or a debt, in that word's own transaction, so another sum than asked opens one at once, before any statement; and by the comparison of a statement. The day's statement joins the difference that's already open.
@@ -56,7 +57,8 @@ Slice 10's measures need no migration. Until 9b and 9c, a difference offers no c
 
 - **The partner's side** is its statement: its two balances and the sums of its lines.
 - **Ours** is what the journal did to `partner_clearing`. `app.account_day` closes each day once, in order, when its statement is compared, or a later one's when its own is missing; `app.account_day_entry` says which day each entry was counted on. An entry counts on the partner's own day if that day wasn't closed yet, else on the first one that isn't. So no closed day ever changes, and none is counted twice or left out, whatever commits meanwhile. The first day closed is the first whose statement is asked for, though nothing moved on it; the statement of an earlier one, asked for since a debit of that day was told late, has nothing of ours.
-- **The days follow each other.** A statement is compared after the earlier ones that are here: it waits ten minutes at a time, and the end of the one before wakes it. A comparison that fails is tried again as any job is, and one whose job died is made again by the worker's hourly look. Until then the statement is `checking`, and our side reads as it would close now.
+- **Each side's days follow each other.** Ours do by themselves. When the partner's don't, what's between the two is a difference of its own (`stage-4-off-statement.md`).
+- **So do the comparisons.** A statement is compared after the earlier ones that are here: it waits ten minutes at a time, and the end of the one before wakes it. A comparison that fails is tried again as any job is, and one whose job died is made again by the worker's hourly look. Until then the statement is `checking`, and our side reads as it would close now.
 - **The statement's state:** `checking` until all of it was compared; `agrees` when it showed no difference; `differs` while one it showed is open; `settled` after.
 
 ## 6. Studio

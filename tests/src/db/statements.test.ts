@@ -345,6 +345,46 @@ describe("a difference (F13; T34, T38)", () => {
     }),
   );
   it(
+    "says of money that moved with no line which day began so, by that day's statement, and nothing of ours (T40)",
+    trial(async (tx, of) => {
+      const { row: its, writes } = oneLine(of);
+      expect(await saying(tx, writes, true)).toBe("none");
+      const at = { day: DAY, provider_reference: DAY, statement_id: its["id"], direction: "out" };
+      const off = (over: Row = {}) =>
+        difference(of, {
+          ...{ movement: "off_statement", kind: "partner_only", ...NOT_OURS },
+          ...{ partner_xof: 500, partner_times: 1, partner_at: `${DAY}T00:00:00Z`, ...at, ...over },
+        });
+      const says = (over: Row) => saying(tx, insert("difference", off(over)));
+      for (const direction of ["in", "out"])
+        expect([direction, await says({ direction })]).toEqual([direction, "none"]);
+      const bad: Record<string, Row> = {
+        "before its statement": { statement_id: null },
+        "by the partner's reference": { provider_reference: theirs() },
+        "by another day": { provider_reference: NEXT },
+        "by no day": { provider_reference: "2027-1-4" },
+        "during its day": { partner_at: `${DAY}T00:00:01Z` },
+        "several times": { kind: "twice", partner_times: 2, ours_xof: 500, ours_at: OPENED, ours_recorded: true },
+        "which we have too": { kind: "amount", ours_xof: 400, ours_at: OPENED, ours_recorded: true },
+        "about a payment": { payment_id: id("pay") },
+        "about a debt": { debt_id: id("dbt") },
+      };
+      for (const [what, over] of Object.entries(bad)) expect([what, await says(over)]).toEqual([what, CHECK]);
+      // Nor by another day's statement, then or since.
+      const next = statement(of, { day: NEXT, received_at: LATER });
+      expect(await saying(tx, insert("partner_statement", next), true)).toBe("none");
+      expect(await says({ statement_id: next["id"] })).toBe(REFUSED);
+      const row = off();
+      expect(await saying(tx, insert("difference", row), true)).toBe("none");
+      const shownBy = (statementId: unknown): Body => {
+        const its = { statement_id: statementId as string, updated_at: LAST, version: 2 };
+        return (sp) => sp`UPDATE app.difference SET ${sp(its)} WHERE id = ${row["id"] as string}`;
+      };
+      expect(await saying(tx, shownBy(next["id"]))).toBe(REFUSED);
+      expect(await saying(tx, shownBy(row["statement_id"]))).toBe("none");
+    }),
+  );
+  it(
     "is the one open about its movement, and may come back once settled",
     trial(async (tx, of) => {
       const row = difference(of);
