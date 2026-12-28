@@ -57,7 +57,7 @@ The fan's example (spec §10): 30 places, a minimum of 10, 15 000, 13 500, 12 00
 
 ## 5. Freezes
 
-One is known: the sample buyers' line in the `ops` workflow (api slice 11), alone in its own pull request (T58).
+None is known. The sample buyers (api slice 11) are acts of the script `money`, which the `ops` workflow offers already.
 
 ## 6. What's needed from the founder
 

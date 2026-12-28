@@ -528,6 +528,7 @@ const moneyScript: Script = {
           {
             ...{ sql, clock, plays: simulatedPlays({ sql, clock }) },
             numberAt: (position) => nthTestNumber(ctx, position, "money", "buyer="),
+            pause: () => sleepOf(ctx)(1_000),
           },
           acts,
           say,
@@ -535,7 +536,7 @@ const moneyScript: Script = {
       } catch (error) {
         if (error instanceof MoneyScriptError || error instanceof OpsError) throw refused(error);
         throw new OpsError(
-          `money: failed (${describeDatabaseError(error)}); what that act did was most likely rolled back, so show the order before playing it again`,
+          `money: failed (${describeDatabaseError(error)}); look at the order (show) or at the plan (plan) before playing that act again`,
         );
       }
     });
