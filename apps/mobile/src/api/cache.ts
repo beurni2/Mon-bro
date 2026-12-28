@@ -28,7 +28,7 @@ import {
   type PersistedClient,
 } from "@tanstack/react-query-persist-client";
 
-import { isPersistedKey, isPersistedPriceKey } from "./keys.ts";
+import { isPersistedKey, isPersistedPriceKey, keys } from "./keys.ts";
 import { keptPlan } from "./plans.ts";
 import { FailureError, retryable, type Fetched } from "./query.ts";
 import { API_URL } from "../session/api.ts";
@@ -223,13 +223,40 @@ const isAccess = (value: unknown): value is Access =>
 const lostAccess = (error: unknown): error is FailureError =>
   error instanceof FailureError && (error.failure.kind === "missing" || error.failure.kind === "forbidden");
 
+/** What a branch reads of one buyer's request: not found, one of them takes the others along, since which request each is
+ * about isn't in its key (T7). */
+const OF_A_REQUEST: ReadonlySet<unknown> = new Set(["lead", "offer", "thread"]);
+
+/** One thing of a branch's (`["branch", id, "purchase", …]`) not found: it can end while the shop goes on, so the lists
+ * stay (T52), and what's on the screen of the same request is read again. Only the person's own shops say whether this
+ * one is still theirs: read again too, they drop it if not (`purgeLostAccess`; T20). Each is forgotten before it's read,
+ * and one with nothing left asks for nothing, so a screen can't loop on it. */
+function forgetOne(client: QueryClient, failed: Query): void {
+  const [, id, what] = failed.queryKey;
+  if (OF_A_REQUEST.has(what))
+    void client.resetQueries({
+      predicate: (query) =>
+        query !== failed &&
+        query.queryKey[0] === "branch" &&
+        query.queryKey[1] === id &&
+        OF_A_REQUEST.has(query.queryKey[2]) &&
+        query.state.data !== undefined,
+    });
+  void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+}
+
 /** A query answered NOT_FOUND or FORBIDDEN: its data goes, and with it every other query of the same
- * branch or merchant, which then shows the same failure. Nothing is fetched again by this, so a
- * screen can't loop on it. */
+ * branch or merchant, which then shows the same failure. Nothing of these is fetched again by this, so a
+ * screen can't loop on it. One thing of a branch's that isn't found goes alone (`forgetOne`). */
 function forget(client: QueryClient, failed: Query, error: FailureError): void {
+  const held = failed.state.data !== undefined;
   failed.setState({ data: undefined, dataUpdatedAt: 0 });
-  const [kind, id] = failed.queryKey;
+  const [kind, id, , one] = failed.queryKey;
   if (kind !== "branch" && kind !== "merchant") return;
+  if (kind === "branch" && one !== undefined && error.failure.kind === "missing") {
+    if (held) forgetOne(client, failed);
+    return;
+  }
   for (const query of client.getQueryCache().findAll({ queryKey: [kind, id] })) {
     if (query === failed || query.state.data === undefined) continue;
     if (query.getObserversCount() === 0) client.getQueryCache().remove(query);

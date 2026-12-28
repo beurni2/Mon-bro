@@ -294,7 +294,8 @@ test("its thread gone while it shows (NOT_FOUND on its half-minute read): the sc
     await jest.advanceTimersByTimeAsync(THREAD_REFRESH_MS + 400);
   });
   expect(screen.getByTestId("thread-gone")).toBeTruthy();
-  expect(queryClient.getQueryData(keys.branch(BRANCH, "lead", lead.id))).toBeUndefined();
+  // The request the conversation was about is forgotten too, then read again: it isn't there either.
+  expect(queryClient.getQueryData<{ data: unknown }>(keys.branch(BRANCH, "lead", lead.id))?.data).toBeNull();
   expect(screen.queryByText(FIRST)).toBeNull();
   expect(screen.queryByTestId("thread-field")).toBeNull();
 });

@@ -40,10 +40,12 @@ import {
   type Name,
 } from "../screens/Staff.tsx";
 import { useAndroidBack } from "../nav/back.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { toE164 } from "../ui/fields.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
+import { shopPlace } from "./place.ts";
 import { staleOf } from "./ProductsFlow.tsx";
 import { failureOf, stopKind, stopOf, useLost } from "./StorefrontFlow.tsx";
 import { capabilityWords, mayManageStaff, memberName, notGrantedWords, roleWord, type Invitable } from "./words.ts";
@@ -79,7 +81,7 @@ function useTeam(merchantId: string) {
 
 const placeOf = (context: ProContextState, active: BranchAccess, grant?: OwnGrant) => ({
   business: context.merchant?.business_name ?? active.branch.name,
-  zone: grant?.branch?.zone.name ?? active.branch.zone.name,
+  zone: shopPlace(grant?.branch ?? active.branch, context.pro),
 });
 
 /** Who shows in the team: the owner's own grant apart, each grant at this branch someone holds or
@@ -150,7 +152,10 @@ function Invite({ context, active }: { context: ProContextState; active: BranchA
   const branches = (context.pro?.branches ?? [])
     .filter((one) => one.branch.merchant_id === merchantId && mayManageStaff(one))
     .sort((a, b) => Number(b.branch.id === active.branch.id) - Number(a.branch.id === active.branch.id))
-    .map((one) => ({ id: one.branch.id, label: tp("branches.scope", { business, zone: one.branch.zone.name }) }));
+    .map((one) => ({
+      id: one.branch.id,
+      label: tp("branches.scope", { business, zone: shopPlace(one.branch, context.pro) }),
+    }));
   const [phone, setPhone] = useState("");
   const [branchId, setBranchId] = useState(active.branch.id);
   const [role, setRole] = useState<Invitable | null>(null);
@@ -160,6 +165,8 @@ function Invite({ context, active }: { context: ProContextState; active: BranchA
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [sent, setSent] = useState<OwnGrant | null>(null);
   const flying = useRef(false);
+  // The form gives way to where the invitation waits: said, as a screen reader stays where the form was (ux §22).
+  useAnnounce(sent?.id ?? null, tp("staff.sentTitle"));
 
   if (sent)
     return (
@@ -167,7 +174,7 @@ function Invite({ context, active }: { context: ProContextState; active: BranchA
         header={header}
         number={memberName(sent.member)}
         role={roleWord(sent.role) ?? ""}
-        scope={tp("branches.scope", { business, zone: sent.branch?.zone.name ?? active.branch.zone.name })}
+        scope={tp("branches.scope", { business, zone: shopPlace(sent.branch ?? active.branch, context.pro) })}
         onBack={() => {
           router.dismissTo("/pro/boutique/equipe");
         }}
@@ -277,6 +284,10 @@ function Member({ context, active, grantId }: { context: ProContextState; active
   const [stopped, setStopped] = useState<Kind | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const flying = useRef(false);
+  useAnnounce(
+    revoked?.grant.id ?? null,
+    tp(revoked && !revoked.grant.accepted_at ? "staff.revokedTitleInvited" : "staff.revokedTitle"),
+  );
   const toTeam = () => {
     router.dismissTo("/pro/boutique/equipe");
   };
@@ -506,7 +517,7 @@ function Invitation({
     <StaffInvitation
       header={header}
       business={shown.merchant.business_name}
-      zone={shown.branch.zone.name}
+      zone={shopPlace(shown.branch, context.pro)}
       role={roleWord(shown.role) ?? ""}
       end={shown.expires_at ? formatDateTime(new Date(shown.expires_at), { now: new Date(now) }) : tp("staff.noEnd")}
       capabilities={capabilityWords(shown.capabilities)}

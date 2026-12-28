@@ -65,6 +65,7 @@ import { useProContext, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import type { Draft } from "./kept.ts";
 import { pickDocument, pickPhoto } from "./picked.ts";
+import { isTaken, standingShops, type Shop } from "./place.ts";
 import { documentsAsked, useSending, type Saved } from "./sending.ts";
 import { oneLine, parseTime, periodsFor, rolesLine, timeWord } from "./words.ts";
 
@@ -191,7 +192,8 @@ function BusinessForm({ initial, keep }: { initial: Draft | null; keep: ProConte
 
 type Mode =
   | { kind: "new"; draft: Draft }
-  | { kind: "add"; merchantId: string; business: string; further?: boolean }
+  // `further`: the business's shops as the form opened. One made by a try whose answer was lost isn't another.
+  | { kind: "add"; merchantId: string; business: string; further?: readonly Shop[] }
   | { kind: "edit"; merchantId: string; business: string; branch: OwnBranch };
 
 type Next = Mode | { kind: "redirect"; href: "/inscription" | "/pro/boutique" } | { kind: "wait"; failed: unknown };
@@ -209,7 +211,7 @@ export function AddBranchFlow() {
       kind: "add",
       merchantId: context.merchant.id,
       business: context.merchant.business_name,
-      further: true,
+      further: standingShops(context.pro),
     });
   if (decided) return <BranchForm mode={decided} />;
   if (context.pro && !context.reading && !(ready && context.owner)) return <Redirect href="/pro/boutique" />;
@@ -375,7 +377,8 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   const business = mode.kind === "new" ? mode.draft.business_name : mode.business;
   /** A further branch is named in its form (M20, F40's "Nom commercial"), starting from the business's
    * name; a first branch takes the business's. */
-  const further = mode.kind === "add" && mode.further === true;
+  const others = mode.kind === "add" ? mode.further : undefined;
+  const further = others !== undefined;
   const [branchName, setBranchName] = useState(business);
   const city = places.city;
   /** The zone chosen, if the city's list still offers it. */
@@ -395,7 +398,16 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       city: choosing && !city ? tp("register.errors.city") : undefined,
       zone: choosing && city && !chosenZone ? tp("register.errors.zone") : undefined,
       address: oneLine(address) === "" ? tp("register.errors.address") : undefined,
-      name: further && oneLine(branchName) === "" ? tp("storefront.errors.name") : undefined,
+      name: !others
+        ? undefined
+        : oneLine(branchName) === ""
+          ? tp("storefront.errors.name")
+          : // Two shops of the business in one zone: only their names tell them apart (T20).
+            mode.kind === "add" &&
+              chosenZone &&
+              isTaken(branchName, { merchantId: mode.merchantId, zoneId: chosenZone.id }, others)
+            ? tp("storefront.errors.sameName", { zone: chosenZone.name })
+            : undefined,
     };
     setErrors(found);
     // What the server said is missing, the submission needs: said on its card before anything goes.

@@ -1,7 +1,8 @@
 // The persisted cache (src/api/cache.ts; docs/TECH-DESIGN.md section 4; T7, T13, T52): only the
 // whole key shapes on PERSISTED reach the phone's storage, never an upload's signed URL, an Espace Pro
 // list no slice has listed yet, or a query with no data; a refetch that fails keeps the last answer
-// on the phone; a query answered NOT_FOUND or FORBIDDEN loses its data, with the rest of its branch;
+// on the phone; a query answered NOT_FOUND or FORBIDDEN loses its data, with the rest of its branch, unless it's one
+// thing of the branch's that wasn't found, which goes alone while the person's own shops are read again;
 // a branch or merchant `GET /v1/me/pro` no longer lists loses its data at once; emptying waits for a
 // restore in progress; a restored cache gives each answer with the server's time of its last
 // refresh; a cache of another shape, another session or past its life is dropped.
@@ -272,6 +273,127 @@ test("a branch's query answered NOT_FOUND loses its data, and the rest of that b
   expect(seen.at(-1)).toBe("error");
   expect(client.getQueryData(keys.branch("b-2", "stock"))).toEqual(fetched({ items: [2] }));
   stop();
+});
+
+/** What a query sets going by itself has been asked and answered. */
+const answered = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test("one conversation, sale or request of a branch not found is that one alone: the branch keeps the rest, and the person's own shops are read again, once (T7, T52)", async () => {
+  const client = newClient();
+  let asked = 0;
+  const shops = {
+    merchants: [{ id: "m-1" }],
+    branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }],
+  };
+  const own = new QueryObserver(client, {
+    queryKey: keys.pro(),
+    queryFn: () => {
+      asked += 1;
+      return Promise.resolve(fetched(shops));
+    },
+  });
+  const stop = own.subscribe(() => undefined);
+  await answered();
+  expect(asked).toBe(1);
+  for (const one of [keys.branch("b-1", "thread", "int-1"), keys.branch("b-1", "purchase", "pur-1")]) {
+    asked = 0;
+    client.setQueryData(keys.branch("b-1", "purchases"), fetched({ items: [1] }));
+    client.setQueryData(keys.branch("b-1", "stock"), fetched({ items: [2] }));
+    client.setQueryData(one, fetched({ id: "one" }));
+    const gone = () =>
+      client
+        .query({ queryKey: one, queryFn: failing({ kind: "missing", param: null }), staleTime: 0 })
+        .catch(() => undefined);
+    await gone();
+    expect(client.getQueryData(one)).toBeUndefined();
+    expect(client.getQueryData(keys.branch("b-1", "purchases"))).toEqual(fetched({ items: [1] }));
+    expect(client.getQueryData(keys.branch("b-1", "stock"))).toEqual(fetched({ items: [2] }));
+    await answered();
+    expect(asked).toBe(1);
+    // Asked again with nothing left of it: nothing more to learn, so no loop.
+    await gone();
+    expect(asked).toBe(1);
+  }
+  stop();
+});
+
+test("a conversation not found takes what's kept of requests with it, one by one, and leaves the lists and the sales (T7)", async () => {
+  const client = newClient();
+  const ofRequests = [
+    keys.branch("b-1", "lead", "int-1"),
+    keys.branch("b-1", "offer", "off-1"),
+    keys.branch("b-1", "thread", "thr-2"),
+  ];
+  const kept = [
+    keys.branch("b-1", "leads"),
+    keys.branch("b-1", "purchase", "pur-1"),
+    keys.branch("b-1", "case-draft", "cas-1"),
+    keys.branch("b-2", "lead", "int-1"),
+  ];
+  for (const key of [...ofRequests, ...kept]) client.setQueryData(key, fetched({ of: key.join("/") }));
+  const gone = keys.branch("b-1", "thread", "thr-1");
+  client.setQueryData(gone, fetched({ id: "thr-1" }));
+  // One of them on the screen reads again by itself: nothing of what it was stays meanwhile.
+  let read = 0;
+  const watching = new QueryObserver(client, {
+    queryKey: ofRequests[0] ?? [],
+    queryFn: () => {
+      read += 1;
+      return Promise.resolve(fetched({ of: "read again" }));
+    },
+    staleTime: Infinity,
+  });
+  const seen: unknown[] = [];
+  const stop = watching.subscribe((result) => seen.push(result.data));
+  await client
+    .query({ queryKey: gone, queryFn: failing({ kind: "missing", param: null }), staleTime: 0 })
+    .catch(() => undefined);
+  await answered();
+  expect(seen[0]).toBeUndefined();
+  expect(read).toBe(1);
+  expect(client.getQueryData(ofRequests[0] ?? [])).toEqual(fetched({ of: "read again" }));
+  for (const key of ofRequests.slice(1)) expect(client.getQueryData(key)).toBeUndefined();
+  for (const key of kept) expect(client.getQueryData(key)).toEqual(fetched({ of: key.join("/") }));
+  stop();
+});
+
+test("a conversation not found because the shop is no longer the person's: their own shops, read again, drop it whole (T7, T20)", async () => {
+  const client = newClient();
+  let branches = [{ branch: { id: "b-1" }, capabilities: ["answer_requests"] }];
+  const own = new QueryObserver(client, {
+    queryKey: keys.pro(),
+    queryFn: () => Promise.resolve(fetched({ merchants: [], branches })),
+  });
+  const stop = own.subscribe(() => undefined);
+  await answered();
+  client.setQueryData(keys.branch("b-1", "leads"), fetched({ items: [1] }));
+  client.setQueryData(keys.branch("b-1", "thread", "int-1"), fetched({ id: "one" }));
+  branches = [];
+  await client
+    .query({
+      queryKey: keys.branch("b-1", "thread", "int-1"),
+      queryFn: failing({ kind: "missing", param: null }),
+      staleTime: 0,
+    })
+    .catch(() => undefined);
+  await answered();
+  expect(client.getQueryData(keys.branch("b-1", "leads"))).toBeUndefined();
+  stop();
+});
+
+test("a conversation answered FORBIDDEN still takes the rest of its branch with it (T20)", async () => {
+  const client = newClient();
+  client.setQueryData(keys.branch("b-1", "leads"), fetched({ items: [1] }));
+  client.setQueryData(keys.branch("b-1", "thread", "int-1"), fetched({ id: "one" }));
+  await client
+    .query({
+      queryKey: keys.branch("b-1", "thread", "int-1"),
+      queryFn: failing({ kind: "forbidden" }),
+      retry: false,
+      staleTime: 0,
+    })
+    .catch(() => undefined);
+  expect(client.getQueryData(keys.branch("b-1", "leads"))).toBeUndefined();
 });
 
 test("a query answered FORBIDDEN loses its data, so none of it is saved", async () => {

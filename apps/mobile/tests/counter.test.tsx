@@ -11,6 +11,7 @@
 // - the code typed is in no query, cache, route or log, and goes when the branch changes (T13);
 // - the counter's search finds the branch's order by its reference, without the code;
 // - any other role reads M03 / Accès refusé and asks the server nothing (T20).
+import { onlineManager } from "@tanstack/react-query";
 import { formatAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { AccessibilityInfo } from "react-native";
@@ -349,6 +350,97 @@ test("handed over but the answer lost: « Vérifier la vente » shows the record
   expect(world.redemptions).toEqual(["pur_ready"]);
 });
 
+/** What a screen reader was told since the last look, without its marks. */
+const told = () => {
+  const heard = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  const words = heard.mock.calls.map(([text]) => text);
+  heard.mockClear();
+  return words;
+};
+
+test("the page that takes the form's place is said to a screen reader: confirmed, not confirmed, checked, then recorded (ux §22)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  await fill();
+  told();
+  // No answer, twice: said each time, and the check that finds it still to hand over says the form is back.
+  reply(`POST /v1/purchases/pur_ready/redeem`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("handover-confirm");
+  expect(told()).toEqual([tp("counter.unconfirmed.lead")]);
+  await press("handover-check");
+  expect(told()).toEqual([tp("counter.handover.title")]);
+  reply(`POST /v1/purchases/pur_ready/redeem`, (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await press("handover-confirm");
+  expect(told()).toEqual([tp("counter.unconfirmed.lead")]);
+  // The check itself unanswered: said again, for the press.
+  reply(`GET ${BOARD}/pur_ready`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("handover-check");
+  expect(told()).toEqual([tp("counter.unconfirmed.lead")]);
+  await press("handover-check");
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+  expect(told()).toEqual([tp("counter.receipt.already")]);
+});
+
+test("« Remise confirmée » is said once, and so is a sale a case stopped as it was handed over (ux §22)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  at(BRANCH, "pur_ready");
+  const held = at(BRANCH, "pur_held");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  await fill();
+  told();
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-receipt")).toBeTruthy();
+  await tick(5);
+  expect(told()).toEqual([tp("counter.receipt.done")]);
+  await act(() => {
+    navigation.replace("/pro/ventes/remise?id=pur_held");
+  });
+  await settle();
+  await fill(world.pickupCodes[held.id] ?? PICKUP_CODE);
+  held.on_hold = true;
+  told();
+  await press("handover-confirm");
+  expect(await screen.findByTestId("handover-suspended")).toBeTruthy();
+  expect(told()).toEqual([tp("counter.suspended.title")]);
+});
+
+test("offline, the counter's form and its search say why their buttons wait, in words on the page (T52)", async () => {
+  awa();
+  as(["cashier"], ["confirm_pickups"]);
+  const one = at(BRANCH, "pur_ready");
+  await open(`/pro/ventes/remise?id=pur_ready`);
+  await fill();
+  expect(screen.queryByText(tp("stopped.offlineReason"))).toBeNull();
+  await act(async () => {
+    onlineManager.setOnline(false);
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
+  expect(screen.getByTestId("handover-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => {
+    onlineManager.setOnline(true);
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.queryByText(tp("stopped.offlineReason"))).toBeNull();
+  await act(() => {
+    navigation.replace("/pro/ventes/comptoir");
+  });
+  await settle();
+  await type("counter-search-reference", one.reference);
+  await act(async () => {
+    onlineManager.setOnline(false);
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
+  expect(screen.getByTestId("counter-search-send").props.accessibilityState).toMatchObject({ disabled: true });
+});
+
 test("a changed amount reads the purchase again and clears the tick; a case's hold shows Remise suspendue", async () => {
   awa();
   as(["cashier"], ["confirm_pickups"]);
@@ -436,10 +528,16 @@ test("the counter's search finds the branch's order by its reference, typed in a
   await press("counter-search-send");
   expect(screen.getByText(tp("counter.search.invalid"))).toBeTruthy();
   await type("counter-search-reference", "ZZZZ-ZZZZ");
+  told();
   await press("counter-search-send");
   expect(screen.getByTestId("counter-search-none")).toBeTruthy();
+  // The answer, said for each search (ux §22).
+  expect(told()).toEqual([tp("counter.search.none")]);
+  await press("counter-search-send");
+  expect(told()).toEqual([tp("counter.search.none")]);
   await type("counter-search-reference", one.reference.toLowerCase().replace("-", " "));
   await press("counter-search-send");
+  expect(told()).toEqual([expect.stringContaining(`${TITLE}, ${tp("counter.badges.ready")}`)]);
   expect(sent("GET", BOARD).map((call) => call.query)).toContain(`?reference=${one.reference}&limit=1`);
   await press("counter-card-pur_ready-open");
   expect(screen).toHavePathname("/pro/ventes/remise");

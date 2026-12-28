@@ -733,6 +733,7 @@
       "order": "La fermeture doit venir après l’ouverture.",
       "overlap": "Ce créneau doit commencer après la fin du précédent.",
       "name": "Indiquez le nom commercial.",
+      "sameName": "Votre autre boutique à {zone} porte déjà ce nom. Ajoutez par exemple sa rue ou son marché.",
       "address": "Indiquez l’adresse de la boutique.",
       "noNumber": "Ce texte sera public : retirez le numéro de téléphone.",
       "noChange": "Aucune modification à enregistrer.",

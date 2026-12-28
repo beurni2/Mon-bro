@@ -85,6 +85,16 @@ import { saleMoved } from "./saleMoved.ts";
 import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
 
+/** The title of the page that takes the form's place once the sale is no longer to hand over; null while it still is. */
+const endedBy = (purchase: CounterPurchase, now: number): string | null =>
+  purchase.state === "collected"
+    ? tp("counter.receipt.already")
+    : overOf(purchase)
+      ? tp("counter.over.title")
+      : boardStateAt(purchase, now) === "held"
+        ? tp("counter.suspended.title")
+        : null;
+
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
   query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
@@ -281,10 +291,14 @@ function Handover({
   // Ticked at one amount and read again at another: the tick no longer holds, and the page says why.
   const moved = purchase?.state === "ready" && ackedAmount !== null && ackedAmount !== purchase.amountDue;
   const why = notice ?? (moved ? tp("counter.handover.balanceChanged") : null);
+  /** The page that took the form's place after a try or a check, by its title: a screen reader stays where the form
+   * was, and would say nothing (ux §22). */
+  const [ending, setEnding] = useState<string | null>(null);
+  const told = phase === "unconfirmed" ? tp("counter.unconfirmed.lead") : (why ?? ending);
   // Said once by a screen reader as it appears, never again as its wait counts down.
   useAnnounce(
-    tooMany ? `${String(tries)}:wait` : why ? `${String(tries)}:${why}` : null,
-    tooMany ? tooManyOf(waitLeft) : (why ?? undefined),
+    tooMany ? `${String(tries)}:wait` : told ? `${String(tries)}:${told}` : null,
+    tooMany ? tooManyOf(waitLeft) : (told ?? undefined),
   );
   const [lastTry, setLastTry] = useState(0);
   const sending = useRef(false);
@@ -349,6 +363,7 @@ function Handover({
       counterReceiptReference: confirmed > 0 ? receiptNumberOf(receipt) : null,
     };
     setPhase("sending");
+    setEnding(null);
     setTries((count) => count + 1);
     setCodeRefused(false);
     setReceiptRefused(false);
@@ -370,6 +385,7 @@ function Handover({
       setReceipt("");
       setAckedAmount(null);
       setOutcome("done");
+      setEnding(tp("counter.receipt.done"));
       setPhase("form");
     } catch (error) {
       command.settle(error);
@@ -409,6 +425,7 @@ function Handover({
       if (failure.kind === "stateConflict" || failure.kind === "missing" || failure.kind === "rule") {
         // Handed over meanwhile, ended, held by a case, or short on the shelf: the purchase says which.
         const fresh = await readNow();
+        if (fresh) setEnding(endedBy(fresh, now));
         if (fresh?.state === "collected") setOutcome("met");
         else if (fresh && boardStateAt(fresh, now) === "ready") setNotice(tp("counter.handover.stock"));
         return;
@@ -430,6 +447,7 @@ function Handover({
       forgetCode();
       setOutcome("met");
     }
+    setEnding(endedBy(fresh, now) ?? tp("counter.handover.title"));
     setPhase("form");
   }
 
@@ -644,6 +662,9 @@ function Search({ context }: { context: ProContextState }) {
   const now = useServerNow(shown?.serverTime, shown?.receivedAt ?? 0, shown ? [shown.purchase.deadline] : []);
   const card = shown ? boardCardOf(shown.purchase, now) : null;
   const found: BoardCardView | "none" | null = hit === "none" ? "none" : card;
+  // The answer comes under the field: said once for each search (ux §22). A refusal is the field's own.
+  const answered = busy ? null : hit === "none" ? tp("counter.search.none") : (card?.spoken ?? null);
+  useAnnounce(answered, answered ?? undefined);
   const gate = useGate(context, "counter-search-waiting");
   const active = context.active;
   if (gate || !active) return gate;
