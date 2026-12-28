@@ -776,12 +776,16 @@ describe("the places that are paid (T28, T37)", () => {
       kit.clock.advance(5 * MINUTE);
     }
     const now = await kit.sql.begin((tx) => kit.clock.sample(tx));
-    for (const placeId of late) await kit.sql.begin((tx) => payPlace(tx, placeId, now));
+    const given = async (tx: TransactionSql, placeId = "") => {
+      await payPlace(tx, placeId, now, true);
+      await givePlace(tx, placeId, now);
+    };
     let second: Promise<unknown> | undefined;
     await kit.sql.begin(async (tx) => {
       const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
-      await givePlace(tx, late[0] ?? "", now);
-      second = givePlace(kit.sql, late[1] ?? "", now).then(
+      await given(tx, late[0]);
+      const other = kit.sql.begin((also) => given(also, late[1]));
+      second = other.then(
         () => "given",
         (error: unknown) => (error as { code?: string }).code,
       );

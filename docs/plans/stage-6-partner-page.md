@@ -54,5 +54,5 @@ A server without an HTTPS address of its own, on a developer's machine, gives no
 
 ## 6. What the next slices take from here
 
-- **6c** ends the place whose payment failed, by the partner's word or because nothing was asked in time.
+- **6c** (`docs/plans/stage-6-admit.md`) ends the place whose payment failed, by the partner's word or because nothing was asked in time.
 - **The founder's tries on `dev`** (slice 11) open this page from the app.

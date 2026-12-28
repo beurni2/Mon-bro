@@ -2,6 +2,7 @@
 // the database when the test plays the partner's word itself (docs/plans/stage-6-join.md). A shop that publishes one is
 // ./planning.ts's.
 import { randomUUID } from "node:crypto";
+import { endOrder, lockOrder } from "@monbro/api/testing";
 import type { LightMyRequestResponse } from "fastify";
 import { idOf, keyed, made, type Person, type Who } from "../counter/counter.ts";
 import { call } from "../geography/places.ts";
@@ -87,10 +88,15 @@ export class Joining {
     });
   }
 
-  /** The place ended, `because`; and its payment settled as refused, unless `unsettled`. */
-  async ended(placeId: string, because: string, unsettled = false): Promise<void> {
+  /** The place ended, `because`, and its order with it; and its payment settled as refused, unless `unsettled`. */
+  async ended(placeId: string, because: "payment_failed" | "buyer_cancelled", unsettled = false): Promise<void> {
     const at = this.planning.now();
     await this.kit.sql.begin(async (tx) => {
+      const [its] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
+      const order = await lockOrder(tx, its?.order_id ?? "");
+      const orderEnds = because === "payment_failed" ? "no_place" : because;
+      if (!(await endOrder(tx, order, orderEnds, await this.kit.clock.sample(tx))))
+        throw new Error("joining: the place's order has already ended");
       if (!unsettled)
         await tx`
           UPDATE app.payment SET state = 'failed', settled_at = ${at}, updated_at = ${at}, version = version + 1

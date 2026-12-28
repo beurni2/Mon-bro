@@ -9,6 +9,7 @@
 // docs/plans/stage-6-partner-page.md).
 
 import type postgres from "postgres";
+import { settlePlace } from "../campaign-places.ts";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { jobAt, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
@@ -70,6 +71,7 @@ export async function askPartner(
         // was taken, and nobody is asked to pay for a place that may be gone (T35).
         await changePayment(tx, first, now, { state: "failed", settled_at: at });
         await addStep(tx, first.id, { kind: "failed" }, now);
+        await settlePlace(tx, order.id, now);
         return "nothing_to_ask";
       }
       await addStep(tx, first.id, { kind: "sent" }, now);

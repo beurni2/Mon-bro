@@ -119,8 +119,11 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
       const reference = given.get("order")?.toUpperCase() ?? opened;
       if (reference === undefined) throw new MoneyScriptError(`${name} needs order=…, or an open before it`);
       return sql.begin(async (tx) => {
-        const [row] = await tx<{ id: string }[]>`SELECT id FROM app.paid_order WHERE reference = ${reference}`;
+        const [row] = await tx<{ id: string; source: string }[]>`
+          SELECT id, source FROM app.paid_order WHERE reference = ${reference}`;
         if (row === undefined) throw new MoneyScriptError(`${name}: no order has that reference`);
+        // Its place and its money go together (../campaign-places.ts), which this script doesn't do.
+        if (row.source === "campaign") throw new MoneyScriptError(`${name}: ${reference} is a place in a plan`);
         return { reference, value: await step(tx, await lockOrder(tx, row.id)) };
       });
     };

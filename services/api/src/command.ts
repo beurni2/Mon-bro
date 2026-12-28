@@ -594,6 +594,8 @@ export interface OutboxEvent {
     | "campaign.decided"
     | "campaign.cancelled"
     | "participation.held"
+    | "participation.confirmed"
+    | "participation.ended"
     | "review.hidden"
     | "thread.message_hidden"
     | "intent.removed"
