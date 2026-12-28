@@ -3,7 +3,7 @@
 //
 // What a purchase saved needs dated evidence: the lowest price that counted, as the buyer reserved, for the same pack,
 // new, at another merchant's shop. It's kept with the reservation (`keepReference`, called by ./reservation-making.ts
-// whatever the reservation is made at), since that price is gone a day later. The handover records the saving, once
+// for an offer, a price or an answer), since that price is gone a day later. The handover records the saving, once
 // (`keepSaving`, called by ./purchases.ts): that price for the units collected, less what was paid, fees included,
 // never below zero. A budget is never part of it, and no shop reads any of it.
 //
@@ -116,6 +116,8 @@ interface SavingRow {
   readonly shop_name: string;
   readonly zone_id: string;
   readonly zone_name: string;
+  /** Whether it was paid with the simulated partner's money: null but for a plan's purchase (T44). */
+  readonly simulated: boolean | null;
 }
 
 /**
@@ -146,7 +148,9 @@ export async function getMySavings(deps: Deps, request: FastifyRequest, reply: F
       )
       SELECT t.total, page.id, page.saved_xof::int4 AS saved_xof,
              page.reference_xof::int4 AS reference_xof, v.amount_xof::int4 AS amount_xof,
-             ${micros(tx, tx`v.confirmed_at`)} AS confirmed_us, b.public_id, f.shop_name, f.zone_id, f.zone_name
+             ${micros(tx, tx`v.confirmed_at`)} AS confirmed_us, b.public_id, f.shop_name, f.zone_id, f.zone_name,
+             (SELECT c.simulated FROM app.reservation r JOIN app.participation p ON p.id = r.participation_id
+              JOIN app.campaign c ON c.id = p.campaign_id WHERE r.id = page.reservation_id) AS simulated
       FROM (SELECT COALESCE(pg_catalog.sum(saved_xof), 0)::text AS total FROM mine) t
       LEFT JOIN (
         SELECT m.* FROM mine m
@@ -192,6 +196,7 @@ function savingOf(row: SavingRow & { id: string }, receipt: Record<string, unkno
     branch: receipt["branch"],
     paid_xof: Number(receipt["paid_at_counter_xof"]) + Number(receipt["paid_online_xof"]),
     collected_at: receipt["handed_over_at"],
+    ...(row.simulated === null ? {} : { simulated: row.simulated }),
     ...(row.saved_xof === null
       ? {}
       : {

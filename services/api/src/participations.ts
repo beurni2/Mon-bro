@@ -112,6 +112,9 @@ export function participationOf(place: Place): Record<string, unknown> {
   // Until its order says so itself, by the same read as what's owed: the worker may come between the two reads.
   const comesBack = place.comes_back && payment.order.order_state === "open" ? paid - kept : 0;
   const canCancel = mayLeave(place);
+  // What's left to pay at the shop, until it's collected.
+  const balance =
+    place.final_xof === null || paid === 0 || payment.order.handed_over_us !== null ? null : place.final_xof - kept;
   return {
     id: place.id,
     campaign_id: place.campaign_id,
@@ -124,7 +127,7 @@ export function participationOf(place: Place): Record<string, unknown> {
     fees_xof: paid === 0 ? 0 : payment.order.buyer_fees_xof,
     can_cancel: canCancel,
     ...(canCancel && state === "confirmed" && paid > 0 ? { back_if_cancelled_xof: paid } : {}),
-    ...(place.final_xof === null || paid === 0 ? {} : { pickup_balance_xof: place.final_xof - kept }),
+    ...(balance === null ? {} : { pickup_balance_xof: balance }),
     refund_owed_xof: payment.owed_xof + comesBack,
     refunded_xof: payment.back_xof,
     ...refundStateOf([...payment.refunds, ...(comesBack === 0 ? [] : [{ state: "due" } as const])]),

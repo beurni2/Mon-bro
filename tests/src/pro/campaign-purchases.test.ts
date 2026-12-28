@@ -236,21 +236,13 @@ describe("what a plan's buyer collects (B23, B24; T36, T39)", () => {
     expect(await line()).toEqual([onHand + 1, free + 1, reserved, pooled]);
   });
 
-  it("can't be cancelled, isn't handed over yet, and its case is its payment's", async () => {
+  it("can't be cancelled, and its case is its payment's", async () => {
     const { reservationId, purchaseId } = await bought();
-    const code = await counter.codeOf(awa, { id: reservationId });
     const cancelled = await call(kit, "POST", `/v1/reservations/${reservationId}/cancellation`, awa.access, {
       payload: {},
       headers: { ...keyed(randomUUID()), "if-match": '"1"' },
     });
     expect(refusal(cancelled)).toEqual([409, "STATE_CONFLICT"]);
-    const redeemed = await call(kit, "POST", `/v1/purchases/${purchaseId}/redeem`, at.owner.access, {
-      payload: {
-        ...{ branch_id: at.branchId, code, expected_balance_xof: 9_000, counter_receipt_reference: "RECU-77" },
-      },
-      headers: keyed(randomUUID()),
-    });
-    expect(refusal(redeemed)).toEqual([409, "STATE_CONFLICT"]);
     for (const [kind, type, id] of [
       ["pickup_problem", "reservation", reservationId],
       ["purchase_problem", "purchase", purchaseId],

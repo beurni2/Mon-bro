@@ -24,7 +24,7 @@ The contract gains one optional field, `campaign_id` on a stock movement. 2a and
 - **No deadline ends it** (T43; FQ135). Past its last day of collection it reads `late`; its code still works, its unit stays held, and it still reads « à retirer ».
 - **Its buyer doesn't cancel it.** They leave a plan before it closes, or not at all (F14).
 - **A case about it is its payment's** (ADR-078). A pickup or purchase case knows nothing of the money, so opening one that names it answers INVALID_REQUEST on `subject`; the app already offers the payment's.
-- **The counter refuses it for now** (STATE_CONFLICT). `api/st6-counter` hands it over with its receipt and its share.
+- **The counter refused it at first** (STATE_CONFLICT). Slice 8a hands it over, with its receipt and its share (`docs/plans/stage-6-counter.md`).
 
 ## 3. The units (T22)
 
@@ -54,5 +54,5 @@ A plan that has succeeded keeps one unit for each buyer who counted, until that 
 
 - **7c, `api/st6-close-money`** (done, `docs/plans/stage-6-close-money.md`): the worker's job that sets each order's final price, makes its purchase and sends back what's above the price, in one transaction.
 - **7d, `api/st6-purchase-ends`:** what ends a purchase with its money: a case decided, a payment taken back; then what a plan earned (M15). 0091 refuses `on_hold` on a plan's reservation, while its payment's case may hold the handover: 7d reads that hold from the case (`docs/plans/stage-6-purchase-ends.md`).
-- **8a, `api/st6-counter`:** the handover, its receipt with the plan's warranty, a purchase collected after the last day, and a saving that says it's simulated.
+- **8a, `api/st6-counter`** (done, `docs/plans/stage-6-counter.md`): the handover, its receipt with the plan's warranty, a purchase collected after the last day, and a saving that says it's simulated.
 - **8b:** whether a plan's purchase is a saving, and against which price. Nothing keeps one yet.

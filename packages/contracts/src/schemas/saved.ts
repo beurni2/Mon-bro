@@ -174,6 +174,12 @@ export const Saving = named(
       "What was paid when it was collected, fees included: a plan's final price, never what was paid online above it (T45). A sum given back since doesn't lower it.",
     ),
     collected_at: instant("When it was collected."),
+    simulated: opt(
+      Type.Boolean({
+        description:
+          "With a purchase from a Plan d'offre alone: whether what was paid online was the simulated partner's money, shown with « Simulation — aucun argent réel » (T44; ADR-009).",
+      }),
+    ),
     reference: opt(SavingReference),
     saved_xof: opt(
       amountXof(
