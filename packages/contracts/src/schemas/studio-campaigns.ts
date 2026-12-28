@@ -8,6 +8,7 @@ import { BranchRef, count, input, instant, noteText, serverTime, timedPage, tota
 import { named, opt, tagged } from "../registry.ts";
 import { CampaignIfCancelled, publicTerms, shopCardFields } from "./branch-campaigns.ts";
 import { CampaignNext, ParticipationEnd } from "./campaigns.ts";
+import { YourPart } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 
 const lineFields = {
@@ -17,6 +18,7 @@ const lineFields = {
     description:
       "`verifying`, more than a minute past `result_expected_at`, by the server's clock alone, whatever its check has done (spec §33; FQ142): its price isn't known yet, and someone should look.",
   }),
+  cancelled_at: opt(instant("With `cancelled`: when.")),
 };
 
 export const StudioCampaignSummary = named(
@@ -110,6 +112,11 @@ export const StudioCampaign = named(
         "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle.",
       ),
     ),
+    unsettled: opt(
+      count(
+        "How many buyers its decision or its cancellation hasn't been carried out for yet: money not owed back yet, or a purchase not made. It can be above `places`: someone whose payment has no answer yet counts here, even once their seat was taken again. A moment does it, and they read how the plan ended from the first instant. Still above 0 ten minutes after, someone should look. Absent while it runs; optional until Studio reads it.",
+      ),
+    ),
     cancelled: opt(
       Type.Object(
         {
@@ -128,6 +135,7 @@ export const StudioCampaign = named(
       }),
       { description: "What Mon Bro decided on this plan, the last first. The shop's own cancellation isn't one." },
     ),
+    your_part: opt(YourPart),
     server_time: serverTime(),
   }),
 );

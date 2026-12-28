@@ -548,6 +548,7 @@ describe("Studio's counts of registrations (getStudioCatalogEntry, previewCatalo
       open_offers: 0,
       reservations: 0,
       units: 0,
+      campaigns: 0,
     });
     // A registration made since the preview: the archive answers PREVIEW_STALE.
     await registered(rival.branchId, idOf(tv), "new", rival.owner.access);

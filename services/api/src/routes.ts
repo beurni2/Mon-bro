@@ -130,6 +130,7 @@ import {
   recordVerifiedOwnerName,
 } from "./studio-verification.ts";
 import { decideBranchCheck, getStudioBranchCheck, listStudioBranchChecks } from "./studio-branch-checks.ts";
+import { decideStudioCampaign, getStudioCampaign, listStudioCampaigns } from "./studio-campaigns.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
 import {
   answerCatalogProposal,
@@ -620,17 +621,16 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   joinCampaign,
   cancelParticipation,
   reportPurchaseNotSupplied,
+  listStudioCampaigns,
+  getStudioCampaign,
+  decideStudioCampaign,
 };
 
 /**
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
  * (docs/plans/stage-6-api.md). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  listStudioCampaigns: "api/st6-studio",
-  getStudioCampaign: "api/st6-studio",
-  decideStudioCampaign: "api/st6-studio",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {
