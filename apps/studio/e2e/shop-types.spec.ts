@@ -139,7 +139,6 @@ test("a family found by its words, ticked and saved: a PATCH under If-Match with
   // Typed before the search, kept through it: the search changes the address, not the form.
   await reason(page).fill(REASON);
   await page.getByRole("searchbox", { name: "Chercher un produit général à ajouter" }).fill("smart tv");
-  await page.getByRole("button", { name: "Chercher" }).click();
   await expect(page).toHaveURL(`${EDIT}?famille=smart+tv`);
   const results = found(page, "smart tv");
   // The family the type shows and the archived one aren't offered.

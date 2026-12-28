@@ -28,12 +28,14 @@ import { secondsLeft } from "../../../../src/command.ts";
 import { entryHref } from "../../../../src/entries.ts";
 import { dailyEnds, dailyUseFacts } from "../../../../src/daily-pack.ts";
 import { duration } from "../../../../src/format.ts";
+import { askedBy } from "../../../../src/live-search.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import { useHydrated } from "../../../use-hydrated.ts";
 import { useStep } from "../../../use-step.ts";
 import { Facts, type Fact } from "../../facts.tsx";
 import { Leave } from "../../leave.tsx";
 import { PageHead } from "../../head.tsx";
+import { LiveForm } from "../../live-form.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { useSecondsLeft } from "../../seconds-left.ts";
@@ -291,24 +293,32 @@ function Search({
   readonly chooseHref: (id: string) => string;
 }) {
   const results = (found?.results ?? []).filter((variant) => variant.id !== exclude);
+  const none =
+    found === null || results.length > 0
+      ? null
+      : found.results === null
+        ? t("catalog.merge.searchUnavailable")
+        : t("catalog.merge.noResult", { q: found.q });
   return (
     <>
-      <form action="/catalogue/fusion" method="get" className="filters" role="search">
+      <LiveForm
+        action="/catalogue/fusion"
+        shown={askedBy([
+          ["doublon", hidden ?? ""],
+          ["q", found?.q ?? ""],
+        ])}
+        says={none}
+        className="filters"
+        role="search"
+      >
         {hidden === null ? null : <input type="hidden" name="doublon" value={hidden} />}
         <label className="filter filter-search">
           <span className="secondary">{t("catalog.merge.searchLabel")}</span>
           <input name="q" type="search" className="text-input" maxLength={100} defaultValue={found?.q ?? ""} />
         </label>
-        <button type="submit" className="primary">
-          {t("filters.search")}
-        </button>
-      </form>
-      {found === null ? null : found.results === null ? (
-        <p className="notice" role="status">
-          {t("catalog.merge.searchUnavailable")}
-        </p>
-      ) : results.length === 0 ? (
-        <p role="status">{t("catalog.merge.noResult", { q: found.q })}</p>
+      </LiveForm>
+      {found === null ? null : none !== null ? (
+        <p className={found.results === null ? "notice" : undefined}>{none}</p>
       ) : (
         <section className="stack" aria-labelledby="results">
           <h2 id="results">{t("catalog.merge.results", { q: found.q })}</h2>

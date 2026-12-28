@@ -40,7 +40,6 @@ const decisionPart = (page: Page) => page.getByRole("region", { name: "Décision
 const byState = (page: Page) => page.getByRole("combobox", { name: "État" });
 const byBranch = (page: Page) => page.getByRole("combobox", { name: "Boutique" });
 const pages = (page: Page) => page.getByRole("navigation", { name: "Pages de la liste" });
-const show = (page: Page) => page.getByRole("button", { name: "Afficher" }).click();
 
 /** Presses a button of the decision and waits for Studio's server to answer it. */
 async function pressAndWait(page: Page, name: string): Promise<void> {
@@ -139,7 +138,6 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, then decid
   await mock(context, { listStudioReviewReports: "example=web-reviews-decided" });
   await page.goto("/assistance/signalements/avis");
   await byState(page).selectOption({ label: "Décidés" });
-  await show(page);
   await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=decided`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided" });
   const decided = queue(page, "Avis signalés filtrés").getByRole("row");
@@ -156,7 +154,6 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, then decid
 
   // Every report: no state in the API's query.
   await byState(page).selectOption({ label: "Tous" });
-  await show(page);
   await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=tous`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({});
 });
@@ -416,8 +413,7 @@ test("S04 / Avis signalé: one branch's reports from a report, reports with less
   await accessible(page);
   await shoot(page, "S04-avis-signales-boutique", ["390", "1280"]);
   await byBranch(page).selectOption({ label: "Toutes les boutiques" });
-  await show(page);
-  await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=tous&boutique=`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=tous`);
   await expect(byBranch(page)).toHaveCount(0);
 
   // A review with no response, and a report with no note.

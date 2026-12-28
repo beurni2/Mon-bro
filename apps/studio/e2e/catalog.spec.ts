@@ -155,7 +155,6 @@ test("a merge starts by choosing the duplicate, then the product kept, with the 
   await accessible(page);
   await shoot(page, "S02-fusion-doublon", ["1280", "390"]);
   await page.getByRole("searchbox", { name: "Chercher un produit" }).fill("tv 43");
-  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(page).toHaveURL(/\/catalogue\/fusion\?q=tv\+43$/u);
   const results = page.getByRole("region", { name: "Résultats pour « tv 43 »" }).getByRole("listitem");
   await expect(results).toHaveCount(2);
@@ -171,7 +170,6 @@ test("a merge starts by choosing the duplicate, then the product kept, with the 
     /^TV intelligente 43 pouces\s*À l’unité\s+· Écran\s+: 43 pouces\s*Changer Doublon$/u,
   );
   await page.getByRole("searchbox", { name: "Chercher un produit" }).fill("tv 43");
-  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   // The duplicate isn't offered as the product kept.
   await expect(page.getByRole("link", { name: /^Garder ce produit/u })).toHaveCount(1);
   await page.getByRole("link", { name: "Garder ce produit Smart TV 43 pouces" }).click();
@@ -231,12 +229,13 @@ test("the merge's search says when more match, what it reads when nothing does, 
   await page.goto("/catalogue/fusion?q=tv");
   await expect(page.getByRole("region", { name: "Résultats pour « tv »" })).toBeVisible();
   await expect(page.getByText("D’autres produits correspondent")).toHaveCount(0);
-  // Nothing found: what the search reads, since a pack's size isn't in it yet.
+  // Nothing found: what the search reads, since a pack's size isn't in it yet; heard too.
   await mock(context, { listStudioCatalog: "example=nothing" });
-  await page.goto("/catalogue/fusion?q=riz+25kg");
+  await page.getByRole("searchbox").fill("riz 25kg");
   await expect(page.getByRole("status").filter({ hasText: "Aucun produit actif" })).toHaveText(
     /^Aucun produit actif ne correspond à «\sriz 25kg\s»\. Cherchez par son nom, sa marque, sa référence ou son code-barres\.$/u,
   );
+  await expect(page).toHaveURL(/\/catalogue\/fusion\?q=riz\+25kg$/u);
   await mock(context, { listStudioCatalog: "example=web-catalog-forbidden" });
   await page.goto("/catalogue/fusion?q=tv");
   await expect(title(page)).toHaveText("Accès refusé");

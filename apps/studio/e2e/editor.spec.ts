@@ -574,7 +574,6 @@ test("Ajouter un produit asks for a category, then for the family a variant goes
   // Among many families, one is found by its name.
   await mock(context, { listStudioCatalog: "example=web-no-families" });
   await families.getByRole("searchbox", { name: "Chercher un produit général de cette catégorie" }).fill(" smart tv ");
-  await families.getByRole("button", { name: "Rechercher" }).click();
   await expect(families).toContainText("Aucun produit général de cette catégorie ne correspond à « smart tv ».");
   expect((await lists()).at(-1)).toBe("/v1/studio/catalog-entries?kind=family&category_id=cat_televiseurs&q=smart+tv");
   await expect(families.getByRole("link", { name: "Voir les produits généraux de la catégorie" })).toHaveAttribute(

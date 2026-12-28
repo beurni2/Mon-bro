@@ -337,7 +337,6 @@ test("the list shows the followed products alone, and says when there is none", 
   await signIn(context, { listStudioCatalog: "example=web-tv43-variants" });
   await page.goto("/catalogue/produits");
   await page.getByRole("combobox", { name: "Le Prix du Jour" }).selectOption("Suivis");
-  await button(page, "Rechercher").click();
   await expect(page).toHaveURL(/\/catalogue\/produits\?.*prix=suivis/u);
   expect(
     new URLSearchParams((await sent("/v1/studio/catalog-entries")).at(-1)?.path.split("?")[1]).get("followed"),

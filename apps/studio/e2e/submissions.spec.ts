@@ -132,9 +132,6 @@ test("the two filters go to the API together, a row carries them, pages follow t
   await page.goto("/catalogue");
   await filters(page).getByRole("combobox", { name: "État" }).selectOption({ label: "Informations demandées" });
   await filters(page).getByRole("combobox", { name: "Origine" }).selectOption({ label: "Boutiques" });
-  // A choice changes nothing until "Afficher".
-  await expect(page).toHaveURL(`${BASE}/catalogue`);
-  await filters(page).getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}/catalogue?statut=needs_information&source=shop`);
   expect((await asked()).at(-1)).toEqual({ status: "needs_information", source: "shop" });
   // The fixture answers whatever the filters: the page shows what the API sent. What doesn't wait
@@ -174,8 +171,7 @@ test("the two filters go to the API together, a row carries them, pages follow t
   // Every state is a filter like another; clearing goes back to what waits for Studio.
   await filters(page).getByRole("combobox", { name: "État" }).selectOption({ label: "Tous les états" });
   await filters(page).getByRole("combobox", { name: "Origine" }).selectOption({ label: "Toutes les origines" });
-  await filters(page).getByRole("button", { name: "Afficher" }).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue?statut=tous&source=`);
+  await expect(page).toHaveURL(`${BASE}/catalogue?statut=tous`);
   expect((await asked()).at(-1)).toEqual({});
   await filters(page).getByRole("link", { name: "Effacer les filtres" }).click();
   await expect(page).toHaveURL(`${BASE}/catalogue`);

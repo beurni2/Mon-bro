@@ -156,7 +156,6 @@ test("S02 / Photothèque: every photo, newest first, by state and by page; the C
     createCatalogImageReadUrl: "example=web-photo-original",
   });
   await state(page).selectOption({ label: "À vérifier" });
-  await page.locator(".filters-wide").getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}/catalogue/photos?etat=to_review`);
   await expect(state(page)).toHaveValue("to_review");
   expect(queryOf((await sent(LIBRARY)).at(-1)?.path ?? "")).toEqual({ state: "to_review" });
@@ -529,7 +528,6 @@ test("S02 / Une photo à vérifier: the original reviewed in squares, the produc
   await expect(page.getByLabel("Chercher le produit")).toHaveCount(0);
   await exact(page).check();
   await page.getByLabel("Chercher le produit").fill("télésahel");
-  await page.getByRole("button", { name: "Chercher" }).click();
   await expect(page).toHaveURL(
     `${BASE}/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel&etat=to_review`,
   );

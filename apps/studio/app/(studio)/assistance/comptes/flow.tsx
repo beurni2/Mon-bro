@@ -2,10 +2,11 @@
 // S04 / Recherche masquée, Aucun compte trouvé and Motif d'accès (studio §8.3), on the page's own steps
 // (./steps.ts, through ./actions.ts):
 // - the search: one field for the number's last digits or a reference, sent by the form to Studio's
-//   server, never in the address; the field keeps what was typed (autocomplete off, so the browser
-//   keeps no history of it), and the answer never holds it (T13). The accounts found, masked, a line
-//   each: its reference, "+226 •• •• •• 27", its open cases and "Ouvrir"; none is "Aucun compte
-//   trouvé", apart from a failure;
+//   server once they're typed (../../use-live-search.ts), never in the address; the field keeps what was
+//   typed (autocomplete off, so the browser keeps no history of it), and the answer never holds it (T13).
+//   The accounts found, masked, a line each: its reference, "+226 •• •• •• 27", its open cases and
+//   "Ouvrir"; none is "Aucun compte trouvé", apart from a failure. They go as soon as another number is
+//   typed: the accounts shown are always those of the one in the field;
 // - the access reason: the account still masked, the case (one of its open cases, or a new one with
 //   what the person said) and the reason, then "Ouvrir le compte", which opens the account's page. A
 //   case opened here is chosen and kept, so a retry opens no second one; the words typed stay on
@@ -14,14 +15,18 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { cleanReason } from "../../../../src/command.ts";
+import { COUNTED_PAUSE_MS } from "../../../../src/live-search.ts";
 import { t } from "../../../../src/strings.ts";
-import { caseLine, casesOf, NEW_CASE_KINDS, statementOf, type NewCaseKind } from "../../../../src/support.ts";
+import { caseLine, casesOf, NEW_CASE_KINDS, queryOf, statementOf, type NewCaseKind } from "../../../../src/support.ts";
 import { useStep } from "../../../use-step.ts";
 import { sendWith } from "../../send-with.ts";
 import { PageHead } from "../../head.tsx";
+import { LiveStatus } from "../../live-status.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
+import { SearchPress } from "../../search-press.tsx";
 import { StatusPanel } from "../../status.tsx";
+import { focusLost, useLiveSearch } from "../../use-live-search.ts";
 import { supportStep } from "./actions.ts";
 import { MaskedPhone, WithReferences } from "../masked.tsx";
 import type { Found, OpenProblem, ReasonState, SearchProblem, SearchState, SupportState } from "./steps.ts";
@@ -34,6 +39,8 @@ const START: SupportState = { view: "search" };
 export function SupportFlow() {
   const [state, act, pending] = useStep(supportStep, START);
   const [query, setQuery] = useState("");
+  // The number the accounts found are of, whatever is typed since.
+  const [searched, setSearched] = useState("");
   // The access reason's fields, emptied for each account chosen.
   const [caseChoice, setCaseChoice] = useState<string | null>(null);
   const [kind, setKind] = useState<NewCaseKind>("account_recovery");
@@ -52,6 +59,8 @@ export function SupportFlow() {
     const before = shown.current;
     shown.current = state;
     if (before === null) return;
+    // What the number typed found is said, and whoever types keeps the focus.
+    if (before.view === "search" && state.view === "search" && !focusLost()) return;
     // The button pressed was disabled while the step ran, so focus would be lost (T51).
     if (before.view !== state.view) titleRef.current?.focus();
     else if (state.view !== "refused" && state.problem !== undefined) document.getElementById("problem-title")?.focus();
@@ -99,6 +108,8 @@ export function SupportFlow() {
       titleRef={titleRef}
       query={query}
       setQuery={setQuery}
+      searched={searched}
+      onSearched={setSearched}
       onChoose={() => {
         setCaseChoice(null);
         setKind("account_recovery");
@@ -116,6 +127,8 @@ function SearchView({
   titleRef,
   query,
   setQuery,
+  searched,
+  onSearched,
   onChoose,
 }: {
   readonly state: SearchState;
@@ -124,12 +137,26 @@ function SearchView({
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
   readonly query: string;
   readonly setQuery: (value: string) => void;
+  readonly searched: string;
+  readonly onSearched: (value: string) => void;
   readonly onChoose: () => void;
 }) {
   const invalid =
     state.invalid === undefined
       ? null
       : t(state.invalid === "empty" ? "support.search.empty" : "support.search.format");
+  const { found, problem } = state;
+  const { press, current, onItsWay, offline } = useLiveSearch({
+    words: query,
+    onWords: setQuery,
+    searchable: "by" in queryOf(query),
+    pending,
+    pause: COUNTED_PAUSE_MS,
+    answer: state,
+    // Back from an account's form without the accounts found (./steps.ts back): they're searched again.
+    searched: found === undefined && problem === undefined && state.invalid === undefined ? "" : searched,
+    onSearched,
+  });
   return (
     <>
       <PageHead title={t("support.search.title")} titleRef={titleRef}>
@@ -158,23 +185,30 @@ function SearchView({
                 }}
               />
             </label>
-            <button type="submit" className="primary" disabled={pending}>
-              <Doing pending={pending} busy={t("support.search.searching")}>
-                {t("support.search.submit")}
-              </Doing>
-            </button>
+            <SearchPress ref={press} className="primary" shown={problem !== undefined} disabled={pending}>
+              {t("support.search.submit")}
+            </SearchPress>
+            <LiveStatus pending={onItsWay} offline={offline}>
+              {found === undefined || !current ? null : foundWords(found)}
+            </LiveStatus>
           </div>
           <p id="query-error" className="field-error" role="alert">
             {invalid}
           </p>
         </form>
       </search>
-      {state.problem === undefined ? null : <SearchProblemPanel problem={state.problem} />}
-      {state.found === undefined ? null : (
-        <Results found={state.found} act={act} pending={pending} onChoose={onChoose} />
+      {problem === undefined ? null : <SearchProblemPanel problem={problem} />}
+      {/* Never the accounts of another number than the one typed. */}
+      {found === undefined || !current ? null : (
+        <Results found={found} act={act} pending={pending} onChoose={onChoose} />
       )}
     </>
   );
+}
+
+function foundWords({ items }: Found): string {
+  if (items.length === 0) return t("support.search.noneTitle");
+  return items.length === 1 ? t("support.search.countOne") : t("support.search.countMany", { count: items.length });
 }
 
 function Results({
@@ -203,9 +237,7 @@ function Results({
   return (
     <section className="stack" aria-labelledby="results-title">
       <h2 id="results-title" tabIndex={-1}>
-        {found.items.length === 1
-          ? t("support.search.countOne")
-          : t("support.search.countMany", { count: found.items.length })}
+        {foundWords(found)}
       </h2>
       {refreshed}
       <form

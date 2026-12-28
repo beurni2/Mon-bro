@@ -82,10 +82,50 @@ export default async function ShopsPage({
       );
     }
   }
+  const where = whereValue(at.where);
+  const choices = places.ok ? placeChoices(places.data) : [];
+  // It stays over a list that couldn't be read, with what's being typed.
+  const search = (none: boolean, failed = false) => (
+    <Filters
+      list="/boutiques"
+      none={none}
+      failed={failed}
+      search={{ name: "q", label: t("shops.list.q"), value: at.q ?? "", maxLength: QUERY_MAX }}
+      filters={[
+        {
+          name: "statut",
+          label: t("shops.list.state"),
+          value: at.status ?? "",
+          choices: [
+            { value: "", label: t("shops.list.stateAll") },
+            ...STATUSES.map((status) => ({ value: status, label: t(`verification.status.${status}`) })),
+          ],
+        },
+        ...(choices.length === 0 && where === ""
+          ? []
+          : [
+              {
+                name: "zone",
+                label: t("shops.list.zone"),
+                value: where,
+                choices: [
+                  { value: "", label: t("shops.list.zoneAll") },
+                  ...choices,
+                  // The one the list is filtered by, still shown and cleared when it can't be named.
+                  ...(at.where === null || choices.some((choice) => choice.value === where)
+                    ? []
+                    : [{ value: where, label: at.where.id }]),
+                ],
+              },
+            ]),
+      ]}
+    />
+  );
   if (!result.ok) {
     return (
       <>
         <PageHead title={title} />
+        {search(false, true)}
         <StatusPanel tone="critical" title={t("shops.list.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -113,46 +153,12 @@ export default async function ShopsPage({
   const any = isFiltered(at);
   const waiting = at.status === "submitted" && at.q === null && at.where === null;
   const canDecide = roles === null || allows(roles, "decideVerification");
-  const where = whereValue(at.where);
-  const choices = places.ok ? placeChoices(places.data) : [];
   return (
     <>
       <PageHead title={title}>
         <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
       </PageHead>
-      <Filters
-        list="/boutiques"
-        none={items.length === 0}
-        search={{ name: "q", label: t("shops.list.q"), value: at.q ?? "", maxLength: QUERY_MAX }}
-        filters={[
-          {
-            name: "statut",
-            label: t("shops.list.state"),
-            value: at.status ?? "",
-            choices: [
-              { value: "", label: t("shops.list.stateAll") },
-              ...STATUSES.map((status) => ({ value: status, label: t(`verification.status.${status}`) })),
-            ],
-          },
-          ...(choices.length === 0 && where === ""
-            ? []
-            : [
-                {
-                  name: "zone",
-                  label: t("shops.list.zone"),
-                  value: where,
-                  choices: [
-                    { value: "", label: t("shops.list.zoneAll") },
-                    ...choices,
-                    // The one the list is filtered by, still shown and cleared when it can't be named.
-                    ...(at.where === null || choices.some((choice) => choice.value === where)
-                      ? []
-                      : [{ value: where, label: at.where.id }]),
-                  ],
-                },
-              ]),
-        ]}
-      />
+      {search(items.length === 0)}
       {items.length > 0 ? (
         <table className="datatable worklist" aria-label={t(any ? "shops.list.captionFiltered" : "shops.list.caption")}>
           <thead>

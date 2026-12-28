@@ -430,8 +430,8 @@ html:has(.drawer[open]) {
   border-top: 1px solid var(--hairline);
 }
 
-/* A list's choices, on one row: each label over its select, then "Afficher". Below 768 points they
-   open under one line, which says what is chosen. */
+/* A list's choices, on one row: each label over its select. Below 768 points they open under one line,
+   which says what is chosen. */
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -448,6 +448,39 @@ html:has(.drawer[open]) {
 .filter-search {
   flex: 1 1 18rem;
   max-width: 28rem;
+}
+
+/* A search that answers by itself (./(studio)/live-form.tsx): what it says while it's on its way stands
+   at the end of the form's first line, so nothing under it moves. */
+form:has(> .live-status),
+.filters:has(> .live-status),
+.search-row {
+  position: relative;
+}
+
+.live-status {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding-left: var(--mon_bro-space-2);
+  background: var(--mon_bro-surface);
+}
+
+/* It shows only if it takes a moment. */
+.live-doing {
+  animation: live-doing 0s 0.4s both;
+}
+
+@keyframes live-doing {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* The button Enter presses in a search the page sends by itself (./(studio)/search-press.tsx). */
+.search-press {
+  position: absolute;
+  visibility: hidden;
 }
 
 .filters-narrow {

@@ -45,7 +45,6 @@ const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.sp
 const queue = (page: Page, name = "Demandes signalées") => page.getByRole("table", { name, exact: true });
 const byState = (page: Page) => page.getByRole("combobox", { name: "État" });
 const byZone = (page: Page) => page.getByRole("combobox", { name: "Zone" });
-const show = (page: Page) => page.getByRole("button", { name: "Afficher" }).click();
 const pages = (page: Page) => page.getByRole("navigation", { name: "Pages de la liste" });
 /** The only part of the page that changes from step to step. */
 const decision = (page: Page) => page.getByRole("region", { name: "Décision", exact: true });
@@ -160,8 +159,7 @@ test("S05 / Demandes: the requests to examine, the oldest first, under Signaleme
     "Pissy",
   ]);
   await byZone(page).selectOption({ label: "Pissy" });
-  await show(page);
-  await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?etat=&zone=zone_pissy`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?zone=zone_pissy`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "open", zone_id: "zone_pissy" });
   await expect(byZone(page)).toHaveValue("zone_pissy");
   // A request's link carries it, for its way back.
@@ -173,7 +171,6 @@ test("S05 / Demandes: the requests to examine, the oldest first, under Signaleme
   // Decided: each with its decision. The zone stays.
   await mock(context, { listStudioIntentReports: "example=web-intents-decided" });
   await byState(page).selectOption({ label: "Décidées" });
-  await show(page);
   await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?etat=decided&zone=zone_pissy`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided", zone_id: "zone_pissy" });
   const decided = queue(page, "Demandes signalées filtrées").getByRole("row");
@@ -185,7 +182,6 @@ test("S05 / Demandes: the requests to examine, the oldest first, under Signaleme
 
   // Every request: no state in the API's query.
   await byState(page).selectOption({ label: "Toutes" });
-  await show(page);
   await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?etat=tous&zone=zone_pissy`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ zone_id: "zone_pissy" });
 

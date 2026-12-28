@@ -458,6 +458,7 @@ function DecisionForm({
               : null
         }
         pending={forms.pending}
+        waits={forms.busy}
         onChoose={(entry) => {
           change({ entry });
         }}

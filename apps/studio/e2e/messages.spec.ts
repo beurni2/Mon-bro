@@ -44,7 +44,6 @@ const decision = (page: Page) => page.getByRole("region", { name: "Décision", e
 /** Chooses a state in the list's filter and shows it. */
 async function show(page: Page, state: string): Promise<void> {
   await filters(page).getByRole("combobox", { name: "État" }).selectOption({ label: state });
-  await filters(page).getByRole("button", { name: "Afficher" }).click();
 }
 
 /** Presses a button of the decision and waits for Studio's server to answer it. */

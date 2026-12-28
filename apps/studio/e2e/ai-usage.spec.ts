@@ -229,7 +229,6 @@ test("Usage IA last month, chosen in the page: every mode, the indexing, and not
 }) => {
   await open(page, context, "/reglages/ia/usage", { getStudioAiUsage: "example=web-ai-usage-last-month" });
   await page.getByRole("combobox", { name: "Période" }).selectOption({ label: "Le mois dernier" });
-  await page.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}/reglages/ia/usage?periode=last_month`);
   // November whole: its end, December's first instant, excluded.
   await expect(page.getByText(`Du 1er au 30${NBSP}novembre${NBSP}2026`)).toBeVisible();
@@ -548,9 +547,6 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
 
   await mock(context, { getStudioCatalogMeasures: "example=web-catalog-measures-last-month" });
   await period.selectOption({ label: "Le mois dernier" });
-  // Chosen but not yet asked for: the figures still say what they cover.
-  await expect(fact(over, "Doublons fusionnés")).toBeVisible();
-  await page.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}/catalogue/demande?periode=last_month`);
   const last = page.getByRole("region", { name: "Le mois dernier" });
   await expect(last.getByRole("combobox", { name: "Période" })).toHaveValue("last_month");
@@ -628,9 +624,6 @@ test("S13's pages from the keyboard alone: the period, a product to add and the 
   await expect(period).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(period).toHaveValue("last_month");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Afficher" })).toBeFocused();
-  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${BASE}/reglages/ia/usage?periode=last_month`);
   expect((await asked("/v1/studio/ai/usage")).at(-1)).toBe("/v1/studio/ai/usage?period=last_month");
 

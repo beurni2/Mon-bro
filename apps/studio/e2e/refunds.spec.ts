@@ -92,7 +92,6 @@ test("S10 / En cours et Terminés: every other refund is in one of the two, and 
   await page.goto(LIST);
   const filter = page.locator(".filters-wide");
   await filter.getByRole("combobox", { name: "État" }).selectOption({ label: "En cours" });
-  await filter.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${LIST}?etat=en-cours`);
   expect((await sent(API)).at(-1)?.path).toBe(`${API}?state=due&state=in_progress&state=to_verify`);
   await expect(rows(page, "Remboursements en cours")).toHaveText([

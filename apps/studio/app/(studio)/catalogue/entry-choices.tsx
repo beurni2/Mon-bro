@@ -1,9 +1,16 @@
 "use client";
-// Choosing the published product a decision names (cat §6.1 to §6.3): a search of the catalog, then
-// the products to choose from, those the page knew first. In a decision's form
-// (./submission-flow.tsx), whose first button is the search's: Enter in its field searches.
+// Choosing the published product a decision names (cat §6.1 to §6.3): a search of the catalog, which
+// answers as its words are typed (../use-live-search.ts), then the products to choose from, those the
+// page knew first. In a decision's form (./submission-flow.tsx), whose first button is the search's:
+// Enter in its field searches.
+import { useState } from "react";
+
+import { PAUSE_MS } from "../../../src/live-search.ts";
 import { t } from "../../../src/strings.ts";
 import type { ChoosingOutcome } from "../../../src/submission-decision.ts";
+import { LiveStatus } from "../live-status.tsx";
+import { SearchPress } from "../search-press.tsx";
+import { useLiveSearch } from "../use-live-search.ts";
 import type { Choice, Search } from "./submission-form.ts";
 
 /** The products a form offers: those the page came with (close to the proposal's, or prepared for
@@ -20,6 +27,7 @@ export function EntryChoices({
   chosen,
   error,
   pending,
+  waits,
   onChoose,
 }: {
   readonly view: ChoosingOutcome;
@@ -28,9 +36,21 @@ export function EntryChoices({
   readonly chosen: string;
   readonly error: string | null;
   readonly pending: boolean;
+  /** Nothing is searched for now (../record-forms.ts `busy`). */
+  readonly waits: boolean;
   readonly onChoose: (id: string) => void;
 }) {
   const { offered, found } = listed;
+  const [words, setWords] = useState(search?.q ?? "");
+  const { press, onItsWay, offline } = useLiveSearch({
+    words,
+    onWords: setWords,
+    searchable: words.trim() !== "" && !waits,
+    pending,
+    pause: PAUSE_MS,
+    answer: search,
+    searched: search?.q ?? "",
+  });
   // What takes the focus when a product lacks or is chosen again: the one chosen, or the first.
   const all = [...offered, ...found];
   const focused = (all.find((choice) => choice.id === chosen) ?? all[0])?.id;
@@ -86,11 +106,17 @@ export function EntryChoices({
             type="search"
             className="search-input"
             maxLength={100}
-            defaultValue={search?.q ?? ""}
+            value={words}
+            onChange={(event) => {
+              setWords(event.target.value);
+            }}
           />
-          <button type="submit" name="step" value="search" className="secondary-button" disabled={pending}>
+          <SearchPress ref={press} name="step" value="search" shown={search?.results === null} disabled={pending}>
             {t("catalog.decide.searchButton")}
-          </button>
+          </SearchPress>
+          <LiveStatus pending={onItsWay} offline={offline}>
+            {nothing ?? (found.length === 0 ? null : t("catalog.decide.found", { q: search?.q ?? "" }))}
+          </LiveStatus>
         </div>
       )}
       {nothing === null ? null : (

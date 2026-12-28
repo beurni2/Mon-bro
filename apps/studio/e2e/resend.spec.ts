@@ -245,7 +245,6 @@ const SENDS: readonly Send[] = [
         .or(page.getByRole("main").getByRole("searchbox"))
         .first()
         .fill("0001");
-      await button(page, "Rechercher").click();
       await button(page, "Ouvrir le compte K7MW-3QAD").click();
       await page.getByRole("combobox", { name: "Objet du nouveau dossier" }).selectOption("account_recovery");
       await text(page, "Ce que la personne a demandé").fill("Numéro déclaré perdu par téléphone.");

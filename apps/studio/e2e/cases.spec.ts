@@ -132,13 +132,10 @@ test("S04 / Dossiers: held cases first, each account by its reference, filtered 
   await expect(page.getByRole("link", { name: "Page suivante" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute("href", "/assistance/dossiers");
 
-  // Filtered: a choice changes nothing until "Afficher", which takes it to the API from the first
-  // page, and a case's link carries it back.
+  // Filtered: a choice goes to the API at once, from the first page, and a case's link carries it back.
   await mock(context, { listStudioSupportCases: "example=web-cases-appealed" });
   await filters(page).getByRole("combobox", { name: "État" }).selectOption({ label: "Recours en cours" });
-  await expect(page).toHaveURL(`${BASE}/assistance/dossiers?curseur=page-2`);
-  await filters(page).getByRole("button", { name: "Afficher" }).click();
-  await expect(page).toHaveURL(`${BASE}/assistance/dossiers?etat=appealed&objet=`);
+  await expect(page).toHaveURL(`${BASE}/assistance/dossiers?etat=appealed`);
   await expect(rows(page, "Dossiers d’assistance filtrés")).toHaveCount(1);
   await expect(filters(page).getByRole("combobox", { name: "État" })).toHaveValue("appealed");
   await expect(filters(page).getByRole("combobox", { name: "Type" })).toHaveValue("");
@@ -166,8 +163,7 @@ test("S04 / Dossiers on a phone: the filters open under one line that says what 
   await expect(filters(page)).toHaveCount(0);
   await line.click();
   await filters(page).getByRole("combobox", { name: "Type" }).selectOption({ label: "Demande de suppression" });
-  await filters(page).getByRole("button", { name: "Afficher" }).click();
-  await expect(page).toHaveURL(`${BASE}/assistance/dossiers?etat=&objet=deletion_request`);
+  await expect(page).toHaveURL(`${BASE}/assistance/dossiers?objet=deletion_request`);
   await expect(line).toHaveText("Filtrer · Demande de suppression");
   expect(queryOf((await sent("/v1/studio/support-cases")).at(-1)?.path ?? "")).toEqual({ kind: "deletion_request" });
   await accessible(page);

@@ -94,8 +94,8 @@
   "filters": {
     "label": "Filtrer la liste",
     "open": "Filtrer",
-    "show": "Afficher",
     "clear": "Effacer les filtres",
+    "none": "Aucun résultat",
     "searchLabel": "Chercher dans la liste"
   },
   "pages": {
@@ -1264,7 +1264,6 @@
   "usage": {
     "period": {
       "label": "Période",
-      "show": "Afficher",
       "today": "Aujourd’hui",
       "last_7_days": "Les 7 derniers jours",
       "this_month": "Ce mois-ci",

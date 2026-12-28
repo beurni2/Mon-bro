@@ -337,7 +337,7 @@ test("a session that ended after a send was lost: the sign-in says the send may 
   expect(await writes()).toHaveLength(1);
 });
 
-test("a search beside a form that waits can't be sent, and a link to the page itself doesn't leave it", async ({
+test("a search beside a form that waits doesn't give it up, nor does a link to the page itself", async ({
   page,
   context,
 }) => {
@@ -351,8 +351,10 @@ test("a search beside a form that waits can't be sent, and a link to the page it
   await dropAnswers(page, { arrived: true });
   await button(page, "Enregistrer").click();
   await expect(cut(page)).toBeVisible();
-  await expect(page.getByRole("search").getByRole("button")).toBeDisabled();
+  await page.getByRole("searchbox").fill("smart tv");
   await page.getByRole("searchbox").press("Enter");
+  // Well past the moment its words rest before they leave.
+  await page.waitForTimeout(1000);
   await page.evaluate(() => {
     const link = document.createElement("a");
     link.href = location.pathname;

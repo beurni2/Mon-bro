@@ -180,7 +180,9 @@
     "cancel": "Annuler"
   },
   "filters": {
-    "search": "Rechercher"
+    "searching": "Recherche…",
+    "updated": "Page à jour",
+    "offline": "Pas de connexion. La recherche partira dès son retour."
   },
   "review": {
     "open": "Vérifier la décision",
@@ -1149,7 +1151,6 @@
       "unknownFamily": "Produit général ({id})",
       "draftFamily": "{title} (brouillon : présenté une fois publié)",
       "searchLabel": "Chercher un produit général à ajouter",
-      "search": "Chercher",
       "foundLegend": "Produits généraux trouvés pour « {q} »",
       "foundNone": "Aucun autre produit général ne correspond à « {q} ».",
       "searchUnavailable": "La recherche n’a pas abouti : réessayez dans un instant.",
@@ -1345,7 +1346,6 @@
       "note": "Cet interrupteur ne remplace ni l’ajout des produits par les boutiques, ni les contrôles de compatibilité et de zone.",
       "search": "Commerce ou boutique (facultatif)",
       "searchHelp": "Pour un seul commerce ou une seule boutique, cherchez son nom : il s’ajoute à la liste « Où ».",
-      "searchButton": "Chercher",
       "found": "Résultats pour « {q} » : choisissez le commerce ou une de ses boutiques dans « Où ».",
       "foundMore": "Premiers résultats pour « {q} » : d’autres commerces correspondent, précisez le nom pour les voir.",
       "noMerchant": "Aucun commerce ne correspond à « {q} ».",
@@ -1475,7 +1475,6 @@
       "sub": "Un compte reste masqué tant qu’un dossier et un motif ne justifient pas de l’ouvrir.",
       "label": "Référence du compte, ou les 4 à 8 derniers chiffres du numéro",
       "submit": "Rechercher",
-      "searching": "Recherche…",
       "empty": "Saisissez des chiffres ou une référence.",
       "format": "Saisissez de 4 à 8 derniers chiffres, ou une référence comme AB12-CD34.",
       "countOne": "1 compte trouvé",
@@ -1995,7 +1994,6 @@
       "representativeHelp": "Partout où elle apparaît, Mon Bro le précise.",
       "searchLabel": "Chercher le produit",
       "searchHelp": "Titre, marque, modèle ou code-barres.",
-      "search": "Chercher",
       "variantLabel": "Produit montré",
       "variantsNone": "Aucun produit ne correspond à « {q} ».",
       "variantsMore": "D’autres produits correspondent à « {q} » : précisez la recherche si le bon n’est pas proposé.",
@@ -2457,7 +2455,6 @@
     "search": {
       "label": "Référence",
       "submit": "Rechercher",
-      "searching": "Recherche…",
       "empty": "Saisissez une référence.",
       "format": "Copiez la référence en entier.",
       "failedTitle": "Recherche non aboutie",

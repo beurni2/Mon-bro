@@ -112,10 +112,10 @@ test("S02 / Mots des acheteurs: a search and a kind, sent as the page's address,
   await search(page).fill("  port ");
   await kind(page).selectOption({ label: "Plusieurs catégories, au choix" });
   await resetSeen();
-  await page.getByRole("button", { name: "Rechercher" }).click();
-  await expect(page).toHaveURL(`${BASE}${LIST}?recherche=++port+&type=clarifier`);
+  await expect(page).toHaveURL(`${BASE}${LIST}?recherche=port&type=clarifier`);
   expect(await asked("/v1/studio/ai/vocabulary")).toEqual(["/v1/studio/ai/vocabulary?kind=clarify&q=port"]);
-  await expect(search(page)).toHaveValue("port");
+  // The field keeps what's typed as it's typed.
+  await expect(search(page)).toHaveValue("  port ");
   await expect(kind(page)).toHaveValue("clarifier");
   // A word opened from it leads back to the same search.
   await page.getByRole("link", { name: "Ouvrir ventilo" }).click();
@@ -420,10 +420,10 @@ test("S02 / Mots des acheteurs: a term not found, the API not answering or refus
     listStudioVocabulary: "code=422, example=INVALID_REQUEST",
   });
   await expect(page.getByRole("alert", { name: "Mots des acheteurs indisponibles" })).toContainText(/Référence\sreq_/u);
-  await expect(page.getByRole("alert").getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute(
-    "href",
-    LIST,
-  );
+  // Beside its words, which stay over it.
+  const search = page.getByRole("search");
+  await expect(search.getByRole("searchbox")).toHaveValue("hd");
+  await expect(search.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", LIST);
   await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
     "href",
     `${LIST}?recherche=hd&type=valeur`,
@@ -482,10 +482,7 @@ test("S02 / Mots des acheteurs from the keyboard alone: the search, a term and i
   await page.keyboard.type("frigo");
   await page.keyboard.press("Tab");
   await expect(kind(page)).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Rechercher" })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`${BASE}${LIST}?recherche=frigo&type=`);
+  await expect(page).toHaveURL(`${BASE}${LIST}?recherche=frigo`);
 
   await open(page, context, VENTILO, {
     ...VENTILO_ANSWERS,

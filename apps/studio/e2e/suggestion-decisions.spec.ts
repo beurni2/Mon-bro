@@ -47,10 +47,13 @@ async function openSuggestion(page: Page, context: BrowserContext, example = "we
 
 /** Looks for a published entry in the open form, and waits for what it found. */
 async function search(page: Page, q: string): Promise<Locator> {
-  await form(page).getByRole("searchbox", { name: "Nom, marque, modèle ou code-barres" }).fill(q);
-  await form(page).getByRole("button", { name: "Chercher", exact: true }).click();
+  const words = form(page).getByRole("searchbox", { name: "Nom, marque, modèle ou code-barres" });
+  await words.fill(q);
   const results = form(page).getByRole("group", { name: `Résultats pour «\u00a0${q}\u00a0»` });
-  await expect(results.locator("legend")).toBeFocused();
+  await expect(results).toBeVisible();
+  // What it found is said, and the focus stays with the words.
+  await expect(form(page).locator(".live-status")).toHaveText(`Résultats pour «\u00a0${q}\u00a0»`);
+  await expect(words).toBeFocused();
   return results;
 }
 

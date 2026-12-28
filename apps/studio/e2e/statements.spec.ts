@@ -393,7 +393,6 @@ test("S12 / Différences: those to settle, both sides, the day and who follows e
   });
   const filter = page.locator(".filters-wide");
   await filter.getByRole("combobox", { name: "État" }).selectOption({ label: "Réglées" });
-  await filter.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}${LIST}?etat=reglees`);
   expect((await sent(API)).at(-1)?.path).toBe(`${API}?state=settled`);
   await expect(rows(page, "Différences réglées")).toHaveText([

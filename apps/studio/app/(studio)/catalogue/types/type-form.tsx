@@ -10,10 +10,10 @@
 // it starts again from the type as read then, the other operator's values laid under the fields this
 // one didn't touch; the page's address is the form's permalink, so a press before the scripts run finds
 // its answer even when the page reads the type at a new version.
-import Form from "next/form";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { askedBy } from "../../../../src/live-search.ts";
 import type { FoundFamily, PickedShopType, ShopTypeFamily, TypeInvalid } from "../../../../src/shop-types.ts";
 import { TYPE_NAME_MAX } from "../../../../src/shop-types.ts";
 import { t } from "../../../../src/strings.ts";
@@ -21,6 +21,7 @@ import { useStep } from "../../../use-step.ts";
 import { Facts, Lines } from "../../facts.tsx";
 import { Leave } from "../../leave.tsx";
 import { PageHead } from "../../head.tsx";
+import { useLiveForm } from "../../live-form.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -400,6 +401,31 @@ export function EditTypeForm({
   }
   const invalid = state.view === "form" ? state.invalid : undefined;
   useFocusAfter(state, state.view === "form" && state.problem !== undefined, invalid);
+  const onBase = new Set(base.families.map((family) => family.id));
+  // A family found stays where it was found while ticked, so the focus stays on its box (T51); one
+  // ticked in an earlier search joins the type's families.
+  const results = (found?.families ?? []).filter((family) => !onBase.has(family.id));
+  // The family search is a form of its own, whose field stands among the families: it changes the
+  // address without drawing the type's form again.
+  const here = `${typeHref(type.id)}/modifier`;
+  const nothing =
+    found === null
+      ? null
+      : found.families === null
+        ? t("catalog.shopTypes.searchUnavailable")
+        : results.length === 0
+          ? t("catalog.shopTypes.foundNone", { q: found.q })
+          : null;
+  const {
+    form: familySearch,
+    drawn,
+    status: searchStatus,
+  } = useLiveForm({
+    action: here,
+    shown: askedBy([["famille", found?.q ?? ""]]),
+    says: nothing,
+    held: pending,
+  });
 
   if (state.view === "refused") {
     return (
@@ -432,10 +458,6 @@ export function EditTypeForm({
       : null;
   const reasonInvalid = (touched && values.reason.trim() === "") || (invalid?.reason !== undefined && asSent("reason"));
   const doubt = state.unanswered === true;
-  const onBase = new Set(base.families.map((family) => family.id));
-  // A family found stays where it was found while ticked, so the focus stays on its box (T51); one
-  // ticked in an earlier search joins the type's families.
-  const results = (found?.families ?? []).filter((family) => !onBase.has(family.id));
   const shown = [...base.families, ...added.filter((family) => !results.some((other) => other.id === family.id))];
   const toggleFamily = (family: Family, on: boolean) => {
     setValues((before) => ({ ...before, familyIds: toggled(before.familyIds, family.id, on) }));
@@ -444,11 +466,7 @@ export function EditTypeForm({
   return (
     <>
       <PageHead title={t("catalog.shopTypes.editTitle", { name: base.name })} />
-      {/* The family search is a form of its own, whose field stands among the families: through the
-          page's scripts it changes the address without drawing the type's form again. */}
-      <Form id="family-search" action={`${typeHref(type.id)}/modifier`} scroll={false} role="search" hidden>
-        {null}
-      </Form>
+      <form ref={familySearch} id="family-search" method="get" action={here} role="search" hidden />
       <form
         action={act}
         onSubmit={(event) => {
@@ -522,6 +540,7 @@ export function EditTypeForm({
                 {t("catalog.shopTypes.searchLabel")}
               </label>
               <input
+                key={drawn}
                 id="family-q"
                 form="family-search"
                 name="famille"
@@ -531,17 +550,13 @@ export function EditTypeForm({
                 defaultValue={found?.q ?? ""}
               />
             </div>
-            <button type="submit" form="family-search" className="secondary-button" disabled={pending}>
-              {t("catalog.shopTypes.search")}
-            </button>
+            {searchStatus}
           </div>
           {found === null ? null : (
             <fieldset className="choices">
               <legend>{t("catalog.shopTypes.foundLegend", { q: found.q })}</legend>
-              {found.families === null ? (
-                <p>{t("catalog.shopTypes.searchUnavailable")}</p>
-              ) : results.length === 0 ? (
-                <p>{t("catalog.shopTypes.foundNone", { q: found.q })}</p>
+              {nothing !== null ? (
+                <p>{nothing}</p>
               ) : (
                 results.map((family) => (
                   <FamilyBox

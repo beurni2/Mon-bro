@@ -1,7 +1,8 @@
 "use client";
 // S09 / Recherche (studio §9.1; ux §19), on the page's own step (./steps.ts, through ./actions.ts): one field
-// for one whole reference, sent by the form to Studio's server, never in the address (T13), and kept as typed;
-// then the payments it names, a line each, in the place of the payments to check, with the way back to them.
+// for one whole reference, sent by the form to Studio's server once it's typed (../../use-live-search.ts), never
+// in the address (T13), and kept as typed; then the payments it names, a line each, in the place of the payments
+// to check, which come back with another reference typed, or by the way back to them.
 // One found isn't opened by itself: the operator sees whose it is first. None is "Aucun paiement trouvé",
 // apart from a failure, over which the payments to check stay.
 import Link from "next/link";
@@ -9,13 +10,16 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { formatDateTime } from "@monbro/domain/format";
 
-import { paymentHref, paymentWords, refundWords, type FoundPayments } from "../../../../src/payments.ts";
+import { COUNTED_PAUSE_MS } from "../../../../src/live-search.ts";
+import { paymentHref, paymentWords, referenceOf, refundWords, type FoundPayments } from "../../../../src/payments.ts";
 import { t } from "../../../../src/strings.ts";
-import { Doing } from "../../../interrupted.tsx";
 import { useStep } from "../../../use-step.ts";
+import { LiveStatus } from "../../live-status.tsx";
 import { Refused } from "../../refused.tsx";
+import { SearchPress } from "../../search-press.tsx";
 import { sendWith } from "../../send-with.ts";
 import { StatusPanel } from "../../status.tsx";
+import { focusLost, useLiveSearch } from "../../use-live-search.ts";
 import { Simulation } from "../simulation.tsx";
 import { Sums } from "./sums.tsx";
 import { searchStep } from "./actions.ts";
@@ -36,12 +40,21 @@ export function PaymentSearch({
 }) {
   const [state, act, pending] = useStep(searchStep, START);
   const [reference, setReference] = useState("");
+  const { press, current, onItsWay, offline } = useLiveSearch({
+    words: reference,
+    onWords: setReference,
+    searchable: "reference" in referenceOf(reference),
+    pending,
+    pause: COUNTED_PAUSE_MS,
+    answer: state,
+  });
   const shown = useRef<SearchState | null>(null);
   useEffect(() => {
     const before = shown.current;
     shown.current = state;
-    if (before === null) return;
-    // The button pressed was disabled while the step ran, so focus would be lost (T51).
+    // What the words typed found is said, and whoever types keeps the focus; the button pressed to go back
+    // is gone (T51).
+    if (before === null || !focusLost()) return;
     const target =
       state.view === "found"
         ? "results-title"
@@ -57,6 +70,7 @@ export function PaymentSearch({
     return <Refused operation="searchStudioPayments" scope="action" roles={state.roles} reference={state.reference} />;
   }
   const start = state.view === "start" ? state : null;
+  const found = state.view === "found" && current ? state : null;
   const invalid =
     start?.invalid === undefined
       ? null
@@ -86,11 +100,12 @@ export function PaymentSearch({
                 }}
               />
             </label>
-            <button type="submit" className="primary" disabled={pending}>
-              <Doing pending={pending} busy={t("payments.search.searching")}>
-                {t("payments.search.submit")}
-              </Doing>
-            </button>
+            <SearchPress ref={press} className="primary" shown={start?.problem !== undefined} disabled={pending}>
+              {t("payments.search.submit")}
+            </SearchPress>
+            <LiveStatus pending={onItsWay} offline={offline}>
+              {found === null ? null : foundWords(found.found)}
+            </LiveStatus>
           </div>
           <p id="reference-error" className="field-error" role="alert">
             {invalid}
@@ -98,19 +113,27 @@ export function PaymentSearch({
         </form>
       </search>
       {start?.problem === undefined ? null : <ProblemPanel problem={start.problem} />}
-      {state.view === "found" ? (
+      {found === null ? (
+        children
+      ) : (
         <Results
-          found={state.found}
-          at={state.at}
-          simulated={!simulated && state.found.items.some((item) => item.simulated)}
+          found={found.found}
+          at={found.at}
+          simulated={!simulated && found.found.items.some((item) => item.simulated)}
           act={act}
           pending={pending}
+          onBack={() => {
+            setReference("");
+          }}
         />
-      ) : (
-        children
       )}
     </>
   );
+}
+
+function foundWords({ items }: FoundPayments): string {
+  if (items.length === 0) return t("payments.search.noneTitle");
+  return items.length === 1 ? t("payments.search.countOne") : t("payments.search.countMany", { count: items.length });
 }
 
 function Results({
@@ -119,16 +142,24 @@ function Results({
   simulated,
   act,
   pending,
+  onBack,
 }: {
   readonly found: FoundPayments;
   readonly at: string;
   readonly simulated: boolean;
   readonly act: Act;
   readonly pending: boolean;
+  readonly onBack: () => void;
 }) {
   const { items, more, serverTime: now } = found;
   const back = (
-    <form action={act} onSubmit={sendWith(act)}>
+    <form
+      action={act}
+      onSubmit={(event) => {
+        onBack();
+        sendWith(act)(event);
+      }}
+    >
       <button type="submit" name="intent" value="back" className="link-button" disabled={pending}>
         {t("payments.search.back")}
       </button>
@@ -150,7 +181,7 @@ function Results({
   return (
     <section className="stack" aria-labelledby="results-title">
       <h2 id="results-title" tabIndex={-1}>
-        {items.length === 1 ? t("payments.search.countOne") : t("payments.search.countMany", { count: items.length })}
+        {foundWords(found)}
       </h2>
       <Simulation on={simulated} />
       {refreshed}

@@ -52,10 +52,13 @@ async function openProposal(page: Page, context: BrowserContext, example = "web-
 
 /** Looks for a published product in the open form, and waits for what it found. */
 async function search(page: Page, q: string): Promise<Locator> {
-  await form(page).getByRole("searchbox", { name: "Nom, marque, modèle ou code-barres" }).fill(q);
-  await form(page).getByRole("button", { name: "Chercher", exact: true }).click();
+  const words = form(page).getByRole("searchbox", { name: "Nom, marque, modèle ou code-barres" });
+  await words.fill(q);
   const results = form(page).getByRole("group", { name: `Résultats pour «\u00a0${q}\u00a0»` });
-  await expect(results.locator("legend")).toBeFocused();
+  await expect(results).toBeVisible();
+  // What it found is said, and the focus stays with the words.
+  await expect(form(page).locator(".live-status")).toHaveText(`Résultats pour «\u00a0${q}\u00a0»`);
+  await expect(words).toBeFocused();
   return results;
 }
 
@@ -111,7 +114,7 @@ test("a published product found by its name is checked, then matched: Studio say
   await row(page, "Chercher un produit existant").click();
   // Nothing to choose from yet: the search alone.
   await expect(form(page).getByRole("radio")).toHaveCount(0);
-  await expect(form(page).getByRole("button")).toHaveText(["Chercher"]);
+  await expect(form(page).getByRole("button")).toHaveCount(0);
   const results = await search(page, "tele 43");
   // Studio's catalog answers a family and a draft too (the contract's example): only the published
   // variants are offered.

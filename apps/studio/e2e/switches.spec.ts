@@ -353,10 +353,8 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
   const words = search.getByRole("searchbox", { name: "Commerce ou boutique (facultatif)" });
   await expect(words).toHaveAccessibleDescription(/^Pour un seul commerce ou une seule boutique, cherchez son nom/u);
   await words.fill("  awa ");
-  await search.getByRole("button", { name: "Chercher" }).click();
-  await expect(page).toHaveURL(/\/reglages\/fonctions\/nouveau\?commerce=\+*awa\+*$/u);
-  const found = page.locator("#merchant-results");
-  await expect(found).toBeFocused();
+  await expect(page).toHaveURL(/\/reglages\/fonctions\/nouveau\?commerce=awa$/u);
+  const found = search.locator("p:not(#merchant-search-help)");
   await expect(found).toHaveText(
     /^Résultats pour «\sawa\s»\s: choisissez le commerce ou une de ses boutiques dans «\sOù\s»\.$/u,
   );
@@ -368,7 +366,19 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
     "Maison Awa · Gounghin",
     "Boutique Awa · Pissy",
   ]);
-  await expect(words).toHaveValue("awa");
+  // The field keeps what's typed as it's typed, and the focus; what it found is said, once.
+  await expect(words).toHaveValue("  awa ");
+  await expect(words).toBeFocused();
+  await expect(search.getByRole("status")).toHaveText(/^Résultats pour «\sawa\s»/u);
+  // Emptied, the place chosen stays: the field is there to find it, no more.
+  await where.selectOption("branch:br_boutique_awa_pissy");
+  await words.fill("");
+  await expect(page).toHaveURL(/\/reglages\/fonctions\/nouveau$/u);
+  await expect(where).toHaveValue("branch:br_boutique_awa_pissy");
+  await words.fill("  awa ");
+  await expect(found).toBeVisible();
+  await expect(where).toHaveValue("branch:br_boutique_awa_pissy");
+  await resetSeen();
   await accessible(page);
   await shoot(page, "S14-nouvel-interrupteur-commerce", ["1280", "390"]);
   await ask(page, "requests", "branch:br_boutique_awa_pissy", "Désactiver");
@@ -410,7 +420,7 @@ test("the switch that may suspend a shop says that its money waits (T42)", async
 
 test("a merchant search that finds nothing, fails or finds more says so", async ({ page, context }) => {
   await open(page, context, `${NEW}?commerce=zzz`, { listStudioShops: "example=empty" });
-  const found = page.locator("#merchant-results");
+  const found = page.getByRole("search").locator("p:not(#merchant-search-help)");
   const where = page.getByRole("combobox", { name: "Où", exact: true });
   await expect(found).toHaveText(/^Aucun commerce ne correspond à «\szzz\s»\.$/u);
   // The localities and zones stay offered.
@@ -418,7 +428,6 @@ test("a merchant search that finds nothing, fails or finds more says so", async 
   await mock(context, { ...SWITCHES, listStudioShops: "code=502" });
   await page.goto(`${NEW}?commerce=awa`);
   await expect(found).toHaveText("La recherche de commerces ne répond pas pour le moment. Réessayez.");
-  await expect(found).toBeFocused();
   await expect(where).toHaveValue("locality:loc_ouagadougou");
   await expect(page.locator("option[value^='merchant:'], option[value^='branch:']")).toHaveCount(0);
   // More merchants behind the first page: the page says to narrow the name.
