@@ -30,6 +30,8 @@ One pure function, `posting` (`packages/domain/src/money/posting.ts`), says whic
 | `taken_back_covered` | It comes out of what the order still holds | The refunds on their way; whether the goods were handed over |
 | `taken_back_borne_by_shop`, `taken_back_lost` | An approved correction says who bears the rest | What the shop kept |
 | `partner_fee`, `money_out_unexplained` | The statement's own lines | The line's sum |
+| `money_out_lost` | An approved correction: money out that nobody owed (`docs/plans/stage-4-corrections.md`) | What left |
+| `own_money_in` | An approved correction: what Mon Bro put at the partner itself (`docs/plans/stage-4-own-money.md`) | What came in |
 
 The plan's last row, a correction « as proposed », comes with slice 9, which decides what a correction of a difference may be.
 

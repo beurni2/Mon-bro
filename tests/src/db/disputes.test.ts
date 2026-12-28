@@ -327,6 +327,7 @@ describe("a decision about the shop's money (0063; FQ128; T32, T54)", () => {
       expect(await saying(tx, decided(held, { ...unsaid, case: back, side: { outcome: "given_back" } }))).toBe(REFUSED);
       expect(await of({ refund_xof: null })).toBe(CHECK);
       expect(await of({ still_held_by: ["dispute"] })).toBe("none");
+      expect(await of({ still_held_by: ["loss_to_cover"] })).toBe("none");
       expect(await of({ still_held_by: ["anything"] })).toBe(CHECK);
       expect(ours.payment).toBeTypeOf("string");
     }),

@@ -159,6 +159,7 @@ describe("one proposed on a case (FQ127; T43)", () => {
         ["about nothing", { case_id: null }, REFUSED],
         ["about another kind of case", { case_id: beside }, REFUSED],
         ["of a difference's kind", { kind: "keep_ours" }, CHECK],
+        ["of what Mon Bro puts in itself", { kind: "own_money" }, CHECK],
         ["with no word for its shop", { shop_message: null }, CHECK],
         ["with a blank one", { shop_message: " " }, CHECK],
         ["with one too long", { shop_message: "é".repeat(1_001) }, CHECK],

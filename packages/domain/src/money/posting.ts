@@ -31,6 +31,8 @@ export type Account =
   | "reversals_to_allocate"
   /** Lost, by an approved correction (FQ127): taken back by the partner, or out of it by its mistake. */
   | "losses_allocated"
+  /** What Mon Bro itself put at the partner, for the losses and the partner's fees that it bears (FQ128). */
+  | "own_funds"
   | "buyer_fees"
   | "merchant_fees"
   | "partner_fees";
@@ -55,6 +57,7 @@ const GROWS: Readonly<Record<Account, Side>> = {
   unexplained_funds: "credit",
   reversals_to_allocate: "debit",
   losses_allocated: "debit",
+  own_funds: "credit",
   buyer_fees: "credit",
   merchant_fees: "credit",
   partner_fees: "debit",
@@ -127,7 +130,12 @@ export type MoneyEvent =
    * buyer had it, by a refund that left twice or for too much, it's on their debit, and counts as given back to them: what
    * they're owed later is less by as much (T39).
    */
-  | { readonly kind: "money_out_lost"; readonly amount: number };
+  | { readonly kind: "money_out_lost"; readonly amount: number }
+  /**
+   * An approved correction: money that came in and that Mon Bro itself put there, so that no buyer's nor shop's pays for
+   * what it bears (FQ128). It's no payment's, so it's posted outside any debit.
+   */
+  | { readonly kind: "own_money_in"; readonly amount: number };
 
 function francs(value: number, name: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -319,6 +327,11 @@ export function posting(held: Balances, event: MoneyEvent): readonly Line[] {
     case "money_out_lost": {
       const amount = positive(event.amount, "the money lost");
       return entry({ losses_allocated: amount }, { partner_clearing: amount });
+    }
+    case "own_money_in": {
+      if (Object.keys(held).length > 0) throw new RangeError("money: what Mon Bro puts in is no debit's");
+      const amount = positive(event.amount, "what Mon Bro put in");
+      return entry({ partner_clearing: amount }, { own_funds: amount });
     }
   }
 }
