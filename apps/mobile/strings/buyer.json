@@ -1728,7 +1728,8 @@
     "reasons": {
       "price_difference": "Différence à te rembourser sur ton moyen de paiement.",
       "minimum_not_met": "Minimum non atteint",
-      "seller_cancelled": "Annulé par la boutique",
+      "seller_cancelled": "La boutique a annulé ce Plan d’offre.",
+      "plan_cancelled": "Mon Bro a annulé ce Plan d’offre.",
       "buyer_cancelled": "Ta participation est annulée.",
       "not_supplied": "La boutique ne peut pas fournir le produit.",
       "no_place": "Paiement reçu, aucune place disponible",

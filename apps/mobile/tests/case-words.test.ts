@@ -15,11 +15,11 @@ const { asked, late, answered, givenBack, agreed, owes, owesLess, returned, agai
 
 test("who reads which: a payout's for whoever follows the money, any other for whoever manages the branch (T20)", () => {
   const read = (capabilities: string[]) =>
-    (["dispute", "payment_taken_back", "sale", "restriction", "payout"] as const).filter((kind) =>
+    (["dispute", "payment_taken_back", "not_collected", "sale", "restriction", "payout"] as const).filter((kind) =>
       words.mayReadCase(kind, capabilities),
     );
-  expect(read(OWNER)).toHaveLength(5);
-  expect(read(["manage_branches"])).toEqual(["dispute", "payment_taken_back", "sale", "restriction"]);
+  expect(read(OWNER)).toHaveLength(6);
+  expect(read(["manage_branches"])).toEqual(["dispute", "payment_taken_back", "not_collected", "sale", "restriction"]);
   expect(read(["view_settlements"])).toEqual(["payout"]);
   expect(read(["answer_requests", "confirm_pickups", "adjust_stock", "confirm_prices"])).toEqual([]);
   expect([["manage_branches"], ["view_settlements"], ["confirm_pickups"], []].map(words.mayReadCases)).toEqual([
@@ -234,6 +234,10 @@ test("a payment taken back, a payout, a restriction: each its own title, with wh
     null,
   ]);
   expect(viewOf({ ...mine, kind: "sale", sale: takenBack.sale }).title).toBe("Votre question sur une vente");
+  // The server opens this one: a plan's buyer didn't come by the last day (FQ135).
+  expect(viewOf({ ...mine, kind: "not_collected", sale: takenBack.sale }).title).toBe(
+    "Un produit n’a pas été retiré à temps",
+  );
   expect(viewOf({ ...mine, kind: null }).title).toBe("Votre dossier avec Mon Bro");
 });
 

@@ -36,8 +36,9 @@ import {
   reservation,
   RESERVATION_SENTINELS,
   sent,
-  session,
   SERVER_TIME,
+  serverClockRuns,
+  session,
   theirOffer,
   WEND_PICKUP,
   world,
@@ -674,6 +675,8 @@ test("a cancellation whose answer was lost is read again at once: made, the page
 
 test("at its deadline by the server's time it reads expired, nothing to cancel (T1)", async () => {
   signIn();
+  // The page is read again meanwhile, and the server says its own time each time.
+  serverClockRuns();
   const { offer } = offered();
   const made = reservation(offer, { deadline: "2026-12-09T08:01:00.000Z" });
   await open(`/reservations/${made.id}`);
