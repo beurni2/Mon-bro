@@ -144,7 +144,8 @@ export interface Plan extends PlanLine {
   /** What goes back to the buyers of a plan that failed or was cancelled. */
   readonly backXof: number | null;
   readonly cancelled: { readonly at: string; readonly by: "shop" | "mon_bro" } | null;
-  /** What cancelling it now would give back, and to how many; null once its result is fixed or it's cancelled. */
+  /** What cancelling it now would give back, and to how many: fewer than `confirmed` when the partner gave a payment
+   * back after the close. Null once its result is fixed or it's cancelled. */
   readonly ifCancelled: { readonly buyers: number; readonly backXof: number } | null;
   readonly decisions: readonly PlanDecision[];
   readonly serverTime: string;
@@ -323,7 +324,13 @@ export const pickPlan = (value: unknown): Plan | null =>
             backXof: must(record(plan["if_cancelled"])["back_xof"], amount),
           };
     agree((ifCancelled !== null) === isRunning(state));
-    agree(ifCancelled === null || ifCancelled.buyers === line.confirmed);
+    // A buyer whose payment the partner gave back after the close still counts for the price (T36), and gets nothing
+    // more: only a plan whose result is awaited may owe fewer than it counts.
+    agree(
+      ifCancelled === null ||
+        ifCancelled.buyers === line.confirmed ||
+        (state === "verifying" && ifCancelled.buyers < line.confirmed),
+    );
     // One cancelled after its close keeps its last list.
     agree(state === "cancelled" || (close === null) === isBeforeEnd(state));
     agree((pickups !== null) === (state === "successful"));

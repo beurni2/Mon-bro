@@ -94,6 +94,9 @@ describe("what may be done with a plan", () => {
     expect(pickPlan(answer("running"))?.ifCancelled).toEqual({ buyers: 24, backXof: 72_000 });
     expect(pickPlan(answer("collecting"))?.ifCancelled).toBeNull();
     expect(pickPlan(changed(answer("running"), "if_cancelled", undefined))).toBeNull();
+    // One payment the partner gave back after the close: it counts for the price (T36), and brings its buyer nothing more.
+    const givenBack = changed(answer("verifying"), "if_cancelled", { buyers: 27, back_xof: 81_000 });
+    expect(pickPlan(givenBack)).toMatchObject({ confirmed: 28, ifCancelled: { buyers: 27, backXof: 81_000 } });
     expect(pickPlan(changed(answer("cancelled"), "if_cancelled", { buyers: 1, back_xof: 0 }))).toBeNull();
   });
 });
@@ -334,6 +337,7 @@ describe("one plan", () => {
       ["verifying", "close.listed", 31],
       ["running", "tiers.2.current", false],
       ["running", "if_cancelled.buyers", 23],
+      ["verifying", "if_cancelled.buyers", 29],
       ["unsuccessful", "tiers.0.current", true],
       ["cancelled", "tiers.1.current", true],
       ["fewer", "close.not_counted.0.reason", "bored"],

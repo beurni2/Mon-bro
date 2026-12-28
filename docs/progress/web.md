@@ -139,7 +139,8 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #463, merged on 2026-12-27 (`08282546b`): the picture a messenger shows with a Plan d'offre's link.
     - PR #474, merged on 2026-12-27 (`bc637ffef`): Studio's page for Plans d'offre, to read (S06).
     - PR #481, merged on 2026-12-27 (`3abdd2c76`): what an administrator does with a Plan d'offre (S06).
-- **In progress:** `web/st6-plan-words`: a payment's plan, and an archived product's plans; PR #485, waiting for its approval.
+    - PR #485, merged on 2026-12-27 (`d560fdf14`): a payment's plan, an archived product's plans, and three words of Plans d'offre before the server sends them.
+- **In progress:** `web/st6-plan-taken-back`: a payment given back before a plan's result; PR #487, waiting for its approval.
 - **Next:** slice 7's other words about plans, which wait for the api lane; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
