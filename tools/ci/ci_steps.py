@@ -46,8 +46,9 @@ out the step and its TARGETS entry, since every step needs its target. The other
 their targets:
 
   setup-pnpm    checks that the runner's `node` and the repository's .nvmrc (when present) are
-                toolchain.NODE_MAJOR, then installs the pnpm that package.json's `packageManager`
-                names, from the tarballs pnpm-lock.yaml pins (below)
+                toolchain.NODE_MAJOR, and the first no older than its NODE_VERSION, then installs
+                the pnpm that package.json's `packageManager` names, from the tarballs
+                pnpm-lock.yaml pins (below)
   install       pnpm install --frozen-lockfile
   audit         pnpm audit --prod: fails on a high or critical advisory in a production
                 dependency; the whole tree's advisories, dev tools' included, are printed, not
@@ -837,12 +838,16 @@ class Steps:
     # Steps
 
     def node_problem(self):
-        """Why the runner's Node or the repository's .nvmrc isn't toolchain.NODE_MAJOR, or None."""
+        """Why the runner's Node or the repository's .nvmrc isn't toolchain.NODE_MAJOR, or the
+        runner's is older than toolchain.NODE_VERSION; or None."""
         code, out = self.shell.output(["node", "--version"])
-        found = re.fullmatch(r"v(\d+)\.\d+\.\d+", out.strip()) if code == 0 else None
+        found = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", out.strip()) if code == 0 else None
         if not found or int(found.group(1)) != toolchain.NODE_MAJOR:
             return (f"the runner's node is {out.strip()!r}, not Node {toolchain.NODE_MAJOR} "
-                    "(tools/ci/toolchain.py and ci.yml disagree)")
+                    "(tools/ci/toolchain.py and the workflow disagree)")
+        if tuple(map(int, found.groups())) < tuple(map(int, toolchain.NODE_VERSION.split("."))):
+            return (f"the runner's node is {out.strip()!r}, older than {toolchain.NODE_VERSION} "
+                    "(tools/ci/toolchain.py's NODE_VERSION)")
         if os.path.isfile(self.path(".nvmrc")):
             with open(self.path(".nvmrc"), encoding="utf-8") as f:
                 pinned = f.read().strip()

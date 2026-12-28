@@ -32,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import ops_steps  # noqa: E402
+import toolchain  # noqa: E402
 
 MAIN = {"GITHUB_REF": "refs/heads/main"}
 # A value for each script's required options, so that it passes.
@@ -727,7 +728,7 @@ def script_job(name):
              {"name": "check-commit", "timeout-minutes": limit["check-commit"],
               "env": {"GITHUB_TOKEN": "${{ github.token }}"}, "run": "python3 tools/ci/deploy_dev_steps.py check-commit"},
              {"uses": pinned["actions/setup-node"], "timeout-minutes": limit["setup-node"],
-              "with": {"node-version": "26", "package-manager-cache": "false"}},
+              "with": {"node-version": toolchain.NODE_VERSION, "package-manager-cache": "false"}},
              {"run": "python3 tools/ci/ci_steps.py setup-pnpm", "timeout-minutes": limit["setup-pnpm"]},
              {"run": "python3 tools/ci/ci_steps.py install", "timeout-minutes": limit["install"]}]
     if script.flyctl:

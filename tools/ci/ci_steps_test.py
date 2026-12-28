@@ -86,7 +86,7 @@ class FakeShell:
         if cmd[:2] == ["node", "--version"]:
             # setup-pnpm checks the runner's Node first: kept apart from `commands` too.
             self.queries.append(cmd)
-            return self.outputs.get("node", (0, f"v{toolchain.NODE_MAJOR}.14.0\n"))
+            return self.outputs.get("node", (0, f"v{toolchain.NODE_VERSION}\n"))
         if cmd[:3] == ["pnpm", "config", "get"]:
             self.queries.append(cmd)
             if callable(self.pnpm_reading):
@@ -1523,8 +1523,39 @@ class NodePinTest(StepsTest):
     """setup-pnpm checks the runner's Node and the repository's .nvmrc against
     toolchain.NODE_MAJOR before anything else, workspace or not."""
 
-    def test_the_pin_is_node_26(self):
+    def test_the_pin_is_one_release_of_node_26(self):
+        self.assertRegex(toolchain.NODE_VERSION, r"\A26\.\d+\.\d+\Z")
         self.assertEqual(toolchain.NODE_MAJOR, 26)
+
+    def test_every_workflow_asks_for_that_release(self):
+        """Each setup-node names it, whole: a major alone is whatever the runner's image holds."""
+        folder = os.path.join(os.path.dirname(os.path.dirname(HERE)), ".github", "workflows")
+        for name in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                text = f.read()
+            with self.subTest(workflow=name):
+                asked = re.findall(r"\bnode-version:\s*([^\s,}]+)", text)
+                self.assertEqual(len(asked), text.count("actions/setup-node@"))
+                self.assertEqual({value.strip("\"'") for value in asked} - {toolchain.NODE_VERSION}, set())
+                self.assertNotIn("node-version-file", text)
+
+    def test_an_older_release_of_the_major_fails_and_a_newer_one_passes(self):
+        # A release of its own, so that no case has to be written again when the pin moves.
+        pinned = mock.patch.object(toolchain, "NODE_VERSION", "26.15.1")
+        pinned.start()
+        self.addCleanup(pinned.stop)
+        for older in ["v26.14.9", "v26.15.0", "v26.2.0"]:
+            with self.subTest(older=older):
+                shell = PackingShell(outputs={"node": (0, older + "\n")})
+                code, out = self.step("setup-pnpm", shell=shell)
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"older than {toolchain.NODE_VERSION}", out)
+                self.assertEqual(shell.commands, [])
+        os.remove(os.path.join(self.repo.root, "package.json"))
+        for newer in ["v26.15.1", "v26.15.2", "v26.16.0", "v26.100.0"]:
+            with self.subTest(newer=newer):
+                shell = PackingShell(outputs={"node": (0, newer + "\n")})
+                self.assertEqual(self.step("setup-pnpm", shell=shell)[0], 0)
 
     def test_another_runner_major_fails(self):
         for answer in [(0, "v24.11.0\n"), (0, "v260.1.0\n"), (0, "26\n"), (1, "")]:
