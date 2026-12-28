@@ -142,7 +142,8 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #485, merged on 2026-12-27 (`d560fdf14`): a payment's plan, an archived product's plans, and three words of Plans d'offre before the server sends them.
     - PR #487, merged on 2026-12-28 (`3196735fb`): a plan whose result is awaited opens when the partner already gave a payment back.
     - PR #491, merged on 2026-12-28 (`3bd0ab6ae`): Studio's pages for the two cases about a plan's purchase, before the server sends them.
-- **In progress:** `web/st6-shop-words`: what Studio says of Plans d'offre on a shop's page and before a switch is turned off; PR #496, waiting for its approval.
+    - PR #496, merged on 2026-12-28 (`e588f53ad`): what Studio says of Plans d'offre on a shop's page and before a switch is turned off.
+- **In progress:** `web/st6-ai-mode`: Studio's words for the AI that will fill in a Plan d'offre's conditions; its PR to open.
 - **Next:** slice 7's other words about plans, which wait for the api lane; the founder's signed-in checks of earlier pages on `dev` when they do them.
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».

@@ -1181,7 +1181,8 @@
       "individual_search": "Trouve-moi ça",
       "daily_price_search": "Le Prix du Jour",
       "merchant_product_selection": "Recherche dans Mes produits",
-      "merchant_private_offer": "Offre privée"
+      "merchant_private_offer": "Offre privée",
+      "merchant_offering_plan_creation": "Conditions d’un Plan d’offre"
     },
     "models": {
       "title": "Modèles et consignes",

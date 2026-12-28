@@ -184,11 +184,11 @@ test("Usage IA this month: the whole period, then by mode and by model, the test
 });
 
 test("Usage IA's tables stay within the page at every width, their figures on one line", async ({ page, context }) => {
-  // Four modes and three models.
+  // Four modes, one of them under a cent, the indexing, and three models.
   await open(page, context, "/reglages/ia/usage?periode=last_month", {
     getStudioAiUsage: "example=web-ai-usage-last-month",
   });
-  for (const width of [320, 390, 768, 1023, 1024, 1280, 1600]) {
+  for (const width of [320, 390, 768, 1023, 1024, 1100, 1280, 1600]) {
     await page.setViewportSize({ width, height: 900 });
     for (const table of [byMode(page), byModel(page)]) {
       const [inner, main] = await Promise.all([box(table), box(page.locator("main"))]);
@@ -197,7 +197,21 @@ test("Usage IA's tables stay within the page at every width, their figures on on
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(sideways, `${String(width)} points`).toBeLessThanOrEqual(0);
     if (width < 1024) continue;
-    const lines = await page.locator("main table tbody td").evaluateAll((cells) =>
+    // « moins de 0,01 $ US » may take a second line, its amount whole.
+    const underCent = page.getByRole("cell", { name: "moins de" });
+    expect(await underCent.count()).toBeGreaterThan(0);
+    for (const cell of await underCent.all()) {
+      const amount = await cell.evaluate((words) => {
+        const text = words.firstChild as Text;
+        const range = document.createRange();
+        range.setStart(text, text.data.indexOf("0,01"));
+        range.setEnd(text, text.length);
+        return new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+      });
+      expect(amount, `${String(width)} points`).toBe(1);
+    }
+    const figure = page.locator("main table tbody td").filter({ hasNotText: "moins de" });
+    const lines = await figure.evaluateAll((cells) =>
       cells.map((cell) => {
         const words = document.createRange();
         words.selectNodeContents(cell);
@@ -224,6 +238,7 @@ test("Usage IA last month, chosen in the page: every mode, the indexing, and not
     "Mesure",
     "Toute la période",
     "Trouve-moi ça",
+    "Le Prix du Jour",
     "Recherche dans Mes produits",
     "Offre privée",
     "Indexation du catalogue",
@@ -232,10 +247,11 @@ test("Usage IA last month, chosen in the page: every mode, the indexing, and not
     byMode(page)
       .getByRole("row")
       .filter({ has: page.getByRole("rowheader", { name: measure, exact: true }) });
-  await expect(line("Requêtes").getByRole("cell").first()).toHaveText(`1${NNBSP}680`);
-  await expect(line("Coût").getByRole("cell").first()).toHaveText(USD("0,50"));
+  await expect(line("Requêtes").getByRole("cell").first()).toHaveText(`1${NNBSP}694`);
+  await expect(line("Coût").getByRole("cell").first()).toHaveText(USD("0,51"));
+  await expect(line("Coût").getByRole("cell").nth(2)).toHaveText(`moins de ${USD("0,01")}`);
   await expect(line("Réponses du cache")).toHaveText(
-    new RegExp(`23,8${NNBSP}%\\s*23,07${NNBSP}%\\s*0${NNBSP}%\\s*Sans objet$`, "u"),
+    new RegExp(`23,8${NNBSP}%\\s*0${NNBSP}%\\s*23,07${NNBSP}%\\s*0${NNBSP}%\\s*Sans objet$`, "u"),
   );
   await expect(line("Audio transcrit")).toContainText(`41${NBSP}min${NBSP}15${NBSP}s`);
   await expect(fact(adapter(page), "Requêtes")).toHaveText("40");

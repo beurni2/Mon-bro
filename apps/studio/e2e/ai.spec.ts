@@ -62,8 +62,9 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
     /^Recherche\ssémantique\s*@cf\/google\/embeddinggemma-2\s*Cloudflare\sWorkers\sAI\s*1er\sdécembre\sà\s10\sh$/u,
     /^Transcription\svocale\s*@cf\/openai\/whisper-large-v3-turbo\s*Cloudflare\sWorkers\sAI\s*1er\sdécembre\sà\s10\sh$/u,
   ]);
-  // Le Prix du Jour's mode joins these once the API has it (docs/plans/stage-3-web-price-guidance.md).
-  await expect(rows(page, "Consignes par mode").filter({ hasNotText: "Le Prix du Jour" })).toHaveText([
+  // Le Prix du Jour's mode and a Plan d'offre's conditions join these once the contract's example has them.
+  const coming = /Le Prix du Jour|Conditions d’un Plan d’offre/u;
+  await expect(rows(page, "Consignes par mode").filter({ hasNotText: coming })).toHaveText([
     /^Trouve-moi ça\s*Version \d+\s*Version \d+$/u,
     /^Recherche dans Mes produits\s*Version \d+\s*Version \d+$/u,
     /^Offre privée\s*Version \d+\s*Version \d+$/u,

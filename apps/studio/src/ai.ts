@@ -26,13 +26,14 @@ export const AI_PROVIDERS = ["fake", "cloudflare_workers_ai"] as const;
 /** The thresholds' shares of the month's limit (FQ63, FQ98). */
 const AI_THRESHOLDS = [50, 80, 100] as const;
 
-/** The modes in ai §3's order: Trouve-moi ça's, Le Prix du Jour's (from the api lane's Stage 3, slice 11),
- * then Mes produits', then the private offer's. */
+/** The modes in ai §3's order: Trouve-moi ça's, Le Prix du Jour's, then the shops': Mes produits', the private offer's,
+ * and a Plan d'offre's conditions (once the API has it: the api lane's Stage 6). */
 export const AI_MODES = [
   "individual_search",
   "daily_price_search",
   "merchant_product_selection",
   "merchant_private_offer",
+  "merchant_offering_plan_creation",
 ] as const;
 
 type Assert<T extends true> = T;

@@ -200,7 +200,7 @@ function Measures({
   return (
     <section className="stack" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      <table className="datatable worklist" role="table" aria-labelledby={id}>
+      <table className="datatable worklist measures" role="table" aria-labelledby={id}>
         <thead role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader">
