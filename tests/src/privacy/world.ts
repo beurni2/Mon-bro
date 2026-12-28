@@ -5205,7 +5205,8 @@ export async function plantWorld(
    * The two buyers' places in the plan `joined`, as joinCampaign leaves one: the owning buyer's, which the partner's word
    * then confirmed; the other's, still being paid. And the owning buyer's, paid, in `ended`, which its shop then cancels
    * (`by`), its worker still to come; and both in `sold`, decided since: the owning buyer's counted, the other's payment
-   * never came. Each is its buyer's alone (T9), its payment Studio's finance's too.
+   * never came. Each is its buyer's alone (T9), its payment Studio's finance's too; and the order of the one that counted,
+   * a sale since.
    * And a quote of `quoted` that `stranger`, who's no role, holds.
    */
   async function plantPlaces(
@@ -5239,16 +5240,26 @@ export async function plantWorld(
           WHERE id = ${place.paymentId}`;
       });
       // The one still being paid may be what has waited longest: planted before the payments' own.
-      const inStudio = paid ? PAYMENTS : [PAYMENTS, MEASURES];
-      const own = (values: readonly string[], onlyIn: readonly string[], what: string): Sentinel => ({
+      const inStudio = paid ? [PAYMENTS] : [PAYMENTS, MEASURES];
+      // A sale since its plan was decided (0092): finance reads its payment's id and its order among those whose money
+      // isn't its shop's yet (S11; T42), as any sale nobody has collected.
+      const asSale = collects ? [HELD_SALES] : [];
+      const own = (values: readonly string[], onlyIn: readonly string[], what: string, also = asSale): Sentinel => ({
         ...shopSentinel(`${label}: ${what}`, values, [role]),
-        ...{ onlyIn, alsoTo: inStudio },
+        ...{ onlyIn, alsoTo: [...inStudio, ...also] },
       });
       sentinels.push(
         { ...shopSentinel(`${label}: its id`, [place.id], [role]), onlyIn: MY_PLACES },
         own([place.paymentId], [...MY_PLACES, ...MY_PAYMENTS, ...(collects ? MY_COLLECTED : [])], "its payment's id"),
-        own([its.payment], MY_PAYMENTS, "its payment's reference"),
-        { ...shopSentinel(`${label}: its order`, [place.orderId, its.order, ...theirs], []), alsoTo: ONE_PAYMENT },
+        own([its.payment], MY_PAYMENTS, "its payment's reference", []),
+        {
+          ...shopSentinel(`${label}: its order`, [place.orderId, its.order], []),
+          alsoTo: [ONE_PAYMENT, ...asSale],
+        },
+        ...theirs.map((one) => ({
+          ...shopSentinel(`${label}: the partner's reference`, [one], []),
+          alsoTo: ONE_PAYMENT,
+        })),
         shopSentinel(`${label}: its quote`, [place.quoteId], []),
         paid
           ? shopSentinel(`${label}: the partner's page, answered`, [token], [])

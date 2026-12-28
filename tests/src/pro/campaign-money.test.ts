@@ -6,7 +6,7 @@ import { finishPlace, type PartnerAdapter } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Counter, idOf, made, type Person } from "../counter/counter.ts";
-import { call, Places } from "../geography/places.ts";
+import { call, operator, Places } from "../geography/places.ts";
 import { type Json, makeKit } from "../identity/kit.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { Joining } from "./joining.ts";
@@ -107,6 +107,12 @@ const units = async () => {
     WHERE branch_id = ${at.branchId} AND variant_id = ${fan()} AND condition = 'new'`;
   return row === undefined ? [] : [row.on_hand, row.free, row.reserved, row.pooled];
 };
+/** What Studio's finance reads of the shop's sales whose money isn't its own yet (S11; T42): the one its payment paid. */
+async function waits({ paymentId }: Taken): Promise<Json[]> {
+  const finance = await operator(kit, "finance");
+  const page = await call(kit, "GET", `/v1/studio/held-sales?branch_id=${at.branchId}`, finance.access);
+  return (answered(page)["items"] as Json[]).filter((sale) => sale["payment_id"] === paymentId);
+}
 
 describe("the final price for each buyer (F09; T36, T39)", () => {
   it("leaves the rest of it to pay at the shop after a deposit, and gives nothing back", async () => {
@@ -115,6 +121,7 @@ describe("the final price for each buyer (F09; T36, T39)", () => {
     // Read from the decision, before the worker comes, and the same after.
     expect(await money(its)).toEqual(read);
     expect(await payment(its)).not.toHaveProperty("final_price_xof");
+    expect(await waits(its)).toEqual([]);
     expect(await paying.works("campaign.place", its.placeId)).toBe("sold");
     expect(await money(its)).toEqual(read);
     expect(await payment(its)).toMatchObject({
@@ -124,8 +131,9 @@ describe("the final price for each buyer (F09; T36, T39)", () => {
     });
     expect(await taking.booked(its)).toEqual(["successful", null, []]);
     expect(await purchaseOf(its)).toMatchObject([{ state: "ready", campaign: { final_xof: 10_000 } }]);
-    // The shop's share is the deposit, all that was paid online.
+    // The shop's share is the deposit, all that was paid online. It waits for the pickup, as any sale's does (T42).
     expect(await held(its)).toEqual({ partner_clearing: -3_000, conditional_merchant_payable: 3_000 });
+    expect(await waits(its)).toMatchObject([{ state: "waiting", amount_xof: 3_000 }]);
   });
 
   it("gives back what was paid above it, once, and nothing is left to pay (T41)", async () => {
