@@ -27,7 +27,7 @@ import { pickPlace, type Place } from "./payments.ts";
 import { each, whole, yourPartIn, type YourPart } from "./reading.ts";
 import { financeAlone, type StudioRole } from "./roles.ts";
 import { t, type StringKey } from "./strings.ts";
-import { ASKED_KINDS, CASE_KINDS, ofPlan, type CaseKind, type CaseState } from "./support.ts";
+import { CASE_KINDS, ofPlan, type CaseKind, type CaseState } from "./support.ts";
 
 export { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
 
@@ -613,9 +613,9 @@ export const aboutMoney = (c: Pick<SupportCase, "kind">): boolean => takesProofs
 export const openedByServer = (c: Pick<SupportCase, "kind">): boolean => c.kind === "money_recovery" || ofPlan(c.kind);
 
 /** The kinds these roles may ask the queue for (FQ71): finance alone, those about money; support and administration,
- * every one it can be asked for. */
+ * every one. */
 export const kindsFor = (roles: readonly StudioRole[] | null): readonly CaseKind[] =>
-  roles !== null && financeAlone(roles) ? ASKED_KINDS.filter((kind) => MONEY_KINDS.includes(kind)) : ASKED_KINDS;
+  roles !== null && financeAlone(roles) ? CASE_KINDS.filter((kind) => MONEY_KINDS.includes(kind)) : CASE_KINDS;
 
 /** Whether it ends with words for its buyer, or for its shop when it has no buyer: never a Plan d'offre's purchase,
  * whose shop reads the ones written to it alone. */
@@ -1010,7 +1010,7 @@ export function shows(c: SupportCase, sent: ActionBody, since: string): boolean 
 export const caseActionOf = (value: unknown): CaseAction | null => oneOf(CASE_ACTIONS, value);
 export const outcomeOf = (value: unknown): Outcome | null => oneOf(OUTCOMES, value);
 export const caseStateOf = (value: unknown): CaseState | null => oneOf(CASE_STATES, value);
-export const caseKindOf = (value: unknown): CaseKind | null => oneOf(ASKED_KINDS, value);
+export const caseKindOf = (value: unknown): CaseKind | null => oneOf(CASE_KINDS, value);
 
 /** How a decision's end reads: a purchase nobody collected wasn't supplied otherwise than agreed, its money goes back and
  * nothing more is said (FQ135). */

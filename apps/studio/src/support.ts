@@ -9,13 +9,13 @@
 import type { AccountSearchResultBody, AccountViewBody, SupportCasePageBody } from "./api.ts";
 import { t } from "./strings.ts";
 
+/** Every kind of case Studio's queue holds (the contract's StudioCaseKind): an account's, a payment's, a shop's own, and
+ * a Plan d'offre's. An account's page names whichever of them the API gives. */
+export type CaseKind = SupportCasePageBody["items"][number]["kind"];
 /** The kinds a Plan d'offre brings, which the server opens by itself: a purchase nobody collected in time (FQ135), and
- * one the shop can't supply (FQ140). Studio reads and names them before the contract has them. */
-const PLAN_KINDS = ["purchase_not_collected", "purchase_not_supplied"] as const;
-/** Every kind of case Studio's queue holds: an account's, a payment's, a shop's own (the contract's StudioCaseKind),
- * and a Plan d'offre's. An account's page names whichever of them the API gives. */
-export type CaseKind = SupportCasePageBody["items"][number]["kind"] | (typeof PLAN_KINDS)[number];
-export const ofPlan = (kind: CaseKind): boolean => PLAN_KINDS.some((its) => its === kind);
+ * one the shop can't supply (FQ140). */
+const PLAN_KINDS: readonly CaseKind[] = ["purchase_not_collected", "purchase_not_supplied"];
+export const ofPlan = (kind: CaseKind): boolean => PLAN_KINDS.includes(kind);
 export type CaseState = AccountSearchResultBody["items"][number]["cases"][number]["state"];
 export type AccountState = AccountViewBody["account"]["state"];
 export type ActionKind = AccountViewBody["allowed_actions"][number];
@@ -35,8 +35,6 @@ export const CASE_KINDS: readonly CaseKind[] = [
   "deletion_request",
   "other",
 ];
-/** The kinds the queue can be asked for: the API takes a Plan d'offre's once its contract has them. */
-export const ASKED_KINDS: readonly CaseKind[] = CASE_KINDS.filter((kind) => !ofPlan(kind));
 const CASE_STATES: readonly CaseState[] = ["open", "in_review", "resolved", "appealed"];
 const ACCOUNT_STATES: readonly AccountState[] = ["active", "recovery_requested", "deletion_requested"];
 export const ACTION_KINDS: readonly ActionKind[] = ["revoke_sessions", "record_recovery", "record_deletion"];
