@@ -66,7 +66,8 @@ describe("a transaction's limits", () => {
       [SCRIPT_LINK, "0", "0", "60000"],
     ] as const) {
       const sql = pool({ ...link, connections: 1 });
-      const came = await settingsIn(sql);
+      // A server that compiles, as version 17 does unless it's told not to, whatever this one does.
+      await sql`SET jit = on`;
       const want = {
         statement_timeout: statement,
         lock_timeout: lock,
@@ -75,8 +76,13 @@ describe("a transaction's limits", () => {
       };
       expect(await sql.begin((tx) => settingsIn(tx))).toEqual(want);
       expect(await sql.begin("isolation level read committed read only", (tx) => settingsIn(tx))).toEqual(want);
-      // The one connection, after them: as it came.
-      expect(await settingsIn(sql)).toEqual(came);
+      // The one connection, after them: with no limit, as it came, so each was told in the transaction.
+      expect(await settingsIn(sql)).toEqual({
+        statement_timeout: "0",
+        lock_timeout: "0",
+        idle_in_transaction_session_timeout: "0",
+        jit: "on",
+      });
     }
   });
 
