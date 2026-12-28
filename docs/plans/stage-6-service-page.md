@@ -7,7 +7,8 @@
 The worker does what nobody presses a button for: it checks photos, closes a Plan d'offre at its hour, asks the partner what became of a payment, pays shops, tells buyers of a price. When it stopped, or when one of its jobs gave up after ten tries, the log alone said so. Now:
 
 - **Studio's « À traiter » says « Mon Bro a du retard depuis le 2 décembre à 06:10 »,** to an administrator alone, with the way to the page below. Nothing is there while all goes on.
-- **« Service », the first page of « Réglages › Technique »,** says what waits, by what a buyer or a shop misses (« Remboursements », « Photos et documents envoyés »), how much of it and since when. When all is well it's one sentence. It names no job, no code, no error and nobody: whoever repairs it reads the log (T13).
+- **« Travail automatique », the first page of « Réglages › Technique »,** says what waits, by what a buyer or a shop misses (« Remboursements », « Photos et documents envoyés »), how much of it and since when. When all is well it's one sentence. It names no job, no code, no error and nobody: whoever repairs it reads the log (T13).
+  When something waits, it asks whoever reads it to tell the person who looks after the technique if nothing has moved in an hour: the worker may have stopped, or a cause may need repairing.
 - **`GET /v1/health/work`** answers 200 while all goes on and 503 with no body once something is late, so that a check from outside can tell the founder. What watches it is the founder's choice (FQ152) and isn't in this slice.
 - **A job that gave up tries again a day later,** ten more times, each day until it's done. Once its cause is repaired, nobody has to start it again.
 

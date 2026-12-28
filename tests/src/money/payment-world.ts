@@ -251,7 +251,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
       }
       throw new Error("the worker never came to rest");
     },
-    /** What Studio's « Service » would say is late, and how much of it. */
+    /** What Studio's « Travail automatique » would say is late, and how much of it. */
     late: () =>
       sql.begin(async (tx) => (await lateWork(tx, now())).map(({ work, waiting }) => `${work} ${String(waiting)}`)),
     /** Lets time go by: each message and each job at its moment, in order. */

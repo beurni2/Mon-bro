@@ -6,6 +6,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import type { ServiceHealthBody } from "./api.ts";
 import { t } from "./page-strings.ts";
 import { amount, each, instant, must, record, text, whole } from "./reading.ts";
+import { whole as written } from "./usage.ts";
 
 type Work = ServiceHealthBody["late"][number]["work"];
 
@@ -46,7 +47,7 @@ export const pickServiceHealth = (raw: unknown): ServiceHealth | null =>
       const since = must(its["since"], instant);
       return {
         label: t(isWork(work) ? WORDS[work] : "service.work.other"),
-        value: t("service.waiting", { count: waiting, time: formatDateTime(since, { now: serverTime }) }),
+        value: t("service.waiting", { count: written(waiting), time: formatDateTime(since, { now: serverTime }) }),
       };
     });
     return { late, serverTime };

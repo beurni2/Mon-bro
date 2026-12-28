@@ -182,7 +182,7 @@ describe("Studio's areas", () => {
     ]);
     expect(groupPages(REPORT_PAGES, ["admin"]).map((page) => t(page.label))).toEqual(["Demandes", "Avis", "Messages"]);
     expect(groupPages(AI_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
-      "Service",
+      "Travail automatique",
       "Budget IA",
       "Usage IA",
       "Indexation",

@@ -1,4 +1,4 @@
-// Réglages, Technique, Service, and À traiter's line that leads to it, against the contract's mock (spec §33; T6, T9,
+// Réglages, Technique, Travail automatique, and À traiter's line that leads to it, against the contract's mock (spec §33; T6, T9,
 // T13; docs/plans/stage-6-service-page.md): what waits, by what's missed; all going on, in one sentence; administrators
 // alone; the loading, the API not answering, and nothing planted in the answers on the page.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
@@ -21,8 +21,8 @@ async function open(
 
 test("what waits, the oldest first, with how much and since when; nothing to press", async ({ page, context }) => {
   await open(page, context, "/reglages/ia");
-  await page.locator("main").getByRole("link", { name: "Service" }).click();
-  await expect(title(page)).toHaveText("Service");
+  await page.locator("main").getByRole("link", { name: "Travail automatique" }).click();
+  await expect(title(page)).toHaveText("Travail automatique");
   await standsIn(page, "Réglages", { back: "Technique" });
   const late = page.getByRole("region", { name: "Ce qui attend" });
   await expect(late.getByRole("term")).toHaveText(["Remboursements", "Photos et documents envoyés"]);
@@ -30,7 +30,7 @@ test("what waits, the oldest first, with how much and since when; nothing to pre
     /^2 en attente depuis le 2\sdécembre à 06:10$/u,
     /^1 en attente depuis le 2\sdécembre à 07:55$/u,
   ]);
-  await expect(late).toContainText(/Rien n’est perdu\s: Mon Bro réessaie tout seul\./u);
+  await expect(late).toContainText(/Mon Bro réessaie tout seul\. Si rien n’a bougé dans une heure, signalez-le/u);
   await expect(late.getByRole("button")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S14-service");
@@ -54,7 +54,7 @@ test("À traiter's line leads there, for administrators alone, and isn't there w
   await accessible(page);
   await shoot(page, "S01-bureau-retard");
   await line.getByRole("link", { name: "Voir ce qui attend" }).click();
-  await expect(title(page)).toHaveText("Service");
+  await expect(title(page)).toHaveText("Travail automatique");
   for (const example of ["web-overview-late-support", "pilot"]) {
     await mock(context, { getStudioOverview: `example=${example}` });
     await page.goto("/a-traiter");
@@ -84,7 +84,7 @@ test("the loading, the API not answering, and work this Studio has no words for 
   await going;
   await mock(context, { getStudioServiceHealth: "code=502" });
   await page.goto(ADDRESS);
-  const alert = page.getByRole("alert", { name: "Page Service indisponible" });
+  const alert = page.getByRole("alert", { name: "Page indisponible" });
   await expect(alert).toContainText(/Le\sservice\sne\srépond\spas/u);
   await expect(alert.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", ADDRESS);
   await shoot(page, "S14-service-indisponible", ["390"]);

@@ -311,7 +311,7 @@ export const PAGES: readonly Shown[] = [
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
   { path: "/reglages/ia", heading: "Technique", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },
-  { path: "/reglages/ia/service", heading: "Service", forms: 0 },
+  { path: "/reglages/ia/service", heading: "Travail automatique", forms: 0 },
   { path: "/reglages/ia/budget", heading: "Budget IA", forms: 0 },
   { path: "/reglages/ia/usage", heading: "Usage IA", forms: 1 },
   { path: "/catalogue/recherches-sans-resultat", heading: "Recherches sans résultat", forms: 0 },

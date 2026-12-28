@@ -132,7 +132,7 @@ test("a page below a list leads back to it, and a short list's pages lead back t
   await expect(title(page)).toHaveText("Technique");
   await standsIn(page, "Réglages", { tab: "Technique" });
   await expect(page.locator("main").getByRole("link")).toHaveText([
-    "Service",
+    "Travail automatique",
     "Budget IA",
     "Usage IA",
     "Indexation",

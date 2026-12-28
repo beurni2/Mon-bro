@@ -1,4 +1,4 @@
-// Réglages, Technique, Service (spec §33; ADR-073; docs/plans/stage-6-service-page.md; T1, T9, T13): what Mon Bro should
+// Réglages, Technique, Travail automatique (spec §33; ADR-073; docs/plans/stage-6-service-page.md; T1, T9, T13): what Mon Bro should
 // have done by itself and hasn't, each by what a buyer or a shop misses, how much of it and since when; one sentence when
 // all goes on. Nothing to press: Mon Bro tries again by itself. Administrators read it (the contract's roles); the answer
 // is picked field by field (src/service.ts). A session the API no longer takes (401) is signed out at /deconnexion; a

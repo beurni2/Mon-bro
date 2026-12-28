@@ -23,6 +23,12 @@ describe("what Mon Bro hasn't done by itself", () => {
     expect(pickServiceHealth(contractExample("getStudioServiceHealth", "well"))).toEqual({ late: [], serverTime: NOW });
   });
 
+  it("writes a long count as every other", () => {
+    expect(pickServiceHealth(one({ work: "search", waiting: 1234 }))?.late[0]?.value).toMatch(
+      /^1\u202F234 en attente/u,
+    );
+  });
+
   it("has words for each work the contract names, and a line for one it doesn't yet", () => {
     const works = (LateWork.properties.work as unknown as { enum: string[] }).enum;
     const labels = works.map((work) => pickServiceHealth(one({ work }))?.late[0]?.label);

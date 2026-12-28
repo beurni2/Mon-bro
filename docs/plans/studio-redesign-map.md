@@ -296,9 +296,9 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S14 / IA / Budget | `S14-ia-budget` | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | built | `ai.spec.ts` |
 | S14 / IA / Budget atteint | `S14-ia-budget-atteint` | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | built | `ai.spec.ts` |
 | S14 / IA et opérations | `S14-ia-et-operations` | none | `/reglages/ia` | FS-13 | 1 | built | `navigation.spec.ts` |
-| S14 / Service | `S14-service` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
-| S14 / Service / Tout avance | `S14-service-tout-avance` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
-| S14 / Service / Indisponible | `S14-service-indisponible` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
+| S14 / Travail automatique | `S14-service` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
+| S14 / Travail automatique / Tout avance | `S14-service-tout-avance` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
+| S14 / Travail automatique / Indisponible | `S14-service-indisponible` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
 | W03 / Fiche | `W03-fiche` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Restreinte ou fermée | `W03-restreinte-ou-fermee` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Introuvable | `W03-introuvable` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
