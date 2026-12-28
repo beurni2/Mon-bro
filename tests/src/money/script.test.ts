@@ -86,6 +86,7 @@ async function stage(world: PaymentWorld) {
     const refused = await playMoney(
       {
         ...{ sql, clock: world.clock, plays: world.plays },
+        pause: () => Promise.resolve(),
         numberAt: (position) => {
           if (position !== "1") throw new MoneyScriptError("buyer= takes a place");
           return phone;
@@ -439,7 +440,7 @@ describe("what it plays, on made-up money", () => {
       await expect(
         playMoney(
           {
-            ...{ sql, clock: world.clock, numberAt: () => at.phone },
+            ...{ sql, clock: world.clock, numberAt: () => at.phone, pause: () => Promise.resolve() },
             plays: { ...world.plays, takeBack: () => Promise.reject(broken) },
           },
           actsOf(`take-back; payment=${paid}`),

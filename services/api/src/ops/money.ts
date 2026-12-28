@@ -3,7 +3,8 @@
 // account, starts its payment, gives its final price, ends it or hands it over, by the functions Stage 6 will call; and
 // it says what the simulated partner does by itself. It never says what became of a payment, nor calls the partner:
 // `dev`'s worker does, and the partner's own word confirms the money. Nor does it send a payout: an operator does, in
-// Studio; it only chooses how the partner answers a shop's next one.
+// Studio; it only chooses how the partner answers a shop's next one. A Plan d'offre fills with sample buyers, who join it
+// by the app's own routes (./sample-buyers.ts; docs/plans/stage-6-sample-buyers.md).
 //
 // What it's told and what it prints are public (the runs of a public repository): our references, states, made-up sums
 // and ids that are public already. A buyer is named by their number's place among `dev`'s test numbers (T13).
@@ -16,6 +17,7 @@ import { canPlay, OUTCOME_NAMES, type OutcomeName } from "../money/simulated-out
 import { SIMULATED, type SimulatedPlays } from "../money/simulated-partner.ts";
 import type { Clock } from "../time/clock.ts";
 import { dayOf } from "../time/instants.ts";
+import { ANSWERS, MOST_SAMPLES, SampleBuyers, SampleRefused } from "./sample-buyers.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -28,6 +30,8 @@ export interface MoneyDeps {
   readonly plays: SimulatedPlays;
   /** The n-th of `dev`'s test numbers, from 1; it throws in words of its own for one that isn't there. */
   readonly numberAt: (position: string) => string;
+  /** Waits a second, for what `dev`'s worker does meanwhile. */
+  readonly pause: () => Promise<void>;
 }
 
 /** An act and what it takes: `order=…` may be left out after an `open` of the same run. */
@@ -42,6 +46,9 @@ const ACTS = {
   debit: ["branch", "amount"],
   payout: ["branch", "outcome"],
   show: ["order"],
+  join: ["plan", "buyers", "answer"],
+  leave: ["plan", "buyers"],
+  plan: ["plan"],
 } as const satisfies Record<string, readonly string[]>;
 type ActName = keyof typeof ACTS;
 export const MONEY_ACTS = Object.keys(ACTS) as readonly ActName[];
@@ -93,6 +100,22 @@ export function actsOf(text: string): Act[] {
 
 /** Plays `acts` in order, each on its own, and says what came of each; the first that can't be done stops the rest. */
 export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (line: string) => void): Promise<void> {
+  const buyers = acts.some(({ name }) => PLAN_ACTS.has(name)) ? new SampleBuyers(deps) : undefined;
+  try {
+    await playEach(deps, acts, say, buyers);
+  } finally {
+    await buyers?.close();
+  }
+}
+/** Those about a plan, which its sample buyers do. */
+const PLAN_ACTS: ReadonlySet<ActName> = new Set(["join", "leave", "plan"]);
+
+async function playEach(
+  deps: MoneyDeps,
+  acts: readonly Act[],
+  say: (line: string) => void,
+  buyers: SampleBuyers | undefined,
+): Promise<void> {
   let opened: string | undefined;
   for (const { name, given } of acts) {
     const need = (key: string): string => {
@@ -271,6 +294,30 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
       case "show": {
         const { reference, value } = await onOrder((tx, order) => shown(tx, order.id));
         for (const line of value) say(`show: ${reference}: ${line}`);
+        break;
+      }
+      case "join":
+      case "leave":
+      case "plan": {
+        if (buyers === undefined) throw new Error("money: no sample buyers for an act about a plan");
+        const planId = need("plan");
+        const count = (): number => {
+          const text = need("buyers");
+          const many = /^[1-9]\d?$/u.test(text) ? Number(text) : 0;
+          if (many < 1 || many > MOST_SAMPLES)
+            throw new MoneyScriptError(`${name}: buyers is a number from 1 to ${String(MOST_SAMPLES)}`);
+          return many;
+        };
+        const told = (line: string) => {
+          say(`${name}: ${line}`);
+        };
+        try {
+          if (name === "join") await buyers.join(planId, count(), one("answer", ANSWERS, "paid"), told);
+          else if (name === "leave") await buyers.leave(planId, count(), told);
+          else told(await buyers.standing(planId));
+        } catch (error) {
+          throw error instanceof SampleRefused ? new MoneyScriptError(`${name}: ${error.message}`) : error;
+        }
         break;
       }
     }

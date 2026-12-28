@@ -701,7 +701,7 @@ it("the script `money` leaves a plan's orders alone: it would pay one and forget
   const its = await takes(planId, awa);
   const [order] = await kit.sql<{ reference: string }[]>`
     SELECT o.reference FROM app.paid_order o JOIN app.participation r ON r.order_id = o.id WHERE r.id = ${its.placeId}`;
-  const deps = { sql: kit.sql, clock: kit.clock, plays, numberAt: () => "" };
+  const deps = { sql: kit.sql, clock: kit.clock, plays, numberAt: () => "", pause: () => Promise.resolve() };
   const reference = order?.reference ?? "";
   for (const act of ["pay", "price; amount=12000", "end; because=buyer_cancelled", "hand-over"]) {
     const [name = "", ...rest] = act.split("; ");
