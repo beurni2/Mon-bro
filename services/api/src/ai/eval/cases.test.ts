@@ -120,12 +120,14 @@ const saysCondition = ({ condition, may, asks, orHolds }: Labels) =>
 
 /** Le Prix du Jour's cases, whose filters have a name and a size, and no amount, quantity or condition. */
 const priced = ({ mode }: EvalCase) => mode === "daily_price_search";
+/** Every case about the catalog: a plan's terms have labels of their own (./plans.test.ts checks them). */
+const CATALOG = CASES.filter(({ labels }) => labels.plan === undefined);
 /** The cases a check fails, by id, with what's wrong. */
-const failing = (check: (each: EvalCase, words: string) => readonly string[], among: readonly EvalCase[] = CASES) =>
+const failing = (check: (each: EvalCase, words: string) => readonly string[], among: readonly EvalCase[] = CATALOG) =>
   Object.fromEntries(
     among.map((each) => [each.id, check(each, said(each))] as const).filter(([, why]) => why.length > 0),
   );
-const others = CASES.filter((each) => !priced(each));
+const others = CATALOG.filter((each) => !priced(each));
 
 describe("the cases", () => {
   it("are ai §18.1's counts, each with its own id, words a message may hold and something to score", () => {
@@ -143,21 +145,36 @@ describe("the cases", () => {
         categoriesOf(labels).length +
           (labels.asks?.length ?? 0) +
           (labels.brand?.length ?? 0) +
-          (labels.name?.length ?? 0),
+          (labels.name?.length ?? 0) +
+          (labels.plan === undefined ? 0 : 1),
         id,
       ).toBeGreaterThan(0);
     }
   });
 
   it("have a sample with a tenth of each family, and enough of what each figure counts", () => {
-    const tenth = Object.entries(COUNTS).map(([name, count]) => [name, Math.floor(count / 10)]);
-    const sampled = Object.keys(COUNTS).map((name) => [name, SAMPLE.filter((each) => each.family === name).length]);
-    expect(sampled).toEqual(tenth);
+    // A family of 75 has seven or eight of them, by the place it starts at.
+    const off = Object.entries(COUNTS).filter(([name, count]) => {
+      const sampled = SAMPLE.filter((each) => each.family === name).length;
+      return sampled < Math.floor(count / 10) || sampled > Math.ceil(count / 10);
+    });
+    expect(off).toEqual([]);
+    expect(SAMPLE.length).toBe(CASES.length / 10);
     const having = (part: keyof Labels) => SAMPLE.filter(({ labels }) => labels[part] !== undefined).length;
     expect(having("max")).toBeGreaterThanOrEqual(20);
     expect(having("requirements")).toBeGreaterThanOrEqual(30);
     expect(having("asks") + having("unknown")).toBeGreaterThanOrEqual(15);
     expect(having("finds")).toBeGreaterThanOrEqual(50);
+  });
+
+  it("a plan's have its labels alone, and no other mode's case has them", () => {
+    const mixed = CASES.filter(
+      ({ mode, labels }) =>
+        (mode === "merchant_offering_plan_creation") !== (labels.plan !== undefined) ||
+        (labels.plan !== undefined && Object.keys(labels).length > 1),
+    );
+    expect(mixed.map((each) => each.id)).toEqual([]);
+    expect(CASES.length - CATALOG.length).toBe(95);
   });
 
   it("are named by their place", () => {

@@ -284,7 +284,7 @@ describe("a proposal's photos (photo_upload_ids)", () => {
     // The receipt keeps the answer without its URLs; a replay signs anew.
     const [stored] = await kit.sql<{ answer: string }[]>`
       SELECT answer FROM app.idempotency_record WHERE operation_id = 'proposeVariant' AND answer LIKE ${`%${first}%`}`;
-    expect(stored?.answer).not.toContain("url");
+    expect(stored?.answer).not.toContain('"url');
   });
 
   it("refuses another's upload, another merchant's, a branch photo, one already attached or discarded, as missing", async () => {

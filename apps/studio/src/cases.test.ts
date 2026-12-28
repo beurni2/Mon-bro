@@ -88,7 +88,7 @@ describe("the queue", () => {
     expect(pickSummary({ ...item, problem: "stolen" })).toBeNull();
   });
 
-  it("reads a Plan d'offre's cases, each with its words, the day the server opens the first", () => {
+  it("reads a Plan d'offre's cases, each with its words", () => {
     const money = example("listStudioSupportCases", "money") as { items: Record<string, unknown>[] };
     const read = (kind: string) => {
       const c = pickSummary({ ...money.items[0], kind, opened_by: "studio", problem: undefined });
@@ -295,22 +295,17 @@ describe("what a case and a role allow", () => {
   });
 
   it("asks for every kind, but for finance alone: the ones of its work (FQ71)", () => {
-    // Every kind the contract has: a Plan d'offre's two are read when they come, and not asked for yet.
-    const asked = [
-      ...["pickup_problem", "purchase_problem", "payment_problem", "money_recovery", "shop_sale", "shop_payout"],
-      ...["shop_restriction", "account_recovery", "deletion_request", "other"],
-    ];
-    const money = ["payment_problem", "money_recovery", "shop_sale", "shop_payout"];
+    const plans = ["purchase_not_collected", "purchase_not_supplied"];
+    const money = [...plans, "payment_problem", "money_recovery", "shop_sale", "shop_payout"];
     expect(kindsFor(["finance"])).toEqual(money);
     for (const roles of [["admin"], ["support"], ["finance", "support"], ["finance", "admin"], [], null] as const) {
-      expect(kindsFor(roles), String(roles)).toEqual(asked);
+      expect(kindsFor(roles), String(roles)).toEqual(CASE_KINDS);
     }
     // The same kinds take proofs; a shop's question about its restriction doesn't, though it names no account.
-    const plans = ["purchase_not_collected", "purchase_not_supplied"];
-    expect(CASE_KINDS.filter((kind) => takesProofs({ kind }))).toEqual([...plans, ...money]);
-    expect(CASE_KINDS.filter((kind) => aboutMoney({ kind }))).toEqual([...plans, ...money, "shop_restriction"]);
-    // An address naming a kind the API can't be asked for is read without it.
-    expect([...plans, ...asked].filter((kind) => caseKindOf(kind) !== null)).toEqual(asked);
+    expect(CASE_KINDS.filter((kind) => takesProofs({ kind }))).toEqual(money);
+    expect(CASE_KINDS.filter((kind) => aboutMoney({ kind }))).toEqual([...money, "shop_restriction"]);
+    // An address may name any of them, and no other word.
+    expect([...CASE_KINDS, "purchase"].filter((kind) => caseKindOf(kind) !== null)).toEqual(CASE_KINDS);
     // The server opens a Plan d'offre's by itself, as it does money to get back.
     expect(CASE_KINDS.filter((kind) => openedByServer({ kind }))).toEqual([...plans, "money_recovery"]);
   });

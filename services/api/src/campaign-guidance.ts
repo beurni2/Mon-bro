@@ -191,7 +191,7 @@ export async function discardCampaignGuidance(
  * A plan's terms, as the pipeline reads them: the model is given the words alone, says which of them are about what,
  * and the server reads the numbers and the days there by its own clock, once the session is locked again (T1, T67).
  */
-const WORDS: MessageMode<Reading, never, TermsSaid, string> = {
+export const TERMS_WORDS: MessageMode<Reading, never, TermsSaid, string> = {
   mode: MODE,
   operationId: "sendCampaignGuidanceMessage",
   switchKey: SWITCH,
@@ -226,5 +226,5 @@ export async function sendCampaignGuidanceMessage(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { sessionId, policy } = shopPlace(MODE, deps, request);
-  return sendGuidanceMessage(deps, request, reply, sessionId, WORDS, policy);
+  return sendGuidanceMessage(deps, request, reply, sessionId, TERMS_WORDS, policy);
 }
