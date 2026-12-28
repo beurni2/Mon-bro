@@ -76,6 +76,15 @@
   "notFound": {
     "title": "Page introuvable"
   },
+  "anotherPerson": {
+    "refund": "Une autre personne doit relancer ce remboursement",
+    "payout": "Une autre personne doit envoyer ce versement",
+    "difference": "Une autre personne doit régler cette différence",
+    "case": "Une autre personne doit traiter ce dossier",
+    "buyer": "Vous avez fait cet achat.",
+    "shop": "Vous travaillez dans cette boutique.",
+    "nothing": "Rien à faire sur ce dossier."
+  },
   "common": {
     "pageLoading": "Chargement de la page…",
     "formLoading": "Chargement du formulaire…"
@@ -1172,7 +1181,8 @@
       "individual_search": "Trouve-moi ça",
       "daily_price_search": "Le Prix du Jour",
       "merchant_product_selection": "Recherche dans Mes produits",
-      "merchant_private_offer": "Offre privée"
+      "merchant_private_offer": "Offre privée",
+      "merchant_offering_plan_creation": "Conditions d’un Plan d’offre"
     },
     "models": {
       "title": "Modèles et consignes",
@@ -1739,6 +1749,7 @@
       "more": "Voici les {n} premiers versements. Les autres partiront dans un deuxième envoi.",
       "leftOutTitle": "Ne partent pas",
       "already_sent": "Déjà envoyé",
+      "your_shop": "Vous travaillez dans cette boutique : une autre personne doit envoyer ce versement.",
       "nothing_left": "Ses achats sont maintenant bloqués.",
       "back": "Revenir aux versements",
       "backOne": "Revenir au versement"

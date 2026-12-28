@@ -25,6 +25,7 @@ import {
   CORRECTIONS,
   ONE_DIFFERENCE,
   ONE_PAYOUT,
+  ONE_PLAN_IN_S06,
   ONE_REFUND,
   OPEN_FOR_LEADS,
   OWNER_CASES,
@@ -603,6 +604,14 @@ const placeCells = (whose: "buyer.owner" | "buyer.other", its: Cell): Record<Act
 const buyersPlan = (which: PlantedPlan | "unknown") => (world: World) => ({
   campaign_id: which === "unknown" ? unknownId("pl") : planted(world).campaigns[which],
 });
+
+/** What Studio decides of a plan (S06), each caller for a reason of theirs, which Studio alone reads here. */
+const planDecided =
+  (decision: "stop" | "resume" | "cancel", keyless = false) =>
+  ({ role }: CellContext): Promise<Prepared> => {
+    const why = { ...nameSentinel(`why ${role} would ${decision} a plan`, []), alsoTo: ONE_PLAN_IN_S06 };
+    return Promise.resolve({ body: { decision, reason: why.name }, ...keyed(keyless), sentinels: [why] });
+  };
 
 /** A Plan d'offre's draft (previewBranchCampaign): ten pieces of what `sells` names, two prices, a deposit, days ahead. */
 function campaignDraft(sells: (w: ReturnType<typeof planted>) => string) {
@@ -3001,6 +3010,15 @@ function pickupCells(allowed: Cell): Record<ActiveRole, Cell> {
 }
 
 /**
+ * The same, of a branch's purchases (M16; FQ140): its manager, who may publish its plans, reads those a plan made and no
+ * other, so `itsManager` finds the list empty at the first branch, whose purchases no plan made, and each of them missing.
+ */
+const purchaseCells = (allowed: Cell, itsManager: Cell = allowed): Record<ActiveRole, Cell> => ({
+  ...pickupCells(allowed),
+  "staff.manager": itsManager,
+});
+
+/**
  * For who confirms pickups at the shop that's paid, where a plan made a purchase: its owner; its finance staff FORBIDDEN;
  * anyone else NOT_FOUND.
  */
@@ -3011,6 +3029,28 @@ const collectedAt = (world: World) => {
   const { branch, purchase } = planted(world).campaigns.collected;
   return { branch_id: branch, purchase_id: purchase };
 };
+
+/**
+ * « Je ne peux pas fournir » (reportPurchaseNotSupplied): with the shop's reason, which no answer gives back (T9), under a
+ * fresh key; the key its caller has just used on the purchase `collectedAt` names; or none.
+ */
+const notSupplied =
+  (kind: "fresh" | "replay" | "keyless") =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const reason = nameSentinel("the shop's reason for not supplying", []);
+    const { headers } = keyed(kind === "keyless");
+    const body = { reason: reason.name };
+    if (kind === "replay" && role === "staff.owner") {
+      const { branch_id: branch, purchase_id: purchase } = collectedAt(world);
+      const first = await inject({
+        ...{ method: "POST", url: `/v1/branches/${branch}/purchases/${purchase}/not-supplied`, payload: body },
+        ...{ headers: { ...headers, authorization: `Bearer ${credentials?.access ?? ""}` } },
+        as: { role, audience: "branch" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: ${role}'s first word on it answered ${first.body}`);
+    }
+    return { body, headers, sentinels: [reason] };
+  };
 
 /**
  * A reissue of the held reservation's pickup code (reissuePickupCode; B23; T13), each person's account set
@@ -5495,6 +5535,92 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The shops' plans, every shop's (S06; T7, T9, T13): the three roles', counts alone. The app's sessions FORBIDDEN.
+    operationId: "listStudioCampaigns",
+    states: [
+      { name: "every plan", database: "answers", cells: MONEY_CASE_CELLS(studio(200)) },
+      {
+        name: "those that ended",
+        database: "answers",
+        request: queried({ view: "ended" }),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      },
+      {
+        name: "one shop's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { merchant_id: planted(world).shops.competitor } }),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: MONEY_CASE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One plan (S06; T7, T9, T13, T36): its terms, its numbers and what Mon Bro decided there, and why. Never who takes
+    // part, nor a payment.
+    operationId: "getStudioCampaign",
+    states: [
+      ...(["first", "competitor", "shown", "joined", "over", "sold", "stopped", "withdrawn"] as const).map((which) => ({
+        name: `the plan: ${which}`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      })),
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        cells: MONEY_CASE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Arrêter les nouvelles participations », « Reprendre… », « Annuler le plan » (S06; FQ143; T7, T36, T54, T72):
+    // administration's alone, each with its reason, kept under its operator's name.
+    operationId: "decideStudioCampaign",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyersPlan("deciding"),
+        request: planDecided("stop", true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "resumed before it's stopped",
+        database: "answers",
+        params: buyersPlan("deciding"),
+        request: planDecided("resume"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      ...(["stop", "resume", "cancel"] as const).map((act) => ({
+        name: `a plan that runs, then: ${act}`,
+        database: "answers" as const,
+        params: buyersPlan("deciding"),
+        request: planDecided(act),
+        cells: ADMIN_ONLY(studio(201)),
+      })),
+      {
+        name: "one decided already",
+        database: "answers",
+        params: buyersPlan("sold"),
+        request: planDecided("cancel"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        request: planDecided("stop"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
     // One payment for finance and administration (S09; T7, T9, T56): the partner's word and reference beside ours, never
     // its message; the buyer by their account's reference alone.
     operationId: "getStudioPayment",
@@ -5505,6 +5631,12 @@ export const MATRIX: readonly Row[] = [
         params: paymentAt(which),
         cells: FINANCE_CELLS(studio(200)),
       })),
+      {
+        name: "the payment of a place that counted in a plan since decided",
+        database: "answers",
+        params: (world) => ({ payment_id: planted(world).campaigns.places.counted.payment }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
       {
         name: "an unknown payment",
         database: "answers",
@@ -16062,7 +16194,7 @@ export const MATRIX: readonly Row[] = [
         name: "the counter purchase at the world's first branch",
         database: "answers",
         params: counterAt("counter"),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200), NOT_FOUND_PRO),
       },
       {
         name: "the purchase made at the world's first branch's price of the day",
@@ -16071,7 +16203,7 @@ export const MATRIX: readonly Row[] = [
           branch_id: planted(world).shops.branch,
           purchase_id: planted(world).priced.price.purchase,
         }),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200), NOT_FOUND_PRO),
       },
       {
         name: "the purchase made at that branch's own answer to one buyer: what's due, never whose, nor their question",
@@ -16080,19 +16212,19 @@ export const MATRIX: readonly Row[] = [
           branch_id: planted(world).shops.branch,
           purchase_id: planted(world).priced.answer.purchase,
         }),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200), NOT_FOUND_PRO),
       },
       {
         name: "the handed purchase, collected, with its receipt and who confirmed it",
         database: "answers",
         params: counterAt("handed"),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200), NOT_FOUND_PRO),
       },
       {
         name: "the purchase of a reservation its buyer cancelled",
         database: "answers",
         params: counterAt("held"),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200), NOT_FOUND_PRO),
       },
       {
         name: "the counter purchase at the merchant's second branch, where it isn't",
@@ -16116,7 +16248,7 @@ export const MATRIX: readonly Row[] = [
         name: "an unknown purchase at the world's first branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch, purchase_id: unknownId("pur") }),
-        cells: pickupCells(NOT_FOUND_PRO),
+        cells: purchaseCells(NOT_FOUND_PRO, NOT_FOUND_PRO),
       },
     ],
   },
@@ -16129,21 +16261,21 @@ export const MATRIX: readonly Row[] = [
         name: "the world's first branch: one ready, one collected, one cancelled by its buyer, one past its deadline",
         database: "answers",
         params: leadAt("first"),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200)),
       },
       {
         name: "the ready ones",
         database: "answers",
         params: leadAt("first"),
         request: queried({ view: "ready" }),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200)),
       },
       {
         name: "the collected ones",
         database: "answers",
         params: leadAt("first"),
         request: queried({ view: "collected" }),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200)),
       },
       {
         name: "the counter purchase's reference",
@@ -16151,7 +16283,7 @@ export const MATRIX: readonly Row[] = [
         params: leadAt("first"),
         request: ({ world }) =>
           Promise.resolve({ query: { reference: planted(world).requests.purchases.counter.reference } }),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200)),
       },
       {
         name: "those one plan made, at the branch that published it",
@@ -16165,14 +16297,14 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: leadAt("first"),
         request: ({ world }) => Promise.resolve({ query: { campaign_id: planted(world).campaigns.collected.plan } }),
-        cells: pickupCells(ofBranch(200)),
+        cells: purchaseCells(ofBranch(200)),
       },
       {
         name: "a cursor that isn't one",
         database: "answers",
         params: leadAt("first"),
         request: queried({ cursor: "not an id" }),
-        cells: pickupCells(ofBranch(422, "INVALID_REQUEST")),
+        cells: purchaseCells(ofBranch(422, "INVALID_REQUEST")),
       },
       {
         name: "the requests place's branch, where no role confirms pickups",
@@ -16500,6 +16632,12 @@ export const MATRIX: readonly Row[] = [
         params: planAt("paid", "sold"),
         cells: paidCells(ofBranch(200), ofBranch(200)),
       },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one of that shop's Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, and why`,
+        database: "answers" as const,
+        params: planAt("paid", which),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      })),
     ],
   },
   {
@@ -16640,6 +16778,12 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
         cells: everyRole(everyone(200)),
       },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, never why`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: everyRole(everyone(200)),
+      })),
       {
         name: "the first branch's, whose page isn't public",
         database: "answers",
@@ -16688,6 +16832,12 @@ export const MATRIX: readonly Row[] = [
         params: buyersPlan("sold"),
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled, where the owning buyer had paid"}, never why`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      })),
       {
         name: "the first branch's, whose page isn't public",
         database: "answers",
@@ -16899,6 +17049,55 @@ export const MATRIX: readonly Row[] = [
         params: placeAt("buyer.owner"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
         cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+    ],
+  },
+  {
+    // « Je ne peux pas fournir » (M16; FQ140; T7, T9, T20, T36, T39, T54): whoever may publish its branch's plans, on a
+    // purchase a plan made. After every read of that purchase: it ends here. The reason goes to nobody.
+    operationId: "reportPurchaseNotSupplied",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: collectedAt,
+        request: notSupplied("keyless"),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a purchase no plan made",
+        database: "answers",
+        params: counterAt("counter"),
+        request: notSupplied("fresh"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, purchase_id: unknownId("pur") }),
+        request: notSupplied("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one a plan of another shop made, asked for at the first branch",
+        database: "answers",
+        params: (world) => ({ ...collectedAt(world), branch_id: planted(world).shops.branch }),
+        request: notSupplied("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one its plan made, the same key again",
+        database: "answers",
+        params: collectedAt,
+        request: notSupplied("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "that one, which has ended",
+        database: "answers",
+        params: collectedAt,
+        request: notSupplied("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
       },
     ],
   },

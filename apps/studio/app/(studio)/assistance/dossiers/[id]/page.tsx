@@ -42,6 +42,7 @@ import {
   reservationWords,
   takesProofs,
   waitingDecision,
+  waitsForSomeone,
   type Reader,
   type SupportCase,
 } from "../../../../../src/cases.ts";
@@ -53,6 +54,7 @@ import { allows } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/page-strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../../src/support.ts";
 import { viewerName, viewerRoles } from "../../../../../src/viewer.ts";
+import { AnotherPerson } from "../../../another-person.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Facts, type Fact } from "../../../facts.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -142,17 +144,33 @@ export default async function CasePage({
   const answer = c.shop === null ? null : shopAnswer(c.shop, c.history);
   const correcting = c.money?.correcting ?? null;
   const leftXof = leftToSettle(c);
-  const canAttach = takesProofs(c) && (roles === null || allows(roles, "addStudioCaseProofs"));
+  const allowed = allowedFor(c, roles);
+  const canAttach = takesProofs(c) && c.yourPart === null && (roles === null || allows(roles, "addStudioCaseProofs"));
   return (
     <CaseFlow
       caseId={c.id}
       version={c.version}
       readAt={c.serverTime}
-      allowed={allowedFor(c, roles)}
+      allowed={allowed}
+      instead={
+        c.yourPart === null || allowed.endsAlone !== null ? null : waitsForSomeone(c) ? (
+          <AnotherPerson to="case" part={c.yourPart} level={3} />
+        ) : (
+          <p>{t("anotherPerson.nothing")}</p>
+        )
+      }
       reader={reader}
       saysTheEnd={saysTheEnd(c)}
       // The server's own case too, when its shop reads it: the sale's buyer never does (T9).
-      unread={openedByServer(c) ? "cases.actions.serverCase" : reader === "team" ? "cases.actions.studioCase" : null}
+      unread={
+        c.yourPart !== null
+          ? null
+          : openedByServer(c)
+            ? "cases.actions.serverCase"
+            : reader === "team"
+              ? "cases.actions.studioCase"
+              : null
+      }
       withShop={c.shop !== null}
       warnShop={c.kind !== "shop_payout" && c.kind !== "shop_restriction"}
       askingHolds={freesTheShare(c)}
@@ -199,17 +217,19 @@ export default async function CasePage({
           )}
           {correcting === null ? null : (
             <>
-              <CorrectLinks
-                about="case"
-                correcting={correcting}
-                href={correctHref(c.id, filter, cursor)}
-                giveBackHref={null}
-                said={[
-                  ...(leftXof === null ? [] : [t("corrections.case.left", { amount: formatAmount(leftXof) })]),
-                  ...(decidedLater(c) ? [t("corrections.case.soon")] : []),
-                ]}
-                viewer={viewer}
-              />
+              {c.yourPart !== null ? null : (
+                <CorrectLinks
+                  about="case"
+                  correcting={correcting}
+                  href={correctHref(c.id, filter, cursor)}
+                  giveBackHref={null}
+                  said={[
+                    ...(leftXof === null ? [] : [t("corrections.case.left", { amount: formatAmount(leftXof) })]),
+                    ...(decidedLater(c) ? [t("corrections.case.soon")] : []),
+                  ]}
+                  viewer={viewer}
+                />
+              )}
               <Corrections corrections={correcting.corrections} when={when} />
             </>
           )}

@@ -18,6 +18,7 @@ import {
   differenceProofHref,
   differenceReturnHref,
   differenceStepWords,
+  differenceWaits,
   kindWords,
   listOf,
   meaningWords,
@@ -36,6 +37,7 @@ import { cursorIn } from "../../../../../src/review-reports.ts";
 import { gapWords, statementHref } from "../../../../../src/statements.ts";
 import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
+import { AnotherPerson } from "../../../another-person.tsx";
 import { ProofsSection } from "../../../assistance/dossiers/[id]/money.tsx";
 import { WithReferences } from "../../../assistance/masked.tsx";
 import { Facts } from "../../../facts.tsx";
@@ -135,12 +137,18 @@ export default async function DifferencePage({
       }}
       goneHead={<PageHead title={t("differences.page.pageTitle")} />}
       correcting={
-        <CorrectLinks
-          about="difference"
-          correcting={difference}
-          href={differenceCorrectHref(difference.id, ...place)}
-          giveBackHref={difference.giveBackXof === null ? null : differenceReturnHref(difference.id, ...place)}
-        />
+        difference.yourPart !== null ? (
+          !differenceWaits(difference) ? null : (
+            <AnotherPerson to="difference" part={difference.yourPart} />
+          )
+        ) : (
+          <CorrectLinks
+            about="difference"
+            correcting={difference}
+            href={differenceCorrectHref(difference.id, ...place)}
+            giveBackHref={difference.giveBackXof === null ? null : differenceReturnHref(difference.id, ...place)}
+          />
+        )
       }
       head={
         <PageHead title={<WithReferences text={t("differences.page.title", { reference: difference.reference })} />}>
@@ -162,7 +170,7 @@ export default async function DifferencePage({
         <>
           <ProofsSection
             proofs={difference.proofs}
-            attachHref={differenceProofHref(difference.id, ...place)}
+            attachHref={difference.yourPart === null ? differenceProofHref(difference.id, ...place) : null}
             when={when}
           />
           <MoneyHistory steps={difference.history} words={differenceStepWords} when={when} />
@@ -184,16 +192,17 @@ export default async function DifferencePage({
   );
 }
 
-/** How the two sides differ; or, once settled, by what. */
+/** How the two sides differ, and what may settle it; or, once settled, by what. Whoever has a part in it settles nothing,
+ * so they read the first alone (FQ150). */
 function Standing({ difference, when }: { readonly difference: Difference; readonly when: When }) {
-  const { kind, state, settledBy, settledAt, canCheck } = difference;
+  const { kind, state, settledBy, settledAt, canCheck, yourPart } = difference;
   if (state !== "settled") {
     const toCome = choicesToCome(difference);
     return (
       <StatusPanel tone="critical" title={kindWords(difference)} titleId="standing-title">
         <p>{meaningWords(difference)}</p>
-        {canCheck ? null : <p>{t("differences.check.cannot")}</p>}
-        {toCome !== null ? (
+        {canCheck || yourPart !== null ? null : <p>{t("differences.check.cannot")}</p>}
+        {yourPart !== null ? null : toCome !== null ? (
           <p>{t(`differences.check.choices.${toCome}`)}</p>
         ) : canCheck || kind !== "ours_only" ? null : (
           <p>{t("differences.check.nextStatement")}</p>

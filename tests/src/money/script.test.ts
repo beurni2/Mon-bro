@@ -86,6 +86,7 @@ async function stage(world: PaymentWorld) {
     const refused = await playMoney(
       {
         ...{ sql, clock: world.clock, plays: world.plays },
+        pause: () => Promise.resolve(),
         numberAt: (position) => {
           if (position !== "1") throw new MoneyScriptError("buyer= takes a place");
           return phone;
@@ -439,7 +440,7 @@ describe("what it plays, on made-up money", () => {
       await expect(
         playMoney(
           {
-            ...{ sql, clock: world.clock, numberAt: () => at.phone },
+            ...{ sql, clock: world.clock, numberAt: () => at.phone, pause: () => Promise.resolve() },
             plays: { ...world.plays, takeBack: () => Promise.reject(broken) },
           },
           actsOf(`take-back; payment=${paid}`),
@@ -538,7 +539,7 @@ describe("the script, through the ops tool's own entry, on a database with dev's
           (error: unknown) => String(error),
         );
         expect(refused).toMatch(
-          /money: failed \(SQLSTATE 23514, constraint a_test_refuses\b[^)]*\); what that act did/u,
+          /money: failed \(SQLSTATE 23514, constraint a_test_refuses\b[^)]*\); look at the order \(show\)/u,
         );
         for (const word of [at.buyer, at.product, "4321", "Failing row"]) expect(refused).not.toContain(word);
       } finally {

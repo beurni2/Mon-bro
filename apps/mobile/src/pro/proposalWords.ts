@@ -10,6 +10,7 @@ import { conditionWord } from "./productWords.ts";
 import { whenOf } from "../screens/Proposals.tsx";
 import { capitalized, packWord } from "./catalogWords.ts";
 import type { ProContextState } from "./context.tsx";
+import { shopPlace } from "./place.ts";
 
 /** What the shop says the product is now: its latest correction, else as submitted. */
 export const describedOf = (proposal: OwnProposal): OwnProposed => proposal.current ?? proposal.proposed;
@@ -48,7 +49,7 @@ export function pendingOf(proposal: OwnProposal): PendingView {
 export function proposalPlace(context: ProContextState, proposal: OwnProposal): string {
   const business =
     context.pro?.merchants.find((one) => one.id === proposal.branch.merchant_id)?.business_name ?? proposal.branch.name;
-  return tp("scope", { business, branch: proposal.branch.zone.name });
+  return tp("scope", { business, branch: shopPlace(proposal.branch, context.pro) });
 }
 
 /** The product as described, as F13's and F24's cards show it: its line under its name, then each

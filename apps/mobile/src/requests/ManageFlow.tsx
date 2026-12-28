@@ -34,6 +34,7 @@ import { useBuyerScope } from "../prefs/scope.ts";
 import { AddZones, noticeWords, type ManageBusy, type ManageNotice } from "../screens/Manage.tsx";
 import { RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
+import { useServerNow } from "./CompareFlow.tsx";
 import { MOST_EXTRA_ZONES } from "./draft.ts";
 
 const LIST = "/recherches";
@@ -82,9 +83,10 @@ export async function keepAnswer(client: QueryClient, answer: Fetched<IntentBody
   const key = keys.intent(answer.data.id);
   // A read still out would draw the request as it was over the answer.
   await client.cancelQueries({ queryKey: key });
-  client.setQueryData<Fetched<IntentBody | null>>(key, (old) =>
-    old?.data && old.data.version > answer.data.version ? old : { data: answer.data, at: answer.at },
-  );
+  const held = client.getQueryData<Fetched<IntentBody | null>>(key)?.data;
+  // A later read stays, with the time it was read at, from which the server's time goes on (T1; `changeKept`).
+  if (!held || held.version <= answer.data.version)
+    client.setQueryData<Fetched<IntentBody | null>>(key, { data: answer.data, at: answer.at });
   void client.invalidateQueries({ queryKey: keys.myIntents() });
 }
 
@@ -309,7 +311,10 @@ export function AddZonesScreen() {
   const pending = picked.filter((zone) => !own.some((one) => one.id === zone.id));
   const addedSince = said !== null && holdsTry(said.notice) && picked.length > 0 && pending.length === 0;
   const shownDone = done ?? (addedSince && found ? found.zones.map((zone) => zone.name) : null);
-  const state = found ? stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time) : null;
+  const now = useServerNow(found?.server_time, intent.dataUpdatedAt, found ? [found.expires_at] : []);
+  const state = found
+    ? stateNow({ state: found.state, expiresAt: found.expires_at }, new Date(now).toISOString())
+    : null;
   // Only an active request takes zones: an expired one says so, any other no longer takes them.
   const blocked: ManageNotice | null =
     state === null || state === "active" ? null : state === "expired" ? { kind: "expiredNow" } : { kind: "noZones" };
@@ -363,9 +368,11 @@ export function AddZonesScreen() {
     ids.every((zoneId) => holder.zones.some((zone) => zone.id === zoneId));
 
   const add = async () => {
-    if (sending.current || pending.length === 0 || blocked) return;
+    if (sending.current || pending.length === 0) return;
     const ids = pending.map((zone) => zone.id);
     const body = `${String(found.version)}:${[...ids].sort().join(",")}`;
+    // The request over meanwhile: a try with no answer is still asked about, as it may have added them.
+    if (blocked && lost.current !== body) return;
     if (!online) {
       say({ kind: lost.current === body ? "lost" : "offline" });
       return;

@@ -42,6 +42,7 @@ import { useWaysToCases } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { discardDraft, draftKindsFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
+import { shopIn, shopPlace } from "./place.ts";
 import { staleOf } from "./ProductsFlow.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
@@ -78,8 +79,14 @@ export function missingOf(branch: OwnBranch, submission: Submission | undefined)
   return [...missing];
 }
 
-/** F23's rows and actions, from the merchant, its branch, what's missing and the last try. */
-export function fileOf(merchant: MerchantBody, branch: OwnBranch, missing: readonly string[], submission?: Submission) {
+/** F23's rows and actions, from the merchant, its branch among `pro`'s, what's missing and the last try. */
+function fileOf(
+  merchant: MerchantBody,
+  branch: OwnBranch,
+  pro: ProContextState["pro"],
+  missing: readonly string[],
+  submission?: Submission,
+) {
   const address: FileRow = missing.includes("branch_address") ? "toFill" : "saved";
   const photo: FileRow = branch.photos.length === 0 ? "toAdd" : "added";
   // Step 2 can add the façade's photo too, so a branch without one is offered "Compléter".
@@ -88,7 +95,7 @@ export function fileOf(merchant: MerchantBody, branch: OwnBranch, missing: reado
   const unanswered = !submission || submission.unsent || submission.missing.length === 0;
   return {
     business: merchant.business_name,
-    zone: branch.zone.name,
+    zone: shopPlace(branch, pro),
     address,
     photo,
     hours: missing.includes("branch_hours") ? null : hoursLine(branch.hours),
@@ -121,7 +128,7 @@ function useInvitations(context: ProContextState) {
     invitations: (context.pro?.invitations ?? []).map((one) => ({
       id: one.grant_id,
       business: one.merchant.business_name,
-      zone: one.branch.zone.name,
+      zone: shopIn(one.branch, context.pro),
     })),
     onInvitation: (id: string) => {
       router.push({ pathname: "/pro/boutique/invitation", params: { grant: id } });
@@ -254,6 +261,7 @@ export function ShopHome() {
     const { canComplete, canSubmit, ...rows } = fileOf(
       read.data,
       shown.data,
+      context.pro,
       missingOf(shown.data, submission),
       submission,
     );
@@ -481,7 +489,7 @@ export function groupsOf(context: ProContextState): BusinessBranches[] {
     const group = groups.get(access.branch.merchant_id) ?? { business, branches: [] };
     group.branches.push({
       id: access.branch.id,
-      zone: access.branch.zone.name,
+      zone: shopPlace(access.branch, pro),
       roles: rolesLine(access.roles),
       active: access.branch.id === context.active?.branch.id,
       unchecked: uncheckedOf(access.check_state),
@@ -527,7 +535,7 @@ export function SwitchFlow() {
       businesses={groupsOf(context)}
       picked={target.branch.id}
       onPick={setPicked}
-      target={{ business: targetBusiness, zone: target.branch.zone.name }}
+      target={{ business: targetBusiness, zone: shopPlace(target.branch, pro) }}
       onOpen={() => {
         if (target.branch.id !== active.branch.id && drafts) setAsking(true);
         else open();
@@ -537,7 +545,7 @@ export function SwitchFlow() {
           ? {
               drafts,
               business: activeBusiness,
-              zone: active.branch.zone.name,
+              zone: shopIn(active.branch, pro),
               onKeep: open,
               onDrop: () => {
                 discardDraft(active.branch.id);
@@ -577,7 +585,7 @@ export function FileView() {
       />
     );
   }
-  const file = fileOf(merchant.data.data, branch.data.data, missingOf(branch.data.data, undefined));
+  const file = fileOf(merchant.data.data, branch.data.data, context.pro, missingOf(branch.data.data, undefined));
   const stale = staleOf(
     merchant.data.at,
     online,

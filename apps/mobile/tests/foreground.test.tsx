@@ -9,6 +9,7 @@ import { AppState, type AppStateStatus } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { watchFocus } from "../src/api/focus.ts";
+import { FOLLOW_MS } from "../src/plans/follow.ts";
 import { THREAD_REFRESH_MS } from "../src/requests/ThreadFlow.tsx";
 import {
   app,
@@ -165,6 +166,22 @@ test("away, a conversation's half-minute read stops; back in front, it's read at
   expect(messages()).toBe(before + 1);
   await wait(THREAD_REFRESH_MS + 1000);
   expect(messages()).toBeGreaterThan(before + 1);
+});
+
+test("away, « Ma recherche » stops reading; back in front, what a shop did meanwhile shows at once", async () => {
+  signIn();
+  const intent = published();
+  await open(`/recherches/${intent.id}`);
+  const one = () => reads(`/v1/intents/${intent.id}`);
+  const before = one();
+  await phone("background");
+  Object.assign(intent, { offers_received: 1 });
+  await wait(3 * FOLLOW_MS);
+  expect(one()).toBe(before);
+  expect(screen.queryByTestId("request-offers")).toBeNull();
+  await phone("active");
+  expect(one()).toBe(before + 1);
+  expect(screen.getByTestId("request-offers")).toBeTruthy();
 });
 
 test("started in the background, the app is away until it comes in front; stopped, it no longer listens", () => {

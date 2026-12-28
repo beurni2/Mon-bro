@@ -93,6 +93,7 @@ Decision: The API is its own identity provider.
 Alternatives: Supabase Auth's phone sign-in, which would tie the provider to its list or a hook, and split identity across two systems beside the branch grants and Studio roles.
 Consequences: More identity code in Stage 0, covered by the privacy matrix. The provider's key lives only in Fly secrets.
 Links: spec §2, §18, §32; T21; FQ11.
+Update 2026-12-28 (`claude/session-renewal`): amended by ADR-080 for a renewal whose answer was lost.
 
 ## ADR-009 · A simulated partner until one is contracted · 2026-12-02 · decided
 Context: No payment partner or network is selected (spec §15, §40; FQ21). The spec allows ordinary shopping and synthetic financial fixtures to be tested internally meanwhile, labelled as such (spec §34).
@@ -1060,6 +1061,7 @@ Alternatives:
 - **Leave the units in the pool until the handover:** the pool would stay open for weeks after the close, and a branch's stock would have two kinds of promised units to count at the counter.
 Consequences: every read of a reservation learns a fourth source, and whatever ends one without its order (the lapse, the buyer's cancellation, Stage 2's case) refuses this source, in the database too. « Mes réservations » and Ventes show a plan's purchase beside the others, and nothing before the close. To undo: nothing rests on it before slice 7b.
 Links: spec §9, §12 to §14, §27; `docs/INVARIANTS.md` T13, T22, T23, T25, T36, T39, T43, T72; ADR-042, ADR-076; `docs/plans/stage-6-api.md` section 7.
+Update, 2026-12-27 (`api/st6-purchase-ends`; `docs/plans/stage-6-purchase-ends.md`; approved with its PR): all three end the same way, not the first two in one transaction. The buyer's place ends with their order, and every page reads the purchase ended from that instant, so the counter is closed at once; then a job frees the unit. There's one path to get right instead of two, and it keeps T24's order: the stock's line comes before the money, and whoever ends the order holds the money already.
 
 ## ADR-079 · A plan's row decides, and the partner's word locks it before the order · 2026-12-26 · approved
 Context: T24 puts the campaign before the stock and the money, and `participation` after the stock, a word from before any plan existed. A plan's place changes with the partner's word, its five minutes, the buyer, the shop, Studio and the close, and each changes how many are free. ADR-077 has the partner's word lock the paid order first; a close locks the plan, then would want the orders. The two would wait for each other.
@@ -1080,3 +1082,18 @@ Consequences: joins of one plan go one after the other; slice 6a measures two hu
 Links: spec §9, §11, §12, §31, §33; `docs/INVARIANTS.md` T1, T24, T34 to T37, T42; ADR-042, ADR-077, ADR-078; F02 to F06, F10, F15; `docs/plans/stage-6-api.md` sections 2, 6 and 10.
 
 Update, 2026-12-27 (`api/st6-close`; `docs/plans/stage-6-close.md`; approved with its PR): nobody writes the roster at the close. Each place keeps the instants that say who was in, and they never change, so the list is read from them whenever that is (`app.places_at_close`), and the decision keeps what it said of each place (`app.campaign_roll`). A worker that wakes late still decides nothing differently, and there's no moment between the close and a first write when the list could be wrong.
+
+## ADR-080 · A renewal whose answer was lost may be asked again until its tokens are used · 2026-12-28 · approved
+Context: ADR-008's refresh tokens are rotated on use. A phone that never had the answer still has the spent one alone: shown again within 30 seconds it got the same tokens, and later it ended the session, as a stolen one does. An access token lives 15 minutes, so nearly each opening of the app renews, and on a weak connection people were signed out with their drafts gone (T52).
+Decision: The founder's answer to FQ147, 27 December 2026: « Yes, let the phone retry ».
+- **The same installation may ask again with its spent token until the tokens that followed are used.** Within 30 seconds it gets the same ones, as before. Later it gets others, and those it never had stop: the access token opens nothing, and the refresh token ends the session if it's ever shown. So past those 30 seconds, two holders never have the same working tokens.
+- **Used** means that the access token opened a request, or that the refresh token was itself renewed. The first is now kept (`app.session_token.used_at`).
+- **After that, a spent token ends the whole session,** as before; except within 30 seconds of the renewal while the next refresh token is unspent, as before, for two pages asked at once.
+- Another installation, a token past its 30 days and a Studio session past its 12 hours: as before.
+Alternatives:
+- **A longer window than 30 seconds:** a phone cut off for longer is still signed out, and a copied token works all that time even beside a phone that renewed.
+- **The app keeps the draft for whoever signs in again with the same number:** it saves the draft alone, and each lost answer still costs a code by SMS.
+- **The same tokens again, whenever it asks:** simplest, but whoever else has a copy of the key would hold the very tokens the phone uses, and nothing would tell them apart. Found by the review.
+Consequences: one write for each access token, at its first request. Somebody with a copy of a key already renewed, and of the installation's id, may renew with it for as long as the phone hasn't used its new tokens, instead of for 30 seconds; once the phone is back, the other's tokens stop, and the session ends for both if either shows a key that was replaced or used. To undo: end the session once the 30 seconds are over (`refreshSession`), and leave the column.
+Links: ADR-008; spec §32; T13, T21, T52; FQ147; `docs/plans/stage-4-session-renewal.md`.
+Update, 2026-12-27 (`api/st6-purchase-ends`; approved with its PR): a purchase a plan made no longer ends in the same transaction as its buyer's order. The order ends under this decision's locks, then a job takes the purchase's own (ADR-078, its update of the same day). `api/st6-not-supplied` ends a place in the same way, once its shop says it can't supply the piece.

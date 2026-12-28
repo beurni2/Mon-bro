@@ -16,6 +16,7 @@ import { toCoverXof } from "./own-funds.ts";
 import { changesOf } from "./partner-account.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
 import { salesMoney } from "./shares.ts";
+import { moneyOfDifference, partOf, yourPart } from "./whose.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -342,6 +343,7 @@ export async function studioDifference(
 ): Promise<Record<string, unknown>> {
   const row = await differenceRow(tx, id, now);
   const may = await correcting(tx, row, now);
+  const part = await partOf(tx, viewer, await moneyOfDifference(tx, id), now);
   const back = mayGiveBack(row, may);
   const { options, waits } = optionsOf(may);
   return {
@@ -356,11 +358,12 @@ export async function studioDifference(
       : { settled_by: row.settled_by, settled_at: instantOf(row.settled_us) }),
     proofs,
     ...(back === null ? {} : { give_back_xof: back }),
-    corrections: await correctionsOf(tx, { difference: id }, may, viewer, now),
+    corrections: await correctionsOf(tx, { difference: id }, may, { actor: viewer, hasPart: part !== null }, now),
     options,
     ...waits,
     history: await stepsOf(tx, id),
     can_check: row.settled_us === null && row.asked_for,
+    ...yourPart(part),
     version: row.version,
     server_time: contractInstant(now.epochMicroseconds),
   };

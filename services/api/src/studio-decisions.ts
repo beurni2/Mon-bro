@@ -33,7 +33,7 @@ import type { Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { answerSideAppeal, backWaitsFor, sideOf, type CaseDecision, type HeldSide } from "./shop-side.ts";
 import { stepOnCase } from "./studio-cases.ts";
-import { caseOperator, mayDecide } from "./studio-support.ts";
+import { caseActor, mayDecide } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
 import { bumpCase, lockCaseAndOrder, type LockedCase } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -45,7 +45,10 @@ type Tx = postgres.TransactionSql;
 interface Ends {
   readonly side: HeldSide;
   readonly order: PaidOrder;
-  /** What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead. */
+  /**
+   * What would still hold the shop's money, once this case doesn't; null on a buyer's appeal, which is answered instead, and
+   * once the shop said that it can't supply it.
+   */
   readonly agreed: readonly HoldReason[] | null;
   /** Null while the shop has to be asked, or has time to answer. */
   readonly back: Back | null;
@@ -68,11 +71,14 @@ async function endsNow(tx: Tx, caseId: string, { state }: LockedCase, now: Serve
   const sale = await saleMoney(tx, order.id, now);
   // As it would stand right after: its hours still to come (FQ125), so nothing of what holds every sale of the shop.
   const stillHeldBy = reasonsOf(sale.own_holds.filter(({ reason, id }) => reason !== "dispute" || id !== caseId));
-  const waitsFor = backWaitsFor(side, now);
+  // The shop said since that it can't supply it (FQ140), and all its buyer paid is owed back: there's nothing left to ask
+  // the shop, and nobody may say any more that it was supplied.
+  const [unsupplied] = await tx`SELECT 1 FROM app.paid_order WHERE id = ${order.id} AND ended_because = 'not_supplied'`;
+  const waitsFor = unsupplied === undefined ? backWaitsFor(side, now) : null;
   return {
     side,
     order,
-    agreed: state === "appealed" ? null : stillHeldBy,
+    agreed: state === "appealed" || unsupplied !== undefined ? null : stillHeldBy,
     back: waitsFor === null ? await backLeft(tx, order) : null,
     backWaitsFor: waitsFor,
   };
@@ -106,7 +112,7 @@ export async function previewStudioCaseDecision(
     const held = await lockCaseAndOrder(tx, caseId);
     if (held === undefined) return { refusal: "NOT_FOUND" as const };
     const now = await deps.clock.sample(tx);
-    const operator = caseOperator(request, operationId, held.kind, now);
+    const operator = await caseActor(tx, request, operationId, caseId, held, now);
     if ("refusal" in operator) return operator;
     if (!mayDecide(held)) return { refusal: "STATE_CONFLICT" as const };
     const { agreed, back, backWaitsFor: waitsFor } = await endsNow(tx, caseId, held, now);
@@ -142,7 +148,7 @@ export async function previewStudioCaseDecision(
       },
     };
   });
-  if ("refusal" in answer) return problem(reply, answer.refusal);
+  if ("refusal" in answer) return problem(reply, answer.refusal, "facts" in answer && answer.facts ? answer.facts : {});
   return send(reply, 200, "studio", "StudioCaseDecisionPreview", answer.value);
 }
 

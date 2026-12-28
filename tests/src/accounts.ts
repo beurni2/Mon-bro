@@ -407,12 +407,13 @@ async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]
   );
   await removeLooks(tx, moves);
   await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
-  await unkept(tx, ["stock_move", "campaign_check", "campaign_end", "campaign"], async () => {
+  await unkept(tx, ["stock_move", "campaign_check", "campaign_end", "campaign_decision", "campaign"], async () => {
     await tx`DELETE FROM app.campaign_check WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
     // The places taken with them went with their orders (`removePaidOrders`).
     await tx`DELETE FROM app.campaign_quote WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_end WHERE campaign_id = ANY(${ids})`;
+    await tx`DELETE FROM app.campaign_decision WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign WHERE id = ANY(${ids})`;
     // The deferred key between the two is judged now: a trigger can't be set back while it waits.
     await tx`SET CONSTRAINTS ALL IMMEDIATE`;
@@ -675,7 +676,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
        WHERE c.reservation_id IN (${reservations})
           OR c.purchase_id IN (SELECT p.id FROM app.purchase p WHERE p.reservation_id IN (${reservations}))`,
   );
-  await tx`DELETE FROM app.job WHERE kind = 'reservation.lapse' AND subject_id IN (${reservations})`;
+  await tx`DELETE FROM app.job WHERE kind IN ('reservation.lapse', 'campaign.purchase') AND subject_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential DISABLE TRIGGER pickup_credential_kept`;
   await tx`DELETE FROM app.pickup_credential WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential ENABLE TRIGGER pickup_credential_kept`;
@@ -697,6 +698,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
   await tx`ALTER TABLE app.redemption DISABLE TRIGGER redemption_kept`;
   await tx`DELETE FROM app.redemption WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.redemption ENABLE TRIGGER redemption_kept`;
+  await unkept(tx, ["not_supplied"], () => tx`DELETE FROM app.not_supplied WHERE purchase_id IN (${purchases})`);
   await tx`ALTER TABLE app.purchase DISABLE TRIGGER purchase_kept`;
   await tx`DELETE FROM app.purchase WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.purchase ENABLE TRIGGER purchase_kept`;

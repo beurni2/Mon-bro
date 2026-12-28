@@ -104,6 +104,13 @@ export const pickPage = <T>(
 export const operatorOf = (value: unknown): string | null =>
   isRecord(value) ? (text(value["display_name"]) ?? "") : null;
 
+/** The part whoever reads has in this money themselves (the contract's YourPart; FQ150): they made that purchase, or they
+ * hold a role at that shop. They read it all, and another person decides. */
+export type YourPart = "buyer" | "shop";
+/** That part, null for nearly everyone. */
+export const yourPartIn = (value: Readonly<Record<string, unknown>>): YourPart | null =>
+  may(value["your_part"], oneOf<YourPart>(["buyer", "shop"]));
+
 /** A record's version, as the API gives it. */
 export const versionIn = (value: unknown): number | null =>
   Number.isSafeInteger(value) && (value as number) >= 1 ? (value as number) : null;

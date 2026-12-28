@@ -58,6 +58,17 @@ export function storefrontPhotosShown(facts: StorefrontPhotoFacts): boolean {
   return facts.published && !facts.suspended;
 }
 
+/** Whose money it is, as the database has it: who made the purchase, and its shop. None where nobody here is known. */
+export interface MoneyFacts {
+  readonly buyerId: string | null;
+  readonly merchantId: string | null;
+}
+/** Somebody of Studio's before some money: who they are, and the roles they hold at shops, in the app. */
+export interface BeforeMoney {
+  readonly money: MoneyFacts;
+  readonly atShops: readonly StaffGrant[];
+}
+
 /** What the actor asks to do, with the object's facts as the database has them. */
 export type Request =
   /**
@@ -98,6 +109,11 @@ export type Request =
    * FQ127), after `studio.call`, with whoever proposed it as the database has them: anyone but them (FORBIDDEN).
    */
   | { readonly action: "correction.approve"; readonly authorId: string }
+  /**
+   * Any step in Studio that decides about money (S07, S10, S11, S12; FQ150), after `studio.call`: anyone but whoever made
+   * that purchase, and but whoever holds a role at that shop now (FORBIDDEN). They still read it.
+   */
+  | ({ readonly action: "money.decide" } & BeforeMoney)
   /**
    * A case of `kind`, or its place in the queue (S04, S07; FQ71), after `studio.call`: support and administration read
    * every kind; finance those about money alone (`MONEY_CASES`), and any other is missing to it (T7).
@@ -246,6 +262,12 @@ export type Request =
    */
   | { readonly action: "branch.campaigns"; readonly branch: BranchFacts }
   /**
+   * The purchases at a branch's counter, read (listBranchPurchases, getBranchPurchase; M15 to M17; T20): whoever holds
+   * `confirm_pickups` there; or `publish_offers` alone, for those its plans made and no other (FQ140), which the read
+   * itself keeps to (./purchases.ts). The branch's other staff are refused; to anyone else it doesn't exist.
+   */
+  | { readonly action: "branch.purchases"; readonly branch: BranchFacts }
+  /**
    * A proposal of a missing product from a branch (proposeVariant; M07; spec §6): someone whose tasks
    * there name a variant (`CATALOG_TASKS`: the owner, a manager, a sales clerk). The branch's other
    * staff are refused; to anyone else the branch doesn't exist (T7, T20).
@@ -362,6 +384,12 @@ function worksAt(grants: readonly StaffGrant[], merchantId: string, now: ServerN
   return grants.some((grant) => grant.merchantId === merchantId && isActive(grant, now));
 }
 
+/** What an operator is to some money, if anything: they made the purchase, or they work at the shop now (FQ150). */
+export function partIn(userId: string, { money, atShops }: BeforeMoney, now: ServerNow): "buyer" | "shop" | null {
+  if (userId === money.buyerId) return "buyer";
+  return money.merchantId !== null && worksAt(atShops, money.merchantId, now) ? "shop" : null;
+}
+
 /** True when the actor holds the owner's active grant at the merchant. */
 function owns(grants: readonly StaffGrant[], merchantId: string, now: ServerNow): boolean {
   return grants.some(
@@ -451,6 +479,9 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     if (actor.kind !== "studio") return refuse("FORBIDDEN");
     return actor.userId === request.authorId ? refuse("FORBIDDEN") : ALLOW;
   }
+  if (request.action === "money.decide") {
+    return actor.kind !== "studio" || partIn(actor.userId, request, now) !== null ? refuse("FORBIDDEN") : ALLOW;
+  }
   if (request.action === "case.studio") {
     if (actor.kind !== "studio") return refuse("FORBIDDEN");
     if (actor.roles.includes("support") || actor.roles.includes("admin")) return ALLOW;
@@ -519,6 +550,10 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "branch.campaigns": {
       const publisher = capableAt(actor.grants, request.branch, "publish_offers", now);
       return publisher.allowed ? publisher : capableAt(actor.grants, request.branch, "view_settlements", now);
+    }
+    case "branch.purchases": {
+      const counter = capableAt(actor.grants, request.branch, "confirm_pickups", now);
+      return counter.allowed ? counter : capableAt(actor.grants, request.branch, "publish_offers", now);
     }
     case "branch.case":
       return capableAt(actor.grants, request.branch, CASE_CAPABILITY[request.kind], now);

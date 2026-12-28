@@ -82,9 +82,10 @@ export type RefreshOutcome =
 const REFUSED: RefreshOutcome = Object.freeze({ kind: "refused" });
 
 /**
- * Swaps a refresh token for the next pair (the contract's refreshSession). A retry with the same
- * token from the same installation within 30 seconds, while the next pair is unused, answers that
- * pair again; any other reuse, or a use from another installation, revokes the whole session.
+ * Swaps a refresh token for the next pair (the contract's refreshSession; ADR-080). An installation that asks again
+ * with the same token within 30 seconds gets the same pair. Later, it never had that pair if nobody has used it: it
+ * gets another, and the one it never had works no more: past those 30 seconds, two holders never have one pair. Any
+ * other reuse, or a use from another installation, revokes the whole session.
  */
 export async function refreshSession(
   deps: Deps,
@@ -126,26 +127,39 @@ export async function refreshSession(
     const spentAt = fromMicros(token.spent_us);
     if (spentAt !== null) {
       if (token.seed === null) return revoke();
-      const next = successorTokens(deps.auth.sessionKey, refreshToken, token.seed);
-      // The retry the contract allows: the same pair again, if it's still unused.
-      const [successor] = await tx<{ refresh_expires_us: string; access_expires_us: string }[]>`
+      const given = successorTokens(deps.auth.sessionKey, refreshToken, token.seed);
+      const givenAccess = tokenHash(deps.auth.sessionKey, given.access);
+      const givenRefresh = tokenHash(deps.auth.sessionKey, given.refresh);
+      // Locked, so its first use is before this renewal or refused after it (`authenticate`).
+      const [successor] = await tx<{ refresh_expires_us: string; access_expires_us: string; used: boolean }[]>`
         SELECT (EXTRACT(EPOCH FROM r.expires_at) * 1000000)::int8::text AS refresh_expires_us,
-               (EXTRACT(EPOCH FROM a.expires_at) * 1000000)::int8::text AS access_expires_us
+               (EXTRACT(EPOCH FROM a.expires_at) * 1000000)::int8::text AS access_expires_us,
+               a.used_at IS NOT NULL AS used
         FROM app.session_token r, app.session_token a
-        WHERE r.token_hash = ${tokenHash(deps.auth.sessionKey, next.refresh)} AND r.spent_at IS NULL
-          AND a.token_hash = ${tokenHash(deps.auth.sessionKey, next.access)}
+        WHERE r.token_hash = ${givenRefresh} AND r.spent_at IS NULL AND a.token_hash = ${givenAccess}
+        FOR UPDATE
       `;
-      if (!successor || now - spentAt > BigInt(LIMITS.refreshRetry) * 1000n) return revoke();
-      return {
-        kind: "refreshed",
-        session: {
-          accessToken: next.access,
-          accessExpiresAt: BigInt(successor.access_expires_us),
-          refreshToken: next.refresh,
-          refreshExpiresAt: BigInt(successor.refresh_expires_us),
-          now,
-        },
-      };
+      if (!successor) return revoke();
+      if (now - spentAt <= BigInt(LIMITS.refreshRetry) * 1000n) {
+        return {
+          kind: "refreshed",
+          session: {
+            accessToken: given.access,
+            accessExpiresAt: BigInt(successor.access_expires_us),
+            refreshToken: given.refresh,
+            refreshExpiresAt: BigInt(successor.refresh_expires_us),
+            now,
+          },
+        };
+      }
+      if (successor.used) return revoke();
+      // The pair nobody used stops: its access token goes, and its refresh token, spent with a seed that nothing
+      // follows, revokes the session if it ever comes.
+      await tx`DELETE FROM app.session_token WHERE token_hash = ${givenAccess}`;
+      await tx`
+        UPDATE app.session_token SET spent_at = ${pgInstant(now)}, successor_seed = ${newSeed()}
+        WHERE token_hash = ${givenRefresh}
+      `;
     }
     const seed = newSeed();
     await tx`
@@ -182,7 +196,8 @@ const BEARER = /^Bearer ([A-Za-z0-9_-]{1,200})$/u;
  * (T6): null for no header, a malformed one, a token that isn't an access token, an unknown,
  * expired or revoked one, or a session past its end, all alike. A person's staff grants (../grants.ts)
  * and a Studio session's roles are read at each request, so a revoked one stops at once; a Studio
- * session's second factor is the session's own record of it.
+ * session's second factor is the session's own record of it. An access token's first use is kept: whoever
+ * renewed the session has the answer (ADR-080).
  */
 export async function authenticate(deps: Deps, header: string | undefined): Promise<Authenticated | null> {
   const token = header === undefined ? undefined : BEARER.exec(header)?.[1];
@@ -191,13 +206,24 @@ export async function authenticate(deps: Deps, header: string | undefined): Prom
   return deps.sql.begin(async (tx) => {
     const sampled = await deps.clock.sample(tx);
     const at = pgInstant(sampled.epochMicroseconds);
-    const [row] = await tx<{ session_id: string; user_id: string; client: Client; second_factor: boolean }[]>`
-      SELECT s.id AS session_id, s.user_id, s.client, s.second_factor_at IS NOT NULL AS second_factor
+    const [row] = await tx<
+      { session_id: string; user_id: string; client: Client; second_factor: boolean; used: boolean }[]
+    >`
+      SELECT s.id AS session_id, s.user_id, s.client, s.second_factor_at IS NOT NULL AS second_factor,
+             t.used_at IS NOT NULL AS used
       FROM app.session_token t JOIN app.session s ON s.id = t.session_id
       WHERE t.token_hash = ${hash} AND t.kind = 'access' AND t.expires_at > ${at}
         AND s.revoked_at IS NULL AND (s.ends_at IS NULL OR s.ends_at > ${at})
     `;
     if (!row) return null;
+    if (!row.used) {
+      const kept = await tx`
+        UPDATE app.session_token SET used_at = coalesce(used_at, GREATEST(issued_at, ${at}))
+        WHERE token_hash = ${hash}
+      `;
+      // A renewal replaced it meanwhile.
+      if (kept.count === 0) return null;
+    }
     if (row.client === "app") {
       const grants = await grantsOf(tx, row.user_id, sampled);
       return { actor: { kind: "person", userId: row.user_id, grants }, sessionId: row.session_id, now: sampled };

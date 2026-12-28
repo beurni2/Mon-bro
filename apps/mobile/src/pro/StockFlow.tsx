@@ -79,6 +79,7 @@ import { useProContext, type BranchAccess, type ProContextState } from "./contex
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
+import { shopPlace } from "./place.ts";
 import { hasCapability } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
@@ -207,9 +208,12 @@ function useLine(branchId: string, allowed: boolean, variantId: string, conditio
   return line;
 }
 
-/** "Maison Awa · Gounghin". */
+/** « Maison Awa · Gounghin » (place.ts). */
 const placeOf = (context: ProContextState, active: BranchAccess) =>
-  tp("scope", { business: context.merchant?.business_name ?? active.branch.name, branch: active.branch.zone.name });
+  tp("scope", {
+    business: context.merchant?.business_name ?? active.branch.name,
+    branch: shopPlace(active.branch, context.pro),
+  });
 
 /** What every M11 screen shows before its own: the wait for the context, no branch, or F11. */
 function useGate(context: ProContextState, allowed: boolean, testID: string): ReactNode | null {

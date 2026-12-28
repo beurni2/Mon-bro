@@ -30,11 +30,14 @@ import { mySuggestionsQuery } from "../api/suggestions.ts";
 import { intentThreads } from "../api/threads.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { tb } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
+import { FOLLOW_MS, useNews } from "../plans/follow.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { ManageAsk, type RequestManage } from "../screens/Manage.tsx";
 import {
+  offersTitle,
   Request,
   RequestWaiting,
   type ConversationRow,
@@ -43,6 +46,7 @@ import {
 } from "../screens/Request.tsx";
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { useFocusOnClose } from "../ui/a11y.ts";
+import { useServerNow } from "./CompareFlow.tsx";
 import { useFindDraft, waitsOn } from "./draft.ts";
 import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
@@ -111,6 +115,12 @@ export function MineScreen() {
   };
 
   const kept = scope.signedIn ? mine.data : undefined;
+  // The list stays open past a request's last instant, which then reads as expired (T1).
+  const now = useServerNow(
+    kept?.data.serverTime,
+    mine.dataUpdatedAt,
+    (kept?.data.items ?? []).map((one) => one.expiresAt),
+  );
   let stopped: SearchesProps["stopped"] = null;
   if (scope.signedIn && (!online || offline(mine)))
     stopped = { kind: "offline", stale: { refreshedAt: kept?.at ?? null, onRetry: retry } };
@@ -128,7 +138,13 @@ export function MineScreen() {
     <Searches
       zones={scope.zones}
       // A guest has none; signed in, none until the first answer.
-      mine={scope.signedIn ? (kept?.data ?? null) : { items: [], serverTime: new Date().toISOString() }}
+      mine={
+        !scope.signedIn
+          ? { items: [], serverTime: new Date().toISOString() }
+          : kept
+            ? { ...kept.data, serverTime: new Date(now).toISOString() }
+            : null
+      }
       // Of the moment: never beside a list that couldn't be read again.
       news={stopped ? undefined : news}
       tab={tab}
@@ -170,28 +186,47 @@ export function MineDetailScreen() {
   const online = useOnline();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const intentId = typeof id === "string" ? id : "";
+  const focused = useIsFocused();
   const intent = useQuery({
     queryKey: keys.intent(intentId),
     queryFn: intentQuery(send, intentId),
     enabled: intentId !== "",
     refetchOnMount: "always",
+    // A shop answers, or writes, meanwhile: the page in front finds out by itself, as a conversation does.
+    refetchInterval: ({ state }) => (focused && state.data?.data?.state === "active" ? FOLLOW_MS : false),
   });
+  const found = intent.data?.data;
   const threads = useQuery({
     queryKey: keys.intentThreads(intentId),
     queryFn: () => intentThreads(send, intentId),
     enabled: intentId !== "",
     refetchOnMount: "always",
+    refetchInterval: focused && found?.state === "active" ? FOLLOW_MS : false,
   });
-  // Shown again (back from a conversation): its list read again if the copy is old.
-  const focused = useIsFocused();
+  // Shown again (back from a conversation or the offers): both read again if the copy is old.
   useEffect(() => {
     if (!focused || intentId === "") return;
-    void client.refetchQueries(
-      { queryKey: keys.intentThreads(intentId), stale: true, type: "active" },
-      { cancelRefetch: false },
-    );
+    for (const queryKey of [keys.intent(intentId), keys.intentThreads(intentId)])
+      void client.refetchQueries({ queryKey, exact: true, stale: true, type: "active" }, { cancelRefetch: false });
   }, [focused, intentId, client]);
-  const found = intent.data?.data;
+  // It stays open past the request's last instant, which then reads as expired (T1).
+  const passed = useServerNow(found?.server_time, intent.dataUpdatedAt, found ? [found.expires_at] : []);
+  const now = new Date(passed).toISOString();
+  const state = found ? stateNow({ state: found.state, expiresAt: found.expires_at }, now) : null;
+  // What happens to it by itself while the page is open, said once: offers come, or its time is up. What the buyer does
+  // to it here says so already.
+  const received = found?.offers_received ?? 0;
+  useNews(
+    state === null ? null : `${state}:${String(received)}`,
+    state === "expired"
+      ? tb("mine.expiredTitle")
+      : state === "active" && received > 0
+        ? offersTitle(received)
+        : undefined,
+    focused,
+    // Fewer: a shop's offer went over the budget, which nobody says (T8).
+    (was) => !was.startsWith("active:") || (state === "active" && received < Number(was.slice("active:".length))),
+  );
   // The request changed here (closed, reopened, edited): its threads' states may have too, read on
   // the server (a thread is read-only once the request ended for its branch).
   const changed = found ? `${String(found.version)}:${found.state}` : null;
@@ -277,10 +312,9 @@ export function MineDetailScreen() {
       </>
     );
   }
-  const state = stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time);
   const conversations = byLastMessage(threads.data?.data ?? []).map((thread): ConversationRow => ({
     id: thread.id,
-    ...conversationRow(thread, found.server_time),
+    ...conversationRow(thread, now),
     onPress: () => {
       router.push({ pathname: "/recherches/[id]/conversation", params: { id: found.id, fil: thread.id } });
     },
@@ -327,6 +361,7 @@ export function MineDetailScreen() {
       {options}
       <Request
         intent={found}
+        now={now}
         stopped={stopped}
         onBack={back}
         onHelp={() => {

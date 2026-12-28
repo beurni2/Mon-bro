@@ -93,6 +93,12 @@ function doesWhatWasShown(now: Effect, then: Effect): boolean {
   return isDeepStrictEqual({ ...now, frees: asThen }, then);
 }
 
+/** Whoever reads corrections, and whether they've a part in that money (./whose.ts), which another person then decides
+ * (FQ150). */
+export interface CorrectionReader {
+  readonly actor: Actor;
+  readonly hasPart: boolean;
+}
 /** Whether someone who reads corrections may approve one of `authorId`'s: another person may (FQ127). */
 export const mayApprove = (actor: Actor, authorId: string, now: ServerNow): boolean =>
   decide(actor, { action: "correction.approve", authorId }, now).allowed;
@@ -128,14 +134,14 @@ interface Row {
   readonly version: number;
 }
 /**
- * Every one proposed about it, the last first (the contract's StudioCorrection), as `viewer` reads them: the one that waits
+ * Every one proposed about it, the last first (the contract's StudioCorrection), as `reader` reads them: the one that waits
  * with what holds its sales now.
  */
 export async function correctionsOf(
   tx: Tx,
   about: CorrectionAbout,
   { proposed, waitsFor }: Correcting,
-  viewer: Actor,
+  reader: CorrectionReader,
   now: ServerNow,
 ): Promise<readonly Record<string, unknown>[]> {
   const rows = await tx<Row[]>`
@@ -171,7 +177,7 @@ export async function correctionsOf(
             decided_at: instantOf(row.decided_us),
             decision_note: row.decision_note,
           }),
-      can_approve: waits && waitsFor === null && mayApprove(viewer, row.by_operator, now),
+      can_approve: waits && waitsFor === null && !reader.hasPart && mayApprove(reader.actor, row.by_operator, now),
       version: row.version,
     };
   });

@@ -26,14 +26,15 @@
 //
 // One a Plan d'offre made (./campaign-purchases.ts; ADR-078) is read here with the others, beside what was paid online. Its
 // buyer paid, so no deadline ends it (T43), and they left before the plan closed or not at all: `cancelReservation`
-// refuses it.
+// refuses it. It ends with their money, and reads so from that instant (./reservation-holds.ts `endedWithMoney`).
 
 import { holdDeadline } from "@monbro/domain/time";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
-import { campaignPart, fromPlan, ofPlan, paymentPart, type PlanPart } from "./campaign-purchases.ts";
+import { decide, type BranchFacts } from "./authz/decide.ts";
+import { campaignPart, fromPlan, ofPlan, paymentPart, type PlanPart, type Reader } from "./campaign-purchases.ts";
 import { variantCard, versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import {
   idempotencyKey,
@@ -58,7 +59,17 @@ import {
 } from "./price-reservations.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
-import { endHold, freeOn, lapsedAt, lapsedUnits, releaseLapsed, type Held } from "./reservation-holds.ts";
+import {
+  endedWithMoney,
+  endHold,
+  freeOn,
+  heldAt,
+  heldByCase,
+  lapsedAt,
+  lapsedUnits,
+  releaseLapsed,
+  type Held,
+} from "./reservation-holds.ts";
 import {
   agreedVariant,
   agreedVersion,
@@ -164,17 +175,22 @@ interface ReservationRow extends PlanPart {
 
 /**
  * A reservation's state at `at` (T1), on the reservation `r`: one stored reserved, past its deadline and held
- * by no case, reads expired, whatever the release has done (./reservation-holds.ts `lapsedAt`).
+ * by no case, reads expired, whatever the release has done (./reservation-holds.ts `lapsedAt`), and a plan's reads
+ * resolved once it ended with its buyer's money (`endedWithMoney`).
  */
-const readState = (tx: postgres.TransactionSql, at: string) => tx`
-  (CASE WHEN ${lapsedAt(tx, at)} THEN 'expired' ELSE r.state END)`;
+export const readState = (tx: postgres.TransactionSql, at: string) => tx`
+  (CASE WHEN ${lapsedAt(tx, at)} THEN 'expired' WHEN ${endedWithMoney(tx)} THEN 'resolved' ELSE r.state END)`;
 
 /**
- * When it ended, as it reads at `at`, on the reservation `r`: null while it's reserved, and an expired one at
- * its deadline, before and after its release (T1).
+ * When it ended, as it reads at `at`, on the reservation `r`: null while it's reserved, an expired one at its deadline
+ * and a plan's with its buyer's place, before and after their release (T1).
  */
 const readEnd = (tx: postgres.TransactionSql, at: string) => tx`
-  (CASE WHEN ${readState(tx, at)} = 'expired' THEN r.deadline ELSE r.ended_at END)`;
+  (CASE ${readState(tx, at)}
+     WHEN 'expired' THEN r.deadline
+     WHEN 'resolved'
+     THEN COALESCE((SELECT its.ended_at FROM app.participation its WHERE its.id = r.participation_id), r.ended_at)
+     ELSE r.ended_at END)`;
 
 export const us = (tx: postgres.TransactionSql, column: postgres.PendingQuery<postgres.Row[]>) =>
   tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
@@ -196,13 +212,14 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            ${agreedVariant(tx)} AS variant_id, ${agreedVersion(tx)} AS catalog_version,
            r.condition, r.alternative, r.quantity, r.unit_price_xof::int4 AS unit_price_xof, r.fees,
            r.total_xof::int4 AS total_xof, ${us(tx, tx`r.deadline`)} AS deadline_us, r.pickup_address,
-           r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, r.on_hold,
+           r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, ${heldByCase(tx)} AS on_hold,
            (${readState(tx, at)} = 'reserved' AND sl.uncovered - LEAST(lu.units, sl.uncovered) > 0) AS stock_exception,
            r.version,
            ${us(tx, tx`r.created_at`)} AS created_us,
            ${us(tx, readEnd(tx, at))} AS ended_us,
            pc.id AS purchase_id, pc.reference,
-           (CASE WHEN r.state = 'collected' THEN 0 ELSE pc.amount_due_xof END)::int4 AS amount_due_xof, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
+           (CASE WHEN r.state = 'collected' OR (r.source = 'campaign' AND NOT ${heldAt(tx, at)}) THEN 0
+                 ELSE pc.amount_due_xof END)::int4 AS amount_due_xof, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
            z.name AS zone_name,
            (app.branch_suspended(b.id) OR NOT z.active OR NOT l.active
             OR m.status NOT IN ('approved', 'restricted')) AS branch_suspended,
@@ -265,7 +282,7 @@ export const pickupOf = (address: string, landmark: string | null, hours: readon
 });
 
 /** The terms both the buyer and the branch read (the contract's reservedTerms). */
-function termsOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+function termsOf(row: ReservationRow, deps: Pick<Deps, "storage">, reader: Reader): Record<string, unknown> {
   return {
     id: row.id,
     source: row.source,
@@ -279,7 +296,7 @@ function termsOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<strin
     deadline: instant(row.deadline_us),
     on_hold: row.on_hold,
     stock_exception: row.stock_exception,
-    ...campaignPart(row),
+    ...campaignPart(row, reader),
     purchase_id: row.purchase_id,
     created_at: instant(row.created_us),
   };
@@ -288,7 +305,7 @@ function termsOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<strin
 /** The contract's Reservation, for its buyer: never the code (T13). */
 function reservationOf(row: ReservationRow, deps: Pick<Deps, "storage">, now: ServerNow): Record<string, unknown> {
   return {
-    ...termsOf(row, deps),
+    ...termsOf(row, deps, "buyer"),
     version: row.version,
     ...(row.source === "offer"
       ? { intent_id: row.intent_id, offer_id: row.offer_id, offer_version: row.offer_version }
@@ -318,7 +335,7 @@ function summaryOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<str
     deadline: instant(row.deadline_us),
     on_hold: row.on_hold,
     stock_exception: row.stock_exception,
-    ...campaignPart(row),
+    ...campaignPart(row, "buyer"),
     ...(row.ended_us === null ? {} : { ended_at: instant(row.ended_us) }),
   };
 }
@@ -385,22 +402,35 @@ async function mayReserve(
   return withinBudget(owner) ? { ...who, intentId: owner.intent_id } : NOT_FOUND;
 }
 
+/** What the counter of a branch asks of whoever reads there. */
+const confirming = (branch: BranchFacts) =>
+  ({ action: "branch.capability", branch, capability: "confirm_pickups" }) as const;
+
 /**
- * The policy on a branch's reservations (`confirm_pickups`; M12; T20): the branch's other staff FORBIDDEN;
- * anyone else, and anyone at a branch that isn't there, NOT_FOUND (T7), a guest UNAUTHENTICATED either way.
+ * The policy on what a branch's counter reads: its reservations (`confirm_pickups`; M12; T20), or what `asks` says of the
+ * branch. The branch's other staff FORBIDDEN; anyone else, and anyone at a branch that isn't there, NOT_FOUND (T7), a
+ * guest UNAUTHENTICATED either way. With what they read there: `reads_cases`, whoever may also read the case of a sale at
+ * the branch (M19); and `confirms`, whoever confirms its pickups.
  */
 export async function mayConfirm(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   branchId: string,
-): Promise<{ readonly person: Person; readonly now: ServerNow } | Refused> {
+  asks: (branch: BranchFacts) => Parameters<typeof decide>[1] = confirming,
+): Promise<
+  { readonly person: Person; readonly now: ServerNow; readonly reader: Reader; readonly confirms: boolean } | Refused
+> {
   const branch = await branchFacts(tx, branchId);
   if (branch === null) {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);
     return "refusal" in who ? who : NOT_FOUND;
   }
-  return allowed(deps, tx, request, { action: "branch.capability", branch, capability: "confirm_pickups" }, false);
+  const who = await allowed(deps, tx, request, asks(branch), false);
+  if ("refusal" in who) return who;
+  const cases = decide(who.person, { action: "branch.case", branch, kind: "dispute" }, who.now);
+  const confirms = decide(who.person, confirming(branch), who.now).allowed;
+  return { ...who, reader: cases.allowed ? "reads_cases" : "counter", confirms };
 }
 
 // ---- Reserving.
@@ -869,7 +899,7 @@ export async function listBranchReservations(
     const last = page.more ? page.rows.at(-1) : undefined;
     return {
       page: {
-        items: page.rows.map((row) => termsOf(row, deps)),
+        items: page.rows.map((row) => termsOf(row, deps, who.reader)),
         ...(last === undefined ? {} : { next_cursor: last.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },
@@ -924,15 +954,23 @@ export interface LockedReservation extends Held {
   readonly variant_id: string;
   readonly condition: Condition;
   readonly stored: ReservationState;
+  /** As it's stored: a pickup problem's alone. A plan's is held by its sale's case (./reservation-holds.ts `heldByCase`). */
   readonly on_hold: boolean;
   readonly deadline_us: string;
+  /**
+   * One a plan made, that ended with its buyer's money (./reservation-holds.ts `endedWithMoney`). Its place ends under the
+   * plan's and the order's locks, not this row's: whoever has to know that it can't end meanwhile reads it again once
+   * they hold the order.
+   */
+  readonly over: boolean;
 }
 
-type Kept = Pick<LockedReservation, "source" | "stored" | "on_hold" | "deadline_us">;
+type Kept = Pick<LockedReservation, "source" | "stored" | "on_hold" | "deadline_us" | "over">;
 
 /** Whether a reservation reads reserved at `now` (T1), as `heldAt` says it in SQL (./reservation-holds.ts). */
 const readsReserved = (row: Kept, now: ServerNow) =>
   row.stored === "reserved" &&
+  !row.over &&
   (row.on_hold || row.source === "campaign" || now.epochMicroseconds < (fromMicros(row.deadline_us) ?? 0n));
 
 /** The reservation, read without a lock (`lock` false) or `FOR NO KEY UPDATE`. */
@@ -943,8 +981,8 @@ export async function reservationAt(
 ): Promise<LockedReservation | undefined> {
   const [row] = await tx<LockedReservation[]>`
     SELECT id, user_id, source, intent_id, offer_id, branch_id, variant_id, condition, quantity, version, state AS stored,
-           on_hold, (EXTRACT(EPOCH FROM deadline) * 1000000)::int8::text AS deadline_us
-    FROM app.reservation WHERE id = ${reservationId}
+           on_hold, (EXTRACT(EPOCH FROM deadline) * 1000000)::int8::text AS deadline_us, ${endedWithMoney(tx)} AS over
+    FROM app.reservation r WHERE id = ${reservationId}
     ${lock ? tx`FOR NO KEY UPDATE` : tx``}
   `;
   return row;
@@ -1023,7 +1061,7 @@ export async function getPickupCode(deps: Deps, request: FastifyRequest, reply: 
     // two reads can't leave a reserved reservation without its code: one ended since reads as it now is.
     const [held] = await tx<(Kept & { sealed: Buffer })[]>`
       SELECT r.source, r.state AS stored, r.on_hold, (EXTRACT(EPOCH FROM r.deadline) * 1000000)::int8::text AS deadline_us,
-             c.sealed
+             ${endedWithMoney(tx)} AS over, c.sealed
       FROM app.reservation r
       JOIN app.pickup_credential c ON c.reservation_id = r.id AND c.voided_at IS NULL
       WHERE r.id = ${reservationId}

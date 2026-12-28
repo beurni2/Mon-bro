@@ -73,6 +73,7 @@ import {
 import { waitText } from "../screens/failures.ts";
 import type { Stopped } from "../screens/Register.tsx";
 import { FindVoice, proVoice, type VoiceSlot } from "../screens/Voice.tsx";
+import { useAnnounce } from "../ui/a11y.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useSelectionGuide } from "./guide.ts";
 import {
@@ -84,6 +85,7 @@ import {
   unconfirmedOf,
 } from "./guided.ts";
 import { useProHeader } from "./header.tsx";
+import { shopPlace } from "./place.ts";
 import { availabilityWord, cardLine, conditionWord, counted, exactLine } from "./productWords.ts";
 import { pendingOf } from "./proposalWords.ts";
 import {
@@ -173,9 +175,12 @@ export function useSettled(value: string, ms: number): string {
 export const mayRegister = (access: BranchAccess | null) =>
   access !== null && CATALOG_TASKS.some((task) => hasCapability(access.capabilities, task));
 
-/** "Maison Awa · Gounghin". */
+/** « Maison Awa · Gounghin » (place.ts). */
 export const placeOf = (context: ProContextState, active: BranchAccess) =>
-  tp("scope", { business: context.merchant?.business_name ?? active.branch.name, branch: active.branch.zone.name });
+  tp("scope", {
+    business: context.merchant?.business_name ?? active.branch.name,
+    branch: shopPlace(active.branch, context.pro),
+  });
 
 export function cardOf(card: OwnCard): CardView {
   const line = cardLine(card);
@@ -322,6 +327,8 @@ export function ProductsHome() {
   const [selected, setSelected] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ registration: string; text: string } | null>(null);
+  // Under a product's line, while the focus goes back to its button: said as it appears (ux §22).
+  useAnnounce(error ? `${error.registration}:${error.text}` : null, error?.text);
   const notice = useSaid(branchId);
   const listed = context.pro?.branches.map((one) => one.branch.id).join(",");
 

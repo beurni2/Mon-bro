@@ -46,6 +46,11 @@ export function GuestZonesFlow({
   const guard = useLeaveGuard(lines.length > 0, busy);
   useFocusOnClose(guard.asking, backRef);
 
+  /** Where it was opened from, or, from its address alone, the page it belongs to. */
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(tabbed ? "/moi" : "/accueil");
+  };
   async function save(): Promise<boolean> {
     setFailed(false);
     if (!places.city) {
@@ -110,9 +115,7 @@ export function GuestZonesFlow({
   const screen = (
     <GuestZones
       tabbed={tabbed}
-      onBack={() => {
-        router.back();
-      }}
+      onBack={back}
       backRef={backRef}
       listStopped={listStopped}
       // Keeping the choices on the phone failed (its storage refused them): said in words, the
@@ -122,10 +125,7 @@ export function GuestZonesFlow({
       busy={busy}
       onSave={() => {
         void save().then((done) => {
-          if (done)
-            guard.leave(() => {
-              router.back();
-            });
+          if (done) guard.leave(back);
         });
       }}
     />

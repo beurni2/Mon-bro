@@ -1130,6 +1130,10 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
   },
   getStudioPayout: {
     preparing: { summary: "Ready to be read and sent", value: preparingPage },
+    yours: {
+      summary: "The same, read by somebody with a role at that shop: another person sends it (FQ150)",
+      value: { ...preparingPage, your_part: "shop" },
+    },
     refused_before: { summary: "Its money was refused twice: to ask why before sending it", value: refusedTwicePage },
     sent: { summary: "Sent: the partner hasn't answered yet", value: sentPage },
     to_verify: { summary: "No answer from the partner, and the shop asks", value: noWordPage },
@@ -1184,6 +1188,13 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
     one_left_out: {
       summary: "A third can't leave: its only sale was held meanwhile",
       value: { ...preview, preview_id: "prv_payouts_2", left_out: [leftOut] },
+    },
+    your_shop: {
+      summary: "The second is for a shop where the operator holds a role: another person sends it (FQ150)",
+      value: {
+        ...{ ...preview, preview_id: "prv_payouts_5", payouts: [preparingRow], total_xof: 40_000 },
+        left_out: [{ payout_id: awaRow.id, reference: awaRow.reference, branch: awaRow.branch, why: "your_shop" }],
+      },
     },
     refused_before: {
       summary: "Two shops, and the partner has refused the money of one twice",
@@ -1264,6 +1275,10 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
     given_back: { summary: "Given back to whoever paid it: S10 follows the refund", value: unaskedGivenBack },
     wrong_amount: { summary: "It took 2 500 where 3 000 were asked: they can only go back", value: otherAmountPage },
     too_much: { summary: "It took 3 500 where 3 000 were asked: the order's after all, or back", value: tooMuchPage },
+    yours: {
+      summary: "The same, read by whoever made that purchase: another person settles it (FQ150)",
+      value: { ...tooMuchPage, your_part: "buyer" },
+    },
     twice: { summary: "A refund that left twice, on a sale a customer's report holds too", value: twicePage },
     missing_payout: { summary: "A payout its statement left out: the partner has to say", value: missingPayout },
     paid_after_refusal: {

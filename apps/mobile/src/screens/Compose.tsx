@@ -530,7 +530,8 @@ export function ComposeForm(props: ComposeFormProps) {
           <Button
             label={tb("compose.next")}
             onPress={props.onNext}
-            disabled={props.photo.kind === "sending"}
+            // A photo still checked wouldn't go with the request: it waits for the server's word, as the edit does.
+            disabled={props.photo.kind === "sending" || props.photo.kind === "checking"}
             testID="compose-next"
           />
         )

@@ -229,6 +229,7 @@ export const studioOrder = async (tx: Tx, deps: Pick<Deps, "storage">, order: Or
   reference: order.order_reference,
   state: order.order_state,
   for: productOf(order, deps),
+  ...(order.campaign_id === null ? {} : { campaign_id: order.campaign_id }),
   maximum_price_xof: order.maximum_xof,
   ...(order.final_price_xof === null ? {} : { final_price_xof: order.final_price_xof }),
   ...(order.handed_over_us === null ? {} : { collected_at: instantOf(order.handed_over_us) }),

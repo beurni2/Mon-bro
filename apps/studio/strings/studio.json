@@ -2680,7 +2680,7 @@
       "confirmOne": "Envoyer ce versement",
       "confirm": "Envoyer ces {n} versements",
       "nothingTitle": "Rien à envoyer",
-      "nothing": "Aucun versement ne peut partir maintenant.",
+      "nothing": "Vous ne pouvez envoyer aucun versement maintenant.",
       "sent": "Voir les versements envoyés",
       "unavailableTitle": "Montants indisponibles",
       "stale": "Dix minutes sont passées : les montants ont pu changer. Rien n’est parti.",

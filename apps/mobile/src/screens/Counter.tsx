@@ -45,6 +45,7 @@ import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Offline } from "./Register.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
 
 /** One card of M16's board (F30, F31), or Contestés' two (F32). */
@@ -288,7 +289,6 @@ export function HandoverForm(props: HandoverFormProps) {
             disabled={!props.ready || props.busy}
             busy={props.busy}
             busyLabel={tp("counter.handover.sending")}
-            {...(props.offline ? { hint: tp("stopped.offlineReason") } : {})}
             testID="handover-confirm"
           />
         </Dock>
@@ -354,6 +354,7 @@ export function HandoverForm(props: HandoverFormProps) {
         testID="handover-ack"
       />
       <Notice>{tp("counter.handover.notice")}</Notice>
+      <Offline offline={props.offline} />
       <Cannot onCannot={props.onCannot} />
     </Screen>
   );
@@ -754,7 +755,6 @@ export function CounterSearch(props: CounterSearchProps) {
             busy={props.busy}
             busyLabel={tp("counter.search.searching")}
             disabled={props.busy || props.offline || props.value.trim() === ""}
-            {...(props.offline ? { hint: tp("stopped.offlineReason") } : {})}
             testID="counter-search-send"
           />
         </Dock>
@@ -777,6 +777,7 @@ export function CounterSearch(props: CounterSearchProps) {
         returnKeyType="search"
         testID="counter-search-reference"
       />
+      <Offline offline={props.offline} />
       {props.found === "none" ? <Notice testID="counter-search-none">{tp("counter.search.none")}</Notice> : null}
       {props.found && props.found !== "none" ? <BoardCard card={props.found} onOpen={props.onOpen} /> : null}
     </Screen>

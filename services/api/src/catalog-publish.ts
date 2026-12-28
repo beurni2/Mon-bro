@@ -573,6 +573,8 @@ interface Affected {
   /** Absent from a preview made before they were counted, which reads as stale. */
   readonly reservations?: number;
   readonly units: number;
+  /** Absent from a preview made before they were counted, which reads as stale. */
+  readonly campaigns?: number;
   /** What rests on it in Le Prix du Jour, for a variant followed there; else absent. */
   readonly daily_pack?: DailyPackUse;
 }
@@ -590,7 +592,8 @@ interface Affected {
  * while the archive applies reads as one sent just before it, and keeps its snapshot (T72).
  * The reservations held of it, each still handed over once it's archived (db/migrations/0075), and its units
  * on hand, which nothing but those handovers moves any more (FQ78); a reservation waits for the variant's lock.
- * For a variant Le Prix du Jour follows, what rests on it there, which the archive ends (./daily-packs.ts).
+ * The Plans d'offre not decided yet that sell it, each of which goes on to its close (T72); a publication waits for the
+ * variant's lock too. For a variant Le Prix du Jour follows, what rests on it there, which the archive ends (./daily-packs.ts).
  */
 async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affected> {
   const [open] = await tx<{ open_requests: number; open_offers: number }[]>`
@@ -604,13 +607,15 @@ async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affect
         AND EXISTS (SELECT 1 FROM app.catalog_version v WHERE v.entry_id = e.id AND v.state = 'published')
     `;
     const variants = counted?.variants ?? 0;
-    return { variants, registrations: 0, ...open, reservations: 0, units: 0 };
+    return { variants, registrations: 0, ...open, reservations: 0, units: 0, campaigns: 0 };
   }
-  const [resting] = await tx<{ registrations: number; reservations: number; units: number }[]>`
+  const [resting] = await tx<{ registrations: number; reservations: number; units: number; campaigns: number }[]>`
     SELECT (SELECT count(*)::int FROM app.branch_product WHERE variant_id = ${row.id} AND state = 'active')
              AS registrations,
            (${heldReservations(tx, row.id, pgInstant(now.epochMicroseconds))}) AS reservations,
-           (SELECT COALESCE(sum(on_hand), 0)::int FROM app.branch_stock WHERE variant_id = ${row.id}) AS units
+           (SELECT COALESCE(sum(on_hand), 0)::int FROM app.branch_stock WHERE variant_id = ${row.id}) AS units,
+           (SELECT count(*)::int FROM app.campaign c WHERE c.variant_id = ${row.id}
+              AND NOT EXISTS (SELECT 1 FROM app.campaign_end e WHERE e.campaign_id = c.id)) AS campaigns
   `;
   if (resting === undefined) throw new Error("catalog-publish: an archive's counts went missing");
   const followed = await dailyPack(tx, row.id);
@@ -629,6 +634,7 @@ const sameAffected = (a: Affected, b: Affected): boolean =>
   a.open_requests === b.open_requests &&
   a.open_offers === b.open_offers &&
   a.reservations === b.reservations &&
+  a.campaigns === b.campaigns &&
   a.daily_pack?.registrations === b.daily_pack?.registrations;
 
 /**

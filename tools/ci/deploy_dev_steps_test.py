@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import deploy_dev_steps as steps_module  # noqa: E402
 import ops_steps  # noqa: E402
-from ops_steps_test import parse_yaml, pins, script_job  # noqa: E402
+from ops_steps_test import STEP_MINUTES, parse_yaml, pins, script_job  # noqa: E402
 
 Answer = steps_module.Answer
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -564,12 +564,22 @@ CHAIN = ["migrate", "deploy-api", "deploy-studio", "deploy-site", "supabase-prob
 PROBE_IF = "${{ !cancelled() && needs.migrate.result == 'success' }}"
 
 
+def asked_twice(checkout):
+    """A job's files, in the five minutes counted for them (STEP_MINUTES): two for the first try, then three for
+    the same once more, only when it didn't bring them. GitHub's download can stand still until the job is cut
+    (docs/LIMITATIONS.md, 2026-12-28)."""
+    first = 2
+    return [{"id": "files", **checkout, "timeout-minutes": str(first), "continue-on-error": "true"},
+            {"if": "steps.files.outcome != 'success'", **checkout,
+             "timeout-minutes": str(STEP_MINUTES["checkout"] - first)}]
+
+
 def expected_jobs():
     pinned = pins()
     jobs = {"ci": {"name": "wait for ci", "runs-on": "ubuntu-24.04", "timeout-minutes": "45",
                    "permissions": {"contents": "read", "actions": "read"},
-                   "steps": [{"uses": pinned["actions/checkout"],
-                              "with": {"persist-credentials": "false", "sparse-checkout": "tools/ci"}},
+                   "steps": [*asked_twice({"uses": pinned["actions/checkout"],
+                                           "with": {"persist-credentials": "false", "sparse-checkout": "tools/ci"}}),
                              {"name": "wait-ci", "env": {"GITHUB_TOKEN": "${{ github.token }}"},
                               "run": "python3 tools/ci/deploy_dev_steps.py wait-ci"}]}}
     needs = {"migrate": "ci", "deploy-api": "migrate", "deploy-studio": "deploy-api", "deploy-site": "deploy-api",
@@ -578,6 +588,8 @@ def expected_jobs():
              "supabase-probe": ["migrate", "deploy-api"]}
     for name in CHAIN:
         jobs[name] = {**script_job(name), "needs": needs[name], "env": {"OPS_SCRIPT": name}}
+        checkout, *rest = jobs[name]["steps"]
+        jobs[name]["steps"] = [*asked_twice(checkout), *rest]
     jobs["supabase-probe"]["if"] = PROBE_IF
     return jobs
 
@@ -644,6 +656,9 @@ class WorkflowFileTest(unittest.TestCase):
         for name in CHAIN:
             with self.subTest(job=name):
                 theirs = {k: v for k, v in ops[name].items() if k != "if"}
+                # Somebody watches a run by hand: ops.yml asks for its files once.
+                checkout, *rest = theirs["steps"]
+                theirs["steps"] = [*asked_twice(checkout), *rest]
                 ours = {k: v for k, v in self.document["jobs"][name].items() if k not in ("needs", "env", "if")}
                 self.assertEqual(ours, theirs)
 
@@ -682,7 +697,8 @@ class WorkflowFileTest(unittest.TestCase):
     def test_the_pins_are_ci_yml_s(self):
         pinned = pins()
         uses = re.findall(r"uses: (\S+)", self.text)
-        self.assertEqual(len(uses), 1 + 2 * len(CHAIN))
+        # Each job's two tries for its files, and Node in those after the wait.
+        self.assertEqual(len(uses), 2 * (1 + len(CHAIN)) + len(CHAIN))
         self.assertTrue(set(uses) <= set(pinned.values()))
 
 

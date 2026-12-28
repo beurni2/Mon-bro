@@ -12,6 +12,7 @@ import { contractExample, contractExamples } from "./contract-examples.ts";
 import { CORRECTION_KINDS, CORRECTION_STATES } from "./corrections.ts";
 import {
   choicesToCome,
+  differenceWaits,
   DIFFERENCE_EVENTS,
   DIFFERENCE_KINDS,
   DIFFERENCE_STATES,
@@ -296,6 +297,30 @@ describe("one difference", () => {
     ]) {
       expect(difference("amount", more), JSON.stringify(more)).toBeNull();
     }
+  });
+});
+
+describe("whoever has a part in it", () => {
+  it("is said, and another person settles it (FQ150)", () => {
+    const yours = pickDifference(example("getStudioDifference", "yours"));
+    expect(yours?.yourPart).toBe("buyer");
+    expect(yours?.options.length).toBeGreaterThan(0);
+    expect(pickDifference(example("getStudioDifference", "too_much"))?.yourPart).toBeNull();
+    expect(pickDifference({ ...example("getStudioDifference", "yours"), your_part: true })).toBeNull();
+  });
+
+  it("waits for that person while something may settle it, and for nobody else before nor after", () => {
+    const waits = (name: string, more: object = {}) => {
+      const value = pickDifference({ ...example("getStudioDifference", name), ...more });
+      if (value === null) throw new Error(name);
+      return differenceWaits(value);
+    };
+    expect(waits("yours")).toBe(true);
+    expect(waits("yours", { give_back_xof: undefined })).toBe(true);
+    expect(waits("yours", { options: [] })).toBe(true);
+    expect(waits("yours", { options: [], give_back_xof: undefined })).toBe(false);
+    expect(waits("proposed", { options: [] })).toBe(true);
+    expect(waits("settled")).toBe(false);
   });
 });
 

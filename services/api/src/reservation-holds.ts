@@ -14,7 +14,10 @@
 //
 // A reservation made at a price has no request and no offer (ADR-072): only its ids differ here. One a Plan d'offre made
 // (./campaign-purchases.ts) has no hold to lapse: its buyer paid online, so it waits for them past its last day too, and
-// nothing here ever ends it by itself (T43; FQ135; `lapsedAt`).
+// no deadline ever ends it (T43; FQ135; `lapsedAt`). It ends with their money: the partner takes their payment back, a
+// case decides it's returned, or the shop says it can't supply it (FQ140). Their place in the plan then ends, and what it
+// gave them reads ended from that instant (`endedWithMoney`), whatever still holds its unit: a job gives that back a
+// moment later (./campaign-end.ts `endPurchase`), since the money's locks come after the line's (T24).
 //
 // A release at the deadline never touches the request: its lock comes before the line's (ADR-042), so a
 // command holding a line can't take it. A request whose hold has passed reads as it would unreserved
@@ -23,6 +26,7 @@
 import type postgres from "postgres";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
+import { sideHolds } from "./side-state.ts";
 import { covering, move, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
@@ -34,9 +38,27 @@ import { pgInstant } from "./time/instants.ts";
 export const lapsedAt = (tx: postgres.TransactionSql, at: string) =>
   tx`(r.state = 'reserved' AND NOT r.on_hold AND r.source <> 'campaign' AND r.deadline <= ${at})`;
 
-/** Whether the reservation `r` is there to collect at `at`: stored reserved, and not `lapsedAt`. */
+/** Whether the reservation `r`, one a plan made, ended with its buyer's money, and its unit wasn't given back yet. */
+export const endedWithMoney = (tx: postgres.TransactionSql) => tx`
+  (r.source = 'campaign' AND r.state = 'reserved'
+   AND EXISTS (SELECT 1 FROM app.participation its WHERE its.id = r.participation_id AND its.ended_at IS NOT NULL))`;
+
+/** Whether the reservation `r` is there to collect at `at`: stored reserved, neither `lapsedAt` nor `endedWithMoney`. */
 export const heldAt = (tx: postgres.TransactionSql, at: string) =>
-  tx`(r.state = 'reserved' AND (r.on_hold OR r.source = 'campaign' OR r.deadline > ${at}))`;
+  tx`(r.state = 'reserved' AND NOT ${lapsedAt(tx, at)} AND NOT ${endedWithMoney(tx)})`;
+
+/** Whether a report about the sale by the buyer of the place `its` in a plan waits for Mon Bro's decision, or its appeal's. */
+export const saleDisputed = (tx: postgres.TransactionSql) =>
+  tx`(its.ended_at IS NULL AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.order_id = its.order_id AND ${sideHolds(tx)}))`;
+
+/**
+ * Whether a case keeps the reservation `r` from being handed over (spec §14, §17; T25): its pickup problem; or, for one a
+ * plan made and that hasn't ended, its buyer's report about the sale (`saleDisputed`). The stored `on_hold` says the first
+ * alone. Such a report is opened under the lock of the sale's order, so only a read made once that's locked settles it.
+ */
+export const heldByCase = (tx: postgres.TransactionSql) => tx`
+  (r.on_hold OR (r.source = 'campaign' AND r.state = 'reserved'
+   AND EXISTS (SELECT 1 FROM app.participation its WHERE its.id = r.participation_id AND ${saleDisputed(tx)})))`;
 
 /** A reservation still reserved, as a release reads it under its lock. */
 export interface Held {
@@ -64,9 +86,9 @@ export const idsOf = (held: Pick<Held, "id" | "intent_id" | "offer_id" | "branch
  * reservation ended one version up and no longer held by a case (a case's hold ends with it, spec §17),
  * and its event with ids only (T46). Cancelled by its buyer, or resolved by its case's
  * `reservation_cancelled` (slice 8), the release carries the command's key and request (T22, T54);
- * expired at its deadline, it has no key of its own (the reservation makes it once) and a request of its
- * own, never the command that happened to lock the line. Answers the line after the release. The caller
- * checked it's still reserved under its lock.
+ * expired at its deadline, or one a plan made that ended with its buyer's money, it has no key of its own (the
+ * reservation makes it once) and a request of its own, never the command that happened to lock the line. Answers the line
+ * after the release. The caller checked it's still reserved under its lock.
  */
 export async function endHold(
   tx: postgres.TransactionSql,
@@ -74,12 +96,11 @@ export async function endHold(
   held: Held,
   end:
     | { readonly state: "cancelled" | "resolved"; readonly key: string; readonly requestId: string }
-    | { readonly state: "expired" },
+    | { readonly state: "expired" | "resolved" },
   now: ServerNow,
 ): Promise<Line> {
   const { state } = end;
-  const key = end.state === "expired" ? null : end.key;
-  const requestId = end.state === "expired" ? newId("req") : end.requestId;
+  const { key, requestId } = "key" in end ? end : { key: null, requestId: newId("req") };
   const at = pgInstant(now.epochMicroseconds);
   const released = await move(tx, line, {
     reason: "release",

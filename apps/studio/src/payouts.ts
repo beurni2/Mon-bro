@@ -45,6 +45,8 @@ import {
   text,
   theirs,
   whole,
+  yourPartIn,
+  type YourPart,
 } from "./reading.ts";
 import { t } from "./strings.ts";
 import { maskedPhone } from "./support.ts";
@@ -62,7 +64,7 @@ export type PayoutRefusal = (typeof PAYOUT_REFUSALS)[number];
 export const HOLDERS = ["owner", "shop"] as const;
 export type Holder = (typeof HOLDERS)[number];
 /** Why a payout asked for can't leave now. */
-export const LEFT_OUT = ["already_sent", "nothing_left"] as const;
+export const LEFT_OUT = ["already_sent", "your_shop", "nothing_left"] as const;
 export type LeftOutWhy = (typeof LEFT_OUT)[number];
 export const HELD_STATES = ["held", "waiting"] as const;
 export type HeldState = (typeof HELD_STATES)[number];
@@ -216,6 +218,7 @@ export interface Payout extends PayoutRow {
   readonly history: readonly Step[];
   readonly canSend: boolean;
   readonly canCheck: boolean;
+  readonly yourPart: YourPart | null;
   readonly serverTime: string;
 }
 /** One payout (StudioPayout), or null when a field isn't one Studio reads. */
@@ -237,6 +240,7 @@ export const pickPayout = (value: unknown): Payout | null =>
       history: each(payout["history"], pickStep),
       canSend: must(payout["can_send"], flag),
       canCheck: must(payout["can_check"], flag),
+      yourPart: yourPartIn(payout),
       serverTime: must(payout["server_time"], instant),
     };
   });

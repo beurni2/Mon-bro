@@ -608,6 +608,16 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
       expect(Object.keys(schemas[name]?.properties as JsonObject), name).not.toContain("decision_waiting");
   });
 
+  it("says the operator's own part in its money to that operator, and nowhere else (FQ150; T9)", () => {
+    expect(STUDIO_MONEY_CASES.yours.your_part).toBe("shop");
+    const says = Object.keys(schemas).filter(
+      (name) => "your_part" in ((schemas[name]?.properties ?? {}) as JsonObject),
+    );
+    expect(says.sort()).toEqual([
+      ...["StudioCampaign", "StudioDifference", "StudioPayout", "StudioRefund", "StudioSupportCase"],
+    ]);
+  });
+
   it("shows support that a proof is there, never the file (T13, T56)", () => {
     const [proof] = STUDIO_MONEY_CASES.proof_for_support.proofs;
     expect(Object.keys(proof ?? {}).sort()).toEqual(["added_at", "by", "content_type", "id"]);

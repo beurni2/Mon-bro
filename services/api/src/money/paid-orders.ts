@@ -28,7 +28,13 @@ export type PaidOrderState = "open" | "successful" | "failed" | "cancelled";
  * A payment that comes after is then owed back, and so it has to be said, or that payment would still pay for it (T35).
  */
 export type EndedBecause =
-  "minimum_not_met" | "seller_cancelled" | "buyer_cancelled" | "no_place" | "not_supplied" | "dispute";
+  | "minimum_not_met"
+  | "seller_cancelled"
+  | "plan_cancelled"
+  | "buyer_cancelled"
+  | "no_place"
+  | "not_supplied"
+  | "dispute";
 
 /** What the buyer accepted (T59): one unit, at one branch. */
 export interface OrderTerms {

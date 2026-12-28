@@ -1106,6 +1106,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "collected_at",
           "reference",
           "saved_xof",
+          "simulated",
           "refunded_xof",
           "corrected_at",
         ]),
@@ -1326,6 +1327,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       quantity: number;
       paid_xof: number;
       reference?: { amount_xof: number; total_xof: number };
+      simulated?: boolean;
       saved_xof?: number;
       refunded_xof?: number;
       corrected_at?: string;
@@ -1337,11 +1339,13 @@ describe("the projection rules (T9, T13, T14)", () => {
         expect(refunded_xof ?? 0).toBeLessThanOrEqual(paid_xof);
         if (!reference) continue;
         expect(reference.total_xof).toBe(reference.amount_xof * quantity);
-        // Given back whole (no fees in these), it saved nothing; a part of it never makes the saving more (A13).
-        const kept = refunded_xof === paid_xof ? 0 : 1;
+        // Given back, a part or the whole, its product was returned or never received: it saved nothing (A13).
+        const kept = refunded_xof === undefined ? 1 : 0;
         expect(saved_xof).toBe(kept * Math.max(0, reference.total_xof - paid_xof));
       }
-      expect(total_xof).toBe(items.reduce((sum, one) => sum + (one.saved_xof ?? 0), 0));
+      // Made-up money saves nobody anything real (T44).
+      const real = items.filter((one) => one.simulated !== true);
+      expect(total_xof).toBe(real.reduce((sum, one) => sum + (one.saved_xof ?? 0), 0));
     }
     // A price honoured is never taken down, and one taken down is no longer the shop's current one.
     type Check = { current: boolean; result?: { outcome: string; price_withdrawn: boolean } };
@@ -1860,6 +1864,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "history",
         "resolution",
         "appeal",
+        "your_part",
         "version",
         "opened_at",
         "updated_at",

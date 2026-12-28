@@ -10,7 +10,6 @@
 
 import { posting } from "@monbro/domain/money";
 import type postgres from "postgres";
-import type { Actor } from "./authz/actor.ts";
 import { openDebtCase } from "./money-recovery.ts";
 import {
   correctionsOf,
@@ -24,6 +23,7 @@ import {
   standing,
   type Correcting,
   type CorrectionKind,
+  type CorrectionReader,
   type Effect,
   type HeldCorrection,
   type Offer,
@@ -172,11 +172,11 @@ async function freed(
   };
 }
 
-/** What `viewer` reads of it on the case's money (the contract's StudioCaseMoney): the options, and every one proposed. */
+/** What `reader` reads of it on the case's money (the contract's StudioCaseMoney): the options, and every one proposed. */
 export async function caseCorrections(
   tx: Tx,
   caseId: string,
-  viewer: Actor,
+  reader: CorrectionReader,
   now: ServerNow,
 ): Promise<Record<string, unknown>> {
   const may = await correctingCase(tx, caseId, now);
@@ -184,7 +184,7 @@ export async function caseCorrections(
   return {
     correction_options: options,
     ...waits,
-    corrections: await correctionsOf(tx, { case: caseId }, may, viewer, now),
+    corrections: await correctionsOf(tx, { case: caseId }, may, reader, now),
   };
 }
 

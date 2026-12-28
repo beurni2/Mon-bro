@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import { tp } from "../copy/index.ts";
 import { ProHeader, type ProHeaderProps } from "../screens/Pro.tsx";
 import type { ProContextState } from "./context.tsx";
+import { shopPlace } from "./place.ts";
 import { rolesLine } from "./words.ts";
 
 export function headerOf(context: ProContextState): ProHeaderProps {
@@ -19,7 +20,7 @@ export function headerOf(context: ProContextState): ProHeaderProps {
   if (!context.active) return { business: context.merchant.business_name, branch: tp("header.none") };
   return {
     business: context.merchant.business_name,
-    branch: context.active.branch.zone.name,
+    branch: shopPlace(context.active.branch, context.pro),
     role: rolesLine(context.active.roles),
   };
 }

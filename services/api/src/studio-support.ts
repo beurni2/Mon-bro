@@ -23,7 +23,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST, type Actor } from "./authz/actor.ts";
-import { decide, type Refusal } from "./authz/decide.ts";
+import { decide, MONEY_CASES, type Refusal } from "./authz/decide.ts";
 import { caseCorrections, casesCorrectionWaits, restIsLost } from "./case-corrections.ts";
 import {
   audit,
@@ -41,6 +41,7 @@ import { lockIntentOf } from "./intents.ts";
 import { jobAt } from "./jobs.ts";
 import { caseMoney, paymentOfCase } from "./money/case-money.ts";
 import { holdStill } from "./money/payment-reads.ts";
+import { moneyOfCase, ownMoney, partOf, yourPart } from "./money/whose.ts";
 import { operatorOf } from "./operators.ts";
 import { endHold, idsOf, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { readBranchRef, reservationAt } from "./reservations.ts";
@@ -68,6 +69,7 @@ import {
   caseRows,
   evidenceOf,
   historyOf,
+  holdsHandover,
   instantOf,
   lockCaseAndOrder,
   nextNewsOf,
@@ -123,10 +125,12 @@ export async function studioCase(
   const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
   const its = await sideCaseOf(tx, caseId);
   const follows = its === caseId ? undefined : { endedAt: fromMicros(row.resolved_us) };
+  const viewer = viewerOf(request);
+  const part = MONEY_CASES.includes(row.kind) ? await partOf(tx, viewer, await moneyOfCase(tx, caseId), now) : null;
   // Who bears a payment taken back is for finance and administration to read, and to settle (FQ127).
   const corrections =
     row.kind === "money_recovery" && follows === undefined && mayCorrect(request, now)
-      ? await caseCorrections(tx, caseId, viewerOf(request), now)
+      ? await caseCorrections(tx, caseId, { actor: viewer, hasPart: part !== null }, now)
       : {};
   const side = await sideOf(tx, its);
   const proofs = await proofsOf(tx, caseId);
@@ -147,6 +151,7 @@ export async function studioCase(
     ...(proofs.length === 0 ? {} : { proofs }),
     ...nextNewsOf(row),
     ...(money === null ? {} : { can_decide: mayDecide(row) }),
+    ...yourPart(part),
     on_hold: row.on_hold,
     ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),
     history: await historyOf(
@@ -235,6 +240,23 @@ export function caseOperator(
   return decision.allowed ? operator : { refusal: decision.refusal };
 }
 
+/**
+ * The policy on a step on a case, under its lock: `caseOperator`'s, and one about money is another person's than whoever has
+ * a part in it (FQ150), who still reads it.
+ */
+export async function caseActor(
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  operationId: string,
+  caseId: string,
+  { kind }: Pick<LockedCase, "kind">,
+  now: ServerNow,
+) {
+  const operator = caseOperator(request, operationId, kind, now);
+  if ("refusal" in operator || !MONEY_CASES.includes(kind)) return operator;
+  return (await ownMoney(tx, viewerOf(request), await moneyOfCase(tx, caseId), "case_id", now)) ?? operator;
+}
+
 /** The kinds of case the caller reads. */
 const kindsRead = (request: FastifyRequest, now: ServerNow): readonly CaseKind[] =>
   KINDS.filter((kind) => decide(request.authenticated?.actor ?? GUEST, { action: "case.studio", kind }, now).allowed);
@@ -317,8 +339,7 @@ const GROUPS = ["h", "w", "r"] as const;
 
 /** Holds first, then the cases waiting (an appeal too), then the resolved; the oldest opened first, then id. */
 const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
-  (CASE WHEN c.kind = 'pickup_problem' AND c.resolved_at IS NULL
-             AND EXISTS (SELECT 1 FROM app.reservation h WHERE h.id = c.reservation_id AND h.on_hold) THEN 0
+  (CASE WHEN ${holdsHandover(tx)} THEN 0
         WHEN c.resolved_at IS NULL OR c.state = 'appealed' OR ${shopAppeals(tx)} THEN 1 ELSE 2 END),
   (EXTRACT(EPOCH FROM c.opened_at) * 1000000)::int8, c.id COLLATE "C"`;
 
@@ -355,6 +376,18 @@ async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
 }
 
 /**
+ * Whether the case `c` is about a payment or a purchase of the plan `campaignId` (S06), as SQL: a payment of one of its
+ * places, or what that place became. A shop's own case is about the sale (`branch_case`), Mon Bro's about the payment.
+ */
+const aboutPlan = (tx: postgres.TransactionSql, campaignId: string) => tx`
+  EXISTS (SELECT 1 FROM app.participation its
+          WHERE its.campaign_id = ${campaignId}
+            AND (its.order_id = (SELECT p.order_id FROM app.payment p WHERE p.id = c.payment_id)
+                 OR its.order_id = (SELECT side.order_id FROM app.branch_case side WHERE side.case_id = c.id)
+                 OR EXISTS (SELECT 1 FROM app.reservation kept LEFT JOIN app.purchase bought ON bought.reservation_id = kept.id
+                            WHERE kept.participation_id = its.id AND (kept.id = c.reservation_id OR bought.id = c.purchase_id))))`;
+
+/**
  * The queue (listStudioSupportCases; S04, S07): holds first, then the cases waiting, the oldest first, then id; one
  * state's or kind's when asked; each account masked (T13). Finance's holds the cases about money alone (FQ71).
  */
@@ -388,8 +421,7 @@ export async function listStudioSupportCases(
       after = tx`(${order}) > (SELECT ${group}::int, (EXTRACT(EPOCH FROM o.opened_at) * 1000000)::int8, o.id COLLATE "C"
                                FROM app.support_case o WHERE o.id = ${id})`;
     }
-    // No payment comes from a Plan d'offre yet: `api/st6-studio` reads its own (docs/plans/stage-6-api.md section 9).
-    const plan = query.campaign_id === undefined ? tx`true` : tx`false`;
+    const plan = query.campaign_id === undefined ? tx`true` : aboutPlan(tx, query.campaign_id);
     const rows = await caseRows(
       tx,
       tx`c.kind = ANY (${[...kindsRead(request, now)]}) AND ${plan}
@@ -542,7 +574,7 @@ export async function updateStudioSupportCase(
       const locked = await lockCaseAndOrder(tx, caseId);
       if (locked === undefined) return { refusal: "NOT_FOUND" };
       const now = await deps.clock.sample(tx);
-      const operator = caseOperator(request, operationId, locked.kind, now);
+      const operator = await caseActor(tx, request, operationId, caseId, locked, now);
       if ("refusal" in operator) return operator;
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (locked.version !== expected)
@@ -677,7 +709,7 @@ export async function resolveStudioSupportCase(
           : await lockLine(tx, { branchId: facts.branch_id, variantId: facts.variant_id, condition: facts.condition });
       const held = facts === undefined ? undefined : await reservationAt(tx, facts.reservation_id, true);
       const now = await deps.clock.sample(tx);
-      const operator = caseOperator(request, operationId, locked.kind, now);
+      const operator = await caseActor(tx, request, operationId, caseId, locked, now);
       if ("refusal" in operator) return operator;
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (locked.version !== expected)

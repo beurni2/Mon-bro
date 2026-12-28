@@ -219,6 +219,12 @@ export const StudioRefundPage = timedPage(
   StudioRefundSummary,
 );
 
+export const YourPart = named(
+  "YourPart",
+  "Absent for nearly everyone. The operator who reads this has a part in its money (FQ150): `buyer`, they made that purchase, or have a place in that plan; `shop`, they hold a role at that shop now. They read it all, and every step that decides about it is another person's: FORBIDDEN naming it, whatever else says that the step is open.",
+  Type.Enum(["buyer", "shop"]),
+);
+
 export const StudioRefund = named(
   "StudioRefund",
   "One refund as finance reads it (S10): why it's owed, what was asked of the partner, what it answered, and the one next step allowed. Every sum is given: Studio subtracts none (T38).",
@@ -255,6 +261,7 @@ export const StudioRefund = named(
       description:
         "Another may be made for the same sum: this one failed for good, or the partner has no trace of it, and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
     }),
+    your_part: opt(YourPart),
     version: version(),
     server_time: serverTime(),
   }),

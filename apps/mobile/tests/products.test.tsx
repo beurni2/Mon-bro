@@ -731,8 +731,12 @@ test("an availability change refused keeps the value the server holds, and says 
   await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
   await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
   reply(`POST ${CHANGES}`, refusal(422, "INVALID_REQUEST", { param: "changes" }));
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  said.mockClear();
   await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
   expect(await screen.findByTestId("products-error-bpr_1_var_tcl_43")).toBeTruthy();
+  // Under the product, while the focus is back on its button: said too, once (ux §22).
+  expect(said.mock.calls).toEqual([[tp("products.availabilityFailed")]]);
   expect(screen.getByText(tp("products.availabilityFailed"))).toBeTruthy();
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
     "Disponibilité, TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Disponible",

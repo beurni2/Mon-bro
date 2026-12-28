@@ -25,7 +25,7 @@ No new dependency. Node 26's `node:crypto` gives HMAC-SHA256, AES-256-GCM, `timi
 ## Tokens and secrets
 
 - **Opaque tokens, stored only as a keyed hash** (ADR-008): an access token, a refresh token and a second factor's token are 32 random bytes in base64url behind a prefix (`mba_`, `mbr_`, `mbf_`); the database keeps `HMAC-SHA256(SESSION_KEY, token)` only. Every request looks its access token up, so sign-out and a revoked session stop it at once; no signed token outlives its session.
-- **A refresh's successors** are derived from the spent refresh token, `SESSION_KEY` and 32 random bytes kept on the spent token's row (`successor_seed`), so the 30-second retry can answer the same pair although the database keeps only hashes; neither the key with an old token, nor a copy of the database, gives the chain (review finding, `auth/tokens.ts` `successorTokens`).
+- **A refresh's successors** are derived from the spent refresh token, `SESSION_KEY` and 32 random bytes kept on the spent token's row (`successor_seed`), so a retry within 30 seconds can answer the same pair although the database keeps only hashes; neither the key with an old token, nor a copy of the database, gives the chain (review finding, `auth/tokens.ts` `successorTokens`).
 - **Codes:** six digits, from `crypto.randomInt`, kept as `HMAC-SHA256(SESSION_KEY, challenge id · code)`, compared in constant time. A database leak alone gives neither a code nor a token.
 - **TOTP secrets:** 20 random bytes, kept encrypted with AES-256-GCM under `TOTP_KEY`, with the account's id as associated data, so a secret copied to another row doesn't decrypt.
 - **The secrets the API reads** (slice 8b sets them on `dev`, generated inside an `ops` run without being printed, as `docs/plans/stage-0.md` section 5 says): `SESSION_KEY` and `TOTP_KEY`, each 32 random bytes in base64url (anything shorter, or one byte repeated like a placeholder, is refused at start); `DEV_TEST_CODES`, `dev` only (`+226XXXXXXXX:NNNNNN` pairs, comma-separated, chosen by the founder). `prod` refuses to start with `DEV_TEST_CODES` set, and without an SMS provider (FQ11), so it can't run with test numbers or send nothing.
@@ -48,7 +48,7 @@ Decided here (security parameters, not product decisions; recorded in the PR):
 | An access token | 15 minutes | UNAUTHENTICATED: refresh |
 | An app session's refresh token | 30 days, renewed at each refresh | UNAUTHENTICATED: sign in again |
 | A Studio session | 12 hours from its second factor, refresh or not | UNAUTHENTICATED |
-| A refresh retried with the same token from the same installation | 30 seconds, while its successor is unused | the same new session; any other reuse revokes the whole session |
+| A refresh retried with the same token from the same installation | 30 seconds, while its successor is unused | the same new session; later, others while nobody has used it (ADR-080, since 28 December 2026); any other reuse revokes the whole session |
 
 - A right code resets the number's wrong tries; it doesn't give codes back.
 - `resend_available_at` is the latest of the resend timer and the end of any window that code filled (the fifth code of a number's hour, the tenth of an installation's), so the app's timer never invites a request that would be refused.

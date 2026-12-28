@@ -36,7 +36,7 @@ import {
 import { moneyReference, PaymentProblem, PaymentState, Refund, simulated } from "./payments.ts";
 import { BranchCaseAppealView, BranchCasePayout, BranchCaseQuestion, BranchCaseSale } from "./shop-cases.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
-import { HoldReason, StudioPaidOrder } from "./studio-payments.ts";
+import { HoldReason, StudioPaidOrder, YourPart } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 import { UploadStatus } from "./uploads.ts";
 
@@ -688,6 +688,7 @@ export const StudioSupportCase = named(
           "A decision about the shop's money is open (`previewStudioCaseDecision` answers), whoever may make it: a payment_problem about the shop (`not_supplied`, `asked_more`, `defective`, `different`), either open or in_review, or appealed by its buyer while the decision is supplied_as_agreed; and no `decision_waiting`. Absent without `money`.",
       }),
     ),
+    your_part: opt(YourPart),
     on_hold: Type.Boolean(),
     assignee: opt(Operator),
     history: Type.Array(StudioSupportEvent, { description: "Oldest first." }),
@@ -846,7 +847,7 @@ export const StudioCaseEnd = named(
 
 export const StudioCaseDecisionPreview = named(
   "StudioCaseDecisionPreview",
-  "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Changes nothing.",
+  "What each decision open now would move, before one is made (S07): both for a case open or in_review, given_back alone for a buyer's appeal against supplied_as_agreed, neither otherwise (`StudioSupportCase.can_decide`), and given_back only once the shop had its time to answer the last question asked (`given_back_waits_for`). Once the shop itself said that it can't supply it (`reportPurchaseNotSupplied`; FQ140), given_back alone, at once: it moves nothing more. Changes nothing.",
   Type.Object({
     preview_id: id("The operator's own: the decision applies exactly what was previewed."),
     case_id: id(),
@@ -858,7 +859,7 @@ export const StudioCaseDecisionPreview = named(
     given_back_waits_for: opt(
       Type.Enum(["shop_question", "shop_answer"], {
         description:
-          "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are.",
+          "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are, and once it said that it can't supply it.",
       }),
     ),
     expires_at: instant("When it can no longer be applied: ten minutes after."),

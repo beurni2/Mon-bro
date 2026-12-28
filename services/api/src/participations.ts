@@ -6,7 +6,7 @@
 // While its five minutes run it's `paying`; after them, or once the plan has closed, what the partner did isn't known,
 // so it's `checking` and never lost by that alone (T35). It counts for others by its own row (./campaign-view.ts). Once its
 // plan is cancelled it has ended, and what it paid comes back: both are read from that decision, before the worker has
-// ended its order (./campaign-end.ts `endPlace`; docs/plans/stage-6-leave.md section 3).
+// ended its order (./campaign-end.ts `finishPlace`; docs/plans/stage-6-leave.md section 3).
 
 import type postgres from "postgres";
 import { paymentRows, type PaymentRow } from "./money/payment-reads.ts";
@@ -112,6 +112,9 @@ export function participationOf(place: Place): Record<string, unknown> {
   // Until its order says so itself, by the same read as what's owed: the worker may come between the two reads.
   const comesBack = place.comes_back && payment.order.order_state === "open" ? paid - kept : 0;
   const canCancel = mayLeave(place);
+  // What's left to pay at the shop, until it's collected.
+  const balance =
+    place.final_xof === null || paid === 0 || payment.order.handed_over_us !== null ? null : place.final_xof - kept;
   return {
     id: place.id,
     campaign_id: place.campaign_id,
@@ -124,7 +127,7 @@ export function participationOf(place: Place): Record<string, unknown> {
     fees_xof: paid === 0 ? 0 : payment.order.buyer_fees_xof,
     can_cancel: canCancel,
     ...(canCancel && state === "confirmed" && paid > 0 ? { back_if_cancelled_xof: paid } : {}),
-    ...(place.final_xof === null || paid === 0 ? {} : { pickup_balance_xof: place.final_xof - kept }),
+    ...(balance === null ? {} : { pickup_balance_xof: balance }),
     refund_owed_xof: payment.owed_xof + comesBack,
     refunded_xof: payment.back_xof,
     ...refundStateOf([...payment.refunds, ...(comesBack === 0 ? [] : [{ state: "due" } as const])]),

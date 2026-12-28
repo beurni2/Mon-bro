@@ -36,6 +36,7 @@ import {
   type SupportCase,
   type Typed,
   waitingDecision,
+  waitsForSomeone,
 } from "./cases.ts";
 import { contractExample as example } from "./contract-examples.ts";
 import { SHARE_STATES, type Sale, type ShareState } from "./payments.ts";
@@ -451,6 +452,39 @@ describe("what a case about a payment allows", () => {
     const recorded = { ...buyer, canDecide: false, money: { ...money, decisionWaits: true } };
     expect(allowedFor(recorded, ["admin"])).toMatchObject({ answerAppeal: false, decide: false });
     expect(allowedFor(recorded, ["support"]).forAdmin).toBeNull();
+  });
+
+  it("says whether it waits for somebody, for whoever has a part in it (FQ150)", () => {
+    const yours = (value: Case) => {
+      const c = picked({ ...value, your_part: "shop" });
+      return [waitsForSomeone(c), allowedFor(c, ["admin"]).endsAlone];
+    };
+    for (const value of [asked(), buyerContests(), shopQuestion(), uncollected()])
+      expect(yours(value)).toEqual([true, null]);
+    // Decided, or decided once a payout has its answer.
+    for (const value of [owing(), waiting()]) expect(yours(value)).toEqual([false, null]);
+    // Money to get back ends by itself, and waits for somebody only while who bears it is to settle.
+    expect(yours(recovery())).toEqual([false, "money"]);
+    const proposed = example("proposeStudioCaseCorrection", "proposed") as Case;
+    expect(yours(proposed)).toEqual([true, null]);
+    const money = { ...(proposed["money"] as Case), correction_options: [], corrections: [] };
+    expect(yours({ ...proposed, money })).toEqual([false, "money"]);
+  });
+
+  it("offers nothing to whoever has a part in it, not even to take it (FQ150)", () => {
+    for (const part of ["buyer", "shop"] as const) {
+      for (const value of [asked(), contested(), shopQuestion()]) {
+        const yours = picked({ ...value, your_part: part });
+        expect(yours.yourPart).toBe(part);
+        for (const roles of [["admin"], ["finance"], ["support"], null] as const) {
+          const allowed = allowedFor(yours, roles);
+          expect(CASE_ACTIONS.filter((action) => offers(allowed, action))).toEqual([]);
+          expect(allowed).toMatchObject({ decide: false, shopQuestion: false, forAdmin: null });
+        }
+      }
+    }
+    expect(picked(asked()).yourPart).toBeNull();
+    expect(pickCase({ ...asked(), your_part: "both" })).toBeNull();
   });
 
   it("isn't closed while the shop's money waits for a decision (FQ128), whoever reads it", () => {

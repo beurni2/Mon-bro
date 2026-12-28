@@ -9,7 +9,8 @@ export default function Lost() {
   return (
     <LostNumber
       onBack={() => {
-        router.back();
+        if (router.canGoBack()) router.back();
+        else router.replace("/connexion");
       }}
       onSupport={() => {
         openSite("aide");

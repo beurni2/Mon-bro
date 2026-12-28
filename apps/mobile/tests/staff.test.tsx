@@ -13,6 +13,7 @@
 // - offline, nothing is sent (T52).
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { AccessibilityInfo } from "react-native";
 
 import { formatDateTime } from "@monbro/domain/format";
 
@@ -78,6 +79,8 @@ const BRANCH = "brn_mer_1_1";
 const GRANTS = `/v1/merchants/${MERCHANT}/staff-grants`;
 const PICKUPS = ["capabilities.pickupCodes", "capabilities.pickupHandover", "capabilities.pickupPayments"] as const;
 const offline = () => new TypeError("Network request failed");
+/** What a screen reader is told. */
+const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -223,8 +226,11 @@ describe("an invitation (F43)", () => {
     expect(screen.queryByText("Prénom")).toBeNull();
     await fireEvent.changeText(screen.getByTestId("staff-phone"), "70 11 22 27");
     await fireEvent.press(screen.getByTestId("staff-role-cashier"));
+    said.mockClear();
     await fireEvent.press(screen.getByTestId("staff-send"));
     expect(await screen.findByTestId("staff-sent")).toBeTruthy();
+    // The form is gone: a screen reader is told what took its place, once (ux §22).
+    expect(said.mock.calls).toEqual([[tp("staff.sentTitle")]]);
     const posts = sent("POST", GRANTS);
     expect(posts).toHaveLength(1);
     expect(posts[0]?.body).toEqual({ phone: "+22670112227", role: "cashier", branch_id: BRANCH });
@@ -368,8 +374,10 @@ describe("a member's rights (F44) and revoking (F45)", () => {
     expect(await screen.findByTestId("staff-member")).toBeTruthy();
     expect(sent("POST", "/v1/staff-grants/grt_2/revocation")).toHaveLength(0);
     await fireEvent.press(screen.getByTestId("staff-revoke"));
+    said.mockClear();
     await fireEvent.press(await screen.findByTestId("staff-confirm"));
     expect(await screen.findByTestId("staff-revoked")).toBeTruthy();
+    expect(said.mock.calls).toEqual([[tp("staff.revokedTitle")]]);
     expect(sent("POST", "/v1/staff-grants/grt_2/revocation")).toHaveLength(1);
     expect(screen.getByText(tp("staff.revokedHeading", { name: "Awa" }))).toBeTruthy();
     const when = formatDateTime(new Date(SERVER_TIME), { now: new Date(SERVER_TIME) });
@@ -490,8 +498,10 @@ describe("a member's rights (F44) and revoking (F45)", () => {
     expect(await screen.findByText(tp("staff.askTitleInvited", { name: "+226 •• •• •• 05" }))).toBeTruthy();
     expect(screen.getByLabelText(tp("staff.askTitleInvited", { name: "Numéro finissant par 05" }))).toBeTruthy();
     expect(screen.queryByText(tp("staff.history"))).toBeNull();
+    said.mockClear();
     await fireEvent.press(screen.getByTestId("staff-confirm"));
     expect(await screen.findByTestId("staff-revoked")).toBeTruthy();
+    expect(said.mock.calls).toEqual([[tp("staff.revokedTitleInvited")]]);
     expect(screen.getByText(tp("staff.revokedTitleInvited"))).toBeTruthy();
     expect(screen.getByLabelText(tp("staff.revokedHeadingInvited", { name: "Numéro finissant par 05" }))).toBeTruthy();
     expect(screen.queryByText(tp("staff.revokedTitle"))).toBeNull();

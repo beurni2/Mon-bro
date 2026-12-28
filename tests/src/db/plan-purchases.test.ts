@@ -1,9 +1,21 @@
-// What a buyer collects from a Plan d'offre that succeeded is held by db/migrations/0090_plan_purchase.sql, whatever the
-// API sends (spec §9, §13, §14; ADR-078; T22, T23, T36, T39; docs/plans/stage-6-purchase.md): one reservation for a place
-// that counted, at the plan's terms and its final price; its unit from the plan's pool, moved once; what's left to pay;
-// and no deadline that ends it. Each test writes its own rows, in a transaction that is rolled back.
-import { randomBytes } from "node:crypto";
-import { drainPool, lockLine, makePurchase, pickupKeys } from "@monbro/api/testing";
+// What a buyer collects from a Plan d'offre that succeeded is held by db/migrations/0090_plan_purchase.sql, and to the
+// final price of their order by 0091_place_sold.sql (docs/plans/stage-6-close-money.md), and ends with their money by
+// 0092_purchase_ended.sql (docs/plans/stage-6-purchase-ends.md), or is handed over by 0093_plan_handover.sql
+// (docs/plans/stage-6-counter.md), or is said not to be supplied by 0095_not_supplied.sql
+// (docs/plans/stage-6-not-supplied.md), whatever the API sends (spec §9, §13, §14; ADR-078; T22, T23, T36, T39;
+// docs/plans/stage-6-purchase.md): one reservation for a place that counted, at the plan's terms and its final price; its
+// unit from the plan's pool, moved once; what's left to pay; and no deadline that ends it. Each test writes its own rows,
+// in a transaction that is rolled back.
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  drainPool,
+  fakeClock,
+  lockLine,
+  lockOrder,
+  makePurchase,
+  pickupKeys,
+  setFinalPrice,
+} from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -36,6 +48,7 @@ const CHECK = "23514";
 const TAKEN = "none";
 const KEYS = pickupKeys(randomBytes(32));
 const KEY = "00000000-0000-4000-8000-000000000000";
+type Json = Readonly<Record<string, unknown>>;
 /** When the purchases are made. */
 const THEN = close(2 * MINUTE);
 
@@ -51,7 +64,7 @@ const drains = async (tx: TransactionSql, plan: Plan) =>
   drainPool(tx, await lineOf(tx, plan), plan.planId, clock(THEN));
 /** The purchase of a place, as the server makes it. */
 const buys = async (tx: TransactionSql, plan: Plan, placeId: string) =>
-  makePurchase(tx, await lineOf(tx, plan), placeId, { keys: KEYS, now: clock(THEN) });
+  makePurchase(tx, await lineOf(tx, plan), placeId, { keys: KEYS, clock: fakeClock(THEN), now: clock(THEN) });
 
 interface Move {
   readonly reason?: string;
@@ -62,11 +75,12 @@ interface Move {
   readonly source?: string;
   readonly by?: string;
   readonly key?: string | null;
+  readonly at?: string;
 }
 /** A movement of the plan's line by hand, and the line after it: one unit of its pool to `reservation` unless it says. */
 const moves = (plan: Plan, move: Move) => async (sp: TransactionSql) => {
   const { reason = "allot", delta = [0, 0, 1, -1, 0], reservation = null, campaign = plan.planId } = move;
-  const { source = "campaign", by = "usr_awa", key = null } = move;
+  const { source = "campaign", by = "usr_awa", key = null, at = THEN } = move;
   const [dh, df, dr, dp, du] = delta;
   // The movement is written first, and the line only after it (T22).
   await sp`
@@ -77,12 +91,12 @@ const moves = (plan: Plan, move: Move) => async (sp: TransactionSql) => {
     SELECT ${id("smv")}, branch_id, variant_id, condition, ${reason}, ${dh}, ${df}, ${dr}, ${dp}, ${du}, on_hand + ${dh},
            free + ${df}, reserved + ${dr}, pooled + ${dp}, uncovered + ${du}, version + 1, ${source}, ${by},
            ${source === "branch" ? "grt_x" : null}, ${campaign}, ${reservation},
-           ${reason === "discrepancy" ? "Pales cassées" : null}, ${key}, ${`req_${"c".repeat(22)}`}, ${THEN}
+           ${reason === "discrepancy" ? "Pales cassées" : null}, ${key}, ${`req_${"c".repeat(22)}`}, ${at}
     FROM app.branch_stock WHERE branch_id = ${plan.brn} AND variant_id = ${plan.vrt}`;
   await sp`
     UPDATE app.branch_stock SET on_hand = on_hand + ${dh}, free = free + ${df}, reserved = reserved + ${dr},
                                 pooled = pooled + ${dp}, uncovered = uncovered + ${du}, version = version + 1,
-                                updated_at = ${THEN}
+                                updated_at = ${at}
     WHERE branch_id = ${plan.brn} AND variant_id = ${plan.vrt}`;
 };
 
@@ -281,6 +295,236 @@ describe("the purchase of a place that counted (T36, T39)", () => {
       ])
         expect(await change(to), JSON.stringify(to)).toBe(REFUSED);
       expect(await change({ state: "collected", ended_at: THEN })).toBe(TAKEN);
+    });
+  });
+});
+
+describe("a buyer's final price and their purchase (0092; F09, F11)", () => {
+  /** Their order's price is written. */
+  const priced = async (tx: TransactionSql, placeId: string, amount: number) => {
+    const [its] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
+    await setFinalPrice(tx, await lockOrder(tx, its?.order_id ?? ""), amount, clock(THEN));
+  };
+  /** What a commit would say of `run`. */
+  const committed = (tx: TransactionSql, run: (sp: TransactionSql) => Promise<unknown>) =>
+    tried(tx, async (sp) => {
+      await run(sp);
+      await sp`SET CONSTRAINTS app.paid_order_place_sold, app.reservation_place_sold IMMEDIATE`;
+    });
+
+  it("are committed together, at one price, whichever is written first", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { plan, first, second } = await succeeded(tx);
+      await drains(tx, plan);
+      const pricedFirst = async (sp: TransactionSql) => {
+        await priced(sp, first, 12_000);
+        await buys(sp, plan, first);
+      };
+      expect(await committed(tx, pricedFirst)).toBe(TAKEN);
+      const boughtFirst = async (sp: TransactionSql) => {
+        await buys(sp, plan, first);
+        await priced(sp, first, 12_000);
+      };
+      expect(await committed(tx, boughtFirst)).toBe(TAKEN);
+
+      expect(await committed(tx, (sp) => priced(sp, first, 12_000)), "a price and no purchase").toBe(REFUSED);
+      expect(await committed(tx, (sp) => buys(sp, plan, first)), "a purchase and no price").toBe(REFUSED);
+      const apart = async (sp: TransactionSql) => {
+        await priced(sp, first, 12_000);
+        await buys(sp, plan, second);
+      };
+      expect(await committed(tx, apart), "each to another buyer").toBe(REFUSED);
+      const dearer = async (sp: TransactionSql) => {
+        await priced(sp, first, 15_000);
+        await buys(sp, plan, first);
+      };
+      expect(await committed(tx, dearer), "at another price").toBe(REFUSED);
+    });
+  });
+});
+
+describe("a purchase that ends with its buyer's money (0093; F10, F14; T22)", () => {
+  it("ends once their place has, whole: its unit given back and its code void", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { plan, first } = await succeeded(tx);
+      const reservation = await buys(tx, plan, first);
+      const [its] = await tx<{ user_id: string }[]>`SELECT user_id FROM app.participation WHERE id = ${first}`;
+      const [onHand = 0, free = 0, reserved = 0, pooled = 0] = await units(tx, plan);
+      const over = (leave: string) =>
+        tried(tx, async (sp) => {
+          if (leave !== "place") await ends(sp, first, THEN, "payment_taken_back");
+          if (leave !== "unit") {
+            const as = { source: "reservation", by: its?.user_id ?? "", campaign: null };
+            await moves(plan, { reason: "release", delta: [0, 1, -1, 0, 0], reservation, ...as })(sp);
+          }
+          if (leave !== "code")
+            await sp`UPDATE app.pickup_credential SET voided_at = ${THEN} WHERE reservation_id = ${reservation}`;
+          if (leave !== "reservation")
+            await sp`UPDATE app.reservation SET state = 'resolved', version = 2, updated_at = ${THEN}, ended_at = ${THEN}
+                     WHERE id = ${reservation}`;
+          await sp`SELECT app.check_reservation_whole(${reservation})`;
+          if (leave === "nothing") expect(await units(sp, plan)).toEqual([onHand, free + 1, reserved - 1, pooled, 0]);
+        });
+      expect(await over("nothing")).toBe(TAKEN);
+      for (const part of ["place", "unit", "code", "reservation"]) expect(await over(part), part).toBe(REFUSED);
+      // Until the worker comes, it still holds its unit: its place alone has ended.
+      const waits = tried(tx, async (sp) => {
+        await ends(sp, first, THEN, "dispute");
+        await sp`SELECT app.check_reservation_whole(${reservation})`;
+      });
+      expect(await waits).toBe(TAKEN);
+    });
+  });
+});
+
+describe("a plan's purchase handed over at the counter (0095; M17; T25, T39, T42)", () => {
+  /** What a handover writes, but for what's left out or changed. */
+  interface Handover {
+    readonly at?: string;
+    readonly online?: number;
+    readonly counter?: number;
+    readonly owing?: number;
+    /** The money doesn't hear of it, or hears another time; or it alone does. */
+    readonly money?: "never" | "later" | "alone";
+    /** Its buyer's place ended before it, or after. */
+    readonly ended?: string;
+    /** Its buyer's report about it, as it stands. */
+    readonly report?: "open" | "in_review";
+  }
+  const LATER = close(3 * MINUTE);
+
+  /** A plan of two, whose first buyer paid 3 000 online of 12 000, and what they collect made with its price. */
+  async function sold(tx: TransactionSql) {
+    const { plan, first } = await succeeded(tx);
+    const [its] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${first}`;
+    const orderId = its?.order_id ?? "";
+    await setFinalPrice(tx, await lockOrder(tx, orderId), 12_000, clock(THEN));
+    const reservation = await buys(tx, plan, first);
+    // The seller of `moves`, who confirms it.
+    await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES ('usr_awa', 1, ${THEN}, ${THEN})
+             ON CONFLICT DO NOTHING`;
+    await tx`INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
+             SELECT 'grt_x', merchant_id, NULL, 'usr_awa', 'owner', ${THEN}, ${THEN}, ${THEN} FROM app.branch WHERE id = ${plan.brn}`;
+    const [row] = await tx<
+      { due: string }[]
+    >`SELECT deadline::text AS due FROM app.reservation WHERE id = ${reservation}`;
+    return { plan, first, orderId, reservation, lastDay: row?.due ?? "" };
+  }
+  /** Its buyer reports that it was never given to them, and Studio looks at it. */
+  const reports = async (sp: TransactionSql, orderId: string, state: "open" | "in_review") => {
+    const [caseId, side] = [id("cas"), id("bca")];
+    const opened = { state: "open", version: 1, opened_at: THEN, updated_at: THEN };
+    const [its] = await sp<{ payment_id: string; user_id: string }[]>`
+      SELECT p.id AS payment_id, o.user_id FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE o.id = ${orderId}`;
+    const about = { opened_by: "buyer", kind: "payment_problem", problem: "not_supplied", statement: "Rien reçu." };
+    await sp`
+      INSERT INTO app.support_case ${sp({ id: caseId, reference: "R5JB-7TQS", ...its, ...about, ...opened })}`;
+    await sp`
+      INSERT INTO app.branch_case (id, reference, case_id, merchant_id, branch_id, kind, order_id, state, version, opened_at, updated_at)
+      SELECT ${side}, 'D9PL-2KXM', ${caseId}, b.merchant_id, b.id, 'dispute', o.id, 'open', 1, ${THEN}, ${THEN}
+      FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id WHERE o.id = ${orderId}`;
+    if (state === "in_review") await sp`UPDATE app.branch_case SET state = 'in_review', version = 2 WHERE id = ${side}`;
+  };
+  const handed =
+    ({ plan, first, orderId, reservation }: Awaited<ReturnType<typeof sold>>, change: Handover = {}) =>
+    async (sp: TransactionSql) => {
+      const { at = THEN, online = 3_000, counter = 9_000, owing = 0, money } = change;
+      if (change.ended !== undefined) await ends(sp, first, change.ended, "dispute");
+      if (change.report !== undefined) await reports(sp, orderId, change.report);
+      if (money !== "never")
+        await sp`UPDATE app.paid_order SET handed_over_at = ${money === "later" ? LATER : at}, version = version + 1,
+                                           updated_at = ${money === "later" ? LATER : at}
+                 WHERE id = ${orderId}`;
+      if (money !== "alone") {
+        const as = { source: "branch", campaign: null, at };
+        await moves(plan, { reason: "handover", delta: [-1, 0, -1, 0, 0], reservation, key: randomUUID(), ...as })(sp);
+        await sp`UPDATE app.pickup_credential SET voided_at = ${at} WHERE reservation_id = ${reservation}`;
+        await sp`UPDATE app.reservation SET state = 'collected', version = 2, updated_at = ${at}, ended_at = ${at}
+                 WHERE id = ${reservation}`;
+        await sp`
+          INSERT INTO app.redemption (id, purchase_id, reservation_id, branch_id, branch_name, zone_id, zone_name, grant_id,
+                                      role, paid_at_counter_xof, paid_online_xof, outstanding_xof,
+                                      counter_receipt_reference, request_id, handed_over_at)
+          SELECT ${id("rdm")}, p.id, ${reservation}, b.id, b.name, z.id, z.name, 'grt_x', 'owner', ${counter}, ${online},
+                 ${owing}, ${counter === 0 ? null : "RECU-77"}, ${`req_${"d".repeat(22)}`}, ${at}
+          FROM app.purchase p, app.branch b JOIN app.zone z ON z.id = b.zone_id
+          WHERE p.reservation_id = ${reservation} AND b.id = ${plan.brn}`;
+      }
+      await sp`SELECT app.check_reservation_whole(${reservation})`;
+      await sp`SET CONSTRAINTS app.redemption_whole, app.paid_order_place_handed IMMEDIATE`;
+    };
+
+  it("says what was paid online and at the counter, and is told to its money, both or neither", async () => {
+    await rolledBack(sql, async (tx) => {
+      const its = await sold(tx);
+      const says = (change: Handover = {}) => tried(tx, handed(its, change));
+      expect(await says()).toBe(TAKEN);
+      expect(await says({ online: 0 }), "nothing paid online").toBe(REFUSED);
+      expect(await says({ online: 12_000, counter: 0 }), "nothing at the counter").toBe(REFUSED);
+      expect(await says({ online: 2_000, owing: 1_000 }), "something owing").toBe(REFUSED);
+      expect(await says({ money: "never" }), "its money not told").toBe(REFUSED);
+      expect(await says({ money: "later" }), "its money told of another time").toBe(REFUSED);
+      expect(await says({ money: "alone" }), "its money alone").toBe(REFUSED);
+      expect(await says({ report: "open" }), "its buyer reported on it").toBe(REFUSED);
+      expect(await says({ report: "in_review" }), "Studio looks at the report").toBe(REFUSED);
+    });
+  });
+
+  it("is taken after its last day, and never once its buyer's money went back (FQ135; F10)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const its = await sold(tx);
+      const [day] = await tx<
+        { after: string }[]
+      >`SELECT (${its.lastDay}::timestamptz + interval '1 day')::text AS after`;
+      expect(await tried(tx, handed(its, { at: day?.after ?? "" }))).toBe(TAKEN);
+      expect(await tried(tx, handed(its, { ended: close(MINUTE) })), "ended before").toBe(REFUSED);
+      expect(await tried(tx, handed(its, { ended: THEN })), "ended at that instant").toBe(REFUSED);
+      expect(await tried(tx, handed(its, { ended: LATER })), "ended since").toBe(TAKEN);
+    });
+  });
+});
+
+describe("a piece its shop can't supply (0096; F12; FQ140)", () => {
+  it("is said once, with why, of the place that ends so and of its own purchase, and is kept", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { plan, first, second } = await succeeded(tx);
+      const [mine, theirs] = [await buys(tx, plan, first), await buys(tx, plan, second)];
+      const says = (change: Json = {}, { reservation = mine, because = "not_supplied" } = {}) =>
+        tried(tx, async (sp) => {
+          if (because !== "goes on") await ends(sp, first, THEN, because);
+          const [purchase] = await sp<{ purchase_id: string }[]>`
+            SELECT id AS purchase_id FROM app.purchase WHERE reservation_id = ${reservation}`;
+          const word = {
+            ...{
+              ...purchase,
+              participation_id: first,
+              reason: "Cassé",
+              said_by: "usr_awa",
+              request_id: `req_${"e".repeat(22)}`,
+            },
+            ...{ said_at: THEN, ...change },
+          };
+          if (change["reason"] !== null) await sp`INSERT INTO app.not_supplied ${sp(word)}`;
+          await sp`SET CONSTRAINTS app.participation_unsupplied IMMEDIATE`;
+        });
+      expect(await says()).toBe(TAKEN);
+      expect(await says({ reason: null }), "without a word").toBe(REFUSED);
+      expect(await says({ reason: null }, { because: "dispute" }), "ended otherwise").toBe(TAKEN);
+      expect(await says({}, { because: "dispute" }), "ended otherwise, and said").toBe(REFUSED);
+      expect(await says({}, { because: "goes on" }), "a place that goes on").toBe(REFUSED);
+      expect(await says({}, { reservation: theirs }), "another's purchase").toBe(REFUSED);
+      expect(await says({ participation_id: second }, { reservation: theirs }), "another's place").toBe(REFUSED);
+      expect(await says({ said_at: close(MINUTE) }), "said at another time").toBe(REFUSED);
+      for (const reason of ["", " Cassé", "a".repeat(301)]) expect(await says({ reason }), reason).toBe(CHECK);
+      expect(await says({ request_id: "x" })).toBe(CHECK);
+
+      await ends(tx, first, THEN, "not_supplied");
+      await tx`INSERT INTO app.not_supplied (participation_id, purchase_id, reason, said_by, request_id, said_at)
+               SELECT ${first}, id, 'Cassé', 'usr_awa', ${`req_${"e".repeat(22)}`}, ${THEN}
+               FROM app.purchase WHERE reservation_id = ${mine}`;
+      expect(await tried(tx, (sp) => sp`UPDATE app.not_supplied SET reason = 'Perdu'`)).toBe(REFUSED);
+      expect(await tried(tx, (sp) => sp`DELETE FROM app.not_supplied`)).toBe(REFUSED);
+      expect(await tried(tx, (sp) => sp`TRUNCATE app.not_supplied`)).toBe(REFUSED);
     });
   });
 });

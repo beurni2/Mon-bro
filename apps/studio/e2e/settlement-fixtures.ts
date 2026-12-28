@@ -373,6 +373,9 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-difference-correction-taken-back": { ...read, body: takenBack },
   "web-difference-other-correction": { ...read, body: otherCorrection },
   "web-difference-correction-paused": { ...read, body: paused },
+  // Whoever has a part in it, while nothing may be done about it, then once it's settled (FQ150).
+  "web-difference-yours-paused": { ...read, body: { ...paused, your_part: "buyer" } },
+  "web-difference-yours-settled": { ...read, body: { ...difference("settled"), your_part: "buyer" } },
   "web-difference-correction-waits": { ...read, body: waitsFirst },
   "web-difference-before-statement": { ...read, body: otherSum },
   "web-difference-stated-once": { ...read, body: statedOnce },

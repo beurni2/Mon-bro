@@ -153,7 +153,7 @@ export const FavouritePage = timedPage(
 
 export const SavingReference = named(
   "SavingReference",
-  "What the saving is measured against: the lowest price that counted at another merchant's shop when the buyer reserved, for the same pack, new, kept with the reservation (FQ109; T45). Never a budget.",
+  "What the saving is measured against: the lowest price that counted at another merchant's shop when the buyer reserved, for the same pack, new, kept with the reservation (FQ109; T45). Of a Plan d'offre, that's when its one price was set and became theirs, not when they joined. Never a budget.",
   Type.Object({
     shop: DailyPriceShop,
     amount_xof: amountXof("That shop's price for one pack.", 1),
@@ -174,10 +174,16 @@ export const Saving = named(
       "What was paid when it was collected, fees included: a plan's final price, never what was paid online above it (T45). A sum given back since doesn't lower it.",
     ),
     collected_at: instant("When it was collected."),
+    simulated: opt(
+      Type.Boolean({
+        description:
+          "With a purchase from a Plan d'offre alone: whether what was paid online was the simulated partner's money, shown with « Simulation — aucun argent réel » (T44; ADR-009).",
+      }),
+    ),
     reference: opt(SavingReference),
     saved_xof: opt(
       amountXof(
-        "With `reference`: its total less what was paid, or 0 when that isn't more, or when all that was paid for the product was given back since. Never negative, and never more because a sum was given back (A13).",
+        "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). Never negative.",
       ),
     ),
     refunded_xof: opt(
@@ -197,7 +203,7 @@ export const Savings = named(
     total_xof: Type.Integer({
       minimum: 0,
       description:
-        "The sum of `saved_xof` over every purchase, not this page's alone, so it may pass one amount's bound. In whole F CFA.",
+        "The sum of `saved_xof` over every purchase, not this page's alone, so it may pass one amount's bound; but for those with `simulated: true`, since nobody saved real money there (T44, T45). In whole F CFA.",
     }),
     items: Type.Array(Saving),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),

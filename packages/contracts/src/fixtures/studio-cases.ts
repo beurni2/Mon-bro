@@ -655,4 +655,6 @@ export const STUDIO_MONEY_CASES = {
   proof_for_support: huileProofForSupport,
   shop_payout: shopPayout,
   shop_sale: shopSale,
+  // Read by somebody with a role at its shop (FQ150).
+  yours: { ...benAnswered, your_part: "shop" },
 };
