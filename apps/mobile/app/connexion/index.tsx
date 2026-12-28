@@ -11,13 +11,12 @@
 // say) goes to the destination: a second sign-in would replace a session without ending it.
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect } from "react";
-import { BackHandler } from "react-native";
 
 import { useApi } from "../../src/api/ApiContext.tsx";
 import { keys } from "../../src/api/keys.ts";
 import { meQuery } from "../../src/api/profile.ts";
 import { settleGuestDraft } from "../../src/requests/draft.ts";
+import { useAndroidBack } from "../../src/nav/back.ts";
 import { destinationOf } from "../../src/nav/destination.ts";
 import { clearGuestChoices } from "../../src/prefs/guest.ts";
 import { SignInCode } from "../../src/screens/SignInCode.tsx";
@@ -47,16 +46,7 @@ export default function SignIn() {
   const { state, changeNumber } = flow;
   const onCode = state.step === "code";
 
-  useEffect(() => {
-    if (!onCode) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      changeNumber();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [onCode, changeNumber]);
+  useAndroidBack(onCode ? changeNumber : null);
 
   if (state.step === "done") return null;
   if (session.status === "signedIn" && state.step === "number" && !state.busy) return <Redirect href={destination} />;

@@ -120,10 +120,15 @@ export const tooManyPro = (wait: number | null) =>
 
 export const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
 
-/** Why a read isn't there yet, if it has stopped: its failure, or the phone offline. */
-export function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {
-  if (query.error) return { kind: stopKind(query.error), retry };
-  if (query.fetchStatus === "paused") return { kind: "offline", retry };
+/** Why a read isn't there yet, if it has stopped: its failure, or the phone offline. Its panel says that
+ * what's typed is kept only on a page where something is: `typed`. */
+export function stopOf(
+  query: { error: unknown; fetchStatus: string },
+  retry: () => void,
+  typed = false,
+): Stopped | null {
+  if (query.error) return { kind: stopKind(query.error), retry, nothingKept: !typed };
+  if (query.fetchStatus === "paused") return { kind: "offline", retry, nothingKept: !typed };
   return null;
 }
 
@@ -785,7 +790,7 @@ export function ProductsSearch() {
       open={open}
       onOpen={setOpen}
       results={page.data ? page.data.data.items.map(resultOf) : null}
-      stopped={page.data ? null : stopOf(page, () => void page.refetch())}
+      stopped={page.data ? null : stopOf(page, () => void page.refetch(), true)}
       onTick={onTick}
       page={cursors.length}
       pages={pages}

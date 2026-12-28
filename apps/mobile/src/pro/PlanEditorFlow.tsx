@@ -679,7 +679,7 @@ export function PlanPublishFlow() {
         {...editor.page}
         place={active ? placeOf(editor.context, active) : ""}
         busy={busy}
-        stopped={held || !check.error ? null : stopOf(check, () => void check.refetch())}
+        stopped={held || !check.error ? null : stopOf(check, () => void check.refetch(), true)}
         refusal={refusal}
         simulated={answer?.simulated ?? false}
         open={open}

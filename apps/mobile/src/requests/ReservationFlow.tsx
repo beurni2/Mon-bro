@@ -10,7 +10,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
-import { BackHandler, type Pressable } from "react-native";
+import type { Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -29,6 +29,7 @@ import {
 } from "../api/reservations.ts";
 import { tb } from "../copy/index.ts";
 import { FOLLOW_MS } from "../plans/follow.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import { ReservationPage, type CancelProps } from "../screens/Reservation.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
@@ -73,16 +74,13 @@ function useCancel(mine: TheirReservation | null, kind: ReservationKind | null, 
   useFocusOnClose(open, opener);
   useAnnounce(open ? "ask" : null, `${tb("reserve.cancelTitle")} ${tb("reserve.cancelBody")}`);
   useAnnounce(notice ? `notice:${notice}` : null, notice ?? "");
-  useEffect(() => {
-    if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setAsking(false);
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [open]);
+  useAndroidBack(
+    open
+      ? () => {
+          setAsking(false);
+        }
+      : null,
+  );
 
   async function cancelNow() {
     if (flying.current || !mine || !online) return;
