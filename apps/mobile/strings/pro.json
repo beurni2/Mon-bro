@@ -1449,6 +1449,37 @@
       "soldTitle": "Ce produit n’est plus en vente ici",
       "sold": "Remettez-le en vente à {zone}, ou choisissez un autre produit."
     },
+    "say": {
+      "open": "Dire mes conditions avec mes mots",
+      "title": "Dites vos conditions",
+      "field": "Vos conditions, avec vos mots",
+      "hint": "Par exemple : 30 pièces, {first} au début, {lower} à partir de 10 acheteurs, acompte de {deposit}, fin vendredi à 18 h.",
+      "fill": "Remplir le plan",
+      "manual": "Remplir moi-même",
+      "reading": "Mon Bro lit vos conditions…",
+      "lost": "Vos mots n’ont pas pu être envoyés. Ils sont conservés.",
+      "lostOffline": "Vous êtes hors connexion. Vos mots sont conservés.",
+      "unavailable": "Cette aide n’est pas disponible pour le moment. Remplissez le plan vous-même.",
+      "nothing": "Mon Bro n’a trouvé aucune condition dans vos mots. Remplissez le plan vous-même."
+    },
+    "said": {
+      "filled": "Rempli d’après vos mots : {list}. À vérifier.",
+      "left": "À préciser vous-même : {list}.",
+      "and": "{list} et {last}",
+      "fields": {
+        "warranty_months": "garantie",
+        "places": "pièces",
+        "minimum": "minimum d’acheteurs",
+        "tiers": "prix",
+        "upfront": "paiement",
+        "deposit_xof": "acompte",
+        "closes_on": "jour de fin",
+        "closes_time": "heure de fin",
+        "pickup_from": "premier jour de retrait",
+        "pickup_until": "dernier jour de retrait"
+      },
+      "pickup": "jours de retrait"
+    },
     "warranty": "Garantie",
     "warrantyPick": "À choisir",
     "places": "Pièces pour ce plan",

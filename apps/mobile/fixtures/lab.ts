@@ -6,6 +6,7 @@ import type { PlaceQuote } from "../src/api/joining.ts";
 import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
 import type { OwnCard } from "../src/api/products.ts";
 import type { MyPurchase } from "../src/api/receipt.ts";
+import type { CampaignGuidanceBody } from "../src/api/shapes.ts";
 import type { PlanFields } from "../src/pro/planForm.ts";
 
 /** The release check's mark for this file (scripts/release-check.mts): a production build, which
@@ -3719,6 +3720,23 @@ export const labEditor = {
     editorProblem("deposit_xof", "too_high", { most: 3_500 }),
   ],
   short: [editorProblem("places", "not_enough_stock", { most: 22 })],
+  /** Its terms in the shop's own words (slice 12), and what the server hears of them: the day has no one value. */
+  words:
+    "30 pièces, au moins 10 acheteurs, garantie 6 mois, 15 000 au début, 13 500 à partir de 10, acompte 3 000, ça finit la semaine prochaine",
+  said: {
+    heard: {
+      places: 30,
+      minimum: 10,
+      warranty_months: 6,
+      tiers: [
+        { from: 1, unit_xof: 15_000 },
+        { from: 10, unit_xof: 13_500 },
+      ],
+      upfront: "deposit",
+      deposit_xof: 3_000,
+    },
+    unsure: ["closes_on"],
+  } satisfies Pick<CampaignGuidanceBody, "heard" | "unsure">,
   deposit: { least: 2_000, most: 3_000, step: 500 } satisfies PlanCheck["deposit"],
   wrongDeposit: { least: 2_500, most: 3_500, step: 500 } satisfies PlanCheck["deposit"],
   edition: editorEdition,
