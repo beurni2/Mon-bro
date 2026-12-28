@@ -339,6 +339,7 @@ const SCANNED_PLAN_LINE_FIELDS = [
   "minimum",
   "provisional_xof",
   "maximum_xof",
+  "final_xof",
   "upfront",
   "opens_at",
   "closes_at",
@@ -459,6 +460,7 @@ const AUDIENCES: Readonly<
       "payment_state",
       "paid_xof",
       "fees_xof",
+      "pickup_balance_xof",
       "can_cancel",
       "back_if_cancelled_xof",
       "refund_owed_xof",
@@ -1324,11 +1326,13 @@ const AUDIENCES: Readonly<
     BranchCampaignPage: ["items", "next_cursor", "server_time"],
     BranchCampaignSummary: [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
-      ...["provisional_xof", "maximum_xof", "opens_at", "stops", "closes_at"],
+      ...["provisional_xof", "maximum_xof", "final_xof", "opens_at", "stops", "closes_at"],
     ],
     BranchCampaign: [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
       ...["provisional_xof", "opens_at", "closes_at", "registration_id", "maximum_xof", "warranty_months", "tiers"],
+      // The one price of all, once it has succeeded (T36).
+      "final_xof",
       ...["upfront", "cancel_before", "pickup", "next", "result_expected_at", "stops", "if_cancelled", "server_time"],
       // Once it has ended: when, what goes back, and that its shop cancelled it, never who of the shop.
       ...["decided_at", "back_xof", "cancelled"],

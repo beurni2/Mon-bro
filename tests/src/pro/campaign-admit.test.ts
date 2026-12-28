@@ -82,6 +82,19 @@ async function referenceOf({ reference }: Taken): Promise<string> {
   return row?.theirs ?? "";
 }
 const HELD = 5 * MINUTE;
+/** The plan's close, and the clock put `before` it, everyone signed in again. */
+async function closing(planId: string, before: number): Promise<number> {
+  const [row] = await kit.sql<{ at: number }[]>`
+    SELECT (extract(epoch FROM closes_at) * 1000)::float8 AS at FROM app.campaign WHERE id = ${planId}`;
+  const closes = row?.at ?? 0;
+  const left = () => closes - Date.parse(planning.now());
+  kit.clock.advance(left() - 10 * MINUTE);
+  awa = await counter.again(buyer(awa));
+  moussa = await counter.again(buyer(moussa));
+  at = { ...at, owner: await counter.again(at.owner) };
+  kit.clock.advance(left() - before);
+  return closes;
+}
 /** « Payer » again, naming what nobody accepted: whoever has a place reads it back (F01). */
 const AGAIN: Json = {
   ...{ quote_id: `cqt_${randomUUID().replaceAll("-", "")}`, terms_hash: "0".repeat(64), network_id: "reseau_a" },
@@ -305,20 +318,6 @@ describe("money that comes late", () => {
 });
 
 describe("around the close", () => {
-  /** The plan's close, and the clock put `before` it, everyone signed in again. */
-  async function closing(planId: string, before: number): Promise<number> {
-    const [row] = await kit.sql<{ at: number }[]>`
-      SELECT (extract(epoch FROM closes_at) * 1000)::float8 AS at FROM app.campaign WHERE id = ${planId}`;
-    const closes = row?.at ?? 0;
-    const left = () => closes - Date.parse(planning.now());
-    kit.clock.advance(left() - 10 * MINUTE);
-    awa = await counter.again(buyer(awa));
-    moussa = await counter.again(buyer(moussa));
-    at = { ...at, owner: await counter.again(at.owner) };
-    kit.clock.advance(left() - before);
-    return closes;
-  }
-
   it("a place whose five minutes run past it is confirmed after it by money taken before, and only by that (F15; T3)", async () => {
     const planId = await joining.plan(at, PAIR);
     await closing(planId, 2 * MINUTE);
@@ -595,6 +594,28 @@ describe("a case decided for the buyer", () => {
     expect(await theirPlace(its)).toMatchObject(back);
     await paying.heard();
     expect(await booked(its)).toEqual(["cancelled", "dispute", ["3000 dispute"]]);
+  });
+
+  it("from the close on, changes nobody else's price: that place still counts (F10; T36, T43)", async () => {
+    const planId = await joining.plan(at, PAIR);
+    const [hers, his] = [await takes(planId, awa), await takes(planId, moussa)];
+    for (const its of [hers, his]) await pays(its);
+    await closing(planId, 0);
+    const decide = await deciding({ ...hers, who: buyer(awa) });
+    const later = await deciding({ ...his, who: buyer(moussa) });
+    const says = async () => {
+      const plan = answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
+      return [plan["state"], plan["confirmed"], plan["final_xof"]];
+    };
+    // The worker is late: the plan isn't decided yet, nor once it is does anything move.
+    made(await decide());
+    expect(await theirPlace({ ...hers, who: buyer(awa) })).toMatchObject({ ended_because: "dispute", paid_xof: 3_000 });
+    expect(await paying.works("campaign.close", planId)).toBe("successful");
+    expect(await says()).toEqual(["successful", 2, 12_000]);
+    made(await later());
+    expect(await theirPlace({ ...his, who: buyer(moussa) })).toMatchObject({ ended_because: "dispute" });
+    expect(await says()).toEqual(["successful", 2, 12_000]);
+    for (const its of [hers, his]) expect(await booked(its)).toEqual(["cancelled", "dispute", ["3000 dispute"]]);
   });
 
   it("waits for the plan before it takes the order, as the partner's word does (T24; ADR-079)", async () => {

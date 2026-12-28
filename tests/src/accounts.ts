@@ -42,6 +42,7 @@ export const KEPT_MONEY = [
   "journal_line",
   "journal_entry",
   "debit",
+  "campaign_roll",
   "participation",
   "paid_order",
 ] as const;
@@ -129,6 +130,8 @@ export async function removePaidOrders(
            taken AS (DELETE FROM app.debit WHERE id = ANY(${debits})),
            ending AS (DELETE FROM app.job WHERE kind = 'campaign.place'
                         AND subject_id IN (SELECT id FROM app.participation WHERE order_id = ANY(${orders}))),
+           roll AS (DELETE FROM app.campaign_roll
+                       WHERE participation_id IN (SELECT id FROM app.participation WHERE order_id = ANY(${orders}))),
            places AS (DELETE FROM app.participation WHERE order_id = ANY(${orders}))
       DELETE FROM app.paid_order WHERE id = ANY(${orders})`,
   );
@@ -398,7 +401,8 @@ async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]
   );
   await removeLooks(tx, moves);
   await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
-  await unkept(tx, ["stock_move", "campaign_end", "campaign"], async () => {
+  await unkept(tx, ["stock_move", "campaign_check", "campaign_end", "campaign"], async () => {
+    await tx`DELETE FROM app.campaign_check WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
     // The places taken with them went with their orders (`removePaidOrders`).
     await tx`DELETE FROM app.campaign_quote WHERE campaign_id = ANY(${ids})`;

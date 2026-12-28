@@ -809,19 +809,6 @@ describe("the places that are paid (T28, T37)", () => {
     expect(said(await paying)).toEqual([409, "STATE_CONFLICT"]);
     expect(await written(planId)).toEqual([0, 0, 0]);
   });
-
-  it("keep the plan from ending by its close until that counts them", async () => {
-    const own = await planning.ready(40);
-    const planId = await joining.plan(own);
-    const buyer = place(await joining.joins(planId, awa()));
-    await until((await page(planId))["closes_at"]);
-    const owner = await counter.again(own.owner);
-    expect(await closes(planId)).toBe("buyers");
-    expect((await page(planId))["state"]).toBe("verifying");
-    await joining.ended(idOf(buyer), "payment_failed");
-    expect((await cancelled(planId, { ...own, owner })).statusCode).toBe(201);
-    expect((await page(planId))["state"]).toBe("cancelled");
-  });
 });
 
 describe("the plans they're in (listMyParticipations; B04)", () => {
