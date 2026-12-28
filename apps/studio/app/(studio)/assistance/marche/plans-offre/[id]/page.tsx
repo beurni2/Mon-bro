@@ -34,7 +34,7 @@ import { cursorIn } from "../../../../../../src/review-reports.ts";
 import { allows, financeAlone } from "../../../../../../src/roles.ts";
 import { EVERY_SHOP, shopHref } from "../../../../../../src/shops.ts";
 import { t } from "../../../../../../src/page-strings.ts";
-import { viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerRoles, workIsLate } from "../../../../../../src/viewer.ts";
 import { Icon } from "../../../../../icons.tsx";
 import { AnotherPerson } from "../../../../another-person.tsx";
 import { Facts, Lines, type Fact } from "../../../../facts.tsx";
@@ -60,14 +60,20 @@ export default async function PlanPage({
 }) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const [{ id }, query, mock, roles] = await Promise.all([params, searchParams, mockCookie(), viewerRoles()]);
+  const [{ id }, query, mock, roles, workLate] = await Promise.all([
+    params,
+    searchParams,
+    mockCookie(),
+    viewerRoles(),
+    workIsLate(),
+  ]);
   const place = [planListOf(query), cursorIn(query)] as const;
   const read = await readPlan(id, { token: session.access_token, mock, roles, retry: planHref(id, ...place) });
   if (read.plan === null) return read.view;
   const { plan } = read;
 
   const when: When = (at) => formatDateTime(at, { now: plan.serverTime });
-  const trouble = troubleOf(plan, when);
+  const trouble = troubleOf(plan, when, workLate);
   const acts = roles === null || allows(roles, "decideStudioCampaign") ? actsOf(plan) : [];
   const shop = t("plans.page.shop", { shop: plan.shop, zone: plan.zone });
   return (
@@ -124,15 +130,23 @@ export default async function PlanPage({
 }
 
 /** What someone should look at: a result awaited too long; why nobody new can take part; or, once the plan has
- * ended, places still to deal with, and pieces the shop lacks for the buyers still to come. */
-function troubleOf(plan: Plan, when: When): ReactNode {
+ * ended, places still to deal with, and pieces the shop lacks for the buyers still to come. With `workLate`,
+ * « Travail automatique » says what waits, that Mon Bro tries again and when to tell someone: its link stands alone. */
+function troubleOf(plan: Plan, when: When, workLate: boolean): ReactNode {
   const { late, resultExpectedAt, stops, state, confirmed, stock } = plan;
+  const next = workLate ? (
+    <Link className="link-button" href="/reglages/ia/service" prefetch={false}>
+      {t("service.line.link")}
+    </Link>
+  ) : (
+    <p>{t("plans.page.lateTell")}</p>
+  );
   if (late) {
     // The decision never waits for the partner past its ten minutes (FQ142): ours is the one that didn't come.
     return (
       <StatusPanel tone="critical" title={t("plans.page.lateTitle")} titleId="trouble-title">
         <p>{t("plans.page.lateSince", { when: when(resultExpectedAt) })}</p>
-        <p>{t("plans.page.lateTell")}</p>
+        {next}
       </StatusPanel>
     );
   }
@@ -160,7 +174,7 @@ function troubleOf(plan: Plan, when: When): ReactNode {
               ? t("plans.page.unsettledOne")
               : t("plans.page.unsettledMany", { n: String(plan.unsettled) })}
           </p>
-          <p>{t("plans.page.lateTell")}</p>
+          {next}
         </StatusPanel>
       ) : null}
       {stock.short === 0 ? null : (
