@@ -691,6 +691,7 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
       open_offers: 0,
       reservations: 0,
       units: 5,
+      campaigns: 0,
     });
     expect((await archive(shown["preview_id"] as string)).statusCode).toBe(201);
     expect(await stageOneVariant(id)).toMatchObject({ status: "archived", version: 2 });

@@ -81,11 +81,16 @@ const openPlaces = (tx: Tx, campaignId: string) => tx<PlaceAtEnd[]>`
   SELECT id, confirmed_at IS NOT NULL AS counted, true AS open, false AS to_check
   FROM app.participation WHERE campaign_id = ${campaignId} AND ended_at IS NULL`;
 
-/** What ends a plan: how many bought it, at which price or too few; or someone of its shop who cancels it. */
+/** What ends a plan: how many bought it, at which price or too few; or someone who cancels it, of its shop or of Mon Bro. */
 type End =
   | { readonly outcome: "successful"; readonly finalXof: number }
   | { readonly outcome: "unsuccessful" }
-  | { readonly outcome: "cancelled"; readonly cancelledBy: string };
+  | {
+      readonly outcome: "cancelled";
+      readonly cancelledBy: string;
+      /** Mon Bro's own decision (./campaign-decisions.ts); without, its shop's. */
+      readonly decisionId?: string;
+    };
 
 /**
  * Ends the plan at `now`, with how many had paid by then (T37): decided, or cancelled. A decision says of each place
@@ -108,17 +113,20 @@ export async function endCampaign(
       final_xof: end.outcome === "successful" ? end.finalXof : null,
       rules: CLOSING_RULES,
       cancelled_by: end.outcome === "cancelled" ? end.cancelledBy : null,
+      decision_id: end.outcome === "cancelled" ? (end.decisionId ?? null) : null,
       ended_at: pgInstant(now.epochMicroseconds),
     })}`;
   if (end.outcome !== "cancelled")
     await tx`
       INSERT INTO app.campaign_roll (campaign_id, participation_id, listed, counted, because)
       SELECT ${plan.id}, participation_id, listed, counted, because FROM app.places_at_close(${plan.id})`;
+  const [said] = await tx<{ times: number }[]>`
+    SELECT count(*)::int4 AS times FROM app.campaign_decision WHERE campaign_id = ${plan.id} AND act <> 'cancel'`;
   await outbox(tx, {
     type: end.outcome === "cancelled" ? "campaign.cancelled" : "campaign.decided",
     aggregateType: "campaign",
     aggregateId: plan.id,
-    aggregateVersion: 2,
+    aggregateVersion: 2 + (said?.times ?? 0),
     requestId,
     now,
     payload: { branch_id: plan.branchId },

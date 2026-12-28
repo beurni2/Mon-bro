@@ -25,6 +25,7 @@ import {
   CORRECTIONS,
   ONE_DIFFERENCE,
   ONE_PAYOUT,
+  ONE_PLAN_IN_S06,
   ONE_REFUND,
   OPEN_FOR_LEADS,
   OWNER_CASES,
@@ -603,6 +604,14 @@ const placeCells = (whose: "buyer.owner" | "buyer.other", its: Cell): Record<Act
 const buyersPlan = (which: PlantedPlan | "unknown") => (world: World) => ({
   campaign_id: which === "unknown" ? unknownId("pl") : planted(world).campaigns[which],
 });
+
+/** What Studio decides of a plan (S06), each caller for a reason of theirs, which Studio alone reads here. */
+const planDecided =
+  (decision: "stop" | "resume" | "cancel", keyless = false) =>
+  ({ role }: CellContext): Promise<Prepared> => {
+    const why = { ...nameSentinel(`why ${role} would ${decision} a plan`, []), alsoTo: ONE_PLAN_IN_S06 };
+    return Promise.resolve({ body: { decision, reason: why.name }, ...keyed(keyless), sentinels: [why] });
+  };
 
 /** A Plan d'offre's draft (previewBranchCampaign): ten pieces of what `sells` names, two prices, a deposit, days ahead. */
 function campaignDraft(sells: (w: ReturnType<typeof planted>) => string) {
@@ -5522,6 +5531,92 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: paymentSearch("short"),
         cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The shops' plans, every shop's (S06; T7, T9, T13): the three roles', counts alone. The app's sessions FORBIDDEN.
+    operationId: "listStudioCampaigns",
+    states: [
+      { name: "every plan", database: "answers", cells: MONEY_CASE_CELLS(studio(200)) },
+      {
+        name: "those that ended",
+        database: "answers",
+        request: queried({ view: "ended" }),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      },
+      {
+        name: "one shop's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { merchant_id: planted(world).shops.competitor } }),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: MONEY_CASE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One plan (S06; T7, T9, T13, T36): its terms, its numbers and what Mon Bro decided there, and why. Never who takes
+    // part, nor a payment.
+    operationId: "getStudioCampaign",
+    states: [
+      ...(["first", "competitor", "shown", "joined", "over", "sold", "stopped", "withdrawn"] as const).map((which) => ({
+        name: `the plan: ${which}`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      })),
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        cells: MONEY_CASE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Arrêter les nouvelles participations », « Reprendre… », « Annuler le plan » (S06; FQ143; T7, T36, T54, T72):
+    // administration's alone, each with its reason, kept under its operator's name.
+    operationId: "decideStudioCampaign",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyersPlan("deciding"),
+        request: planDecided("stop", true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "resumed before it's stopped",
+        database: "answers",
+        params: buyersPlan("deciding"),
+        request: planDecided("resume"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      ...(["stop", "resume", "cancel"] as const).map((act) => ({
+        name: `a plan that runs, then: ${act}`,
+        database: "answers" as const,
+        params: buyersPlan("deciding"),
+        request: planDecided(act),
+        cells: ADMIN_ONLY(studio(201)),
+      })),
+      {
+        name: "one decided already",
+        database: "answers",
+        params: buyersPlan("sold"),
+        request: planDecided("cancel"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        request: planDecided("stop"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
       },
     ],
   },
@@ -16537,6 +16632,12 @@ export const MATRIX: readonly Row[] = [
         params: planAt("paid", "sold"),
         cells: paidCells(ofBranch(200), ofBranch(200)),
       },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one of that shop's Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, and why`,
+        database: "answers" as const,
+        params: planAt("paid", which),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      })),
     ],
   },
   {
@@ -16677,6 +16778,12 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
         cells: everyRole(everyone(200)),
       },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, never why`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: everyRole(everyone(200)),
+      })),
       {
         name: "the first branch's, whose page isn't public",
         database: "answers",
@@ -16725,6 +16832,12 @@ export const MATRIX: readonly Row[] = [
         params: buyersPlan("sold"),
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled, where the owning buyer had paid"}, never why`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      })),
       {
         name: "the first branch's, whose page isn't public",
         database: "answers",

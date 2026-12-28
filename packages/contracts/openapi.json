@@ -60419,6 +60419,141 @@
                       "server_time": "2026-12-04T11:00:00Z"
                     }
                   },
+                  "yours": {
+                    "summary": "For an administrator who works at that shop: another person decides",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 3,
+                      "free": 3,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T11:00:00Z",
+                      "your_part": "shop"
+                    }
+                  },
                   "stopped": {
                     "summary": "Stopped by Mon Bro this morning, with the reason its shop reads",
                     "value": {
@@ -60701,6 +60836,7 @@
                         "not_supplied": 0,
                         "ended": 0
                       },
+                      "unsettled": 0,
                       "decisions": [
                         {
                           "act": "stop",
@@ -61143,6 +61279,146 @@
                       "server_time": "2026-12-04T18:20:00Z"
                     }
                   },
+                  "late_given_back": {
+                    "summary": "18:25, and the partner has taken a buyer's payment back since the close: they still count for the price, and a cancellation would give back to the 27 others",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "verifying",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 28,
+                      "being_paid": 1,
+                      "free": 0,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": true,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 1,
+                        "not_counted": [
+                          {
+                            "reason": "payment_failed",
+                            "places": 1
+                          }
+                        ]
+                      },
+                      "if_cancelled": {
+                        "buyers": 27,
+                        "back_xof": 81000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T18:25:00Z"
+                    }
+                  },
                   "successful": {
                     "summary": "Thirty buyers, 10 000 F CFA: every piece is sold",
                     "value": {
@@ -61279,6 +61555,7 @@
                         "not_supplied": 0,
                         "ended": 0
                       },
+                      "unsettled": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:12:00Z"
                     }
@@ -61419,6 +61696,7 @@
                         "not_supplied": 1,
                         "ended": 0
                       },
+                      "unsettled": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -61559,6 +61837,7 @@
                         "not_supplied": 1,
                         "ended": 0
                       },
+                      "unsettled": 0,
                       "decisions": [],
                       "server_time": "2026-12-12T09:00:00Z"
                     }
@@ -61708,6 +61987,7 @@
                         "not_supplied": 0,
                         "ended": 1
                       },
+                      "unsettled": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -61843,6 +62123,7 @@
                         ]
                       },
                       "back_xof": 72000,
+                      "unsettled": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -61886,6 +62167,7 @@
                         }
                       },
                       "late": false,
+                      "cancelled_at": "2026-12-03T15:00:00Z",
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
@@ -61968,6 +62250,7 @@
                         "given_back": 30
                       },
                       "back_xof": 51000,
+                      "unsettled": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "mon_bro"
@@ -62025,6 +62308,7 @@
                         }
                       },
                       "late": false,
+                      "cancelled_at": "2026-12-03T15:00:00Z",
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
@@ -62107,6 +62391,7 @@
                         "given_back": 30
                       },
                       "back_xof": 51000,
+                      "unsettled": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "shop"
@@ -62154,6 +62439,7 @@
                         }
                       },
                       "late": false,
+                      "cancelled_at": "2026-12-04T18:35:00Z",
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
@@ -62250,6 +62536,7 @@
                         ]
                       },
                       "back_xof": 84000,
+                      "unsettled": 0,
                       "cancelled": {
                         "at": "2026-12-04T18:35:00Z",
                         "by": "mon_bro"
@@ -62382,7 +62669,7 @@
       "post": {
         "operationId": "decideStudioCampaign",
         "summary": "Stop, resume or cancel a plan",
-        "description": "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. A shop's activity and the switches have their own pages (S03, S14). Studio roles: admin.",
+        "description": "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. For whoever holds a role at its shop or has a place there, FORBIDDEN naming `campaign_id`: another person decides (FQ150; `your_part`). A shop's activity and the switches have their own pages (S03, S14). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -62762,6 +63049,7 @@
                         }
                       },
                       "late": false,
+                      "cancelled_at": "2026-12-03T15:00:00Z",
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
@@ -62844,6 +63132,7 @@
                         "given_back": 0
                       },
                       "back_xof": 51000,
+                      "unsettled": 17,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "mon_bro"
@@ -104277,7 +104566,7 @@
           "buyers": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many have paid: what each paid for the product goes back."
+            "description": "How many have paid: what each paid for the product goes back. Fewer than `confirmed`, while the plan is `verifying`, once the partner took back the payment of someone who had paid at the close: they count for its price, and have their money already."
           },
           "back_xof": {
             "type": "integer",
@@ -105488,7 +105777,7 @@
               "campaigns": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Plans d’offre not decided yet that sell it: each keeps its terms, its pieces and its buyers, and goes on to its close (T72). Optional until the server counts them."
+                "description": "Plans d’offre not decided yet that sell it: each keeps its terms, its pieces and its buyers, and goes on to its close (T72). Always sent; optional until Studio reads it."
               }
             }
           },
@@ -116273,12 +116562,13 @@
         }
       },
       "RefundReason": {
-        "description": "Why money goes back (spec §13): price_difference, paid more than the final price; minimum_not_met; seller_cancelled; buyer_cancelled; not_supplied, the shop can't supply; no_place, a payment that came too late or twice; amount_mismatch, not the amount asked; not_asked, a debit Mon Bro never asked for, which no buyer reads; dispute, decided for the buyer (FQ128).",
+        "description": "Why money goes back (spec §13): price_difference, paid more than the final price; minimum_not_met; seller_cancelled, the shop cancelled its Plan d’offre; plan_cancelled, Mon Bro cancelled it (S06); buyer_cancelled; not_supplied, the shop can't supply; no_place, a payment that came too late or twice; amount_mismatch, not the amount asked; not_asked, a debit Mon Bro never asked for, which no buyer reads; dispute, decided for the buyer (FQ128).",
         "type": "string",
         "enum": [
           "price_difference",
           "minimum_not_met",
           "seller_cancelled",
+          "plan_cancelled",
           "buyer_cancelled",
           "not_supplied",
           "no_place",
@@ -119896,6 +120186,12 @@
             "type": "boolean",
             "description": "`verifying`, more than a minute past `result_expected_at`, by the server's clock alone, whatever its check has done (spec §33; FQ142): its price isn't known yet, and someone should look."
           },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "With `cancelled`: when."
+          },
           "published_at": {
             "type": "string",
             "format": "date-time",
@@ -119955,6 +120251,11 @@
             "maximum": 1000000000000,
             "description": "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle. In whole F CFA."
           },
+          "unsettled": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many buyers its decision or its cancellation hasn't been carried out for yet: money not owed back yet, or a purchase not made. It can be above `places`: someone whose payment has no answer yet counts here, even once their seat was taken again. A moment does it, and they read how the plan ended from the first instant. Still above 0 ten minutes after, someone should look. Absent while it runs; optional until Studio reads it."
+          },
           "cancelled": {
             "type": "object",
             "required": [
@@ -120009,6 +120310,9 @@
               }
             },
             "description": "What Mon Bro decided on this plan, the last first. The shop's own cancellation isn't one."
+          },
+          "your_part": {
+            "$ref": "#/components/schemas/YourPart"
           },
           "server_time": {
             "type": "string",
@@ -120378,6 +120682,12 @@
           "late": {
             "type": "boolean",
             "description": "`verifying`, more than a minute past `result_expected_at`, by the server's clock alone, whatever its check has done (spec §33; FQ142): its price isn't known yet, and someone should look."
+          },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "With `cancelled`: when."
           }
         }
       },
@@ -129818,7 +130128,7 @@
         }
       },
       "YourPart": {
-        "description": "Absent for nearly everyone. The operator who reads this has a part in its money (FQ150): `buyer`, they made that purchase; `shop`, they hold a role at that shop now. They read it all, and every step that decides about it is another person's: FORBIDDEN naming it, whatever else says that the step is open.",
+        "description": "Absent for nearly everyone. The operator who reads this has a part in its money (FQ150): `buyer`, they made that purchase, or have a place in that plan; `shop`, they hold a role at that shop now. They read it all, and every step that decides about it is another person's: FORBIDDEN naming it, whatever else says that the step is open.",
         "type": "string",
         "enum": [
           "buyer",
