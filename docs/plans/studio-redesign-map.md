@@ -45,10 +45,11 @@ The old addresses lead to the new ones from slice 1, with their ids and their fi
 | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | `listStudioLocalities` (administration, support) | `previewGeographyChange` (administration); `applyGeographyChange` (administration); `listGeographyChanges` (administration, support) |
 | `/parametres/droits` | `/reglages/equipe` | FS-13 | 7 | `listStudioStaff` (administration) | none |
 | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/nouveau`, `/reglages/fonctions/historique` | FS-13 | 7 | `listFeatureSwitches` (administration) | `listStudioShops` (administration); `previewFeatureSwitch` (administration); `applyFeatureSwitch` (administration); `listFeatureSwitchChanges` (administration) |
-| none | `/reglages/ia` | FS-13 | 1, 7 | none: a short list of the three pages below, each for its roles | none |
+| none | `/reglages/ia` | FS-13 | 1, 7 | none: a short list of its pages, each for its roles | none |
 | `/parametres/ia/modeles` | `/reglages/ia/modeles` | FS-13 | 7 | `getStudioAiModels` (administration) | none |
 | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | `getStudioAiBudget` (administration, finances) | none |
 | `/marches/usage-ia` | `/reglages/ia/usage` | FS-13 | 7 | `getStudioAiUsage` (administration, finances) | none |
+| none | `/reglages/ia/service` | FS-13 | after 7 (`docs/plans/stage-6-service-page.md`) | `getStudioServiceHealth` (administration) | none |
 | none | `/assistance`, `/assistance/signalements` | FS-08 to FS-10 | 1 | none: each leads to the first of its pages the roles can read | none |
 | `/parametres` | `/reglages` | FS-13 | 1 | none: the same | none |
 | `/deconnexion` | `/deconnexion` | FS-00 | none | the session's own end | `signOut` |
@@ -77,6 +78,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S01 / Changement appliqué | `S01-changement-applique` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
 | S01 / Historique | `S01-historique` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
 | S01 / Bureau / budget IA | `S01-bureau-budget-ia` | `/` | `/a-traiter` | FS-01 | 1 | built | `ai.spec.ts` |
+| S01 / Bureau / retard | `S01-bureau-retard` | none | `/a-traiter` | FS-01 | after 7 | built | `service.spec.ts` |
 | S01 / Connexion interrompue | `S01-connexion-interrompue` | none | every page with a form, and `/connexion` | FS-00 | 8 | built | `connection.spec.ts` |
 | S01 / Studio mis à jour | `S01-studio-mis-a-jour` | none | the same | FS-00 | 8 | built | `connection.spec.ts` |
 | S01 / Page en panne | `S01-page-en-panne` | none | every page | FS-00 | 8 | built | `connection.spec.ts` |
@@ -294,6 +296,9 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S14 / IA / Budget | `S14-ia-budget` | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | built | `ai.spec.ts` |
 | S14 / IA / Budget atteint | `S14-ia-budget-atteint` | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | built | `ai.spec.ts` |
 | S14 / IA et opérations | `S14-ia-et-operations` | none | `/reglages/ia` | FS-13 | 1 | built | `navigation.spec.ts` |
+| S14 / Travail automatique | `S14-service` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
+| S14 / Travail automatique / Tout avance | `S14-service-tout-avance` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
+| S14 / Travail automatique / Indisponible | `S14-service-indisponible` | none | `/reglages/ia/service` | FS-13 | after 7 | built | `service.spec.ts` |
 | W03 / Fiche | `W03-fiche` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Restreinte ou fermée | `W03-restreinte-ou-fermee` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Introuvable | `W03-introuvable` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |

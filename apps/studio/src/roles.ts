@@ -133,6 +133,7 @@ export const OPERATION_ROLES = {
   revokeCatalogImage: ["admin"],
   getStudioAiModels: ["admin"],
   getStudioAiBudget: ["admin", "finance"],
+  getStudioServiceHealth: ["admin"],
   getStudioAiUsage: ["admin", "finance"],
   listStudioUnmetSearches: ["admin", "support"],
   getStudioCatalogMeasures: ["admin"],

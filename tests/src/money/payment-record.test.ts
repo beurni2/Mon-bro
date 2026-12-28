@@ -832,10 +832,13 @@ describe("asking", () => {
       world.clock.advance(MINUTE);
       const before = world.asked.length;
       const another = { ...world.partner, provider: "another", environment: "test" };
-      for (const knows of [{}, { partner: another }]) {
+      for (const knows of [{}, { partner: another }, {}]) {
         await world.work(knows);
+        expect(await world.late()).toEqual([]);
         world.clock.advance(10 * MINUTE);
       }
+      await world.work({ partner: another });
+      expect(await world.late()).toEqual(["payments 1"]);
       expect(world.asked).toHaveLength(before);
       const other = askPartner({ sql: world.sql, clock: world.clock }, another, payment.id, "buyer");
       await expect(other).rejects.toThrow(/no such payment of an order at this partner/u);

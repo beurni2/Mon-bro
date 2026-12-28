@@ -30,11 +30,11 @@ function pool(failure?: Error): Pool {
 }
 
 /** The API on stubbed pools: `failure` is what its requests' pool fails with, `health` the health check's own. */
-function app(options: { failure?: Error; health?: Error; healthSql?: Pool } = {}) {
+function app(options: { failure?: Error; health?: Error; sql?: Pool; healthSql?: Pool } = {}) {
   const lines: string[] = [];
   const instance = buildApp(
     {
-      sql: pool(options.failure),
+      sql: options.sql ?? pool(options.failure),
       healthSql: options.healthSql ?? pool(options.health),
       clock: fakeClock("2026-12-02T08:40:00.123456Z"),
       auth: testAuth(),
@@ -185,6 +185,50 @@ describe("GET /v1/health", () => {
     const { instance } = app({ failure: Object.assign(new Error("QUEUE_TIMEOUT"), { code: "QUEUE_TIMEOUT" }) });
     expect((await instance.inject({ method: "GET", url: "/v1/localities" })).statusCode).toBe(503);
     expect((await instance.inject({ method: "GET", url: "/v1/health" })).statusCode).toBe(200);
+  });
+});
+
+describe("GET /v1/health/work", () => {
+  const URL = "/v1/health/work";
+
+  it("answers 503 with no body when the database doesn't, and logs only the failure's kind (T13)", async () => {
+    const { instance, lines } = app({ failure: DOWN });
+    const answer = await instance.inject({ method: "GET", url: URL });
+    expect({ status: answer.statusCode, body: answer.body }).toEqual({ status: 503, body: "" });
+    expect(answer.headers["cache-control"]).toBe("private, no-store");
+    const log = lines.join("");
+    expect(log).toMatch(
+      /health_database_unavailable.*Error:ECONNREFUSED|Error:ECONNREFUSED.*health_database_unavailable/u,
+    );
+    expect(log).not.toMatch(/connect ECONNREFUSED|monbro_app|127\.0\.0\.1|:5432/u);
+  });
+
+  it("asks one question at a time, however many come, and says late or not, without a word more", async () => {
+    const answers: ((late: boolean) => void)[] = [];
+    const waiting = {
+      begin: () =>
+        new Promise((resolve) => {
+          answers.push((late) => {
+            resolve({ now: fakeClock("2026-12-02T08:40:00Z").peek(), late });
+          });
+        }),
+    } as unknown as Pool;
+    const { instance } = app({ sql: waiting });
+    const checks = async (late: boolean) => {
+      const asked = Array.from({ length: 50 }, () => instance.inject({ method: "GET", url: URL }));
+      await vi.waitFor(() => {
+        expect(answers).toHaveLength(1);
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      answers.splice(0).forEach((answer) => {
+        answer(late);
+      });
+      return new Set((await Promise.all(asked)).map(({ statusCode, body }) => `${String(statusCode)} ${body}`));
+    };
+    const well = '200 {"status":"ok","server_time":"2026-12-02T08:40:00.000Z"}';
+    expect(await checks(false)).toEqual(new Set([well]));
+    expect(await checks(true)).toEqual(new Set(["503 "]));
+    expect(await checks(false)).toEqual(new Set([well]));
   });
 });
 
