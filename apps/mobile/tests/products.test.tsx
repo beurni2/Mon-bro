@@ -201,7 +201,7 @@ test("a product chosen with its condition is kept, and nothing is registered bef
   expect(screen.getByTestId("products-item-bpr_1_var_tcl_43")).toBeTruthy();
   expect(screen.getByText("43 pouces · Smart TV · Wi-Fi · Neuf")).toBeTruthy();
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Disponibilité à préciser",
+    "Disponibilité, TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Disponibilité à préciser",
   );
 });
 
@@ -705,11 +705,11 @@ test("an availability shows only once the server answers it, with the version re
   reply(`POST ${CHANGES}`, gate.reply);
   await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    `Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, ${tp("products.availabilityBusy")}`,
+    `Disponibilité, TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, ${tp("products.availabilityBusy")}`,
   );
   await gate.release();
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
+    "Disponibilité, TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
   );
   expect(sent("POST", CHANGES)[0]?.body).toEqual({
     changes: [
@@ -739,7 +739,7 @@ test("an availability change refused keeps the value the server holds, and says 
   expect(said.mock.calls).toEqual([[tp("products.availabilityFailed")]]);
   expect(screen.getByText(tp("products.availabilityFailed"))).toBeTruthy();
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Disponible",
+    "Disponibilité, TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Disponible",
   );
 });
 
@@ -758,7 +758,7 @@ test("an availability change whose answer was lost says nobody knows yet and rea
   expect(sent("GET", PRODUCTS).length).toBeGreaterThan(reads);
   // The server did it: the list read again shows it, and choosing it again sends nothing.
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
+    "Disponibilité, TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
   );
   await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43"));
   await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));

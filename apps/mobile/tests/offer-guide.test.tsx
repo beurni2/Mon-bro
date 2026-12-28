@@ -321,6 +321,20 @@ test("a value taken from the shop's words that the server refuses says so under 
   );
 });
 
+test("a price taken from the shop's words that makes the total too high says so under its card, the amount in full (T48)", async () => {
+  await compose();
+  await prefill();
+  for (const field of ["registration", "unitPrice", "warranty", "validity"])
+    await press(`offer-proposal-confirm-${field}`);
+  await press("offer-options-open");
+  await fireEvent.changeText(screen.getByTestId("offer-fees"), "1000000000");
+  await press("offer-confirm");
+  await press("offer-preview");
+  const refused = screen.getByTestId("offer-error-unitPrice");
+  expect(refused).toHaveTextContent(tp("offers.compose.errors.total", { amount: formatAmount(1_000_000_000) }));
+  expect(refused.props.accessibilityLabel).toBe("Le total ne peut pas dépasser 1000000000 francs CFA.");
+});
+
 test("a warranty the shop said beyond the five choices is offered and sent as said", async () => {
   const lead = await compose();
   world.offerGuide.next.push({

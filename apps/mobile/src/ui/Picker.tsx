@@ -47,7 +47,7 @@ export function Picker<T extends string>({
   /** What the field says while busy ("Disponibilité en cours d'enregistrement"). */
   busyLabel?: string | undefined;
   disabled?: boolean | undefined;
-  /** What a screen reader hears for the field, when the label is shared ("Disponibilité de …"). */
+  /** What a screen reader hears for the field, when the label is shared ("Disponibilité, …"). */
   spoken?: string | undefined;
   /** What the field shows before anything is chosen (M06's warranty: « À choisir »). */
   placeholder?: string | undefined;

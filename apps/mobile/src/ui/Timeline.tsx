@@ -4,6 +4,7 @@
 // reader hears « Étape terminée » or « Étape en cours » with the step's title.
 import { StyleSheet, View } from "react-native";
 
+import { aloud } from "./aloud.ts";
 import { Icon } from "./Icon.tsx";
 import { color } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -35,11 +36,9 @@ export function Timeline({
             key={index}
             style={styles.step}
             accessible
-            accessibilityLabel={[
-              `${step.title}, ${step.done ? words.done : words.now}`,
-              step.when.spoken,
-              ...step.lines,
-            ].join(". ")}
+            accessibilityLabel={aloud(
+              [`${step.title}, ${step.done ? words.done : words.now}`, step.when.spoken, ...step.lines].join(". "),
+            )}
             testID={`${testID}-${String(index)}`}
           >
             <View style={styles.rail}>

@@ -5,12 +5,14 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
 
+import { aloud } from "./aloud.ts";
+
 export function useAnnounce(key: string | null, text: string | undefined, inFront = true) {
   const said = useRef<string | null>(null);
   useEffect(() => {
     if (!inFront || key === said.current) return;
     said.current = key;
-    if (key !== null && text) AccessibilityInfo.announceForAccessibility(text);
+    if (key !== null && text) AccessibilityInfo.announceForAccessibility(aloud(text));
   }, [inFront, key, text]);
 }
 
@@ -23,7 +25,7 @@ export function useAnnounceRefusal(error: string | null | undefined, text: strin
     const before = seen.current;
     seen.current = { error: error ?? null, attempt };
     if (!error || (before.error === error && before.attempt === attempt)) return;
-    if (first || before.attempt === attempt) AccessibilityInfo.announceForAccessibility(text);
+    if (first || before.attempt === attempt) AccessibilityInfo.announceForAccessibility(aloud(text));
   }, [error, text, attempt, first]);
 }
 

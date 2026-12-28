@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 
+import { aloud, saying } from "./aloud.ts";
 import { Button } from "./Button.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Link } from "./Link.tsx";
@@ -70,7 +71,7 @@ export function StatusCard({
         <Txt
           variant="strong"
           accessibilityRole="header"
-          {...(spoken ? { accessibilityLabel: spoken } : {})}
+          {...(spoken ? { accessibilityLabel: spoken } : saying(title))}
           style={styles.headText}
         >
           {title}
@@ -172,7 +173,7 @@ export function FailurePanel({
         <View style={notice && tone === "wait" && icon === "clock" ? styles.bare : styles.circle}>
           <Icon name={icon} color={color.forest} />
         </View>
-        <Txt variant="strong" style={styles.headText}>
+        <Txt variant="strong" style={styles.headText} {...saying(title)}>
           {title}
           <Room />
         </Txt>
@@ -242,7 +243,7 @@ export function ActionCard({
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={[spoken ?? title, ...(tag ? [tag] : []), lineSpoken ?? line].join(". ")}
+      accessibilityLabel={aloud([spoken ?? title, ...(tag ? [tag] : []), lineSpoken ?? line].join(". "))}
       testID={testID}
       style={({ pressed }) => [styles.card, styles.action, pressed && styles.pressed]}
     >
@@ -359,7 +360,7 @@ export function Rows({
         <View
           key={row.testID ?? row.label}
           accessible
-          accessibilityLabel={`${row.label}, ${row.spoken ?? row.value}`}
+          accessibilityLabel={aloud(`${row.label}, ${row.spoken ?? row.value}`)}
           testID={row.testID}
           style={[
             stacked ? styles.rowStacked : styles.row,

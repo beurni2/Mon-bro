@@ -265,7 +265,7 @@ test.each([
     await open(form);
     await type(typed);
     await press("alert-main");
-    const [start = ""] = plain(tb(word, { currency: "F CFA", amount: "1 000 000 000 F CFA" })).split("{");
+    const [start = ""] = plain(tb(word, { currency: "francs CFA", amount: "1000000000 francs CFA" })).split("{");
     expect(plain(String(screen.getByTestId("alert-target").props.accessibilityHint))).toBe(start);
     expect(sent("POST", ALERTS)).toEqual([]);
   },
