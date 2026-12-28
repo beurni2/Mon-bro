@@ -22,7 +22,7 @@ import {
 import { payoutStateAt, type PayoutState } from "./money/payouts.ts";
 import { instantOf } from "./money/reads.ts";
 import { refundAwaits, refundOwed } from "./money/refund-reads.ts";
-import { reasonsOf, shopHolds, type HoldReason } from "./money/shares.ts";
+import { reasonsOf, saidToOthers, shopHolds, type HoldReason } from "./money/shares.ts";
 import { branchDebt, debtColumns, type OwedRow } from "./money/shop-debts.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
@@ -182,7 +182,7 @@ export async function listBranchBlockedSales(
             product_title: row.product_title,
             amount_xof: row.there_xof,
             ...(row.collected_us === null ? {} : { collected_at: instantOf(row.collected_us) }),
-            reasons: reasonsOf([...row.own_holds, ...row.shop_holds]),
+            reasons: saidToOthers(reasonsOf([...row.own_holds, ...row.shop_holds])),
             blocked_since: instantOf(row.since_us),
             ...(about === undefined ? {} : { case_id: about }),
           };

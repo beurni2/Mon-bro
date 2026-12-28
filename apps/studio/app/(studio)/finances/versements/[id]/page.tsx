@@ -32,6 +32,7 @@ import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
+import { AnotherPerson } from "../../../another-person.tsx";
 import { Facts, Lines } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -121,11 +122,13 @@ export default async function PayoutPage({
       canCheck={payout.canCheck}
       trouble={troubleOf(payout, when)}
       sending={
-        payout.canSend ? (
+        !payout.canSend ? null : payout.yourPart !== null ? (
+          <AnotherPerson to="payout" part={payout.yourPart} />
+        ) : (
           <Link className="primary" href={sendingHref(payout.id)} prefetch={false}>
             {t("payouts.page.send")}
           </Link>
-        ) : null
+        )
       }
       goneHead={<PageHead title={t("payouts.page.pageTitle")} />}
       head={

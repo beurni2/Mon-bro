@@ -23,6 +23,7 @@ import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { caseHref, correctHref, cursorOf, filterOf, proofHref } from "../../filter.ts";
+import { CaseOfYours } from "../yours.tsx";
 
 export const metadata: Metadata = { title: t("corrections.case.pageTitle") };
 
@@ -130,6 +131,8 @@ export default async function CorrectCasePage({
           viewer: await viewerName(),
           when,
         });
+  if (c.yourPart !== null && job.act !== "none")
+    return <CaseOfYours title={t("corrections.case.pageTitle")} part={c.yourPart} back={back} />;
   return (
     <CorrectFlow
       // Another case's page starts anew: the state of one never stands on another.

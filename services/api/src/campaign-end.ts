@@ -1,23 +1,28 @@
 // How a Plan d'offre ends (spec §12; F07, F08, F10, F15; T1, T3, T22, T24, T34, T36, T55; docs/plans/stage-6-end.md,
-// stage-6-close.md): once, by its close or by a cancellation, whichever takes its row's lock first (ADR-079). Its end is a
-// row of its own that nothing changes (db/migrations/0081, 0090), written with the event that tells of it, the job that
-// gives back the units nobody will collect, and one job for each place that ends with it.
+// stage-6-close.md, stage-6-close-money.md): once, by its close or by a cancellation, whichever takes its row's lock first
+// (ADR-079). Its end is a row of its own that nothing changes (db/migrations/0081, 0090), written with the event that tells
+// of it, the job that gives back the units nobody will collect, and one job for each place still open.
 //
 // At its close a plan has a list: the places paid, and those whose five minutes still ran. The partner is asked about the
 // payments it hasn't settled, for ten minutes at most; then how many count decides, and sets the one final price. Either
 // end is decided whole in its row: every page reads from it at once what became of each place and what comes back. Then
-// each place's job ends it and its order, which owes that money.
+// each place's job gives a buyer who counted the final price and what they collect, and ends any other with its order; in
+// both, what comes back is owed from there (T39). A buyer whose money goes back after that leaves what they'd have
+// collected to the shop (`endPurchase`; docs/plans/stage-6-purchase-ends.md).
 
 import { closeOutcome, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
 import { settlePlace } from "./campaign-places.ts";
 import { drainPool } from "./campaign-pool.ts";
+import { makePurchase } from "./campaign-purchases.ts";
 import { VERIFICATION_US } from "./campaign-terms.ts";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
-import { lockOrder } from "./money/paid-orders.ts";
 import { finishJob, jobAt, jobDue, jobsDue, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
-import { lockLine, lockVariants, type Condition } from "./stock-ledger.ts";
+import { lockOrder, setFinalPrice, type PaidOrder } from "./money/paid-orders.ts";
+import { endHold } from "./reservation-holds.ts";
+import { reservationAt } from "./reservations.ts";
+import { lockLine, lockVariants, type Condition, type Line } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { fromMicros, pgInstant } from "./time/instants.ts";
 
@@ -119,34 +124,68 @@ export async function endCampaign(
     payload: { branch_id: plan.branchId },
   });
   await jobDue(tx, "campaign.units", plan.id, newId("job"), now);
-  // What a buyer who counted in a plan that succeeded collects comes with `api/st6-purchase`, before « Paid joins » is on.
-  const goesOn = ({ counted }: PlaceAtEnd) => counted && end.outcome === "successful";
-  const over = places.filter((place) => place.open && !goesOn(place));
-  await jobsDue(tx, "campaign.place", ids(over), now);
+  await jobsDue(tx, "campaign.place", ids(places.filter(({ open }) => open)), now);
 }
 const ids = (places: readonly PlaceAtEnd[]) => places.map(({ id }) => id);
 
-/** What ending one of its places ended with, for its log line. `settled`: it had ended already. */
-export type PlaceOutcome = "ended" | "settled" | "gone" | "superseded";
+/** What the end of its plan made of a place, for its log line. `settled`: it was done already, or its money went back. */
+export type PlaceOutcome = "sold" | "ended" | "settled" | "gone" | "superseded";
+
+/** The plan a place is in, as its end left it: nothing changes any of it from there. */
+interface EndedPlan extends PlansLine {
+  readonly id: string;
+  readonly order_id: string;
+  /** « Prix final », for a place that counted in a plan that succeeded; null for any other. */
+  readonly final_xof: number | null;
+}
 
 /**
- * The worker's `campaign.place` job, for each place still open when its plan ended and that ends with it: ends it, with its
- * order, whose money is then owed back (T39). The partner's word may have come first and done it (./campaign-places.ts
- * `settlePlace`).
+ * The worker's `campaign.place` job, for each place still open when its plan ended. Its buyer counted, and the plan
+ * succeeded: their order gets the one final price, what's above it is owed back, and what they collect is made, all at
+ * once (T22, T36, T39; F09, F11). Any other ends, with its order, whose money is then owed back. The partner's word or a
+ * case may have come first and ended it (./campaign-places.ts `settlePlace`).
  */
-export async function endPlace(deps: WorkerDeps, job: ClaimedJob): Promise<PlaceOutcome> {
+export async function finishPlace(deps: WorkerDeps, job: ClaimedJob): Promise<PlaceOutcome> {
   return deps.sql.begin(async (tx): Promise<PlaceOutcome> => {
-    const [place] = await tx<{ campaign_id: string; order_id: string }[]>`
-      SELECT campaign_id, order_id FROM app.participation WHERE id = ${job.subjectId}`;
-    if (place !== undefined) {
-      // Shared: its plan has ended, and nothing changes that.
-      await tx`SELECT 1 FROM app.campaign WHERE id = ${place.campaign_id} FOR SHARE`;
-      await lockOrder(tx, place.order_id);
+    const [plan] = await tx<EndedPlan[]>`
+      SELECT c.id, c.branch_id, c.variant_id, c.condition, r.order_id,
+             CASE WHEN w.counted THEN e.final_xof END::int4 AS final_xof
+      FROM app.participation r
+      JOIN app.campaign c ON c.id = r.campaign_id
+      JOIN app.campaign_end e ON e.campaign_id = c.id
+      LEFT JOIN app.campaign_roll w ON w.participation_id = r.id
+      WHERE r.id = ${job.subjectId}`;
+    if (plan === undefined) {
+      const now = await deps.clock.sample(tx);
+      return (await finishJob(tx, job, now)) ? "gone" : "superseded";
     }
+    await tx`SELECT 1 FROM app.campaign WHERE id = ${plan.id} FOR SHARE`;
+    const line = plan.final_xof === null ? null : await lockLineOf(tx, plan);
+    const order = await lockOrder(tx, plan.order_id);
     const now = await deps.clock.sample(tx);
-    const did = place === undefined ? "gone" : (await settlePlace(tx, place.order_id, now)) ? "ended" : "settled";
+    const sold =
+      line !== null &&
+      plan.final_xof !== null &&
+      (await sell(tx, deps, { placeId: job.subjectId, line, order, finalXof: plan.final_xof }, now));
+    const did = sold ? "sold" : (await settlePlace(tx, plan.order_id, now)) ? "ended" : "settled";
     return (await finishJob(tx, job, now)) ? did : "superseded";
   });
+}
+
+/** Gives the buyer of a place that counted the final price and what they collect. False when that's done, or their order has ended. */
+async function sell(
+  tx: Tx,
+  { pickupKeys }: WorkerDeps,
+  place: { readonly placeId: string; readonly line: Line; readonly order: PaidOrder; readonly finalXof: number },
+  now: ServerNow,
+): Promise<boolean> {
+  if (place.order.state !== "open") return false;
+  if (pickupKeys === undefined) throw new Error("campaign-end: no key for a pickup code");
+  // It counted, so it's paid, and its order ends with whatever takes that money away.
+  if (!(await setFinalPrice(tx, place.order, place.finalXof, now)))
+    throw new Error("campaign-end: a place that counted has no money");
+  await makePurchase(tx, place.line, place.placeId, { keys: pickupKeys, now });
+  return true;
 }
 
 /**
@@ -219,36 +258,63 @@ export async function closeCampaign(deps: WorkerDeps, job: ClaimedJob): Promise<
   });
 }
 
+/** What a purchase that ended with its buyer's money came to, for its log line. `over`: its unit was given back already. */
+export type PurchaseOutcome = "ended" | "over" | "gone" | "superseded";
+
+/**
+ * The worker's `campaign.purchase` job, once a buyer's money goes back after their purchase was made: the partner took
+ * their payment back, or a case returned it. It read ended from that instant (./reservation-holds.ts `endedWithMoney`),
+ * so nobody hands it over. Here its unit goes back to the shop's free stock, once (T22), and its code is void (T13).
+ */
+export async function endPurchase(deps: WorkerDeps, job: ClaimedJob): Promise<PurchaseOutcome> {
+  return deps.sql.begin(async (tx): Promise<PurchaseOutcome> => {
+    const its = await reservationAt(tx, job.subjectId, false);
+    if (its === undefined) {
+      const now = await deps.clock.sample(tx);
+      return (await finishJob(tx, job, now)) ? "gone" : "superseded";
+    }
+    const line = await lockLineOf(tx, its);
+    const held = await reservationAt(tx, job.subjectId, true);
+    const now = await deps.clock.sample(tx);
+    const ends = held?.over === true;
+    if (ends) await endHold(tx, line, held, { state: "resolved" }, now);
+    return (await finishJob(tx, job, now)) ? (ends ? "ended" : "over") : "superseded";
+  });
+}
+
+/** The stock line a plan's units are on. */
+interface PlansLine {
+  readonly branch_id: string;
+  readonly variant_id: string;
+  readonly condition: Condition;
+}
+/** Locks it, its product first, shared (T24). A caller that holds the plan too took it before. */
+async function lockLineOf(tx: Tx, { branch_id: branchId, variant_id: variantId, condition }: PlansLine): Promise<Line> {
+  await lockVariants(tx, [variantId], "share");
+  return lockLine(tx, { branchId, variantId, condition });
+}
+
 /** What giving a plan's units back ended with, for its log line. */
 export type UnitsOutcome = "returned" | "gone" | "superseded";
 
 /**
  * The worker's `campaign.units` job, once a plan has ended: the units nobody will collect go back to its branch's free
  * stock, covering first what the line is short of (./campaign-pool.ts). A plan that succeeded keeps one for each buyer who
- * counted. It takes them once: a second run finds none. And what someone was quoted there without joining goes: it says who
- * looked at the plan, and nothing any more.
+ * counted, until their reservation holds it. A second run finds none to give back. And what someone was quoted there
+ * without joining goes: it says who looked at the plan, and nothing any more.
  */
 export async function returnUnits(deps: WorkerDeps, job: ClaimedJob): Promise<UnitsOutcome> {
   return deps.sql.begin(async (tx): Promise<UnitsOutcome> => {
-    const [plan] = await tx<{ branch_id: string; variant_id: string; condition: Condition }[]>`
+    const [plan] = await tx<PlansLine[]>`
       SELECT branch_id, variant_id, condition FROM app.campaign WHERE id = ${job.subjectId} FOR SHARE
     `;
     if (plan === undefined) {
       const now = await deps.clock.sample(tx);
       return (await finishJob(tx, job, now)) ? "gone" : "superseded";
     }
-    await lockVariants(tx, [plan.variant_id], "share");
-    const line = await lockLine(tx, {
-      branchId: plan.branch_id,
-      variantId: plan.variant_id,
-      condition: plan.condition,
-    });
-    const [end] = await tx<{ kept: number }[]>`
-      SELECT CASE outcome WHEN 'successful' THEN confirmed ELSE 0 END AS kept
-      FROM app.campaign_end WHERE campaign_id = ${job.subjectId}`;
-    if (end === undefined) throw new Error("campaign-end: a plan that runs keeps its units");
+    const line = await lockLineOf(tx, plan);
     const now = await deps.clock.sample(tx);
-    await drainPool(tx, line, job.subjectId, end.kept, now);
+    await drainPool(tx, line, job.subjectId, now);
     await tx`
       DELETE FROM app.campaign_quote q
       WHERE q.campaign_id = ${job.subjectId}

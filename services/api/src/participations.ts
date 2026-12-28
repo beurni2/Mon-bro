@@ -6,7 +6,7 @@
 // While its five minutes run it's `paying`; after them, or once the plan has closed, what the partner did isn't known,
 // so it's `checking` and never lost by that alone (T35). It counts for others by its own row (./campaign-view.ts). Once its
 // plan is cancelled it has ended, and what it paid comes back: both are read from that decision, before the worker has
-// ended its order (./campaign-end.ts `endPlace`; docs/plans/stage-6-leave.md section 3).
+// ended its order (./campaign-end.ts `finishPlace`; docs/plans/stage-6-leave.md section 3).
 
 import type postgres from "postgres";
 import { paymentRows, type PaymentRow } from "./money/payment-reads.ts";
@@ -33,6 +33,9 @@ interface PlaceRow {
   readonly comes_back: boolean;
   /** « Prix final », for a place that counted in a plan that succeeded; null for any other. */
   readonly final_xof: number | null;
+  /** What it became a moment after its plan's decision, with its purchase (./campaign-purchases.ts); null before, and for one that didn't count. */
+  readonly reservation_id: string | null;
+  readonly purchase_id: string | null;
   /** Its plan runs, and it's still before its `cancel_before`. */
   readonly leaves: boolean;
 }
@@ -51,10 +54,13 @@ export async function placesAt(tx: Tx, rest: Rest, now: ServerNow): Promise<Plac
            COALESCE(r.ended_because, says.because) AS ended_because,
            (r.ended_at IS NULL AND e.campaign_id IS NOT NULL) AS comes_back,
            CASE WHEN r.ended_at IS NULL AND says.because IS NULL THEN e.final_xof END::int4 AS final_xof,
+           bought.reservation_id, bought.id AS purchase_id,
            (e.campaign_id IS NULL AND ${at}::timestamptz < c.cancel_before) AS leaves
     FROM app.participation r
     JOIN app.campaign c ON c.id = r.campaign_id
     LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
+    LEFT JOIN app.reservation kept ON kept.participation_id = r.id
+    LEFT JOIN app.purchase bought ON bought.reservation_id = kept.id
     CROSS JOIN LATERAL (SELECT app.campaign_says(r.id) AS because) says
     -- The one it was asked for: a second debit the partner made by mistake has a payment of its own (T35).
     JOIN app.payment p ON p.order_id = r.order_id AND p.repeats IS NULL
@@ -106,6 +112,9 @@ export function participationOf(place: Place): Record<string, unknown> {
   // Until its order says so itself, by the same read as what's owed: the worker may come between the two reads.
   const comesBack = place.comes_back && payment.order.order_state === "open" ? paid - kept : 0;
   const canCancel = mayLeave(place);
+  // What's left to pay at the shop, until it's collected.
+  const balance =
+    place.final_xof === null || paid === 0 || payment.order.handed_over_us !== null ? null : place.final_xof - kept;
   return {
     id: place.id,
     campaign_id: place.campaign_id,
@@ -118,9 +127,12 @@ export function participationOf(place: Place): Record<string, unknown> {
     fees_xof: paid === 0 ? 0 : payment.order.buyer_fees_xof,
     can_cancel: canCancel,
     ...(canCancel && state === "confirmed" && paid > 0 ? { back_if_cancelled_xof: paid } : {}),
-    ...(place.final_xof === null || paid === 0 ? {} : { pickup_balance_xof: place.final_xof - kept }),
+    ...(balance === null ? {} : { pickup_balance_xof: balance }),
     refund_owed_xof: payment.owed_xof + comesBack,
     refunded_xof: payment.back_xof,
     ...refundStateOf([...payment.refunds, ...(comesBack === 0 ? [] : [{ state: "due" } as const])]),
+    ...(state !== "counted" || place.reservation_id === null
+      ? {}
+      : { reservation_id: place.reservation_id, purchase_id: place.purchase_id }),
   };
 }

@@ -230,6 +230,21 @@ test("an active offer past its validity by the server's time reads expired at th
   expect(screen.queryByTestId("offer-decline")).toBeNull();
 });
 
+test("the request itself ends while its offers are open: its budget goes from the page at its last instant, by the server's time (T1)", async () => {
+  signIn();
+  const intent = published({ offers_received: 1, expires_at: "2026-12-09T08:00:20.000Z" });
+  theirOffer(intent);
+  await open(`/recherches/${intent.id}/offres`);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(19_000);
+  });
+  expect(screen.getByTestId("private-budget")).toBeTruthy();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1_000);
+  });
+  expect(screen.queryByTestId("private-budget")).toBeNull();
+});
+
 test("an offer kept in memory and shown again is as old as it is: past its validity, it reads expired before any new answer (T1)", async () => {
   signIn();
   const intent = published({ offers_received: 1 });

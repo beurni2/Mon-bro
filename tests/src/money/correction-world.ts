@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { PLANTED_PDF, type Movement, type StatementLine } from "@monbro/api/testing";
 import { expect } from "vitest";
 import { send } from "../support/money-cases.ts";
+import { randomId } from "../random.ts";
 import { answered, readAs, someone, type Json } from "./asks.ts";
 import { MINUTE, paid, type PaymentWorld } from "./payment-world.ts";
 import { amend, differencesOf, nextDay, onlyDifference, today, withMore } from "./statement-world.ts";
@@ -181,4 +182,38 @@ export async function refunded(world: PaymentWorld) {
   await world.pass(10 * MINUTE);
   expect(await states(world, sale.payment.debit)).toEqual([["confirmed", null, 3_000]]);
   return { ...sale, refund, say, first };
+}
+
+/** `xof` comes into the account now, or leaves it, for nothing of ours, on a line of today's statement: its reference there. */
+const moves =
+  (direction: StatementLine["direction"]) =>
+  (
+    world: PaymentWorld,
+    xof: number,
+    reference = `SIM-${randomId("OWN")}`,
+    kind: StatementLine["kind"] = "withdrawal",
+  ): string => {
+    const effectiveAt = world.now().epochMicroseconds;
+    const line: StatementLine = {
+      ...{ kind, direction, currency: "XOF", merchant: null, reference: null },
+      ...{ amount: xof, providerReference: reference, effectiveAt },
+    };
+    amend(world, today(world), (lines) => [...lines, line]);
+    return reference;
+  };
+export const comes = moves("in");
+export const leaves = moves("out");
+/** Mon Bro puts `xof` there: today's statement says so, and two people name it. */
+export async function putIn(
+  world: PaymentWorld,
+  who: { readonly author: string; readonly approver: string },
+  xof: number,
+) {
+  comes(world, xof);
+  await nextDay(world);
+  const came = (await differencesOf(world)).find(
+    ({ settled, movement, theirs }) => !settled && movement === "other" && theirs === xof,
+  );
+  if (came === undefined) throw new Error("nothing came");
+  return correct(world, who, came.id, "own_money");
 }

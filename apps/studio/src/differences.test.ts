@@ -12,6 +12,7 @@ import { contractExample, contractExamples } from "./contract-examples.ts";
 import { CORRECTION_KINDS, CORRECTION_STATES } from "./corrections.ts";
 import {
   choicesToCome,
+  differenceWaits,
   DIFFERENCE_EVENTS,
   DIFFERENCE_KINDS,
   DIFFERENCE_STATES,
@@ -299,6 +300,30 @@ describe("one difference", () => {
   });
 });
 
+describe("whoever has a part in it", () => {
+  it("is said, and another person settles it (FQ150)", () => {
+    const yours = pickDifference(example("getStudioDifference", "yours"));
+    expect(yours?.yourPart).toBe("buyer");
+    expect(yours?.options.length).toBeGreaterThan(0);
+    expect(pickDifference(example("getStudioDifference", "too_much"))?.yourPart).toBeNull();
+    expect(pickDifference({ ...example("getStudioDifference", "yours"), your_part: true })).toBeNull();
+  });
+
+  it("waits for that person while something may settle it, and for nobody else before nor after", () => {
+    const waits = (name: string, more: object = {}) => {
+      const value = pickDifference({ ...example("getStudioDifference", name), ...more });
+      if (value === null) throw new Error(name);
+      return differenceWaits(value);
+    };
+    expect(waits("yours")).toBe(true);
+    expect(waits("yours", { give_back_xof: undefined })).toBe(true);
+    expect(waits("yours", { options: [] })).toBe(true);
+    expect(waits("yours", { options: [], give_back_xof: undefined })).toBe(false);
+    expect(waits("proposed", { options: [] })).toBe(true);
+    expect(waits("settled")).toBe(false);
+  });
+});
+
 describe("what may be done later, when nothing may be now", () => {
   const later = (minutes: number, more: object = {}) =>
     difference("wrong_amount", {
@@ -415,11 +440,30 @@ describe("what may be done later, when nothing may be now", () => {
     };
     expect(toCome("off_statement_counted")).toBe("counted");
     expect(toCome("off_statement")).toBeNull();
+    const [keeps] = example("getStudioDifference", "off_statement_counted")["options"] as readonly [object];
+    const other = { movement: "other", kind: "partner_only" };
+    expect(toCome("off_statement_counted", other)).toBe("counted");
+    expect(toCome("off_statement", { ...other, options: [keeps] })).toBe("counted");
     // Money that came in is never a fee nor a loss.
     expect(toCome("off_statement_in")).toBeNull();
     expect(toCome("off_statement_first")).toBeNull();
     // Nor is anything to come once two people settled it.
     expect(toCome("off_statement_counted", { options: [], state: "settled" })).toBeNull();
+  });
+
+  it("has no answer while a statement or a payment is missing: money that came in for nothing of ours", () => {
+    const toCome = (name: string, more: object = {}) => {
+      const value = difference(name, more);
+      if (value === null) throw new Error(name);
+      return choicesToCome(value);
+    };
+    const [keeps] = example("getStudioDifference", "off_statement_in")["options"] as readonly [object];
+    expect(toCome("own_money", { options: [] })).toBe("own");
+    expect(toCome("off_statement_in", { options: [] })).toBe("own");
+    // More under a reference already named: our side is all there is to choose.
+    expect(toCome("own_money", { options: [keeps] })).toBeNull();
+    expect(toCome("own_money")).toBeNull();
+    expect(toCome("own_money_settled")).toBeNull();
   });
 });
 

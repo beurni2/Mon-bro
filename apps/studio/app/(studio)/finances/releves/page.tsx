@@ -1,10 +1,10 @@
 // S12 / Relevés (spec §16, §19; ux §20; studio §9; T1, T6, T9, T38, T44, T56): the partner's statements, one a day, the last
 // first, each with what came of comparing it with Mon Bro's accounts. The server fetches them, so nobody uploads one; a
-// day whose statement hasn't come is named above the list. Pages follow the API's cursor (`?curseur=`), opaque to Studio;
+// day whose statement hasn't come is named above the list, and so is what Mon Bro has to put at the partner (FQ149). Pages follow the API's cursor (`?curseur=`), opaque to Studio;
 // one the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. Only the fields shown reach the page
 // (src/statements.ts). A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks
 // (403) shows the refused state and keeps the session.
-import { formatDateTime } from "@monbro/domain/format";
+import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -91,6 +91,12 @@ export default async function StatementsPage({
         <p className="secondary">{t("common.refreshed", { time: when(page.serverTime) })}</p>
       </PageHead>
       <Missing days={page.missing} />
+      {page.toCoverXof === null ? null : (
+        <StatusPanel tone="neutral" title={t("statements.toCover.title", { amount: formatAmount(page.toCoverXof) })}>
+          <p>{t("statements.toCover.why")}</p>
+          <p>{t("statements.toCover.how")}</p>
+        </StatusPanel>
+      )}
       {page.items.length === 0 ? (
         <Empty title={t("statements.list.emptyTitle")} words={t("statements.list.empty")} />
       ) : (

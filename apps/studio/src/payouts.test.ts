@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 
 import { describe, expect, it } from "vitest";
 
-import { STRINGS as strings } from "./page-strings.ts";
+import { STRINGS as strings, t } from "./page-strings.ts";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import { EVENT_KINDS, HOLD_REASONS, type Step } from "./payments.ts";
 import {
@@ -353,6 +353,16 @@ describe("one payout", () => {
     expect(payout("to_verify")).toMatchObject({ canSend: false, canCheck: true });
     expect(payout("refused")).toMatchObject({ canSend: false, canCheck: false });
     expect(payout("preparing", { can_send: false })?.canSend).toBe(false);
+  });
+
+  it("says that the operator works in its shop, for another person to send it (FQ150)", () => {
+    expect(payout("preparing")?.yourPart).toBeNull();
+    expect(payout("yours")).toMatchObject({ yourPart: "shop", canSend: true });
+    expect(payout("yours", { your_part: "" })).toBeNull();
+    const preview = pickSendingPreview(example("previewStudioPayouts", "your_shop"));
+    expect(preview?.payouts.map(({ reference }) => reference)).toEqual(["G7VM-5RPS"]);
+    expect(preview?.leftOut.map(({ reference, why }) => [reference, why])).toEqual([["L6RC-9WKB", "your_shop"]]);
+    expect(t("payouts.send.your_shop")).toMatch(/^Vous travaillez dans cette boutique\s: une autre personne doit/u);
   });
 
   it("leads to the shop's case and to the difference about it, when there are any", () => {

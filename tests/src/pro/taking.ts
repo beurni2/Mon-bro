@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { idOf, keyed, made, type Person, type Who } from "../counter/counter.ts";
-import { call } from "../geography/places.ts";
+import { call, operator } from "../geography/places.ts";
 import type { Json } from "../identity/kit.ts";
 import { type Joining, place } from "./joining.ts";
 import type { Paying } from "./paying.ts";
@@ -67,6 +67,49 @@ export class Taking {
   }
   async leaves({ placeId, who }: Taken): Promise<Json> {
     return place(made(await this.leave(placeId, who)));
+  }
+
+  /**
+   * `its` buyer's case, answered by the shop, up to its decision, still to be sent (T43; F14): the one that gives
+   * everything back, unless `decision` says the shop was right.
+   */
+  async deciding(
+    at: Ready,
+    its: Taken,
+    decision: "given_back" | "supplied_as_agreed" = "given_back",
+  ): Promise<() => Promise<LightMyRequestResponse>> {
+    const { kit } = this;
+    const write = (who: { access: string }, path: string, payload?: Json, version?: number) =>
+      call(kit, "POST", path, who.access, {
+        ...(payload === undefined ? {} : { payload }),
+        headers: { ...keyed(randomUUID()), ...(version === undefined ? {} : { "if-match": `"${String(version)}"` }) },
+      });
+    const report = { kind: "payment_problem", payment: { payment_id: its.paymentId, problem: "asked_more" } };
+    const opened = made(await write(its.who, "/v1/support-cases", { ...report, statement: "On me demande plus." }));
+    const admin = await operator(kit, "admin");
+    const path = `/v1/studio/support-cases/${idOf(opened)}`;
+    const standsAt = async () => answered(await call(kit, "GET", path, admin.access))["version"] as number;
+    const question = { text: "Avez-vous demandé plus que prévu ?", question: true };
+    made(await write(admin, `${path}/shop-messages`, question, await standsAt()));
+    const cases = `/v1/branches/${at.branchId}/support-cases`;
+    const sides = answered(await call(kit, "GET", cases, at.owner.access))["items"] as Json[];
+    // The newest first: a shop's earlier cases stay in its list.
+    const side = idOf(sides[0] ?? {});
+    made(await write(at.owner, `${cases}/${side}/messages`, { text: "C’est une erreur de notre part." }));
+    const version = await standsAt();
+    const preview = answered(await write(admin, `${path}/decision-previews`));
+    const said = {
+      ...{ preview_id: preview["preview_id"], decision, message: "Nous avons lu ce que la boutique a écrit." },
+      ...{ shop_message: "Le dossier est clos.", reason: "La boutique l’a écrit." },
+    };
+    return () => write(admin, `${path}/decision`, said, version);
+  }
+
+  /** The partner takes back what it took for this place; it says so when it's next heard (F10). */
+  async takesBack({ reference }: Taken): Promise<void> {
+    const [movement] = await this.kit.sql<{ theirs: string }[]>`
+      SELECT provider_reference AS theirs FROM app.simulated_movement WHERE reference = ${reference}`;
+    await this.paying.plays.takeBack(movement?.theirs ?? "");
   }
 
   /** « Annuler le plan » (M14), by its shop. */

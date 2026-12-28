@@ -256,8 +256,8 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (state === "confirmed" && !heard) wrong.push(`${id}: confirmed, and the partner never said so`);
     if (replaced !== (state === "resolved_unpaid")) wrong.push(`${id}: replaced or not, it's ${state}`);
   }
-  // A fee, a loss, a payment matched, and who bears one taken back are two people's word, each posted once: at the sum they
-  // approved, less what they left for another.
+  // A fee, a loss, Mon Bro's own money, a payment matched, and who bears one taken back are two people's word, each posted
+  // once: at the sum they approved, less what they left for another.
   const corrections = await tx<
     { id: string; posts: string | null; amount: string; two: boolean; settled: boolean; about: string | null }[]
   >`
@@ -265,7 +265,7 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
            c.amount_xof - (c.effect ->> 'left_xof')::bigint AS amount,
            CASE WHEN c.case_id IS NULL THEN f.settled_by = 'correction' ELSE its.decision IS NOT NULL END AS settled,
            CASE c.kind WHEN 'match_payment' THEN 'unexplained_matched' WHEN 'partner_fee' THEN 'partner_fee'
-                       WHEN 'shop_bears' THEN 'taken_back_borne_by_shop'
+                       WHEN 'own_money' THEN 'own_money_in' WHEN 'shop_bears' THEN 'taken_back_borne_by_shop'
                        WHEN 'loss' THEN CASE WHEN c.case_id IS NULL THEN 'money_out_lost' ELSE 'taken_back_lost' END
                        WHEN 'keep_ours' THEN NULL ELSE '?' END AS posts
     FROM app.correction c LEFT JOIN app.difference f ON f.id = c.difference_id
@@ -274,6 +274,7 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     "unexplained_matched",
     "partner_fee",
     "money_out_lost",
+    "own_money_in",
     "taken_back_borne_by_shop",
     "taken_back_lost",
   ];
@@ -347,6 +348,34 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
   }
   const paidOut = payouts.flatMap((payout) => (payout.state === "confirmed" ? payout.lines : []));
   if (sent.length !== paidOut.length) wrong.push("a share left the partner in no payout");
+  // Nor is a shop paid for a sale whose money Mon Bro has lost, and hasn't put back yet: it would be another buyer's (FQ149).
+  const short = await tx<{ id: string }[]>`
+    SELECT DISTINCT o.id FROM app.payout p JOIN app.payout_line l ON l.payout_id = p.id
+    JOIN app.paid_order o ON o.id = l.order_id
+    JOIN app.journal_entry j ON j.debit_id = o.paid_by AND j.kind IN ('taken_back_lost', 'money_out_lost')
+      AND j.posted_at < p.approved_at
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(app.journal_change(x.account, x.side, x.amount_xof)) FILTER (
+               WHERE x.account <> 'own_funds' AND (b.posted_at, b.id) <= (j.posted_at, j.id)), 0) AS borne,
+             coalesce(sum(app.journal_change(x.account, x.side, x.amount_xof)) FILTER (
+               WHERE x.account = 'own_funds' AND b.posted_at <= p.approved_at), 0) - out.xof AS put
+      FROM app.journal_line x JOIN app.journal_entry b ON b.id = x.entry_id
+      -- What the partner had taken out of it again by then, as its statements had said.
+      CROSS JOIN (
+        SELECT coalesce(sum(greatest(0, least(own.xof, own.xof - there.xof))), 0) AS xof
+        FROM (SELECT f.provider_reference, sum(c.amount_xof) AS xof FROM app.correction c
+              JOIN app.difference f ON f.id = c.difference_id
+              WHERE c.kind = 'own_money' AND c.state = 'approved' AND c.decided_at <= p.approved_at
+                AND f.movement = 'other' GROUP BY 1) own
+        CROSS JOIN LATERAL (
+          SELECT coalesce(sum(CASE WHEN l.direction = 'in' THEN l.amount_xof ELSE -l.amount_xof END), 0) AS xof
+          FROM app.statement_line l JOIN app.partner_statement s ON s.id = l.statement_id
+          WHERE l.provider_reference = own.provider_reference AND s.received_at <= p.approved_at) there) out
+      WHERE x.account IN ('partner_fees', 'losses_allocated', 'own_funds')
+        AND (b.provider, b.environment) = (p.provider, p.environment)
+      GROUP BY out.xof) mon_bro
+    WHERE p.sent_at IS NOT NULL AND mon_bro.borne > mon_bro.put`;
+  for (const { id } of short) wrong.push(`${id}: its shop was paid before Mon Bro had put back what it lost of it`);
   const paying = payouts.flatMap((payout) => payout.lines.filter((sale) => sale.pays).map((sale) => sale.order));
   if (new Set(paying).size !== paying.length) wrong.push("a sale is in two payouts at once");
   const orders = await tx<

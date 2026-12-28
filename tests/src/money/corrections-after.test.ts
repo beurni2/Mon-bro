@@ -175,14 +175,14 @@ describe("only what a statement has leaves our books (T34, T40)", () => {
       back(1_500);
       await nextDay(world);
       expect(await readDifference(world, who.author, id)).toMatchObject({ kind: "ours_only", gap_xof: 2_000 });
-      // Then more than ever left: all that came back is money in, another difference, which nobody may write off.
+      // Then more than ever left: all that came back is money in, another difference: our side kept, or Mon Bro's own.
       back(700);
       await nextDay(world);
       const more = await open(world);
       expect(more).toMatchObject({ kind: "partner_only", ours: null, theirs: 2_700 });
       expect(await readDifference(world, who.author, more.id)).toMatchObject({
         partner: { direction: "in" },
-        options: [],
+        options: [{ kind: "keep_ours" }, { kind: "own_money", effect: { amount_xof: 2_700 }, needs_proof: true }],
       });
       expect(await readDifference(world, who.author, id)).toMatchObject({ state: "settled", settled_by: "partner" });
       expect(await journal(world, null)).toEqual(["money_out_lost 2000"]);
@@ -213,7 +213,8 @@ describe("only what a statement has leaves our books (T34, T40)", () => {
       });
       const back = await open(world);
       expect(await readDifference(world, who.author, back.id)).toMatchObject({
-        ...{ kind: "partner_only", partner: { direction: "in", amount_xof: 500 }, gap_xof: 500, options: [] },
+        ...{ kind: "partner_only", partner: { direction: "in", amount_xof: 500 }, gap_xof: 500 },
+        options: [{ kind: "keep_ours" }, { kind: "own_money", effect: { amount_xof: 500 } }],
       });
       expect(await refusal(deciding(world, who.approver, waiting["id"], "approve", 2))).toEqual([409, "PREVIEW_STALE"]);
       expect(await compared(world, today(world, -1))).toMatchObject({ theirs: 15_500, ours: 15_000 });

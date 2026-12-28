@@ -46,9 +46,9 @@ import { us } from "./money/reads.ts";
 import { operatorOf } from "./operators.ts";
 import { signPrivatePhotos } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
-import { idsOf } from "./reservation-holds.ts";
+import { heldAt, idsOf } from "./reservation-holds.ts";
 import { agreedVariant, agreedVersion, offerAgreed } from "./reservation-making.ts";
-import { readBranchRef } from "./reservations.ts";
+import { readBranchRef, readState } from "./reservations.ts";
 import { send } from "./respond.ts";
 import {
   aboutShop,
@@ -61,7 +61,7 @@ import {
   type Bearer,
   type CaseDecision,
 } from "./shop-side.ts";
-import { comesAgain, shopAppeals } from "./side-state.ts";
+import { comesAgain, shopAppeals, sideHolds } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -132,7 +132,7 @@ export interface CaseRow {
   readonly seen_us: string;
   readonly account_reference: string | null;
   readonly phone_suffix: string | null;
-  /** A pickup problem not resolved whose reservation is still held (`app.check_reservation_whole`). */
+  /** It keeps something from being handed over (`holdsHandover`). */
   readonly on_hold: boolean;
 }
 
@@ -152,6 +152,21 @@ export const studioState = (tx: postgres.TransactionSql) =>
   tx`(CASE WHEN (c.state = 'resolved' OR c.kind = 'money_recovery') AND ${shopAppeals(tx)} THEN 'appealed'
            ELSE c.state END)`;
 
+/**
+ * Whether the case `c` keeps something from being handed over: a pickup problem not resolved whose reservation is still
+ * held (`app.check_reservation_whole`); or a buyer's report about the sale of what a plan has for them to collect, not
+ * decided (T25; ./reservation-holds.ts `heldByCase`).
+ */
+export const holdsHandover = (tx: postgres.TransactionSql) => tx`(CASE c.kind
+  WHEN 'pickup_problem'
+  THEN c.resolved_at IS NULL AND EXISTS (SELECT 1 FROM app.reservation h WHERE h.id = c.reservation_id AND h.on_hold)
+  WHEN 'payment_problem'
+  THEN EXISTS (SELECT 1 FROM app.branch_case b
+               JOIN app.participation its ON its.order_id = b.order_id AND its.ended_at IS NULL
+               JOIN app.reservation h ON h.participation_id = its.id AND h.state = 'reserved'
+               WHERE b.case_id = c.id AND ${sideHolds(tx)})
+  ELSE false END)`;
+
 /** Whether a decision waits to be applied to the case `c` (./case-decisions.ts). */
 const decisionWaits = (tx: postgres.TransactionSql) =>
   tx`EXISTS (SELECT 1 FROM app.waiting_decision w WHERE w.case_id = c.id AND w.applied_at IS NULL)`;
@@ -169,11 +184,10 @@ export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            ${us(tx, tx`c.next_news_at`)} AS next_news_us, c.version, ${us(tx, tx`c.opened_at`)} AS opened_us, ${us(tx, tx`c.updated_at`)} AS updated_us,
            ${us(tx, seenAt(tx))} AS seen_us,
            u.reference AS account_reference, pg_catalog.right(p.phone_e164, 2) AS phone_suffix,
-           (c.kind = 'pickup_problem' AND c.resolved_at IS NULL AND COALESCE(r.on_hold, false)) AS on_hold
+           ${holdsHandover(tx)} AS on_hold
     FROM app.support_case c
     LEFT JOIN app.app_user u ON u.id = c.user_id
     LEFT JOIN app.user_phone p ON p.user_id = c.user_id
-    LEFT JOIN app.reservation r ON r.id = c.reservation_id
     LEFT JOIN app.app_user au ON au.id = c.assignee_id
     LEFT JOIN app.app_user ru ON ru.id = c.resolved_by
     WHERE ${rest}
@@ -220,14 +234,12 @@ async function counterSubject(
            (SELECT v.title FROM app.catalog_version v
             WHERE v.entry_id = ${agreedVariant(tx)} AND v.number = ${agreedVersion(tx)}) AS title,
            r.branch_id,
-           (CASE WHEN r.state = 'reserved' AND NOT r.on_hold AND r.deadline <= ${at} THEN 'expired' ELSE r.state END)
-             AS reservation_state,
+           ${readState(tx, at)} AS reservation_state,
            (CASE WHEN d.id IS NOT NULL THEN 'collected'
-                 WHEN r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at}) THEN 'ready'
+                 WHEN ${heldAt(tx, at)} THEN 'ready'
                  ELSE 'cancelled' END) AS purchase_state,
            r.total_xof::int4 AS total_xof,
-           (CASE WHEN d.id IS NULL AND r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})
-                 THEN pc.amount_due_xof ELSE 0 END)::int4 AS amount_due_xof,
+           (CASE WHEN d.id IS NULL AND ${heldAt(tx, at)} THEN pc.amount_due_xof ELSE 0 END)::int4 AS amount_due_xof,
            COALESCE(d.paid_online_xof, 0)::int4 AS paid_online_xof,
            COALESCE(d.paid_at_counter_xof, 0)::int4 AS paid_at_counter_xof,
            ${us(tx, tx`r.deadline`)} AS deadline_us
@@ -598,6 +610,8 @@ interface Found {
   readonly intentId: string | null;
   readonly reservationId: string | null;
   readonly purchaseId: string | null;
+  /** Its reservation or purchase is one a plan made, whose case is its payment's (ADR-078). */
+  readonly ofPlan: boolean;
 }
 
 async function findSubject(tx: postgres.TransactionSql, subject: CaseCreate["subject"]): Promise<Found | undefined> {
@@ -605,10 +619,12 @@ async function findSubject(tx: postgres.TransactionSql, subject: CaseCreate["sub
   if (!ID.test(subject.id)) return undefined;
   if (subject.type === "intent") {
     const [row] = await tx<{ user_id: string }[]>`SELECT user_id FROM app.intent WHERE id = ${subject.id}`;
-    return row && { buyerId: row.user_id, intentId: subject.id, reservationId: null, purchaseId: null };
+    return row && { buyerId: row.user_id, intentId: subject.id, reservationId: null, purchaseId: null, ofPlan: false };
   }
-  const [row] = await tx<{ user_id: string; intent_id: string | null; reservation_id: string; purchase_id: string }[]>`
-    SELECT r.user_id, r.intent_id, r.id AS reservation_id, pc.id AS purchase_id
+  const [row] = await tx<
+    { user_id: string; intent_id: string | null; reservation_id: string; purchase_id: string; of_plan: boolean }[]
+  >`
+    SELECT r.user_id, r.intent_id, r.id AS reservation_id, pc.id AS purchase_id, r.source = 'campaign' AS of_plan
     FROM app.reservation r JOIN app.purchase pc ON pc.reservation_id = r.id
     WHERE ${subject.type === "reservation" ? tx`r.id = ${subject.id}` : tx`pc.id = ${subject.id}`}
   `;
@@ -618,6 +634,7 @@ async function findSubject(tx: postgres.TransactionSql, subject: CaseCreate["sub
       intentId: row.intent_id,
       reservationId: row.reservation_id,
       purchaseId: row.purchase_id,
+      ofPlan: row.of_plan,
     }
   );
 }
@@ -673,9 +690,9 @@ function fits(kind: CaseCreate["kind"], subject: CaseCreate["subject"]): boolean
  * (`decide`'s `reservation.own` or `intent.own`, T6, T7); then the locks (ADR-057): the subject's request
  * and reservation `FOR NO KEY UPDATE` (a purchase's reservation, a request alone), the uploads last; the
  * policy again with the clock after them (T1). In the contract's order: an upload not the caller's own
- * evidence NOT_FOUND naming `photo_upload_ids`; a kind and a subject that don't go together INVALID_REQUEST
- * naming `subject`; a photo not ready MEDIA_NOT_READY; a pickup problem on a reservation that doesn't read
- * reserved now, a purchase problem on a purchase not handed over, a problem the payment doesn't have now, or a
+ * evidence NOT_FOUND naming `photo_upload_ids`; a kind and a subject that don't go together, or a reservation
+ * or a purchase a plan made, INVALID_REQUEST naming `subject`; a photo not ready MEDIA_NOT_READY; a pickup problem
+ * on a reservation that doesn't read reserved now, a purchase problem on a purchase not handed over, a problem the payment doesn't have now, or a
  * subject with a case not resolved, STATE_CONFLICT. Then the case, its first step, its photos, and for a pickup problem the hold: the
  * reservation `on_hold` one version up, its request reserved with no end, and the time left kept (FQ73).
  * Events with ids only (T46).
@@ -730,7 +747,9 @@ export async function createSupportCase(
       const { now } = who;
       const evidence = await evidenceRefused(tx, who, photoIds);
       if (evidence.refused) return evidence.refused;
-      if (!fits(body.kind, body.subject)) return { refusal: "INVALID_REQUEST", facts: { param: "subject" } };
+      // About what a plan's buyer collects, the case is their payment's (ADR-078): no other knows of the money.
+      if (!fits(body.kind, body.subject) || found?.ofPlan === true)
+        return { refusal: "INVALID_REQUEST", facts: { param: "subject" } };
       if ((body.kind === "payment_problem") !== (body.payment !== undefined))
         return { refusal: "INVALID_REQUEST", facts: { param: "payment" } };
       if (!evidence.ready) return NOT_READY;
@@ -814,8 +833,8 @@ async function subjectState(
   const conflict: Refused = { refusal: "STATE_CONFLICT" };
   if (body.kind === "pickup_problem") {
     const [row] = await tx<{ reserved: boolean }[]>`
-      SELECT (state = 'reserved' AND (on_hold OR deadline > ${at})) AS reserved
-      FROM app.reservation WHERE id = ${found.reservationId}
+      SELECT ${heldAt(tx, at)} AS reserved
+      FROM app.reservation r WHERE r.id = ${found.reservationId}
     `;
     if (row?.reserved !== true) return conflict;
   }

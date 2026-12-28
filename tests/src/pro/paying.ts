@@ -5,11 +5,13 @@ import { randomBytes } from "node:crypto";
 import {
   fakeEmbedding,
   type PartnerAdapter,
+  pickupKeys,
   simulatedAdapter,
   type SimulatedPartner,
   simulatedPartner,
   simulatedPlays,
   type SimulatedPlays,
+  type WorkerDeps,
   workOnce,
 } from "@monbro/api/testing";
 import type { Person } from "../counter/counter.ts";
@@ -43,11 +45,15 @@ export class Paying {
     Object.assign(this.partner, this.adapter);
   }
 
+  /** What its worker holds. */
+  get worker(): WorkerDeps & { readonly pickupKeys: ReturnType<typeof pickupKeys> } {
+    const { sql, clock, storage, auth } = this.kit;
+    const keys = pickupKeys(auth.pickupKey);
+    return { sql, clock, storage, embedding: fakeEmbedding(), partner: this.partner, pickupKeys: keys };
+  }
   private async turn(): Promise<Json | null> {
-    const { sql, clock, storage } = this.kit;
     const lines: string[] = [];
-    const deps = { sql, clock, storage, embedding: fakeEmbedding(), partner: this.partner };
-    const did = await workOnce(deps, { log: { write: (line) => void lines.push(line) } });
+    const did = await workOnce(this.worker, { log: { write: (line) => void lines.push(line) } });
     const line = JSON.parse(lines[0] ?? "{}") as Json;
     if (lines.join("").includes('"failure"')) throw new Error(`paying: the worker failed: ${lines.join("")}`);
     return did === "idle" ? null : line;
@@ -66,8 +72,21 @@ export class Paying {
     if (line?.["kind"] !== kind) throw new Error(`paying: the worker did ${JSON.stringify(line)}`);
     return line["outcome"];
   }
-  /** The messages the partner has to send now reach our route, and the worker hears them. */
+  /** The messages the partner has to send now reach our route, and the worker hears them, with everything else it has to do. */
   async heard(): Promise<number> {
+    const sent = await this.said();
+    for (let jobs = 0; jobs < 100; jobs += 1) if ((await this.turn()) === null) return sent;
+    throw new Error("paying: the worker never came to rest");
+  }
+  /** The worker hears those messages before anything else it has to do. */
+  async hearsFirst(): Promise<void> {
+    await this.said();
+    const waiting = await this.kit.sql<{ id: string }[]>`
+      SELECT subject_id AS id FROM app.job WHERE kind = 'partner.message' AND state = 'queued' ORDER BY run_at, id`;
+    for (const { id } of waiting) await this.works("partner.message", id);
+  }
+  /** The messages the partner has to send now reach our route: how many. */
+  private async said(): Promise<number> {
     let sent = 0;
     await this.theirs.sendDue(async ({ headers, body }) => {
       const answer = await this.kit.app.inject({
@@ -77,8 +96,7 @@ export class Paying {
       sent += 1;
       return answer.statusCode === 204;
     }, 100);
-    for (let jobs = 0; jobs < 100; jobs += 1) if ((await this.turn()) === null) return sent;
-    throw new Error("paying: the worker never came to rest");
+    return sent;
   }
 
   async payment(paymentId: string, who: Person): Promise<Json> {

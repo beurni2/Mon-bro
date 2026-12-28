@@ -6,17 +6,21 @@
 // - a request's detail in each state, the budget for the buyer alone (T8); one removed by Mon Bro
 //   gives no reason and the way to the help pages (FQ74); one not there, or not the buyer's, reads
 //   as gone (T7); one open when the connection goes stays shown under "Hors connexion", with the
-//   time of its answer (T52), and a read again that fails says so;
+//   time of its answer (T52), and a read again that fails says so; one in front learns by itself what shops
+//   did, said once, and reads expired at its last instant (T1, T52);
 // - the list kept on the phone with its whitelisted fields alone, and read offline with the time of
 //   its last refresh (T52);
 // - a guest has none, and "Créer une recherche" opens Trouve-moi ça;
 // - Home's search field and "Trouve-moi ça" open B05, or B06's kept draft (T66, FQ52).
 import { formatAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
+import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
+import { FOLLOW_MS } from "../src/plans/follow.ts";
 import { saveDraft } from "../src/requests/draft.ts";
 import {
   app,
@@ -30,8 +34,11 @@ import {
   reply,
   sent,
   SERVER_TIME,
+  serverClockRuns,
   session,
+  thread,
   TV_FAMILY,
+  WEND_PISSY,
   world,
 } from "./fake-api.ts";
 import { persisted } from "./persisted.ts";
@@ -51,10 +58,11 @@ function signIn() {
   world.profile = ben();
 }
 
-const settle = () =>
+const wait = (ms: number) =>
   act(async () => {
-    await jest.advanceTimersByTimeAsync(400);
+    await jest.advanceTimersByTimeAsync(ms);
   });
+const settle = () => wait(400);
 
 async function open(url: string) {
   await renderRouter(app, { initialUrl: url });
@@ -154,6 +162,108 @@ test("a request's detail: the budget for the buyer alone, and each state's card"
   await fireEvent.press(screen.getByTestId("request-help"));
   await settle();
   expect(screen).toHavePathnameWithParams("/assistance/nouveau?recherche=int_5");
+});
+
+test("a request in front learns by itself that a shop answered, or wrote, and says it once (T52)", async () => {
+  signIn();
+  serverClockRuns();
+  const intent = published();
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+  await open(`/recherches/${intent.id}`);
+  expect(screen.getByText(tb("mine.noAnswerBody", { count: "3" }))).toBeTruthy();
+  expect(screen.queryByTestId("request-offers")).toBeNull();
+  // Meanwhile a shop answers, and another writes.
+  Object.assign(intent, { offers_received: 1 });
+  thread(intent.id, WEND_PISSY, [{ author: "branch", body: "Je peux vous le garder jusqu’à demain." }]);
+  await wait(FOLLOW_MS);
+  expect(screen.getByTestId("request-offers")).toHaveTextContent(new RegExp(tb("mine.offersTitleOne"), "u"));
+  expect(screen.getByTestId("request-conversations")).toHaveTextContent(new RegExp(WEND_PISSY.name, "u"));
+  const said = () => say.mock.calls.filter(([words]) => words === tb("mine.offersTitleOne")).length;
+  expect(said()).toBe(1);
+  await wait(2 * FOLLOW_MS);
+  expect(said()).toBe(1);
+  // Under another page, it reads nothing.
+  await act(() => {
+    navigation.push("/moi/preferences");
+  });
+  await settle();
+  const before = sent("GET", `/v1/intents/${intent.id}`).length;
+  await wait(3 * FOLLOW_MS);
+  expect(sent("GET", `/v1/intents/${intent.id}`)).toHaveLength(before);
+});
+
+test("an offer that leaves, its shop now above the budget, is never said as one that came (T8)", async () => {
+  signIn();
+  serverClockRuns();
+  const intent = published({ offers_received: 2 });
+  await open(`/recherches/${intent.id}`);
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+  Object.assign(intent, { offers_received: 1 });
+  await wait(FOLLOW_MS);
+  expect(screen.getByTestId("request-offers")).toHaveTextContent(new RegExp(tb("mine.offersTitleOne"), "u"));
+  expect(say).not.toHaveBeenCalled();
+  Object.assign(intent, { offers_received: 2 });
+  await wait(FOLLOW_MS);
+  expect(say.mock.calls).toEqual([[tb("mine.offersTitle", { count: "2" })]]);
+});
+
+test("« Fermer ma recherche ? » open while the request is read again, then ends: the question stays, and its answer still goes, for the server to judge (T1, T54)", async () => {
+  signIn();
+  serverClockRuns();
+  const intent = published({ expires_at: "2026-12-09T08:00:50.000Z" });
+  await open(`/recherches/${intent.id}`);
+  await fireEvent.press(screen.getByTestId("manage-close"));
+  await settle();
+  expect(screen.getByTestId("manage-confirm")).toBeTruthy();
+  await wait(FOLLOW_MS);
+  await wait(FOLLOW_MS);
+  expect(screen.getByTestId("manage-confirm")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("manage-confirm"));
+  await settle();
+  expect(sent("POST", `/v1/intents/${intent.id}/closure`)).toHaveLength(1);
+  expect(screen.queryByTestId("manage-confirm")).toBeNull();
+});
+
+test("a request that's over is read again by nobody: its answer can't change without its buyer", async () => {
+  signIn();
+  serverClockRuns();
+  const intent = published({ state: "closed", updated_at: "2026-12-08T12:00:00.000Z" });
+  await open(`/recherches/${intent.id}`);
+  const before = sent("GET", `/v1/intents/${intent.id}`).length;
+  await wait(3 * FOLLOW_MS);
+  expect(sent("GET", `/v1/intents/${intent.id}`)).toHaveLength(before);
+  expect(sent("GET", `/v1/intents/${intent.id}/threads`)).toHaveLength(1);
+});
+
+test("a request open past its last instant reads expired at that instant, on its page and in the list, without a new read (T1)", async () => {
+  signIn();
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+  // The server's time is 08:00:00; the request ends 20 seconds later.
+  const intent = published({ expires_at: "2026-12-09T08:00:20.000Z" });
+  await open(`/recherches/${intent.id}`);
+  const reads = sent("GET", `/v1/intents/${intent.id}`).length;
+  await wait(19_000);
+  expect(screen.getByTestId("private-budget")).toBeTruthy();
+  expect(screen.queryByTestId("request-expired")).toBeNull();
+  await wait(1_000);
+  expect(screen.getByTestId("request-expired")).toBeTruthy();
+  expect(screen.queryByTestId("private-budget")).toBeNull();
+  expect(screen.queryByText(tb("mine.noAnswerBody", { count: "3" }))).toBeNull();
+  expect(screen.getByTestId("manage-reopen")).toBeTruthy();
+  expect(say.mock.calls.filter(([words]) => words === tb("mine.expiredTitle"))).toHaveLength(1);
+  expect(sent("GET", `/v1/intents/${intent.id}`)).toHaveLength(reads);
+  await screen.unmount();
+  queryClient.clear();
+
+  await open("/recherches");
+  expect(screen.getByTestId("mine-int_1")).toBeTruthy();
+  const lists = sent("GET", "/v1/me/intents").length;
+  await wait(20_000);
+  expect(screen.queryByTestId("mine-int_1")).toBeNull();
+  await fireEvent.press(screen.getByTestId("searches-history"));
+  expect(screen.getByTestId("mine-int_1")).toBeTruthy();
+  expect(screen.getByText(tb("mine.states.expired"))).toBeTruthy();
+  expect(sent("GET", "/v1/me/intents")).toHaveLength(lists);
 });
 
 test("a request not there, or not the buyer's, reads as gone; offline, it says so and reads again", async () => {

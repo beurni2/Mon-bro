@@ -92,8 +92,9 @@ const open = async (world: PaymentWorld): Promise<SeenDifference> => {
 /** What two people may do about one now. */
 const kindsOf = async (world: PaymentWorld, who: string, { id }: Pick<SeenDifference, "id">) =>
   Object.keys(offered(await readDifference(world, who, id)));
-/** Our side alone, or whatever there is for money that left. */
+/** Our side alone, or whatever there is for money that came in, or that left. */
 const OURS = ["keep_ours"];
+const IN = ["keep_ours", "own_money"];
 const ANY = ["keep_ours", "partner_fee", "loss"];
 /** What the partner may say of a refund or a payout that isn't done. */
 const PENDING = { status: "pending", effectiveAt: null } as const;
@@ -230,14 +231,14 @@ describe("a day begins with what the one before ended with (spec §16; T40)", ()
     }),
   );
   it(
-    "money that came in is one too, that nobody paid: only our side may stand",
+    "money that came in is one too, that nobody paid: our side may stand, or it's Mon Bro's own",
     trial(async (world) => {
       const { day, its } = await changed(world, 2_500);
       expect(its).toMatchObject({ movement: "off_statement", kind: "partner_only", theirs: 2_500, shown: day });
       const read = await readDifference(world, await someone(world, "finance"), its.id);
       expect(read).toMatchObject({ gap_xof: 2_500, partner: { direction: "in" }, blocks: [] });
       expect(read).not.toHaveProperty("give_back_xof");
-      expect(Object.keys(offered(read))).toEqual(["keep_ours"]);
+      expect(Object.keys(offered(read))).toEqual(IN);
     }),
   );
   it(
@@ -417,8 +418,9 @@ describe("each night's change stays until two people settle it, whatever goes th
       expect(await differenceSteps(world, its.id)).toEqual(["found"]);
       expect(await dayAsRead(world, finance, day)).toEqual(["differs", 1, -10_000, -10_000]);
       expect(await dayAsRead(world, finance, back)).toEqual(["differs", 1, 0, 0]);
+      // What came may be named as Mon Bro's own, on a proof: what left then misses again, and is a loss of its own.
       for (const each of await differencesOf(world))
-        expect(await kindsOf(world, finance, each), String(each.shown)).toEqual(OURS);
+        expect(await kindsOf(world, finance, each), String(each.shown)).toEqual(each.id === its.id ? OURS : IN);
     }),
   );
   it(
@@ -481,7 +483,7 @@ describe("what left is written off only when our books miss it (T38, T40; FQ127)
       const back = (await differencesOf(world)).at(-1);
       if (back === undefined || back.id === second.id) throw new Error("no return");
       for (const each of [first, second, back])
-        expect(await kindsOf(world, who.author, each), String(each.shown)).toEqual(OURS);
+        expect(await kindsOf(world, who.author, each), String(each.shown)).toEqual(each === back ? IN : OURS);
       await correct(world, who, back.id, "keep_ours");
       for (const each of [first, second])
         expect(await kindsOf(world, who.author, each), String(each.shown)).toEqual(OURS);
@@ -1073,6 +1075,23 @@ describe("what left is written off only when our books miss it (T38, T40; FQ127)
     }),
   );
   it(
+    "nor when it's more than money that came in with no line, kept as our side: it may hide that very money",
+    trial(async (world) => {
+      const who = await two(world);
+      for (let n = 0; n < 3; n += 1) await paid(world);
+      for (const xof of [-15_000, 700]) {
+        changes(world, today(world, 1), xof);
+        await nextDay(world);
+        await nextDay(world);
+        await correct(world, who, (await open(world)).id, "keep_ours");
+      }
+      changes(world, today(world, 1), -15_000);
+      await nextDay(world);
+      await nextDay(world);
+      expect(await kindsOf(world, who.author, await open(world))).toEqual(OURS);
+    }),
+  );
+  it(
     "but a refund on no line, kept as our side, doesn't hold back a fee smaller than it that they miss",
     scripted(async (world) => {
       await ensureStatements(world);
@@ -1303,7 +1322,7 @@ describe("what left is written off only when our books miss it (T38, T40; FQ127)
   );
   it.each(
     KINDS.flatMap((kind) => [
-      [kind, "money that came in", 1, 1, OURS] as const,
+      [kind, "money that came in", 1, 1, IN] as const,
       [kind, "what the day it first left on began without", 0, -1, ANY] as const,
     ]),
   )("nor does one wait for a %s when it can't be its: %s", (kind, _, day, way, may) =>
@@ -1440,7 +1459,7 @@ describe("two people settle it (FQ127; T40, T43)", () => {
       ]);
       const read = await readDifference(world, await someone(world, "finance"), (await open(world)).id);
       expect(read).toMatchObject({ gap_xof: 10_000, partner: { direction: "in" } });
-      expect(Object.keys(offered(read))).toEqual(["keep_ours"]);
+      expect(Object.keys(offered(read))).toEqual(IN);
     }),
   );
   it.each([
@@ -1471,7 +1490,8 @@ describe("two people settle it (FQ127; T40, T43)", () => {
           ["off_statement", day, 10_000, true],
           ["off_statement", back, 10_000, false],
         ]);
-        expect(await kindsOf(world, who.author, await open(world))).toEqual(OURS);
+        // Money that comes in may be the partner's, which puts it back, or Mon Bro's own: its proof says which.
+        expect(await kindsOf(world, who.author, await open(world))).toEqual(xof < 0 ? IN : OURS);
       })(),
   );
   it.each(["the approval", "the comparison"])(

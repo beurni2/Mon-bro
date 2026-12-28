@@ -45,17 +45,18 @@ What waits for the partner's contract (section 6):
 
 | Kind | When | What our books take | What the partner's word then does |
 |---|---|---|---|
-| `keep_ours` | The partner has less than we recorded, or more of money that left | Nothing, but for a refund or a payout still waiting, of which it says another sum: it's confirmed at our sum, at the partner's own moment | Said again, it opens nothing, and a later statement that says it reads « réglé » |
+| `keep_ours` | The partner has less than we recorded, more of money that left, or money that came in for nothing of ours | Nothing, but for a refund or a payout still waiting, of which it says another sum: it's confirmed at our sum, at the partner's own moment | Said again, it opens nothing, and a later statement that says it reads « réglé » |
 | `match_payment` | A payment of more than was asked, while its order still waits for it | `unexplained_matched`: what was asked pays the order, the rest goes back to its buyer | The same |
 | `partner_fee` | Money that left for nothing of ours, or a refund or a payout made for more, once its statements have it | `partner_fee`, of what's above ours | It's on our side from then on: less of it is a difference, and more is too |
 | `loss` | The same, and a refund or a payout sent twice | `money_out_lost`, a new event of `packages/domain/src/money/posting.ts`: out of what the partner holds, into the losses. A refund's is on its own debit, so what the buyer had by mistake counts as given back to them (T39) | As a fee |
+| `own_money` | Money that came in for nothing of ours, once every statement is here and no payment is missing at the partner (`stage-4-own-money.md`, section 3) | `own_money_in`: into what the partner holds, and Mon Bro's own | It's on our side from then on: less of it is a difference, and more is too |
 
 - **`keep_ours` needs the partner's written answer**, attached to the difference: without it the option says `needs_proof`, and proposing it answers STATE_CONFLICT. The database asks for it too. So it is of anything made of money that no line of a statement says (`stage-4-off-statement.md`, section 2).
 - **Nothing is offered before the statement of its day has been compared,** but `match_payment`, which is about money we recorded: a message, or the partner's record, may still say otherwise.
 - **Only what its statements have is a fee or a loss:** all of it, both of a movement made twice, and as long as the partner's last word doesn't say otherwise, of a refund of nobody's too. For what a message alone says when the statement of its day lacks it, our side kept is the only answer.
 - **Of money that isn't what we asked beside a refund or a payout, our side kept is the only answer until the partner's statements have our own movement, whole:** it may be that very money, or the rest of it, whatever two people settled of ours meanwhile. Nothing is confirmed by it, and what waits for its money waits on.
 - **A refund or a payout that waits, and that came in parts,** differs even when its parts add up to what we asked: two people say that it's whole, and it's confirmed.
-- **Nothing is offered** for money that came for nothing of ours, but `match_payment` and giving it back.
+- **Nothing is offered** for money that came for nothing of ours, but `match_payment`, giving it back and, on a transfer that names nobody or on none, `keep_ours` and `own_money` (`stage-4-own-money.md`, section 3).
 - **`loss` isn't offered while another refund of the same payment is owed**: what its buyer had by mistake may be a part of it, which is for the partner's late word.
 - **What was corrected before isn't offered again.** When the partner then says still more, only what's above is.
 
@@ -128,7 +129,7 @@ A payment taken back takes first what the sale still held of it, and opens a cas
 | Kind | When | What our books take |
 |---|---|---|
 | `shop_bears` | Its shop had something of that sale: its share, still held, or a payout | `taken_back_borne_by_shop`: out of its share while the partner holds it, else what it owes. Never for more than it had: the rest is `left_xof` |
-| `loss` | Always | `taken_back_lost`: all that's missing. The sale's share is its shop's again, for a next payout |
+| `loss` | Always | `taken_back_lost`: all that's missing. The sale's share is its shop's again, for a next payout once Mon Bro has put as much at the partner (`stage-4-own-money.md`, FQ149) |
 
 **When it's offered.** All of these at once:
 - a statement of the partner's that was compared has the payment taken back, or two people kept our side of a difference about that: a message can still be taken back;

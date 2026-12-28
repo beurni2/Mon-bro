@@ -146,6 +146,14 @@ describe("what a buyer read before paying (app.campaign_quote; T33)", () => {
     });
   });
 
+  it("is emptied by nobody, nor are the places taken with it", async () => {
+    // In a transaction of its own: a row written before it in the same one would answer first.
+    await rolledBack(sql, async (tx) => {
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.campaign_quote CASCADE`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.participation CASCADE`)).toBe(REFUSED);
+    });
+  });
+
   it("is never changed, dropped only while no place was taken with it", async () => {
     await rolledBack(sql, async (tx) => {
       const [plan, userId] = [await planned(tx), await buyer(tx)];
@@ -154,7 +162,6 @@ describe("what a buyer read before paying (app.campaign_quote; T33)", () => {
       expect(await sqlState(tx, (sp) => sp`UPDATE app.campaign_quote SET outside_zones = true`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.campaign_quote WHERE id = ${used}`)).toBe(FOREIGN);
       expect(await sqlState(tx, (sp) => sp`DELETE FROM app.campaign_quote WHERE id = ${unused}`)).toBe(TAKEN);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.campaign_quote CASCADE`)).toBe(REFUSED);
     });
   });
 });
@@ -280,7 +287,6 @@ describe("a place (app.participation; T32 to T35)", () => {
     await rolledBack(sql, async (tx) => {
       const [plan, userId] = [await planned(tx), await buyer(tx)];
       const placeId = await takes(tx, plan, userId);
-      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.participation CASCADE`)).toBe(REFUSED);
       expect(await sqlState(tx, (sp) => confirms(sp, placeId, after(MINUTE)))).toBe(REFUSED);
       await pays(tx, placeId, after(MINUTE));
       for (const change of [

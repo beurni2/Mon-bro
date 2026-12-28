@@ -175,14 +175,24 @@ async function changePlace(
     now,
     payload: { campaign_id: its.campaign_id },
   });
-  await lookAtOnce(tx, its.campaign_id, now);
+  await lookAtOnce(tx, its, now);
 }
 
-/** Has a plan that closed looked at again at once: it's decided as soon as no payment of its list waits any more (FQ142). */
-async function lookAtOnce(tx: Tx, campaignId: string, now: ServerNow): Promise<void> {
-  const [closed] = await tx`
-    SELECT 1 FROM app.campaign c
-    WHERE c.id = ${campaignId} AND c.closes_at <= ${pgInstant(now.epochMicroseconds)}
-      AND NOT EXISTS (SELECT 1 FROM app.campaign_end e WHERE e.campaign_id = c.id)`;
-  if (closed !== undefined) await jobDue(tx, "campaign.close", campaignId, newId("job"), now);
+/**
+ * Has a plan that closed looked at again at once. One that isn't decided is, as soon as no payment of its list waits any
+ * more (FQ142). One that succeeded gives back the unit of `its` buyer, who counted and whose money goes back: nobody will
+ * collect it. Their purchase holds it once it's made (./campaign-end.ts `endPurchase`), the plan until then
+ * (`returnUnits`). The order is locked, so whoever makes the purchase has either done it or won't.
+ */
+async function lookAtOnce(tx: Tx, its: Settling, now: ServerNow): Promise<void> {
+  const { campaign_id: campaignId, plan_says: planSays } = its;
+  const [closed] = await tx<{ outcome: string | null }[]>`
+    SELECT e.outcome FROM app.campaign c LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
+    WHERE c.id = ${campaignId} AND c.closes_at <= ${pgInstant(now.epochMicroseconds)}`;
+  if (closed?.outcome === null) await jobDue(tx, "campaign.close", campaignId, newId("job"), now);
+  if (closed?.outcome === "successful" && planSays === null) {
+    const [made] = await tx<{ id: string }[]>`SELECT id FROM app.reservation WHERE participation_id = ${its.id}`;
+    if (made === undefined) await jobDue(tx, "campaign.units", campaignId, newId("job"), now);
+    else await jobDue(tx, "campaign.purchase", made.id, newId("job"), now);
+  }
 }

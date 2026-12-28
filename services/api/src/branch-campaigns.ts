@@ -14,6 +14,7 @@ import { mayPublish } from "./authz/campaigns.ts";
 import { previewOf, publisher, soldBy } from "./campaign-drafts.ts";
 import { closeAt, endCampaign, lockCampaign } from "./campaign-end.ts";
 import { fillPool } from "./campaign-pool.ts";
+import { resultOf } from "./campaign-result.ts";
 import { unreadable, type Draft } from "./campaign-terms.ts";
 import { branchCampaignOf, branchCardOf, campaignRows, campaignsAt, type CampaignRow } from "./campaign-view.ts";
 import {
@@ -219,7 +220,7 @@ async function pageOf(deps: Deps, tx: Tx, branchId: string, campaignId: string, 
  * the policy, the plan's lock, the policy again at the clock after it (T1). One already decided or cancelled,
  * STATE_CONFLICT; another branch's, NOT_FOUND, with a key or without (T7). A shop that may publish no more may still
  * cancel. Whoever has a place in it gets back all they paid for the product. Its units go back by a job, and each of its
- * places ends by one (./campaign-end.ts `returnUnits`, `endPlace`).
+ * places ends by one (./campaign-end.ts `returnUnits`, `finishPlace`).
  */
 export async function cancelBranchCampaign(
   deps: Deps,
@@ -260,7 +261,7 @@ async function follower(deps: Deps, tx: Tx, request: FastifyRequest): Promise<{ 
   return allowed(deps, tx, request, { action: "branch.campaigns", branch }, false);
 }
 
-/** One plan as its shop follows it (getBranchCampaign; M14). Another branch's answers as one that isn't there (T7). */
+/** One plan as its shop follows it (getBranchCampaign; M14, M15). Another branch's answers as one that isn't there (T7). */
 export async function getBranchCampaign(
   deps: Deps,
   request: FastifyRequest,
@@ -278,7 +279,7 @@ export async function getBranchCampaign(
     );
     const [row] = rows;
     if (row === undefined) return { refusal: "NOT_FOUND" } as const;
-    return { view: branchCampaignOf(row, deps, now) };
+    return { view: branchCampaignOf(row, deps, now, await resultOf(tx, row, now)) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   return send(reply, 200, "branch", "BranchCampaign", answer.view);

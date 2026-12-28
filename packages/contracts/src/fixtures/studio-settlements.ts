@@ -217,6 +217,8 @@ const heldDifference = heldFan(
     followed_in: { id: "dif_ventilateur", reference: "K2DP-8XHT" },
   }),
 );
+/** Its payment was taken back, and Mon Bro bears it: its shop is paid once Mon Bro has put as much at the partner. */
+const heldForMonBro = { ...heldPolo, holds: [hold("loss_to_cover", dec(8, "15:00"))], since: dec(8, "15:00") };
 const waitingKit = {
   sale_id: "ord_kit_t7wq",
   reference: "T7WQ-3DLN",
@@ -815,9 +817,10 @@ const noLine = difference(
 );
 /** The same, while our accounts may count it already, or another difference be about it: it isn't written off twice. */
 const noLineCounted = { ...noLine, options: [option("keep_ours", {}, true)] };
-/** More at the partner than there should be: nobody paid it, so there's nobody to give it back to. */
+/** More at the partner than there should be: nobody paid it, so there's nobody to give it back to. Mon Bro may have. */
 const noLineIn = {
-  ...noLineCounted,
+  ...noLine,
+  options: [option("keep_ours", {}, true), option("own_money", { amount_xof: 1_200 }, true)],
   id: "dif_sans_ligne_entree",
   reference: "Q4ZR-7NFC",
   partner: { ...noLine.partner, direction: "in" },
@@ -833,10 +836,78 @@ const noLineFirst = {
   first_day: true,
   partner: { ...noLineIn.partner, amount_xof: 100_000, at: dec(2, "00:00") },
   gap_xof: 100_000,
+  options: [option("keep_ours", {}, true), option("own_money", { amount_xof: 100_000 }, true)],
   opened_at: dec(3, "05:50"),
   updated_at: dec(3, "05:50"),
   history: [step("found", dec(3, "05:50"))],
   server_time: dec(3, "08:00"),
+};
+
+/**
+ * What Mon Bro put at the partner for what it bears, on a line of its own that names nothing of ours (FQ149): two people
+ * say so, on what shows where it came from.
+ */
+const ownMoney = {
+  ...noLineIn,
+  id: "dif_argent_mon_bro",
+  reference: "W7BN-4KQE",
+  movement: "other",
+  partner: { reference: "SIM-IN-000412", direction: "in", amount_xof: 1_700, times: 1, at: dec(9, "15:20") },
+  gap_xof: 1_700,
+  options: [option("keep_ours", {}, true), option("own_money", { amount_xof: 1_700 }, true)],
+};
+const OWN_WHY = "Virement du compte de Mon Bro : 500 F de frais et 1 200 F de perte.";
+const ownMoneyProposed = {
+  ...ownMoney,
+  state: "correction_proposed",
+  proofs: [proof(dec(10, "08:10"), dec(10, "09:30"))],
+  corrections: [
+    {
+      ...correction,
+      id: "cor_argent_mon_bro",
+      reference: "E3TX-8GRM",
+      difference_id: ownMoney.id,
+      kind: "own_money",
+      effect: { ...nothingMoves, amount_xof: 1_700 },
+      reason: OWN_WHY,
+      proposed_at: dec(10, "08:20"),
+      can_approve: true,
+    },
+  ],
+  options: [],
+  history: [
+    ...ownMoney.history,
+    step("proof_added", dec(10, "08:10"), { proofs: 1, by: founder, note: "Le reçu du virement." }),
+    step("proposed", dec(10, "08:20"), { by: founder, note: OWN_WHY }),
+  ],
+  updated_at: dec(10, "08:20"),
+  version: 3,
+  server_time: dec(10, "08:30"),
+};
+const ownMoneyApproved = {
+  ...ownMoneyProposed.corrections[0],
+  can_approve: false,
+  state: "approved",
+  decided_by: second,
+  decided_at: dec(10, "09:30"),
+  decision_note: "Le reçu du virement est joint.",
+  version: 2,
+};
+const ownMoneySettled = {
+  ...ownMoneyProposed,
+  state: "settled",
+  settled_by: "correction",
+  settled_at: dec(10, "09:30"),
+  corrections: [ownMoneyApproved],
+  history: [
+    ...ownMoneyProposed.history,
+    step("approved", dec(10, "09:30"), { by: second, note: "Le reçu du virement est joint." }),
+    step("settled", dec(10, "09:30")),
+  ],
+  can_check: false,
+  updated_at: dec(10, "09:30"),
+  version: 4,
+  server_time: dec(10, "09:30"),
 };
 
 // S07: who bears a payment the partner took back (spec §17; FQ127).
@@ -849,7 +920,10 @@ const POLO = {
   share_xof: polo.share_xof,
 };
 const shopBears = option("shop_bears", { amount_xof: 1_000, shop_loses_xof: 1_000 });
-const poloOptions = [shopBears, option("loss", { amount_xof: 1_000, lost_xof: 1_000, ...frees(POLO) })];
+const poloOptions = [
+  shopBears,
+  option("loss", { amount_xof: 1_000, lost_xof: 1_000, ...frees(POLO, ["loss_to_cover"]) }),
+];
 const PROPOSED_AT = dec(9, "11:00");
 const POLO_WHY = "Repris par le partenaire sur demande de l’acheteur, polo remis.";
 const poloCorrection = {
@@ -880,7 +954,11 @@ const reversalPart = {
     order: { ...reversal.money.order, share: { ...reversal.money.order.share, amount_xof: 2_500 } },
     correction_options: [
       option("shop_bears", partSums),
-      option("loss", { amount_xof: 3_000, lost_xof: 3_000, ...frees({ ...POLO, share_xof: 2_500 }) }),
+      option("loss", {
+        amount_xof: 3_000,
+        lost_xof: 3_000,
+        ...frees({ ...POLO, share_xof: 2_500 }, ["loss_to_cover"]),
+      }),
     ],
   },
 };
@@ -1052,6 +1130,10 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
   },
   getStudioPayout: {
     preparing: { summary: "Ready to be read and sent", value: preparingPage },
+    yours: {
+      summary: "The same, read by somebody with a role at that shop: another person sends it (FQ150)",
+      value: { ...preparingPage, your_part: "shop" },
+    },
     refused_before: { summary: "Its money was refused twice: to ask why before sending it", value: refusedTwicePage },
     sent: { summary: "Sent: the partner hasn't answered yet", value: sentPage },
     to_verify: { summary: "No answer from the partner, and the shop asks", value: noWordPage },
@@ -1095,6 +1177,10 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       summary: "A case decided for the shop on the 10th at 11:00: 48 hours more",
       value: { items: [decidedForShop], server_time: dec(10, "11:30") },
     },
+    loss_to_cover: {
+      summary: "On the 9th, a payment taken back that Mon Bro bears: the shop's share waits for Mon Bro's money",
+      value: { items: [heldForMonBro], server_time: dec(9, "10:00") },
+    },
     none: { summary: "Nothing held", value: { items: [], server_time: NOW } },
   },
   previewStudioPayouts: {
@@ -1102,6 +1188,13 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
     one_left_out: {
       summary: "A third can't leave: its only sale was held meanwhile",
       value: { ...preview, preview_id: "prv_payouts_2", left_out: [leftOut] },
+    },
+    your_shop: {
+      summary: "The second is for a shop where the operator holds a role: another person sends it (FQ150)",
+      value: {
+        ...{ ...preview, preview_id: "prv_payouts_5", payouts: [preparingRow], total_xof: 40_000 },
+        left_out: [{ payout_id: awaRow.id, reference: awaRow.reference, branch: awaRow.branch, why: "your_shop" }],
+      },
     },
     refused_before: {
       summary: "Two shops, and the partner has refused the money of one twice",
@@ -1146,6 +1239,10 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
         server_time: NOW,
       },
     },
+    to_cover: {
+      summary: "Every day agrees, and Mon Bro has 1 700 to put at the partner",
+      value: { items: [statement6, statement4], missing_days: [], to_cover_xof: 1_700, server_time: NOW },
+    },
     none: { summary: "No statement yet", value: { items: [], missing_days: [], server_time: NOW } },
   },
   getStudioStatement: {
@@ -1178,6 +1275,10 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
     given_back: { summary: "Given back to whoever paid it: S10 follows the refund", value: unaskedGivenBack },
     wrong_amount: { summary: "It took 2 500 where 3 000 were asked: they can only go back", value: otherAmountPage },
     too_much: { summary: "It took 3 500 where 3 000 were asked: the order's after all, or back", value: tooMuchPage },
+    yours: {
+      summary: "The same, read by whoever made that purchase: another person settles it (FQ150)",
+      value: { ...tooMuchPage, your_part: "buyer" },
+    },
     twice: { summary: "A refund that left twice, on a sale a customer's report holds too", value: twicePage },
     missing_payout: { summary: "A payout its statement left out: the partner has to say", value: missingPayout },
     paid_after_refusal: {
@@ -1193,8 +1294,21 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
       summary: "The same, that our accounts may count already: only our side may stand for now",
       value: noLineCounted,
     },
-    off_statement_in: { summary: "1 200 came in with no line: only our side may stand", value: noLineIn },
+    off_statement_in: {
+      summary: "1 200 came in with no line: our side may stand, or it's Mon Bro's own",
+      value: noLineIn,
+    },
     off_statement_first: { summary: "100 000 were there before the first payment", value: noLineFirst },
+    own_money: { summary: "1 700 came in for nothing of ours: what Mon Bro put there itself", value: ownMoney },
+    own_money_waits: {
+      summary: "The same, while a statement or a payment is missing: it may explain it, so nothing may be said yet",
+      value: { ...ownMoney, options: [] },
+    },
+    own_money_to_decide: {
+      summary: "The same, with what shows where it came from: another person approves it",
+      value: ownMoneyProposed,
+    },
+    own_money_settled: { summary: "Approved: it's Mon Bro's, and makes up for what it lost", value: ownMoneySettled },
   },
   reconcileStudioDifference: {
     same: {
@@ -1227,6 +1341,7 @@ export const STUDIO_SETTLEMENT_EXAMPLES: Record<string, Examples> = {
   decideStudioCorrection: {
     approved: { summary: "Approved: the difference is settled, and the sale freed", value: approved },
     case_approved: { summary: "Approved, about a case: it resolves, and its shop reads it", value: poloApproved },
+    own_money_approved: { summary: "Approved: that money is Mon Bro's own", value: ownMoneyApproved },
     refused: {
       summary: "Refused: nothing moves, and another may be proposed",
       value: refusedCorrection,

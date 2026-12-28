@@ -386,6 +386,7 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
     const [refunds] = values("listStudioRefunds");
     const [payouts] = values("listStudioPayouts");
     const [differences] = values("listStudioDifferences");
+    const toCover = values("listStudioStatements").find(({ value }) => "to_cover_xof" in value)?.value.to_cover_xof;
     const waiting = (checks?.value.items as JsonObject[]).filter((item) => item.waits_for === "operator");
     expect(finance.map(({ value }) => [value.viewer_roles, value.finance])).toEqual([
       [
@@ -396,6 +397,7 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
           payouts_to_send: (payouts?.value.items as unknown[]).length,
           payouts_to_check: 0,
           differences_to_examine: (differences?.value.items as unknown[]).length,
+          to_cover_xof: toCover,
           simulated: true,
         },
       ],

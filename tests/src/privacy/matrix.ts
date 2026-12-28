@@ -3001,6 +3001,18 @@ function pickupCells(allowed: Cell): Record<ActiveRole, Cell> {
 }
 
 /**
+ * For who confirms pickups at the shop that's paid, where a plan made a purchase: its owner; its finance staff FORBIDDEN;
+ * anyone else NOT_FOUND.
+ */
+const collectingCells = (allowed: Cell): Record<ActiveRole, Cell> =>
+  shopCells({ "staff.owner": allowed, "staff.finance": FORBIDDEN_PRO });
+/** The branch of that purchase, and its own ids. */
+const collectedAt = (world: World) => {
+  const { branch, purchase } = planted(world).campaigns.collected;
+  return { branch_id: branch, purchase_id: purchase };
+};
+
+/**
  * A reissue of the held reservation's pickup code (reissuePickupCode; B23; T13), each person's account set
  * back to no reissues this hour (`pickup_reissues`, 5 an hour) so a cell's own and its guessed id's requests
  * meet no limit; with a key unless `keyless`; with `replay`, the owning buyer's same key sent just before.
@@ -5401,6 +5413,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
+        name: "the owning buyer's, of a place that counted, which became a purchase",
+        database: "answers",
+        params: (world) => ({ payment_id: planted(world).campaigns.places.counted.payment }),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "a debit nobody asked for",
         database: "answers",
         params: paymentAt("unasked"),
@@ -5487,6 +5505,12 @@ export const MATRIX: readonly Row[] = [
         params: paymentAt(which),
         cells: FINANCE_CELLS(studio(200)),
       })),
+      {
+        name: "the payment of a place that counted in a plan since decided",
+        database: "answers",
+        params: (world) => ({ payment_id: planted(world).campaigns.places.counted.payment }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
       {
         name: "an unknown payment",
         database: "answers",
@@ -5890,7 +5914,7 @@ export const MATRIX: readonly Row[] = [
     // One difference (S12; T7, T9, T14): its proofs' files, for these two alone, each reading in the trail.
     operationId: "getStudioDifference",
     states: [
-      ...(["held", "fee", "wrong", "unasked", "refund", "payout", "began", "left"] as const).map((which) => ({
+      ...(["held", "fee", "wrong", "unasked", "refund", "payout", "began", "left", "put"] as const).map((which) => ({
         name: `the difference: ${which}`,
         database: "answers" as const,
         params: differenceAt(which),
@@ -6086,6 +6110,7 @@ export const MATRIX: readonly Row[] = [
           ["about one that's settled", "refund", "loss"],
           ["while another waits", "fee", "partner_fee"],
           ["a loss of money that our books don't miss", "began", "loss"],
+          ["money that came in, while the partner lacks a sale that our books have", "began", "own_money"],
         ] as const
       ).map(([name, which, kind]) => ({
         name,
@@ -6096,14 +6121,14 @@ export const MATRIX: readonly Row[] = [
       })),
       ...(
         [
-          ["our side of the sale it holds", "held"],
-          ["our side of what the account began with", "began"],
+          ["our side of the sale it holds", "held", "keep_ours"],
+          ["what Mon Bro put in itself", "put", "own_money"],
         ] as const
-      ).map(([name, which]) => ({
+      ).map(([name, which, kind]) => ({
         name: `${name}, which finance proposes before the admin tries`,
         database: "answers" as const,
         params: differenceAt(which),
-        request: correcting(which, "keep_ours"),
+        request: correcting(which, kind),
         cells: studioCells({
           finance: studio(201),
           admin: studio(409, "STATE_CONFLICT"),
@@ -9813,6 +9838,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "the history of the branch whose plan gave a buyer their unit: the plan, never the buyer",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).campaigns.collected.branch }),
+        cells: stockReaders(["staff.owner", "staff.finance"], ofBranch(200)),
       },
       {
         name: "one variant's history",
@@ -15542,6 +15573,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
+        name: "the one a plan made for its buyer, with their payment",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).campaigns.collected.reservation }),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "an unknown reservation",
         database: "answers",
         params: () => ({ reservation_id: unknownId("rsv") }),
@@ -15576,6 +15613,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: leadAt("first"),
         cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the branch whose plan made one: what was paid online, never the payment nor who paid",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).campaigns.collected.branch }),
+        cells: collectingCells(ofBranch(200)),
       },
       {
         name: "a cursor that isn't one",
@@ -15613,6 +15656,12 @@ export const MATRIX: readonly Row[] = [
         name: "the reservation made at a price of the day",
         database: "answers",
         params: (world) => ({ reservation_id: planted(world).priced.price.reservation }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the one a plan made for its buyer",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).campaigns.collected.reservation }),
         cells: buyerCells(self(200)),
       },
       {
@@ -15973,6 +16022,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
+        name: "the one a plan made for its buyer, with their payment",
+        database: "answers",
+        params: (world) => ({ purchase_id: planted(world).campaigns.collected.purchase }),
+        cells: buyerCells(self(200)),
+      },
+      {
         name: "an unknown purchase",
         database: "answers",
         params: () => ({ purchase_id: unknownId("pur") }),
@@ -16052,6 +16107,12 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({}),
       },
       {
+        name: "one its plan made: what was paid online, never the payment nor who paid",
+        database: "answers",
+        params: collectedAt,
+        cells: collectingCells(ofBranch(200)),
+      },
+      {
         name: "the counter purchase at the requests place's branch, where no role confirms pickups",
         database: "answers",
         params: counterAt("counter", "place"),
@@ -16096,6 +16157,20 @@ export const MATRIX: readonly Row[] = [
         params: leadAt("first"),
         request: ({ world }) =>
           Promise.resolve({ query: { reference: planted(world).requests.purchases.counter.reference } }),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "those one plan made, at the branch that published it",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).campaigns.collected.branch }),
+        request: ({ world }) => Promise.resolve({ query: { campaign_id: planted(world).campaigns.collected.plan } }),
+        cells: collectingCells(ofBranch(200)),
+      },
+      {
+        name: "another shop's plan, asked for at the first branch: nothing",
+        database: "answers",
+        params: leadAt("first"),
+        request: ({ world }) => Promise.resolve({ query: { campaign_id: planted(world).campaigns.collected.plan } }),
         cells: pickupCells(ofBranch(200)),
       },
       {

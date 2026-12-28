@@ -2,7 +2,8 @@
 // the day or its private answer (./price-reservations.ts). Each checks its own source under T24's locks, then
 // keeps it here, so one kind of reservation follows: its units taken from free stock (T22), the terms as
 // reviewed with the branch's pickup place (T72), the deadline (FQ47), its purchase, its first code (T13), the
-// job that releases it, and `reservation.created` with ids only (T46).
+// job that releases it, and `reservation.created` with ids only (T46). One a Plan d'offre makes for a buyer who paid
+// (./campaign-purchases.ts; ADR-078) has its unit and its terms from the plan, and shares the rest.
 
 import { holdDeadline } from "@monbro/domain/time";
 import type postgres from "postgres";
@@ -11,16 +12,16 @@ import { newId } from "./ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "./intents.ts";
 import type { Fee } from "./offer-states.ts";
 import { newPickupCode, pickupDigest, sealPickupCode, type PickupKeys } from "./pickup-codes.ts";
-import { idsOf } from "./reservation-holds.ts";
+import { idsOf, type Held } from "./reservation-holds.ts";
 import { keepReference } from "./savings.ts";
 import { move, type Condition, type Line } from "./stock-ledger.ts";
 import type { Clock, ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
 /** The contract's ReservationSourceType. */
-export type SourceType = "offer" | "daily_price" | "price_answer";
+export type SourceType = MadeAt["type"] | "campaign";
 
-/** What a reservation is made at, at the version the buyer reviewed (T27). An offer alone has a request. */
+/** What a buyer reserves at, at the version they reviewed (T27). An offer alone has a request. */
 export type MadeAt =
   | { readonly type: "offer"; readonly intentId: string; readonly offerId: string; readonly version: number }
   | { readonly type: "daily_price"; readonly priceId: string; readonly version: number }
@@ -106,6 +107,71 @@ export async function issueCode(
   `;
 }
 
+/** Inserts a reservation as it's made at `at`: reserved, at version 1, held by no case. */
+export async function insertReservation(
+  tx: postgres.TransactionSql,
+  made: {
+    readonly id: string;
+    readonly user_id: string;
+    readonly branch_id: string;
+    readonly registration_id: string;
+    readonly variant_id: string;
+    readonly catalog_version: number;
+    readonly condition: Condition;
+    readonly alternative: boolean;
+    readonly quantity: number;
+    readonly unit_price_xof: number;
+    readonly fees: readonly Fee[];
+    readonly total_xof: number;
+    readonly deadline: string;
+    readonly place: Place;
+  },
+  source: Readonly<Record<string, string | number>> & { readonly source: SourceType },
+  at: string,
+): Promise<void> {
+  const { fees, place, ...terms } = made;
+  await tx`
+    INSERT INTO app.reservation ${tx({
+      ...terms,
+      ...source,
+      fees: tx.json(fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof }))),
+      pickup_address: place.address,
+      pickup_landmark: place.landmark,
+      pickup_hours: tx.json(place.hours),
+      state: "reserved",
+      on_hold: false,
+      version: 1,
+      created_at: at,
+      updated_at: at,
+    })}
+  `;
+}
+
+/**
+ * What every reservation just made and holding its units comes with: its purchase, with what the counter will collect,
+ * its first code (T13) and its event, with ids alone (T46).
+ */
+export async function keepPurchase(
+  tx: postgres.TransactionSql,
+  made: Pick<Held, "id" | "user_id" | "intent_id" | "offer_id" | "branch_id">,
+  amountDue: number,
+  command: { readonly keys: PickupKeys; readonly requestId: string; readonly now: ServerNow },
+): Promise<void> {
+  const { requestId, now } = command;
+  const at = pgInstant(now.epochMicroseconds);
+  await insertPurchase(tx, made.id, amountDue, at);
+  await issueCode(tx, command.keys, made.id, { by: made.user_id, requestId, at });
+  await outbox(tx, {
+    type: "reservation.created",
+    aggregateType: "reservation",
+    aggregateId: made.id,
+    aggregateVersion: 1,
+    requestId,
+    now,
+    payload: idsOf(made),
+  });
+}
+
 /**
  * Keeps the reservation of `terms` for `buyerId` at `now`, the caller having checked them under its locks, with
  * `line` the terms' line, locked and holding enough free units: the reservation, the reserve movement under the
@@ -132,16 +198,11 @@ export async function keepReservation(
   const at = pgInstant(now.epochMicroseconds);
   const until = pgInstant(deadline);
   const reservationId = newId("rsv");
-  await tx`
-    INSERT INTO app.reservation ${tx({
+  await insertReservation(
+    tx,
+    {
       id: reservationId,
       user_id: buyerId,
-      source: madeAt.type,
-      ...(madeAt.type === "offer"
-        ? { intent_id: madeAt.intentId, offer_id: madeAt.offerId, offer_version: madeAt.version }
-        : madeAt.type === "daily_price"
-          ? { price_id: madeAt.priceId, price_version: madeAt.version }
-          : { answer_id: madeAt.answerId, answer_version: madeAt.version }),
       branch_id: terms.branchId,
       registration_id: terms.registrationId,
       variant_id: terms.variantId,
@@ -150,19 +211,21 @@ export async function keepReservation(
       alternative: terms.alternative,
       quantity: terms.quantity,
       unit_price_xof: terms.unitPriceXof,
-      fees: tx.json(terms.fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof }))),
+      fees: terms.fees,
       total_xof: terms.totalXof,
       deadline: until,
-      pickup_address: place.address,
-      pickup_landmark: place.landmark,
-      pickup_hours: tx.json(place.hours),
-      state: "reserved",
-      on_hold: false,
-      version: 1,
-      created_at: at,
-      updated_at: at,
-    })}
-  `;
+      place,
+    },
+    {
+      source: madeAt.type,
+      ...(madeAt.type === "offer"
+        ? { intent_id: madeAt.intentId, offer_id: madeAt.offerId, offer_version: madeAt.version }
+        : madeAt.type === "daily_price"
+          ? { price_id: madeAt.priceId, price_version: madeAt.version }
+          : { answer_id: madeAt.answerId, answer_version: madeAt.version }),
+    },
+    at,
+  );
   await move(tx, line, {
     reason: "reserve",
     delta: { on_hand: 0, free: -terms.quantity, reserved: terms.quantity, pooled: 0, uncovered: 0 },
@@ -171,26 +234,18 @@ export async function keepReservation(
     requestId,
     now,
   });
-  await insertPurchase(tx, reservationId, terms.totalXof, at);
-  await issueCode(tx, command.keys, reservationId, { by: buyerId, requestId, at });
+  const made = {
+    id: reservationId,
+    user_id: buyerId,
+    intent_id: madeAt.type === "offer" ? madeAt.intentId : null,
+    offer_id: madeAt.type === "offer" ? madeAt.offerId : null,
+    branch_id: terms.branchId,
+  };
+  await keepPurchase(tx, made, terms.totalXof, { keys: command.keys, requestId, now });
   await keepReference(tx, { reservationId, buyerId, terms }, command.clock, now);
   await tx`
     INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
     VALUES (${newId("job")}, 'reservation.lapse', ${reservationId}, 'queued', 0, 0, 0, ${until}, ${at}, ${at})
   `;
-  await outbox(tx, {
-    type: "reservation.created",
-    aggregateType: "reservation",
-    aggregateId: reservationId,
-    aggregateVersion: 1,
-    requestId,
-    now,
-    payload: idsOf({
-      id: reservationId,
-      intent_id: madeAt.type === "offer" ? madeAt.intentId : null,
-      offer_id: madeAt.type === "offer" ? madeAt.offerId : null,
-      branch_id: terms.branchId,
-    }),
-  });
   return { reservationId, deadline };
 }

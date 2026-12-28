@@ -20,6 +20,7 @@ import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { caseHref, cursorOf, filterOf, proofHref } from "../../filter.ts";
+import { CaseOfYours } from "../yours.tsx";
 import { AttachProof } from "./attach.tsx";
 
 export const metadata: Metadata = { title: t("cases.proofs.pageTitle") };
@@ -112,6 +113,7 @@ export default async function ProofPage({
     );
   }
   if (!takesProofs(c)) return <NotFound />;
+  if (c.yourPart !== null) return <CaseOfYours title={t("cases.proofs.pageTitle")} part={c.yourPart} back={back} />;
   return (
     <AttachProof
       // Another case's page starts anew: the state of one never stands on another.

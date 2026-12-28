@@ -96,7 +96,7 @@ test("S12 / Corriger nos comptes: what happened and why, proposed once, with wha
   ).toBeVisible();
   await expect(choices(page)).toHaveText([
     /^Frais gardés par le partenaire\s*Mon Bro paie 500\sF\sCFA de frais\.$/u,
-    /^Nos comptes sont justes\s*Nos comptes ne changent pas\s: c’est au partenaire de corriger son côté\.\s*Il faut d’abord joindre la réponse écrite du partenaire\.$/u,
+    /^Nos comptes sont justes\s*Nos comptes ne changent pas\. Si le partenaire s’est trompé, c’est à lui de corriger son côté\.\s*Il faut d’abord joindre la réponse écrite du partenaire\.$/u,
     /^Perte à la charge de Mon Bro\s*Mon Bro perd 500\sF\sCFA\. Ni l’acheteur ni la boutique ne les paient\.$/u,
   ]);
   // What all of them would free is said once, under them.
@@ -167,7 +167,7 @@ test("S12 / Corriger nos comptes: what each kind of difference offers, in the se
   await mock(context, read("off_statement"));
   await page.goto(`${LIST}/dif_sans_ligne/corriger`);
   await expect(choices(page)).toHaveText([
-    /^Nos comptes sont justes\s*Nos comptes ne changent pas\s: c’est au partenaire de corriger son côté\.$/u,
+    /^Nos comptes sont justes\s*Nos comptes ne changent pas\. Si le partenaire s’est trompé, c’est à lui de corriger son côté\.$/u,
     /^Frais gardés par le partenaire\s*Mon Bro paie 1\s200\sF\sCFA de frais\.$/u,
     /^Perte à la charge de Mon Bro\s*Mon Bro perd 1\s200\sF\sCFA\. Ni l’acheteur ni la boutique ne les paient\.$/u,
   ]);

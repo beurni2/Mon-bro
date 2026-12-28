@@ -23,6 +23,7 @@ import { cursorIn } from "../../../../src/review-reports.ts";
 import { t } from "../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { WithReferences } from "../../assistance/masked.tsx";
+import { AnotherPerson } from "../../another-person.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -139,6 +140,29 @@ export async function CorrectDifference({
     : job.act === "decide"
       ? "corrections.decide.pageTitle"
       : "corrections.pageTitle";
+  const head = (
+    <PageHead title={t(title)}>
+      <div className="head-line">
+        <p>
+          <WithReferences text={t("differences.page.title", { reference: difference.reference })} />
+        </p>
+        <Simulation on={difference.simulated} />
+      </div>
+      <p className="secondary">{t("common.refreshed", { time: when(difference.serverTime) })}</p>
+    </PageHead>
+  );
+  if (difference.yourPart !== null && job.act !== "none") {
+    return (
+      <>
+        {head}
+        <AnotherPerson to="difference" part={difference.yourPart}>
+          <Link className="secondary-button" href={back} prefetch={false}>
+            {t("differences.page.back")}
+          </Link>
+        </AnotherPerson>
+      </>
+    );
+  }
   return (
     <CorrectFlow
       // Another difference's page starts anew: the state of one never stands on another.
@@ -149,17 +173,7 @@ export async function CorrectDifference({
       approved={APPROVED}
       back={back}
       goneHead={goneHead}
-      head={
-        <PageHead title={t(title)}>
-          <div className="head-line">
-            <p>
-              <WithReferences text={t("differences.page.title", { reference: difference.reference })} />
-            </p>
-            <Simulation on={difference.simulated} />
-          </div>
-          <p className="secondary">{t("common.refreshed", { time: when(difference.serverTime) })}</p>
-        </PageHead>
-      }
+      head={head}
       record={
         <>
           <p>{meaningWords(difference)}</p>
