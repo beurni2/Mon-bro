@@ -10,7 +10,7 @@ import type { Clock, ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
 import { debtAbout, instructionAbout, paymentAbout } from "./about.ts";
 import { lockSubject } from "./difference-subjects.ts";
-import type { InstructionKind, Movement, PartnerEvent, StatementLine } from "./partner.ts";
+import { isDated, type InstructionKind, type Movement, type PartnerEvent, type StatementLine } from "./partner.ts";
 import { applyWord, askRecord, hearUnasked, lockCase } from "./payment-word.ts";
 import { addStep, type Partner } from "./payments.ts";
 import { applyPayoutWord, askPayoutRecord, lockPayout } from "./payout-word.ts";
@@ -51,6 +51,8 @@ export async function keepMessage(
   const { provider, environment } = partner;
   const raw = Buffer.from(body);
   const digest = createHash("sha256").update(raw).digest("hex");
+  // One dated when nothing can have moved tells nothing whole: the partner is asked about what it names, if it names one.
+  const told = event.movement !== null && isDated(event.movement, now.epochMicroseconds) ? event.movement : null;
   for (const eventId of [event.id, `${event.id}:${digest}`]) {
     const id = newId("msg");
     const stored = await tx`
@@ -60,7 +62,7 @@ export async function keepMessage(
         environment,
         event_id: eventId,
         raw,
-        said: event.movement === null ? null : tx.json({ ...saidOf(event.movement) }),
+        said: told === null ? null : tx.json({ ...saidOf(told) }),
         about_kind: event.about?.kind ?? null,
         about_reference: event.about?.reference ?? null,
         received_at: pgInstant(now.epochMicroseconds),

@@ -25,6 +25,8 @@ interface Waiting {
 export interface MoneyHealth {
   readonly payments: Waiting | null;
   readonly messages: { readonly n: number; readonly since: string } | null;
+  /** The partner's messages of the last 30 days that Mon Bro didn't understand, and when the last came. */
+  readonly unread: { readonly n: number; readonly last: string } | null;
   readonly refunds: Waiting | null;
   readonly payouts: Waiting | null;
   /** The purchases whose shop's share is held (S11). */
@@ -52,10 +54,13 @@ export const pickMoneyHealth = (raw: unknown): MoneyHealth | null =>
     const health = record(raw);
     const messages = must(health["waiting_messages"], count);
     const since = may(health["oldest_waiting_message_at"], instant);
+    const unread = may(health["unread_messages"], count) ?? 0;
+    const last = may(health["last_unread_message_at"], instant);
     const unsettled = must(health["unanswered_payouts"], count) + must(health["payouts_to_check"], count);
     return {
       payments: waiting(must(health["unresolved_payments"], count), health["oldest_unresolved_payment"]),
       messages: messages === 0 ? null : { n: messages, since: must(since, instant) },
+      unread: unread === 0 ? null : { n: unread, last: must(last, instant) },
       refunds: waiting(must(health["open_refunds"], count), health["oldest_open_refund"]),
       payouts: waiting(unsettled, health["oldest_unsettled_payout"]),
       held: must(health["held_sales"], count),
@@ -87,6 +92,13 @@ export function waitingLines(health: MoneyHealth, page: MoneyPage): readonly Wai
     const words = { n: String(health.messages.n), when: when(health.messages.since) };
     lines.push({
       words: health.messages.n === 1 ? t("waiting.messages.one", words) : t("waiting.messages.many", words),
+      link: null,
+    });
+  }
+  if (page === "payments" && health.unread !== null) {
+    const words = { n: String(health.unread.n), when: when(health.unread.last) };
+    lines.push({
+      words: health.unread.n === 1 ? t("waiting.unread.one", words) : t("waiting.unread.many", words),
       link: null,
     });
   }

@@ -18,7 +18,7 @@ import { fromMicros, later, pgInstant } from "../time/instants.ts";
 import { examinePayments, keptAsSaid, strayLock } from "./differences.ts";
 import { heldOf, post, type Source } from "./journal.ts";
 import { endTakenBack, lockOrder, payAfterAll, recordDebit, type PaidOrder } from "./paid-orders.ts";
-import { RECORD_LAG_MS, saysAgain, type Answer, type LastSaid, type Word } from "./partner-talk.ts";
+import { RECORD_LAG_MS, saysAgain, unreadForLong, type Answer, type LastSaid, type Word } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
 import {
   addStep,
@@ -189,9 +189,12 @@ async function conclude(hearing: Hearing, answer: Answer): Promise<void> {
   const [first] = held.payments;
   const { movements, declined, askedAt } = answer;
   if (movements === null) {
-    // A person looks. It says no more than no answer would, so what was to be asked still is.
+    // A person looks: at once at one whose end nobody knows, and after a day at one we heard something else of since it
+    // ended, for its money may have been taken back. It says no more than no answer would, so what was to be asked still is.
     if (first.settledAt === null && first.debitId === null)
       await write(hearing, first, doubtful(first, "unknown_status", now));
+    else if (first.state !== "reversed" && unreadForLong(first.askSince, now))
+      await write(hearing, first, doubtful(first, "answers_disagree", now));
     return;
   }
   const caughtUp = [first.sentAt, first.askSince].every(

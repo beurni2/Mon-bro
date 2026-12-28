@@ -231,6 +231,7 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ...contractExample("getStudioMoneyHealth", "some"),
       waiting_messages: 4,
       oldest_waiting_message_at: "2026-12-08T09:40:00Z",
+      unread_messages: 2,
       unanswered_payouts: 2,
       payouts_to_check: 1,
       oldest_unsettled_payout: { id: "pyo_a_1208", reference: "P4QT-8MNA", since: "2026-12-07T09:00:00Z" },
