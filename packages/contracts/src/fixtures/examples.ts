@@ -374,6 +374,9 @@ const buyingPlansOff = {
 
 export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   getHealth: { ok: { summary: "The API and its database answer", value: { status: "ok", server_time: SERVER_TIME } } },
+  getWorkHealth: {
+    ok: { summary: "Everything Mon Bro does by itself goes on", value: { status: "ok", server_time: SERVER_TIME } },
+  },
   requestSignInCode: {
     sent: {
       summary: "A code is on its way to the number ending 01",
@@ -996,6 +999,40 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    late: {
+      summary: "For an administrator: something Mon Bro does by itself is late",
+      value: {
+        viewer_display_name: people.founder.display_name,
+        viewer_roles: ["admin"],
+        localities: { active: 1, inactive: 1 },
+        active_branches: 7,
+        queues: [
+          { queue: "catalog_proposals", open: 2 },
+          { queue: "verifications", open: 1 },
+          { queue: "branch_checks", open: 1 },
+          { queue: "support_cases", open: 1 },
+          { queue: "intent_reports", open: 1 },
+          { queue: "review_reports", open: 1 },
+          { queue: "message_reports", open: 1 },
+        ],
+        environment: "dev",
+        late_since: "2026-12-02T06:10:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  getStudioServiceHealth: {
+    late: {
+      summary: "Two refunds and a photo wait",
+      value: {
+        late: [
+          { work: "refunds", waiting: 2, since: "2026-12-02T06:10:00Z" },
+          { work: "photos", waiting: 1, since: "2026-12-02T07:55:00Z" },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+    well: { summary: "All goes on", value: { late: [], server_time: SERVER_TIME } },
   },
   listStudioLocalities: {
     pilot: {

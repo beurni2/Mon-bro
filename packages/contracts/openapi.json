@@ -3,7 +3,7 @@
   "info": {
     "title": "Mon Bro API",
     "version": "0.1.0",
-    "description": "Mon Bro's v1 API: the seam between the TypeScript API, the app, Founder Studio and the public pages (docs/MILESTONES.md, \"Lanes\"). This first version covers Stage 0's and Stage 1's endpoints.\n\nGenerated from the TypeBox schemas in packages/contracts/src by `pnpm --filter @monbro/contracts openapi:write`; never edit it by hand.\n\nRules every endpoint keeps (spec §28, §32; docs/TECH-DESIGN.md section 6):\n- Authentication: the API's own access token as a bearer token (ADR-008), except where an operation is public. Only a session made with the second factor reaches /v1/studio/ (T21).\n- Not found means not found: anything the caller may not see answers exactly as a missing thing does, 404 NOT_FOUND (T7). 401 asks for sign-in; 403 refuses an action on something the caller can see.\n- The server decides branch scope: every merchant command names its merchant or branch, and the server checks the caller's grant and capability there (T20). Every id a request names, in its path or its body, goes through the authorization module: one the caller may not use answers as a missing one.\n- Studio operations name the Studio roles that may call them (x-studio-roles); any other caller gets FORBIDDEN before anything is looked up (spec §32).\n- Commands that create records or move stock take an Idempotency-Key. A receipt belongs to its caller, its operation and its key: the same caller, path and body return the original answer; a changed path or body is IDEMPOTENCY_MISMATCH (T54). A receipt never keeps a signed URL: a replay signs a fresh one after the check. Changes to a versioned record take If-Match with the version read; a stale one is VERSION_CONFLICT with the current version.\n- Errors share one body: a stable code, a safe French message, the request id, and the field or facts that help. 422 for invalid input, 429 with Retry-After for throttling.\n- Times are UTC instants, and the server's clock decides: time-sensitive answers carry server_time (T1). Lists are cursor-paged with an opaque cursor and a stable order.\n- Projections are whitelists: each answer is its audience's own (T9). No answer carries a phone number but its last two digits (T13), a document's contents, or a storage URL except the caller's own signed upload URL and Studio's short-lived document URL (T14).\n- Every answer says Cache-Control: private, no-store.\n- Requests refuse fields they don't name; answers may gain fields, so a client ignores the ones it doesn't know.\n- Any operation may also answer 500 when the server fails, or 503 when something it needs is out of reach, with no body. Only getHealth lists its 503."
+    "description": "Mon Bro's v1 API: the seam between the TypeScript API, the app, Founder Studio and the public pages (docs/MILESTONES.md, \"Lanes\"). This first version covers Stage 0's and Stage 1's endpoints.\n\nGenerated from the TypeBox schemas in packages/contracts/src by `pnpm --filter @monbro/contracts openapi:write`; never edit it by hand.\n\nRules every endpoint keeps (spec §28, §32; docs/TECH-DESIGN.md section 6):\n- Authentication: the API's own access token as a bearer token (ADR-008), except where an operation is public. Only a session made with the second factor reaches /v1/studio/ (T21).\n- Not found means not found: anything the caller may not see answers exactly as a missing thing does, 404 NOT_FOUND (T7). 401 asks for sign-in; 403 refuses an action on something the caller can see.\n- The server decides branch scope: every merchant command names its merchant or branch, and the server checks the caller's grant and capability there (T20). Every id a request names, in its path or its body, goes through the authorization module: one the caller may not use answers as a missing one.\n- Studio operations name the Studio roles that may call them (x-studio-roles); any other caller gets FORBIDDEN before anything is looked up (spec §32).\n- Commands that create records or move stock take an Idempotency-Key. A receipt belongs to its caller, its operation and its key: the same caller, path and body return the original answer; a changed path or body is IDEMPOTENCY_MISMATCH (T54). A receipt never keeps a signed URL: a replay signs a fresh one after the check. Changes to a versioned record take If-Match with the version read; a stale one is VERSION_CONFLICT with the current version.\n- Errors share one body: a stable code, a safe French message, the request id, and the field or facts that help. 422 for invalid input, 429 with Retry-After for throttling.\n- Times are UTC instants, and the server's clock decides: time-sensitive answers carry server_time (T1). Lists are cursor-paged with an opaque cursor and a stable order.\n- Projections are whitelists: each answer is its audience's own (T9). No answer carries a phone number but its last two digits (T13), a document's contents, or a storage URL except the caller's own signed upload URL and Studio's short-lived document URL (T14).\n- Every answer says Cache-Control: private, no-store.\n- Requests refuse fields they don't name; answers may gain fields, so a client ignores the ones it doesn't know.\n- Any operation may also answer 500 when the server fails, or 503 when something it needs is out of reach, with no body. Only getHealth and getWorkHealth list their 503."
   },
   "servers": [
     {
@@ -30677,6 +30677,92 @@
                 "examples": {
                   "ok": {
                     "summary": "The API and its database answer",
+                    "value": {
+                      "status": "ok",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database can't be reached, or didn't answer in time. No body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/health/work": {
+      "get": {
+        "operationId": "getWorkHealth",
+        "summary": "Check that Mon Bro's own work goes on",
+        "description": "Answers 200 while everything Mon Bro does by itself goes on, and 503 with no body when some of it has been late for half an hour (`getStudioServiceHealth` says what, to administrators), or when the database doesn't answer. For whoever watches from outside; the API itself still answers. Public, and carries nothing but the server's clock.",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Check that Mon Bro's own work goes on",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Everything Mon Bro does by itself goes on",
                     "value": {
                       "status": "ok",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -83066,6 +83152,53 @@
                       },
                       "server_time": "2026-12-02T08:40:00Z"
                     }
+                  },
+                  "late": {
+                    "summary": "For an administrator: something Mon Bro does by itself is late",
+                    "value": {
+                      "viewer_display_name": "Ben",
+                      "viewer_roles": [
+                        "admin"
+                      ],
+                      "localities": {
+                        "active": 1,
+                        "inactive": 1
+                      },
+                      "active_branches": 7,
+                      "queues": [
+                        {
+                          "queue": "catalog_proposals",
+                          "open": 2
+                        },
+                        {
+                          "queue": "verifications",
+                          "open": 1
+                        },
+                        {
+                          "queue": "branch_checks",
+                          "open": 1
+                        },
+                        {
+                          "queue": "support_cases",
+                          "open": 1
+                        },
+                        {
+                          "queue": "intent_reports",
+                          "open": 1
+                        },
+                        {
+                          "queue": "review_reports",
+                          "open": 1
+                        },
+                        {
+                          "queue": "message_reports",
+                          "open": 1
+                        }
+                      ],
+                      "environment": "dev",
+                      "late_since": "2026-12-02T06:10:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
                   }
                 }
               }
@@ -91036,6 +91169,144 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/service-health": {
+      "get": {
+        "operationId": "getStudioServiceHealth",
+        "summary": "Read what Mon Bro hasn't done by itself",
+        "description": "Réglages, Technique, Service (spec §33): each kind of work that waits half an hour after it was due or began to fail, how much of it and since when. Administrators alone. Counts and times: it leaves no line in the trail, as the overview doesn't. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read what Mon Bro hasn't done by itself",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioServiceHealth"
+                },
+                "examples": {
+                  "late": {
+                    "summary": "Two refunds and a photo wait",
+                    "value": {
+                      "late": [
+                        {
+                          "work": "refunds",
+                          "waiting": 2,
+                          "since": "2026-12-02T06:10:00Z"
+                        },
+                        {
+                          "work": "photos",
+                          "waiting": 1,
+                          "since": "2026-12-02T07:55:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "well": {
+                    "summary": "All goes on",
+                    "value": {
+                      "late": [],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -113892,6 +114163,45 @@
           "used"
         ]
       },
+      "LateWork": {
+        "description": "One kind of work that Mon Bro should have done by itself and hasn't (spec §33): how much of it waits, and since when.",
+        "type": "object",
+        "required": [
+          "work",
+          "waiting",
+          "since"
+        ],
+        "properties": {
+          "work": {
+            "type": "string",
+            "enum": [
+              "photos",
+              "search",
+              "alerts",
+              "price_checks",
+              "reservations",
+              "payments",
+              "refunds",
+              "payouts",
+              "statements",
+              "plans",
+              "cleanup"
+            ],
+            "description": "`photos`, photos and documents sent, to check or to show; `search`, the catalog's search by meaning; `alerts`, the buyers' price alerts; `price_checks`, the week's prices to check; `reservations`, those nobody collected, whose units go back on sale; `payments`, what the partner says of a payment; `refunds`, money to give back; `payouts`, what's paid to shops; `statements`, the partner's daily statements; `plans`, the close of a plan and what follows it for its buyers; `cleanup`, what Mon Bro must delete."
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of them wait."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "Since when the oldest one has been due, or has failed."
+          }
+        }
+      },
       "Lead": {
         "description": "A request as an eligible branch's staff read it (spec §5; ai §7.2): the product, requirements, condition, quantity, the branch's zone among the request's, the description and photos, the branch's matching registrations and its own offers. Never the budget, a buyer's name or phone, the other zones or another shop's offer (T8, T10; FQ48).",
         "type": "object",
@@ -126165,6 +126475,12 @@
           "finance": {
             "$ref": "#/components/schemas/StudioFinanceWork"
           },
+          "late_since": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "Since when something Mon Bro does by itself has been late (`getStudioServiceHealth`), for administrators alone. Absent while nothing is."
+          },
           "server_time": {
             "type": "string",
             "format": "date-time",
@@ -128415,6 +128731,28 @@
           "support",
           "finance"
         ]
+      },
+      "StudioServiceHealth": {
+        "description": "What Mon Bro does by itself and hasn't done, half an hour after it was due, began to fail or first met the partner's silence, the oldest first; empty when all goes on. Never a name, an id or an error's words (T13). Mon Bro tries each again by itself.",
+        "type": "object",
+        "required": [
+          "late",
+          "server_time"
+        ],
+        "properties": {
+          "late": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateWork"
+            }
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
       },
       "StudioSessionRevocation": {
         "description": "Revoke the account's sessions (a lost or recycled number: spec §32), with the reason.",

@@ -30,6 +30,7 @@ import type {
   StudioAccountView,
   StudioAiModels,
   StudioAiSpending,
+  StudioServiceHealth,
   StudioAiUsage,
   StudioIndexingJob,
   StudioIndexingJobPage,
@@ -198,6 +199,7 @@ export type AccountViewBody = Answer<typeof StudioAccountView>;
 export type AccountActionBody = Answer<typeof StudioAccountAction>;
 export type AiModelsBody = Answer<typeof StudioAiModels>;
 export type AiSpendingBody = Answer<typeof StudioAiSpending>;
+export type ServiceHealthBody = Answer<typeof StudioServiceHealth>;
 export type AiUsageBody = Answer<typeof StudioAiUsage>;
 export type UnmetSearchPageBody = Answer<typeof StudioUnmetSearchPage>;
 export type IndexingJobBody = Answer<typeof StudioIndexingJob>;
@@ -339,6 +341,7 @@ export type OperationId =
   | "revokeCatalogImage"
   | "getStudioAiModels"
   | "getStudioAiBudget"
+  | "getStudioServiceHealth"
   | "getStudioAiUsage"
   | "listStudioUnmetSearches"
   | "listStudioIndexingJobs"

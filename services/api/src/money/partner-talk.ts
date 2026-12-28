@@ -198,6 +198,8 @@ export async function askAgain(
         : turn === "asked_recently"
           ? ASKED_RECENTLY_MS
           : gapMs(Number(row?.since));
-    return (await waitJob(tx, job, now, wait)) ? turn : "superseded";
+    const heard =
+      turn === "unreachable" || turn === "no_partner" ? "silence" : turn === "asked_recently" ? "not_asked" : "well";
+    return (await waitJob(tx, job, now, wait, heard)) ? turn : "superseded";
   });
 }

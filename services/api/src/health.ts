@@ -5,11 +5,16 @@
 // nobody to a Machine whose check fails (infra/api/fly.toml), so requests that keep every other
 // connection busy must not make it fail. Nor may other checks: anyone may ask, so those that come while
 // one is being answered share its answer, and one question at a time reaches the database.
+//
+// GET /v1/health/work (getWorkHealth; spec §33; docs/plans/stage-6-service-page.md): 200 while what Mon Bro does by
+// itself goes on, 503 with no body once some of it is late (./late-work.ts), for whoever watches from outside. It asks on
+// the requests' connections, so it never holds up the one above, and shares its answer the same way.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { bare, JSON_TYPE, NO_STORE } from "./answers.ts";
 import { project } from "./authz/projections.ts";
 import type { Deps } from "./deps.ts";
+import { lateSince } from "./late-work.ts";
 import { toInstant, type ServerNow } from "./time/clock.ts";
 
 /** The question each health connection is being asked. */
@@ -34,6 +39,35 @@ export async function health(deps: Deps, request: FastifyRequest, reply: Fastify
     return bare(reply, 503);
   }
   const body = project("everyone", "Health", { status: "ok", server_time: serverTime });
+  return reply.code(200).header("cache-control", NO_STORE).type(JSON_TYPE).send(JSON.stringify(body));
+}
+
+/** The question about late work being asked. */
+const LATE = new WeakMap<Deps["sql"], Promise<{ readonly now: ServerNow; readonly late: boolean }>>();
+
+function isLate({ sql, clock }: Deps): Promise<{ readonly now: ServerNow; readonly late: boolean }> {
+  const asked = LATE.get(sql);
+  if (asked !== undefined) return asked;
+  const asks = sql
+    .begin(async (tx) => {
+      const now = await clock.sample(tx);
+      return { now, late: (await lateSince(tx, now)) !== undefined };
+    })
+    .finally(() => LATE.delete(sql));
+  LATE.set(sql, asks);
+  return asks;
+}
+
+export async function workHealth(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+  let answer: { readonly now: ServerNow; readonly late: boolean };
+  try {
+    answer = await isLate(deps);
+  } catch (error) {
+    request.log.warn({ event: "health_database_unavailable", kind: errorKind(error) }, "database unavailable");
+    return bare(reply, 503);
+  }
+  if (answer.late) return bare(reply, 503);
+  const body = project("everyone", "Health", { status: "ok", server_time: toInstant(answer.now) });
   return reply.code(200).header("cache-control", NO_STORE).type(JSON_TYPE).send(JSON.stringify(body));
 }
 

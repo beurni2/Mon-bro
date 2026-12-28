@@ -27,6 +27,7 @@ import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./ca
 import { databaseFailure, type DatabaseFailure } from "./db/failures.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type Claimable, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
+import { ensureSecondTries } from "./late-work.ts";
 import { endRecovery } from "./money-recovery.ts";
 import { checkAccount } from "./money/account-check.ts";
 import { applyMessage } from "./money/partner-messages.ts";
@@ -89,7 +90,7 @@ export const CLAIM_RETRY_MS = 5_000;
  * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`,
  * ./ai/purge.ts `ensureAiPurge`, ./catalog-index.ts `ensureCatalogUpkeep`, ./voice-sweep.ts
  * `ensureVoiceSweep`, ./price-check-jobs.ts `ensurePriceChecks`, ./money/payout-jobs.ts `ensurePayouts`, ./money/statements.ts
- * `ensureStatements`) and
+ * `ensureStatements`), gives those that gave up a day ago another round of tries (./late-work.ts `ensureSecondTries`) and
  * looks for storefront photos whose public copy is missing or no longer shown
  * (./branch-photo-jobs.ts `ensureBranchPhotoCopies`), in the process's own time: at its start, then
  * hourly, so one that died comes back.
@@ -276,6 +277,7 @@ export async function runWorker(
     { name: "price_checks", run: ensurePriceChecks, at: performance.now() },
     { name: "payouts", run: ensurePayouts, at: performance.now() },
     { name: "statements", run: ensureStatements, at: performance.now() },
+    { name: "second_tries", run: ensureSecondTries, at: performance.now() },
   ];
   const ensure = async () => {
     for (const look of looks) {

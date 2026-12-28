@@ -31,7 +31,7 @@ Rules every endpoint keeps (spec §28, §32; docs/TECH-DESIGN.md section 6):
 - Projections are whitelists: each answer is its audience's own (T9). No answer carries a phone number but its last two digits (T13), a document's contents, or a storage URL except the caller's own signed upload URL and Studio's short-lived document URL (T14).
 - Every answer says Cache-Control: private, no-store.
 - Requests refuse fields they don't name; answers may gain fields, so a client ignores the ones it doesn't know.
-- Any operation may also answer 500 when the server fails, or 503 when something it needs is out of reach, with no body. Only getHealth lists its 503.`;
+- Any operation may also answer 500 when the server fails, or 503 when something it needs is out of reach, with no body. Only getHealth and getWorkHealth list their 503.`;
 
 function asObject(value: Json | undefined, where: string): JsonObject {
   if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value)) {

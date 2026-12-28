@@ -737,9 +737,13 @@ describe("the partner's check", () => {
       world.script.account = () => Promise.reject(new PartnerUnreachable("a test's silence"));
       await world.work();
       expect(await states(world, by)).toEqual(["checking"]);
+      expect(await world.late()).toEqual([]);
+      await world.pass(HOUR);
+      expect(await world.late()).toEqual(["payouts 1"]);
       world.script.account = null;
       await world.pass(HOUR);
       expect(await states(world, by)).toEqual(["verified"]);
+      expect(await world.late()).toEqual([]);
     }),
   );
 });

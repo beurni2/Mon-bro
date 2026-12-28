@@ -98,7 +98,8 @@ export async function fetchStatements(deps: WorkerDeps, job: ClaimedJob): Promis
   if (failure !== undefined) throw failure;
   return sql.begin(async (tx) => {
     const now = await clock.sample(tx);
-    const waited = await waitJob(tx, job, now, kept === MOST_KEPT ? 0 : LOOKS_EVERY_MS);
+    const heard = silent > 0 && kept === 0 ? "silence" : "well";
+    const waited = await waitJob(tx, job, now, kept === MOST_KEPT ? 0 : LOOKS_EVERY_MS, heard);
     return !waited ? "superseded" : kept > 0 ? "kept" : "nothing";
   });
 }
