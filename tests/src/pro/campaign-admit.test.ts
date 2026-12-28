@@ -15,9 +15,8 @@ import { confirmPlace, payPlace } from "./campaign-rows.ts";
 import { Joining, joined, place } from "./joining.ts";
 import { Paying, tokenOf } from "./paying.ts";
 import { answered, Planning, type Ready, said, SIMULATED } from "./planning.ts";
+import { MINUTE, SECOND, type Taken, Taking } from "./taking.ts";
 
-const SECOND = 1_000;
-const MINUTE = 60 * SECOND;
 /** Two places: the price falls with the second buyer. */
 const PAIR: Json = {
   places: 2,
@@ -69,47 +68,13 @@ afterAll(async () => {
   await kit.close();
 });
 
-/** `who`'s place in the plan just taken, and its payment. */
-async function takes(planId: string, who: Person | undefined) {
-  const its = place(await joining.joins(planId, buyer(who)));
-  const paymentId = String(its["payment_id"]);
-  const { reference } = await paying.payment(paymentId, buyer(who));
-  return { who: buyer(who), planId, placeId: idOf(its), paymentId, reference: String(reference) };
-}
-type Taken = Awaited<ReturnType<typeof takes>>;
-/** The same, answered on the partner's page, and heard once the money moved, 20 seconds later; or, refused, once the
- * partner's record is past what its message said (spec §15). */
-async function pays({ who, paymentId }: Taken, how: "paid" | "refused" = "paid"): Promise<void> {
-  await paying.answers(paymentId, who, how);
-  kit.clock.advance(20 * SECOND);
-  await paying.heard();
-  if (how === "paid") return;
-  kit.clock.advance(3 * MINUTE);
-  await paying.heard();
-}
-/** The place as its buyer reads it. */
-const theirPlace = async ({ planId, who }: Taken) => (await joining.mine(planId, who))["participation"] as Json;
-/** Confirmed, being paid, free, and the price as things stand (T28, T37). */
-async function numbers(planId: string) {
-  const { confirmed, being_paid: held, free } = answered(await planning.page(at, planId));
-  const plan = answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
-  return [confirmed, held, free, plan["provisional_xof"]];
-}
-/** What our books hold of its order: its state, why it ended, and each refund it owes. */
-async function booked({ placeId }: Taken) {
-  const [row] = await kit.sql<{ state: string; because: string | null; refunds: string[] }[]>`
-    SELECT o.state, o.ended_because AS because,
-           ARRAY(SELECT f.amount_xof::text || ' ' || f.reason FROM app.refund f JOIN app.debit d ON d.id = f.debit_id
-                 WHERE d.order_id = o.id ORDER BY f.owed_since) AS refunds
-    FROM app.participation r JOIN app.paid_order o ON o.id = r.order_id WHERE r.id = ${placeId}`;
-  return [row?.state, row?.because, row?.refunds];
-}
-/** What the place told the rest (T46). */
-const events = async ({ placeId }: Taken) =>
-  (
-    await kit.sql<{ type: string; payload: Json }[]>`
-      SELECT event_type AS type, payload FROM app.outbox_event WHERE aggregate_id = ${placeId} ORDER BY aggregate_version`
-  ).map(({ type }) => type);
+const taking = new Taking(joining, paying);
+const takes = (planId: string, who: Person | undefined) => taking.takes(planId, buyer(who));
+const pays = (its: Taken, how?: "paid" | "refused") => taking.pays(its, how);
+const theirPlace = (its: Taken) => taking.placeOf(its);
+const numbers = (planId: string) => taking.numbers(at, planId);
+const booked = (its: Taken) => taking.booked(its);
+const events = (its: Taken) => taking.events(its);
 /** The partner's own reference for its debit. */
 async function referenceOf({ reference }: Taken): Promise<string> {
   const [row] = await kit.sql<{ theirs: string }[]>`
@@ -552,6 +517,31 @@ describe("another sum than asked", () => {
     expect(await booked(its)).toEqual(["cancelled", "no_place", ["5000 amount_mismatch"]]);
     expect(await numbers(planId)).toEqual([2, 0, 0, 12_000]);
   });
+
+  it("can only go back once its buyer left, or its shop cancelled the plan (F06, F13)", async () => {
+    for (const [ends, because] of [
+      ["buyer", "buyer_cancelled"],
+      ["shop", "seller_cancelled"],
+    ] as const) {
+      const planId = await joining.plan(at, PAIR);
+      const its = await wrong(planId);
+      if (ends === "buyer") await taking.leaves(its);
+      else made(await taking.cancels(at, planId));
+      const finance = await operator(kit, "finance");
+      const difference = await differenceOf(its, finance);
+      expect([kinds(difference), difference["give_back_xof"]], ends).toEqual([[], 5_000]);
+      const returns = `differences/${idOf(difference)}/returns`;
+      const reason = { reason: "Somme reçue par erreur." };
+      made(await as(finance, "POST", returns, reason, Number(difference["version"])));
+      await paying.heard();
+      expect(await booked(its), ends).toEqual(["cancelled", because, ["5000 amount_mismatch"]]);
+      expect(await theirPlace(its), ends).toMatchObject({
+        ...{ state: "ended", ended_because: ends === "buyer" ? "buyer_cancelled" : "plan_cancelled", paid_xof: 0 },
+      });
+      paying.reset();
+      await another();
+    }
+  }, 60_000);
 });
 
 describe("a case decided for the buyer", () => {
@@ -591,6 +581,20 @@ describe("a case decided for the buyer", () => {
     expect(await theirPlace(its)).toMatchObject({ ended_because: "dispute", refund_owed_xof: 3_000, paid_xof: 3_000 });
     expect(await booked(its)).toEqual(["cancelled", "dispute", ["3000 dispute"]]);
     expect(await numbers(planId)).toEqual([0, 0, 2, 15_000]);
+  });
+
+  it("once its shop cancelled the plan: the money goes back once, and the place ends as the plan did (T39, T43)", async () => {
+    const planId = await joining.plan(at, PAIR);
+    const its = await takes(planId, awa);
+    await pays(its);
+    const decide = await deciding(its);
+    made(await taking.cancels(at, planId));
+    made(await decide());
+    expect(await booked(its)).toEqual(["cancelled", "dispute", ["3000 dispute"]]);
+    const back = { ended_because: "plan_cancelled", paid_xof: 3_000, refund_owed_xof: 3_000 };
+    expect(await theirPlace(its)).toMatchObject(back);
+    await paying.heard();
+    expect(await booked(its)).toEqual(["cancelled", "dispute", ["3000 dispute"]]);
   });
 
   it("waits for the plan before it takes the order, as the partner's word does (T24; ADR-079)", async () => {

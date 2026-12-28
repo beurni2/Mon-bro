@@ -159,6 +159,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            CASE WHEN ${toSettle(tx, at)} THEN ${us(tx, settlesSince(tx))} END AS since_us,
            p.repeats, ${us(tx, tx`p.started_at`)} AS started_us, p.network,
            CASE WHEN p.state = 'pending' AND joined.ended_at IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM app.campaign_end e WHERE e.campaign_id = plan.id)
                  AND ${at} < least(joined.held_until, plan.closes_at) THEN p.pay_url END AS pay_url,
            p.state = 'confirmed' AND o.paid_by IS NOT DISTINCT FROM p.debit_id AS has_place,
            coalesce(p.state IN ('confirmed', 'to_verify') AND o.paid_by = p.debit_id, false) AS pays_its_order,

@@ -592,6 +592,14 @@ const joinerCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Ce
   ...byKind(UNAUTHENTICATED, people, UNAUTHENTICATED),
   ...{ "buyer.owner": placed, "buyer.other": placed },
 });
+/** A place in a plan (B20), and the cells of `whose` it is: to anyone else signed in to the app it isn't there (T7). */
+const placeAt = (which: keyof PlantedWorld["campaigns"]["places"]) => (world: World) => ({
+  participation_id: planted(world).campaigns.places[which].id,
+});
+const placeCells = (whose: "buyer.owner" | "buyer.other", its: Cell): Record<ActiveRole, Cell> => ({
+  ...byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+  [whose]: its,
+});
 const buyersPlan = (which: PlantedPlan | "unknown") => (world: World) => ({
   campaign_id: which === "unknown" ? unknownId("pl") : planted(world).campaigns[which],
 });
@@ -16564,6 +16572,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
       {
+        name: "one that shop cancelled, where the owning buyer had paid",
+        database: "answers",
+        params: buyersPlan("ended"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
         name: "the first branch's, whose page isn't public",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.first }),
@@ -16720,6 +16734,53 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: queried({ cursor: "nothing" }),
         cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // « Annuler ma participation » (B20; F06; T7, T9, T39, T54), for its buyer alone. Last: each of the two leaves.
+    operationId: "cancelParticipation",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        cells: placeCells("buyer.owner", self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: () => ({ participation_id: unknownId("par") }),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "in a plan its shop cancelled",
+        database: "answers",
+        params: placeAt("cancelled"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "paid by the owning buyer",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(201)),
+      },
+      {
+        name: "being paid by the other buyer",
+        database: "answers",
+        params: placeAt("buyer.other"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.other", self(201)),
+      },
+      {
+        name: "the owning buyer's, who left",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
       },
     ],
   },

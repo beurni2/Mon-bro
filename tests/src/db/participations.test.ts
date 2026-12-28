@@ -321,16 +321,61 @@ describe("a place (app.participation; T32 to T35)", () => {
     });
   });
 
-  it("isn't taken in a plan that has ended, which doesn't end while someone has one", async () => {
+  it("isn't taken in a plan that has ended, nor confirmed there", async () => {
     await rolledBack(sql, async (tx) => {
       const [plan, userId, other] = [await planned(tx), await buyer(tx), await buyer(tx)];
       const placeId = await takes(tx, plan, userId);
-      const end = (sp: TransactionSql) =>
-        plantEnd(sp, { campaignId: plan.planId, at: after(2 * MINUTE), by: "usr_awa" });
-      expect(await sqlState(tx, end)).toBe(REFUSED);
-      await ends(tx, placeId, after(MINUTE), "not_confirmed");
-      expect(await sqlState(tx, end)).toBe(TAKEN);
+      const at = after(2 * MINUTE);
+      expect(await sqlState(tx, (sp) => plantEnd(sp, { campaignId: plan.planId, at, by: "usr_awa" }))).toBe(TAKEN);
       expect(await sqlState(tx, (sp) => takes(sp, plan, other, after(3 * MINUTE)))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => confirms(sp, placeId, after(3 * MINUTE)))).toBe(REFUSED);
+    });
+  });
+});
+
+describe("a plan's end with people in it (app.campaign_end; T36, T37)", () => {
+  it("counts those who had paid, and a close waits for everyone in it", async () => {
+    await rolledBack(sql, async (tx) => {
+      const plan = await planned(tx, { minimum: 2 });
+      const [one, two, gone] = [
+        await takes(tx, plan, await buyer(tx)),
+        await takes(tx, plan, await buyer(tx)),
+        await takes(tx, plan, await buyer(tx)),
+      ];
+      for (const placeId of [one, gone]) {
+        await pays(tx, placeId, after(MINUTE));
+        await confirms(tx, placeId, after(MINUTE));
+      }
+      await ends(tx, gone, after(2 * MINUTE), "payment_taken_back");
+      const at = after(3 * MINUTE);
+      const ending = (confirmed: number, by?: string, when = at) =>
+        sqlState(tx, (sp) =>
+          plantEnd(sp, { campaignId: plan.planId, at: when, ...(by && { by }), change: { confirmed } }),
+        );
+      for (const wrong of [0, 2, 3]) expect(await ending(wrong, "usr_awa"), String(wrong)).toBe(REFUSED);
+      const closed = after(10 * 86_400_000);
+      for (const count of [0, 1]) expect(await ending(count, undefined, closed), String(count)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => ends(sp, two, at, "plan_cancelled"))).toBe(REFUSED);
+      expect(await ending(1, "usr_awa")).toBe(TAKEN);
+      for (const because of ["payment_failed", "no_place"])
+        expect(await sqlState(tx, (sp) => ends(sp, two, at, because)), because).toBe(REFUSED);
+      // Each then ends by that alone, whatever came since, and whoever had left stays as they were.
+      for (const because of ["payment_failed", "no_place", "dispute", "payment_taken_back", "buyer_cancelled"])
+        expect(await sqlState(tx, (sp) => ends(sp, one, at, because)), because).not.toBe(TAKEN);
+      for (const placeId of [one, two])
+        expect(await sqlState(tx, (sp) => ends(sp, placeId, at, "plan_cancelled"))).toBe(TAKEN);
+    });
+  });
+
+  it("comes before or after a buyer leaves, who leaves before the hour the plan gave for it (T3)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const plan = await planned(tx, { cancel_before: after(10 * MINUTE) });
+      const [one, two] = [await takes(tx, plan, await buyer(tx)), await takes(tx, plan, await buyer(tx))];
+      const leaves = (placeId: string, at: string) => sqlState(tx, (sp) => ends(sp, placeId, at, "buyer_cancelled"));
+      expect(await leaves(one, after(10 * MINUTE))).toBe(REFUSED);
+      expect(await leaves(one, after(10 * MINUTE - 1))).toBe(TAKEN);
+      await plantEnd(tx, { campaignId: plan.planId, at: after(MINUTE), by: "usr_awa" });
+      expect(await leaves(two, after(2 * MINUTE))).toBe(REFUSED);
     });
   });
 });

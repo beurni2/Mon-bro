@@ -12,6 +12,7 @@ import type postgres from "postgres";
 import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { EvaluatedAdapters } from "./ai/eval/run.ts";
 import type { Deps } from "./deps.ts";
+import { newId } from "./ids.ts";
 import type { PartnerAdapter } from "./money/partner.ts";
 import type { PayoutKeys } from "./money/payout-number.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -45,7 +46,8 @@ export type JobKind =
   | "statements.fetch"
   | "statement.compare"
   | "campaign.close"
-  | "campaign.units";
+  | "campaign.units"
+  | "campaign.place";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
@@ -97,6 +99,13 @@ export function backoffMs(attempt: number, random: () => number = Math.random): 
   return Math.round(base * (1 - 0.2 * random()));
 }
 
+/**
+ * How far ahead of the others go the jobs of someone who's paying: the question that opens the partner's page, within the
+ * five minutes a place is held, and what the partner says of it (T35). A plan given back to its thousand buyers, or a
+ * night's upkeep, leaves the worker many jobs due at once, and a payment waits only behind those an hour late or more.
+ */
+const PAYER_AHEAD = "1 hour";
+
 /** Claims the next due job, or nothing when none is due. */
 export async function claimJob(deps: Pick<Deps, "sql" | "clock">): Promise<ClaimedJob | undefined> {
   return deps.sql.begin(async (tx) => {
@@ -106,7 +115,8 @@ export async function claimJob(deps: Pick<Deps, "sql" | "clock">): Promise<Claim
       SELECT id, kind, subject_id FROM app.job
       WHERE state IN ('queued', 'running') AND run_at <= ${at(before)}
         AND (lease_until IS NULL OR lease_until <= ${at(before)})
-      ORDER BY run_at, id
+      ORDER BY run_at - CASE WHEN kind IN ('payment.follow', 'partner.message') THEN ${PAYER_AHEAD}::interval
+                             ELSE interval '0' END, id
       LIMIT 1
       FOR UPDATE SKIP LOCKED
     `;
@@ -202,6 +212,22 @@ export async function jobAt(
     SET claims = j.claims + CASE WHEN j.state = 'running' THEN 1 ELSE 0 END,
         state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = EXCLUDED.run_at,
         updated_at = GREATEST(j.updated_at, EXCLUDED.updated_at)
+  `;
+}
+
+/** One job of `kind`, due at `now`, for each of `subjectIds`, which have none yet. */
+export async function jobsDue(
+  tx: postgres.TransactionSql,
+  kind: JobKind,
+  subjectIds: readonly string[],
+  now: ServerNow,
+): Promise<void> {
+  if (subjectIds.length === 0) return;
+  await tx`
+    INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+    SELECT j.id, ${kind}, j.subject_id, 'queued', 0, 0, 0, due.at, due.at, due.at
+    FROM (SELECT ${at(now)}::timestamptz AS at) due,
+         unnest(${subjectIds.map(() => newId("job"))}::text[], ${subjectIds as string[]}::text[]) AS j (id, subject_id)
   `;
 }
 

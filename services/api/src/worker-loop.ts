@@ -19,7 +19,7 @@ import {
 import { evaluateCases } from "./ai-evaluation.ts";
 import { EmbeddingFailure } from "./ai/embedding.ts";
 import { ensureAiPurge, purgeAi } from "./ai/purge.ts";
-import { closeCampaign, returnUnits } from "./campaign-end.ts";
+import { closeCampaign, endPlace, returnUnits } from "./campaign-end.ts";
 import { applyWaiting } from "./case-decisions.ts";
 import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
@@ -73,6 +73,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "statement.compare": compareStatement,
   "campaign.close": closeCampaign,
   "campaign.units": returnUnits,
+  "campaign.place": endPlace,
 };
 
 /** The wait between looks when no job is due. */
@@ -144,8 +145,9 @@ export function isTransient(kind: string): boolean {
  * T56), whose death would leave a buyer's money unheard of, what ends the case of a payment taken back, which nobody
  * can end by hand, and what checks a shop's account, prepares its payouts and follows each one, since it waits to be
  * paid (FQ124, FQ129), what applies a decision that waited for a payout, since its buyer waits (FQ128), what fetches
- * and compares the partner's statements, which nobody can upload (F13), and what ends a plan and gives its units back,
- * whose death would keep them set aside for good (T22, T36). Each failure waits the longest backoff and tries again,
+ * and compares the partner's statements, which nobody can upload (F13), what ends a plan and gives its units back,
+ * whose death would keep them set aside for good (T22, T36), and what ends a cancelled plan's places, whose death would
+ * leave a buyer's money owed to nobody (T39). Each failure waits the longest backoff and tries again,
  * logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
@@ -164,6 +166,7 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "statement.compare",
   "campaign.close",
   "campaign.units",
+  "campaign.place",
 ]);
 
 /**

@@ -675,7 +675,10 @@ export interface PlantedWorld extends World {
    */
   readonly campaigns: Readonly<Record<PlantedPlan, string>> & {
     readonly open: { readonly branch: string; readonly registration: string };
-    readonly places: Readonly<Record<"buyer.owner" | "buyer.other", { readonly payment: string }>>;
+    /** The two buyers' places in `joined`; and the owning buyer's in `ended`, whose shop then cancelled it. */
+    readonly places: Readonly<
+      Record<"buyer.owner" | "buyer.other" | "cancelled", { readonly id: string; readonly payment: string }>
+    >;
     /** What someone who's no role read of `shown` before « Payer ». */
     readonly strangersQuote: string;
   };
@@ -1958,8 +1961,8 @@ const PLAN_PICKUP = {
 const PLAN_QUOTED: Reading = { roles: PERSON_ROLES, onlyIn: ["createCampaignQuote"] };
 /** Whoever signed in to the app and joined one, in the plans they're in (B04, B20). */
 const PLACES_TAKEN: Reading = { roles: PERSON_ROLES, onlyIn: ["listMyParticipations"] };
-/** Where a buyer reads their own place in a plan (B17, B20, B04; T9). */
-const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign"];
+/** Where a buyer reads their own place in a plan, or gives it back (B17, B20, B04; T9). */
+const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign", "cancelParticipation"];
 
 /** Everyone, in the two reads that compare prices: a price that counts names its branch (B10, B11; spec §5, §6). */
 const PRICED_BRANCH = {
@@ -3013,7 +3016,7 @@ export async function plantWorld(
   const { sessions: priceGuidance, recordings: priceVoice } = await plantPriceGuidance(counted, countedWord);
   const { inquiries, askers, answered } = await plantInquiries(counted);
   const nobody = await plantNobody();
-  const campaigns = { ...plans, ...(await plantPlaces(plans, nobody)) };
+  const campaigns = { ...plans, ...(await plantPlaces(plans, nobody, staffUsers["staff.owner"])) };
   const alerts = await plantAlerts(counted, prices.counted);
   const favourites = await plantFavourites(counted);
   const savings = await plantSaved();
@@ -5153,7 +5156,6 @@ export async function plantWorld(
     const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
     await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
     const [ended, leaving, again] = [await plain(owner), await plain(owner), await plain(owner)];
-    await plantEnd(sql, { campaignId: ended, at, by: owner.user });
     const [joined, joining] = [await plain(owner, 4), await plain(owner, 200)];
     return {
       ...{ ...ids, over, ended, leaving, again, joined, joining },
@@ -5163,19 +5165,21 @@ export async function plantWorld(
 
   /**
    * The two buyers' places in the plan `joined`, as joinCampaign leaves one: the owning buyer's, which the partner's word
-   * then confirmed; the other's, still being paid. Each is its buyer's alone (T9), its payment Studio's finance's too.
+   * then confirmed; the other's, still being paid. And the owning buyer's, paid, in `ended`, which its shop then cancels
+   * (`by`), its worker still to come. Each is its buyer's alone (T9), its payment Studio's finance's too.
    * And a quote of `quoted` that `stranger`, who's no role, holds.
    */
   async function plantPlaces(
-    { joined, shown: quoted }: Readonly<Record<"joined" | "shown", string>>,
+    { joined, ended, shown: quoted }: Readonly<Record<"joined" | "ended" | "shown", string>>,
     stranger: string,
+    by: string,
   ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote">> {
     const partner = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
-    const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean) => {
-      const label = `${role}'s place`;
+    const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean, campaignId = joined) => {
+      const label = campaignId === joined ? `${role}'s place` : `${role}'s place in a plan since cancelled`;
       const { place, theirs } = await sql.begin(async (tx) => {
         const now = await clock.sample(tx);
-        const made = await plantPlace(tx, { campaignId: joined, userId, partner }, now);
+        const made = await plantPlace(tx, { campaignId, userId, partner }, now);
         return { place: made, theirs: paid ? [await confirmPlace(tx, made.id, now)] : [] };
       });
       const [its] = await sql<{ payment: string; order: string }[]>`
@@ -5207,12 +5211,17 @@ export async function plantWorld(
           ? shopSentinel(`${label}: the partner's page, answered`, [token], [])
           : { ...shopSentinel(`${label}: the partner's page`, [token], [role]), onlyIn: MY_PAYMENT },
       );
-      return { payment: place.paymentId };
+      return { id: place.id, payment: place.paymentId };
     };
     const places = {
       "buyer.owner": await planted("buyer.owner", owner, true),
       "buyer.other": await planted("buyer.other", other, false),
+      cancelled: await planted("buyer.owner", owner, true, ended),
     };
+    await sql.begin(async (tx) => {
+      const at = new Date(Number((await clock.sample(tx)).epochMicroseconds / 1000n)).toISOString();
+      await plantEnd(tx, { campaignId: ended, at, by, change: { confirmed: 1 } });
+    });
     const strangersQuote = random("cqt");
     await sql.begin(async (tx) => {
       const now = await clock.sample(tx);
