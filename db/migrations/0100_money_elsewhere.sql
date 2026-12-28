@@ -1,5 +1,5 @@
 -- 0100: money taken for another shop, and a day of the partner's that can't be read (spec §16; S09, S12; F13; T13, T34, T56;
--- docs/plans/stage-6-money-elsewhere.md). A new column, a new table and an index; expansion only (T59).
+-- docs/plans/stage-6-money-elsewhere.md). A new column, two new tables and an index; expansion only (T59).
 
 -- The partner says it took it under our reference for another shop than its order's, or for one it doesn't name: it pays
 -- for nothing, and goes back once a person has looked into it.
@@ -26,6 +26,16 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+-- The payments that the partner's record says, at each answer since then, it took under this one's reference for another
+-- shop, or for one it doesn't name. One that it says otherwise of goes: its day begins again.
+CREATE TABLE app.payment_elsewhere (
+  payment_id text NOT NULL REFERENCES app.payment (id),
+  provider_reference text NOT NULL,
+  since timestamptz NOT NULL,
+  PRIMARY KEY (payment_id, provider_reference)
+);
+ALTER TABLE app.payment_elsewhere ENABLE ROW LEVEL SECURITY;
 
 -- A day's statement that came and can't be read: its last text, kept as evidence and read by nobody (T56), with why, while
 -- the day misses one that can.

@@ -84250,7 +84250,8 @@
                         "id": "dif_riz",
                         "reference": "R3VN-7JLX",
                         "resolved": false
-                      }
+                      },
+                      "for_another_shop": true
                     }
                   },
                   "received_twice": {
@@ -116483,7 +116484,7 @@
         }
       },
       "PaymentTrouble": {
-        "description": "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56), and once its record has named another shop for a day, or none, `received_xof` has what it took and its difference offers to give it back (F13); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
+        "description": "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56), and once its record has named another shop for a day, or none, `for_another_shop` says so, `received_xof` has what it took, and its difference offers to give it back (F13); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
         "type": "string",
         "enum": [
           "no_answer",
@@ -126463,6 +126464,11 @@
             "minimum": 0,
             "maximum": 1000000000,
             "description": "What the partner says it took, fees included. In whole F CFA."
+          },
+          "for_another_shop": {
+            "type": "boolean",
+            "const": true,
+            "description": "The partner took it under our reference for another shop than its sale's, or for one it doesn't name (F13): it pays for nothing, and goes back. Absent otherwise."
           },
           "network": {
             "type": "string",

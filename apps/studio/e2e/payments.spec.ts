@@ -296,6 +296,7 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   );
   await expect(elsewhere).toContainText("S’il faut rendre cet argent, ouvrez la différence avec le partenaire.");
   await expect(fact(section(page, "Montants"), "Reçu par le partenaire")).toHaveText(/^3\s+000/u);
+  await expect(fact(section(page, "Montants"), "Reçu pour")).toHaveText("Une autre boutique, ou aucune");
   await shoot(page, "S09-paiement-autre-boutique");
 
   // A debit nobody asked for: no sale, no buyer, no sum asked.

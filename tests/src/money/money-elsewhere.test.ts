@@ -82,7 +82,14 @@ describe("a payment taken for another shop (F13, T34)", () => {
       expect(read).toMatchObject({ give_back_xof: 15_000 });
       expect(kinds(read)).toEqual([]);
 
+      const shown = () => answered(world, finance, "getStudioPayment", `/v1/studio/payments/${payment.id}`);
+      expect(await shown()).toMatchObject({
+        ...{ for_another_shop: true, received_xof: 15_000, has_place: false, can_check: false },
+        ...{ check: { trouble: "mismatch", waits_for: "operator" }, difference: { id } },
+      });
+
       expect(await givenBack(world, finance, id)).toMatchObject({ state: "settled", settled_by: "given_back" });
+      expect(await shown()).toMatchObject({ for_another_shop: true, refund_owed_xof: 15_000 });
       expect(await states(world, payment.debit)).toEqual([["due", 15_000, "not_asked"]]);
       expect(await world.payment(order)).toMatchObject({ state: "confirmed", trouble: null, pays: false });
       // Its record says the same again, then our shop after all: what was settled stays.
@@ -124,6 +131,100 @@ describe("a payment taken for another shop (F13, T34)", () => {
       await world.pass(2 * DAY);
       expect(await world.payment(order)).toMatchObject({ state: "to_verify", debit: null });
     }),
+  );
+  it(
+    "has its day from its record's first word of it, and not from a message's",
+    scripted(async (world) => {
+      const { order, say } = await asked(world);
+      await world.tell(say({ merchant: OTHER }));
+      world.record(say({ status: "pending", effectiveAt: null }));
+      await world.pass(30 * HOUR);
+      world.record(say({ merchant: OTHER }));
+      await world.pass(7 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "to_verify", trouble: "mismatch", debit: null });
+      world.record(say());
+      await world.pass(7 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "confirmed", trouble: null, pays: true });
+    }),
+  );
+  it.each<[string, Partial<Movement>]>([
+    ["in another currency", { currency: "EUR" }],
+    ["still under way", { status: "pending", effectiveAt: null }],
+    ["refused", { status: "failed", effectiveAt: null }],
+  ])("has its day again once its record said it was %s", (_, between) =>
+    scripted(async (world) => {
+      const { order, say } = await asked(world);
+      const elsewhere = say({ merchant: OTHER });
+      world.record(elsewhere);
+      await world.pass(20 * HOUR);
+      const { id } = await world.payment(order);
+      world.record({ ...elsewhere, ...between });
+      await world.check(id);
+      await world.pass(HOUR);
+      world.record(elsewhere);
+      await world.check(id);
+      await world.pass(20 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "to_verify", debit: null });
+      await world.pass(11 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ trouble: "mismatch", taken: 15_000, pays: false });
+    })(),
+  );
+  it(
+    "keeps its day whatever its record says before it has caught up with a message",
+    scripted(async (world) => {
+      const { order, say } = await asked(world);
+      const elsewhere = say({ merchant: OTHER });
+      world.record(elsewhere);
+      await world.pass(20 * HOUR);
+      world.record();
+      await world.hint(await world.payment(order));
+      await world.pass(MINUTE);
+      world.record(elsewhere);
+      await world.pass(11 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ trouble: "mismatch", taken: 15_000, pays: false });
+    }),
+  );
+  it(
+    "leaves its place to the one we asked for, while its record has that one under way",
+    scripted(async (world) => {
+      const { order, say } = await asked(world);
+      const elsewhere = say({ merchant: OTHER });
+      const ours = { providerReference: `${elsewhere.providerReference}-B` };
+      world.record(elsewhere, say({ ...ours, status: "pending", effectiveAt: null }));
+      await world.pass(31 * HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "to_verify", debit: null });
+      world.record(elsewhere, say(ours));
+      await world.pass(7 * HOUR);
+      const [first, second] = await world.payments(order);
+      expect(first).toMatchObject({ state: "confirmed", trouble: null, pays: true, taken: 15_000 });
+      expect(second).toMatchObject({ state: "to_verify", trouble: "mismatch", pays: false, taken: 15_000 });
+      expect(await world.refunds(first?.debit ?? "")).toEqual([]);
+    }),
+  );
+  it.each<[string, Partial<Movement> | null]>([
+    ["refused, for our shop", { status: "failed", effectiveAt: null }],
+    ["of another sum", { merchant: OTHER, amount: 14_000 }],
+    ["unknown to it", null],
+  ])("isn't given back while its record says since that it was %s, and is once it says the same again", (_, over) =>
+    scripted(async (world) => {
+      const { order, payment, said, finance } = await takenElsewhere(world);
+      const { id } = await onlyDifference(world);
+      if (over === null) world.record();
+      else world.record({ ...said, merchant: await world.merchantOf(order), ...over });
+      await world.hint(payment);
+      await world.pass(HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "to_verify", trouble: "answers_disagree" });
+      expect(await readDifference(world, finance, id)).not.toHaveProperty("give_back_xof");
+      expect(await world.start(order)).toEqual({ outcome: "found", id: payment.id });
+      expect(await world.money(payment)).toEqual(UNMATCHED);
+
+      world.record(said);
+      await world.hint(payment);
+      await world.pass(HOUR);
+      expect(await world.payment(order)).toMatchObject({ state: "to_verify", trouble: "mismatch", asks: false });
+      const who = await someone(world, "finance");
+      expect(await readDifference(world, who, id)).toMatchObject({ give_back_xof: 15_000 });
+    })(),
   );
   it(
     "in another currency, or as another kind of movement, never is",

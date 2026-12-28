@@ -245,33 +245,39 @@ async function conclude(hearing: Hearing, answer: Answer): Promise<void> {
 /** How long the partner's record may still put right the shop that it says a payment was for. */
 const FOR_ANOTHER_AFTER_MS = 86_400_000;
 /**
- * Records the payments among `movements` that the partner says it took under our reference for another shop, or for one it
- * doesn't name (F13): each is posted as what it is, unexplained, and a person has it given back (./give-back.ts). Only its
- * record says so, and it may be put right for a day: the payment is then the one we asked for. True when one was.
+ * Records the payments among `others`, which its record names, that the partner says it took under our reference for another
+ * shop, or for one it doesn't name (F13): each is posted as what it is, unexplained, and a person has it given back
+ * (./give-back.ts). It's its record alone that says so, at each answer for a day, so that it may be put right until then: the
+ * payment is then the one we asked for. True when one was.
  */
-async function takeForAnother(hearing: Hearing, movements: readonly Movement[]): Promise<boolean> {
+async function takeForAnother(hearing: Hearing, others: readonly Movement[]): Promise<boolean> {
   const { tx, held } = hearing;
   const { payments, now } = held;
   const [first] = payments;
-  const theirs = movements.filter(
-    (movement) =>
-      moved(movement) &&
-      underOurs(held, movement) &&
-      !asAsked(held, movement) &&
-      !payments.some((payment) => isDebitOf(payment, movement)),
+  const isNew = (movement: Movement) => !payments.some((payment) => isDebitOf(payment, movement));
+  const theirs = others.filter(
+    (movement) => moved(movement) && underOurs(held, movement) && !asAsked(held, movement) && isNew(movement),
   );
+  const said = theirs.map(({ providerReference }) => providerReference);
+  await tx`DELETE FROM app.payment_elsewhere WHERE payment_id = ${first.id} AND provider_reference <> ALL (${said}::text[])`;
   if (theirs.length === 0) return false;
-  const saidLong = await tx<{ named: string }[]>`
-    SELECT provider_reference AS named FROM app.payment_event
-    WHERE payment_id = ${first.id} AND said IN ('confirmed', 'reversed')
-      AND provider_reference = ANY (${theirs.map(({ providerReference }) => providerReference)})
-    GROUP BY provider_reference HAVING min(at) <= ${pgInstant(later(now, -FOR_ANOTHER_AFTER_MS))}
+  await tx`
+    INSERT INTO app.payment_elsewhere
+      ${tx(said.map((named) => ({ payment_id: first.id, provider_reference: named, since: moment(now) })))}
+    ON CONFLICT DO NOTHING
   `;
+  const long = await tx<{ named: string }[]>`
+    SELECT provider_reference AS named FROM app.payment_elsewhere
+    WHERE payment_id = ${first.id} AND since <= ${pgInstant(later(now, -FOR_ANOTHER_AFTER_MS))}
+  `;
+  /** The one we asked for may still come: it's the one that pays, so its place isn't taken. */
+  const ours = others.some((movement) => asAsked(held, movement) && movement.status !== "failed" && isNew(movement));
   let took = false;
   for (const movement of theirs) {
-    if (!saidLong.some(({ named }) => named === movement.providerReference)) continue;
+    if (!long.some(({ named }) => named === movement.providerReference)) continue;
     const its = await asItIs(hearing);
     const [asked] = its.held.payments;
+    if (asked.debitId === null && ours) continue;
     if (await takeIn(its, movement, asked.debitId === null ? asked : null, {}, true)) took = true;
   }
   return took;

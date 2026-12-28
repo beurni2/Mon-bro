@@ -185,10 +185,12 @@ function Missing({ days, unread }: Pick<StatementPage, "unread"> & { readonly da
   // One more than those named is named too, rather than counted.
   const named = days.length === NAMED + 1 ? days.length : NAMED;
   const more = days.length - named;
+  // Those that somebody has to ask the partner to correct come first, so that none is among « et 2 autres ».
+  const inOrder = [...days.filter((day) => unread.has(day)), ...days.filter((day) => !unread.has(day))];
   return (
     <StatusPanel tone="critical" title={t("statements.missing.many", { n: String(days.length) })}>
       <ul className="plain-list">
-        {days.slice(0, named).map((day) => {
+        {inOrder.slice(0, named).map((day) => {
           const why = unread.get(day);
           return (
             <li key={day}>

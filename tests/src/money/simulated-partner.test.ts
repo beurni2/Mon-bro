@@ -835,6 +835,32 @@ describe("an answer that can't be read", () => {
     expect(String(error)).not.toContain("SIM-");
   };
 
+  it("of a day's statement says why: a line, a day or a balance that can't be, or nothing to read (S12, T56)", async () => {
+    const line = {
+      ...{ kind: "collection", direction: "in", amount: 15_000, currency: "XOF", merchant: SHOP },
+      ...{ transaction: "SIM-PAY-000000000001", client_reference: "ours", effective_at: "2027-05-03T08:59:00Z" },
+    };
+    const day = { day: "2027-05-03", currency: "XOF", opening: 0, closing: 15_000, lines: [line] };
+    const why = async (raw: string) => {
+      const asked = says(raw).statement("2027-05-03");
+      await unread(asked, raw);
+      return asked.catch((error: unknown) => (error as PartnerUnreadable).why);
+    };
+    expect(await says(JSON.stringify(day)).statement("2027-05-03")).toMatchObject({ closing: 15_000 });
+    for (const [its, over] of [
+      ["lines", { lines: null }],
+      ["lines", { lines: [{ ...line, amount: "15000" }] }],
+      ["lines", { lines: [{ ...line, direction: "out" }], closing: -15_000 }],
+      ["lines", { currency: "EUR" }],
+      ["another_day", { day: "2027-05-02" }],
+      ["another_day", { lines: [{ ...line, effective_at: "2027-05-02T23:59:59Z" }] }],
+      ["sums", { closing: 15_001 }],
+      ["sums", { opening: null }],
+    ] as const)
+      expect([over, await why(JSON.stringify({ ...day, ...over }))]).toEqual([over, its]);
+    for (const raw of ["", "<html>502</html>", "null", "[]"]) expect([raw, await why(raw)]).toEqual([raw, "text"]);
+  });
+
   it("is never taken for « it never had it », and keeps its text (T35, T56)", async () => {
     const bodies = [
       "",

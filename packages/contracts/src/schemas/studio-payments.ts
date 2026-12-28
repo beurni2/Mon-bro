@@ -298,7 +298,7 @@ export const StudioRefundRelaunch = named(
 
 export const PaymentTrouble = named(
   "PaymentTrouble",
-  "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56), and once its record has named another shop for a day, or none, `received_xof` has what it took and its difference offers to give it back (F13); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
+  "Why a payment is to be checked: no_answer, nothing from the partner in FQ25's ten minutes; answers_disagree; wrong_amount, it took another sum than asked (F13); not_asked, a debit we never asked for; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it names another currency, shop or reference than ours (T56), and once its record has named another shop for a day, or none, `for_another_shop` says so, `received_xof` has what it took, and its difference offers to give it back (F13); taken_back, it took back a payment it had confirmed, and who bears it isn't settled (spec §17).",
   Type.Enum(["no_answer", "answers_disagree", "wrong_amount", "not_asked", "unknown_status", "mismatch", "taken_back"]),
 );
 
@@ -349,6 +349,12 @@ export const StudioPayment = named(
     amount_xof: opt(amountXof("What was asked for the product. Absent for a debit we never asked for.", 1)),
     fees_xof: opt(amountXof("The buyer's fees, asked with it.")),
     received_xof: opt(amountXof("What the partner says it took, fees included.")),
+    for_another_shop: opt(
+      Type.Literal(true, {
+        description:
+          "The partner took it under our reference for another shop than its sale's, or for one it doesn't name (F13): it pays for nothing, and goes back. Absent otherwise.",
+      }),
+    ),
     network: opt(Type.String({ description: "The network, by its name, as the partner says it." })),
     partner: opt(PartnerWord),
     has_place: Type.Boolean({

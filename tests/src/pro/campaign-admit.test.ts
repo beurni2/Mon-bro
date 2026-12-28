@@ -521,6 +521,9 @@ describe("another sum than asked", () => {
     const planId = await joining.plan(at, PAIR);
     let its = await wrong(planId, { merchant: "mer_another" });
     expect(await theirPlace(its)).toMatchObject({ state: "checking", payment_state: "to_verify" });
+    // Its record's first word that counts: two minutes after it was asked to take it.
+    kit.clock.advance(3 * MINUTE);
+    await paying.worked(its.paymentId);
     kit.clock.advance(25 * 60 * MINUTE);
     await paying.worked(its.paymentId);
     awa = await counter.again(buyer(awa));

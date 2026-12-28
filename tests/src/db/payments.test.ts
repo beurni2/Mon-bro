@@ -135,6 +135,7 @@ describe("a payment", () => {
         "real money said to be made up": { environment: "live" },
         "a simulated partner's real money": { environment: "live", simulated: false },
         "a state of nobody's": { state: "refunded" },
+        "for another shop, and none taken": { for_another_shop: true },
         "said without when": { partner_status: "pending" },
       };
       for (const [name, over] of Object.entries(bad))
@@ -243,6 +244,7 @@ describe("a payment", () => {
         { sent_at: later },
         { sent_at: null },
         { provider_reference: "SIM-2" },
+        { for_another_shop: true },
         { settled_at: later },
         { state: "pending", debit_id: null, settled_at: null },
         { debit_id: null },

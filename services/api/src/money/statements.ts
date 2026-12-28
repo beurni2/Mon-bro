@@ -100,9 +100,10 @@ export async function fetchStatements(deps: WorkerDeps, job: ClaimedJob): Promis
       } catch (error) {
         // One without an answer is asked for again; one that can't be read leaves its day missing, for a person.
         if (error instanceof PartnerUnreachable) silent += 1;
-        else if (error instanceof PartnerUnreadable)
-          await sql.begin((tx) => keepUnread(tx, clock, partner, day, error));
-        else failure ??= error instanceof Error ? error : new Error("statements: a day's statement wasn't kept");
+        else {
+          const failed = await notKept(deps, partner, day, error);
+          failure ??= failed;
+        }
       }
     }
   }
@@ -114,6 +115,24 @@ export async function fetchStatements(deps: WorkerDeps, job: ClaimedJob): Promis
     const waited = await waitJob(tx, job, now, more ? 0 : LOOKS_EVERY_MS);
     return !waited ? "superseded" : kept > 0 ? "kept" : "nothing";
   });
+}
+
+/** Keeps what's to be known of a day's statement that wasn't kept: undefined when it can't be read, else what failed. */
+async function notKept(
+  { sql, clock }: WorkerDeps,
+  partner: Partner,
+  day: string,
+  error: unknown,
+): Promise<Error | undefined> {
+  const failed = (its: unknown) =>
+    its instanceof Error ? its : new Error("statements: a day's statement wasn't kept");
+  if (!(error instanceof PartnerUnreadable)) return failed(error);
+  try {
+    await sql.begin((tx) => keepUnread(tx, clock, partner, day, error));
+    return undefined;
+  } catch (its) {
+    return failed(its);
+  }
 }
 
 /** Keeps the last text of a day's statement that can't be read, as evidence (T56), and why it can't. */

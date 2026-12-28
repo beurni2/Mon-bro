@@ -1466,7 +1466,7 @@
       "not_supplied": "Produit non fourni",
       "no_place": "Paiement arrivé trop tard ou en double",
       "amount_mismatch": "Montant différent de la demande",
-      "not_asked": "Débit que Mon Bro n’a pas demandé",
+      "not_asked": "Débit qui ne payait aucun achat",
       "dispute": "Dossier décidé pour l’acheteur"
     },
     "order": {
@@ -1505,6 +1505,8 @@
       "asked": "Demandé pour le produit",
       "fees": "Frais",
       "received": "Reçu par le partenaire",
+      "takenFor": "Reçu pour",
+      "takenForAnother": "Une autre boutique, ou aucune",
       "notReceived": "Pas de confirmation",
       "notSaid": "Montant non indiqué",
       "lastWord": "Dernière réponse du partenaire",
@@ -1810,8 +1812,8 @@
       "one": "Le relevé du {day} ne peut pas être lu",
       "why": {
         "another_day": "Une de ses lignes porte la date d’un autre jour.",
-        "sums": "Ses lignes ne donnent pas son solde de fin de journée.",
-        "lines": "Une de ses lignes est incomplète ou inconnue.",
+        "sums": "Ses lignes et ses soldes ne vont pas ensemble.",
+        "lines": "Une de ses lignes n’est pas valable.",
         "text": "Son contenu est illisible."
       },
       "next": "Demandez au partenaire de le corriger.",
@@ -2143,7 +2145,7 @@
     "stopsKept": "Les acheteurs qui ont payé gardent leur place, et le plan se termine à la date prévue.",
     "stopsBelow": "Les acheteurs qui ont payé gardent leur place jusqu’à la fin du plan. Si le minimum n’est pas atteint, leur argent leur revient.",
     "placeEnd": {
-      "payment_failed": "Paiement refusé",
+      "payment_failed": "Paiement non abouti",
       "not_confirmed": "Partenaire sans réponse à temps",
       "no_place": "Paiement arrivé trop tard",
       "amount_mismatch": "Montant différent du montant demandé",

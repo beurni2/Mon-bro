@@ -345,6 +345,7 @@ const otherShop = {
   id: "pay_ben_riz_ailleurs",
   reference: "W8RD-3KFM",
   received_xof: 3_000,
+  for_another_shop: true,
   check: { trouble: "mismatch", since: day5("09:31"), waits_for: "operator" },
   history: [
     step("created", day5("09:30")),

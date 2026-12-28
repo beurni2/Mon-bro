@@ -124,7 +124,7 @@ test("S12 / Relevés: none yet, many days missing, a page that emptied, and a li
   await mock(context, { listStudioStatements: "example=web-statements-some-unread" });
   await page.reload();
   await expect(missing.getByRole("listitem").first()).toHaveText(
-    /^5\s+décembre\s2026\s*Ses lignes ne donnent pas son solde de fin de journée\.$/u,
+    /^5\s+décembre\s2026\s*Ses lignes et ses soldes ne vont pas ensemble\.$/u,
   );
   await expect(missing.getByRole("listitem").last()).toHaveText(/^3\s+décembre\s2026$/u);
   await expect(missing).toContainText("Demandez au partenaire de corriger ceux qui ne peuvent pas être lus.");

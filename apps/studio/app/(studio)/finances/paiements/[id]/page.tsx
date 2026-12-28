@@ -171,8 +171,7 @@ const saidConfirmed = ({ partner, history }: Payment) =>
 /** What's wrong, what it means for the buyer, and who acts next. */
 function Trouble({ payment, when }: { readonly payment: Payment; readonly when: When }) {
   const { check, repeats, state } = payment;
-  // Money recorded though it wasn't what was asked: its shop wasn't the sale's (F13).
-  const otherShop = check?.trouble === "mismatch" && payment.receivedXof !== null;
+  const otherShop = payment.forAnotherShop && check?.trouble === "mismatch";
   // A second debit, said so only once the partner itself has said it took it.
   const twice =
     repeats !== null && (saidConfirmed(payment) || state === "confirmed" || state === "reversed") ? (
@@ -266,6 +265,9 @@ function Money({ payment, when }: { readonly payment: Payment; readonly when: Wh
             value: received(payment),
             figure: payment.receivedXof !== null,
           },
+          payment.forAnotherShop
+            ? { label: t("payments.page.takenFor"), value: t("payments.page.takenForAnother") }
+            : null,
           takenBackXof === null && takenBackAt === null
             ? null
             : {

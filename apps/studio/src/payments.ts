@@ -389,6 +389,8 @@ export interface Payment {
   readonly amountXof: number | null;
   readonly feesXof: number | null;
   readonly receivedXof: number | null;
+  /** The partner took it for another shop than the sale's, or for one it doesn't name (F13). */
+  readonly forAnotherShop: boolean;
   readonly network: string | null;
   readonly partner: Word | null;
   /** What the partner took back by itself, and when it says it did. */
@@ -428,6 +430,7 @@ export const pickPayment = (value: unknown): Payment | null =>
       amountXof: may(payment["amount_xof"], amount),
       feesXof: may(payment["fees_xof"], amount),
       receivedXof: may(payment["received_xof"], amount),
+      forAnotherShop: may(payment["for_another_shop"], flag) === true,
       network: mayText(payment["network"]),
       partner: may(payment["partner"], pickWord),
       takenBackXof: may(payment["taken_back_xof"], amount),

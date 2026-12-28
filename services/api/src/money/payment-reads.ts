@@ -119,6 +119,8 @@ export interface PaymentRow {
   readonly given_back: boolean;
   /** What the partner took, fees included, and when it says so. */
   readonly taken_xof: number | null;
+  /** The partner took it for another shop than its order's, or for one it doesn't name (F13). */
+  readonly for_another_shop: boolean;
   readonly taken_us: string | null;
   readonly reversed_us: string | null;
   /** What our journal says of that money: given back on the partner's word, still owed back, and taken back by it. */
@@ -166,7 +168,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            p.state = 'confirmed' AND o.paid_by IS NOT DISTINCT FROM p.debit_id AS has_place,
            coalesce(p.state IN ('confirmed', 'to_verify') AND o.paid_by = p.debit_id, false) AS pays_its_order,
            EXISTS (SELECT 1 FROM app.support_case g WHERE g.payment_id = p.id AND g.decision = 'given_back') AS given_back,
-           d.taken_xof::float8 AS taken_xof, ${us(tx, tx`d.taken_at`)} AS taken_us,
+           d.taken_xof::float8 AS taken_xof, p.for_another_shop, ${us(tx, tx`d.taken_at`)} AS taken_us,
            ${us(tx, tx`p.reversed_at`)} AS reversed_us,
            held.back AS back_xof, held.owed AS owed_xof, held.taken_back AS taken_back_xof, given.refunds,
            p.provider_reference, p.partner_status, ${us(tx, tx`p.partner_heard_at`)} AS partner_heard_us,

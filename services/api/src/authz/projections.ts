@@ -2734,6 +2734,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "amount_xof",
       "fees_xof",
       "received_xof",
+      "for_another_shop",
       "network",
       "partner:PartnerWord",
       "has_place",
