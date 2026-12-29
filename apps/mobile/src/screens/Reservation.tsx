@@ -3,7 +3,7 @@
 // 23 December: « One page: the amount, the shop, the deadline, then the code. »
 // - `ReservationReview`: « Vérifier ma réservation » (F37): the product, « À payer au retrait » with « Rien
 //   à payer maintenant. », the price's rows and the warranty, the shop's card with « Voir la boutique »
-//   (B31), the deadline and how long the hold lasts, then "Réserver". Its price changed since (F40): the
+//   (B31), the deadline and that it's kept until then, then "Réserver". Its price changed since (F40): the
 //   old total struck through beside the new one, the box to tick, "Réserver" held until it's ticked, and
 //   "Refuser ce changement". Its units gone (F42): said in the title, with "Voir les autres offres".
 // - `ReservationPage`: « Ma réservation »: the product, the amount, the shop, the deadline, the code's card
@@ -16,14 +16,14 @@
 // Every word comes from src/requests/reservationWords.ts, pickupWords.ts or matchWords.ts; these screens
 // only draw it.
 import type { ComponentRef, Ref } from "react";
-import { StyleSheet, useWindowDimensions, View, type Pressable } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import type { ReservationView } from "../requests/pickupWords.ts";
 import type { ProductView } from "../requests/reservationWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -31,12 +31,13 @@ import { Link } from "../ui/Link.tsx";
 import { News } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, font, radius } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
-import { ProductLines } from "./Find.tsx";
+import { color, font, ground, radius } from "../ui/theme.ts";
+import { Room, Txt } from "../ui/Txt.tsx";
+import { EntryPhoto } from "./Find.tsx";
 import { Simulated } from "./Payments.tsx";
 import { CodeCard, MaskedCode, type CodeProps } from "./Pickup.tsx";
-import { DateLine } from "./Publish.tsx";
+import { StateHead } from "./PlanParts.tsx";
+import { Whereabouts } from "./Whereabouts.tsx";
 
 /** The branch's card: « Wend Électronique · Pissy », the address, its landmark and the week. */
 export type PickupView = {
@@ -64,7 +65,6 @@ export type ReviewView = {
   rows: readonly RowView[];
   pickup: PickupView;
   deadline: Said;
-  hold: string;
 };
 
 /** F40: the offer changed since the buyer saw it; nothing is reserved until the new total is ticked. */
@@ -129,73 +129,98 @@ type ReviewProps = {
   onShop?: (() => void) | undefined;
 };
 
-/** The product reserved or bought (part 5's F01 to F03, F07, F11): its title, then its lines, beside its
- * catalog photo when it has one (T71). */
+/** The product reserved or bought: its photo (T71), its title, then its lines, as a plan's pages draw theirs
+ * (`ProductRow`). The words alone at large text, which need the whole line (T51), or when the catalog has no photo
+ * (ADR-067). */
 export function ProductHead({ product, testID }: { product: ProductView; testID: string }) {
-  const [first = "", ...others] = product.lines;
+  const stacked = useStacked();
   return (
-    <ProductLines entry={{ ...product.photo, title: product.title }} line={first} testID={testID}>
-      {others.map((line) => (
-        <Txt key={line} variant="sub">
-          {line}
+    <View style={styles.product} testID={testID}>
+      {product.photo.image && !stacked ? <EntryPhoto entry={product.photo} size="row" /> : null}
+      <View style={styles.grow}>
+        <Txt variant="section">
+          {product.title}
+          <Room />
         </Txt>
-      ))}
-    </ProductLines>
-  );
-}
-
-/** The forest card: « À payer au retrait », the amount and, before reserving (`before`), « Rien à payer
- * maintenant. », heard the same way (`payOf`, `dueOf`). */
-function PayCard({ pay, before = false }: { pay: Said; before?: boolean }) {
-  return (
-    <View style={styles.pay} accessible accessibilityLabel={pay.spoken} testID="reserve-pay">
-      <Txt tone="cream">{tb("reserve.payTitle")}</Txt>
-      <Txt variant="amount" tone="cream" testID="reserve-pay-amount">
-        {pay.text}
-      </Txt>
-      {before ? <Txt tone="cream">{tb("reserve.payNothing")}</Txt> : null}
-    </View>
-  );
-}
-
-/** The branch's card: its name and zone, the address with its pin, the landmark, the week: its first
- * line beside the clock, the others in the small type under it (part 5's F01, F03, F07); then « Voir la
- * boutique » (B31, slice 9; handoff 3's F37, F43, F44) where its public page is known. */
-function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => void) | undefined }) {
-  return (
-    <Card testID="reserve-pickup">
-      <Txt variant="section" accessibilityRole="header">
-        {pickup.title}
-      </Txt>
-      <View style={styles.inline}>
-        <Icon name="pin" color={color.forest} />
-        <Txt style={styles.grow}>{pickup.address}</Txt>
-      </View>
-      {pickup.landmark ? <Txt variant="sub">{pickup.landmark}</Txt> : null}
-      {pickup.note ? <Txt testID="reserve-outside">{pickup.note}</Txt> : null}
-      {pickup.hours.map((line, index) =>
-        index === 0 ? (
-          <View key={line} style={styles.inline}>
-            <Icon name="clock" color={color.forest} />
-            <Txt style={styles.grow}>{line}</Txt>
-          </View>
-        ) : (
+        {product.lines.map((line) => (
           <Txt key={line} variant="sub">
             {line}
           </Txt>
-        ),
-      )}
-      {onShop ? <Link label={tb("shop.open")} onPress={onShop} chevron testID="reserve-shop" /> : null}
-    </Card>
+        ))}
+      </View>
+    </View>
   );
 }
 
-function Deadline({ deadline, hold }: { deadline: Said; hold?: string | null }) {
+/** What's to pay at the counter, on the ground a plan's pages give their amount: « À payer au retrait », the sum
+ * and, before reserving (`before`), « Rien à payer maintenant. », heard the same way (`payOf`, `dueOf`). */
+function PayCard({ pay, before = false }: { pay: Said; before?: boolean }) {
+  const stacked = useStacked();
   return (
-    <View style={styles.stack} testID="reserve-deadline">
-      <DateLine text={deadline.text} spoken={deadline.spoken} />
-      {hold ? <Txt variant="sub">{hold}</Txt> : null}
+    <View style={styles.pay} accessible accessibilityLabel={pay.spoken} testID="reserve-pay">
+      <Txt>{tb("reserve.payTitle")}</Txt>
+      {/* At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51). */}
+      <Txt variant={stacked ? "section" : "amount"} testID="reserve-pay-amount">
+        {pay.text}
+        <Room />
+      </Txt>
+      {before ? <Txt variant="sub">{tb("reserve.payNothing")}</Txt> : null}
     </View>
+  );
+}
+
+/** Where to collect: the branch's name and zone, its address with the pin and its landmark, its week with the clock.
+ * The whole card opens « La boutique » (B31) where its public page is known. */
+function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => void) | undefined }) {
+  const words = (
+    <Card testID="reserve-pickup">
+      <View style={styles.inline}>
+        <Txt variant="section" accessibilityRole={onShop ? undefined : "header"} style={styles.grow}>
+          {pickup.title}
+          <Room />
+        </Txt>
+        {onShop ? <Icon name="forward" color={color.ink} /> : null}
+      </View>
+      <Whereabouts address={pickup.address} landmark={pickup.landmark} hours={pickup.hours} id="reserve" />
+      {pickup.note ? <Txt testID="reserve-outside">{pickup.note}</Txt> : null}
+    </Card>
+  );
+  return onShop ? (
+    <Pressable
+      onPress={onShop}
+      accessibilityRole="link"
+      accessibilityLabel={[tb("shop.open"), pickup.title, pickup.address, pickup.landmark, ...pickup.hours, pickup.note]
+        .filter(Boolean)
+        .join(". ")}
+      style={({ pressed }) => (pressed ? styles.pressed : null)}
+      testID="reserve-shop"
+    >
+      {words}
+    </Pressable>
+  ) : (
+    words
+  );
+}
+
+/** « À retirer avant le 3 décembre à 14 h », to the hour (T4); before reserving, that the shop keeps the goods until
+ * then (FQ47). */
+function Deadline({ deadline, kept = false }: { deadline: Said; kept?: boolean }) {
+  const line = (
+    <View style={styles.inline} accessible accessibilityLabel={deadline.spoken} testID="reserve-deadline">
+      <Icon name="clock" color={color.forest} />
+      <Txt variant="strong" style={styles.grow}>
+        {deadline.text}
+        <Room />
+      </Txt>
+    </View>
+  );
+  return kept ? (
+    <View style={styles.stack}>
+      {line}
+      <Txt variant="sub">{tb("reserve.kept")}</Txt>
+    </View>
+  ) : (
+    line
   );
 }
 
@@ -350,8 +375,8 @@ export function ReservationReview(props: ReviewProps) {
             </>
           )}
           <PickupCard pickup={review.pickup} onShop={props.onShop} />
-          {/* How long the hold lasts isn't said while nobody knows if it was made (part 5's F03). */}
-          <Deadline deadline={review.deadline} hold={changed || props.unconfirmed ? null : review.hold} />
+          {/* Not said while nobody knows if it was made (part 5's F03), nor of a price to look at again. */}
+          <Deadline deadline={review.deadline} kept={!changed && !props.unconfirmed} />
           <News said={notice?.title ?? null} sending={props.busy}>
             {notice ? (
               <FailurePanel
@@ -449,8 +474,33 @@ type PageProps = {
   offline: boolean;
 };
 
-/** What happened to it, by its state (F39, F41, F46, F47), with the case that holds or resolved it. */
-function Happened({ status, caseLine }: { status: NonNullable<ReservationView["status"]>; caseLine: Said | null }) {
+/** What happened to it, by its state (F39, F41, F46, F47), with the case that holds or resolved it. One that's over
+ * says so alone at the head of its page, as a plan that's over does; one still to collect, on a card over the rest. */
+function Happened({
+  status,
+  caseLine,
+  over,
+}: {
+  status: NonNullable<ReservationView["status"]>;
+  caseLine: Said | null;
+  over: boolean;
+}) {
+  if (over)
+    return (
+      <View testID="reservation-status">
+        <StateHead plain icon={status.icon} title={status.title} line={status.body} />
+        {status.line ? (
+          <Txt variant="sub" style={styles.centred} accessibilityLabel={status.line.spoken} testID="reservation-when">
+            {status.line.text}
+          </Txt>
+        ) : null}
+        {caseLine ? (
+          <Txt variant="sub" style={styles.centred} accessibilityLabel={caseLine.spoken} testID="reservation-case">
+            {caseLine.text}
+          </Txt>
+        ) : null}
+      </View>
+    );
   return (
     <StatusCard icon={status.icon} title={status.title} edge={status.edge} testID="reservation-status">
       {status.body ? <Txt>{status.body}</Txt> : null}
@@ -543,7 +593,8 @@ export function ReservationPage({
       {view ? (
         <>
           {simulated ? <Simulated /> : null}
-          {view.badge ? (
+          {/* Said by « À retirer avant le … » when there's a deadline. */}
+          {view.badge && !view.deadline ? (
             <View style={styles.badges}>
               <Badge label={view.badge} testID="reservation-state" />
             </View>
@@ -553,7 +604,7 @@ export function ReservationPage({
               <Txt>{view.suspended}</Txt>
             </StatusCard>
           ) : null}
-          {view.status ? <Happened status={view.status} caseLine={follow?.line ?? null} /> : null}
+          {view.status ? <Happened status={view.status} caseLine={follow?.line ?? null} over={!view.pay} /> : null}
           <ProductHead product={view.product} testID="reservation-head" />
           {view.pay ? <PayCard pay={view.pay} /> : null}
           {view.parts.length > 0 ? (
@@ -654,5 +705,8 @@ const styles = StyleSheet.create({
   semibold: { fontFamily: font.semibold },
   struck: { textDecorationLine: "line-through" },
   beforeAfter: { flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-end" },
-  pay: { backgroundColor: color.forest, borderRadius: radius.card, padding: 16, gap: 4 },
+  pay: { backgroundColor: ground.panel, borderRadius: radius.control, padding: 14, gap: 4 },
+  product: { flexDirection: "row", alignItems: "center", gap: 12 },
+  centred: { textAlign: "center" },
+  pressed: { opacity: 0.7 },
 });

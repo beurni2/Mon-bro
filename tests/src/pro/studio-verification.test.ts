@@ -347,6 +347,7 @@ describe("a decision (decideVerification; spec §19)", () => {
     expect((page.json<Json>()["storefront"] as Json)["photos"]).toEqual([
       {
         url: kit.storage.publicUrl("monbro-public", branchPhotoPath(copy?.key ?? "none", 1)),
+        small_url: kit.storage.publicUrl("monbro-public", branchPhotoPath(copy?.key ?? "none", 2)),
         width: 1200,
         height: 900,
       },

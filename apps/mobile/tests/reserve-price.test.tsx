@@ -117,7 +117,13 @@ async function type(text: string) {
 const plain = (text: string) => text.replace(/\s+/gu, " ").trim();
 const shown = (testID: string) => {
   const children: unknown = screen.getByTestId(testID).props.children;
-  return plain(Array.isArray(children) ? children.join("") : String(children));
+  // The room kept after a last word (src/ui/Txt.tsx `Room`) isn't one of its words.
+  return plain(
+    [children]
+      .flat()
+      .filter((one) => typeof one === "string")
+      .join(""),
+  );
 };
 const disabled = (testID: string) =>
   (screen.getByTestId(testID).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
@@ -943,10 +949,9 @@ test("confirmed again before its end: read at that instant, the review goes on (
   expect(sent("POST", RESERVE)[0]?.body).toMatchObject({ source: { price_version: 2 } });
 });
 
-test("until when to collect, how long it's kept, and the shop's page, from the review", async () => {
+test("until when to collect, said once, and the shop's page, from the review", async () => {
   await review(follow(RIZ, [awa()]));
   expect(screen.getByTestId("reserve-deadline")).toHaveTextContent(/À retirer avant le 10 décembre/u);
-  expect(screen.getByText(tb("reserve.holdDay"))).toBeTruthy();
   await press("reserve-shop");
   expect(screen).toHavePathname("/boutique/maison_awa");
 });

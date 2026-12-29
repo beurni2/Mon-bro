@@ -162,7 +162,7 @@ function statusOf(
         line: saidAt("reserve.endedAt", reservation.deadline, now),
       };
     case "cancelled":
-      return { icon: "check", title: tb("reserve.cancelledTitle"), body: tb("reserve.cancelledReleased"), line: null };
+      return { icon: "info", title: tb("reserve.cancelledTitle"), body: tb("reserve.cancelledReleased"), line: null };
     case "collected":
       return {
         icon: "check",

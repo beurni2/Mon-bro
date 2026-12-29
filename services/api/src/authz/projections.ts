@@ -1810,7 +1810,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
-    StorefrontPhoto: ["url", "width", "height"],
+    StorefrontPhoto: ["url", "small_url", "width", "height"],
     // The public page (getPublicStorefront; W03, B31): the storefront above, and the merchant's other
     // branches by their public id, name, zone and standing alone (T16); its prices in Le Prix du Jour that
     // count now, as the comparison has them (FQ51), and never another it registered (ai §1.2).

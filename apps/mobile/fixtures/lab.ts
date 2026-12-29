@@ -1442,7 +1442,8 @@ const awaFront = {
   name: "Maison Awa",
   locality: { id: "loc_ouagadougou", name: "Ouagadougou" },
   zone: { id: "zone_gounghin", name: "Gounghin" },
-  address: "Gounghin · Ouagadougou",
+  address: "Avenue du marché",
+  landmark: "face au grand portail",
   hours: (["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const).map((day) => ({
     day,
     opens: "08:00",
@@ -1460,6 +1461,7 @@ const awaGounghinShop = {
 };
 const awaShop = {
   front: awaFront,
+  photos: [] as string[],
   prices: [],
   plans: [],
   others: [awaPissyShop],
@@ -1474,7 +1476,7 @@ export const labShop = {
       ...awaFront,
       public_id: "bq_awa_pissy",
       zone: { id: "zone_pissy", name: "Pissy" },
-      address: "Pissy · Ouagadougou",
+      address: "Rue du marché",
     },
     others: [awaGounghinShop],
   },

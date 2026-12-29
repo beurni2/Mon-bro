@@ -110676,7 +110676,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Peut baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
+            "description": "« Peut encore baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
           },
           "starting_xof": {
             "type": "integer",
@@ -111675,7 +111675,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Peut baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
+            "description": "« Peut encore baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
           },
           "starting_xof": {
             "type": "integer",
@@ -125301,7 +125301,7 @@
         }
       },
       "StorefrontPhoto": {
-        "description": "A branch photo on its public storefront: the public derivative alone, stripped of its metadata (ADR-010; T14), without the id the shop's own forms use.",
+        "description": "A branch photo on its public storefront: the public derivatives alone, stripped of their metadata (ADR-010; T14), without the id the shop's own forms use.",
         "type": "object",
         "required": [
           "url",
@@ -125313,15 +125313,23 @@
             "type": "string",
             "format": "uri",
             "pattern": "^https://",
-            "description": "The public derivative."
+            "description": "The public derivative: the whole photo, at most 1 200 pixels a side. In the owner's preview, the photo itself, signed for an hour."
+          },
+          "small_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "The same photo, whole, at most 640 pixels a side: for a page that shows it before anyone opens it (T52). Its proportions are those of `width` and `height`. Absent until the worker has made it, and in the owner's preview: `url` then."
           },
           "width": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Of `url`, in pixels."
           },
           "height": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Of `url`, in pixels."
           }
         }
       },
