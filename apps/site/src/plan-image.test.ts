@@ -32,90 +32,96 @@ const amount = (xof: number | undefined) => formatAmount(xof ?? 0).replace(/\s/g
 const everyWord = (one: Plan): string => JSON.stringify(said(one));
 
 describe("planImage", () => {
-  it("says the provisional price with the most a buyer can pay, what is paid now, the count and its hour", () => {
-    const fan = plan("deposit");
-    expect(said(fan)).toEqual({
+  it("says the highest price a success can have, what it can fall to, the count and its hour (T28)", () => {
+    expect(said(plan("deposit"))).toEqual({
       head: "Plan d’offre",
       product: "Ventilateur sur pied 16 pouces",
       facts: null,
       shop: "Boutique A",
       zone: "Gounghin",
       panel: {
-        label: "Prix provisoire",
+        label: "Prix maximum, dès 10 acheteurs",
         main: "13 500 F CFA",
         amount: true,
-        lines: [
-          `Maximum · ${amount(fan.steps[0]?.priceXof)}`,
-          "Acompte · 3 000 F CFA",
-          "17 sur 30 acheteurs confirmés",
-        ],
+        lines: ["Peut encore baisser à 10 000 F CFA", "17 sur 30 acheteurs confirmés"],
       },
       foot: "Simulation — aucun argent réel · 3 décembre à 10 h · Voir le prix actuel dans Mon Bro",
     });
   });
 
-  it("says the highest price a success can have until enough have paid, and what it can fall to (T28)", () => {
+  it("never says a price of the moment without the most a buyer can pay (T28), nor what is paid now (ADR-086)", () => {
     const { panel, foot } = said(plan("first_buyers"));
     expect(panel).toEqual({
       label: "Prix maximum, dès 10 acheteurs",
       main: "13 500 F CFA",
       amount: true,
-      lines: ["Peut baisser à 10 000 F CFA", "Acompte · 3 000 F CFA", "4 sur 30 acheteurs confirmés"],
+      lines: ["Peut encore baisser à 10 000 F CFA", "4 sur 30 acheteurs confirmés"],
     });
+    const lower = plan("deposit", { confirmed: 20, priceXof: 12_000 });
+    expect(said(lower).panel).toEqual({
+      label: "Prix provisoire",
+      main: "12 000 F CFA",
+      amount: true,
+      lines: ["Peut encore baisser à 10 000 F CFA", "Maximum · 13 500 F CFA", "20 sur 30 acheteurs confirmés"],
+    });
+    for (const name of Object.keys(EXAMPLES)) expect(everyWord(plan(name)), name).not.toMatch(/Acompte|Paiement /u);
     expect(foot).toContain("Voir le prix actuel");
     // The shop's price without the plan isn't there: seen small, a price beside the price reads as one to pay.
     expect(said(plan("first_buyers", { startingXof: 15_000 })).panel).toEqual(panel);
     // One buyer is enough; and a price at the minimum below the most anyone pays (ADR-085).
     expect(said(plan("first_buyers", { minimum: 1, confirmed: 0 })).panel.label).toBe("Prix maximum");
     const kept = said(plan("first_buyers", { maximumXof: 15_000 })).panel;
-    expect([kept.label, kept.lines[0]]).toEqual(["Dès 10 acheteurs", "Maximum · 15 000 F CFA"]);
+    expect([kept.label, kept.lines[1]]).toEqual(["Dès 10 acheteurs", "Maximum · 15 000 F CFA"]);
     // One price for all falls to nothing lower.
-    expect(said(plan("first_buyers", { lowestXof: 13_500 })).panel.lines).toHaveLength(2);
+    expect(said(plan("first_buyers", { lowestXof: 13_500 })).panel.lines).toEqual(["4 sur 30 acheteurs confirmés"]);
   });
 
-  it("says why nobody new can take part now, and its price stays provisional while payments are checked", () => {
-    for (const [name, head] of [
-      ["full_for_now", "Plan d’offre · Complet pour le moment"],
-      ["suspended", "Plan d’offre · Pas de nouveaux acheteurs pour le moment"],
-      ["verifying", "Plan d’offre · Vérification des derniers paiements"],
+  it("says why nobody new can take part now, and nothing lower where the price can't fall for whoever joins", () => {
+    for (const [name, head, falls] of [
+      ["full_for_now", "Plan d’offre · Complet pour le moment", true],
+      ["suspended", "Plan d’offre · Pas de nouveaux acheteurs pour le moment", false],
+      ["verifying", "Plan d’offre · Vérification des derniers paiements", false],
     ] as const) {
-      const image = said(plan(name));
-      expect(image.head).toBe(head);
-      expect(image.panel.label).toBe("Prix provisoire");
-      expect(image.panel.lines).toHaveLength(3);
+      const at = (priceXof: number) => said(plan(name, { priceXof, maximumXof: 13_500, lowestXof: 10_000 }));
+      expect(at(13_500).head).toBe(head);
+      expect(at(13_500).panel.label).toBe("Prix maximum, dès 10 acheteurs");
+      expect(at(12_000).panel.label).toBe("Prix provisoire");
+      expect(at(12_000).panel.lines).toContain("Maximum · 13 500 F CFA");
+      expect(at(12_000).panel.lines.includes("Peut encore baisser à 10 000 F CFA"), name).toBe(falls);
     }
     for (const name of ["successful", "unsuccessful", "cancelled"]) {
       expect(said(plan(name, { closedToNew: "stopped" })).head).toBe("Plan d’offre");
     }
   });
 
-  it("names the pack its title doesn't state, a used product, a full payment and the fees in it", () => {
+  it("names the pack its title doesn't state, a used product, and fees apart from the price (T32)", () => {
     const rice = plan("full_payment");
     expect(said(rice).product).toBe("Riz parfumé Marque du Marché · sac de 25 kg");
     const unsaid = plan("full_payment", { title: "Riz parfumé Marque du Marché", pack: "sac de 25 kg" });
     expect(said(rice).facts).toBeNull();
     expect(said(unsaid).facts).toBe("sac de 25 kg");
     expect(said({ ...unsaid, condition: "used" }).facts).toBe("D’occasion · sac de 25 kg");
-    expect(said(rice).panel.lines[1]).toBe(`Paiement intégral · ${amount(rice.steps[0]?.priceXof)}`);
-    const { payment } = rice;
-    expect(said({ ...rice, payment: { ...payment, feesXof: 150, totalXof: 14_150 } }).panel.lines[1]).toBe(
-      "Paiement et frais · 14 150 F CFA",
-    );
-    const deposit = plan("deposit", { condition: "used" });
-    expect(said(deposit).facts).toBe("D’occasion");
-    expect(said({ ...deposit, payment: { ...deposit.payment, feesXof: 50, totalXof: 3_050 } }).panel.lines[1]).toBe(
-      "Acompte et frais · 3 050 F CFA",
-    );
+    expect(said(plan("deposit", { condition: "used" })).facts).toBe("D’occasion");
+    const { payment } = plan("deposit");
+    const withFees = { payment: { ...payment, feesXof: 50, totalXof: payment.totalXof + 50 } };
+    expect(said(plan("deposit", withFees)).panel.lines).toEqual([
+      "Peut encore baisser à 10 000 F CFA",
+      "Frais à part",
+      "17 sur 30 acheteurs confirmés",
+    ]);
+    const lower = plan("deposit", { ...withFees, confirmed: 20, priceXof: 12_000 });
+    expect(said(lower).panel.lines[1]).toBe("Maximum · 13 500 F CFA, frais à part");
+    expect(said(plan("scheduled", withFees)).panel.lines[2]).toBe("Frais à part");
   });
 
-  it("says no price of the moment before the opening: when it opens, and the most it can be", () => {
+  it("says no price of the moment before the opening: when it opens, the most it can be, and the least", () => {
     const solar = plan("scheduled");
     const { panel, foot } = said(solar);
     expect(panel).toEqual({
       label: "Ouvre le",
       main: "2 décembre à 10 h",
       amount: false,
-      lines: [`Maximum · ${amount(solar.steps[0]?.priceXof)}`, "Acompte · 15 000 F CFA"],
+      lines: [`Maximum · ${amount(solar.steps[0]?.priceXof)}`, "Peut encore baisser à 70 000 F CFA"],
     });
     expect(foot).toMatch(/ · Voir le plan dans Mon Bro$/u);
   });
