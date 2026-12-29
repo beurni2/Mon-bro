@@ -105,10 +105,10 @@ export type HomePackView = DayPackView & {
   tile: { price: string; confirmed: string; shops: string | null } | null;
 };
 
-/** A pack on Accueil (B04): its line in the list, and when its lowest price was confirmed, since no shop
- * is named beside it. */
-export function homePackViewOf(pack: DayPack, now: number): HomePackView {
-  const view = packViewOf(pack, now);
+/** A pack on its card (B04, B10): its line, and when its lowest price was confirmed, since no shop is named beside
+ * it. */
+export function homePackViewOf(pack: DayPack, now: number, noneKnown = true): HomePackView {
+  const view = packViewOf(pack, now, noneKnown);
   if (pack.lowest === null || !counts(pack.lowest, now)) return { ...view, confirmed: null, tile: null };
   const when = confirmedWhen(pack.lowest.confirmedAt, now);
   const words = pack.shops === 1 ? "daily.onlyConfirmed" : "daily.lowestConfirmed";

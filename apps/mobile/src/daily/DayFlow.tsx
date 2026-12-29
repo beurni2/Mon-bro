@@ -45,7 +45,7 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { usePackAlert } from "./AlertFlow.tsx";
 import { answersNow, answersWords, askWordsOf, endsOf, isOpen, zonesToAsk } from "./askWords.ts";
 import { beyond, changedAt, dayFoundOf, dayNeedsOf, namedOr, type DayFound } from "./dayGuided.ts";
-import { countHolds, endsOfPacks, packViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
+import { countHolds, endsOfPacks, homePackViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
 import {
   cut,
   noneIsKnown,
@@ -292,7 +292,7 @@ export function DayListScreen() {
       words={words}
       onWords={onWords}
       onSubmit={ask}
-      packs={list ? (found?.packs.slice(0, MOST_SHOWN).map((one) => packViewOf(one, now, noneKnown)) ?? []) : null}
+      packs={list ? (found?.packs.slice(0, MOST_SHOWN).map((one) => homePackViewOf(one, now, noneKnown)) ?? []) : null}
       otherFormats={found?.otherFormats ?? false}
       capped={found ? cappedOf(found) : null}
       followed={found !== null}
