@@ -462,6 +462,8 @@ export interface Staff {
 
 /** The world the API's own matrix runs in: World, with what the sign-in's cells make for themselves. */
 export interface PlantedWorld extends World {
+  /** Every instant kept once all was planted, in microseconds, as a list's cursor writes it: no code drawn since is in one. */
+  readonly instants: readonly number[];
   /**
    * A fresh synthetic number, planted as a sentinel no answer or log may carry (the answer has its
    * last two digits only), with its code fixed and planted the same way.
@@ -1775,11 +1777,11 @@ const PLANTED_CODES = new Set<string>();
 
 /**
  * Every sum worked out from planted ones, as an answer writes it: from two of them in this process (`drawnBeside`), and
- * from the amounts of a planted world, each branch's sums among them (`keepApartFrom`). No number or code drawn here
- * later is in one. Another part's are drawn in its own, and some totals aren't here (docs/LIMITATIONS.md, 26 December 2026).
+ * from the amounts of a planted world, each branch's sums among them, and its instants (`keepApartFrom`). No number or
+ * code drawn here later is in one. Another part's are drawn in its own, and some totals aren't here (docs/LIMITATIONS.md, 26 December 2026).
  */
 const DRAWN_SUMS: string[] = [];
-/** Codes and numbers drawn from now on are in none of these amounts. */
+/** Codes and numbers drawn from now on are in none of these amounts, or instants in microseconds. */
 export function keepApartFrom(amounts: Iterable<number>): void {
   for (const digits of new Set(Array.from(amounts, String))) if (digits.length >= 6) DRAWN_SUMS.push(digits);
 }
@@ -1941,8 +1943,9 @@ const RESERVED_READS: readonly string[] = ["getReservation", "listMyReservations
  * How the instants an answer may show start when a list's `next_cursor` writes them in microseconds: 1798282343000000 for
  * 26 December 2026 at 10 h 52. Those of a run share their first eight digits for a hundred seconds, so a code in them is
  * in every cursor of that moment (`ci` run 51937224601): 798282, or 982823. They're the world's fixed days, and from
- * three days before the run to eight after it. A cursor's last digits can still hold a code by chance: about one
- * code and one cursor in 125 000 (docs/LIMITATIONS.md, 26 December 2026).
+ * three days before the run to eight after it. The last digits of an instant kept once the world is planted hold no code
+ * drawn from then on (`instantsKept`). Those of one that comes later, or beside a code drawn before, still can by
+ * chance: about one code and one cursor in 125 000 (docs/LIMITATIONS.md, 26 December 2026).
  */
 const DATES: readonly string[] = [
   ...[DAY_BEFORE, AT, PRICED_AT].map((at) => Date.parse(at)),
@@ -1990,6 +1993,27 @@ async function amountsKept(sql: Sql, clock: Clock): Promise<number[]> {
     }
     return amounts;
   });
+}
+
+/**
+ * Every instant the database keeps, now, in microseconds, as a list's `next_cursor` writes the one it ends on: nearly
+ * always one of these, and once one worked out from it (`settlesSince`, services/api/src/money/payment-reads.ts).
+ */
+async function instantsKept(sql: Sql): Promise<number[]> {
+  const columns = await sql<{ table: string; column: string }[]>`
+    SELECT c.table_name AS table, c.column_name AS column
+    FROM information_schema.columns c
+    JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+    WHERE c.table_schema = 'app' AND t.table_type = 'BASE TABLE' AND c.data_type = 'timestamp with time zone'`;
+  if (columns.length === 0) throw new Error("privacy: no instant is kept anywhere");
+  const instants = new Set<number>();
+  for (const { table, column } of columns) {
+    const kept = await sql<{ micros: number }[]>`
+      SELECT DISTINCT (extract(epoch FROM ${sql(column)}) * 1000000)::bigint::float8 AS micros
+      FROM ${sql(`app.${table}`)} WHERE isfinite(${sql(column)})`;
+    for (const { micros } of kept) instants.add(micros);
+  }
+  return [...instants];
 }
 
 const STUDIO = ["studio.support", "studio.finance", "studio.admin"] as const;
@@ -8589,9 +8613,13 @@ export async function plantWorld(
     return staffUsers[role];
   }
 
-  // Every amount kept, and what each branch's money comes to: a sale's share, a payout, their sums. The matrix draws a code for each of its sign-ins from here on, hundreds of them, and one that such a sum
-  // held by chance read as a leak (`ci` runs 52115781581 and 52116401724).
+  // Every amount kept, and what each branch's money comes to: a sale's share, a payout, their sums; and every instant, as
+  // a list's cursor writes it. The matrix draws a code for each of its sign-ins from here on, hundreds of them, and one
+  // that such a sum or an instant's last digits held by chance read as a leak (`ci` runs 52115781581, 52116401724 and
+  // 52417872554).
   keepApartFrom(await amountsKept(sql, clock));
+  const instants = await instantsKept(sql);
+  keepApartFrom(instants);
 
   // Something Mon Bro does by itself, due long before anything else here and never done: since when, for administrators
   // alone (spec §33). It names nobody, and no worker runs beside the matrix.
@@ -8972,6 +9000,7 @@ export async function plantWorld(
       written: [searched, tooFew],
     },
     images,
+    instants,
     async remove() {
       await sql`DELETE FROM app.job WHERE subject_id = ${undone}`;
       await sql.begin((tx) => removePaidOrders(tx, tx`SELECT NULL::text WHERE false`, [payments.unasked.id]));

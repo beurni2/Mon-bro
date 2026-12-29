@@ -4,9 +4,11 @@
 // (./matrix-part.ts): this file plays the first, and checks the matrix as a whole.
 import { HANDLERS } from "@monbro/api";
 import { expect, it } from "vitest";
+import { appSql } from "../database.ts";
 import { ACTIVE_ROLES, MATRIX, PENDING, ROLES } from "./matrix.ts";
 import { matrixPart, PARTS, rowsOf } from "./matrix-part.ts";
 import { documentOperations } from "./operations.ts";
+import { plantedCode } from "./world.ts";
 
 matrixPart("getHealth", ({ world, codes }) => {
   it("lists section 9's roles, each either in the world now or pending with the slice that makes it", async () => {
@@ -58,6 +60,25 @@ matrixPart("getHealth", ({ world, codes }) => {
     expect(
       world().sentinels.some((sentinel) => sentinel.forms.includes(code ?? "") && sentinel.visibleTo.length === 0),
     ).toBe(true);
+  });
+
+  it("draws no code that an instant of the world holds, as a list's cursor writes it", async () => {
+    const { instants, payouts } = world();
+    const written = instants.map(String);
+    const sql = appSql(1);
+    try {
+      // As `listBranchPayouts` writes them (services/api/src/branch-money.ts).
+      const listed = await sql<{ micros: string }[]>`
+        SELECT (extract(epoch FROM created_at) * 1000000)::int8::text AS micros
+        FROM app.payout WHERE id = ANY(${Object.values(payouts).map(({ id }) => id)})`;
+      expect(listed).toHaveLength(Object.keys(payouts).length);
+      expect(written).toEqual(expect.arrayContaining(listed.map(({ micros }) => micros)));
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+    // One code in about 240 is in one of them: of 4,000 drawn without a look, some would be.
+    const drawn = Array.from({ length: 4_000 }, plantedCode);
+    expect(drawn.filter((code) => written.some((micros) => micros.includes(code)))).toEqual([]);
   });
 
   it("has one row for each operation the API builds, and none for any other", () => {
