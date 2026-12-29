@@ -24,6 +24,7 @@ import { useRecordForms } from "../record-forms.ts";
 import { Refused } from "../refused.tsx";
 import { StatusPanel } from "../status.tsx";
 import { EntryChoices, type Listed } from "./entry-choices.tsx";
+import { newProductHref } from "./produits/links.ts";
 import { submissionStep } from "./submission-actions.ts";
 import { formFor, review, type Choice, type SubmissionForm, type SubmissionState } from "./submission-form.ts";
 import type { Prepared } from "./submission-steps.ts";
@@ -529,7 +530,7 @@ function Prepare({ id, prepared }: { readonly id: string; readonly prepared: Pre
           {t(PREPARED[prepared.kind], { id: prepared.kind === "ready" ? prepared.choice.id : prepared.id })}
         </p>
       )}
-      <Link className="secondary-button" href={`/catalogue/produits/nouvelle-variante?${proposal}`} prefetch={false}>
+      <Link className="secondary-button" href={newProductHref({ proposal: id })} prefetch={false}>
         {t("catalog.decide.openEditor")}
       </Link>
       <p>{t("catalog.decide.orSearch")}</p>

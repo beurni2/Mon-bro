@@ -47,21 +47,11 @@ const RECORDS: Readonly<Record<string, string>> = {
 };
 
 const SENDS: readonly Send[] = [
-  // A product's photo is put by its own page (photos.spec.ts).
+  // A product's photo is put by its own page, and a product added on its own (photos.spec.ts, add-product.spec.ts).
   ...FORMS.map((form) => {
     const record = RECORDS[form.operation];
     return record === undefined ? form : { ...form, record };
   }),
-  {
-    name: "a new family",
-    path: "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
-    answers: { listStudioCategories: "example=web-categories" },
-    fill: async (page) => {
-      await text(page, "Nom").fill("Smart TV 32 pouces");
-    },
-    send: "Créer le brouillon",
-    operation: "createCatalogFamily",
-  },
   {
     name: "a locality's zone closed",
     path: "/reglages/localites",

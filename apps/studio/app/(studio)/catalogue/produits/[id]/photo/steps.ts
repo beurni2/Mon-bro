@@ -6,7 +6,8 @@
 //    public sizes are waited for, so a published product is never without the photo it had and the one it's given;
 // 2. it goes on the product's draft (`saveCatalogVersion`), which changes nothing else;
 // 3. a published product whose photo is all that changes is published with it (`publishCatalogEntry`). One never
-//    published, or whose draft holds other changes, keeps it in its draft: publishing them is the operator's to decide.
+//    published, or whose draft holds other changes, keeps it in its draft: publishing them is the operator's to decide,
+//    unless it's being added now (`first`; ../../nouveau/steps.ts).
 // Each time, what's already done is read first and never done twice: so after a stop, a lost answer or a double press,
 // the same press takes up where it stopped. Each write names the version just read (`If-Match`); what moved between the
 // two is read once more. A product whose photo someone else changed since the page read it is said so, and keeps theirs.
@@ -53,6 +54,8 @@ export interface Placing {
   readonly photo: string | null;
   /** What the operator says of a photo they send; null for one already approved. */
   readonly words: PhotoWords | null;
+  /** A product just made, published with its photo (ADR-083): its first draft holds nothing else to decide. */
+  readonly first?: boolean;
 }
 
 /** The commands' keys, and how far the photo has come, for what the page says when it stops there. */
@@ -235,7 +238,7 @@ const names = (version: EntryVersion | undefined, photo: string | null): boolean
 
 /** Puts the photo on the product. */
 export async function place(from: PlaceState, asked: Placing, auth: Auth): Promise<PlaceOutcome> {
-  const { entryId, shown, photo } = asked;
+  const { entryId, shown, photo, first = false } = asked;
   let state = from;
   if (photo !== null) {
     const approved = await approve(state, { ...asked, photo }, auth);
@@ -281,9 +284,9 @@ export async function place(from: PlaceState, asked: Placing, auth: Auth): Promi
     }
     state = { ...state, saved: true };
     const { draft, published } = entry;
-    if (published === undefined) return { kind: "done", state, published: false };
+    if (published === undefined && !first) return { kind: "done", state, published: false };
     if (draft === undefined) return { kind: "done", state, published: true };
-    if (!photoAlone(published, draft)) return { kind: "done", state, published: false };
+    if (published !== undefined && !photoAlone(published, draft)) return { kind: "done", state, published: false };
     const body = { draft_number: draft.number };
     const publish = await keyFor(
       state.publish,

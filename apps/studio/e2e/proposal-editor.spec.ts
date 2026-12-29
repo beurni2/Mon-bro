@@ -1,12 +1,10 @@
-// S02's "Préparer un produit" against the contract's mock (slice 4c; cat §3.2, §6.1;
+// S02's "Préparer un produit" against the contract's mock (slice 4c; cat §3.2, §6.1; ADR-083;
 // FQ79; T7, T9, T54, T71): from the approval of the Télésahel 43TS proposal
-// (e2e/submission-fixtures.ts), the editor offers its category's families, starts the new variant's
-// form from the shop's words and attributes, creates the draft with the proposal kept, and the
-// draft's page leads back to the approval with the variant chosen. Then a variant not published yet,
-// one that can't be chosen, one of another category, a proposal no longer waiting, a proposal
-// missing, a category with no family, a search among its families, a family the proposal states
-// otherwise or of another category, the shop's barcode left to check, a family created for the
-// proposal, and the refused states.
+// (e2e/submission-fixtures.ts), "Ajouter un produit" starts from the shop's words and attributes, its
+// description beside the form, creates the draft with the proposal kept, and the draft's page leads
+// back to the approval with the variant chosen. Then a variant not published yet, one that can't be
+// chosen, one of another category, a proposal no longer waiting or missing, a general product the
+// proposal states otherwise, the shop's barcode left to check, and the refused state.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { accessible, box, fact, mock, plant, resetSeen, scripted, seenByApi, shoot, studioSession } from "./helpers.ts";
@@ -14,16 +12,18 @@ import { PLANTED_BUYER } from "./submission-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PROPOSAL = "/catalogue/cpr_telesahel_43ts";
-const EDITOR = "/catalogue/produits/nouvelle-variante?proposition=cpr_telesahel_43ts";
-const IN_TV43 = "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43&proposition=cpr_telesahel_43ts";
+const NEW = "/catalogue/produits/nouveau";
+const EDITOR = `${NEW}?proposition=cpr_telesahel_43ts`;
+const LISTED = { listStudioCatalog: "example=web-tv-families" } as const;
 const TELESAHEL = "var_telesahel_43ts";
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const actions = (page: Page) => page.getByRole("region", { name: "Actions", exact: true });
 /** The form of the action that's open on the proposal's page. */
 const form = (page: Page) => actions(page).locator("details[open]");
-const fields = (page: Page) => page.locator("form.edit-form");
-/** The product as the shop describes it, beside the family's choice and the form. */
+const fields = (page: Page) => page.locator("form.add-product");
+const select = (page: Page, name: string) => fields(page).getByRole("combobox", { name, exact: true });
+/** The product as the shop describes it, beside the form. */
 const described = (page: Page) => page.getByRole("complementary", { name: "Description de la boutique" });
 const sent = async (path: string, method?: string) =>
   (await seenByApi()).filter((r) => r.path.split("?")[0] === path && (method === undefined || r.method === method));
@@ -67,11 +67,11 @@ async function onlyTheDescription(page: Page): Promise<void> {
   }
 }
 
-test("from the approval, the editor offers the families of the proposal's category, the archived one left out, and says which one the proposal states otherwise", async ({
+test("from the approval, a product is added from the proposal's words and attributes, in a general product that states its own; no image of the shop's, and the draft opens with the way back to the proposal (T9, T54, T71)", async ({
   page,
   context,
 }) => {
-  await signIn(context, { listStudioCatalog: "example=web-tv-families" });
+  await signIn(context, LISTED);
   await page.goto(PROPOSAL);
   await actions(page).locator("summary").filter({ hasText: "Préparer un produit" }).click();
   // Publishing a variant approves nothing by itself (studio §6.2).
@@ -81,89 +81,63 @@ test("from the approval, the editor offers the families of the proposal's catego
   const open = form(page).getByRole("link", { name: "Ouvrir l’éditeur" });
   await expect(open).toHaveAttribute("href", EDITOR);
   await expect(open).not.toHaveAttribute("target", /.+/u);
-  await resetSeen();
   await open.click();
 
-  await expect(title(page)).toHaveText("Choisir le produit général");
+  await expect(title(page)).toHaveText("Ajouter un produit");
+  await expect(fields(page).getByRole("link", { name: "Annuler" })).toHaveAttribute("href", PROPOSAL);
+  // Said once: that it's prefilled, and from what.
   await expect(
-    page.getByText("Pour la proposition cpr_telesahel_43ts · Maison Awa · Gounghin", { exact: true }),
+    page.getByText(/^Prérempli d’après la proposition de la boutique\s: vérifiez chaque champ\.$/u),
   ).toBeVisible();
-  expect((await sent("/v1/studio/catalog-entries")).map((r) => r.path)).toEqual([
-    "/v1/studio/catalog-entries?kind=family&category_id=cat_televiseurs",
+  // Its category is the proposal's; its general product, the operator's to choose, never an archived one.
+  await expect(select(page, "Catégorie")).toHaveValue("cat_televiseurs");
+  const family = select(page, "Produit général");
+  await expect(family).toHaveValue("");
+  await expect(family.getByRole("option")).toHaveText([
+    "Choisir…",
+    "Smart TV 43 pouces",
+    "Smart TV 32 pouces (brouillon)",
+    "Un autre, à créer…",
   ]);
-  // The search among the category's families first, then a line each, then a new one.
-  const families = page.getByRole("region", { name: "Produits généraux de la catégorie Téléviseurs" });
-  await expect(
-    families.getByRole("searchbox", { name: "Chercher un produit général de cette catégorie" }),
-  ).toBeVisible();
-  await expect(families.getByRole("listitem")).toHaveText([
-    /^Smart TV 43 pouces\s*Écran\s: 43\spouces\s*Ajouter le produit exact à ce produit général Smart TV 43 pouces$/u,
-    /^Smart TV 32 pouces\s*Écran\s: 32\spouces\s*La proposition indique Écran\s: 43\spouces\.\s*Brouillon · pas encore visible\s*Ajouter le produit exact à ce produit général Smart TV 32 pouces$/u,
-  ]);
-  await expect(page.getByText("Smart TV 55 pouces")).toHaveCount(0);
-  await expect(
-    families.getByRole("link", { name: "Ajouter le produit exact à ce produit général Smart TV 43 pouces" }),
-  ).toHaveAttribute("href", IN_TV43);
-  await expect(page.getByRole("link", { name: "Créer un produit général dans cette catégorie" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs&proposition=cpr_telesahel_43ts",
-  );
-  await expect(families).not.toContainText("D’autres produits généraux");
-  // The shop's description beside them, its facts by name; the way back under it.
+  // The shop's description beside the form, its facts by name.
   await expect(described(page)).toContainText(/Télésahel 43TS\s+· Smart TV 43 pouces/u);
   await expect(fact(described(page), "Catégorie")).toHaveText("Téléviseurs");
   await expect(fact(described(page), "État vendu")).toHaveText("Neuf");
-  await expect(page.getByText(/La photo de la boutique ne devient jamais/u)).toHaveCount(0);
+  await expect(described(page).getByRole("heading", { name: "Non repris dans le formulaire" })).toHaveCount(0);
+  await expect(described(page)).toContainText("La photo de la boutique ne devient jamais celle du produit");
   await expect(described(page).getByRole("link", { name: "Revenir à la proposition" })).toHaveAttribute(
     "href",
     PROPOSAL,
   );
   await onlyTheDescription(page);
-  await accessible(page);
-  await shoot(page, "S02-nouvelle-variante-famille", ["1280", "390"]);
-});
+  await scripted(page, "form.add-product");
 
-test("the form starts from the proposal's words and attributes, its family's values read and no image; the draft opens with the way back to the proposal (T71; T54)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, {
+  // One the proposal states otherwise says so, and what it says itself.
+  await family.selectOption("prd_smart_tv_32");
+  await expect(fields(page)).toContainText(/La proposition indique Écran\s: 43\spouces\./u);
+  await family.selectOption("prd_smart_tv_43");
+  await expect(fields(page)).not.toContainText("La proposition indique");
+  const text = (name: string) => fields(page).getByRole("textbox", { name, exact: true });
+  await expect(text("Marque")).toHaveValue("Télésahel");
+  await expect(text("Référence fabricant")).toHaveValue("43TS");
+  await expect(text("Nom affiché")).toHaveValue("Télésahel 43TS · 43\u00a0pouces");
+  await expect(fields(page).getByRole("checkbox", { name: "Neuf" })).toBeChecked();
+  await expect(fields(page).getByRole("checkbox", { name: "Occasion" })).not.toBeChecked();
+  await expect(text("Écran")).toHaveCount(0);
+  // What it said there is read before the press, not folded away.
+  await expect(select(page, "Wi-Fi")).toBeVisible();
+  await expect(select(page, "Wi-Fi")).toHaveValue("true");
+  await accessible(page);
+  await shoot(page, "S02-nouveau-produit-proposition");
+
+  await choose(context, {
+    ...LISTED,
     getStudioCatalogEntry: "example=web-entries-for-proposal",
     createCatalogVariant: "example=web-variant-for-proposal",
   });
-  await page.goto(IN_TV43);
-  await expect(title(page)).toHaveText("Ajouter un produit exact");
-  await expect(page.getByText("Produit général · Smart TV 43 pouces", { exact: true })).toBeVisible();
-  const form = fields(page);
-  // Said once, over the form: that it's prefilled, and from what.
-  await expect(
-    page.getByText(/^Prérempli à partir de la proposition cpr_telesahel_43ts\s: vérifiez chaque champ/u),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("group", { name: "Marque et référence" }).getByRole("radio", { name: /^Avec une marque/u }),
-  ).toBeChecked();
-  await expect(form.getByRole("textbox", { name: "Titre" })).toHaveValue("Smart TV 43 pouces");
-  await expect(form.getByRole("textbox", { name: "Marque" })).toHaveValue("Télésahel");
-  await expect(form.getByRole("textbox", { name: "Référence fabricant" })).toHaveValue("43TS");
-  await expect(form.getByRole("combobox", { name: "Wi-Fi" })).toHaveValue("true");
-  // The family's screen stays its own, read.
-  await expect(form.getByRole("textbox", { name: "Écran" })).toHaveCount(0);
-  await expect(form.getByRole("checkbox", { name: "Neuf" })).toBeChecked();
-  await expect(form.getByRole("checkbox", { name: "Occasion" })).not.toBeChecked();
-  await expect(described(page)).toContainText(/Télésahel 43TS\s+· Smart TV 43 pouces/u);
-  await expect(described(page)).not.toContainText("La proposition indique");
-  await expect(described(page).getByRole("heading", { name: "Non repris dans le formulaire" })).toHaveCount(0);
-  await expect(described(page)).toContainText("La photo de la boutique ne devient jamais celle du produit");
-  await expect(page.getByRole("link", { name: "Choisir un autre produit général" })).toHaveAttribute("href", EDITOR);
-  await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", PROPOSAL);
-  await onlyTheDescription(page);
-  await accessible(page);
-  await shoot(page, "S02-nouvelle-variante-proposition");
-
-  await scripted(page, "form.edit-form");
-  await form.getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TS · 43 pouces");
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page.getByRole("status", { name: "Brouillon créé" })).toBeVisible();
+  await resetSeen();
+  await page.getByRole("button", { name: "Garder pour plus tard" }).click();
+  await expect(page.getByRole("status", { name: "Produit gardé en brouillon" })).toBeVisible();
   // The address loses `?cree=1` and keeps the proposal.
   await expect(page).toHaveURL(/\/catalogue\/produits\/var_telesahel_43ts\?proposition=cpr_telesahel_43ts$/u);
   const posts = await sent("/v1/studio/catalog-variants", "POST");
@@ -172,7 +146,7 @@ test("the form starts from the proposal's words and attributes, its family's val
   // No image: the shop's reference photo never becomes the catalog's (T71).
   expect(posts[0]?.body).toEqual({
     family_id: "prd_smart_tv_43",
-    title: "Télésahel 43TS · 43 pouces",
+    title: "Télésahel 43TS · 43\u00a0pouces",
     brand: "Télésahel",
     model: "43TS",
     generic: false,
@@ -189,11 +163,6 @@ test("the form starts from the proposal's words and attributes, its family's val
   );
   const toProposal = back.getByRole("link", { name: "Revenir à la proposition" });
   await expect(toProposal).toHaveAttribute("href", `${PROPOSAL}?approuver=${TELESAHEL}`);
-  // Its family wasn't prepared for the proposal: it opens as any product.
-  await expect(fact(page, "Produit général").getByRole("link")).toHaveAttribute(
-    "href",
-    "/catalogue/produits/prd_smart_tv_43",
-  );
   // Outlined, at its words' width (studio §4.4).
   await expect(toProposal).toHaveClass(/secondary-button/u);
   expect((await box(toProposal)).height).toBeGreaterThanOrEqual(48);
@@ -350,19 +319,19 @@ test("a variant not published yet, one that can't be chosen or read, and a propo
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries/"))).toHaveLength(0);
 });
 
-test("the editor says when the proposal is missing or no longer waiting, when its category has no family or more, and when a family states it otherwise (T7)", async ({
+test("a proposal missing or no longer waiting has no product to add; the shop's barcode is left beside the form to check (T7; cat §3.3)", async ({
   page,
   context,
 }) => {
   await signIn(context, { getStudioCatalogProposal: "code=404" });
-  await page.goto("/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43&proposition=cpr_inconnue");
+  await page.goto(`${NEW}?categorie=cat_televiseurs&proposition=cpr_inconnue`);
   await expect(title(page)).toHaveText("Proposition introuvable");
-  await expect(page.getByRole("link", { name: "Ajouter un produit exact sans proposition" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Ajouter un produit sans proposition" })).toHaveAttribute(
     "href",
-    "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
+    `${NEW}?categorie=cat_televiseurs`,
   );
   await resetSeen();
-  await page.goto("/catalogue/produits/nouvelle-variante?proposition=..%2Fstudio");
+  await page.goto(`${NEW}?proposition=..%2Fstudio`);
   await expect(title(page)).toHaveText("Proposition introuvable");
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-proposals"))).toHaveLength(0);
 
@@ -375,82 +344,11 @@ test("the editor says when the proposal is missing or no longer waiting, when it
   await expect(page.getByRole("link", { name: "Revenir à la proposition" })).toHaveAttribute("href", PROPOSAL);
   await accessible(page);
 
-  await choose(context, { listStudioCatalog: "example=web-no-families" });
+  await choose(context, { ...LISTED, getStudioCatalogProposal: "example=web-proposal-v2-barcode" });
   await page.goto(EDITOR);
-  await expect(
-    page.getByText(
-      /^Aucun produit général de cette catégorie ne peut recevoir de produit exact\s: créez d’abord un produit général\.$/u,
-    ),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Créer un produit général dans cette catégorie" })).toBeVisible();
-  await page.goto(`${EDITOR}&q=oled`);
-  await expect(
-    page.getByText(/^Aucun produit général de cette catégorie ne correspond à «\soled\s»\.$/u),
-  ).toBeVisible();
-
-  // More than the first page: a search among the category's families keeps the proposal.
-  await choose(context, { listStudioCatalog: "example=web-tv-families-more" });
-  await page.goto(EDITOR);
-  await expect(
-    page.getByText(/^D’autres produits généraux existent dans cette catégorie\s: cherchez-le par son nom\.$/u),
-  ).toBeVisible();
-  await resetSeen();
-  await page.getByRole("searchbox", { name: "Chercher un produit général de cette catégorie" }).fill("43 pouces");
-  await expect(page).toHaveURL(
-    /\/catalogue\/produits\/nouvelle-variante\?proposition=cpr_telesahel_43ts&q=43\+pouces$/u,
-  );
-  await expect(page.getByRole("searchbox", { name: "Chercher un produit général de cette catégorie" })).toHaveValue(
-    "43 pouces",
-  );
-  expect((await sent("/v1/studio/catalog-entries")).map((r) => r.path)).toEqual([
-    "/v1/studio/catalog-entries?kind=family&category_id=cat_televiseurs&q=43+pouces",
-  ]);
-  await expect(page.getByRole("link", { name: "Voir les produits généraux de la catégorie" })).toHaveAttribute(
-    "href",
-    EDITOR,
-  );
-  await accessible(page);
-
-  // The categories unread: the category by its id, said.
-  await choose(context, { listStudioCatalog: "example=web-tv-families", listStudioCategories: "code=502" });
-  await page.goto(EDITOR);
-  await expect(page.getByRole("heading", { name: "Produits généraux de la catégorie cat_televiseurs" })).toBeVisible();
-  await expect(page.getByText(/^Les catégories ne peuvent pas être lues pour le moment/u)).toBeVisible();
-
-  await choose(context, { listStudioCatalog: "code=502" });
-  await page.goto(EDITOR);
-  await expect(page.getByRole("alert", { name: "Produit indisponible" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", EDITOR);
-
-  // A family whose screen the proposal states otherwise: said beside the form, with the way back.
-  await choose(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
-  await page.goto("/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_32&proposition=cpr_telesahel_43ts");
-  await expect(described(page)).toContainText(/La proposition indique Écran\s: 43\spouces\./u);
-  await expect(page.getByRole("link", { name: "Choisir un autre produit général" })).toHaveAttribute("href", EDITOR);
-  await expect(fields(page).getByRole("combobox", { name: "Wi-Fi" })).toHaveValue("true");
-  await accessible(page);
-  await shoot(page, "S02-nouvelle-variante-proposition-autre-famille", ["1280"]);
-
-  // A family of another category: its schema is its own, and the form says so.
-  await page.goto("/catalogue/produits/nouvelle-variante?famille=prd_ecrans_divers&proposition=cpr_telesahel_43ts");
-  await expect(
-    page.getByText(
-      /^Le produit général Écrans divers n’est pas dans la catégorie de la proposition \(Téléviseurs\)\s: le formulaire suit les caractéristiques de sa propre catégorie/u,
-    ),
-  ).toBeVisible();
-  await expect(described(page).getByRole("heading", { name: "Non repris dans le formulaire" })).toBeVisible();
-});
-
-test("the shop's barcode is left beside the form, for the operator to check before typing it (cat §3.3)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, {
-    getStudioCatalogProposal: "example=web-proposal-v2-barcode",
-    getStudioCatalogEntry: "example=web-entries-for-proposal",
-  });
-  await page.goto(IN_TV43);
-  await expect(fields(page).getByRole("textbox", { name: "Code-barres vérifié" })).toHaveValue("");
+  await scripted(page, "form.add-product");
+  await select(page, "Produit général").selectOption("prd_smart_tv_43");
+  await expect(fields(page).getByRole("textbox", { name: "Code-barres vérifié", includeHidden: true })).toHaveValue("");
   // What the form couldn't take, under the description.
   const left = described(page).getByRole("region", { name: "Non repris dans le formulaire" });
   await expect(left).toContainText(/Code-barres indiqué, à vérifier avant de le saisir\s+: 6181234567890/u);
@@ -458,39 +356,36 @@ test("the shop's barcode is left beside the form, for the operator to check befo
   await expect(described(page).getByText(/6181234567890/u)).toHaveCount(1);
 });
 
-test("a family made for the proposal opens with the way to add its variant; another role than an administrator's gets the refused state", async ({
+test("another category keeps the proposal, whose own the description still says; another role than an administrator's gets the refused state (T7)", async ({
   page,
   context,
 }) => {
-  await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
-  await page.goto("/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs&proposition=cpr_telesahel_43ts");
-  const form = fields(page);
-  await expect(
-    page.getByText(/^Pour la proposition cpr_telesahel_43ts\s: une fois le produit général créé/u),
-  ).toBeVisible();
-  await scripted(page, "form.edit-form");
-  await form.getByRole("textbox", { name: "Nom", exact: true }).fill("Smart TV 32 pouces");
-  await form
-    .getByRole("group", { name: "Caractéristiques communes" })
-    .getByRole("textbox", { name: "Écran" })
-    .fill("32");
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(title(page)).toHaveText("Smart TV 32 pouces");
-  await expect(page).toHaveURL(/\/catalogue\/produits\/prd_smart_tv_32\?proposition=cpr_telesahel_43ts$/u);
-  const back = page.getByRole("region", { name: "Proposition d’une boutique" });
-  await expect(back).toContainText(
-    /Pour la proposition cpr_telesahel_43ts\s: ajoutez à ce produit général le produit exact de la proposition\./u,
+  await signIn(context, LISTED);
+  await page.goto(EDITOR);
+  await scripted(page, "form.add-product");
+  await select(page, "Catégorie").selectOption("cat_electronique");
+  await expect(page).toHaveURL(
+    /\/catalogue\/produits\/nouveau\?proposition=cpr_telesahel_43ts&categorie=cat_electronique$/u,
   );
-  await expect(back.getByRole("link", { name: "Ajouter le produit exact de la proposition" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_32&proposition=cpr_telesahel_43ts",
-  );
-  await expect(back.getByRole("link", { name: "Revenir à la proposition" })).toHaveAttribute("href", PROPOSAL);
-  // Its one way to a new variant: the proposal is never left behind.
-  await expect(actions(page).getByRole("link", { name: "Ajouter un produit exact", exact: true })).toHaveCount(0);
-  await accessible(page);
+  await expect(fact(described(page), "Catégorie")).toHaveText("Téléviseurs");
 
-  await signIn(context, { getStudioOverview: "example=web-support" });
+  // A category that takes more of what the shop said starts it too, beside what's been typed since.
+  await page.goto(`${EDITOR}&categorie=cat_electronique`);
+  await scripted(page, "form.add-product");
+  await expect(described(page).getByRole("heading", { name: "Non repris dans le formulaire" })).toBeVisible();
+  await select(page, "Catégorie").selectOption("cat_televiseurs");
+  await select(page, "Produit général").selectOption("prd_smart_tv_43");
+  await expect(described(page).getByRole("heading", { name: "Non repris dans le formulaire" })).toHaveCount(0);
+  await expect(select(page, "Wi-Fi")).toHaveValue("true");
+  // What's emptied stays empty, whatever the category chosen next.
+  await select(page, "Wi-Fi").selectOption("");
+  await select(page, "Catégorie").selectOption("cat_electronique");
+  await expect(page).toHaveURL(/categorie=cat_electronique$/u);
+  await select(page, "Catégorie").selectOption("cat_televiseurs");
+  await expect(page).toHaveURL(/categorie=cat_televiseurs$/u);
+  await expect(select(page, "Wi-Fi")).toHaveValue("");
+
+  await choose(context, { getStudioOverview: "example=web-support" });
   await page.goto(EDITOR);
   await expect(title(page)).toHaveText("Accès refusé");
 });

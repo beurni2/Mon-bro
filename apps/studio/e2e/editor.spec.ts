@@ -3,10 +3,9 @@
 // version fixes read beside them; a change saved as its draft, with only the fields changed, its
 // If-Match and no key, then the product again; a field Studio refuses, and one the API refuses as a
 // material change; a product saved meanwhile by someone else, the operator's changes kept over the
-// version now; a save that got no answer; "Ajouter un produit", from a category to a family's new
-// variant or a new family, each created under one key, with a creation that got no answer sent again
-// unchanged; and the refused and missing states. Each test shows what Studio's server sent the API:
-// the method, the path, the body, Idempotency-Key and If-Match.
+// version now; a save that got no answer; and the refused and missing states. Each test shows what
+// Studio's server sent the API: the method, the path, the body, Idempotency-Key and If-Match. A
+// product is added on its own page (add-product.spec.ts).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import {
@@ -24,7 +23,6 @@ import {
   wayBack,
 } from "./helpers.ts";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
 const EDITOR = `${ENTRY}/modifier`;
 const DRAFT = "/v1/studio/catalog-entries/var_telesahel_43ts/draft";
@@ -95,7 +93,7 @@ test("the editor shows what may still change as fields, and reads what the publi
   await expect(fixed).toContainText("créez un autre produit");
   await expect(fixed.getByRole("link", { name: "Créer un autre produit" })).toHaveAttribute(
     "href",
-    "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
+    "/catalogue/produits/nouveau?categorie=cat_televiseurs&famille=prd_smart_tv_43",
   );
   await expect(form.getByRole("button")).toHaveText(["Enregistrer le brouillon"]);
   await expect(form.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", ENTRY);
@@ -120,7 +118,7 @@ test("a published family's editor: its values not yet stated, its variants' rule
   await expect(fact(fixed, "Exigées dans une demande")).toHaveText("Écran");
   await expect(fixed.getByRole("link", { name: "Créer un autre produit général" })).toHaveAttribute(
     "href",
-    "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
+    "/catalogue/produits/nouveau?categorie=cat_televiseurs",
   );
   // No draft yet: what saving makes, said over the button.
   await expect(page.getByText("Vos changements deviendront le brouillon de la version 3.")).toBeVisible();
@@ -400,279 +398,4 @@ test("a save that got no answer may have gone through: its retry reads the entry
   await save(page);
   await expect(page.getByText("Vous n’avez rien changé : rien n’a été envoyé.")).toBeVisible();
   expect(await sent(DRAFT, "PUT")).toHaveLength(1);
-});
-
-test("Ajouter un produit asks for a category, then for the family a variant goes in (cat §2.1)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { listStudioCatalog: "example=web-tv-families" });
-  await page.goto("/catalogue/produits?q=tv");
-  await page.getByRole("link", { name: "Ajouter un produit" }).click();
-  await expect(title(page)).toHaveText("Ajouter un produit");
-  // A new product was opened from no line of the list: its way back is the whole list.
-  await expect(wayBack(page)).toHaveAttribute("href", "/catalogue/produits");
-  const category = page.getByRole("combobox", { name: "Catégorie du produit" });
-  await expect(category.getByRole("option")).toHaveText(["Électronique", "\u2003Téléviseurs"]);
-  await accessible(page);
-  await shoot(page, "S02-nouveau-produit", ["1280", "390"]);
-  await category.selectOption("cat_televiseurs");
-  await resetSeen();
-  await page.getByRole("button", { name: "Continuer" }).click();
-  await expect(page).toHaveURL(/\/catalogue\/produits\/nouveau\?categorie=cat_televiseurs$/u);
-  await expect(page.getByText("Catégorie · Téléviseurs", { exact: true })).toBeVisible();
-  const families = page.getByRole("region", { name: "Sous quel produit général ?" });
-  await expect(families.getByRole("listitem").getByRole("heading")).toHaveText([
-    "Smart TV 43 pouces",
-    "Smart TV 32 pouces",
-  ]);
-  await expect(families.getByRole("listitem").first()).toContainText(/Écran\s: 43\spouces/u);
-  await expect(families.getByRole("listitem").nth(1)).toContainText("Brouillon · pas encore visible");
-  await expect(families.getByRole("link", { name: "Ajouter un produit exact Smart TV 43 pouces" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
-  );
-  await expect(families.getByRole("link", { name: "Créer un produit général dans cette catégorie" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
-  );
-  const lists = async () => (await sent("/v1/studio/catalog-entries")).map((r) => r.path);
-  expect(await lists()).toEqual(["/v1/studio/catalog-entries?kind=family&category_id=cat_televiseurs"]);
-  await accessible(page);
-  await shoot(page, "S02-nouveau-produit-famille", ["1280", "390"]);
-
-  // Among many families, one is found by its name.
-  await mock(context, { listStudioCatalog: "example=web-no-families" });
-  await families.getByRole("searchbox", { name: "Chercher un produit général de cette catégorie" }).fill(" smart tv ");
-  await expect(families).toContainText("Aucun produit général de cette catégorie ne correspond à « smart tv ».");
-  expect((await lists()).at(-1)).toBe("/v1/studio/catalog-entries?kind=family&category_id=cat_televiseurs&q=smart+tv");
-  await expect(families.getByRole("link", { name: "Voir les produits généraux de la catégorie" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/nouveau?categorie=cat_televiseurs",
-  );
-  await page.getByRole("link", { name: "Changer de catégorie" }).click();
-  await expect(page).toHaveURL(/\/catalogue\/produits\/nouveau$/u);
-});
-
-test("a family is created in a category, from its published schema, under one key (cat §2.1; T54)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
-  await openForm(page, "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs", "Créer un produit général");
-  await expect(page.getByText("Catégorie Téléviseurs", { exact: true })).toBeVisible();
-
-  // Nothing typed: refused beside the field, nothing sent.
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page.getByRole("alert", { name: "Brouillon non créé" })).toContainText(
-    "Corrigez les champs signalés. Rien n’a été créé.",
-  );
-  const form = fields(page);
-  await expect(form.getByRole("textbox", { name: "Nom", exact: true })).toHaveAccessibleDescription(/À renseigner\./u);
-  expect(await sent("/v1/studio/catalog-families")).toHaveLength(0);
-
-  await form.getByRole("textbox", { name: "Nom", exact: true }).fill("Smart TV 32 pouces");
-  const values = form.getByRole("group", { name: "Caractéristiques communes" });
-  await values.getByRole("textbox", { name: "Écran" }).fill("32");
-  await form.getByRole("group", { name: "Exigées dans une demande" }).getByRole("checkbox", { name: "Écran" }).check();
-  await form.getByRole("textbox", { name: "Autres noms" }).fill("télé 32");
-  await accessible(page);
-  await shoot(page, "S02-nouvelle-famille");
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(title(page)).toHaveText("Smart TV 32 pouces");
-  const created = page.getByRole("status", { name: "Brouillon créé" });
-  await expect(created).toContainText("avant de le publier");
-  await expect(created.getByRole("heading")).toBeFocused();
-  // The creation led to the new draft with `?cree=1`, which the page then drops, so a reload doesn't
-  // say "Brouillon créé" again; the address is checked once it has (the transient one can't be
-  // caught reliably).
-  await expect(page).toHaveURL(/\/catalogue\/produits\/prd_smart_tv_32$/u);
-  const posts = await sent("/v1/studio/catalog-families", "POST");
-  expect(posts).toHaveLength(1);
-  expect(posts[0]?.idempotencyKey).toMatch(UUID);
-  expect(posts[0]?.body).toEqual({
-    category_id: "cat_televiseurs",
-    title: "Smart TV 32 pouces",
-    attributes: [{ type: "number", key: "ecran_pouces", value: 32 }],
-    required_attribute_keys: ["ecran_pouces"],
-    aliases: ["télé 32"],
-  });
-  await accessible(page);
-  await shoot(page, "S02-famille-creee", ["1280", "390"]);
-});
-
-test("a variant is created in its family, stating the family's values; one with no answer is sent again unchanged under the same key (FQ53; T54)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id", createCatalogVariant: "code=502" });
-  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter un produit exact");
-  await expect(page.getByText("Produit général · Smart TV 43 pouces", { exact: true })).toBeVisible();
-  const form = fields(page);
-  const kind = page.getByRole("group", { name: "Marque et référence" });
-  // The family's values are stated by each of its variants: read, never typed here.
-  await expect(form.getByRole("textbox", { name: "Écran" })).toHaveCount(0);
-  await expect(fact(read(page, "Repris du produit général"), "Écran")).toHaveText(/^43\spouces$/u);
-  // A generic variant names no brand and no reference.
-  await kind.getByRole("radio", { name: /^Sans marque/u }).check();
-  await expect(form.getByRole("textbox", { name: "Marque" })).toHaveCount(0);
-  await kind.getByRole("radio", { name: /^Avec une marque/u }).check();
-
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(form.getByRole("textbox", { name: "Marque" })).toHaveAccessibleDescription(/À renseigner\./u);
-  await expect(form.getByRole("textbox", { name: "Référence fabricant" })).toHaveAccessibleDescription(
-    /À renseigner\./u,
-  );
-  expect(await sent("/v1/studio/catalog-variants")).toHaveLength(0);
-
-  await form.getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TW · 43 pouces");
-  await form.getByRole("textbox", { name: "Marque" }).fill("Télésahel");
-  await form.getByRole("textbox", { name: "Référence fabricant" }).fill("43TW");
-  await form.getByRole("combobox", { name: "Wi-Fi" }).selectOption("true");
-  await accessible(page);
-  await shoot(page, "S02-nouvelle-variante");
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  const unknown = page.getByRole("alert", { name: "Réponse non reçue" });
-  await expect(unknown).toContainText("le brouillon a peut-être été créé");
-  await accessible(page);
-  await shoot(page, "S02-creation-sans-reponse", ["1280", "390"]);
-
-  // Changed while in doubt: it goes under the same key, which made one already, so nothing more is made.
-  await form.getByRole("textbox", { name: "Référence fabricant" }).fill("43TX");
-  await mock(context, {
-    getStudioCatalogEntry: "example=web-entries-by-id",
-    createCatalogVariant: "code=409, example=IDEMPOTENCY_MISMATCH",
-  });
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  const doubt = page.getByRole("alert", { name: "Réponse non reçue" });
-  await expect(doubt).toContainText("elle a peut-être abouti, et rien d’autre n’a été créé");
-  await expect(doubt.getByRole("link", { name: "Recommencer avec un nouveau formulaire" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
-  );
-  expect(await sent("/v1/studio/catalog-variants", "POST")).toHaveLength(2);
-
-  // The same form again, now answered: the same key, one entry.
-  await form.getByRole("textbox", { name: "Référence fabricant" }).fill("43TW");
-  await mock(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page.getByRole("status", { name: "Brouillon créé" })).toBeVisible();
-  await expect(page).toHaveURL(/\/catalogue\/produits\/var_telesahel_32ts$/u);
-  const posts = await sent("/v1/studio/catalog-variants", "POST");
-  expect(posts).toHaveLength(3);
-  expect(posts[0]?.idempotencyKey).toMatch(UUID);
-  expect(new Set(posts.map((post) => post.idempotencyKey)).size).toBe(1);
-  expect(posts[2]?.body).toEqual(posts[0]?.body);
-  expect(posts[2]?.body).toEqual({
-    family_id: "prd_smart_tv_43",
-    title: "Télésahel 43TW · 43 pouces",
-    brand: "Télésahel",
-    model: "43TW",
-    generic: false,
-    pack: { count: 1 },
-    attributes: [
-      { type: "number", key: "ecran_pouces", value: 43 },
-      { type: "boolean", key: "wifi", value: true },
-    ],
-    conditions: ["new"],
-  });
-});
-
-test("creating is an administrator's, and a family that isn't there takes no variant (T7)", async ({
-  page,
-  context,
-}) => {
-  for (const path of ["nouveau", "nouvelle-famille?categorie=cat_televiseurs"]) {
-    await signIn(context, { getStudioOverview: "example=web-support" });
-    await page.goto(`/catalogue/produits/${path}`);
-    await expect(title(page)).toHaveText("Accès refusé");
-  }
-  await accessible(page);
-
-  // Neither form opens without what it creates in: "Ajouter un produit" asks for it.
-  await signIn(context);
-  for (const path of ["nouvelle-variante", "nouvelle-famille"]) {
-    await page.goto(`/catalogue/produits/${path}`);
-    await expect(page).toHaveURL(/\/catalogue\/produits\/nouveau$/u);
-    await expect(title(page)).toHaveText("Ajouter un produit");
-  }
-  // The contract's default entry is a variant: no variant is created in it.
-  await page.goto("/catalogue/produits/nouvelle-variante?famille=var_ecranor_43ex1");
-  await expect(title(page)).toHaveText("Produit général introuvable");
-  await resetSeen();
-  await page.goto("/catalogue/produits/nouvelle-variante?famille=var%20inconnue");
-  await expect(title(page)).toHaveText("Produit général introuvable");
-  expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries/"))).toHaveLength(0);
-  await page.goto("/catalogue/produits/nouveau?categorie=cat_inconnue");
-  await expect(page.getByRole("status", { name: "Catégorie introuvable" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Catégorie du produit" })).toBeVisible();
-});
-
-test("a creation refused after one that got no answer says the first may have been made, never that nothing changed (T54)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id", createCatalogVariant: "code=502" });
-  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter un produit exact");
-  const form = fields(page);
-  await form.getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TW · 43 pouces");
-  await form.getByRole("textbox", { name: "Marque" }).fill("Télésahel");
-  await form.getByRole("textbox", { name: "Référence fabricant" }).fill("43TW");
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page.getByRole("alert", { name: "Réponse non reçue" })).toBeVisible();
-  // The same form under the same key, refused without settling it: the first stays in doubt.
-  await mock(context, {
-    getStudioCatalogEntry: "example=web-entries-by-id",
-    createCatalogVariant: "code=429, example=RATE_LIMITED",
-  });
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
-  // The key was taken by other words: one was made, so the page sends to the catalogue, never on.
-  await mock(context, {
-    getStudioCatalogEntry: "example=web-entries-by-id",
-    createCatalogVariant: "code=409, example=IDEMPOTENCY_MISMATCH",
-  });
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  const made = page.getByRole("alert", { name: "Réponse non reçue" });
-  await expect(made).toContainText("Cherchez d’abord le produit dans le catalogue");
-  await expect(made.getByRole("link", { name: "Chercher dans le catalogue" })).toBeVisible();
-  const posts = await sent("/v1/studio/catalog-variants", "POST");
-  expect(posts).toHaveLength(3);
-  expect(new Set(posts.map((post) => post.idempotencyKey)).size).toBe(1);
-});
-
-test("a form gone back to after its creation says it made a product already, then makes another under a new key (T54)", async ({
-  page,
-  context,
-}) => {
-  const answers = { getStudioCatalogEntry: "example=web-entries-by-id" };
-  await signIn(context, answers);
-  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter un produit exact");
-  const reference = fields(page).getByRole("textbox", { name: "Référence fabricant" });
-  await fields(page).getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TW · 43 pouces");
-  await fields(page).getByRole("textbox", { name: "Marque" }).fill("Télésahel");
-  await reference.fill("43TW");
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page.getByRole("status", { name: "Brouillon créé" })).toBeVisible();
-
-  await page.goBack();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ajouter un produit exact");
-  await scripted(page, "main form");
-  await fields(page).getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TX · 43 pouces");
-  await fields(page).getByRole("textbox", { name: "Marque" }).fill("Télésahel");
-  await reference.fill("43TX");
-  await mock(context, { ...answers, createCatalogVariant: "code=409, example=IDEMPOTENCY_MISMATCH" });
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  const used = page.getByRole("alert", { name: "Brouillon non créé" });
-  await expect(used).toContainText("Ce formulaire a déjà créé un produit.");
-  await expect(used).not.toContainText("sans réponse");
-  await accessible(page);
-  await mock(context, answers);
-  await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page.getByRole("status", { name: "Brouillon créé" })).toBeVisible();
-  const posts = await sent("/v1/studio/catalog-variants", "POST");
-  expect(posts).toHaveLength(3);
-  // Gone back to, the form is the one it was, its key included.
-  expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
-  expect(posts[2]?.idempotencyKey).not.toBe(posts[1]?.idempotencyKey);
 });

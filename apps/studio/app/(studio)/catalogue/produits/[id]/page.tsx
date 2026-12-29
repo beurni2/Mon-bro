@@ -4,8 +4,9 @@
 // (listStudioCategories), a family's variants, drafts included, from listStudioCatalog with
 // `family_id`, and the photo its latest version names (getStudioCatalogImage), to show it and to say
 // when it was withdrawn. The address carries the list it was opened from, for the way back, and a
-// shop's proposal it's prepared for (`?proposition=`, slice 4c); `?cree=1`, `?enregistre=1` and
-// `?photo=1` say once that its draft was just created, or saved, or its photo put on it. An id Studio wouldn't send, or
+// shop's proposal it's prepared for (`?proposition=`, slice 4c); `?cree=1`, `?publie=1`,
+// `?enregistre=1` and `?photo=1` say once that it was just added, kept or to be published, that its draft was saved, or
+// its photo put on it. An id Studio wouldn't send, or
 // an entry the API doesn't show, is missing either way (T7); another role than an administrator's
 // gets the refused state (cat §13.1); a session the API no longer takes (401) is signed out at
 // /deconnexion.
@@ -47,7 +48,7 @@ export default async function EntryPage({
   const { id } = await params;
   const query = await searchParams;
   const place = entryPlaceOf(query);
-  const said = (["cree", "enregistre", "photo"] as const).find((one) => query[one] === "1") ?? null;
+  const said = (["cree", "publie", "enregistre", "photo"] as const).find((one) => query[one] === "1") ?? null;
   const entryId = entryIdOf(id);
   const back = catalogHref(place.filters, place.cursor);
   const token = session.access_token;
@@ -147,6 +148,7 @@ export default async function EntryPage({
         version: entry.version,
         kind: entry.kind,
         title: titleOf(entry),
+        category: entry.category_id,
         generic: latest(entry)?.generic === true,
         archived: entry.state === "archived",
         draft: entry.draft?.number ?? null,

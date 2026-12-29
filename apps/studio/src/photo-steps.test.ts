@@ -365,6 +365,20 @@ describe("a photo put on its product", () => {
     expect(asked()).not.toContain("publishCatalogEntry");
   });
 
+  it("publishes with its photo a product only just made, whose draft holds nothing but what was sent (ADR-083)", async () => {
+    const made = { state: "draft", published: undefined };
+    answers(
+      ok(inSizes),
+      ok(entry({ ...made, draft: version(1), version: 1 })),
+      ok(drafted({ ...made, version: 2 })),
+      ok({}),
+    );
+    expect(await run({}, { ...ASKED, shown: null, first: true })).toMatchObject({ kind: "done", published: true });
+    expect(sentWith(3)).toMatchObject({ ifMatch: 2, body: { draft_number: 2 } });
+    // The browser never asks it of a product already there: only the page that adds one does.
+    expect(placingOf({ ...ASKED, first: true })).not.toHaveProperty("first");
+  });
+
   it("takes « prêt à publier » off a draft it changes, as any save does (ADR-073)", async () => {
     const ready = version(1, { ready_for_review: true });
     answers(

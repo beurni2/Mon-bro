@@ -307,7 +307,7 @@ test("S02 / Famille reads its values and its variants, and offers the next one (
   await expect(actions(page).getByRole("listitem")).toHaveText(["Ajouter un produit exact", "Archiver"]);
   await expect(actions(page).getByRole("link", { name: "Ajouter un produit exact" })).toHaveAttribute(
     "href",
-    "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
+    "/catalogue/produits/nouveau?categorie=cat_televiseurs&famille=prd_smart_tv_43",
   );
   expect(await listed()).toEqual([`${LIST}?kind=variant&family_id=prd_smart_tv_43`]);
   await accessible(page);

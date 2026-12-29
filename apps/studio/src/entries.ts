@@ -131,12 +131,12 @@ export function entryPlaceOf(params: Readonly<Record<string, string | string[] |
 }
 
 /** A product's page, or a step on it ("modifier", "photo", "archiver", "prix-du-jour"), from the same place; `said` is
- * what the page says once as it opens: the draft created, or saved; its photo put on it. */
+ * what the page says once as it opens: it was added, kept or to be published; its draft saved; its photo put on it. */
 export function entryHref(
   id: string,
   place: EntryPlace = FROM_LIST,
   step: "modifier" | "photo" | "photo/retirer" | "archiver" | "prix-du-jour" | null = null,
-  said: "cree" | "enregistre" | "photo" | null = null,
+  said: "cree" | "publie" | "enregistre" | "photo" | null = null,
 ): string {
   const list = catalogHref(place.filters, place.cursor);
   const query = new URLSearchParams(list.split("?")[1] ?? "");

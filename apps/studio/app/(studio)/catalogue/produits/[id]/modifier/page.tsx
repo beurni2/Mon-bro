@@ -18,7 +18,7 @@ import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
-import { newFamilyHref, newVariantHref } from "../../links.ts";
+import { newProductHref } from "../../links.ts";
 import { readPhoto } from "../read-photo.ts";
 import { EditorFlow } from "./flow.tsx";
 
@@ -131,10 +131,10 @@ export default async function EditEntryPage({
       place={place}
       another={
         entry.kind === "family"
-          ? newFamilyHref(entry.category_id)
+          ? newProductHref({ category: entry.category_id })
           : entry.family === undefined
             ? null
-            : newVariantHref(entry.family.id)
+            : newProductHref({ category: entry.category_id, family: entry.family.id })
       }
     />
   );

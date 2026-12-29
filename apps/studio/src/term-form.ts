@@ -8,9 +8,10 @@
 // shows (T9): each category's id, its path and its published schema's attributes. Whether a category
 // is active and a value is one of its schema's is the API's to say (INVALID_REQUEST or NOT_FOUND
 // naming the field); a phrase another active term holds is too, and Studio then looks for that term
-// to name it (`foldPhrase`, `holderIn`). src/term-form.test.ts tests this.
+// to name it (`holderIn`, by src/phrase.ts). src/term-form.test.ts tests this.
 import type { StudioCategoryListBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
+import { foldPhrase } from "./phrase.ts";
 import { categoryChoices, pickedAttributes } from "./schemas.ts";
 import { t } from "./strings.ts";
 import {
@@ -327,20 +328,6 @@ export function rebasedTerm(typed: TermTyped, base: TermBase | null, now: Picked
 }
 
 // ─── A phrase another term holds ───────────────────────────────────────────────────────────────────
-
-/** A phrase as the contract compares them, as near as Studio can: without accents, case or
- * punctuation ("Ventilo !" and "ventilo"), the spaces left between words. */
-export function foldPhrase(phrase: string): string {
-  return phrase
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLocaleLowerCase("fr")
-    .replaceAll("œ", "oe")
-    .replaceAll("æ", "ae")
-    .replace(/\p{P}/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
-}
 
 /** The active term that holds a phrase, as a page shows it: its id, its phrase and what it stands
  * for. */

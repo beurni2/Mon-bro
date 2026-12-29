@@ -230,6 +230,23 @@ const ticket = {
   },
 };
 
+// The same file sent again, for a new general product (ADR-083).
+const copyTicket = {
+  ...ticket,
+  image_id: "img_web_copy",
+  upload: { ...ticket.upload, upload_id: "upl_studio_img_web_copy" },
+};
+const copyToReview = { ...newToReview, id: "img_web_copy" };
+const copyShown = {
+  ...approvedFamily,
+  id: "img_web_copy",
+  checksum: "8".repeat(64),
+  uploaded_at: SERVER_TIME,
+  source: "Mon Bro",
+  sizes: sizes("img_web_copy"),
+  used_by: [],
+};
+
 export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-photo-approved": { ...read, body: approvedExact },
   "web-photo-approved-shared": { ...read, body: approvedShared },
@@ -252,6 +269,20 @@ export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // Still to review whenever it's read.
   "web-photo-sent-to-review": { ...read, body: newToReview, bodies: theOthers },
   "web-photo-sent-refused": { ...read, body: newRefused, bodies: theOthers },
+  // The photo of a product being added (ADR-083): looked for before the product is created, then approved on it.
+  "web-photo-added": {
+    ...read,
+    body: newShown,
+    bodies: theOthers,
+    inTurn: [newChecking, newToReview, newToReview, newApproved, newShown],
+  },
+  // A photo sent twice, once for the product and once for its new general product: checked, then its sizes made. The
+  // product's is looked for first, before anything is created.
+  "web-photos-sent-checked": {
+    ...read,
+    body: newShown,
+    inTurnById: { img_web_new: [newToReview, newToReview, newShown], img_web_copy: [copyToReview, copyShown] },
+  },
   "web-photo-approve": { ...decide, body: newApproved },
   "web-photo-approve-forbidden": { ...decide, status: 403, body: error("FORBIDDEN", "req_web_photo_approve") },
   // The approved photos a choice is made from (state=approved): the Télésahel's own, the Écranor's (exact for another
@@ -283,6 +314,7 @@ export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-photo-revoke-state": { ...revoke, status: 409, body: error("STATE_CONFLICT", "req_web_revoke_state") },
   "web-photo-revoke-forbidden": { ...revoke, status: 403, body: error("FORBIDDEN", "req_web_revoke_forbidden") },
   "web-photo-ticket": { ...upload, body: ticket },
+  "web-photo-ticket-twice": { ...upload, body: ticket, inTurn: [ticket, copyTicket] },
   // The same key once the file arrived.
   "web-photo-ticket-arrived": {
     ...upload,

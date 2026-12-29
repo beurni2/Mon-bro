@@ -24,7 +24,7 @@ import { useStep } from "../../../../use-step.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { newVariantHref } from "../links.ts";
+import { newProductHref, proposalHref } from "../links.ts";
 import { entryStep } from "./actions.ts";
 import { Doubt, NoticePanel, ProblemPanel } from "./problem.tsx";
 import type { Changes } from "./changes.tsx";
@@ -43,7 +43,7 @@ export interface Can {
   readonly follow: boolean;
 }
 
-export type Said = "cree" | "enregistre" | "photo" | null;
+export type Said = "cree" | "publie" | "enregistre" | "photo" | null;
 
 const START: EntryState = { view: "entry" };
 
@@ -148,7 +148,9 @@ export function EntryFlow({
         <section className="record-actions" aria-labelledby="actions-title">
           <h2 id="actions-title">{t("review.actions")}</h2>
           {over ? null : ending}
-          {place.proposal === null ? null : <ForProposal record={record} proposal={place.proposal} />}
+          {place.proposal === null || record.kind === "family" ? null : (
+            <ForProposal record={record} proposal={place.proposal} />
+          )}
           {state.view === "discard" ? (
             <Discard record={record} act={act} pending={pending} />
           ) : record.archived ? (
@@ -273,16 +275,27 @@ function SaidOnce({
       </Done>
     );
   }
-  const needs = said === "cree" && record.needsPhoto;
+  // Just added: published, unless a check stopped it or it was kept for later. Its draft says what's left.
+  if (said === "publie" && record.draft === null) {
+    return (
+      <Done title={t("catalog.entries.edit.addedTitle")}>
+        <p>{t("catalog.entries.publishedView.body")}</p>
+      </Done>
+    );
+  }
+  const saved = said === "enregistre";
+  const needs = !saved && record.needsPhoto;
   return (
-    <Done title={t(said === "cree" ? "catalog.entries.edit.createdTitle" : "catalog.entries.edit.savedTitle")}>
+    <Done title={t(saved ? "catalog.entries.edit.savedTitle" : "catalog.entries.edit.createdTitle")}>
       <p>
         {t(
-          needs
-            ? "catalog.entries.edit.createdPhoto"
-            : said === "cree"
-              ? "catalog.entries.edit.created"
-              : "catalog.entries.edit.saved",
+          saved
+            ? "catalog.entries.edit.saved"
+            : needs
+              ? "catalog.entries.edit.createdPhoto"
+              : said === "publie"
+                ? "catalog.entries.edit.addedChecks"
+                : "catalog.entries.edit.created",
         )}
       </p>
       {needs ? (
@@ -294,28 +307,17 @@ function SaidOnce({
   );
 }
 
-/**
- * "Proposition d’une boutique" (slice 4c): a product made for a shop's proposal shows the way back to
- * it first. A variant goes back to the proposal's approval with it chosen (`?approuver=`; the
- * proposal's page reads it and says if it can't be chosen yet); a family offers to add the
- * proposal's variant to it.
- */
+/** "Proposition d’une boutique" (slice 4c): a product made for a shop's proposal shows first the way back to its
+ * approval with it chosen (`?approuver=`; the proposal's page reads it and says if it can't be chosen yet). */
 function ForProposal({ record, proposal }: { readonly record: ProductRecord; readonly proposal: string }) {
-  const back = `/catalogue/${encodeURIComponent(proposal)}`;
-  const family = record.kind === "family";
-  const words = family ? "family" : record.published === null ? "variant" : "variantPublished";
+  const words = record.published === null ? "variant" : "variantPublished";
   return (
     <section className="stack" aria-labelledby="for-proposal">
       <h3 id="for-proposal">{t("catalog.entries.proposal.title")}</h3>
       <p>{t(`catalog.entries.proposal.${words}`, { id: proposal })}</p>
-      {family && !record.archived ? (
-        <Link className="secondary-button" href={newVariantHref(record.id, proposal)} prefetch={false}>
-          {t("catalog.entries.proposal.addVariant")}
-        </Link>
-      ) : null}
       <Link
-        className={family ? "link-button" : "secondary-button"}
-        href={family ? back : `${back}?approuver=${encodeURIComponent(record.id)}`}
+        className="secondary-button"
+        href={`${proposalHref(proposal)}?approuver=${encodeURIComponent(record.id)}`}
         prefetch={false}
       >
         {t("catalog.entries.proposal.back")}
@@ -343,9 +345,11 @@ function Offered({
   const edit = entryHref(id, place, "modifier");
   const links: readonly ({ readonly words: string; readonly href: string } | null)[] = [
     can.edit && draft !== null ? { words: t("catalog.entries.entry.edit"), href: edit } : null,
-    // A family opened for a shop's proposal offers its variant first, above (ForProposal).
-    can.add && kind === "family" && place.proposal === null
-      ? { words: t("catalog.entries.entry.addVariant"), href: newVariantHref(id) }
+    can.add && kind === "family"
+      ? {
+          words: t("catalog.entries.entry.addVariant"),
+          href: newProductHref({ category: record.category, family: id }),
+        }
       : null,
     can.follow && record.followed !== null
       ? {

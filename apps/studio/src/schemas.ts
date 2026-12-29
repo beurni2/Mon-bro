@@ -278,6 +278,18 @@ export function categoryOptions(
   }));
 }
 
+/** The name of the first category under this one, at any depth, whose characteristics are published; null for none. */
+export function readyBelow(categories: readonly StudioCategory[], id: string): string | null {
+  const under = categories.filter((one) => one.parent_id === id);
+  const ready = under.find((one) => one.schema !== undefined);
+  if (ready !== undefined) return ready.name;
+  for (const one of under) {
+    const name = readyBelow(categories, one.id);
+    if (name !== null) return name;
+  }
+  return null;
+}
+
 /** The categories a new one may go under: at most two deep, by their path. */
 export function parentChoices(
   categories: readonly StudioCategory[],

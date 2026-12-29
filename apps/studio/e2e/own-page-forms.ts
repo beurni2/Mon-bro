@@ -71,22 +71,6 @@ export const FORMS: readonly Form[] = [
     after: ["Revenir au produit", `${PRODUCTS}/var_telesahel_43ts`],
   },
   {
-    name: "a new variant",
-    path: `${PRODUCTS}/nouvelle-variante?famille=prd_smart_tv_43`,
-    answers: { getStudioCatalogEntry: "example=web-entries-by-id" },
-    fill: async (page) => {
-      await page.getByRole("radio", { name: /^Avec une marque/u }).check();
-      await text(page, "Titre").fill("Télésahel 43TW · 43 pouces");
-      await text(page, "Marque").fill("Télésahel");
-      await text(page, "Référence fabricant").fill("43TW");
-      await page.getByRole("combobox", { name: "Wi-Fi" }).selectOption("true");
-    },
-    send: "Créer le brouillon",
-    operation: "createCatalogVariant",
-    cancel: `${PRODUCTS}/prd_smart_tv_43`,
-    after: ["Revenir aux produits", PRODUCTS],
-  },
-  {
     name: "a product to archive",
     path: `${PRODUCTS}/var_telesahel_43ts/archiver`,
     answers: {

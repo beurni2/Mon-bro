@@ -6,7 +6,7 @@
 import type { ProposalBody, VariantBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
 import { t } from "./strings.ts";
-import { foldPhrase } from "./term-form.ts";
+import { foldPhrase } from "./phrase.ts";
 
 export type ProposalStatus = ProposalBody["status"];
 export type Pack = ProposalBody["proposed"]["pack"];

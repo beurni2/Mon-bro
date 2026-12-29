@@ -20,6 +20,7 @@ import {
   keyFrom,
   nameOf,
   parentChoices,
+  readyBelow,
   pickedAttribute,
   pickedCategory,
   sameAttributes,
@@ -213,6 +214,22 @@ describe("categoryOptions", () => {
         televiseurs,
       ]).map((option) => option.label),
     ).toEqual(["Électronique", "\u2003Téléviseurs", "Vêtements", "\u2003Polos"]);
+  });
+});
+
+describe("readyBelow", () => {
+  it("names the first category under one whose characteristics are published, at any depth", () => {
+    const polos = category("cat_polos", "Polos", 2, "cat_vetements");
+    const all = [
+      electronique,
+      televiseurs,
+      category("cat_vetements", "Vêtements", 1),
+      polos,
+      { ...category("cat_polos_enfant", "Polos enfant", 3, "cat_polos"), schema: televiseurs.schema },
+    ];
+    expect(readyBelow(all as StudioCategory[], "cat_electronique")).toBe("Téléviseurs");
+    expect(readyBelow(all as StudioCategory[], "cat_vetements")).toBe("Polos enfant");
+    expect(readyBelow(all as StudioCategory[], "cat_televiseurs")).toBeNull();
   });
 });
 
