@@ -7,7 +7,7 @@ import Link from "next/link";
 
 import type { CatalogEntryBody } from "../../../../../src/api.ts";
 import { capitalised, packText } from "../../../../../src/catalog.ts";
-import { comparable } from "../../../../../src/daily-pack.ts";
+import { comparable, type DailyPack } from "../../../../../src/daily-pack.ts";
 import {
   changesOf,
   conditionsText,
@@ -393,19 +393,29 @@ function VariantList({ variants, place }: { readonly variants: Exclude<Variants,
   );
 }
 
-/** Whether Le Prix du Jour follows it (cat §9.3): a published variant's alone, once the API says. */
+/** Whether Le Prix du Jour follows it, who began it, and what a shop's price can still do (cat §9.3; ADR-090): a shop's
+ * first price follows a product that lacks nothing, and never one that Studio stopped. */
+function dailyWords(pack: DailyPack, when: When): string {
+  const { followed, followed_since: since, followed_by: by, stopped_at: stopped, gaps } = pack;
+  if (!followed) {
+    if (stopped !== undefined) return t("catalog.entries.daily.stoppedAt", { time: when(stopped) });
+    return t(gaps.length === 0 ? "catalog.entries.daily.notFollowedYet" : "catalog.entries.daily.notFollowed");
+  }
+  if (since === undefined) return t("catalog.entries.daily.followedShort");
+  const words =
+    by === "shop"
+      ? "catalog.entries.daily.followedByShop"
+      : by === "studio"
+        ? "catalog.entries.daily.followedByStudio"
+        : "catalog.entries.daily.followed";
+  return t(words, { time: when(since) });
+}
+
+/** A published variant's alone, once the API says whether it's followed. */
 function dailyFact(entry: CatalogEntryBody, when: When): Fact | null {
   const { daily_pack: pack } = entry;
   if (pack === undefined || !comparable(entry)) return null;
-  const since = pack.followed_since;
-  return {
-    label: t("catalog.entries.daily.fact"),
-    value: !pack.followed
-      ? t("catalog.entries.daily.notFollowed")
-      : since === undefined
-        ? t("catalog.entries.daily.followedShort")
-        : t("catalog.entries.daily.followed", { time: when(since) }),
-  };
+  return { label: t("catalog.entries.daily.fact"), value: dailyWords(pack, when) };
 }
 
 /** Its versions, who published the last one and when; the branches that sell it; whether Le Prix du

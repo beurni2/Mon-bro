@@ -1,6 +1,6 @@
 # Stage 3: the packs Le Prix du Jour follows, in Studio (`web/st3-followed-packs`)
 
-Slice 2 of `docs/plans/stage-3-web.md`. An administrator chooses which exact products Le Prix du Jour compares (cat §9.1, §9.3), on the contract's part 1 (PR #328), and stops when one should no longer be. Until a product is followed, no shop can confirm its price and no buyer finds it there.
+Slice 2 of `docs/plans/stage-3-web.md`. An administrator chooses which exact products Le Prix du Jour compares (cat §9.1, §9.3), on the contract's part 1 (PR #328), and stops when one should no longer be. Until a product is followed, no shop can confirm its price and no buyer finds it there. Since 29 December 2026 a shop's first price follows a product too (ADR-090): section 5.
 
 ## 1. Where it is
 
@@ -35,3 +35,14 @@ Slice 2 of `docs/plans/stage-3-web.md`. An administrator chooses which exact pro
 ## 4. States
 
 `design/reference/INVENTORY.md`: the ten S02 rows of this slice. No frame to wait for (ADR-066).
+
+## 5. A shop's first price follows a product (`web/st6-who-follows`, 29 December 2026)
+
+ADR-090, the api lane's `api/st6-list-with-price`: an exact, new product that nobody follows is followed by the first price a shop gives it, and one that Studio stopped comes back from Studio alone. The contract says it in `daily_pack.followed_by` (`studio` or `shop`) and `daily_pack.stopped_at`. Studio's pages say what that changes, each thing once:
+
+- **The product's page,** « Le Prix du Jour »: « Suivi par Studio depuis le … » or « Suivi depuis le …, avec le premier prix d’une boutique »; « Suivi arrêté par Studio le …. Les boutiques ne peuvent plus en donner le prix. »; « Non suivi. Il le sera dès qu’une boutique en donnera le prix. », and « Non suivi » alone where its record lacks something, since no price follows it then. An answer without the new fields reads as before.
+- **To follow:** what Studio's own follow adds is that buyers can ask for a price before any shop gives one. After a stop, it's that shops can give their price again.
+- **To stop:** the shops can't give a price any more, until Studio follows it again.
+- **Produits, « Suivis », none yet:** a shop's price follows a product, and Studio can too.
+
+Who began it is never the shop's name: the contract gives none, and Studio's page needs none (T9). Nothing else changes: the same actions, for an administrator, with their reason.

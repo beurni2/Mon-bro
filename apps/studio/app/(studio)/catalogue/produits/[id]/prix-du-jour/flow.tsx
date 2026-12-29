@@ -57,14 +57,14 @@ export function DailyFlow({
   entry,
   back,
   initial,
-  compared = null,
+  begins = null,
 }: {
   readonly entry: DailyEntry;
   readonly back: string;
   /** The form to follow it, or the first preview of stopping, run by the page, or what stopped it. */
   readonly initial: DailyState;
-  /** What is compared, made on the server; to follow only. */
-  readonly compared?: ReactNode;
+  /** What is compared and what starts, made on the server; to follow only. */
+  readonly begins?: ReactNode;
 }) {
   const [state, act, pending] = useStep(dailyStep, initial);
   const title = useRef<HTMLHeadingElement>(null);
@@ -84,7 +84,7 @@ export function DailyFlow({
   const shared: Shared = { entry, back, act, pending, titleRef: title };
   switch (state.view) {
     case "follow":
-      return <FollowView {...shared} state={state} compared={compared} />;
+      return <FollowView {...shared} state={state} begins={begins} />;
     case "start":
       return <StartView {...shared} state={state} />;
     case "preview":
@@ -358,30 +358,12 @@ function ChangeForm({
 
 function FollowView({
   state,
-  compared,
+  begins,
   ...shared
-}: Shared & { readonly state: At<"follow">; readonly compared: ReactNode }) {
+}: Shared & { readonly state: At<"follow">; readonly begins: ReactNode }) {
   const [reason, setReason] = useState(state.reason);
   return (
-    <StepView
-      {...shared}
-      title={t("catalog.entries.daily.follow")}
-      main={
-        <>
-          <section className="stack" aria-labelledby="compared">
-            <h2 id="compared">{t("catalog.entries.daily.comparedTitle")}</h2>
-            {compared}
-          </section>
-          <section className="stack" aria-labelledby="starts">
-            <h2 id="starts">{t("catalog.entries.daily.startsTitle")}</h2>
-            <ul className="plain-list">
-              <li>{t("catalog.entries.daily.startsShops")}</li>
-              <li>{t("catalog.entries.daily.startsBuyers")}</li>
-            </ul>
-          </section>
-        </>
-      }
-    >
+    <StepView {...shared} title={t("catalog.entries.daily.follow")} main={begins}>
       <ChangeForm
         {...shared}
         state={state}
