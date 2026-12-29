@@ -1223,9 +1223,10 @@ Links: ux §03, §11; T28, T31, T38, T66; FQ131, FQ154; ADR-085, ADR-086; `docs/
 ## ADR-088 · The next pages are built from the founder's two mockups, without a new handoff · 2026-12-29 · the founder's choice, on the app lane's card
 Context: with the redesign of the Plans d'offre (ADR-086) the founder wrote ten « design rules I would enforce throughout Mon Bro »: prominent catalog photos, large prices with no unnecessary yellow, white cards on the warm off-white, one filled button per screen, short dates. The other pages still have the look of handoffs 0 to 7. The standing rule is that Claude Design draws every screen and nobody here does (ADR-006, T50). Asked how the next pages should take these rules, the founder chose « Build from your two mockups » over a new handoff and over leaving them.
 Decision:
-- **These pages are built from the parts the two mockups drew:** the photo, the price on its ground, the white card, the buttons. They are Le Prix du Jour and comparing offers, then how a shop lists its products, a reservation, its pickup and a shop's page, then the rest of Espace Pro (`docs/plans/stage-6-app-photos-first.md`).
+- **These pages are built from the parts the two mockups drew:** the photo, the large price, the white card, the buttons. They are Le Prix du Jour and comparing offers, then how a shop lists its products, a reservation, its pickup and a shop's page, then the rest of Espace Pro (`docs/plans/stage-6-app-photos-first.md`).
 - **The founder sees pictures of each group before it's merged,** and corrects from them.
 - **Nothing else moves:** the words, the order of what's said, who may read it and what a press does stay as they are, unless the group's plan says so and the founder has seen it.
+- **On these pages a product's photo is large,** as on a plan's page. ADR-086 kept the row of small ones for every other page; that stays true of an alert, a question, a search being written and Mes produits.
 - **No new kind of part is drawn.** A page that needs one the mockups don't have gets a handoff, as T50 says.
 Alternatives:
 - **A handoff to Claude Design for each group:** the rule as it stands, and a day or more a group for parts that are already drawn.

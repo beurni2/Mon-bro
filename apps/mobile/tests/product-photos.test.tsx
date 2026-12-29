@@ -169,7 +169,7 @@ const wide = (n: number) => at(n, 1200);
 const title = (testID: string) => within(screen.getByTestId(testID)).getByRole("header");
 
 describe.each(pages)("%s", (page) => {
-  test("four photos are in a row under the name, each with its number, its words and its kind; one opens large, the next ones after it, round to the first", async () => {
+  test("four photos are in a row, each with its number, its words and its kind; one opens large, the next ones after it, round to the first", async () => {
     const { photos, words } = await PAGES[page](pictured(4));
     const row = screen.getByTestId(photos);
     expect(row.props.horizontal).toBe(true);
@@ -198,7 +198,7 @@ describe.each(pages)("%s", (page) => {
     expect(screen.queryByTestId(`${photos}-whole`)).toBeNull();
   });
 
-  test("one photo stays beside the name, without a number, and opens large with no other to go to", async () => {
+  test("one photo stands alone, without a number, and opens large with no other to go to", async () => {
     const { photos, words } = await PAGES[page](pictured(1));
     expect(label(photos)).toBe(words.spoken("Vue 1", "exact"));
     expect(screen.getByTestId(photos).props.horizontal).toBeUndefined();

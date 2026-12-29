@@ -124,8 +124,8 @@ export function cardOf(offer: TheirOffer, now: number, named: boolean, pictured 
     tb("compare.seeOf", { branch: card.place }),
     card.state,
     card.alternative ? tb("compare.badges.alternative") : null,
-    totalSpoken(card.totalLabel, offer.total),
     card.product,
+    totalSpoken(card.totalLabel, offer.total),
     card.facts,
   ];
   return { ...card, spoken: spoken.filter((one) => one !== null).join(". ") };

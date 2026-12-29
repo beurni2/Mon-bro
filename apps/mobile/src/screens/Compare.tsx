@@ -103,8 +103,10 @@ function MatchCard({ view, onOpen, held }: { view: MatchCardView; onOpen: (id: s
         </View>
         <View>
           <Txt variant="sub">{view.totalLabel}</Txt>
-          <Txt variant="amount" testID={`compare-total-${view.id}`}>
+          {/* At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51). */}
+          <Txt variant={stacked ? "section" : "amount"} testID={`compare-total-${view.id}`}>
             {view.total.text}
+            <Room />
           </Txt>
           <Txt variant="sub" testID={`compare-facts-${view.id}`}>
             {view.facts}
@@ -511,6 +513,7 @@ function OfferBody(
   },
 ) {
   const { offer, request, state, history, now, openerRef, decline: declining, offline } = props;
+  const stacked = useStacked();
   const status = statusOf(offer, request, now);
   const alternative = alternativeOf(offer, request);
   const statusCard = status ? (
@@ -530,8 +533,9 @@ function OfferBody(
         <Txt variant="sub" style={styles.semibold}>
           {total}
         </Txt>
-        <Txt variant="amount" testID="offer-total-amount">
+        <Txt variant={stacked ? "section" : "amount"} testID="offer-total-amount">
           {formatAmount(offer.total)}
+          <Room />
         </Txt>
       </View>
       <Rows bare rows={priceRowsOf(offer)} testID="offer-price-rows" />

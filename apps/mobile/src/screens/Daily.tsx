@@ -182,7 +182,11 @@ function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpen: (id:
       {rows.map(([left, right]) => (
         <View key={left.id} style={styles.pair}>
           <PackTile pack={left} across onOpen={onOpen} />
-          {right ? <PackTile pack={right} across onOpen={onOpen} /> : <View style={styles.half} />}
+          {right ? (
+            <PackTile pack={right} across onOpen={onOpen} />
+          ) : (
+            <View style={styles.half} testID="day-row-rest" />
+          )}
         </View>
       ))}
     </View>
@@ -306,11 +310,16 @@ function PriceCard({
   onShop,
   onReserve,
 }: { price: DayPriceView } & Pick<DayPricesProps, "onShop" | "onReserve">) {
+  const stacked = useStacked();
   return (
     <Card testID={`day-price-${price.id}`}>
       <View accessible accessibilityLabel={price.spoken} testID={`day-price-${price.id}-words`}>
         <Txt variant="strong">{price.shop}</Txt>
-        <Txt variant="amount">{price.amount}</Txt>
+        {/* At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51). */}
+        <Txt variant={stacked ? "section" : "amount"}>
+          {price.amount}
+          <Room />
+        </Txt>
         <Txt variant="sub">{price.says}</Txt>
       </View>
       {price.reservable ? (

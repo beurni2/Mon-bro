@@ -20,7 +20,7 @@
 //   request from an offer not there (F29).
 import { formatAmount, formatFullDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
@@ -91,7 +91,8 @@ const held = (testID: string) =>
 
 const text = (testID: string) => {
   const children: unknown = screen.getByTestId(testID).props.children;
-  return Array.isArray(children) ? children.join("") : String(children);
+  // Its words alone: a large amount ends with the room an Android phone needs (src/ui/Txt.tsx).
+  return (Array.isArray(children) ? children : [children]).filter((one) => typeof one !== "object").join("");
 };
 
 /** Every word inside one element, as read: a badge holds its icon and its words. */
@@ -417,8 +418,19 @@ test("the product's photo: once over offers for the same one, on each card when 
   });
   await open(page(mixed));
   expect(photos().sort()).toEqual([HISENSE.id, TCL.id].sort());
-  // A card is heard as one, its photo said last.
-  expect(String(screen.getByTestId(`compare-open-${asked.id}`).props.accessibilityLabel)).toContain(image.alt_text);
+  // A card is heard as one, in the order it's read, its photo last.
+  const heard = String(screen.getByTestId(`compare-open-${asked.id}`).props.accessibilityLabel);
+  const order = [HISENSE.title, "Total pour", image.alt_text].map((words) => heard.indexOf(words));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order).not.toContain(-1);
+  // On the offer's page the product's photo leads, and opens large as on any product's page: it says it's the
+  // product's, never the shop's own (T71).
+  await press(`compare-open-${asked.id}`);
+  await press(`find-photo-${HISENSE.id}`);
+  const sheet = within(screen.getByTestId(`find-photo-${HISENSE.id}-whole`));
+  expect(sheet.getByRole("header")).toHaveTextContent("Photo du produit");
+  expect(sheet.getByText("exacte", { includeHiddenElements: true })).toBeTruthy();
+  await press(`find-photo-${HISENSE.id}-whole-close`);
   await screen.unmount();
 
   // Neither over them nor on a card that names its product: « Pas de photo » on each would say nothing.
