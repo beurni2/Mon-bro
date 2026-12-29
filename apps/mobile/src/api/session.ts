@@ -14,12 +14,13 @@
 // another phone (T21), or past its life. The phone then signs out once (`TokenStore.ended`, which
 // clears the account and the cache), and the requests answer 401. Any other refusal, a 401 without
 // the contract's body among them (an intermediary's page), changes nothing. A refresh that can't
-// reach the server is tried once more at once, inside the 30 seconds the contract keeps the old
-// refresh token good for from this installation (a refresh whose answer was lost); if that fails too,
-// the tokens stay as they are and the request answers offline. If the phone's secure storage can't be
-// read, a request goes as a guest's; if a refresh's tokens can't be saved, the request reads as
-// unavailable. Without a stored session a request goes without a token, as a guest's does, and a 401
-// refreshes nothing. No token is ever logged (T13).
+// reach the server is tried once more at once; if that fails too, the tokens stay as they are and the
+// request answers offline. The next request tries again with the same refresh token, minutes or days
+// later: a refresh whose answer was lost is answered anew to this installation while nobody has used
+// the tokens it gave (ADR-080). If the phone's secure storage can't be read, a request goes as a
+// guest's; if a refresh's tokens can't be saved, the request reads as unavailable. Without a stored
+// session a request goes without a token, as a guest's does, and a 401 refreshes nothing. No token is
+// ever logged (T13).
 import type { Static } from "typebox";
 import type { Session } from "@monbro/contracts";
 

@@ -104,6 +104,30 @@ describe("back to the contract's periods", () => {
     });
   });
 
+  test("a shop open until midnight says so; one that closes later is told to write midnight", () => {
+    const closing = (closes: string, opens = "17 h") =>
+      periodsFrom([{ days: ["friday"], closed: false, slots: [{ opens, closes }] }]);
+    expect(closing("minuit")).toEqual({ periods: [{ day: "friday", opens: "17:00", closes: "23:59" }] });
+    expect(closing("0 h")).toEqual(closing("minuit"));
+    // All day.
+    expect(closing("24 h", "0 h")).toEqual({ periods: [{ day: "friday", opens: "00:00", closes: "23:59" }] });
+    expect(closing("minuit", "minuit")).toEqual(closing("24 h", "0 h"));
+    for (const small of ["2 h", "5:59"])
+      expect(closing(small)).toEqual({ errors: { "0.0.closes": tp("hours.afterMidnight") } });
+    expect(closing("6 h")).toEqual({ errors: { "0.0.closes": tp("storefront.errors.order") } });
+    // The hours after midnight are the day's first period.
+    const night = [
+      { opens: "0 h", closes: "2 h" },
+      { opens: "17 h", closes: "minuit" },
+    ];
+    expect(periodsFrom([{ days: ["saturday"], closed: false, slots: night }])).toEqual({
+      periods: [
+        { day: "saturday", opens: "00:00", closes: "02:00" },
+        { day: "saturday", opens: "17:00", closes: "23:59" },
+      ],
+    });
+  });
+
   test("the cards read back from their own periods unchanged", () => {
     const groups = groupsOf(f41);
     const sent = periodsFrom(groups);

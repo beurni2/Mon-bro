@@ -11,6 +11,8 @@ import {
   hasCapability,
   hoursLine,
   oneLine,
+  parseClosing,
+  parseOpening,
   parseTime,
   periodsFor,
   plansBody,
@@ -115,6 +117,23 @@ test("what a person types for a time is read as HH:MM; anything else is refused"
     expect(parseTime(typed)).toBe(read);
   for (const typed of ["", "h", "24", "8:60", "8:5", "huit", "8h30m", "-1", "8 30"])
     expect(parseTime(typed)).toBeNull();
+});
+
+test("a closing at midnight, however it's typed, is the day's last minute; any other is read as a time", () => {
+  for (const typed of ["minuit", " Minuit ", "0", "0 h", "0h00", "00:00", "24", "24 h", "24h00", "24:00", `24${nb}h`])
+    expect(parseClosing(typed)).toBe("23:59");
+  for (const [typed, read] of [
+    ["18 h", "18:00"],
+    ["23:59", "23:59"],
+    ["0 h 30", "00:30"],
+    ["1 h", "01:00"],
+  ] as const)
+    expect(parseClosing(typed)).toBe(read);
+  for (const typed of ["", "24 h 30", "25", "minuit et demi", "midi"]) expect(parseClosing(typed)).toBeNull();
+  // As an opening, midnight is the day's start.
+  for (const typed of ["minuit", "0 h", "00:00"]) expect(parseOpening(typed)).toBe("00:00");
+  expect(parseOpening("8 h")).toBe("08:00");
+  expect(parseOpening("24 h")).toBeNull();
 });
 
 test("the week in one line: consecutive days with the same periods run together, each run after the other", () => {
