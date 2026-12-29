@@ -19,34 +19,40 @@ import { titleWords } from "../../../src/product.ts";
 import { shortDays, shortDayTime } from "../../../src/short-date.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
-import { PlanPhoto } from "../../plan-photo.tsx";
+import { PictureWords, ProductPicture } from "../../product-picture.tsx";
 import { PlanPrice } from "../../plan-price.tsx";
 import { Price, Said } from "../../said.tsx";
 import { ShareButton } from "./share-button.tsx";
 
 /** The product's one to five photos (ADR-084), the main one first: one fills the page's width, several slide
- * beside each other under a finger, without a script. What each shows is said once when it's the same (T71). */
+ * beside each other under a finger, without a script. A similar product's photo says so (T71), once when they all are. */
 function Photos({ photos }: { readonly photos: Plan["photos"] }) {
   const [main] = photos;
-  if (main === undefined) return <PlanPhoto photo={null} first />;
+  if (main === undefined) return <ProductPicture photo={null} />;
   const same = photos.every(({ kind }) => kind === main.kind);
-  const kindOf = ({ kind }: typeof main) => <span className="sub">{t(`plan.photo.${kind}`)}</span>;
   return (
     <div className="told">
       {photos.length === 1 ? (
-        <PlanPhoto photo={main} first />
+        <ProductPicture photo={main} first />
       ) : (
         // A list that slides is reached by the keyboard too (WCAG 2.1.1).
         <ul className="plan-photos" role="list" aria-label={t("plan.photos")} tabIndex={0}>
           {photos.map((photo, index) => (
             <li key={photo.url}>
-              <PlanPhoto photo={photo} first={index === 0} />
-              {same ? null : kindOf(photo)}
+              <ProductPicture photo={photo} first={index === 0} />
+              {/* Every slide keeps a line for it, so that their photos stay as tall as each other. */}
+              {same ? null : photo.kind === "representative" ? (
+                <PictureWords photo={photo} />
+              ) : (
+                <p className="sub" aria-hidden="true">
+                  {"\u00A0"}
+                </p>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {same ? <p className="sub">{kindOf(main)}</p> : null}
+      {same ? <PictureWords photo={main} /> : null}
     </div>
   );
 }

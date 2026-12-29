@@ -329,7 +329,8 @@ test("the page that publishes a product shows its photo as the cards will (cat �
       "src",
       `${STORAGE}/storage/v1/object/public/monbro-public/catalog/img_telesahel_43ts/1/320.jpg`,
     );
-    await expect(card.getByText("Photo exacte", { exact: true })).toBeVisible();
+    // The product itself bears no word, as buyers see it (T71).
+    await expect(card).not.toContainText("exacte");
     await expect(card.getByText("Pas de photo")).toHaveCount(0);
   }
   // A list shows the main one; the product's own page all of them, in their order (ADR-084).
@@ -339,6 +340,11 @@ test("the page that publishes a product shows its photo as the cards will (cat �
   await expect(all.nth(1)).toHaveAccessibleName("Téléviseur Télésahel 43TS, vu de côté");
   await accessible(page);
   await shoot(page, "S02-apercu-mobile-photo", ["390", "390-200", "1280"]);
+
+  // One of a similar product says so, for buyers and shops alike.
+  await openEntry(page, context, { previewCatalogPublish: "example=web-preview-photo-similar" });
+  await check(page);
+  await expect(page.getByRole("region", { name: "Sur le téléphone" }).getByText("Photo représentative")).toHaveCount(2);
 
   // One of the draft's photos withdrawn since, the others left: what there is to do is said, never that it has none.
   await openEntry(page, context, { previewCatalogPublish: "example=web-preview-photo-left" });

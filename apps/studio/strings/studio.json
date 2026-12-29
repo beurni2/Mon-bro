@@ -601,10 +601,7 @@
         "both": "Neuf ou occasion"
       },
       "photo": {
-        "kind": {
-          "exact": "Photo exacte",
-          "representative": "Photo représentative"
-        },
+        "representative": "Photo représentative",
         "missing": "Pas de photo",
         "placeholder": "Photo provisoire, sur ce site d’essai"
       },

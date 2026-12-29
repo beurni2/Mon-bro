@@ -8,8 +8,8 @@ import { ApiError, messageOf, OPERATIONS, standardErrors, statusOf, type ErrorCo
 import { expect, test, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
-import { FIXTURES, SENTINEL, STORAGE, UNPUBLISHED, type Answer } from "./fixtures.ts";
-import { accessible, served, shoot } from "./helpers.ts";
+import { FIXTURES, SENTINEL, SHAPES, STORAGE, UNPUBLISHED, type Answer } from "./fixtures.ts";
+import { accessible, served, serveSquares, shoot, standing } from "./helpers.ts";
 
 const API = "http://127.0.0.1:4120"; // playwright.config.ts API_PORT
 
@@ -292,6 +292,7 @@ const planRows = (page: Page) =>
 test("W03 / Plans d'offre: each open plan's photograph, its price and how low it can go, its buyers, until when, and its page", async ({
   page,
 }) => {
+  const asked = await serveSquares(page);
   const response = await page.goto("/boutique/sf_plans");
   const rows = planRows(page);
   await expect(page.getByText("Simulation — aucun argent réel")).toHaveCount(1);
@@ -308,6 +309,13 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   await expect(fan).toContainText(/Prix de départ, 15000 francs CFA/u);
   await expect(fan).toContainText(/Peut encore baisser à 10\s000\sF/u);
   await expect(fan).toContainText("17 sur 30 acheteurs confirmés");
+  // Its photograph whole at the top of its card, without a word (T71), in one copy a phone needs (T52).
+  const fanPhoto = fan.getByRole("img", { name: "Ventilateur sur pied, vu de face" });
+  const stands = await standing(fanPhoto);
+  expect(Math.abs(stands.wide - 0.68), JSON.stringify(stands)).toBeLessThan(0.012);
+  expect(Math.abs(stands.high - 0.425), JSON.stringify(stands)).toBeLessThan(0.012);
+  await expect(fan).not.toContainText("exacte");
+  expect([...new Set(asked)]).toEqual([`${STORAGE}public/catalog/ventilateur/640.webp`]);
   await expect(fan).not.toContainText("Acompte");
   await expect(fan.getByText(/^Fin le 4\sdéc\. à 18\sh$/u)).toBeVisible();
   // Not open yet: when it opens, and no price of the moment.
@@ -350,26 +358,33 @@ test("W03 / Plans d'offre: plans that can't be read are never « aucun »", asyn
   await shoot(page, "W03-plans-indisponibles");
 });
 
-/** Answers the products' photographs with blanks of their size; gives the addresses asked for. */
-async function serveProductPhotos(page: Page): Promise<string[]> {
-  const asked: string[] = [];
-  await page.route(/\/storage\/v1\/object\//u, async (route) => {
-    asked.push(route.request().url());
-    await route.fulfill({ status: 200, contentType: "image/svg+xml", body: blank(160, 160) });
-  });
-  return asked;
-}
-
-test("W03 / Prix du Jour: more than three open in place, and a photograph says its kind", async ({ page }) => {
-  const asked = await serveProductPhotos(page);
+test("W03 / Prix du Jour: cards two to a row with the product whole at their top, more than four open in place, and a similar product's photograph says so", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const asked = await serveSquares(page);
   const response = await page.goto("/boutique/sf_prix_nombreux");
   const rows = priceRows(page);
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(2)).toBeVisible();
-  await expect(rows.nth(3)).toBeHidden();
-  // An approved photograph, exact or representative, and never one from elsewhere (T71).
+  await expect(rows.nth(3)).toBeVisible();
+  await expect(rows.nth(4)).toBeHidden();
+  const [first, second, third] = await Promise.all([0, 1, 2].map(async (index) => rows.nth(index).boundingBox()));
+  expect([first?.y, first?.width]).toEqual([second?.y, second?.width]);
+  expect(third?.y).toBeGreaterThan((first?.y ?? 0) + (first?.height ?? 0));
+  const rice = await standing(rows.nth(0).getByRole("img"));
+  expect(Math.abs(rice.high - 0.68), JSON.stringify(rice)).toBeLessThan(0.02);
+  expect(Math.abs(rice.wide / rice.high - 0.75), JSON.stringify(rice)).toBeLessThan(0.02);
+  expect((await standing(rows.nth(1).getByRole("img"))).placeHeight).toBe(rice.placeHeight);
+  // On a narrower phone too, still two to a row; on the narrowest, one.
+  const together = async () => (await rows.nth(0).boundingBox())?.y === (await rows.nth(1).boundingBox())?.y;
+  await page.setViewportSize({ width: 344, height: 800 });
+  expect(await together()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await together()).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // An approved photograph of the product, or of one like it, which says so; never one from elsewhere (T71).
   await expect(rows.nth(0).getByRole("img", { name: "Sac de riz parfumé de 25 kg, vu de face" })).toBeVisible();
-  await expect(rows.nth(0).getByText("Photo exacte", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("exacte");
   await expect(rows.nth(1).getByText("Photo représentative", { exact: true })).toBeVisible();
   await expect(rows.nth(2).getByText("Pas de photo", { exact: true })).toBeVisible();
   await accessible(page);
@@ -380,7 +395,9 @@ test("W03 / Prix du Jour: more than three open in place, and a photograph says i
   expect((await all.boundingBox())?.height).toBeGreaterThanOrEqual(48);
   await all.focus();
   await page.keyboard.press("Enter");
-  await expect(rows.nth(3)).toBeVisible();
+  await expect(rows.nth(4)).toBeVisible();
+  // One alone keeps the size of the four above it.
+  expect((await rows.nth(4).boundingBox())?.width).toBe((await rows.nth(0).boundingBox())?.width);
   await expect(rows.nth(3).getByText("Pas de photo", { exact: true })).toBeVisible();
   // The exact pack, which this title doesn't state (T4); the others' is said once, in theirs.
   await expect(rows.nth(3).getByText(/^carton de 12\s×\s400\sg$/u)).toBeVisible();
@@ -390,11 +407,27 @@ test("W03 / Prix du Jour: more than three open in place, and a photograph says i
   await expect(page.getByText(/confirmés le plus récemment/u)).toHaveCount(0);
   expect([...new Set(asked)].sort()).toEqual([
     `${STORAGE}public/catalog/farine/160.webp`,
-    `${STORAGE}public/catalog/riz/160.webp`,
+    `${STORAGE}public/catalog/riz/320.webp`,
   ]);
   expect(await response?.text()).not.toContain(SENTINEL);
   await accessible(page);
   await shoot(page, "W03-prix-tous");
+});
+
+test.describe("on a phone of three pixels a point", () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+
+  test("W03 / Prix du Jour: a price's photograph loads its sharper copy (T52)", async ({ page }) => {
+    const asked = await serveSquares(page);
+    await page.goto("/boutique/sf_prix_nombreux");
+    await expect
+      .poll(() => [...new Set(asked)].sort())
+      .toEqual([
+        // It has only that one.
+        `${STORAGE}public/catalog/farine/160.webp`,
+        `${STORAGE}public/catalog/riz/640.webp`,
+      ]);
+  });
 });
 
 test("W03 / Prix du Jour: a shop with more than a hundred says that the latest hundred show", async ({ page }) => {
@@ -409,8 +442,10 @@ test("W03 / Prix du Jour: a photograph that doesn't load leaves its words in its
   const photo = priceRows(page).nth(0).getByRole("img", { name: "Sac de riz parfumé de 25 kg, vu de face" });
   await expect(photo).toBeVisible();
   await expect.poll(() => photo.evaluate((img) => (img as HTMLImageElement).complete)).toBe(true);
+  // As large as the photograph would be.
   const { width, height } = (await photo.boundingBox()) ?? { width: 0, height: 0 };
-  expect([Math.round(width), Math.round(height)]).toEqual([72, 72]);
+  expect(width).toBeGreaterThan(90);
+  expect(Math.abs(width / height - SHAPES.riz.width / SHAPES.riz.height)).toBeLessThan(0.01);
   await expect(photo).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
   await shoot(page, "W03-prix-photo-non-chargee");
 });
@@ -480,9 +515,9 @@ test.describe("without JavaScript", () => {
     await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
     await expect(page.getByText("Merci pour votre retour.")).toBeVisible();
     await page.goto("/boutique/sf_prix_nombreux");
-    await expect(priceRows(page).nth(3)).toBeHidden();
+    await expect(priceRows(page).nth(4)).toBeHidden();
     await page.getByText("Voir tous les prix").click();
-    await expect(priceRows(page).nth(3)).toBeVisible();
+    await expect(priceRows(page).nth(4)).toBeVisible();
     await servePhotos(page);
     await page.goto("/boutique/sf_photos");
     const photos = page.getByRole("img", { name: /^Photo \d sur 3 de Maison Awa$/u });

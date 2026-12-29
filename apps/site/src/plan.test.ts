@@ -271,7 +271,7 @@ describe("pickedPlan", () => {
     expect(plan("deposit", image(url))).toMatchObject({
       pack: "sac de 25\u00a0kg",
       condition: "used",
-      photos: [{ url, side: 160, alt: "Sac de riz", kind: "exact" }],
+      photos: [{ url, side: 160, alt: "Sac de riz", kind: "exact", shape: 1, sharper: null }],
     });
     expect(plan("deposit", image(`${STORAGE}sign/catalog/riz/160.webp`)).photos).toEqual([]);
     expect(plan("deposit", image("https://elsewhere.example/riz.webp")).photos).toEqual([]);
@@ -293,8 +293,15 @@ describe("pickedPlan", () => {
       one("autre", { sizes: sizes("autre", [640], "https://elsewhere.example/") }),
     ];
     expect(plan("deposit", { images }).photos).toEqual([
-      { url: `${STORAGE}public/catalog/face/640.webp`, side: 640, alt: "face", kind: "exact" },
-      { url: `${STORAGE}public/catalog/dos/320.webp`, side: 320, alt: "dos", kind: "representative" },
+      { url: `${STORAGE}public/catalog/face/640.webp`, side: 640, alt: "face", kind: "exact", shape: 1, sharper: null },
+      {
+        url: `${STORAGE}public/catalog/dos/320.webp`,
+        side: 320,
+        alt: "dos",
+        kind: "representative",
+        shape: 1,
+        sharper: null,
+      },
     ]);
   });
 });

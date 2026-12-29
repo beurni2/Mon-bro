@@ -51,6 +51,16 @@ interface Prices {
   readonly price_count: number;
 }
 
+/** The photographs' own pixels, by name: taken wide, upright or square (`CatalogImage`'s `width` and `height`). One
+ * that isn't here is a photograph whose shape the answer doesn't say. */
+export const SHAPES = {
+  ventilateur: { width: 1600, height: 1000 },
+  face: { width: 1600, height: 1000 },
+  dos: { width: 1200, height: 1600 },
+  grille: { width: 1600, height: 1600 },
+  riz: { width: 1200, height: 1600 },
+} as const;
+
 /** A square size of a product's approved photograph, at the Storage prefix. */
 const size = (name: string, width: number) => ({
   width,
@@ -99,10 +109,13 @@ const allOf = (prices: readonly unknown[], count = prices.length): Prices => ({ 
 const [FAN] =
   openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
     .value.campaigns;
-const plan = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
+const plan = (id: string, title: string, fields: Record<string, unknown> = {}, image: object | null = null) => ({
   ...FAN,
   id,
-  product: { ...FAN?.product, variant: { ...FAN?.product.variant, id: SENTINEL, title } },
+  product: {
+    ...FAN?.product,
+    variant: { ...FAN?.product.variant, id: SENTINEL, title, ...(image === null ? {} : { image }) },
+  },
   shop: { ...FAN?.shop, name: SENTINEL },
   buyers: [{ name: SENTINEL, phone: SENTINEL }],
   starting_xof: undefined,
@@ -242,7 +255,18 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   // two more behind « Voir tous les plans ».
   sf_plans: {
     storefront: storefront("sf_plans", {}, allOf([]), [
-      plan("pl_ventilateur", "Ventilateur sur pied 16 pouces", { starting_xof: 15_000 }),
+      plan(
+        "pl_ventilateur",
+        "Ventilateur sur pied 16 pouces",
+        { starting_xof: 15_000 },
+        {
+          id: SENTINEL,
+          kind: "exact",
+          alt_text: "Ventilateur sur pied, vu de face",
+          ...SHAPES.ventilateur,
+          sizes: [size("ventilateur", 320), size("ventilateur", 640), size("ventilateur", 1200)],
+        },
+      ),
       plan("pl_riz", "Riz parfumé Marque du Marché · sac de 25 kg", {
         state: "scheduled",
         confirmed: 0,
@@ -306,7 +330,8 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
             id: SENTINEL,
             kind: "exact",
             alt_text: "Sac de riz parfumé de 25 kg, vu de face",
-            sizes: [size("riz", 160), size("riz", 320)],
+            ...SHAPES.riz,
+            sizes: [size("riz", 160), size("riz", 320), size("riz", 640)],
           },
         }),
         price("Farine de blé · sac de 50 kg", 21_000, "2026-12-02T09:20:00Z", {

@@ -219,3 +219,16 @@ One fresh subagent read the first draft against the specifications, the invarian
 - **Unchanged:** what the page shows, its words, its proportions, its missing-photo state, and the plans' and prices' product photos, which have their sizes already (ADR-046).
 
 Tests: `apps/site/src/storefront.test.ts` (the address's rule), `e2e/storefront.spec.ts` (which copy each screen asks for, one of each photo, never both).
+
+## 14. A product's photo in its card (W01, W03, S02)
+
+`web/st6-photos-in-cards`, 29 December 2026. The founder, at 18:44 UTC, on the app's photos and with a picture of what they want: "Do not make full filling the card, but something like this and also remove the word exacte". The app's cards change in the app lane's own branch, and the rule on the words (T71) in its rulebook pull request; this is the same on the public pages and in Studio's preview.
+
+- **The product whole in its card, with air around it,** at the app's own sizes, in shares of the card's width (`apps/mobile/src/ui/CatalogPhoto.tsx`): the product at most 68 % wide and 56 % high, about 5 % of air above and below; two to a row, 76 % and 68 %, each photo's place as tall as the others (84 %). White like the card: no border, no tint, never cropped.
+- **The square's own white left out.** Each public copy is a square with the whole photograph on white, in a margin of a twentieth of the side (ADR-046). `CatalogImage` says the photograph's own `width` and `height` since the api lane's `api/st6-photo-shape`; without them the photograph counts as a square one, whole. An empty drawing of that shape sizes the place, because the site's CSP takes no size written on the page (`apps/site/app/product-picture.tsx`). A browser that can't measure a card (Chrome before 105, Safari before 16) gets sizes by the screen instead, near the same.
+- **« Photo exacte » is gone** from W01, W03 and Studio's preview of the cards, where only these words change; « Photo représentative » stays, so that nobody takes a similar product for the one sold.
+- **W03's prices and plans become cards** with the photo at the top, as the app's shop page: beside the words, at 72 points, a television was 65 by 41. Prices stand two to a row from 332 points wide, one under it, and four show before « Voir tous les prix »; plans one to a row, three before « Voir tous les plans ».
+- **The copies asked for:** 640 pixels on W01 and for a plan's card; for a price's, 320, and 640 on a screen of three pixels a point or for a price alone in its row (T52).
+- **Unchanged:** what each card says besides, « Pas de photo », the shared picture (it has no photo), Studio's own small photos and its forms, where whoever publishes still says whether a photo shows exactly the product.
+
+Tests: `apps/site/e2e/plan.spec.ts` (each shape measured on the page as drawn, at 390, 320 and 1,280 points; the slides as tall as each other; a browser that can't measure a card), `e2e/storefront.spec.ts` (two to a row, the same place for each, the copies asked for), `src/storefront.test.ts` (the shape, both sides or neither), `apps/studio/e2e/entries.spec.ts` (the preview's words).
