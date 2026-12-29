@@ -341,11 +341,19 @@ test("a price past its last instant leaves the shop's page, which is read again;
 });
 
 test("the shop's photos lead its page, each opened large; none, « Pas de photo »; none of a closed shop's (F59; T9)", async () => {
-  const photo = (name: string) => ({ url: `https://photos.example/${name}.webp`, width: 1200, height: 900 });
+  const photo = (name: string) => ({
+    url: `https://photos.example/${name}.webp`,
+    small_url: `https://photos.example/${name}-640.webp`,
+    width: 1200,
+    height: 900,
+  });
   shops({ front: { photos: [photo("facade")] } });
   await open(`/boutique/${PISSY}`);
   const facade = await screen.findByTestId("shop-photo");
   expect(String(facade.props.accessibilityLabel)).toContain(tb("shop.photoOf", { name: "Wend Électronique" }));
+  // The page loads the small copy; the large one waits for the press (T52).
+  const small = screen.getByTestId("shop-photo-image", { includeHiddenElements: true });
+  expect((small.props as { source: unknown }).source).toEqual({ uri: "https://photos.example/facade-640.webp" });
   await fireEvent.press(facade);
   await fireEvent(screen.getByTestId("shop-photo-whole-box"), "layout", {
     nativeEvent: { layout: { width: 360, height: 640 } },

@@ -43,7 +43,17 @@ test("only the public projection's fields get past shopOf, and never a field the
       legal_name: "SENTINEL",
       phone_suffix: "27",
       photos: [
-        { url: "https://photos.example/facade.webp", width: 1200, height: 900, id: "SENTINEL", taken_at: "SENTINEL" },
+        {
+          url: "https://photos.example/facade.webp",
+          small_url: "https://photos.example/facade-640.webp",
+          width: 1200,
+          height: 900,
+          id: "SENTINEL",
+          taken_at: "SENTINEL",
+        },
+        // The server hasn't made its small copy yet; then one that isn't an address a page may load.
+        { url: "https://photos.example/rayon.webp", width: 1200, height: 900 },
+        { url: "https://photos.example/caisse.webp", small_url: "http://photos.example/c.webp", width: 9, height: 9 },
         { url: "file:///SENTINEL.jpg", width: 1200, height: 900 },
       ],
     },
@@ -54,8 +64,13 @@ test("only the public projection's fields get past shopOf, and never a field the
   } as unknown as StorefrontBody;
   const shop = shopOf(planted);
   expect(Object.keys(shop).sort()).toEqual(["front", "others", "photos", "plans", "prices", "serverTime"]);
-  // Its public photos (`StorefrontPhoto`, B31): their addresses alone, and none this version can't draw.
-  expect(shop.photos).toEqual(["https://photos.example/facade.webp"]);
+  // Its public photos (`StorefrontPhoto`, B31): their addresses alone, the small copy for the page when there's one
+  // (T52), and none this version can't draw.
+  expect(shop.photos).toEqual([
+    { small: "https://photos.example/facade-640.webp", large: "https://photos.example/facade.webp" },
+    { small: "https://photos.example/rayon.webp", large: "https://photos.example/rayon.webp" },
+    { small: "https://photos.example/caisse.webp", large: "https://photos.example/caisse.webp" },
+  ]);
   // Its prices of the day (Stage 3, slice 4b): the pack, the amount, when it was confirmed and its end.
   expect(shop.prices).toHaveLength(2);
   for (const one of shop.prices)
