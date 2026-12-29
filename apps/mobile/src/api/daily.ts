@@ -1,6 +1,6 @@
 // Le Prix du Jour as a buyer or a guest reads it (Stage 3, slices 4a and 4b; spec §6; cat §9; T19;
 // docs/plans/stage-3-app-compare.md, stage-3-elsewhere.md): the packs followed with their lowest price in the
-// zones asked (B10; Accueil's first two, B04), and one exact pack's prices there (B11). All are public: no
+// zones asked (B10; Accueil's first three, B04), and one exact pack's prices there (B11). All are public: no
 // name, budget or account goes with them, only the zones: what's typed to find a pack shortens the
 // list on the phone. A field the server adds later stays out of the app (T9): what's kept is listed here.
 import { FailureError, fetched, type Fetched } from "./query.ts";
@@ -127,8 +127,8 @@ export const dayPacksQuery = (send: Send, zones: string) => async (): Promise<Fe
 
 export type HomePacks = Pick<DayPacks, "items" | "serverTime">;
 
-/** Accueil's packs (B04): the first two, as the server orders them, those with a price first. */
-const HOME_PACKS = 2;
+/** Accueil's packs (B04): the first three, as the server orders them, those with a price first. */
+const HOME_PACKS = 3;
 export const homePacksQuery = (send: Send, zones: string) => async (): Promise<Fetched<HomePacks>> => {
   const { data, at } = await fetched(
     send,

@@ -49,7 +49,7 @@ export function PlanTile({
       testID={`plan-${plan.id}`}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <EntryPhoto entry={plan.entry} size="card" />
+      <EntryPhoto entry={plan.entry} size="card" quiet />
       <View>
         <Txt variant="section">
           {plan.entry.title}
@@ -83,7 +83,7 @@ export function MyPlanTile({ plan, onOpen }: { plan: MyPlanView; onOpen: (id: st
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
       <View style={styles.head}>
-        {stacked ? null : <EntryPhoto entry={plan.entry} size="row" />}
+        {stacked ? null : <EntryPhoto entry={plan.entry} size="row" quiet />}
         <View style={styles.fill}>
           <Txt variant="strong">
             {plan.entry.title}

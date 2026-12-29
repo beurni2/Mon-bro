@@ -682,6 +682,8 @@ test("coming back opens on the draft's words, searched again", async () => {
   await saveDraft(TAG, { words: "smart tv", chosen: null, keptAt: new Date(Date.now() - 60_000).toISOString() });
   await open();
   expect(screen.getByTestId("find-words").props.value).toBe("smart tv");
+  // There's something to read: the keyboard stays down.
+  expect(screen.getByTestId("find-words").props.autoFocus).toBe(false);
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
   expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
 });

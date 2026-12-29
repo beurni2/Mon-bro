@@ -29,11 +29,12 @@ export function HomePlans({ mine, others, simulated, readAt, onAll, onOpen }: Ho
   return (
     <View style={styles.block} testID="home-plans">
       <View style={styles.head}>
-        <Txt variant="section" accessibilityRole="header">
+        <Txt variant="title" accessibilityRole="header">
           {tb("plans.title")}
         </Txt>
         <Link
           label={tb("home.allPlans")}
+          chevron
           accessibilityLabel={tb("home.allPlansSpoken")}
           onPress={onAll}
           testID="home-plans-all"

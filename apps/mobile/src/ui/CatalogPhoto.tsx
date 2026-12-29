@@ -15,11 +15,14 @@ import { Txt } from "./Txt.tsx";
  * that « Pas de photo » takes. */
 const PHOTO_COLUMN = 126;
 const NONE_COLUMN = 92;
+/** Accueil's photos of a price, all as tall as one another; « Pas de photo » takes the kind's room too. */
+const TILE_HEIGHT = 88;
 
 /** `small` in a head's photo column, `wide` across a card, `row` before a line's words (handoff 6's B10):
  * one width with a photo or without, so the words of every line start together; `card` over a plan's words, on its card
- * and its page (the founder's mockups of 29 December 2026), with its kind in the photo's corner. */
-export type PhotoSize = "small" | "wide" | "row" | "card";
+ * and its page (the founder's mockups of 29 December 2026), with its kind in the photo's corner; `tile` smaller,
+ * over a price of Accueil, its kind under it: in a corner that small it hid the product. */
+export type PhotoSize = "small" | "wide" | "row" | "card" | "tile";
 
 /** The photo's kind on its pill (handoff 4's `.imagekind`): the control edge on the surface, in
  * the head's 12 points beside a title, never broken mid-word. */
@@ -56,7 +59,8 @@ export function CatalogPhoto({
 }) {
   const { fontScale } = useWindowDimensions();
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  const card = size === "card";
+  const tile = size === "tile";
+  const card = size === "card" || tile;
   const small = size !== "wide" && !card;
   const row = size === "row";
   // The column is 126 points at the phone's own text size and grows with it, so the pill's word
@@ -77,7 +81,17 @@ export function CatalogPhoto({
         <Image
           source={{ uri: photo.uri }}
           resizeMode="contain"
-          style={row ? styles.imageRow : small ? styles.imageSmall : card ? styles.imageCard : styles.imageWide}
+          style={
+            row
+              ? styles.imageRow
+              : small
+                ? styles.imageSmall
+                : tile
+                  ? styles.imageTile
+                  : card
+                    ? styles.imageCard
+                    : styles.imageWide
+          }
           onError={() => {
             setFailedUri(photo.uri);
           }}
@@ -89,7 +103,7 @@ export function CatalogPhoto({
           <View
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
-            style={card ? styles.corner : undefined}
+            style={card && !tile ? styles.corner : undefined}
           >
             <KindTag label={words.kind} small={small || card} />
           </View>
@@ -99,7 +113,12 @@ export function CatalogPhoto({
   const missing = photo ? words.failed : words.none;
   return (
     <View
-      style={[styles.photo, styles.dashed, small ? { width: Math.round(NONE_COLUMN * Math.max(1, fontScale)) } : null]}
+      style={[
+        styles.photo,
+        styles.dashed,
+        tile && styles.dashedTile,
+        small ? { width: Math.round(NONE_COLUMN * Math.max(1, fontScale)) } : null,
+      ]}
       accessible
       accessibilityLabel={missing}
       testID={testID}
@@ -156,6 +175,7 @@ const styles = StyleSheet.create({
     borderColor: color.control,
     backgroundColor: color.cream,
   },
+  dashedTile: { minHeight: TILE_HEIGHT + 26 },
   // In the head, the photo's words are 12 points: the tab label's size (`type.tab`).
   smallWords: { ...type.tab },
   kind: {
@@ -171,5 +191,6 @@ const styles = StyleSheet.create({
   imageRow: { width: 80, height: 80, borderRadius: radius.control },
   // As tall as the mockups draw it, whatever the photo's own shape.
   imageCard: { width: "100%", aspectRatio: 16 / 10, borderRadius: radius.control },
+  imageTile: { width: "100%", height: TILE_HEIGHT, borderRadius: radius.control },
   imageWide: { width: "100%", aspectRatio: 4 / 3, borderRadius: radius.control },
 });

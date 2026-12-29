@@ -98,19 +98,29 @@ const confirmedWhen = (at: string, now: number): Said => ({
   spoken: tb("daily.on", { when: formatFullDateTime(at) }),
 });
 
-/** `confirmed`: when its lowest price was; null once that price has passed its last instant. */
-export type HomePackView = DayPackView & { confirmed: string | null };
+/** `confirmed`: when its lowest price was; `tile`: the same on its card, a price alone on its line (`shops` null when
+ * their count is no longer known). Both null once that price has passed its last instant. */
+export type HomePackView = DayPackView & {
+  confirmed: string | null;
+  tile: { price: string; confirmed: string; shops: string | null } | null;
+};
 
 /** A pack on Accueil (B04): its line in the list, and when its lowest price was confirmed, since no shop
  * is named beside it. */
 export function homePackViewOf(pack: DayPack, now: number): HomePackView {
   const view = packViewOf(pack, now);
-  if (pack.lowest === null || !counts(pack.lowest, now)) return { ...view, confirmed: null };
+  if (pack.lowest === null || !counts(pack.lowest, now)) return { ...view, confirmed: null, tile: null };
   const when = confirmedWhen(pack.lowest.confirmedAt, now);
   const words = pack.shops === 1 ? "daily.onlyConfirmed" : "daily.lowestConfirmed";
+  const amount = formatAmountShort(pack.lowest.amount);
   return {
     ...view,
     confirmed: tb(words, { when: when.text }),
+    tile: {
+      price: pack.shops === 1 ? amount : tb("daily.packLowest", { amount }),
+      confirmed: tb("daily.tileConfirmed", { when: when.text }),
+      shops: pack.shops === 1 || countHolds(pack, now) ? shopsWords(pack.shops) : null,
+    },
     spoken: `${view.spoken}. ${tb(words, { when: when.spoken })}`,
   };
 }

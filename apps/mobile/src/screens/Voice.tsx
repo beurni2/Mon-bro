@@ -121,6 +121,7 @@ export function WordsField({
   search,
   label = tb("find.words"),
   w = buyerVoice,
+  autoFocus,
   testID = "find-words",
 }: {
   words: string;
@@ -133,6 +134,7 @@ export function WordsField({
   search?: { held: boolean } | undefined;
   label?: string | undefined;
   w?: VoiceWords | undefined;
+  autoFocus?: boolean | undefined;
   testID?: string | undefined;
 }) {
   const mic = voice?.mic ?? null;
@@ -149,6 +151,7 @@ export function WordsField({
             onChange={onWords}
             onSubmit={search?.held ? undefined : onSearch}
             maxLength={maxLength}
+            autoFocus={autoFocus}
             testID={testID}
           />
         </View>

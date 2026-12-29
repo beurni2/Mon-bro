@@ -1,7 +1,7 @@
 // Accueil's « Le Prix du Jour » (B04 / Prix du Jour; Stage 3, slice 4b; T53; docs/plans/stage-3-elsewhere.md;
-// src/screens/HomePrices.tsx draws it): the first two packs with a price in Mes zones, or in a guest's zones
+// src/screens/HomePrices.tsx draws it): the first three packs with a price in Mes zones, or in a guest's zones
 // kept on the phone (T19), and the way to them all.
-// - Two packs and no more are read, only while Accueil is in front, and again when a price it shows ends
+// - Three packs and no more are read, only while Accueil is in front, and again when a price it shows ends
 //   (T1, T2). They're kept on the phone for reading offline (T52).
 // - Accueil never waits for them, and a read that fails says so in their place alone, with « Réessayer ».
 // - A shop's private answer to this buyer is said by its count alone, with the way to it (slice 5; T11).

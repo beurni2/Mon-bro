@@ -1,17 +1,20 @@
-// B04 / Prix du Jour (handoff 6's F01; ux §04; T53; docs/plans/stage-3-elsewhere.md): Accueil's « Le Prix
-// du Jour », in the place it had under « Bientôt »: « Comparer », then two packs, each « 3 boutiques · dès
-// 14 000 F » and when that price was confirmed (T4), the whole line opening its prices, with the chevron
-// every such line has (D8). No price in the buyer's zones: said once, with « Comparer » still there. What
+// B04 / Prix du Jour (ux §04; T53; docs/plans/stage-3-elsewhere.md), as the founder's mockup of 29 December 2026 draws it
+// (ADR-086): Accueil's « Le Prix du Jour », « Comparer », then three packs side by side, each its photo, « Dès 14 000 F »,
+// when that price was confirmed (T4) and how many shops have one, the whole card opening its prices. At large text, one line
+// each, as handoff 6's F01 has them. No price in the buyer's zones: said once, with « Comparer » still there. What
 // couldn't be read says so in its place, and the rest of Accueil stands. src/daily/useHomePrices.ts holds
 // the reads and src/daily/dayWords.ts the words.
-import { StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { HomePackView } from "../daily/dayWords.ts";
+import { useStacked } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
-import { Txt } from "../ui/Txt.tsx";
+import { color, hairline, radius } from "../ui/theme.ts";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { PackLine } from "./Daily.tsx";
+import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 
 export type HomePricesProps = {
   said:
@@ -37,6 +40,57 @@ export type HomePricesProps = {
 const Retry = ({ onRetry }: Pick<HomePricesProps, "onRetry">) =>
   onRetry ? <Link label={tb("home.retry")} role="button" onPress={onRetry} testID="home-prices-retry" /> : null;
 
+/** One pack on its card, the whole of it its target. */
+function PackTile({ pack, onOpen }: { pack: HomePackView; onOpen: (id: string) => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        onOpen(pack.id);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={[pack.spoken, entryPhotoSpoken(pack.entry)].filter(Boolean).join(". ")}
+      testID={`day-pack-${pack.id}`}
+      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+    >
+      <EntryPhoto entry={pack.entry} size="tile" quiet />
+      <View>
+        <Txt variant="strong">
+          {pack.entry.title}
+          <Room />
+        </Txt>
+        {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
+      </View>
+      <View style={styles.foot} testID={`day-pack-${pack.id}-prices`}>
+        <Txt variant={pack.tile ? "section" : "body"}>
+          {pack.tile ? pack.tile.price : pack.line}
+          <Room />
+        </Txt>
+        {/* Right under the price it's the hour of: the other shops may have confirmed at another (T4). */}
+        {pack.tile ? <Txt variant="sub">{pack.tile.confirmed}</Txt> : null}
+        {pack.tile?.shops ? <Txt variant="sub">{pack.tile.shops}</Txt> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpen: (id: string) => void }) {
+  const stacked = useStacked();
+  if (stacked) return packs.map((pack) => <PackLine key={pack.id} pack={pack} onOpen={onOpen} photo={false} />);
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.across}
+      contentContainerStyle={styles.tiles}
+      testID="home-prices-packs"
+    >
+      {packs.map((pack) => (
+        <PackTile key={pack.id} pack={pack} onOpen={onOpen} />
+      ))}
+    </ScrollView>
+  );
+}
+
 function Said({ said, onRetry, onOpen, onZones }: HomePricesProps) {
   if (said.kind === "loading") return <Txt variant="sub">{tb("daily.loading")}</Txt>;
   if (said.kind === "none") return <Txt>{tb("daily.noneHere")}</Txt>;
@@ -58,9 +112,7 @@ function Said({ said, onRetry, onOpen, onZones }: HomePricesProps) {
   const amounts = said.packs.some((pack) => pack.confirmed !== null);
   return (
     <>
-      {said.packs.map((pack) => (
-        <PackLine key={pack.id} pack={pack} onOpen={onOpen} photo={false} />
-      ))}
+      <Packs packs={said.packs} onOpen={onOpen} />
       {said.older && amounts ? (
         <Txt variant="sub" style={styles.older} testID="home-prices-older">
           {tb("daily.stale")}
@@ -75,12 +127,13 @@ export function HomePrices(props: HomePricesProps) {
   return (
     <View testID="home-prices">
       <View style={styles.head}>
-        <Txt variant="section" accessibilityRole="header" style={styles.title}>
+        <Txt variant="title" accessibilityRole="header" style={styles.title}>
           {tb("daily.title")}
         </Txt>
         {props.said.kind === "noZones" ? null : (
           <Link
             label={tb("daily.compare")}
+            chevron
             accessibilityLabel={tb("daily.compareAll")}
             onPress={props.onCompare}
             testID="home-prices-compare"
@@ -105,5 +158,20 @@ const styles = StyleSheet.create({
     columnGap: 12,
   },
   title: { flexShrink: 1 },
+  // To both edges of the screen, the page's own margin inside.
+  across: { marginHorizontal: -16 },
+  tiles: { paddingHorizontal: 16, gap: 12 },
+  tile: {
+    width: 148,
+    padding: 12,
+    gap: 8,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: hairline.card,
+    borderRadius: radius.card,
+  },
+  // The prices at the foot of the cards, whatever the names above.
+  foot: { marginTop: "auto" },
+  pressed: { opacity: 0.7 },
   older: { marginTop: 8 },
 });

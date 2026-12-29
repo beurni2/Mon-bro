@@ -831,7 +831,7 @@ describe("Accueil says each way to shop once (ADR-067)", () => {
       />,
     );
     for (const [id, words] of [
-      ["home-zones", tb("home.zones", { count: 3 })],
+      ["home-zones", tb("home.zones", { zone: "Gounghin", count: 2 })],
       ["home-find", tb("home.find")],
       ["home-prices-compare", tb("daily.compare")],
     ] as const) {

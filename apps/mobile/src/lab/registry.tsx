@@ -445,8 +445,8 @@ const number = (props: Partial<SignInNumberProps>) => (
   />
 );
 
-const labHomePacks = labDay.packs.slice(0, 2).map((one) => homePackViewOf(one, Date.parse(labDay.now)));
-/** Accueil's Prix du Jour as handoff 6's F01 has it: the rice and the oil (B04; Stage 3, slice 4b). */
+const labHomePacks = labDay.packs.slice(0, 3).map((one) => homePackViewOf(one, Date.parse(labDay.now)));
+/** Accueil's Prix du Jour: handoff 6's rice and oil, and a third (B04; ADR-086). */
 const homePrices = (
   said: ComponentProps<typeof Home>["prices"]["said"] = {
     kind: "packs",

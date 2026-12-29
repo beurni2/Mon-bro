@@ -141,7 +141,7 @@ const Widen = ({ onPress }: { onPress: () => void }) => (
   <Link label={tb("daily.widen")} onPress={onPress} testID="day-widen" />
 );
 
-/** One pack (B10, and B04 without the photo), the whole line its target. At large text its photo's place
+/** One pack (B10, and B04 at large text, without the photo), the whole line its target. At large text its photo's place
  * goes: B11 has it. */
 export function PackLine({
   pack,
@@ -164,7 +164,7 @@ export function PackLine({
       testID={`day-pack-${pack.id}`}
       style={({ pressed }) => [styles.pack, pressed && styles.pressed]}
     >
-      {stacked || !photo ? null : <EntryPhoto entry={pack.entry} size="row" />}
+      {stacked || !photo ? null : <EntryPhoto entry={pack.entry} size="row" quiet />}
       <View style={styles.words}>
         <Txt variant="strong">{pack.entry.title}</Txt>
         {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
