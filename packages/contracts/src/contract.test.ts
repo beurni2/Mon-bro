@@ -3208,9 +3208,12 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     const own = (name: string) => Object.keys((schemas[name] as JsonObject).properties as JsonObject).sort();
     const terms = own("CampaignTerms");
     const heard = own("CampaignTermsHeard");
-    // The page's end is an hour of a day, each heard by itself; the opening and the end of cancellations never are.
+    // The page's end is an hour of a day, each heard by itself; the opening and the end of cancellations never are, nor is
+    // the shop's price without the plan, which it types itself (ADR-087).
     expect(heard.filter((field) => !terms.includes(field))).toEqual(["closes_on", "closes_time"]);
-    expect(terms.filter((field) => !heard.includes(field))).toEqual(["cancel_before", "closes_at", "opens_at"]);
+    expect(terms.filter((field) => !heard.includes(field))).toEqual([
+      ...["cancel_before", "closes_at", "opens_at", "starting_xof"],
+    ]);
     expect([...((schemas["CampaignTermsHeardField"] as JsonObject)["enum"] as string[])].sort()).toEqual(heard);
     expect(own("CampaignGuidance")).toEqual(
       [

@@ -75,6 +75,9 @@ export const CampaignProduct = named(
   }),
 );
 
+export const STARTING =
+  "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither.";
+
 const LOWEST = "« Peut baisser à … »: the lowest price it can reach. Never shown as one it will (T28).";
 
 const cardFields = {
@@ -102,7 +105,7 @@ const cardFields = {
   }),
   provisional_xof: opt(
     amountXof(
-      "« Prix collectif provisoire »: the price for the payments confirmed now, and the maximum until `minimum` buyers have paid; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37).",
+      "« Prix provisoire »: the price for the payments confirmed now, and the maximum until `minimum` buyers have paid; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37).",
       1,
     ),
   ),
@@ -111,6 +114,7 @@ const cardFields = {
     1,
   ),
   lowest_xof: opt(amountXof(LOWEST, 1)),
+  starting_xof: opt(amountXof(STARTING, 1)),
   final_xof: opt(amountXof("« Prix final »: with `successful` alone. It never changes (T36).", 1)),
   upfront: CampaignUpfront,
   opens_at: instant("When it opens, or opened."),

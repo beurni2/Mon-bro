@@ -505,6 +505,7 @@ function rightDraft(world: World) {
     registration_id: registration,
     terms: {
       ...{ places: 10, minimum: 2, warranty_months: 6, tiers, upfront: "deposit", deposit_xof: 20_000 },
+      starting_xof: 120_000,
       ...{ closes_at: closes.toISOString(), pickup_from: day(until), pickup_until: day(until + 7) },
     },
   };
@@ -627,6 +628,7 @@ function campaignDraft(sells: (w: ReturnType<typeof planted>) => string) {
         registration_id: sells(planted(world)),
         terms: {
           ...{ places: 10, minimum: 2, warranty_months: 6, tiers, upfront: "deposit", deposit_xof: 20_000 },
+          starting_xof: 120_000,
           ...{ closes_at: day(5), pickup_from: day(7).slice(0, 10), pickup_until: day(14).slice(0, 10) },
         },
       },

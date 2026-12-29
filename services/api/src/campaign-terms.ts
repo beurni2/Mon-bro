@@ -35,6 +35,9 @@ export const LIMITS = {
 /** The deposit's steps, its smallest and largest share of the lowest price, and the lowest price that has one (FQ132). */
 const DEPOSIT = { stepXof: 500, leastPercent: 20, mostPercent: 30, fromXof: 1_500 } as const;
 
+/** How many times a plan's highest price its starting price may be (the founder's rule; FQ154). */
+export const STARTING_TIMES = 2;
+
 /** The longest warranty, in months: an offer's. */
 const WARRANTY_MONTHS = 60;
 
@@ -47,6 +50,7 @@ export interface Draft {
   readonly minimum?: number;
   readonly warranty_months?: number;
   readonly tiers?: readonly { readonly from?: number; readonly unit_xof?: number }[];
+  readonly starting_xof?: number;
   readonly upfront?: "deposit" | "full";
   readonly deposit_xof?: number;
   readonly opens_at?: string;
@@ -72,6 +76,7 @@ export type Field =
   | "minimum"
   | "warranty_months"
   | "tiers"
+  | "starting_xof"
   | "upfront"
   | "deposit_xof"
   | "opens_at"
@@ -112,6 +117,8 @@ export interface Terms {
   readonly minimum: number;
   readonly warrantyMonths: number;
   readonly tiers: readonly Tier[];
+  /** The shop's price for one piece without the plan, which nobody pays here; null when it gave none (ADR-087). */
+  readonly startingXof: number | null;
   readonly model: PaymentModel;
   /** What each buyer pays online, before fees: the deposit, or the highest price. */
   readonly upfrontXof: number;
@@ -293,6 +300,16 @@ export function judged(draft: Draft, facts: Facts): Judged {
         });
   const lowest = schedule?.at(-1)?.unit_xof;
 
+  // « Prix de départ »: above the plan's highest price, or it says nothing (ADR-087), and not so far that nobody would
+  // believe it (FQ154). Beside the first price as soon as that one is typed, whatever the others are.
+  const starting = draft.starting_xof;
+  const highest = typed[0]?.unit_xof ?? 0;
+  if (starting !== undefined && highest > 0) {
+    if (starting <= highest) add({ field: "starting_xof", problem: "too_low", least: highest + 1 });
+    else if (starting > STARTING_TIMES * highest)
+      add({ field: "starting_xof", problem: "too_high", most: STARTING_TIMES * highest });
+  }
+
   const upfront = given("upfront", draft.upfront);
   const range = lowest === undefined ? null : depositRange(lowest);
   let paid: number | undefined = upfront === "full" ? ends?.[0].price : undefined;
@@ -404,6 +421,7 @@ export function judged(draft: Draft, facts: Facts): Judged {
     minimum,
     warrantyMonths,
     tiers: schedule.map(({ from: threshold, unit_xof: price }) => ({ threshold, price })),
+    startingXof: starting ?? null,
     model: upfront === "deposit" ? { kind: "deposit", deposit: paid } : { kind: "prepaid" },
     upfrontXof: paid,
     opens: opens ?? null,
