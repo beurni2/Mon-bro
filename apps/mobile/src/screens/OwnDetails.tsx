@@ -7,6 +7,7 @@ import { StyleSheet, View } from "react-native";
 import { tp } from "../copy/index.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
+import { useStacked } from "../ui/Card.tsx";
 import { FillBar } from "../ui/Gently.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -151,24 +152,27 @@ export function OwnDetails({
 
 function Recording({ passed, most, onStop }: { passed: number | null; most: number; onStop: () => void }) {
   const at = passed ?? 0;
+  const stacked = useStacked();
   return (
     <View style={styles.recording} testID="products-voice-recording">
       <View style={styles.line}>
         <Icon name="mic" size={24} color={color.forest} />
-        <Txt variant="strong" style={styles.grow}>
-          {tp("products.page.details.recording")}
-          <Room />
-        </Txt>
-        {/* Silent while recording: read on demand, never announced each second (T51). */}
-        <Txt
-          variant="strong"
-          accessibilityRole="timer"
-          accessibilityLabel={secondsSpoken(at)}
-          testID="products-voice-at"
-        >
-          {tp("products.page.details.recorded", { at, most })}
-          <Room />
-        </Txt>
+        <View style={[styles.grow, stacked ? undefined : styles.line]} testID="products-voice-recording-line">
+          <Txt variant="strong" style={stacked ? undefined : styles.grow}>
+            {tp("products.page.details.recording")}
+            <Room />
+          </Txt>
+          {/* Silent while recording: read on demand, never announced each second (T51). */}
+          <Txt
+            variant="strong"
+            accessibilityRole="timer"
+            accessibilityLabel={secondsSpoken(at)}
+            testID="products-voice-at"
+          >
+            {tp("products.page.details.recorded", { at, most })}
+            <Room />
+          </Txt>
+        </View>
       </View>
       <FillBar share={at / most} />
       <Button
@@ -194,7 +198,7 @@ const styles = StyleSheet.create({
     borderColor: color.forest,
     backgroundColor: color.surface,
   },
-  // At large text the seconds go under the words.
-  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10 },
+  // At large text the seconds go under the words (`useStacked`).
+  line: { flexDirection: "row", alignItems: "center", columnGap: 10 },
   grow: { flexGrow: 1, flexShrink: 1 },
 });

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { ts } from "../copy/index.ts";
 import { useAnnounce } from "./a11y.ts";
+import { useStacked } from "./Card.tsx";
 import { FillBar } from "./Gently.tsx";
 import { Icon } from "./Icon.tsx";
 import { color, ground, radius } from "./theme.ts";
@@ -38,6 +39,7 @@ export function VoiceNote({
   onPress,
   testID,
 }: VoiceNoteView & { testID: string }) {
+  const stacked = useStacked();
   useAnnounce(failed, failed ?? undefined);
   const at = heard?.at == null ? null : Math.min(seconds, Math.floor(heard.at));
   const time =
@@ -60,8 +62,8 @@ export function VoiceNote({
           <Icon name={heard === null ? "play" : "stop"} size={18} color={color.cream} filled />
         </View>
         <View style={styles.words}>
-          <View style={styles.line}>
-            <Txt variant="strong" style={styles.label}>
+          <View style={stacked ? undefined : styles.line} testID={`${testID}-line`}>
+            <Txt variant="strong" style={stacked ? undefined : styles.label}>
               {label}
               <Room />
               {HANG}
@@ -104,7 +106,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.forest,
   },
   words: { flex: 1, gap: 6 },
-  // At large text the time goes under the words.
-  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 },
+  // At large text the time goes under the words (`useStacked`): Android shares the line rather than wrap it.
+  line: { flexDirection: "row", alignItems: "center", columnGap: 8 },
   label: { flexGrow: 1, flexShrink: 1 },
 });

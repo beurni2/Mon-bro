@@ -8,7 +8,7 @@
 // - in Le Prix du Jour (B11): each shop's own, loaded at the press only (T52), one at a time.
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Dimensions, StyleSheet, type AppStateStatus, type StyleProp, type ViewStyle } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { plainNote, shopDetails } from "../src/api/shopDetails.ts";
@@ -246,6 +246,31 @@ test("thirty seconds end it by themselves, and it's kept", async () => {
   await settle(18_000);
   expect(screen.queryByTestId("products-voice-recording")).toBeNull();
   expect(label("products-voice")).toBe("Votre message, 30 secondes");
+});
+
+test("at large text the seconds stand under the words, which keep their line (T51)", async () => {
+  const beside = (testID: string) => {
+    const style = screen.getByTestId(testID).props.style as StyleProp<ViewStyle>;
+    return StyleSheet.flatten(style)?.flexDirection === "row";
+  };
+  const window = Dimensions.get("window");
+  for (const [fontScale, row] of [
+    [1, true],
+    [2, false],
+  ] as const) {
+    await act(() => {
+      Dimensions.set({ window: { ...window, width: 390, fontScale } });
+    });
+    if (fontScale === 1) await openProduct();
+    await press("products-voice-record");
+    expect(beside("products-voice-recording-line")).toBe(row);
+    await press("products-voice-stop");
+    expect(beside("products-voice-line")).toBe(row);
+    if (fontScale === 1) await press("products-voice-remove");
+  }
+  await act(() => {
+    Dimensions.set({ window });
+  });
 });
 
 test("too short, or not started: said, and nothing of it is kept", async () => {
