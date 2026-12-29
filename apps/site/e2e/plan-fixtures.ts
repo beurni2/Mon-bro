@@ -120,6 +120,15 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     ...photographed("exact"),
     upfront: { kind: "full", amount_xof: 12_500, fees_xof: 150, total_xof: 12_650 },
   }),
+  // The same at its last price.
+  fees_lowest: planted(rice, {
+    confirmed: 75,
+    provisional_xof: 12_000,
+    tiers: (rice["tiers"] as Body[]).map((tier, index, all) => ({ ...tier, current: index === all.length - 1 })),
+    next: undefined,
+    full_for_now: true,
+    upfront: { kind: "full", amount_xof: 12_500, fees_xof: 150, total_xof: 12_650 },
+  }),
   representative: planted(rice, photographed("representative")),
   // Real money, a used product without a warranty, one buyer from a lower price, and leaving no longer possible.
   real: planted(fan, {
@@ -178,6 +187,7 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   starting: planted(example("first_buyers"), { starting_xof: 15_000 }),
   starting_reached: planted(fan, { starting_xof: 15_000 }),
   starting_stopped: planted(example("suspended"), { starting_xof: 15_000 }),
+  starting_verifying: planted(example("verifying"), { starting_xof: 15_000 }),
   starting_final: planted(example("successful"), { starting_xof: 15_000 }),
   // One day to collect.
   one_day: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-05T18:00:00Z" } }),

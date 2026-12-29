@@ -597,7 +597,7 @@ a {
   white-space: nowrap;
 }
 
-/* The price and, beside it or under it, the shop's without the plan. */
+/* The price, and beside it or under it which price it is. */
 .price-row {
   display: flex;
   flex-wrap: wrap;

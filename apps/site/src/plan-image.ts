@@ -3,7 +3,7 @@
 // was read, since a messenger keeps it longer than its price stays true.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 
-import { isRunning, planPrice, type Plan } from "./plan.ts";
+import { isRunning, planPrice, type Plan, type PriceSaid } from "./plan.ts";
 import { titleWords } from "./product.ts";
 import { t } from "./strings.ts";
 
@@ -58,6 +58,13 @@ function paidNow({ kind, feesXof, totalXof }: Plan["payment"]): string {
   return t(`plan.image.paid.${kind}${fees}`, { amount: formatAmount(totalXof) });
 }
 
+/** The picture has no line of its own for « jamais plus cher »: below the minimum, its label says the maximum (T28). */
+function imageLabel({ provisional, mostXof, minimum: count }: PriceSaid): string {
+  if (provisional) return t("plan.image.now");
+  if (mostXof !== null) return t("plan.image.from", { count });
+  return count === 1 ? t("plan.image.most") : t("plan.image.mostFrom", { count });
+}
+
 function panelOf(plan: Plan): PlanImage["panel"] {
   const { state, confirmed: count, places, priceXof } = plan;
   const price = planPrice(plan);
@@ -74,11 +81,7 @@ function panelOf(plan: Plan): PlanImage["panel"] {
     }
     const lower = price.lowestXof === null ? [] : [t("plan.image.lower", { amount: formatAmount(price.lowestXof) })];
     return {
-      label: price.provisional
-        ? t("plan.image.now")
-        : price.minimum === 1
-          ? t("plan.image.fromOne")
-          : t("plan.image.from", { count: price.minimum }),
+      label: imageLabel(price),
       main: formatAmount(price.xof),
       amount: true,
       lines: [

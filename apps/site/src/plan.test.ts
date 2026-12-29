@@ -349,6 +349,11 @@ describe("priceSaid", () => {
       provisional: false,
       mostXof: 15_000,
     });
+    expect(priceSaid({ ...before, confirmed: 17, priceXof: 13_500, successXof: 13_500 })).toMatchObject({
+      xof: 13_500,
+      provisional: true,
+      mostXof: 15_000,
+    });
     expect(priceSaid({ ...before, successXof: 15_000 })).toMatchObject({
       xof: 15_000,
       provisional: false,
@@ -358,7 +363,7 @@ describe("priceSaid", () => {
     expect(priceSaid({ ...before, successXof: 10_000 }).lowestXof).toBeNull();
   });
 
-  it("knows when fees are paid beside the price: « jamais plus » would be false", () => {
+  it("knows when fees are paid beside the price: « jamais plus cher » would be false", () => {
     expect(priceSaid({ ...FAN_NOW, feesXof: 150 }).fees).toBe(true);
     expect(planPrice(plan("deposit"))?.fees).toBe(false);
   });

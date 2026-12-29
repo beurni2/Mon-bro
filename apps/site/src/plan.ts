@@ -145,7 +145,7 @@ function priceOf(plan: Fields, state: PlanState, steps: readonly PlanStep[]): nu
   return isSize(said) && current?.priceXof === said ? said : undefined;
 }
 
-/** « Encore 3 acheteurs pour atteindre… », or null at the last price and once nobody can join; undefined when it
+/** « Encore 3 acheteurs pour passer à… », or null at the last price and once nobody can join; undefined when it
  * isn't the ladder's next step, or an open plan leaves it out. */
 function nextOf(
   value: unknown,
@@ -344,7 +344,7 @@ export interface PriceSaid {
   readonly lowestXof: number | null;
   /** « Prix de départ ». */
   readonly startingXof: number | null;
-  /** Whether the buyer pays fees beside the price: « jamais plus » would be false without them. */
+  /** Whether the buyer pays fees beside the price: « jamais plus cher » would be false without them. */
   readonly fees: boolean;
 }
 

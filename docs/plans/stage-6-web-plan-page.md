@@ -16,11 +16,11 @@ It follows the founder's design rules: the photo clean and first; prices in larg
 
 | When | Beside the price | Under it |
 |---|---|---|
-| Not open yet, or fewer paid than the minimum | « 14 000 F dès 3 acheteurs »: the price at the minimum, since with fewer the plan brings nothing | « Tu ne paieras jamais plus. » |
-| From the minimum on, and while the last payments are checked | « 14 000 F prix provisoire »: the price of the moment | « Tu ne paieras jamais plus. », then « Tu ne paieras jamais plus de 14 000 F. » once it's lower |
+| Not open yet, or fewer paid than the minimum | « 14 000 F dès 3 acheteurs »: the price at the minimum, since with fewer the plan brings nothing | « Tu ne paieras jamais plus cher. » |
+| From the minimum on, while the last payments are checked too | « 14 000 F prix provisoire »: the price of the moment | « Tu ne paieras jamais plus cher. », then « Tu ne paieras jamais plus de 14 000 F. » once it's lower |
 | Decided | « Prix final » above it, how many buyers | « Prix fixé le … » |
 
-   With fees: « Tu ne paieras jamais plus, frais à part. » A plan that needs one buyer: « 14 000 F maximum ». A plan paid in full from before ADR-085, whose highest price no success brings: the price at its minimum in large, then « Tu ne paieras jamais plus de 14 000 F. » What it can fall to is in the list below, not here.
+   With fees: « Tu ne paieras jamais plus cher, frais à part. » A plan that needs one buyer: « 14 000 F maximum ». A plan paid in full from before ADR-085, whose highest price no success brings: the price at its minimum in large, then « Tu ne paieras jamais plus de 14 000 F. » What it can fall to is in the list below, not here. Never « jamais plus. » alone, which reads "never again".
 
 4. « **5 sur 10** acheteurs confirmés » and its bar; then one line, « Encore 3 acheteurs pour débloquer le plan. », « Encore 2 acheteurs pour passer à 13 000 F. » (only while somebody can still join) or « Le meilleur prix est atteint. »; then « Minimum atteint ».
 5. « Plus on est nombreux, moins on paie »: the prices from the minimum on; « Prix actuel », on pale green, once the minimum has paid; « Meilleur prix » on the last one, on pale sunshine; both when the price is there. With one price for all, neither the title nor the list.
@@ -41,8 +41,8 @@ Not open yet, full, stopped and being checked each say so above the price, never
 
 ## 3. The picture and the shop's page
 
-- **The picture** keeps its template. Its price has the page's words (« Dès 10 acheteurs », « Prix provisoire »). Below the minimum its lines are « Peut baisser à … », what is paid now and « 0 sur 10 acheteurs confirmés »; from the minimum on, the maximum takes the first line's place (T28). It still says the hour it was read.
-- **A plan's line on W03** is the app's card: the photo, the name, « 14 000 F dès 3 acheteurs » and « Peut baisser à 12 500 F » while the price is still the most anyone pays, before the minimum and after it; « 13 000 F prix provisoire » and « Tu ne paieras jamais plus de 14 000 F. » once it has come down (T28); how many have paid, until when. What is paid now isn't there: the founder put it on the plan's own page (ADR-086). The whole line opens the plan. Known limit: a shop’s list doesn’t say the price at the minimum, so a plan kept from before ADR-085 and still below its minimum shows its higher maximum as if a success could bring it; `dev` has none.
+- **The picture** keeps its template. Its price's label says the maximum too (« Prix maximum, dès 10 acheteurs », then « Prix provisoire »): it has no « jamais plus cher » under it. Below the minimum its lines are « Peut baisser à … », what is paid now and « 0 sur 10 acheteurs confirmés »; from the minimum on, the maximum takes the first line's place (T28). It still says the hour it was read.
+- **A plan's line on W03** is the app's card: the photo, the name, « 14 000 F dès 3 acheteurs » and « Peut baisser à 12 500 F » while the price is still the most anyone pays, before the minimum and after it; « 13 000 F prix provisoire » and « Tu ne paieras jamais plus de 14 000 F. » once it has come down (T28); how many have paid, until when. What is paid now isn't there: the founder put it on the plan's own page (ADR-086). The whole line opens the plan. Known limit: a shop’s list doesn’t say the price at the minimum, so a plan kept from before ADR-085 and still below its minimum says a false « 14 000 F dès 30 acheteurs », where its own page says 12 500. No such plan runs: `dev` has none.
 
 ## 4. States and tests
 

@@ -92,7 +92,7 @@ test("W01 / Campagne: what's sold, by whom, the price now and at most, until whe
     [
       "Simulation — aucun argent réel",
       "Pas de photo Ventilateur sur pied 16 pouces Boutique A · Gounghin Neuf · garantie 6 mois",
-      "13 500 F prix provisoire Tu ne paieras jamais plus.",
+      "13 500 F prix provisoire Tu ne paieras jamais plus cher.",
       "17 sur 30 acheteurs confirmés Encore 3 acheteurs pour passer à 12 000 F. Minimum atteint",
       "Plus on est nombreux, moins on paie 10 à 19 acheteurs Prix actuel 13 500 F 20 à 29 acheteurs 12 000 F",
       "30 acheteurs Meilleur prix 10 000 F Fin le 4 déc. à 18 h Retrait du 5 au 11 déc. Acompte : 3 000 F CFA",
@@ -193,8 +193,9 @@ test("W01 / Paiement intégral, avec des frais: what's paid now, the fees apart,
 
   const fees = await whole(page, "fees");
   expect(fees).toMatch(/ À payer : 12 500 F CFA \+ 150 F CFA de frais /u);
-  // « Jamais plus » is said of the price alone.
-  expect(fees).toMatch(/ Tu ne paieras jamais plus, frais à part\. /u);
+  // « Jamais plus cher » is said of the price alone.
+  expect(fees).toMatch(/ Tu ne paieras jamais plus cher, frais à part\. /u);
+  expect(await whole(page, "fees_lowest")).toMatch(/ Tu ne paieras jamais plus de 12 500 F, frais à part\. /u);
   // What comes back never includes them once a place is confirmed (spec §13), said before anyone pays.
   expect(fees).toMatch(/Une fois ta place confirmée, les frais ne reviennent pas\./u);
   expect(fees).toMatch(/Avec les frais, tu paies 12 650 F CFA en ligne\./u);
@@ -249,7 +250,7 @@ test("W01 / Prix de départ: first, its amount struck out, said in words, explai
 }) => {
   await open(page, "starting");
   expect(await shown(page)).toMatch(
-    / Prix de départ : 15 000 F 13 500 F dès 10 acheteurs Tu ne paieras jamais plus\. 4 sur 30 /u,
+    / Prix de départ : 15 000 F 13 500 F dès 10 acheteurs Tu ne paieras jamais plus cher\. 4 sur 30 /u,
   );
   await expect(page.locator("s")).toHaveText(/^15\s000\sF$/u);
   await expect(main(page)).toContainText(/Prix de départ, 15000 francs CFA/u);
@@ -257,7 +258,7 @@ test("W01 / Prix de départ: first, its amount struck out, said in words, explai
   await shoot(page, "W01-prix-de-depart");
 
   expect(await whole(page, "starting_reached")).toMatch(
-    / Prix de départ : 15 000 F 13 500 F prix provisoire Tu ne paieras jamais plus\. .*Prix de départ C’est le prix de la boutique pour un article seul, sans le plan\. Personne ne le paie ici\./u,
+    / Prix de départ : 15 000 F 13 500 F prix provisoire Tu ne paieras jamais plus cher\. .*Prix de départ C’est le prix de la boutique pour un article seul, sans le plan\. Personne ne le paie ici\./u,
   );
   // It stays on a plan that takes nobody new: its price can still move.
   await open(page, "starting_stopped");
@@ -265,6 +266,8 @@ test("W01 / Prix de départ: first, its amount struck out, said in words, explai
   await open(page, "starting_final");
   expect(await shown(page)).toMatch(/Prix final 10 000 F 30 acheteurs/u);
   await expect(main(page)).not.toContainText("départ");
+  // Struck out while the last payments are checked too, and explained there as well.
+  expect(await whole(page, "starting_verifying")).toMatch(/ Prix de départ : 15 000 F .* Personne ne le paie ici\./u);
 });
 
 test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palier atteint, Pas encore ouvert: the highest price until the plan can succeed, then the price of the moment (T28, T31)", async ({
@@ -273,7 +276,7 @@ test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palie
   // Below the minimum there's one price to promise: the highest a successful plan can end at.
   await open(page, "nobody");
   expect(await shown(page)).toMatch(
-    / 13 500 F dès 10 acheteurs Tu ne paieras jamais plus\. 0 sur 30 acheteurs confirmés Encore 10 acheteurs pour débloquer le plan\. Plus on est nombreux, moins on paie 10 à 19 acheteurs 13 500 F 20 à 29 acheteurs 12 000 F 30 acheteurs Meilleur prix 10 000 F /u,
+    / 13 500 F dès 10 acheteurs Tu ne paieras jamais plus cher\. 0 sur 30 acheteurs confirmés Encore 10 acheteurs pour débloquer le plan\. Plus on est nombreux, moins on paie 10 à 19 acheteurs 13 500 F 20 à 29 acheteurs 12 000 F 30 acheteurs Meilleur prix 10 000 F /u,
   );
   expect(await shown(page)).not.toMatch(/provisoire|Minimum atteint|Prix actuel/u);
   await accessible(page);
@@ -285,14 +288,16 @@ test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palie
   );
 
   await open(page, "one_buyer");
-  expect(await shown(page)).toMatch(/ 13 500 F maximum Tu ne paieras jamais plus\. 0 sur 30 acheteurs confirmés /u);
+  expect(await shown(page)).toMatch(
+    / 13 500 F maximum Tu ne paieras jamais plus cher\. 0 sur 30 acheteurs confirmés /u,
+  );
 
   await open(page, "one_missing");
   expect(await shown(page)).toMatch(/9 sur 30 acheteurs confirmés Encore 1 acheteur pour débloquer le plan\./u);
 
   await open(page, "one_price");
   expect(await shown(page)).toMatch(
-    / 13 500 F prix provisoire Tu ne paieras jamais plus\. 17 sur 30 acheteurs confirmés Minimum atteint Fin le 4 déc\./u,
+    / 13 500 F prix provisoire Tu ne paieras jamais plus cher\. 17 sur 30 acheteurs confirmés Minimum atteint Fin le 4 déc\./u,
   );
   await expect(main(page)).not.toContainText(/moins on paie|baisse|meilleur/iu);
   await shoot(page, "W01-prix-unique");
@@ -301,13 +306,13 @@ test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palie
   expect(await shown(page)).toMatch(
     / 10 000 F prix provisoire Tu ne paieras jamais plus de 13 500 F\. 30 sur 30 acheteurs confirmés Le meilleur prix est atteint\. Minimum atteint/u,
   );
-  await expect(main(page)).not.toContainText(/Encore|Peut baisser/u);
+  await expect(main(page)).not.toContainText(/Encore|baisse/u);
   await expect(ladder(page).getByRole("listitem").last()).toContainText("Prix actuel · Meilleur prix");
   await shoot(page, "W01-dernier-palier");
 
   await open(page, "scheduled");
   const text = await shown(page);
-  expect(text).toMatch(/Ouvre le 2 déc\. à 10 h 75 000 F dès 15 acheteurs Tu ne paieras jamais plus\. Plus/u);
+  expect(text).toMatch(/Ouvre le 2 déc\. à 10 h 75 000 F dès 15 acheteurs Tu ne paieras jamais plus cher\. Plus/u);
   expect(text).not.toMatch(/prix provisoire|acheteurs confirmés|Prix actuel|Pour participer/u);
   await accessible(page);
   await shoot(page, "W01-pas-encore-ouvert");
@@ -393,7 +398,9 @@ test("W01 / Vérification des derniers paiements: the price stays provisional, n
   await shoot(page, "W01-verification-longue");
   // Below its minimum, no price is anybody's, and the conditions say what happens then.
   const short = await whole(page, "verifying_short");
-  expect(short).toMatch(/ 13 500 F dès 10 acheteurs Tu ne paieras jamais plus\. 7 sur 30 acheteurs confirmés Plus/u);
+  expect(short).toMatch(
+    / 13 500 F dès 10 acheteurs Tu ne paieras jamais plus cher\. 7 sur 30 acheteurs confirmés Plus/u,
+  );
   expect(short).toMatch(/Il s’arrête s’il a moins de 10 acheteurs à la fin/u);
 });
 

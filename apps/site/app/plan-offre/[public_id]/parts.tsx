@@ -305,7 +305,7 @@ export function Terms({ plan }: { readonly plan: Plan }) {
           )}
           {feesXof === 0 ? null : <p>{t("plan.feesKept")}</p>}
         </Term>
-        {plan.startingXof === null || over ? null : (
+        {plan.startingXof === null ? null : (
           <Term title={t("plan.terms.starting.title")}>
             <p>{t("plan.terms.starting.body")}</p>
           </Term>
