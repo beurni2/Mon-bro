@@ -107,13 +107,13 @@ async function pieces() {
   await press("plan-warranty");
   await press("plan-warranty-12");
   await type("plan-places", "30");
-  await type("plan-minimum", "20");
+  await type("plan-minimum", "5");
   await press("plan-next");
 }
 async function prices() {
   // The first price is from the minimum typed on the page before.
-  expect(screen.getByTestId("plan-from-1")).toHaveTextContent("À partir de 20");
-  expect(screen.getByTestId("plan-price-1").props.accessibilityLabel).toMatch(/^Prix à partir de 20.acheteurs/u);
+  expect(screen.getByTestId("plan-from-1")).toHaveTextContent("À partir de 5");
+  expect(screen.getByTestId("plan-price-1").props.accessibilityLabel).toMatch(/^Prix à partir de 5.acheteurs/u);
   await type("plan-price-1", "15000");
   await type("plan-from-2", "10");
   await type("plan-price-2", "13500");
@@ -140,7 +140,7 @@ async function written() {
 }
 const TERMS = {
   places: 30,
-  minimum: 20,
+  minimum: 5,
   warranty_months: 12,
   tiers: [
     { from: 1, unit_xof: 15_000 },
@@ -235,7 +235,7 @@ test("a check never carries a key, and every call names its branch (T20)", async
   const checks = sent("POST", CHECKS);
   expect(checks.length).toBeGreaterThan(0);
   for (const one of checks) expect(one.key).toBeUndefined();
-  expect(checks.at(-1)?.body).toMatchObject({ registration_id: PRODUCT, terms: { places: 30, minimum: 20 } });
+  expect(checks.at(-1)?.body).toMatchObject({ registration_id: PRODUCT, terms: { places: 30, minimum: 5 } });
 });
 
 test("a check that fails says that what's typed stays on the page", async () => {
@@ -278,7 +278,7 @@ test("a page says what's wrong on it once left, on each field, and doesn't let g
   expect(says(tp("plans.errors.places"))).toBe(0);
   await settle();
   expect(says(tp("plans.errors.stock", { count: "38", zone: "Gounghin" }))).toBe(1);
-  expect(says(tp("plans.errors.buyersMost", { count: "60" }))).toBe(1);
+  expect(says(tp("plans.errors.buyersFall", { count: "59", places: "60" }))).toBe(1);
   await press("plan-warranty");
   await press("plan-warranty-0");
   await type("plan-places", "38");
@@ -872,7 +872,7 @@ test("no answer to « Continuer »: the page stays as typed, says so, and « Ré
   await press("plan-warranty");
   await press("plan-warranty-12");
   await type("plan-places", "30");
-  await type("plan-minimum", "20");
+  await type("plan-minimum", "5");
   reply(`POST ${CHECKS}`, new Error("offline"), new Error("offline"), new Error("offline"), new Error("offline"));
   await fireEvent.press(screen.getByTestId("plan-next"));
   await settle(20_000);
@@ -899,7 +899,7 @@ test("an answer that failed goes as the page changes, and « Réessayer » sends
   await press("plan-warranty");
   await press("plan-warranty-12");
   await type("plan-places", "30");
-  await type("plan-minimum", "20");
+  await type("plan-minimum", "5");
   await settle();
   reply(`POST ${CHECKS}`, ...Array.from({ length: 4 }, () => new Error("offline")));
   await type("plan-places", "31");
@@ -920,7 +920,7 @@ test("« Continuer » left behind takes nobody anywhere", async () => {
   await press(`plan-product-${PRODUCT}`);
   await press("plan-warranty");
   await press("plan-warranty-12");
-  await type("plan-minimum", "20");
+  await type("plan-minimum", "5");
   await type("plan-places", "30");
   const wait = held();
   reply(`POST ${CHECKS}`, wait.reply);
@@ -957,7 +957,7 @@ test("a refused press puts the focus on the first field to correct, once the ans
   await open(from("pieces"));
   await press("plan-warranty");
   await press("plan-warranty-12");
-  await type("plan-minimum", "20");
+  await type("plan-minimum", "5");
   await type("plan-places", "30");
   const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
   focus.mockClear();
@@ -1000,6 +1000,26 @@ test("the plan to read is announced once, and so is its publication", async () =
   await press("plan-send");
   expect(heard().filter((words) => words === tp("plans.published.title"))).toHaveLength(1);
   say.mockRestore();
+});
+
+test("a second price asks for more buyers than the minimum: its row says so, and takes the focus (ADR-085)", async () => {
+  boutique();
+  await open(from("pieces"));
+  await pieces();
+  await type("plan-price-1", "15000");
+  await type("plan-from-2", "5");
+  await type("plan-price-2", "13500");
+  await press("plan-full-choice");
+  const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
+  focus.mockClear();
+  await press("plan-next");
+  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(says(tp("plans.errors.overMinimum", { count: "5" }))).toBe(1);
+  expect(focus).toHaveBeenCalledTimes(1);
+  await type("plan-from-2", "6");
+  expect(says(tp("plans.errors.overMinimum", { count: "5" }))).toBe(0);
+  await press("plan-next");
+  expect(screen).toHavePathname("/pro/offres/creer/publier");
 });
 
 test("the deposits a lowest price allows are offered for the prices typed, not for those before", async () => {

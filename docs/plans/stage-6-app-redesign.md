@@ -12,6 +12,7 @@ Branch `app/st6-plans-redesign`. The founder, 29 December 2026: « I want bon pl
 - **« Ma participation »** (B20): that they take part, what they paid, the most that's left, and « Partager pour payer moins ». « Annuler ma participation » stays quiet, last.
 - **A participation that's cancelled** has a page of its own: « Participation annulée », « Ton remboursement est en cours. », the amount, the refund's state, « Suivre mon remboursement », and the product as the way to the plan. There, coming back is « Participer de nouveau »: a new review, new amounts, a new box, a new payment.
 - **A plan's end** (B21) is built from the same parts.
+- **Several photos** on a plan's page are large, side by side, the edge of the next one in view; each is loaded as the row comes near it (T52), and opens large. They take the room of one, so the price stays where it was.
 - **A shop's form** (M13): its first price says « À partir de 3 », the minimum typed on the page before, where it said « 1 »; said in words from the minimum, it's still the first; and « Refaire un plan avec ces prix » leaves out an older plan's price for fewer buyers than that.
 
 ## The highest price
@@ -67,5 +68,7 @@ Two fresh reviews of the first push (`1b03ee411`), on 29 December 2026: one of t
 The first pictures (`1b03ee411`), read beside the mockups at 390 and 320 points and at 200 % text, gave three more: two rules one under the other between what is paid and the dates, « Voir mon paiement » without the mark of a way to a page, and a strip of another white under a page with no button at its foot.
 
 Accueil had a fresh review of its own. Nine points, no price or time wrong. Corrected: a card's photo is no longer read a second time, here and on the plans' and the prices' cards; « Confirmé … » sits right under the price it's the hour of, since the other shops may have confirmed at another; the keyboard stays down for who chose to speak, then stopped; the photo's kind is under a small photo, where it hid the product; the search's words can't lose their last one; tests that say when the keyboard comes and when it doesn't; comments that told the old Accueil. Left: at 320 points the zones go under the wordmark, whole; and the prices of two cards sit a line apart when one's count of shops is no longer known.
+
+The shop's form and the photos of `main` had a fresh review too (`a5e63cd8f`, `4f99fbc24`). Nothing sent wrong; eight points, corrected: a price said out loud never takes the place of one typed that it doesn't name; an older plan made again keeps two rows of prices; « Il en faut plus que … » names the minimum on the second row; the tests' own server refuses a second price at or under the minimum, as the real one will (ADR-085); the phone's kept copies from before are dropped, since their photos have no address for a card; and several photos no longer push the price down.
 
 Answered: the payment page's « Voir le plan » still adds a page under Back, as before. The rulebook's T4, T28 and T48 and FQ7 keep their old words until their own PR, after this one is approved (ADR-086).

@@ -387,16 +387,20 @@ export const shopPlanNews = ({ status, price, counts }: ShopPlanView) =>
     .join(". ");
 
 /** « Refaire un plan avec ces prix »: its terms as M13's fields hold them, but for its days, which are over. */
-export const fieldsOfPlan = ({ warrantyMonths, places, minimum, tiers, upfront }: ShopPlan): PlanFields => ({
-  ...NEW_PLAN,
-  warranty: String(warrantyMonths),
-  places: String(places),
-  minimum: String(minimum),
+export function fieldsOfPlan({ warrantyMonths, places, minimum, tiers, upfront }: ShopPlan): PlanFields {
   // An older plan may have a price for fewer buyers than its minimum: nobody could pay it, and a new plan can't have one
   // (ADR-085). The first left is from the minimum: its field isn't typed.
-  rows: tiers
+  const rows = tiers
     .filter((_, index) => (tiers[index + 1]?.from ?? Infinity) > minimum)
-    .map(({ from, price }, index) => ({ from: index === 0 ? "" : String(from), price: String(price) })),
-  upfront: upfront.kind,
-  deposit: upfront.kind === "deposit" ? String(upfront.amount) : "",
-});
+    .map(({ from, price }, index) => ({ from: index === 0 ? "" : String(from), price: String(price) }));
+  return {
+    ...NEW_PLAN,
+    warranty: String(warrantyMonths),
+    places: String(places),
+    minimum: String(minimum),
+    // As many as the form opens with: the one that's missing is there to type.
+    rows: [...rows, ...NEW_PLAN.rows.slice(rows.length)],
+    upfront: upfront.kind,
+    deposit: upfront.kind === "deposit" ? String(upfront.amount) : "",
+  };
+}

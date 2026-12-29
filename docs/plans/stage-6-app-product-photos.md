@@ -27,7 +27,7 @@ opens too.
 
 - **One photo** stays exactly where the frame has it, beside the name (under it at large text). **None**: « Pas de photo », or
   nothing where the page has no place for it, as before. Nothing to press.
-- **Several** are in a row under the name, each as small as the one the frames draw, sliding sideways, and under it « 4 photos.
+- **Several** (but on a plan's page, where they're large, side by side, over the name since ADR-086: `docs/plans/stage-6-app-redesign.md`) are in a row under the name, each as small as the one the frames draw, sliding sideways, and under it « 4 photos.
   Touche une photo pour la voir en grand. »: on a phone 360 points wide, a card's row ends exactly after the third, so the
   words are what says there are more. The price stays in view under them. They grow with the text.
 - **A press on a photo** opens it large, one or several, in the sheet the shops' own photos open in

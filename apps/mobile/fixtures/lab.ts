@@ -6,6 +6,7 @@ import type { PlaceQuote } from "../src/api/joining.ts";
 import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
 import type { OwnCard } from "../src/api/products.ts";
 import type { MyPurchase } from "../src/api/receipt.ts";
+import type { BuyerImage } from "../src/api/requests.ts";
 import type { CampaignGuidanceBody } from "../src/api/shapes.ts";
 import type { PlanFields } from "../src/pro/planForm.ts";
 
@@ -1180,8 +1181,9 @@ export const labPhotos = {
     kind,
     alt: "Ventilateur sur pied 16 pouces",
     thumb: "",
+    card: "",
     wide: "",
-  })),
+  })) satisfies BuyerImage[],
   shop: (["exact", "exact", "exact", "representative"] as const).map((kind) => ({
     kind,
     alt: "TCL 43″ Smart TV Wi-Fi",

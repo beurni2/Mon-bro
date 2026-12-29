@@ -270,5 +270,9 @@ test("an older plan's prices for fewer buyers than its minimum aren't taken up: 
   // Its second price starts above the minimum: the first is still the one from there.
   expect(rows(9)[0]).toEqual({ from: "", price: "15000" });
   expect(rows(9)).toHaveLength(4);
-  expect(rows(30)).toEqual([{ from: "", price: "10000" }]);
+  // The form has two prices at least: the one that's missing is there to type.
+  expect(rows(30)).toEqual([
+    { from: "", price: "10000" },
+    { from: "", price: "" },
+  ]);
 });

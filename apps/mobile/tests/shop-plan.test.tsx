@@ -867,7 +867,9 @@ describe("another plan", () => {
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/prix");
     // The price from its minimum of buyers.
-    expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe("13500");
+    const { tiers, minimum } = example("cancelled") as { tiers: { from: number; unit_xof: number }[]; minimum: number };
+    const first = tiers.filter((one) => one.from <= minimum).at(-1);
+    expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe(String(first?.unit_xof));
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/publier");
     expect(screen.queryByTestId("plan-edition")).toBeNull();

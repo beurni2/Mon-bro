@@ -97,13 +97,13 @@ const photosOf = (entry: BuyerEntry) => entry.photos ?? (entry.image ? [entry.im
 /** Whether its photos take a row of their own, under its words. */
 export const severalPhotos = (entry: BuyerEntry) => photosOf(entry).length > 1;
 
-/** They as the page and the sheet draw them: the small copy, but for one alone across the page, and a plan's first. */
+/** They as the page and the sheet draw them: the small copy, but for one alone across the page, and a plan's. */
 export const shownPhotos = (entry: BuyerEntry, size: PhotoSize): ShownPhoto[] =>
-  photosOf(entry).map((photo, index, { length }) => {
+  photosOf(entry).map((photo, _, { length }) => {
     const kind = tb(`find.photoKind.${photo.kind}`);
     const alone = length === 1 && size === "wide";
     return {
-      small: alone ? photo.wide : index === 0 && size === "card" ? photo.card : photo.thumb,
+      small: alone ? photo.wide : size === "card" ? photo.card : photo.thumb,
       large: photo.wide,
       kind,
       spoken: photoSpoken(photo.alt, kind),

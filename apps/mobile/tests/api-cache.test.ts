@@ -773,6 +773,14 @@ test("a cache saved before a stock line's movements said where the older ones st
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
 });
 
+test("a cache saved before a photo said its copy for a card is dropped and deleted (ADR-086)", async () => {
+  // Saved before (BUSTER "14"), a card's photo would be drawn from no address.
+  const beforeCards = busterFor(TAG).replace(`${BUSTER}|`, "14|");
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: beforeCards });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
 test("a cache older than its life is dropped and deleted", async () => {
   await persistOptions.persister.persistClient({
     timestamp: Date.now() - MAX_AGE - 1,

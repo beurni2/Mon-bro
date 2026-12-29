@@ -135,7 +135,7 @@ test("the terms said in one sentence fill the three pages, each saying what to c
 
   expect(screen.getByTestId("plan-pieces")).toBeTruthy();
   expect(valueOf("plan-places")).toBe("30");
-  expect(valueOf("plan-minimum")).toBe("10");
+  expect(valueOf("plan-minimum")).toBe("5");
   const first =
     "Rempli d’après vos mots : garantie, pièces, minimum d’acheteurs, prix, acompte, jour de fin, heure de fin et jours de retrait. À vérifier.";
   expect(textOf("plan-said")).toBe(first);

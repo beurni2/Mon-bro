@@ -43,9 +43,10 @@ const countOf = (value: number, most = MOST_COUNT) => (value <= most ? String(va
 /** « 15 000 », with the space a keyboard types. */
 const francsOf = (value: number) => (value <= MOST_FRANCS ? grouped(value).replace(/\s/gu, " ") : null);
 
-/** The prices said, with those of the page they join: all of them when there are two or more and the first is the plan's
- * first, else each in place of the one already there for its number of buyers. The plan's first is said « au début », or
- * from no more buyers than its `minimum` when none is (ADR-085). Null when the page can't hold one. */
+/** The prices said, with those of the page they join: all of them when there are two or more and the first is from one
+ * buyer, else each in place of the one already there for its number of buyers. The plan's first price is the one said from
+ * one buyer, « au début »; or from its `minimum`, where it starts (ADR-085); or, while the page has none, the one that
+ * holds there. Null when the page can't hold one. */
 function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], minimum: string): PlanRow[] | null {
   const said = tiers.flatMap(({ from, unit_xof }) => {
     const buyers = from < 1 ? null : countOf(from);
@@ -53,21 +54,24 @@ function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], mi
     return buyers === null || price === null ? [] : [{ from: buyers, price }];
   });
   if (said.length < tiers.length) return null;
+  const typed = rows[0]?.price ?? "";
   const highest =
-    said.find((one) => one.from === "1") ?? said.slice(0, 1).find((one) => Number(one.from) <= Number(minimum));
+    said.find((one) => one.from === "1") ??
+    said.find((one) => Number(one.from) === Number(minimum)) ??
+    (typed === "" ? said.filter((one) => Number(one.from) < Number(minimum)).at(-1) : undefined);
   const lower = said.filter((one) => one !== highest);
-  const whole = said.length > 1 && said[0] === highest;
+  const whole = said.length > 1 && said[0]?.from === "1";
   const kept = whole
     ? []
     : rows
         .slice(1)
         .filter(
-          (row) => (row.from !== "" || row.price !== "") && !lower.some((one) => Number(one.from) === Number(row.from)),
+          (row) => (row.from !== "" || row.price !== "") && !said.some((one) => Number(one.from) === Number(row.from)),
         );
   // A price whose number of buyers isn't written yet stays last.
   const place = ({ from }: PlanRow) => (from === "" ? Number.MAX_SAFE_INTEGER : Number(from));
   const all = [
-    { from: "", price: highest?.price ?? rows[0]?.price ?? "" },
+    { from: "", price: highest?.price ?? typed },
     ...[...kept, ...lower].sort((one, other) => place(one) - place(other)),
   ];
   while (all.length < NEW_PLAN.rows.length) all.push({ from: "", price: "" });

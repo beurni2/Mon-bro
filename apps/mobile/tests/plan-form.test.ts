@@ -42,7 +42,7 @@ const hours = WEEKDAYS.map((day) => ({ day, opens: "08:00", closes: "18:00" }));
 const fan: PlanFields = {
   warranty: "12",
   places: "30",
-  minimum: "20",
+  minimum: "5",
   rows: [
     { from: "", price: "15 000" },
     { from: "10", price: "13500" },
@@ -73,7 +73,7 @@ const words = (problems: PlanProblem[], fields = fan, deposit: PlanCheck["deposi
 test("what's typed goes as whole numbers and one instant; what's empty is left out, for the server to say", () => {
   expect(termsOf(fan, { from: "2026-12-05", until: "2026-12-11" })).toEqual({
     places: 30,
-    minimum: 20,
+    minimum: 5,
     warranty_months: 12,
     tiers: [
       { from: 1, unit_xof: 15_000 },
@@ -194,6 +194,10 @@ test("a price's refusal is on its buyers or on its price, and names the one befo
       price: tp("plans.errors.notFalling", { amount: formatAmount(13_500) }),
     },
   ]);
+  // The one before the second is the first price, from the plan's minimum.
+  expect(words([problem("tiers", "not_rising", { row: 2 })]).rows[1]).toEqual({
+    from: tp("plans.errors.notRising", { count: "5" }),
+  });
   const half = { ...fan, rows: [...fan.rows.slice(0, 1), { from: "10", price: "" }, { from: "", price: "" }] };
   expect(words([problem("tiers", "missing", { row: 2 }), problem("tiers", "missing", { row: 3 })], half).rows).toEqual([
     {},
@@ -257,7 +261,7 @@ test("a refusal about the minimum goes when the minimum or the pieces change", (
     problems: [problem("minimum", "too_high", { most: 29 }), problem("tiers", "too_low", { row: 2, least: 11 })],
   } as unknown as PlanCheck;
   expect(standing(answer, terms)).toHaveLength(2);
-  expect(standing(answer, { ...terms, minimum: 5 })).toEqual([]);
+  expect(standing(answer, { ...terms, minimum: 4 })).toEqual([]);
   expect(standing(answer, { ...terms, places: 40 })).toEqual([answer.problems[1]]);
 });
 

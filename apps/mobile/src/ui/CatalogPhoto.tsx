@@ -46,6 +46,7 @@ export function CatalogPhoto({
   photo,
   words,
   size,
+  later = false,
   hint,
   onPress,
   testID,
@@ -61,6 +62,8 @@ export function CatalogPhoto({
     failed: string;
   };
   size: PhotoSize;
+  /** Not in view yet: its place is there, and its copy isn't loaded (T52). */
+  later?: boolean | undefined;
   /** What a press on it does, on a product's own page, and its words; it's given the photo pressed, for the
    * focus to come back to. None on a line or a card, which has its own press. */
   hint?: string | undefined;
@@ -92,7 +95,7 @@ export function CatalogPhoto({
   const drawn = loads ? (
     <>
       <Image
-        source={{ uri: photo.uri }}
+        source={later ? undefined : { uri: photo.uri }}
         resizeMode="contain"
         style={
           row

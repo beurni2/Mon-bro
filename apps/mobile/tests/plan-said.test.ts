@@ -107,10 +107,39 @@ test("a first price said from the plan's minimum is its first price: nobody buys
     { from: "", price: "14 000" },
     { from: "7", price: "13 000" },
   ];
-  // The minimum is said with it, or typed already.
+  // The minimum is said with it, or typed already. With none typed yet, one said from fewer buyers holds there too.
   expect(rows({ minimum: 3, tiers })).toEqual(three);
+  expect(rows({ tiers }, { ...NEW_PLAN, minimum: "3" })).toEqual(three);
   expect(rows({ tiers }, { ...NEW_PLAN, minimum: "5" })).toEqual(three);
-  expect(rows({ tiers }, { ...typed, minimum: "3" })).toEqual(three);
+  // It takes the place of the first price typed, and the others stay: they weren't said.
+  const twenty = { ...typed, minimum: "10", rows: [...typed.rows.slice(0, 1), ...typed.rows.slice(2)] };
+  const more = { ...twenty, rows: [...twenty.rows, { from: "30", price: "10 000" }] };
+  expect(
+    rows(
+      {
+        tiers: [
+          { from: 10, unit_xof: 14_500 },
+          { from: 20, unit_xof: 11_500 },
+        ],
+      },
+      more,
+    ),
+  ).toEqual([
+    { from: "", price: "14 500" },
+    { from: "20", price: "11 500" },
+    { from: "30", price: "10 000" },
+  ]);
+  // A row already typed from the minimum is the same price.
+  expect(rows({ tiers: [{ from: 10, unit_xof: 14_500 }] }, { ...typed, minimum: "10" })).toEqual([
+    { from: "", price: "14 500" },
+    { from: "20", price: "12 000" },
+  ]);
+  // From fewer buyers than the minimum, it never takes the place of a first price typed: the server says why it can't be.
+  expect(rows({ tiers: [{ from: 10, unit_xof: 13_500 }] }, { ...twenty, minimum: "20" })).toEqual([
+    { from: "", price: "15 000" },
+    { from: "10", price: "13 500" },
+    { from: "20", price: "12 000" },
+  ]);
   // Above the minimum, or with none known, it's a later price, and the first is left to type.
   for (const minimum of ["2", ""])
     expect(rows({ tiers }, { ...NEW_PLAN, minimum })[0]).toEqual({ from: "", price: "" });

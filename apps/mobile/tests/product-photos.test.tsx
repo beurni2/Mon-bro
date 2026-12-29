@@ -283,20 +283,37 @@ test("at large text the row's photos grow with their words, still from the small
   expect(smallAddress(`${photos}-1`)).toBe(at(1, 320));
 });
 
-test("a Plan d'offre shows the first one large and the others small, in a row under it (ADR-086, T52)", async () => {
-  const { photos } = await PAGES["a Plan d'offre"](pictured(3));
-  const box = (n: number) => StyleSheet.flatten(small(`${photos}-${String(n)}`).props.style as ViewStyle);
-  expect(box(1)).toMatchObject({ width: "100%" });
-  expect(smallAddress(`${photos}-1`)).toBe(at(1, 640));
-  for (const n of [2, 3]) {
-    expect(box(n)).toMatchObject({ width: 80, height: 80 });
-    expect(smallAddress(`${photos}-${String(n)}`)).toBe(at(n, 320));
-  }
+test("a Plan d'offre shows them large, side by side, each loaded as the row comes near it (ADR-086, T52)", async () => {
+  const { photos } = await PAGES["a Plan d'offre"](pictured(4));
   const row = within(screen.getByTestId(photos));
-  expect(row.queryByTestId(`${photos}-1`)).toBeNull();
-  expect(row.getByTestId(`${photos}-3`)).toBeTruthy();
-  // Its place among them is heard on the large one too.
-  expect(label(`${photos}-1`)).toContain("Photo 1 sur 3");
+  const loaded = () =>
+    [1, 2, 3, 4].filter((n) => (small(`${photos}-${String(n)}`).props as { source?: unknown }).source !== undefined);
+  for (const n of [1, 2, 3, 4]) {
+    const image = row.getByTestId(`${photos}-${String(n)}-image`);
+    expect(StyleSheet.flatten(image.props.style as ViewStyle)).toMatchObject({ width: "100%" });
+    // One that isn't loaded yet has its place and its words, and opens.
+    expect(label(`${photos}-${String(n)}`)).toContain(`Photo ${String(n)} sur 4`);
+  }
+  // The edge of the second is in view.
+  expect(loaded()).toEqual([1, 2]);
+  expect(smallAddress(`${photos}-1`)).toBe(at(1, 640));
+  const step = screen.getByTestId(photos).props.snapToInterval as number;
+  const slide = async (to: number) => {
+    await fireEvent.scroll(screen.getByTestId(photos), {
+      nativeEvent: {
+        contentOffset: { x: to * step, y: 0 },
+        contentSize: { width: 1, height: 1 },
+        layoutMeasurement: { width: 1, height: 1 },
+      },
+    });
+  };
+  await slide(1);
+  expect(loaded()).toEqual([1, 2, 3]);
+  await slide(0);
+  expect(loaded()).toEqual([1, 2, 3]);
+  await slide(3);
+  expect(loaded()).toEqual([1, 2, 3, 4]);
+  expect([1, 2, 3, 4].map((n) => smallAddress(`${photos}-${String(n)}`))).toEqual([1, 2, 3, 4].map((n) => at(n, 640)));
 });
 
 test("a reader hears the photo's number, then what it shows once it's there, and comes back to the one pressed", async () => {

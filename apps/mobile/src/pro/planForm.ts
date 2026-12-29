@@ -259,8 +259,11 @@ function rowErrors({ row, problem, least, most }: PlanProblem, fields: PlanField
       ...(francsOf(typed?.price ?? "") ? {} : { price: tp("plans.errors.price") }),
     };
   }
-  if (problem === "not_rising")
-    return { from: tp("plans.errors.notRising", { count: grouped(wholeOf(before?.from ?? "") ?? 1) }) };
+  if (problem === "not_rising") {
+    // The first price has no number typed: it's from the plan's minimum.
+    const count = wholeOf((index === 1 ? fields.minimum : before?.from) ?? "") ?? 1;
+    return { from: tp("plans.errors.notRising", { count: grouped(count) }) };
+  }
   if (problem === "not_falling")
     return { price: tp("plans.errors.notFalling", { amount: formatAmount(francsOf(before?.price ?? "") ?? 0) }) };
   // For no more buyers than the plan's minimum: the first price is theirs, and nobody could pay another (ADR-085).

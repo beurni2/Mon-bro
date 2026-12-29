@@ -6248,10 +6248,10 @@ export type FakePlanGuide = Omit<FakeOfferGuide, "mode" | "intent_id" | "intent_
   heard: Record<string, unknown>;
   unsure: string[];
 };
-/** The contract's own example, said in one sentence. */
+/** The contract's own example, said in one sentence, its minimum under its second price (ADR-085). */
 export const PLAN_HEARD = {
   places: 30,
-  minimum: 10,
+  minimum: 5,
   warranty_months: 6,
   tiers: [
     { from: 1, unit_xof: 15_000 },
@@ -6395,7 +6395,7 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
   else if (places > PLAN_LIMITS.places_max) say("places", "too_high", { most: PLAN_LIMITS.places_max });
   else if (places > free) say("places", "not_enough_stock", { most: free });
   if (!minimum) say("minimum", "missing");
-  else if (minimum > most) say("minimum", "too_high", { most });
+  else if (minimum >= most) say("minimum", "too_high", { most: most - 1 });
   if (terms.warranty_months === undefined) say("warranty_months", "missing");
   tiers.forEach(({ from, unit_xof }, index) => {
     const row = index + 1;
@@ -6403,6 +6403,9 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
     if (!from || !unit_xof) say("tiers", "missing", { row });
     else if (from > most) say("tiers", "too_high", { row, most });
     else if (before?.from && from <= before.from) say("tiers", "not_rising", { row });
+    // The first price is the one from the minimum (ADR-085).
+    else if (row > 1 && minimum > 0 && minimum < most && from <= minimum)
+      say("tiers", "too_low", { row, least: minimum + 1 });
     if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
   });
   const lowest = tiers.at(-1)?.unit_xof ?? 0;
