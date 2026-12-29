@@ -150,14 +150,10 @@
       "most": "Prix maximum",
       "mostFrom": "Prix maximum, dès {count} acheteurs",
       "maximum": "Maximum · {amount}",
-      "lower": "Peut baisser à {amount}",
+      "maximumFees": "Maximum · {amount}, frais à part",
+      "fees": "Frais à part",
+      "lower": "Peut encore baisser à {amount}",
       "confirmed": "{count} sur {places} acheteurs confirmés",
-      "paid": {
-        "deposit": "Acompte · {amount}",
-        "full": "Paiement intégral · {amount}",
-        "depositFees": "Acompte et frais · {amount}",
-        "fullFees": "Paiement et frais · {amount}"
-      },
       "simulated": "Simulation — aucun argent réel · {foot}",
       "foot": "{when} · Voir le plan dans Mon Bro",
       "footPrice": "{when} · Voir le prix actuel dans Mon Bro"

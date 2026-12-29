@@ -216,6 +216,7 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     state: "scheduled",
     opens_at: "2027-09-27T10:30:00Z",
     closes_at: "2027-09-30T18:00:00Z",
+    upfront: { kind: "full", amount_xof: 1_285_000, fees_xof: 150, total_xof: 1_285_150 },
   }),
   capitals: planted(fan, {
     product: {

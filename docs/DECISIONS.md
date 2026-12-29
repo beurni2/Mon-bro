@@ -1220,6 +1220,20 @@ Alternatives:
 Consequences: the contract gains one optional field on a plan's line and page, for buyers, the shop and Studio, and one in a draft's terms; migration 0105 adds one empty column. An app or a page that doesn't know the field shows what it shows today. A shop can still exaggerate within the limit. To undo: the server before this one runs on the column, and shows nothing of it; once the shop's form sends a starting price, that server refuses each draft with one (`INVALID_REQUEST`), so the form's field goes first.
 Links: ux §03, §11; T28, T31, T38, T66; FQ131, FQ154; ADR-085, ADR-086; `docs/plans/stage-6-starting-price.md`.
 
+## ADR-088 · The next pages are built from the founder's two mockups, without a new handoff · 2026-12-29 · the founder's choice, on the app lane's card
+Context: with the redesign of the Plans d'offre (ADR-086) the founder wrote ten « design rules I would enforce throughout Mon Bro »: prominent catalog photos, large prices with no unnecessary yellow, white cards on the warm off-white, one filled button per screen, short dates. The other pages still have the look of handoffs 0 to 7. The standing rule is that Claude Design draws every screen and nobody here does (ADR-006, T50). Asked how the next pages should take these rules, the founder chose « Build from your two mockups » over a new handoff and over leaving them.
+Decision:
+- **These pages are built from the parts the two mockups drew:** the photo, the large price, the white card, the buttons. They are Le Prix du Jour and comparing offers, then how a shop lists its products, a reservation, its pickup and a shop's page, then the rest of Espace Pro (`docs/plans/stage-6-app-photos-first.md`).
+- **The founder sees pictures of each group before it's merged,** and corrects from them.
+- **Nothing else moves:** the words, the order of what's said, who may read it and what a press does stay as they are, unless the group's plan says so and the founder has seen it.
+- **On these pages a product's photo is large,** as on a plan's page. ADR-086 kept the row of small ones for every other page; that stays true of an alert, a question, a search being written and Mes produits.
+- **No new kind of part is drawn.** A page that needs one the mockups don't have gets a handoff, as T50 says.
+Alternatives:
+- **A handoff to Claude Design for each group:** the rule as it stands, and a day or more a group for parts that are already drawn.
+- **Leaving these pages:** the app would look like two.
+Consequences: no frame exists for these states: the inventory says « built from the founder's mockups » in their notes, and the frames of the older handoffs stay as what they were built from first. A later handoff may still redraw them. To undo: the pages go back one group at a time, since each is its own pull request.
+Links: ADR-006, ADR-086; T48, T50, T73; ux §02, §06, §08; `docs/plans/stage-6-app-photos-first.md`.
+
 ## ADR-090 · A shop's first price opens a product in Le Prix du Jour · 2026-12-29 · approved with its PR
 Context: cat §9.3 compares « only published variants explicitly enabled for Prix du Jour », one at a time, by Studio (ADR-071). So a shop could list a product and find no place for its price until Studio had followed it. The founder, 29 December 2026, asked that listing a product be simple; shown the shorter way, with its open question « who may give a price », chose « Build it, price on every product »: « One rule for shops: type a price, buyers see it », knowing that « Le Prix du Jour would list every new product, not only the ones you picked ».
 Decision:

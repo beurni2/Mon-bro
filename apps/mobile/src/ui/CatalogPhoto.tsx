@@ -24,8 +24,8 @@ const IMAGE_ROW = 80;
 /** `small` in a head's photo column, `wide` across a card, `row` before a line's words (handoff 6's B10):
  * one width with a photo or without, so the words of every line start together; `strip` is a `row`'s among a
  * product's several photos, which grows with the text as its box does; `card` over a plan's words, on its card
- * and its page (the founder's mockups of 29 December 2026), with its kind in the photo's corner; `tile` smaller,
- * over a price of Accueil, its kind under it: in a corner that small it hid the product. */
+ * and its page (the founder's mockups of 29 December 2026), and at the top of a pack's prices and of an offer (ADR-088),
+ * with its kind in the photo's corner; `tile` smaller, over a price of Accueil or of Le Prix du Jour, its kind under it: in a corner that small it hid the product. */
 export type PhotoSize = "small" | "wide" | "row" | "strip" | "card" | "tile";
 
 /** The photo's kind on its pill (handoff 4's `.imagekind`): the control edge on the surface, in
@@ -209,7 +209,8 @@ const styles = StyleSheet.create({
   // size), at least 128 tall, 8 points over and 4 beside the words.
   photoSmall: { minHeight: 128, paddingVertical: 8, paddingHorizontal: 4 },
   photoWide: { alignSelf: "stretch", minHeight: 150 },
-  photoCard: { alignSelf: "stretch", padding: 0 },
+  // On white to both edges, as most products are photographed, whatever the photo's own shape.
+  photoCard: { alignSelf: "stretch", padding: 0, backgroundColor: color.surface },
   corner: { position: "absolute", right: 0, bottom: 0 },
   dashed: {
     minHeight: 72,
