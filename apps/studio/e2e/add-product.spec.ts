@@ -310,9 +310,11 @@ test("what the form lacks is said at each field and nothing is sent; without a b
   await select(page, "Produit général").selectOption({ label: "Un autre, à créer…" });
   await publish(page).click();
   await expect(text(page, "Nom du nouveau produit général")).toBeFocused();
-  for (const name of ["Nom du nouveau produit général", "Marque", "Référence fabricant", "Écran"]) {
+  for (const name of ["Nom du nouveau produit général", "Marque", "Écran"]) {
     await expect(text(page, name)).toHaveAccessibleDescription(/À renseigner\./u);
   }
+  // Its reference is only for goods that have one (FQ158).
+  await expect(text(page, "Référence fabricant")).toHaveAttribute("aria-invalid", "false");
   // Its name is written from them: it isn't asked.
   await expect(text(page, "Nom affiché")).toHaveAttribute("aria-invalid", "false");
   await expect(picker(page)).toHaveAttribute("aria-invalid", "true");
@@ -322,7 +324,7 @@ test("what the form lacks is said at each field and nothing is sent; without a b
   await text(page, "Marque").fill("Télésahel");
   await expect(text(page, "Marque")).not.toHaveAccessibleDescription(/À renseigner\./u);
 
-  await form(page).getByRole("checkbox", { name: "Sans marque ni référence" }).check();
+  await form(page).getByRole("checkbox", { name: "Sans marque", exact: true }).check();
   await expect(text(page, "Marque")).toHaveCount(0);
   await text(page, "Nom du nouveau produit général").fill("Télécommande universelle");
   const name = text(page, "Nom affiché");
@@ -387,9 +389,7 @@ test("a product sold in a pack says which one, beside what it is: its name says 
   await page.getByRole("radio", { name: "En sac, bidon, carton ou lot", exact: true }).check();
   await keep(page).click();
   await expect(text(page, "Contenant")).toBeFocused();
-  await expect(text(page, "Contenant")).toHaveAccessibleDescription(
-    /Indiquez le contenant, la contenance ou le nombre d’unités\./u,
-  );
+  await expect(text(page, "Contenant")).toHaveAccessibleDescription(/Indiquez le contenant ou le nombre d’unités\./u);
   expect(await commands()).toEqual([]);
   await text(page, "Nombre d’unités").fill("2");
   await expect(text(page, "Contenant")).toHaveAttribute("aria-invalid", "false");
@@ -407,6 +407,105 @@ test("a product sold in a pack says which one, beside what it is: its name says 
   await keep(page).click();
   await expect.poll(async () => (await sent(VARIANTS)).length).toBe(1);
   expect((await sent(VARIANTS))[0]?.body).toMatchObject({ pack: { count: 2, container: "carton" } });
+});
+
+test("a brand without a reference is asked what one weighs or holds before it's published, or that it has neither (FQ158, T64)", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, IN_TV43, ADDED);
+  const size = text(page, "Poids ou volume");
+  const unit = select(page, "Unité");
+  const neither = form(page).getByRole("checkbox", { name: "Ni poids ni volume", exact: true });
+  // Not before it's known who makes it, nor beside a reference.
+  await expect(size).toHaveCount(0);
+  await expect(text(page, "Référence fabricant")).toHaveAccessibleDescription(/Facultative\./u);
+  await text(page, "Marque").fill("Télésahel");
+  await expect(size).toHaveAccessibleDescription(/c’est ce qui permet de comparer ses prix dans Le Prix du Jour\./u);
+  await text(page, "Référence fabricant").fill("C200");
+  await expect(size).toHaveCount(0);
+  await expect(neither).toHaveCount(0);
+  await text(page, "Référence fabricant").fill("");
+
+  await publish(page).click();
+  await expect(size).toBeFocused();
+  await expect(size).toHaveAccessibleDescription(
+    /Sans référence, indiquez son poids ou son volume, ou cochez «\sNi poids ni volume\s»\./u,
+  );
+  expect(await commands()).toEqual([]);
+  await accessible(page);
+  await shoot(page, "S02-nouveau-produit-sans-reference");
+  // Said to have neither, the field goes with what it asked, and the page says what that means.
+  await neither.check();
+  await expect(size).toHaveCount(0);
+  await expect(neither).toHaveAccessibleDescription("Ses prix ne seront pas comparés dans Le Prix du Jour.");
+  await neither.uncheck();
+  await size.fill("8,5");
+  await unit.selectOption("kg");
+  await expect(text(page, "Nom affiché")).toHaveValue(/^Smart TV 43 pouces · Télésahel · 8,5\skg$/u);
+  // In a pack, that's what each one weighs, and its field says so; back to one piece, it stays.
+  await page.getByRole("radio", { name: "En sac, bidon, carton ou lot", exact: true }).check();
+  await expect(text(page, "Poids ou volume de chaque unité")).toHaveValue("8,5");
+  await text(page, "Contenant").fill("carton");
+  await page.getByRole("radio", { name: "À l’unité", exact: true }).check();
+  await expect(size).toHaveValue("8,5");
+  await keep(page).click();
+  await expect.poll(async () => (await sent(VARIANTS)).length).toBe(1);
+  const body = (await sent(VARIANTS))[0]?.body;
+  expect(body).toMatchObject({
+    brand: "Télésahel",
+    generic: false,
+    pack: { count: 1, size: { value: 8.5, unit: "kg" } },
+  });
+  expect(body).not.toHaveProperty("model");
+});
+
+test("what one weighs is never hidden once typed, whatever is said before and after it; and one with neither is published so (FQ158, T64)", async ({
+  page,
+  context,
+}) => {
+  await pictures(page);
+  await open(page, context, IN_TV43, ADDED);
+  const each = text(page, "Poids ou volume de chaque unité");
+  const size = text(page, "Poids ou volume");
+  const reference = text(page, "Référence fabricant");
+  const neither = form(page).getByRole("checkbox", { name: "Ni poids ni volume", exact: true });
+  await text(page, "Marque").fill("Télésahel");
+  await page.getByRole("radio", { name: "En sac, bidon, carton ou lot", exact: true }).check();
+  await text(page, "Contenant").fill("carton");
+  await neither.check();
+  await expect(each).toHaveCount(0);
+  // A reference brings the field back; what's typed in it then stays in sight without the reference.
+  await reference.fill("C200");
+  await each.fill("abc");
+  await reference.fill("");
+  await expect(each).toHaveValue("abc");
+  await expect(neither).not.toBeChecked();
+  await publish(page).click();
+  await expect(each).toBeFocused();
+  await expect(each).toHaveAttribute("aria-invalid", "true");
+  expect(await commands()).toEqual([]);
+
+  // By the piece, with a reference, it's there to change and goes only when the page says so.
+  await page.getByRole("radio", { name: "À l’unité", exact: true }).check();
+  await reference.fill("C200");
+  await size.fill("");
+  await expect(size).toBeFocused();
+  await size.fill("4");
+  await reference.fill("");
+  await size.fill("");
+  await neither.check();
+  await expect(size).toHaveCount(0);
+
+  await pictured(page);
+  await publish(page).click();
+  await expect.poll(async () => (await sent(VARIANTS)).length).toBe(1);
+  const body = (await sent(VARIANTS))[0]?.body;
+  expect(body).toMatchObject({ brand: "Télésahel", generic: false, pack: { count: 1 } });
+  expect(body).not.toHaveProperty("model");
+  expect(body).not.toHaveProperty("pack.size");
+  await onItsPage(page, "/catalogue/produits/var_telesahel_43ts", "Produit publié");
+  expect(await commands()).toContain("POST /catalog-entries/var_telesahel_43ts/publications");
 });
 
 test("a press with no answer keeps what was sent as it was, and the same press goes on under the same keys: nothing is made twice (T54)", async ({

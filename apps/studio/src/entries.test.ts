@@ -8,8 +8,6 @@ import {
   blockingChecks,
   catalogHref,
   catalogQuery,
-  changesOf,
-  identityKept,
   conditionsText,
   duplicatesStop,
   entryHref,
@@ -21,7 +19,6 @@ import {
   listLine,
   NAMED_MAX,
   NO_FILTERS,
-  photoAlone,
   probableDuplicates,
   publishBody,
   stateWords,
@@ -31,6 +28,7 @@ import {
   type EntryVersion,
   cardImage,
 } from "./entries.ts";
+import { changesOf, identityKept, photoAlone } from "./entry-changes.ts";
 
 // An operator as call() keeps it (src/operators.ts): its name alone, here none.
 const founder = {};
@@ -223,6 +221,12 @@ describe("a version in words", () => {
 
   it("tells an exact variant by its brand and model, a family or a generic variant by its values", () => {
     expect(listLine(entry())).toBe("Télésahel · 43TS");
+    // Without a reference, by its pack (FQ158).
+    const soap = without(version({ brand: "Savonor" }), "model");
+    expect(listLine(entry({ draft: { ...soap, pack: { count: 1, size: { value: 200, unit: "g" } } } }))).toBe(
+      "Savonor · 200\u00A0g",
+    );
+    expect(listLine(entry({ draft: { ...soap, pack: { count: 1 } } }))).toBe("Savonor · À l’unité");
     expect(listLine(entry({ draft: version({ generic: true, attributes: [screen, wifi] }) }))).toBe(
       "Écran\u00A0: 43 pouces · Wi-Fi\u00A0: Oui",
     );

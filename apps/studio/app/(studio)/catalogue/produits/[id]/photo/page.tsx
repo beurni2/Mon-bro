@@ -15,10 +15,10 @@ import {
   entryPlaceOf,
   imagesOf,
   latest,
-  photoAlone,
   titleOf,
   type EntryVersion,
 } from "../../../../../../src/entries.ts";
+import { photoAlone } from "../../../../../../src/entry-changes.ts";
 import { t } from "../../../../../../src/page-strings.ts";
 import { APPROVED_QUERY, choicesFor, pickPhotoPage, sameOrder, shownPhoto } from "../../../../../../src/photos.ts";
 import { allows } from "../../../../../../src/roles.ts";

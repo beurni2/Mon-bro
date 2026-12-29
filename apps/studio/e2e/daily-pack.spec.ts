@@ -115,12 +115,12 @@ test("a record that isn’t exact enough names what it lacks, and can’t be fol
   await expect(region(page, "Ce qui manque à sa fiche").getByRole("listitem")).toHaveText([
     "Taille d’écran",
     "garantie",
-    "La référence fabricant, ou la contenance (poids ou volume)",
+    "La référence fabricant, ou le poids ou le volume",
     "L’état neuf, parmi les états autorisés",
   ]);
   // What a published version fixes can't be added to it: another product states it.
   await expect(region(page, "Ce qui manque à sa fiche")).toContainText(
-    "Une fiche publiée garde sa marque, sa référence et sa contenance. Créez un autre produit qui les indique, puis suivez-le.",
+    "Une fiche publiée ne change plus de référence, de poids ni de volume. Créez un autre produit qui en indique un, puis suivez-le.",
   );
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
   await expect(reason(page)).toHaveCount(0);

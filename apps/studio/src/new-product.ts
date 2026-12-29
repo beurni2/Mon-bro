@@ -10,6 +10,7 @@ import {
   familyCreateBody,
   packOf,
   typedOf,
+  unreferenced,
   variantCreateBody,
   type FormValues,
   type InvalidFields,
@@ -131,13 +132,22 @@ export function nameOf(
   return [...who, ...required, ...("pack" in pack && !byPiece(values) ? [packText(pack.pack)] : [])].join(" · ");
 }
 
-/** The pack of a product sold by the piece, as the form holds it. */
-export const PIECE = {
+/** Whether what one weighs or holds says which product it is: it has no reference, without a brand or once its
+ * brand is typed. Two shops' prices are then compared by it, and a published pack no longer changes (FQ158, T64). */
+export const sizeAsked = (values: FormValues): boolean =>
+  unreferenced(values) && (values.generic || values.brand.trim() !== "");
+
+/** Whether the form says it's sold in a pack: several, or in something. */
+export const inPack = ({ packCount, packContainer }: FormValues): boolean =>
+  packCount.trim() !== EMPTY.packCount || packContainer.trim() !== "";
+
+/** The form of a product said to be sold by the piece: no pack, and what one weighs or holds only where it's asked. */
+export const asPiece = (values: FormValues): FormValues => ({
+  ...values,
   packCount: EMPTY.packCount,
-  packSize: EMPTY.packSize,
-  packUnit: EMPTY.packUnit,
   packContainer: EMPTY.packContainer,
-} as const satisfies Partial<FormValues>;
+  ...(sizeAsked(values) ? {} : { packSize: EMPTY.packSize, packUnit: EMPTY.packUnit }),
+});
 
 /** Whether its pack is one piece, with no container or size said (T64). */
 export function byPiece(values: FormValues): boolean {
@@ -159,6 +169,7 @@ export function lacking({
   general,
   values,
   packed,
+  unsized,
   written,
   publish,
 }: {
@@ -171,6 +182,8 @@ export function lacking({
   readonly values: FormValues;
   /** Said to be sold in a pack: which one is asked. */
   readonly packed: boolean;
+  /** Said to have no weight or volume to give. */
+  readonly unsized: boolean;
   /** Its name is written from the rest, which is what lacks when there's none yet. */
   readonly written: boolean;
   readonly publish: boolean;
@@ -192,9 +205,10 @@ export function lacking({
     if (title !== undefined && !(written && title === "missing")) invalid["title"] = title;
   }
   if (packed && byPiece(values)) invalid["pack_container"] = "missing";
-  for (const { key, required } of askedOf(schema, general).first) {
-    // Without a brand, what the category requires is what it is: even a draft says it (FQ53).
-    if (!publish && !(values.generic && required)) continue;
+  if (publish && !unsized && sizeAsked(values) && invalid["pack_size"] === undefined && values.packSize.trim() === "") {
+    invalid["pack_size"] = "unsized";
+  }
+  for (const { key } of publish ? askedOf(schema, general).first : []) {
     if ((values.attributes[key] ?? "").trim() === "") invalid[`attribute_${key}`] = "missing";
   }
   return invalid;

@@ -21,17 +21,19 @@ import {
   type FormValues,
   type InvalidFields,
   type SchemaAttribute,
+  unasked,
 } from "../../../../../src/entry-form.ts";
 import { askedBy } from "../../../../../src/live-search.ts";
 import {
   askedOf,
+  asPiece,
   commonOf,
   generalOf,
+  inPack,
   knownAs,
   lacking,
-  byPiece,
   nameOf,
-  PIECE,
+  sizeAsked,
   statedLine,
   type FamilyAsked,
   type General,
@@ -47,7 +49,7 @@ import { Refused } from "../../../refused.tsx";
 import { askedUntil } from "../../../send-file.ts";
 import { StatusPanel } from "../../../status.tsx";
 import { firstLacking, PhotoList, usePhotoList, type Unsent } from "../../photo-list.tsx";
-import { AttributeField, PackFields, placed, TextField, Ticks } from "../entry-fields.tsx";
+import { AttributeField, PackFields, placed, SizeFields, TextField, Ticks } from "../entry-fields.tsx";
 import { NEW_PRODUCT, proposalHref } from "../links.ts";
 import { addStep } from "./actions.ts";
 import type { AddOutcome, AddState } from "./steps.ts";
@@ -116,7 +118,11 @@ export function AddProduct({
   const [familyName, setFamilyName] = useState("");
   const [values, setValues] = useState<FormValues>(proposal?.start ?? EMPTY);
   const [named, setNamed] = useState(false);
-  const [packed, setPacked] = useState(() => !byPiece(values));
+  const [packed, setPacked] = useState(() => inPack(values));
+  // Said to have no weight or volume: what one was typed as is gone, not hidden; typed again, that's no longer said.
+  const [none, setNone] = useState(false);
+  // Typed in, the size field stays while it's being changed, even emptied.
+  const [sized, setSized] = useState(false);
 
   const [busy, setBusy] = useState<"sending" | "adding" | null>(null);
   const [end, setEnd] = useState<End | null>(null);
@@ -155,11 +161,19 @@ export function AddProduct({
   const common = made?.attributes ?? (isNew ? commonOf(schema, values) : general.stated);
   const title = named ? values.title : nameOf(values, schema, { title: general.title, stated: common });
   const now: FormValues = { ...values, title };
+  const sizing = sizeAsked(values);
+  const unsized = sizing && none;
   const asked = askedOf(schema, general);
   const invalid = stillInvalid(refused?.fields, refused?.values ?? null, now);
   const other = proposal === null || isNew ? [] : statedOtherwise(proposal, chosen?.attributes ?? []);
   const set = (patch: Partial<FormValues>) => {
     setValues({ ...values, ...patch });
+  };
+  const setPack = (patch: Partial<FormValues>) => {
+    set(patch);
+    if (patch.packSize === undefined && patch.packUnit === undefined) return;
+    setNone(false);
+    setSized(true);
   };
   // Another category may take more of what the shop's proposal says: that starts it too, beside what's been typed.
   const [from, setFrom] = useState(category);
@@ -268,7 +282,9 @@ export function AddProduct({
         return;
       case "fields":
         setRefused({ fields: outcome.fields, values: sent.values });
-        if (Object.keys(outcome.fields).every((name) => name === "family_name" || placed(name))) {
+        // Read again, the page asks what the category requires since.
+        if (unasked(outcome.fields, schema)) router.refresh();
+        else if (Object.keys(outcome.fields).every((name) => name === "family_name" || placed(name))) {
           setFocus({ on: "field" });
           return;
         }
@@ -316,6 +332,7 @@ export function AddProduct({
         general,
         values: now,
         packed,
+        unsized,
         written: !named,
         publish: publishing,
       });
@@ -571,7 +588,7 @@ export function AddProduct({
                     {values.generic ? null : (
                       <>
                         {text("brand", "catalog.entries.entry.fieldBrand")}
-                        {text("model", "catalog.entries.entry.fieldModel")}
+                        {text("model", "catalog.entries.entry.fieldModel", "catalog.entries.edit.modelHelp")}
                       </>
                     )}
                     <div className="fieldbox wide">
@@ -598,14 +615,40 @@ export function AddProduct({
                             checked={packed === pack}
                             onChange={() => {
                               setPacked(pack);
-                              if (!pack) set(PIECE);
+                              setSized(false);
+                              if (!pack) setValues(asPiece(values));
                             }}
                           />
                           <span>{t(pack ? "catalog.entries.new.soldPack" : "catalog.entries.new.soldPiece")}</span>
                         </label>
                       ))}
                     </fieldset>
-                    {packed ? <PackFields values={values} set={set} invalid={invalid} note={undefined} /> : null}
+                    {packed ? (
+                      <PackFields values={values} set={setPack} invalid={invalid} note={undefined} unsized={unsized} />
+                    ) : (sizing && !none) || sized || values.packSize !== "" || values.packUnit !== "" ? (
+                      <SizeFields values={values} set={setPack} invalid={invalid} />
+                    ) : null}
+                    {sizing ? (
+                      <div className="fieldbox wide">
+                        <label className="choice">
+                          <input
+                            type="checkbox"
+                            name="unsized"
+                            checked={none}
+                            aria-describedby="help-unsized"
+                            onChange={(event) => {
+                              setNone(event.target.checked);
+                              setSized(false);
+                              set({ packSize: "", packUnit: "" });
+                            }}
+                          />
+                          <span>{t("catalog.entries.new.unsized")}</span>
+                        </label>
+                        <p id="help-unsized" role="status" className="secondary">
+                          {none ? t("catalog.entries.new.unsizedHelp") : null}
+                        </p>
+                      </div>
+                    ) : null}
                     <TextField
                       name="title"
                       label={t("catalog.entries.new.name")}

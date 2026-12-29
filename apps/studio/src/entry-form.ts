@@ -50,7 +50,7 @@ export interface FormValues {
 }
 
 /** Why a field is refused, as the form says it next to the field. */
-export type Invalid = "missing" | "format" | "tooLong" | "tooMany" | "kept" | "fixed" | "known";
+export type Invalid = "missing" | "unsized" | "format" | "tooLong" | "tooMany" | "kept" | "fixed" | "known";
 /** The refused fields, by name: "title", "pack_count", "attribute_<key>", "conditions"… */
 export type InvalidFields = Readonly<Record<string, Invalid>>;
 
@@ -159,7 +159,7 @@ function fits(schema: SchemaAttribute, stated: Attribute): boolean {
  * A new variant's form from a shop's proposal as it stands now (cat §6.1, §3.2): its product's name
  * as the title, its brand, model, grade, barcode and pack, the attributes the category's published
  * schema has, keyed by it, and the condition sold as the one allowed (new when it says none). Exact
- * when it names a brand or a model (the form then asks for the other), generic otherwise (FQ53). No
+ * when it names a brand or a model (the form then asks for the brand), generic otherwise (FQ53, FQ158). No
  * alias, and no image: the shop's reference photos never become the catalog's image (T71). Every
  * field stays the operator's to change.
  */
@@ -373,9 +373,16 @@ export interface VariantCreateBody {
   readonly aliases?: readonly string[];
 }
 
-/** A variant's text fields, checked: an exact one names its brand and model; a generic one neither
- * (FQ53). */
-function variantTexts(values: FormValues, invalid: Record<string, Invalid>) {
+/** Whether it has no reference: what its category requires is then what says which product it is (FQ158). */
+export const unreferenced = ({ generic, model }: Pick<FormValues, "generic" | "model">): boolean =>
+  generic || model.trim() === "";
+
+/** A text that names something has a letter or a digit: a dash names nothing. */
+const NAMES = /[\p{L}\p{N}]/u;
+
+/** A variant's text fields, checked: an exact one names its brand, and its reference when it has one; a
+ * generic one neither (FQ53, FQ158). */
+function variantTexts(values: FormValues, invalid: Record<string, Invalid>, published = false) {
   const texts = {
     brand: values.generic ? "" : values.brand.trim(),
     model: values.generic ? "" : values.model.trim(),
@@ -386,13 +393,26 @@ function variantTexts(values: FormValues, invalid: Record<string, Invalid>) {
     const check = textCheck(texts[field], TEXT_MAX);
     if (check !== null) invalid[field] = check;
   }
-  if (!values.generic) {
-    if (texts.brand === "") invalid["brand"] = "missing";
-    if (texts.model === "") invalid["model"] = "missing";
+  if (!values.generic && texts.brand === "") invalid["brand"] = "missing";
+  for (const field of ["brand", "model"] as const) {
+    if (texts[field] !== "" && !published && !NAMES.test(texts[field])) invalid[field] = "format";
   }
   if (texts.gtin !== "" && !GTIN.test(texts.gtin)) invalid["gtin"] = "format";
   return texts;
 }
+
+/** What says which product one without a reference is, still to state: each attribute its category requires (FQ53,
+ * FQ158). The service keeps no draft without them. */
+function unstated(schema: readonly SchemaAttribute[], attributes: FormValues["attributes"]): Record<string, Invalid> {
+  const lacks = schema.filter(({ key, required }) => required && (attributes[key] ?? "").trim() === "");
+  return Object.fromEntries(lacks.map(({ key }) => [`attribute_${key}`, "missing" as const]));
+}
+
+/** Whether a refusal is of an attribute the page doesn't ask: its category changed since the page read it. */
+export const unasked = (invalid: InvalidFields, asked: readonly SchemaAttribute[]): boolean =>
+  Object.keys(invalid).some(
+    (name) => name.startsWith("attribute_") && !asked.some(({ key }) => name === `attribute_${key}`),
+  );
 
 /** A new variant's body (CatalogVariantCreate), in a family, from its category's published schema.
  * The family's own values come first and can't be changed here: every variant states them (the
@@ -417,6 +437,7 @@ export function variantCreateBody(
   };
   const attributes = attributesOf(schema, forced, familyValues);
   if ("invalid" in attributes) Object.assign(invalid, attributes.invalid);
+  if (unreferenced(values)) Object.assign(invalid, unstated(schema, forced.attributes));
   const conditions = conditionsOf(values);
   if (conditions.length === 0) invalid["conditions"] = "missing";
   const aliases = aliasesCheck(values);
@@ -472,9 +493,10 @@ const packKey = (pack: PackInput | undefined) =>
  * requirement without its tick, as when the schema the page read didn't list it) keeps what the
  * entry says. A variant states its family's values (`family`; the check `family`), except one its
  * published version already fixes. A draft marked ready for review loses the mark with its next save
- * (ADR-073). A field the contract can't empty (a brand, a barcode) refused as `kept` when emptied; a field the published version fixes refused as `fixed` when changed, since the API
- * would answer MATERIAL_CHANGE (Studio offers "Créer une autre entrée" instead). Nothing changed is
- * `unchanged`, and nothing is sent.
+ * (ADR-073). A field the contract can't empty (a reference, a barcode) is refused as `kept` when emptied; a
+ * field the published version fixes is refused as `fixed` when changed, since the API would answer
+ * MATERIAL_CHANGE (Studio offers another product instead). Before its first publication, a variant without a
+ * reference states what its category requires (FQ158). Nothing changed is `unchanged`, and nothing is sent.
  */
 export function changeBody(
   entry: CatalogEntryBody,
@@ -499,7 +521,7 @@ export function changeBody(
   else if (title !== base.title) body["title"] = title;
 
   if (kind === "variant") {
-    const texts = variantTexts({ ...values, generic: base.generic === true }, invalid);
+    const texts = variantTexts({ ...values, generic: base.generic === true }, invalid, fixed.identity);
     for (const field of ["brand", "model", "grade", "gtin"] as const) {
       if (invalid[field] !== undefined) continue;
       const was = base[field] ?? "";
@@ -544,6 +566,8 @@ export function changeBody(
     for (const a of moved) invalid[`attribute_${a.key}`] = "fixed";
     if (moved.length === 0) body["attributes"] = attributes.inputs;
   }
+  const none = unreferenced({ ...values, generic: base.generic === true }) && invalid["model"] === undefined;
+  if (kind === "variant" && !fixed.identity && none) Object.assign(invalid, unstated(schema, typed));
 
   const aliases = aliasesCheck(values);
   if ("invalid" in aliases) invalid["aliases"] = aliases.invalid;
@@ -681,9 +705,10 @@ export function stillInvalid(
   const changed = changedFields(refused, now);
   // A pack that isn't said is any of its controls.
   const pack = [...new Set(Object.values(CONTROL))].some((name) => changed.has(name));
-  return Object.fromEntries(
-    Object.entries(invalid).filter(
-      ([name, why]) => !changed.has(name) && !(name === "pack_container" && why === "missing" && pack),
-    ),
-  );
+  const answered = (name: string, why: Invalid) =>
+    changed.has(name) ||
+    (name === "pack_container" && why === "missing" && pack) ||
+    // A reference answers for what it weighs or holds, and nothing asks it before a brand is typed (FQ158).
+    (why === "unsized" && (changed.has("model") || (!now.generic && now.brand.trim() === "")));
+  return Object.fromEntries(Object.entries(invalid).filter(([name, why]) => !answered(name, why)));
 }

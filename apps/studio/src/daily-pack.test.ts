@@ -45,12 +45,7 @@ describe("what a record lacks to be compared", () => {
         ],
         labels,
       ),
-    ).toEqual([
-      "Qualité",
-      "origine",
-      "La marque et la référence fabricant, ou la contenance (poids ou volume)",
-      "Une version publiée",
-    ]);
+    ).toEqual(["Qualité", "origine", "Son poids ou son volume", "Une version publiée"]);
   });
   it("tells what its published version fixes, which another product must state, from what its record can gain", () => {
     expect(lacksWhatIsFixed([{ kind: "attribute", attribute_key: "origine" }, { kind: "new_condition" }])).toBe(false);

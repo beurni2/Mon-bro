@@ -126,7 +126,7 @@ export function EntryFields({
   pending = false,
 }: {
   readonly kind: EntryKind;
-  /** For a variant: generic (no brand, no reference) or exact. */
+  /** For a variant: generic (no brand, no reference) or exact (a brand, and its reference when it has one). */
   readonly generic: boolean;
   readonly schema: readonly SchemaAttribute[];
   readonly values: FormValues;
@@ -215,12 +215,8 @@ export function EntryFields({
     ...(!locks.identity || kind === "family"
       ? []
       : [
-          ...(generic
-            ? []
-            : [
-                identity("brand", t("catalog.entries.entry.fieldBrand")),
-                identity("model", t("catalog.entries.entry.fieldModel")),
-              ]),
+          ...(generic ? [] : [identity("brand", t("catalog.entries.entry.fieldBrand"))]),
+          ...(values.model === "" ? [] : [identity("model", t("catalog.entries.entry.fieldModel"))]),
           ...(values.grade === "" ? [] : [identity("grade", t("catalog.entries.entry.fieldGrade"))]),
         ]),
     ...schema
@@ -322,7 +318,7 @@ export function EntryFields({
             {generic || locks.identity ? null : (
               <>
                 {text("brand", t("catalog.entries.entry.fieldBrand"))}
-                {text("model", t("catalog.entries.entry.fieldModel"))}
+                {text("model", t("catalog.entries.entry.fieldModel"), t("catalog.entries.edit.modelHelp"))}
               </>
             )}
             {attributes}

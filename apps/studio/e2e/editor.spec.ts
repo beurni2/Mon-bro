@@ -241,6 +241,38 @@ test("the API's refusal of a material change says to create another entry; nothi
   await expect(fields(page).getByRole("combobox", { name: "Résolution" })).toHaveValue("full_hd");
 });
 
+test("a draft's reference is only for goods that have one, and one saved isn't taken out: the draft is made again (FQ158)", async ({
+  page,
+  context,
+}) => {
+  const path = "/catalogue/produits/var_telesahel_32ts/modifier";
+  await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel-32" });
+  await openForm(page, path, "Modifier le brouillon");
+  const reference = fields(page).getByRole("textbox", { name: "Référence fabricant" });
+  const size = fields(page).getByRole("textbox", { name: "Poids ou volume" });
+  await expect(reference).toHaveValue("32TS");
+  await expect(reference).toHaveAccessibleDescription(/Facultative\./u);
+  await expect(size).toHaveAccessibleDescription(/^Facultatif, avec son unité/u);
+  await reference.fill("");
+  await expect(size).toHaveAccessibleDescription(/c’est ce qui permet de comparer ses prix dans Le Prix du Jour\./u);
+  await save(page);
+  await expect(reference).toHaveAccessibleDescription(
+    /Un brouillon garde sa référence\. Pour l’enlever, abandonnez ce brouillon et ajoutez le produit à nouveau\./u,
+  );
+  expect(await sent("/v1/studio/catalog-entries/var_telesahel_32ts/draft", "PUT")).toEqual([]);
+
+  // One without is saved without, with what one weighs.
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-unreferenced" });
+  await openForm(page, path, "Modifier le brouillon");
+  await expect(reference).toHaveValue("");
+  await size.fill("4,2");
+  await fields(page).getByRole("combobox", { name: "Unité" }).selectOption("kg");
+  await save(page);
+  await expect
+    .poll(async () => (await sent("/v1/studio/catalog-entries/var_telesahel_32ts/draft", "PUT")).map((r) => r.body))
+    .toEqual([{ pack: { count: 1, size: { value: 4.2, unit: "kg" } } }]);
+});
+
 test("a product's photo isn't among its fields: it's on its own page; and one whose photo was withdrawn needs another first (cat §4.3; ADR-082)", async ({
   page,
   context,

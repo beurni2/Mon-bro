@@ -98,7 +98,14 @@ export async function save(
     family = stated === undefined ? [] : inputsOf(stated);
   }
   const built = changeBody(entry, schemaOf(categories.data.items, entry.category_id), values, family);
-  if ("invalid" in built) return stay({ view: "entry", invalid: built.invalid, ...inDoubt });
+  if ("invalid" in built) {
+    // What its category requires since the page read it, or its general product no longer says, has no field there yet.
+    const unseen = Object.entries(built.invalid).some(
+      ([name, why]) =>
+        why === "missing" && name.startsWith("attribute_") && !Object.hasOwn(values.attributes, name.slice(10)),
+    );
+    return (unseen ? reread : stay)({ view: "entry", invalid: built.invalid, ...inDoubt });
+  }
   if ("unchanged" in built) return stay({ view: "entry", unchanged: true, ...inDoubt });
 
   const result = await call<CatalogEntryBody>("saveCatalogVersion", {

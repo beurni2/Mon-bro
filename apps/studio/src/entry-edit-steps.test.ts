@@ -173,6 +173,21 @@ describe("saving the editor's changes", () => {
     expect(called.mock.calls.map((c) => c[0])).not.toContain("saveCatalogVersion");
   });
 
+  it("reads the page again when what a draft without a reference lacks has no field there, and not when it has one (FQ158)", async () => {
+    const draft = { ...version({ attributes: [] }) };
+    delete draft.model;
+    const entry: CatalogEntryBody = { ...ENTRY, state: "draft", draft };
+    delete entry.published;
+    const unstated: CatalogEntryBody = { ...FAMILY, published: version({ title: "Smart TV", attributes: [] }) };
+    const saving = async (attributes: FormValues["attributes"]) => {
+      reads(entry, unstated);
+      return save(TARGET, { ...valuesOf(draft), attributes }, false, "tok", undefined);
+    };
+    const lacks = { view: "entry", invalid: { attribute_ecran_pouces: "missing" }, saving: true };
+    expect(await saving({})).toEqual({ ended: false, state: lacks, reread: true });
+    expect(await saving({ ecran_pouces: "" })).toEqual({ ended: false, state: lacks, reread: false });
+  });
+
   it("keeps a save with no answer in doubt, and says a conflict after it may be the operator's own", async () => {
     reads();
     called.mockResolvedValueOnce(unreachable);

@@ -1,4 +1,4 @@
-// The corrections of Mon Bro's accounts (src/corrections.ts, src/correcting.ts; S12, S07; spec §16, §17; FQ127; T9, T34,
+// The corrections of Mon Bro's accounts (src/corrections.ts, src/correction-lines.ts, src/correcting.ts; S12, S07; spec §16, §17; FQ127; T9, T34,
 // T38, T40 to T43): against the contract's own examples, what each would do is said whole, in the server's own sums; an
 // answer Studio can't read whole is refused; and nothing sent names a sum, an account or an order.
 import { formatAmount } from "@monbro/domain/format";
@@ -9,11 +9,9 @@ import { correctionJob, waitsFor } from "../app/(studio)/finances/correct/job.ts
 import { pickCase } from "./cases.ts";
 import { contractExample, contractExamples } from "./contract-examples.ts";
 import { NOTHING_TYPED, proposalBody, type Typed } from "./correcting.ts";
+import { effectLines, freedAlike, freedLines } from "./correction-lines.ts";
 import {
   CORRECTION_KINDS,
-  effectLines,
-  freedAlike,
-  freedLines,
   KINDS_OF,
   pickDecided,
   proposedIn,

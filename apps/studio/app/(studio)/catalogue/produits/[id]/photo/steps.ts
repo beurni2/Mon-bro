@@ -23,7 +23,8 @@ import {
 } from "../../../../../../src/api.ts";
 import { type CommandKey, commandOf, digestOf, keyFor, pressOf } from "../../../../../../src/command.ts";
 import { storageOrigin } from "../../../../../../src/config.ts";
-import { imagesOf, latest, photoAlone, type EntryVersion } from "../../../../../../src/entries.ts";
+import { imagesOf, latest, type EntryVersion } from "../../../../../../src/entries.ts";
+import { photoAlone } from "../../../../../../src/entry-changes.ts";
 import type { VersionChangeBody } from "../../../../../../src/entry-form.ts";
 import {
   approvalBody,

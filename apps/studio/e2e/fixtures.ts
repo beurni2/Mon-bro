@@ -775,6 +775,22 @@ const telesahel32 = {
   created_at: SERVER_TIME,
   updated_at: SERVER_TIME,
 };
+/** The same without a reference, nor what one weighs or holds (FQ158). */
+const telesahel32Unreferenced = {
+  ...telesahel32,
+  draft: {
+    ...Object.fromEntries(Object.entries(telesahel32.draft).filter(([key]) => key !== "model")),
+    title: "Télésahel · 32 pouces",
+  },
+};
+const telesahel32Unbranded = {
+  ...telesahel32,
+  draft: {
+    ...Object.fromEntries(Object.entries(telesahel32.draft).filter(([key]) => key !== "model" && key !== "brand")),
+    title: "Téléviseur · 32 pouces",
+    generic: true,
+  },
+};
 const telesahel32Pictured = {
   ...telesahel32,
   draft: {
@@ -944,6 +960,18 @@ const duplicatesPreview = (...duplicates: readonly object[]) => ({
   duplicates,
   card: telesahelCard,
   server_time: SERVER_TIME,
+});
+/** Télésahel 32TS checked before its first publication, nothing to correct (FQ158). */
+const firstPreview = (card: object, title: string) => ({
+  ...publishPreview,
+  body: {
+    ...duplicatesPreview(),
+    entry_id: "var_telesahel_32ts",
+    draft_number: 1,
+    checks: allPassed,
+    publishable: true,
+    card: { ...card, id: "var_telesahel_32ts", title },
+  },
 });
 
 // S02 / Archivage (F22, slice 2b′): the preview of archiving an entry, and the archive made.
@@ -2466,6 +2494,14 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
   "web-entry-telesahel-32": { ...entry, body: telesahel32, bodies: families },
+  // The same without a reference, and its checks before its first publication (FQ158).
+  "web-entry-unreferenced": { ...entry, body: telesahel32Unreferenced, bodies: families },
+  "web-entry-unbranded": { ...entry, body: telesahel32Unbranded, bodies: families },
+  "web-preview-unreferenced": firstPreview(
+    Object.fromEntries(Object.entries(telesahelCard).filter(([key]) => key !== "model")),
+    "Télésahel · 32 pouces",
+  ),
+  "web-preview-first": firstPreview(telesahelCard, "Télésahel 32TS · 32 pouces"),
   // Its draft given up: never published, it's archived (the contract's own answer, `never_published`).
   "web-entry-telesahel-32-archived": {
     ...entry,
