@@ -2396,6 +2396,8 @@ test("a plan's steps start at one buyer, or at the fewest it needs, and may be a
       tiers,
       full_for_now: confirmed === 30,
       maximum_xof: maximum,
+      // The example's own is above its own first price, not these.
+      starting_xof: undefined,
       lowest_xof: tiers.at(-1)?.unit_xof,
       provisional_xof: now,
       balance: { now_xof: now - deposit, most_xof: maximum - deposit },
