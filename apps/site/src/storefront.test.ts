@@ -477,6 +477,12 @@ describe("the shop's plans", () => {
     ...fields,
   });
 
+  it("reads the contract's own example as it stands", () => {
+    expect(plans(FAN)).toMatchObject([
+      { publicId: FAN?.id, price: { xof: FAN?.provisional_xof, startingXof: FAN?.starting_xof } },
+    ]);
+  });
+
   it("keeps what its line says, and no other field", () => {
     expect(plans(fan({ buyers: [SENTINEL], being_paid: 2 }))).toEqual([
       {

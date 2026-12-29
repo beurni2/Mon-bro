@@ -48,7 +48,7 @@ Not open yet, full, stopped and being checked each say so above the price, never
 
 ## 4. States and tests
 
-`S06-prix-de-depart` in Studio. On the site, as in `docs/plans/stage-6-web.md`, sections 5 and 6, at 1280, 390, 320 and 200 % text, with axe, the keyboard and no script. New ones: `W01-cinq-photos`, `W01-prix-unique`, `W01-prix-de-depart`, `W01-conditions`, `W01-image-aucun-acheteur`. The open plan’s words are compared whole with what a sighted visitor reads, the other states’ by their sentences (`e2e/plan.spec.ts`); the model's refusals are in `src/plan.test.ts`.
+`S06-prix-de-depart` in Studio. On the site, as in `docs/plans/stage-6-web.md`, sections 5 and 6, at 1280, 390, 320 and 200 % text, with axe, the keyboard and no script. New ones: `W01-cinq-photos`, `W01-prix-unique`, `W01-prix-de-depart`, `W01-conditions`, `W01-image-aucun-acheteur`, `W03-plans-offre-tous`. The open plan’s words are compared whole with what a sighted visitor reads, the other states’ by their sentences (`e2e/plan.spec.ts`); the model's refusals are in `src/plan.test.ts`.
 
 ## 5. What stays outside
 
