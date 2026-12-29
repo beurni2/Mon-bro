@@ -6,6 +6,7 @@
 // Every line is kept field by field as the app reads it (a whitelist): a field the server adds later
 // stays out of the cache, and so off the phone.
 import { commandHeaders } from "./commands.ts";
+import { priceSaid, type HiddenReason, type PriceSaid } from "./priceSaid.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { ownCard, type OwnAttribute } from "./products.ts";
 import type { Send } from "./session.ts";
@@ -19,36 +20,11 @@ import {
 
 type LineBody = BranchPriceListBody["items"][number];
 
-/** Why buyers don't see a line's price, as of the answer. */
-export type NotShownReason = NonNullable<LineBody["not_current_reason"]>;
-/** Why buyers see none of the branch's prices. */
-export type HiddenReason = NonNullable<BranchPriceListBody["hidden_reason"]>;
-/** What Mon Bro found at the counter, when it withdrew the price. */
-export type Withdrawal = NonNullable<LineBody["withdrawal"]>["reason"];
-
-export type OwnPrice = {
-  variant: { id: string; title: string; attributes: OwnAttribute[] };
-  /** Sent back to confirm the line; 0 until its first price. */
-  version: number;
-  /** The last the shop said of it, kept once it no longer counts; none until its first price. */
-  last?: { availability: "in_stock" | "unavailable"; amount: number; expiresAt: string };
-  /** Why buyers didn't see it when the server answered; none while they did. */
-  reason?: NotShownReason;
-  withdrawn?: Withdrawal;
-};
+export type OwnPrice = PriceSaid & { variant: { id: string; title: string; attributes: OwnAttribute[] } };
 
 export const ownPrice = (line: LineBody): OwnPrice => {
   const { id, title, attributes } = ownCard(line.variant);
-  const { availability, amount_xof, expires_at } = line;
-  return {
-    variant: { id, title, attributes },
-    version: line.version,
-    ...(availability === undefined || amount_xof === undefined || expires_at === undefined
-      ? {}
-      : { last: { availability, amount: amount_xof, expiresAt: expires_at } }),
-    ...(line.not_current_reason === undefined ? {} : { reason: line.not_current_reason }),
-    ...(line.withdrawal === undefined ? {} : { withdrawn: line.withdrawal.reason }),
-  };
+  return { variant: { id, title, attributes }, ...priceSaid(line) };
 };
 
 export type PriceList = {

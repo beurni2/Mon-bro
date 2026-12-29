@@ -59,7 +59,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // photos would be drawn from no address, are dropped and read again.
 // "16": a plan says its starting price, or that it has none, so those kept without either are dropped and read again.
 // "17": a shop's own plan says it too.
-export const BUSTER = "17";
+// "18": Mes produits says each product's price and how many are left (ADR-089), so those kept without them are dropped
+// and read again.
+export const BUSTER = "18";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */
@@ -182,6 +184,8 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
     "dashboard",
     ["confirm_pickups", "adjust_stock", "answer_requests", "confirm_prices", "manage_branches", "view_settlements"],
   ],
+  // A product's own page (M07; src/pro/ProductPageFlow.tsx), for whoever may change it: `CATALOG_TASKS` too.
+  ["product", ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"]],
   // Stage 3, slice 3: the branch's price list (M08; the contract's listBranchPrices).
   ["prices", "confirm_prices"],
   // Slice 6: the prices asked of the branch, and one pack's (M09; the contract's listBranchPriceInquiries).
@@ -206,6 +210,13 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   ["plan", ["publish_offers", "view_settlements"]],
 ]);
 
+/** Mes produits is read by anyone at the branch, its prices only by whoever may give them (ADR-090): a copy that holds one
+ * goes with that right, and is read again without. */
+const holdsPrices = (data: unknown): boolean =>
+  ((data as Fetched<{ items: readonly { price?: unknown }[] }> | undefined)?.data.items ?? []).some(
+    (one) => one.price !== undefined,
+  );
+
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a
  * branch closed), and a branch's data whose capability the caller no longer holds there (`NEEDS`),
  * so none of it stays readable on the phone. */
@@ -219,6 +230,7 @@ export function purgeLostAccess(client: QueryClient, access: Access): void {
       if (kind !== "branch") return false;
       const held = branches.get(String(id));
       if (held === undefined) return true;
+      if (what === "products" && !held.includes("confirm_prices") && holdsPrices(query.state.data)) return true;
       const needs = typeof what === "string" ? NEEDS.get(what) : undefined;
       return needs !== undefined && ![needs].flat().some((need) => held.includes(need));
     },

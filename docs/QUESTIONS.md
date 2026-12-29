@@ -863,3 +863,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: no limit; or only a price the shop had confirmed in Le Prix du Jour that month.
     - To check before the pilot, with counsel (FQ22): what the law of Burkina Faso asks of a price shown for comparison. Its law n° 016-2017/AN forbids misleading advertising, prices included, by a summary of it (leconomistedufaso.com, 22 January 2018); its text hasn't been read here.
     - Needed by: Stage 6.
+- **FQ155. Whether a used product gets a public price too.**
+    - The founder chose « price on every product » for a shop's own list (29 December 2026, ADR-089). FQ108's default compares new goods only in Le Prix du Jour, because two used phones aren't the same thing.
+    - Default: a used product, or one whose size or model isn't in the catalog, is listed without a price field. Its page says « Vous donnez votre prix à chaque demande. »; the shop answers requests for it as today.
+    - The other reading: a used product's price on the shop's own page alone, never among the prices compared.
+    - Needed by: the pilot.

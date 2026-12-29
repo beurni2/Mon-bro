@@ -66,10 +66,10 @@ test("one state for each line, the first that has to be settled", () => {
   expect(priceStateOf(never("product_unavailable"), NOON)).toBe("inProducts");
   expect(priceLineOf(never("product_unavailable"), NOON, false)).toMatchObject({
     price: "Aucun prix",
-    says: "Indisponible dans Mes produits.",
+    says: "Stock épuisé.",
   });
   expect(plain(priceLineOf(price({ reason: "product_unavailable" }), NOON, false).says)).toBe(
-    "Indisponible dans Mes produits : les acheteurs ne voient pas ce prix.",
+    "Stock épuisé : les acheteurs ne voient pas ce prix.",
   );
 });
 

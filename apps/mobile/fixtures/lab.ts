@@ -364,59 +364,44 @@ const registration = (
   version: 1,
 });
 
+const shelfPrice = (amount: number, expiresAt: string) => ({
+  version: 1,
+  last: { availability: "in_stock" as const, amount, expiresAt },
+});
+
+const SEEN_UNTIL = "2026-12-03T08:10:00.000Z";
 export const labProducts = {
   cards: { tcl, hisense, poloM, poloS },
-  /** F02's four, in its order. */
+  /** Mes produits (ADR-089): a price buyers see and a count; one in pause; a price past its 24 hours, two units
+   * reserved; none left, its price still in its 24 hours. */
   registered: [
-    registration("bpr_tcl", tcl, "active", "available"),
+    {
+      ...registration("bpr_tcl", tcl, "active", "available"),
+      price: shelfPrice(125_000, SEEN_UNTIL),
+      stock: { version: 3, onHand: 4, reserved: 0 },
+    },
     registration("bpr_hisense", hisense, "paused", "unknown"),
-    registration("bpr_polo_m", poloM, "active", "available"),
-    registration("bpr_polo_s", poloS, "active", "unavailable"),
+    {
+      ...registration("bpr_polo_m", poloM, "active", "available"),
+      price: { ...shelfPrice(4_500, "2026-12-02T07:30:00.000Z"), reason: "expired" as const },
+      stock: { version: 5, onHand: 12, reserved: 2 },
+    },
+    {
+      ...registration("bpr_polo_s", poloS, "active", "unavailable"),
+      price: { ...shelfPrice(4_800, "2026-12-03T07:40:00.000Z"), reason: "product_unavailable" as const },
+      stock: { version: 2, onHand: 0, reserved: 0 },
+    },
   ],
-  types: [
-    { id: "sht_electronique", name: "Électronique" },
-    { id: "sht_vetements", name: "Vêtements" },
-    { id: "sht_maison", name: "Maison" },
-    { id: "sht_alimentation", name: "Alimentation" },
-  ],
-  subcategories: [
-    { id: "cat_tv", name: "Téléviseurs" },
-    { id: "cat_vetements", name: "Vêtements" },
-  ],
-  /** F05's "Marque": the brands among the results (the polos name none). */
-  brands: ["Hisense", "TCL"],
-  /** F05's count: two pages of ten. */
-  total: 14,
-  /** F08's last try and F09's answer, as the frames write them. */
-  triedAt: "2026-12-02T09:05:00.000Z",
-  doneAt: "2026-12-02T09:10:00.000Z",
+  /** When these pages are read. */
+  now: "2026-12-02T09:10:00.000Z",
+  /** How long buyers still see the first one's price. */
+  seenUntil: SEEN_UNTIL,
 };
 
 /** A missing product's proposal (slice 3b), as handoff 3's part 2 F12 to F15 draw it at Maison Awa ·
  * Gounghin: the cotton polo in size L, which the catalog lacks beside S and M; proposed new with the
  * shop's consent, Studio's question about its label, the shop's answer, then its approval and its
  * registration, once. In the shapes src/api/proposals.ts keeps; the reference photo by id alone. */
-const poloSchema = [
-  {
-    type: "choice" as const,
-    key: "taille",
-    label: "Taille",
-    choices: [
-      { value: "s", label: "S" },
-      { value: "m", label: "M" },
-      { value: "l", label: "L" },
-    ],
-  },
-  {
-    type: "choice" as const,
-    key: "matiere",
-    label: "Matière",
-    choices: [
-      { value: "coton", label: "Coton" },
-      { value: "polyester", label: "Polyester" },
-    ],
-  },
-];
 const poloL = {
   category_id: "cat_polos",
   product_name: "Polo en coton",
@@ -458,28 +443,20 @@ const decided = {
 };
 
 export const labProposals = {
-  /** F12's categories as it names them, and the polos' published attributes. */
+  /** F12's categories, as it names them. */
   categories: [
     { id: "cat_tv", name: "Électronique · Téléviseurs" },
     { id: "cat_polos", name: "Vêtements · Polos" },
   ],
   polos: "Vêtements · Polos",
-  schema: poloSchema,
   /** F14's question. */
   request: asked,
-  /** F12 as drawn: the name, the category, size L, cotton, Neuf, the consent ticked. */
+  /** F12 filled: the name with its size, the category, Neuf (ADR-089). */
   fields: {
     category: "cat_polos",
-    product: "Polo en coton",
+    product: "Polo en coton, taille L",
     brand: "",
-    model: "",
-    container: "",
-    size: "",
-    unit: null,
-    count: "1",
     condition: "new" as const,
-    consent: true,
-    attributes: { taille: "l", matiere: "coton" },
   },
   submitted: proposal,
   /** F14: Studio's question, waiting for the answer. */

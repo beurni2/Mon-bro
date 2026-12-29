@@ -1221,6 +1221,20 @@ Alternatives:
 Consequences: the contract gains one optional field on a plan's line and page, for buyers, the shop and Studio, and one in a draft's terms; migration 0105 adds one empty column. An app or a page that doesn't know the field shows what it shows today. A shop can still exaggerate within the limit. To undo: the server before this one runs on the column, and shows nothing of it; once the shop's form sends a starting price, that server refuses each draft with one (`INVALID_REQUEST`), so the form's field goes first.
 Links: ux §03, §11; T28, T31, T38, T66; FQ131, FQ154; ADR-085, ADR-086; `docs/plans/stage-6-starting-price.md`.
 
+## ADR-089 · A shop lists a product on one page, with its price and its quantity · 2026-12-29 · the founder's choice, on the app lane's card
+Context: a shop owner went through nine pages to add one product with its price and its stock: the type of shop, a search with two filters, a check, a review of the selection, a confirmation, then two other parts of Espace Pro. The founder asked that it be « so simple, easily understandable and [professional] » (29 December 2026, 08:00 UTC), and chose « Build it, price on every product » from pictures of a shorter way at 08:15 UTC.
+Decision:
+- **Three pages:** Mes produits, a search, the product's own page. That page has its photo, Neuf or D'occasion, « Votre prix », « Combien en avez-vous ? » and one button. It is the summary cat §5.1 asks for, of one product: nothing is registered before its button is pressed.
+- **Every product may have a price.** Any price a shop types for a new product shows to buyers for 24 hours (T2). Studio no longer has to follow a product first, which changes cat §9.3's « only published variants explicitly enabled for Prix du Jour ». What stays: only a published product, exact enough to compare (`packGaps`), sold new (FQ108).
+- **Price and quantity stay optional** (cat §5.1), and each only for who may say it (FQ35).
+- **The type of shop, the selection of several products and its review go.** cat §5.1 and §5.2 drew them; the shop types stay in Studio and in the contract as what they are, a filter.
+- **A missing product is one short page,** whose sending is the consent of cat §6.2.
+Alternatives:
+- **The same pages, with a price for the followed products alone:** the founder keeps choosing what Le Prix du Jour compares, but a shop can't tell why some products have no price.
+- **Keeping the nine pages and changing their look:** what the founder asked not to have.
+- **Adding many at once by ticks:** quicker for a shop of two hundred products, and slower to understand for all. Prix and Stock still take many lines at once each morning.
+Consequences: Le Prix du Jour lists products nobody at Mon Bro picked, so its list grows with the shops; Studio can still stop one. The server needs one command for the three things and one list that has them. Handoff 3's F04 to F09 are no longer drawn; their files stay. To undo: the pages and the command go; registrations, prices and counts are the ones there are today.
+Links: cat §5.1, §5.2, §6.2, §9.2, §9.3; FQ35, FQ54, FQ108, FQ155; T2, T4, T22, T54, T65; ADR-088; `docs/plans/stage-6-app-listing.md`.
 ## ADR-088 · The next pages are built from the founder's two mockups, without a new handoff · 2026-12-29 · the founder's choice, on the app lane's card
 Context: with the redesign of the Plans d'offre (ADR-086) the founder wrote ten « design rules I would enforce throughout Mon Bro »: prominent catalog photos, large prices with no unnecessary yellow, white cards on the warm off-white, one filled button per screen, short dates. The other pages still have the look of handoffs 0 to 7. The standing rule is that Claude Design draws every screen and nobody here does (ADR-006, T50). Asked how the next pages should take these rules, the founder chose « Build from your two mockups » over a new handoff and over leaving them.
 Decision:

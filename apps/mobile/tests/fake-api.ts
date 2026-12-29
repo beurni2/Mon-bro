@@ -251,6 +251,8 @@ export const world: {
    * the server's time of the answers about them. */
   prices: Map<string, FakePrice[]>;
   hiddenPrices: Map<string, string>;
+  /** The variants no shop may price, and why (ADR-090), by id. */
+  unpriced: Map<string, "not_exact" | "stopped">;
   priceTime: string;
   /** Slice 4a (B10, B11): the packs Le Prix du Jour knows of, with every price shops said for them. */
   packs: FakePack[];
@@ -402,6 +404,7 @@ export const world: {
   products: new Map(),
   prices: new Map(),
   hiddenPrices: new Map(),
+  unpriced: new Map(),
   priceTime: SERVER_TIME,
   packs: [],
   plans: [],
@@ -5302,7 +5305,178 @@ const sortedProducts = (rows: readonly Registration[]) =>
       a.id.localeCompare(b.id),
   );
 
+const heldAt = (branchId: string, variantId: string, condition: string) =>
+  (world.products.get(branchId) ?? []).find(
+    (one) => one.variant.id === variantId && one.condition === condition && one.state !== "removed",
+  );
+const stockLineAt = (branchId: string, variantId: string, condition: string) =>
+  (world.stock.get(branchId) ?? []).find((one) => one.variant.id === variantId && one.condition === condition);
+
+/** An answer without one of its fields. */
+const without = (value: object, field: string) =>
+  Object.fromEntries(Object.entries(value).filter(([one]) => one !== field)) as Record<string, unknown>;
+
+/** A product's price and count at a branch, as its own page and Mes produits read them (ADR-090): the price for whoever
+ * may give one, while the product may have one; the count for all the staff, once there's one. */
+function priceAndStockAt(branchId: string, entry: Entry, condition: "new" | "used"): Record<string, unknown> {
+  const line = stockLineAt(branchId, entry.id, condition);
+  const stock = line ? { stock: { counts: line.counts, version: line.version, ...planted } } : {};
+  const held = heldAt(branchId, entry.id, condition);
+  const gives = accessAt(branchId)?.capabilities.includes("confirm_prices") ?? false;
+  if (!gives || held?.state === "paused" || entry.status === "archived") return stock;
+  const reason = condition === "used" ? ("used" as const) : world.unpriced.get(entry.id);
+  if (reason !== undefined) return { ...stock, no_price_reason: reason };
+  if (world.hiddenPrices.has(branchId)) return stock;
+  const said = (world.prices.get(branchId) ?? []).find((one) => one.entry.id === entry.id) ?? { entry, version: 0 };
+  const price = without(
+    priceLine({
+      ...said,
+      outOfStock: held?.availability === "unavailable" || line?.counts.on_hand === 0,
+      noFreeUnit: line?.counts.free === 0,
+    }),
+    "variant",
+  );
+  // The last price of a product the branch doesn't sell counts for nobody, and says no reason but « never ».
+  if (held || price.version === 0)
+    return { ...stock, price: held ? price : { ...price, not_current_reason: "never_priced" } };
+  return { ...stock, price: { ...without(price, "not_current_reason"), current: false } };
+}
+
+/** A line of Mes produits (ADR-090): the registration, with its price and its count. */
+function listedAt(branchId: string, row: Registration) {
+  const entry = world.entries.find((one) => one.id === row.variant.id);
+  if (row.state === "removed" || !entry) return row;
+  return { ...row, ...without(priceAndStockAt(branchId, entry, row.condition), "no_price_reason") };
+}
+const pricesHiddenAt = (branchId: string) =>
+  world.hiddenPrices.has(branchId) ? { prices_hidden_reason: world.hiddenPrices.get(branchId) } : {};
+
+type SentSave = {
+  variant_id: string;
+  condition: "new" | "used";
+  expected_version: number;
+  price?: { amount_xof: number; expected_version: number };
+  count?: { counted_on_hand: number; expected_version: number };
+  availability?: "available" | "unavailable";
+};
+/** `getBranchProduct` and `saveBranchProduct`: everything is judged before anything is written. */
+function productPageAnswer(method: string, path: string, body: unknown): Response | null {
+  const sheet = /^\/v1\/branches\/([^/]+)\/products\/([^/]+)$/u.exec(path);
+  const save = /^\/v1\/branches\/([^/]+)\/product-saves$/u.exec(path);
+  const branchId = sheet?.[1] ?? save?.[1];
+  if (branchId === undefined) return null;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (sheet && method === "GET") {
+    const entry = world.entries.find((one) => one.id === sheet[2]);
+    if (!entry) return refusal(404, "NOT_FOUND", { param: "variant_id" });
+    const conditions = (["new", "used"] as const).filter(
+      (one) => (entry.status === "published" && entry.conditions.includes(one)) || heldAt(branchId, entry.id, one),
+    );
+    return json(200, {
+      branch: access.branch,
+      variant: entry,
+      lines: conditions.map((condition) => {
+        const held = heldAt(branchId, entry.id, condition);
+        return {
+          condition,
+          ...(held
+            ? {
+                registration: {
+                  id: held.id,
+                  version: held.version,
+                  state: held.state,
+                  availability: held.availability,
+                  ...planted,
+                },
+              }
+            : {}),
+          ...priceAndStockAt(branchId, entry, condition),
+          ...planted,
+        };
+      }),
+      ...pricesHiddenAt(branchId),
+      server_time: world.priceTime,
+      ...planted,
+    });
+  }
+  if (!save || method !== "POST") return null;
+  if (!access.capabilities.some((capability) => CATALOG_TASK_LIST.includes(capability)))
+    return refusal(403, "FORBIDDEN");
+  const sent = body as SentSave;
+  if (
+    (sent.price && !access.capabilities.includes("confirm_prices")) ||
+    (sent.count && !access.capabilities.includes("adjust_stock"))
+  )
+    return refusal(403, "FORBIDDEN");
+  const entry = world.entries.find((one) => one.id === sent.variant_id);
+  if (!entry) return refusal(404, "NOT_FOUND", { param: "variant_id" });
+  if (sent.count && sent.availability) return refusal(422, "INVALID_REQUEST", { param: "availability" });
+  if (sent.price && (sent.count?.counted_on_hand === 0 || sent.availability === "unavailable"))
+    return refusal(422, "INVALID_REQUEST", { param: "price" });
+  if (entry.status === "archived") return refusal(409, "STATE_CONFLICT", { param: "variant_id" });
+  if (!entry.conditions.includes(sent.condition)) return refusal(422, "INVALID_REQUEST", { param: "condition" });
+  const held = heldAt(branchId, entry.id, sent.condition);
+  const old = (version: number | undefined, param: string) =>
+    refusal(409, "VERSION_CONFLICT", { param, ...(version ? { current_version: version } : {}) });
+  if ((held?.version ?? 0) !== sent.expected_version) return old(held?.version, "expected_version");
+  const said = priceAndStockAt(branchId, entry, sent.condition);
+  const line = stockLineAt(branchId, entry.id, sent.condition);
+  if (sent.price && !("price" in said)) return refusal(409, "STATE_CONFLICT", { param: "price" });
+  const priced = (world.prices.get(branchId) ?? []).find((one) => one.entry.id === entry.id);
+  if (sent.price && (priced?.version ?? 0) !== sent.price.expected_version) return old(priced?.version, "price");
+  if (sent.count && (line?.version ?? 0) !== sent.count.expected_version) return old(line?.version, "count");
+  if (sent.count) {
+    const before = line?.counts ?? { on_hand: 0, free: 0, reserved: 0, pooled: 0 };
+    const promised = before.reserved + before.pooled;
+    const on_hand = sent.count.counted_on_hand;
+    const next: Line = {
+      variant: { id: entry.id, label: entry.title },
+      condition: sent.condition,
+      counts: {
+        ...before,
+        on_hand,
+        free: Math.max(on_hand - promised, 0),
+        ...(promised > on_hand ? { uncovered: promised - on_hand } : {}),
+      },
+      version: (line?.version ?? 0) + 1,
+      updated_at: world.priceTime,
+    };
+    world.stock.set(branchId, [...(world.stock.get(branchId) ?? []).filter((one) => one !== line), next]);
+  }
+  if (sent.price) {
+    const next = priced ?? priceAt(branchId, entry, null);
+    next.version += 1;
+    next.availability = "in_stock";
+    next.amount_xof = sent.price.amount_xof;
+    next.confirmed_at = world.priceTime;
+    delete next.withdrawal;
+  }
+  const availability = sent.count
+    ? sent.count.counted_on_hand > 0
+      ? ("available" as const)
+      : ("unavailable" as const)
+    : // A price alone says there are some, but for a product counted at none.
+      (sent.availability ?? (sent.price && line?.counts.on_hand !== 0 ? ("available" as const) : undefined));
+  const row =
+    held ?? registered(branchId, entry, { condition: sent.condition, version: 0, registered_at: world.priceTime });
+  Object.assign(row, {
+    version: row.version + 1,
+    confirmed_at: world.priceTime,
+    updated_at: world.priceTime,
+    ...(availability === undefined ? {} : { availability }),
+  });
+  return json(201, {
+    product: listedAt(branchId, { ...row }),
+    ...pricesHiddenAt(branchId),
+    server_time: world.priceTime,
+    ...planted,
+  });
+}
+
 function productsAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  const page = productPageAnswer(method, path, body);
+  if (page) return page;
   if (method === "GET" && path === "/v1/shop-types") return json(200, { items: world.shopTypes });
   if (method === "GET" && (path === "/v1/catalog/entries" || path === "/v1/catalog/brands")) {
     const words = fold(query.get("q") ?? "")
@@ -5374,7 +5548,14 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
     const items = sortedProducts(rows).filter(
       (one) => (state === null || one.state === state) && (availability === null || one.availability === availability),
     );
-    return json(200, paged(items, query));
+    return json(200, {
+      ...paged(
+        items.map((one) => listedAt(branchId, one)),
+        query,
+      ),
+      ...pricesHiddenAt(branchId),
+      server_time: world.priceTime,
+    });
   }
   if (method !== "POST") return null;
   if (!access.capabilities.some((capability) => CATALOG_TASK_LIST.includes(capability)))
@@ -6756,6 +6937,7 @@ export async function installFakeApi(): Promise<void> {
   world.products = new Map();
   world.prices = new Map();
   world.hiddenPrices = new Map();
+  world.unpriced = new Map();
   world.packs = [];
   world.plans = [];
   world.planDesk = openDesk();

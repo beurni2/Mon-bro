@@ -1,12 +1,10 @@
 // M07 · a missing product proposed from Mes produits, and its review (cat §6.1, §6.2; FQ54; ux §16:
 // "propose a missing product. Track review."; docs/plans/stage-2-app-mes-produits.md, slice 3b), as
 // handoff 3's part 2 draws it:
-// - F12 · Produit proposé: the product's name, its exact reference, its brand, the category and its
-//   published attributes (each "Non renseigné" until chosen), the condition proposed, the pack (the
-//   contract needs one; F12 draws none, built from Stage 1's fields), "Références proches du
-//   catalogue" with "Choisir cette référence", the reference photo as private evidence, the consent
-//   "Enregistrer dans cette boutique si le produit est approuvé tel que décrit", unticked until the
-//   person ticks it; "Envoyer ma proposition" and "Garder le brouillon".
+// - F12 · Produit proposé, as the founder chose it on 29 December 2026 (ADR-089;
+//   docs/plans/stage-6-app-listing.md): the product's name with its model or size, its brand, its
+//   category, Neuf or D'occasion, and a photo that only Mon Bro sees. Studio completes the rest. The page
+//   says that Mon Bro will add the product to the shop: sending it is the consent (cat §6.2).
 // - F13 · En revue, after sending; F14 · Informations demandées: Studio's question, "Votre réponse",
 //   one more private photo, "Envoyer ma réponse"; F15 · Ma proposition: approved and registered once
 //   (the registration's own state and availability).
@@ -22,11 +20,10 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import type { SchemaAttribute } from "../requests/terms.ts";
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
-import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
+import { Chip } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -35,31 +32,19 @@ import { Icon, type IconName } from "../ui/Icon.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { AttachAction, PhotoProblem, type PhotoCardProps } from "./Attachments.tsx";
-import { CardHead, EvidencePhoto, type CardView, type PhotoView } from "./Products.tsx";
+import { CardHead, EvidencePhoto, type PhotoView } from "./Products.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
-/** The units a pack's amount can be in (the contract's). */
-export const SIZE_UNITS = ["g", "kg", "ml", "l"] as const;
-export type SizeUnit = (typeof SIZE_UNITS)[number];
-
-/** F12's fields, as typed. `attributes`: each attribute chosen or typed, by its key ("true" or
- * "false" for a yes-or-no one); one left out is "Non renseigné". */
+/** F12's fields, as typed. No condition is chosen for the shop. */
 export type ProposalFields = {
   category: string | null;
   product: string;
   brand: string;
-  model: string;
-  container: string;
-  size: string;
-  unit: SizeUnit | null;
-  count: string;
-  condition: "new" | "used";
-  consent: boolean;
-  attributes: Record<string, string>;
+  condition: "new" | "used" | null;
 };
 
-/** A field's error by its name, an attribute's as `attribute.<key>`, and `attributes` for all of them. */
+/** A field's error by its name. */
 export type ProposalErrors = Readonly<Record<string, string>>;
 
 /** A time in branch time, and what a screen reader says for it (T4). */
@@ -91,33 +76,51 @@ function AtRow({ words, at, testID }: { words: (when: string) => string; at: Whe
 }
 
 /** The reference photo, private evidence for the catalog team (T71), as F12 and F14 draw it: its
- * labelled box (the photo itself never shown again, kept by id alone), "Ajouter une preuve privée"
- * (F14: "Joindre…") and, built from components, "Prendre une photo"; F12 heads it and says who sees it. */
+ * labelled box (the photo itself never shown again, kept by id alone), "Joindre…" and, built from
+ * components, "Prendre une photo". F12 (`alone`) has no box until there's a photo: the camera first, then
+ * the gallery, and who sees it. */
 function EvidenceField({
   photo,
   locked,
-  heading,
-  join,
+  alone,
   testID,
 }: {
   photo: Omit<PhotoCardProps, "testID" | "of">;
   locked?: boolean | undefined;
-  heading?: boolean | undefined;
-  join?: boolean | undefined;
+  alone?: boolean | undefined;
   testID: string;
 }) {
   const disabled = photo.disabled === true || Boolean(locked);
   const title = tp("attach.evidenceTitle");
   return (
     <View style={styles.stack} testID={testID}>
-      {heading ? <Txt variant="section">{title}</Txt> : null}
-      <EvidencePhoto />
-      {photo.state === "none" ? (
+      {alone && photo.state === "none" ? null : <EvidencePhoto />}
+      {alone && photo.state === "none" ? (
         <>
           <Button
             kind="secondary"
             icon="image"
-            label={tp(join ? "attach.evidenceJoin" : "attach.evidenceAdd")}
+            label={tp("attach.camera")}
+            onPress={photo.onCamera}
+            disabled={disabled}
+            testID={`${testID}-camera`}
+          />
+          <AttachAction
+            label={tp("attach.evidenceAdd")}
+            onPress={photo.onGallery}
+            disabled={disabled}
+            testID={`${testID}-gallery`}
+          />
+          <Txt variant="sub" testID={`${testID}-line`}>
+            {tp("attach.evidenceNone")}
+          </Txt>
+        </>
+      ) : photo.state === "none" ? (
+        <>
+          <Button
+            kind="secondary"
+            icon="image"
+            label={tp("attach.evidenceJoin")}
             onPress={photo.onGallery}
             disabled={disabled}
             testID={`${testID}-gallery`}
@@ -128,11 +131,6 @@ function EvidenceField({
             disabled={disabled}
             testID={`${testID}-camera`}
           />
-          {heading ? (
-            <Txt variant="sub" testID={`${testID}-line`}>
-              {tp("attach.evidenceNone")}
-            </Txt>
-          ) : null}
         </>
       ) : (
         <>
@@ -160,25 +158,16 @@ function EvidenceField({
   );
 }
 
-/** A catalog variant close to what's typed (F12), and how it differs ("taille S"). */
-export type NearView = CardView & { differs?: string | undefined };
-
 export type ProposalFormProps = {
   header: ReactNode;
   /** The catalog's categories, as F12 names them ("Vêtements · Polos"); null while they're read. */
   categories: readonly { id: string; name: string }[] | null;
-  /** The chosen category's published attributes; null while they're read; `failed` when they can't be. */
-  attributes: readonly SchemaAttribute[] | null;
-  attributesFailed?: (() => void) | null | undefined;
   fields: ProposalFields;
   onField: <K extends keyof ProposalFields>(field: K, value: ProposalFields[K]) => void;
-  onAttribute: (key: string, value: string | null) => void;
   errors: ProposalErrors;
-  /** Which picker is open: "category", or an attribute's key. */
-  open: string | null;
-  onOpen: (which: string | null) => void;
-  near: readonly NearView[];
-  onNear?: ((id: string) => void) | undefined;
+  /** Whether the categories are open. */
+  open: boolean;
+  onOpen: (open: boolean) => void;
   /** The reference photo; null for a role the server won't take a photo from. */
   photo: Omit<PhotoCardProps, "testID" | "of"> | null;
   busy?: boolean | undefined;
@@ -191,91 +180,20 @@ export type ProposalFormProps = {
   onKeep: () => void;
 };
 
-const FIELD_ORDER = ["product", "model", "brand", "category"] as const;
-const PACK_ORDER = ["container", "size", "unit", "count"] as const;
-
-/** One of the category's attributes: a choice or yes-or-no as a picker with "Non renseigné" first,
- * a number typed in its unit. */
-function AttributeField(props: {
-  attribute: SchemaAttribute;
-  value: string | undefined;
-  onChange: (value: string | null) => void;
-  open: boolean;
-  onOpen: () => void;
-  error?: string | undefined;
-  focusOnError: boolean;
-  disabled: boolean;
-}) {
-  const { attribute } = props;
-  const id = `propose-attribute-${attribute.key}`;
-  if (attribute.type === "number")
-    return (
-      <TextField
-        label={attribute.label}
-        hint={attribute.unit ? tp("proposals.numberIn", { unit: attribute.unit }) : tp("proposals.number")}
-        value={props.value ?? ""}
-        onChange={(value) => {
-          props.onChange(value.trim() === "" ? null : value);
-        }}
-        error={props.error}
-        focusOnError={props.focusOnError}
-        editable={!props.disabled}
-        keyboardType="decimal-pad"
-        maxLength={12}
-        testID={id}
-      />
-    );
-  const options =
-    attribute.type === "choice"
-      ? attribute.choices.map((one) => ({ value: one.value, label: one.label }))
-      : [
-          { value: "true", label: tp("proposals.yes") },
-          { value: "false", label: tp("proposals.no") },
-        ];
-  return (
-    <View style={styles.stack}>
-      <Picker
-        label={attribute.label}
-        value={props.value ?? ""}
-        options={[{ value: "", label: tp("proposals.unknown") }, ...options]}
-        open={props.open}
-        onOpen={props.onOpen}
-        onChoose={(value) => {
-          props.onChange(value === "" ? null : value);
-        }}
-        disabled={props.disabled}
-        id={id}
-      />
-      {props.error ? (
-        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID={`${id}-error`}>
-          {props.error}
-        </Txt>
-      ) : null}
-    </View>
-  );
-}
-
 /** F12 · Produit proposé. */
 export function ProposalForm(props: ProposalFormProps) {
   const { fields, errors, onField } = props;
   const held = Boolean(props.busy) || Boolean(props.locked);
-  const firstText = [...FIELD_ORDER, ...PACK_ORDER].find((field) => errors[field] !== undefined);
-  const firstAttribute = firstText
-    ? undefined
-    : props.attributes?.find((one) => errors[`attribute.${one.key}`] !== undefined)?.key;
-  const text = (field: "product" | "brand" | "model" | "container" | "size" | "count") => ({
+  const text = (field: "product" | "brand") => ({
     value: fields[field],
     onChange: (value: string) => {
       onField(field, value);
     },
     error: errors[field],
-    focusOnError: firstText === field,
+    focusOnError: errors[field] !== undefined && (field === "product" || errors.product === undefined),
     editable: !held,
     testID: `propose-${field}`,
   });
-  const toggle = (which: string) => {
-    props.onOpen(props.open === which ? null : which);
-  };
   return (
     <Screen
       testID="propose"
@@ -302,15 +220,15 @@ export function ProposalForm(props: ProposalFormProps) {
       }
     >
       <Txt variant="title">{tp("proposals.title")}</Txt>
-      <TextField label={tp("proposals.name")} maxLength={80} autoCapitalize="sentences" {...text("product")} />
+      <Txt testID="propose-then">{tp("proposals.then")}</Txt>
       <TextField
-        label={tp("proposals.model")}
-        hint={tp("proposals.modelHint")}
-        maxLength={60}
-        autoCapitalize="characters"
-        {...text("model")}
+        label={tp("proposals.name")}
+        hint={tp("proposals.nameHint")}
+        maxLength={80}
+        autoCapitalize="sentences"
+        {...text("product")}
       />
-      <TextField label={tp("proposals.brand")} hint={tp("proposals.brandHint")} maxLength={60} {...text("brand")} />
+      <TextField label={tp("proposals.brand")} maxLength={60} {...text("brand")} />
       <View style={styles.stack}>
         {props.categories ? (
           <Picker
@@ -320,13 +238,13 @@ export function ProposalForm(props: ProposalFormProps) {
               ...(fields.category === null ? [{ value: "", label: tp("proposals.categoryNone") }] : []),
               ...props.categories.map((one) => ({ value: one.id, label: one.name })),
             ]}
-            open={props.open === "category"}
+            open={props.open}
             onOpen={() => {
-              toggle("category");
+              props.onOpen(!props.open);
             }}
             onChoose={(value) => {
               if (value !== "") onField("category", value);
-              props.onOpen(null);
+              props.onOpen(false);
             }}
             disabled={held}
             id="propose-category"
@@ -340,131 +258,29 @@ export function ProposalForm(props: ProposalFormProps) {
           </Txt>
         ) : null}
       </View>
-      {fields.category !== null && props.attributesFailed ? (
-        <View style={styles.stack}>
-          <Txt variant="sub" tone="critical" testID="propose-attributes-failed">
-            {tp("proposals.attributesFailed")}
-          </Txt>
-          <Link
-            role="button"
-            label={tp("stopped.retry")}
-            onPress={props.attributesFailed}
-            testID="propose-attributes-retry"
-          />
-        </View>
-      ) : fields.category !== null && props.attributes === null ? (
-        <Txt variant="sub">{tp("loading")}</Txt>
-      ) : null}
-      {props.attributes?.map((attribute) => (
-        <AttributeField
-          key={attribute.key}
-          attribute={attribute}
-          value={fields.attributes[attribute.key]}
-          onChange={(value) => {
-            props.onAttribute(attribute.key, value);
-            props.onOpen(null);
-          }}
-          open={props.open === attribute.key}
-          onOpen={() => {
-            toggle(attribute.key);
-          }}
-          error={errors[`attribute.${attribute.key}`]}
-          focusOnError={firstAttribute === attribute.key}
-          disabled={held}
-        />
-      ))}
-      {errors.attributes ? (
-        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="propose-attributes-error">
-          {errors.attributes}
-        </Txt>
-      ) : null}
-      <View style={styles.stack} accessibilityRole="radiogroup" accessibilityLabel={tp("proposals.condition")}>
-        <Txt variant="strong">{tp("proposals.condition")}</Txt>
-        {(["new", "used"] as const).map((condition) => (
-          <RadioRow
-            key={condition}
-            label={tp(`products.condition.${condition}`)}
-            checked={fields.condition === condition}
-            onPress={() => {
-              onField("condition", condition);
-            }}
-            disabled={held}
-            testID={`propose-condition-${condition}`}
-          />
-        ))}
-      </View>
-      <Txt variant="section">{tp("catalog.pack")}</Txt>
-      <TextField
-        label={tp("catalog.container")}
-        hint={tp("catalog.containerHint")}
-        maxLength={40}
-        autoCapitalize="none"
-        {...text("container")}
-      />
-      <TextField
-        label={tp("catalog.size")}
-        hint={tp("catalog.sizeHint")}
-        keyboardType="decimal-pad"
-        maxLength={9}
-        {...text("size")}
-      />
       <View style={styles.stack}>
-        <Txt variant="strong">{tp("catalog.unit")}</Txt>
-        <View style={styles.chips}>
-          {SIZE_UNITS.map((unit) => (
+        <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={tp("proposals.condition")}>
+          {(["new", "used"] as const).map((condition) => (
             <Chip
-              key={unit}
-              label={unit}
-              spoken={tp(`catalog.unitSpoken.${unit}`)}
-              checked={fields.unit === unit}
+              key={condition}
+              role="radio"
+              label={tp(`products.condition.${condition}`)}
+              checked={fields.condition === condition}
               onPress={() => {
-                onField("unit", fields.unit === unit ? null : unit);
+                onField("condition", condition);
               }}
               disabled={held}
-              testID={`propose-unit-${unit}`}
+              testID={`propose-condition-${condition}`}
             />
           ))}
         </View>
-        {errors.unit ? (
-          <Txt variant="sub" tone="critical" testID="propose-unit-error">
-            {errors.unit}
+        {errors.condition ? (
+          <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="propose-condition-error">
+            {errors.condition}
           </Txt>
         ) : null}
       </View>
-      <TextField label={tp("catalog.count")} keyboardType="number-pad" maxLength={4} {...text("count")} />
-      {props.near.length > 0 ? (
-        <View style={styles.stack} testID="propose-near">
-          <Txt variant="section">{tp("proposals.near")}</Txt>
-          {props.near.map((card) => (
-            <Card key={card.id} testID={`propose-near-${card.id}`}>
-              <CardHead card={card} />
-              {card.differs ? <Txt variant="sub">{card.differs}</Txt> : null}
-              {props.onNear ? (
-                <Button
-                  kind="secondary"
-                  label={tp("proposals.choose")}
-                  hint={tp("proposals.chooseOn", { title: card.named })}
-                  onPress={() => {
-                    props.onNear?.(card.id);
-                  }}
-                  disabled={held}
-                  testID={`propose-near-choose-${card.id}`}
-                />
-              ) : null}
-            </Card>
-          ))}
-        </View>
-      ) : null}
-      {props.photo ? <EvidenceField photo={props.photo} locked={props.locked} heading testID="propose-photo" /> : null}
-      <CheckRow
-        label={tp("proposals.consent")}
-        checked={fields.consent}
-        onPress={() => {
-          onField("consent", !fields.consent);
-        }}
-        disabled={held}
-        testID="propose-consent"
-      />
+      {props.photo ? <EvidenceField photo={props.photo} locked={props.locked} alone testID="propose-photo" /> : null}
       <Problems stopped={props.stopped} refusal={props.refusal} id="propose" />
       <Offline offline={props.offline} />
     </Screen>
@@ -654,9 +470,7 @@ export function ProposalAsked(props: ProposalAskedProps) {
             autoCapitalize="sentences"
             testID="proposal-answer"
           />
-          {props.photo ? (
-            <EvidenceField photo={props.photo} locked={props.locked} join testID="proposal-photo" />
-          ) : null}
+          {props.photo ? <EvidenceField photo={props.photo} locked={props.locked} testID="proposal-photo" /> : null}
         </>
       ) : null}
       <Notice>{tp("proposals.asked.kept")}</Notice>
