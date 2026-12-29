@@ -1,3 +1,10 @@
 {
-  "brand": "Mon Bro"
+  "brand": "Mon Bro",
+  "sound": {
+    "time": "{seconds} s",
+    "timeSpoken": "{seconds} secondes",
+    "timeSpokenOne": "1 seconde",
+    "of": "{at} s sur {seconds} s",
+    "loading": "Chargement…"
+  }
 }

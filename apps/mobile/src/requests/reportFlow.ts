@@ -176,6 +176,14 @@ export type RequestReportWords = ReportPanelWords<IntentReportReason> & {
   thanks: (reason: IntentReportReason) => { title: string; body: string };
 };
 
+/** The buyer's words for reporting what a shop says about its product (ADR-092): each shop's button names it aloud. */
+export type DetailsReportWords = ReportPanelWords<ReportReason> & {
+  label: string;
+  spoken: (shop: string) => string;
+  done: string;
+  thanks: { title: string; body: string };
+};
+
 type Failures = Pick<ReportPanelView, "notice" | "proStopped" | "refusal">;
 
 /** The open panel, or null. A report in doubt is sent again only by its notice's « Réessayer », its own
@@ -276,5 +284,33 @@ export function requestReportView(
       flow.openFor(intentId);
     },
     panel: panelView(flow, INTENT_REPORT_REASONS, words, online, failures, onSubmit, onChange),
+  };
+}
+
+/** What B11 and B09 draw of the report of a shop's details, `id`: its button, the open panel and its failures. */
+export function detailsReportView(
+  flow: ReportFlow,
+  id: string,
+  shop: string,
+  words: DetailsReportWords,
+  online: boolean,
+  failures: Failures,
+  onSubmit: () => void,
+  onChange: () => void,
+): ReportItemView {
+  return {
+    label: words.label,
+    spoken: words.spoken(shop),
+    doneLabel: words.done,
+    reported: flow.reported.includes(id),
+    thanked: flow.thanked?.id === id,
+    thanks: words.thanks,
+    held: flow.locked,
+    onOpen: () => {
+      if (id === flow.open) return;
+      onChange();
+      flow.openFor(id);
+    },
+    panel: flow.open === id ? panelView(flow, REPORT_REASONS, words, online, failures, onSubmit, onChange) : null,
   };
 }

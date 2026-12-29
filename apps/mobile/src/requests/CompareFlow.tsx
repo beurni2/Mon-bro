@@ -21,6 +21,7 @@ import { declineOffer, matchesQuery, theirOfferQuery, type MatchSort, type OneOf
 import { useOnline } from "../api/online.ts";
 import type { Fetched } from "../api/query.ts";
 import type { IntentBody } from "../api/shapes.ts";
+import { hearDetails } from "../api/shopDetails.ts";
 import { tb } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
@@ -34,9 +35,12 @@ import {
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
-import { compareOf, isHistory, mayDecline, stateAt, type RequestFacts } from "./matchWords.ts";
+import { useDetailsReport } from "./detailsReport.ts";
+import { compareOf, isHistory, mayDecline, place, stateAt, type RequestFacts } from "./matchWords.ts";
 import { toShop } from "./open.ts";
 import { useSeen } from "./seen.ts";
+import { shopSays } from "./shopSays.ts";
+import { useSound } from "./sound.ts";
 
 /** How often, at the longest, the server's time is moved on by the phone's clock between reads. */
 const TICK_MS = 30_000;
@@ -395,6 +399,17 @@ export function TheirOfferScreen() {
     }
   }
 
+  const sound = useSound();
+  const reportOf = useDetailsReport(mine?.details ? [mine.details.id] : [], {
+    next: "/recherches",
+    onRefused: () => void offer.refetch(),
+  });
+  const says = shopSays(mine?.details, {
+    shop: mine ? place(mine) : "",
+    sound,
+    hear: (id) => hearDetails(send, id),
+    reportOf,
+  });
   const checked = mine ? checkedVersions.data[mine.id] === mine.version : false;
   const ready = mine && found ? { offer: mine, request: factsOf(found) } : null;
   // The offer on the page, at its version: no longer new in « Recherches ».
@@ -456,6 +471,7 @@ export function TheirOfferScreen() {
             : undefined
         }
         onShop={toShop(router, mine?.storefrontId)}
+        says={says}
         onReserve={
           reservable
             ? () => {

@@ -6,6 +6,7 @@
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, withPhotos, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
+import { shopDetails, type ShopDetails } from "./shopDetails.ts";
 import {
   isDailyPriceComparison,
   isDailyProductPage,
@@ -28,6 +29,8 @@ export type DayPrice = {
   expiresAt: string;
   /** Whether the server says one can be reserved at it now (spec §14; FQ111). */
   reservable: boolean;
+  /** What the shop tells the buyers about it (ADR-092). */
+  details?: ShopDetails;
 };
 
 export type DayPack = {
@@ -76,6 +79,7 @@ export const dayPrice = (price: PriceBody): DayPrice => ({
   confirmedAt: price.confirmed_at,
   expiresAt: price.expires_at,
   reservable: price.reservable,
+  ...shopDetails(price.details),
 });
 
 /** A pack with its lowest price in the buyer's zones: a line of B10, or of Favoris (B26). */

@@ -85,6 +85,8 @@ export const keys = {
    * buyer's, or the branch's under its branch, so it goes with the access), and a request a shop
    * reported, under its lead's: ids only, memory only, never a reason, a note or a receipt (T14). */
   reported: (subject: readonly unknown[]) => [...subject, "reported"] as const,
+  /** What shops say about their products (ADR-092): only the ids of those this session reported live under it. */
+  shopDetails: () => ["shop-details"] as const,
   /** Slice 7a (B22): one of the buyer's reservations, its amounts, deadline and branch: memory only
    * (T14), never a code (T13). */
   reservation: (reservationId: string) => ["reservation", reservationId] as const,

@@ -114,6 +114,8 @@ import {
   isCampaignGuidance,
   isOfferGuidance,
   isVoiceConsent,
+  isShopRecording,
+  isShopRecordingUpload,
   isVoiceTicket,
   isVoiceTranscript,
   isFavouritePage,
@@ -554,6 +556,51 @@ test("a product's price, count and page missing what they stand on are refused (
   const [saved] = examples("saveBranchProduct") as Record<string, unknown>[];
   expect(isBranchProductSaved({ ...saved, product: undefined })).toBe(false);
   expect(isBranchProductSaved({ ...saved, server_time: undefined })).toBe(false);
+});
+
+test("what a shop tells of its product, and its recording's way, pass their guards; without what they stand on, refused (ADR-092)", () => {
+  type Sheet = { lines: (Record<string, unknown> & { details?: Record<string, unknown> })[] };
+  const sheet = (examples("getBranchProduct") as Sheet[]).find((one) => one.lines.some((line) => line.details));
+  const line = sheet?.lines.find((one) => one.details);
+  if (!sheet || !line) throw new Error("no example of a shop's own details");
+  const own = (more: object) =>
+    isBranchProductSheet({ ...sheet, lines: [{ ...line, details: { ...line.details, ...more } }] });
+  expect(own({})).toBe(true);
+  expect(own({ note: undefined })).toBe(true);
+  expect(own({ taken_off_at: "2026-12-02T08:35:00Z" })).toBe(true);
+  expect(own({ id: undefined })).toBe(false);
+  expect(own({ voice: { seconds: 14 } })).toBe(false);
+  expect(own({ taken_off_at: "today" })).toBe(false);
+
+  const [told] = (examples("compareDailyPrices") as { prices: Record<string, unknown>[] }[]).filter((one) =>
+    one.prices.some((price) => price.details),
+  );
+  const said = (details: object) =>
+    isDailyPriceComparison({
+      ...told,
+      prices: told?.prices.map((price) => (price.details ? { ...price, details } : price)),
+    });
+  expect(said({ id: "sdt_1", voice: { seconds: 14 } })).toBe(true);
+  expect(said({ voice: { seconds: 14 } })).toBe(false);
+  expect(said({ id: "sdt_1", voice: { seconds: "14" } })).toBe(false);
+
+  for (const value of examples("createShopRecording")) expect(isVoiceTicket(value)).toBe(true);
+  expect(examples("getShopRecordingUpload").length).toBeGreaterThan(2);
+  for (const value of examples("getShopRecordingUpload")) expect(isShopRecordingUpload(value)).toBe(true);
+  const [upload] = examples("getShopRecordingUpload") as Record<string, unknown>[];
+  expect(isShopRecordingUpload({ ...upload, status: "sent" })).toBe(false);
+  const [heard] = examples("getShopRecording") as Record<string, unknown>[];
+  expect(isShopRecording(heard)).toBe(true);
+  expect(isShopRecording({ ...heard, url: "http://storage.example.invalid/x" })).toBe(false);
+  // One address, a server's own: no user, no space, no bare host.
+  for (const url of [
+    "https://",
+    "https://awa@storage.example/x",
+    "https://storage.example/a b",
+    "https://storage.example",
+  ])
+    expect(isShopRecording({ ...heard, url })).toBe(false);
+  expect(isShopRecording({ ...heard, url_expires_at: undefined })).toBe(false);
 });
 
 test("a category's schema and the buyer's own upload are read as the contract gives them (B06)", () => {

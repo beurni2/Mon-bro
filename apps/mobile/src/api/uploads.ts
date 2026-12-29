@@ -16,7 +16,7 @@
 // only waited for.
 // The buyer's own photo (B06's reference photo, part 4b; B30's evidence, slice 10) goes the same way
 // through the buyer's routes, `POST /v1/me/uploads` and `GET /v1/me/uploads/{id}`, under no merchant
-// (`sendMyUpload`).
+// (`sendMyUpload`). A shop's recording about its product (ADR-092) goes through its branch's (`sendRecording`).
 import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import { useMemo, useRef } from "react";
@@ -24,9 +24,10 @@ import { useMemo, useRef } from "react";
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched } from "./query.ts";
 import type { Send } from "./session.ts";
-import { isBuyerUpload, isTicket, isUpload } from "./shapes.ts";
+import { isBuyerUpload, isShopRecordingUpload, isTicket, isUpload, isVoiceTicket } from "./shapes.ts";
 
-export type UploadType = "image/jpeg" | "image/png" | "application/pdf";
+/** `audio/mp4`: what a shop says about its product (ADR-092), as the recorder writes it. */
+export type UploadType = "image/jpeg" | "image/png" | "application/pdf" | "audio/mp4";
 /** The shop's photos of the actual item an offer proposes (T71), and those it adds to its own case (M19), among them. */
 export type UploadPurpose =
   "branch_photo" | "verification_document" | "catalog_photo" | "offer_photo" | "case_evidence";
@@ -119,21 +120,39 @@ class Gone extends Error {}
 /** What the engine reads of an upload's state, a merchant's or the buyer's own. */
 type State = { id: string; status: string; rejection?: Rejection | undefined };
 
-/** Where one kind of upload is asked for and read: a merchant's, or the buyer's own. */
+/** The signed address one `PUT` goes to, with exactly its headers (T15). */
+type Ticket = { id: string; url: string; headers: readonly { name: string; value: string }[] };
+
+/** Where one kind of upload is asked for and read: a merchant's, the buyer's own, or a branch's recording. */
 type Way = {
-  create: (file: LocalFile) => { path: string; body: object };
-  read: string;
-  guard: (value: unknown) => value is State;
+  ticket: (send: Send, file: LocalFile) => Promise<Ticket>;
+  state: (send: Send, uploadId: string) => Promise<State>;
 };
 
-const merchantWay = (purpose: UploadPurpose, merchantId: string): Way => ({
-  create: (file) => ({
-    path: "/v1/uploads",
-    body: { purpose, content_type: file.type, byte_size: file.size, merchant_id: merchantId },
-  }),
-  read: "/v1/uploads/{upload_id}",
-  guard: isUpload,
+/** Merchants' uploads and the buyer's own: two addresses, the same two answers. */
+const uploadWay = (
+  path: string,
+  body: (file: LocalFile) => object,
+  guard: (value: unknown) => value is State,
+): Way => ({
+  ticket: async (send, file) => {
+    const { data } = await fetched(
+      send,
+      { method: "POST", path, body: body(file), headers: commandHeaders(file.key) },
+      isTicket,
+    );
+    return { id: data.upload_id, url: data.upload_url, headers: data.headers };
+  },
+  state: async (send, uploadId) =>
+    (await fetched(send, { method: "GET", path: `${path}/{upload_id}`, params: { upload_id: uploadId } }, guard)).data,
 });
+
+const merchantWay = (purpose: UploadPurpose, merchantId: string): Way =>
+  uploadWay(
+    "/v1/uploads",
+    (file) => ({ purpose, content_type: file.type, byte_size: file.size, merchant_id: merchantId }),
+    isUpload,
+  );
 
 /** What the buyer's own photo is for: a request's reference photo, which eligible shops read, or a
  * support case's evidence (B30), which only Mon Bro's support reads. */
@@ -141,18 +160,47 @@ export type BuyerPurpose = "request_photo" | "case_evidence";
 
 /** The buyer's own photo (`createMyUpload`, `getMyUpload`): private, the worker re-encodes it and
  * strips its location before anyone reads it (T14). */
-const buyerWay = (purpose: BuyerPurpose): Way => ({
-  create: (file) => ({
-    path: "/v1/me/uploads",
-    body: { purpose, content_type: file.type, byte_size: file.size },
-  }),
-  read: "/v1/me/uploads/{upload_id}",
-  guard: (value): value is State => isBuyerUpload(value) && value.purpose === purpose,
+const buyerWay = (purpose: BuyerPurpose): Way =>
+  uploadWay(
+    "/v1/me/uploads",
+    (file) => ({ purpose, content_type: file.type, byte_size: file.size }),
+    (value): value is State => isBuyerUpload(value) && value.purpose === purpose,
+  );
+
+/** What a branch says of a product, recorded (ADR-092; `createShopRecording`, `getShopRecordingUpload`). */
+const recordingWay = (branchId: string): Way => ({
+  ticket: async (send, file) => {
+    const { data } = await fetched(
+      send,
+      {
+        method: "POST",
+        path: "/v1/branches/{branch_id}/recordings",
+        params: { branch_id: branchId },
+        body: { content_type: file.type, byte_size: file.size },
+        headers: commandHeaders(file.key),
+      },
+      isVoiceTicket,
+    );
+    return { id: data.recording_id, url: data.upload_url, headers: data.headers };
+  },
+  state: async (send, recordingId) => {
+    const { data } = await fetched(
+      send,
+      {
+        method: "GET",
+        path: "/v1/branches/{branch_id}/recordings/{recording_id}",
+        params: { branch_id: branchId, recording_id: recordingId },
+      },
+      isShopRecordingUpload,
+    );
+    // Why it was refused changes nothing for the shop: only another recording can go.
+    return { id: data.id, status: data.status };
+  },
 });
 
 async function readUpload(send: Send, way: Way, uploadId: string): Promise<State> {
   try {
-    return (await fetched(send, { method: "GET", path: way.read, params: { upload_id: uploadId } }, way.guard)).data;
+    return await way.state(send, uploadId);
   } catch (error) {
     if (error instanceof FailureError && error.failure.kind === "missing") throw new Gone();
     throw error;
@@ -210,6 +258,17 @@ export async function sendMyUpload(
   return await sendBy(send, buyerWay(purpose), file, progress, deps);
 }
 
+/** Sends a shop's recording about its product the same way, for its branch (ADR-092). */
+export async function sendRecording(
+  send: Send,
+  file: LocalFile,
+  branchId: string,
+  progress: Progress,
+  deps: Deps = defaults,
+): Promise<Sent> {
+  return await sendBy(send, recordingWay(branchId), file, progress, deps);
+}
+
 async function sendBy(send: Send, way: Way, file: LocalFile, progress: Progress, deps: Deps): Promise<Sent> {
   try {
     return await attempt(send, way, file, progress, deps);
@@ -237,8 +296,7 @@ async function attempt(send: Send, way: Way, file: LocalFile, progress: Progress
     if (bytes.length !== file.size) return { kind: "rejected", reason: "unreadable" };
     let ticket;
     try {
-      const { path, body } = way.create(file);
-      ticket = await fetched(send, { method: "POST", path, body, headers: commandHeaders(file.key) }, isTicket);
+      ticket = await way.ticket(send, file);
     } catch (error) {
       // The file reached storage since: nothing to put again, only the check to wait for (and with
       // no upload known to wait for, none this key can still make).
@@ -247,11 +305,11 @@ async function attempt(send: Send, way: Way, file: LocalFile, progress: Progress
       if (progress.uploadId === null) throw new Gone();
       return await waitFor(send, way, progress.uploadId, progress, deps);
     }
-    progress.uploadId = ticket.data.upload_id;
-    const headers = Object.fromEntries(ticket.data.headers.map((header) => [header.name, header.value]));
+    progress.uploadId = ticket.id;
+    const headers = Object.fromEntries(ticket.headers.map((header) => [header.name, header.value]));
     // The type storage will be told is the one the server was asked for, and the bytes' own
     // (src/pro/picked.ts reads it from them).
-    const declared = ticket.data.headers.find((header) => header.name.toLowerCase() === "content-type");
+    const declared = ticket.headers.find((header) => header.name.toLowerCase() === "content-type");
     if (declared && declared.value.toLowerCase() !== file.type) throw new FailureError({ kind: "unavailable" });
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -259,7 +317,7 @@ async function attempt(send: Send, way: Way, file: LocalFile, progress: Progress
     }, PUT_TIMEOUT_MS);
     let status: number;
     try {
-      status = await deps.put({ url: ticket.data.upload_url, headers, body: bytes, signal: controller.signal });
+      status = await deps.put({ url: ticket.url, headers, body: bytes, signal: controller.signal });
     } catch {
       throw new FailureError({ kind: "offline" });
     } finally {
@@ -268,7 +326,7 @@ async function attempt(send: Send, way: Way, file: LocalFile, progress: Progress
     // Refused by storage: the URL ran out, or this file is already there from a try whose answer was
     // lost. The upload's state says which.
     if (status < 200 || status > 299) {
-      upload = await readUpload(send, way, ticket.data.upload_id);
+      upload = await readUpload(send, way, ticket.id);
       const done = settled(upload, progress);
       if (done) return done;
       if (upload.status === "pending") throw new FailureError({ kind: "unavailable" });

@@ -12,7 +12,7 @@
 // step kept on the phone, once per session. `useProContext` reads `GET /v1/me/pro` where a screen of
 // Espace Pro asks for it, signed in only.
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { newCommand } from "../api/commands.ts";
@@ -39,6 +39,9 @@ type Kept = {
 type Value = {
   kept: Kept;
   choose: (branchId: string) => void;
+  /** The branch chosen last on this phone since the app started, read when asked, wherever the person is; null while
+   * none was. */
+  chosen: () => string | null;
   keepDraft: (draft: Draft) => Promise<void>;
   dropDraft: () => Promise<void>;
   holdKey: () => Promise<string>;
@@ -80,8 +83,12 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
     };
   }, [tag, initial]);
 
+  /** The branch chosen last, for a save whose page was left before it went (T20). */
+  const latest = useRef<string | null>(null);
+  const chosen = useCallback(() => latest.current, []);
   const choose = useCallback(
     (branchId: string) => {
+      latest.current = branchId;
       setRead((now) => ({ ...now, branchId }));
       if (tag !== null) saveActiveBranch(tag, branchId).catch(() => undefined);
     },
@@ -116,8 +123,8 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
   }, [tag]);
 
   const value = useMemo(
-    () => ({ kept, choose, keepDraft, dropDraft, holdKey }),
-    [kept, choose, keepDraft, dropDraft, holdKey],
+    () => ({ kept, choose, chosen, keepDraft, dropDraft, holdKey }),
+    [kept, choose, chosen, keepDraft, dropDraft, holdKey],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -149,6 +156,9 @@ export type ProContextState = {
   /** The notes kept on the phone are still being read. */
   reading: boolean;
   choose: (branchId: string) => void;
+  /** The branch chosen last on this phone since the app started, read when asked, wherever the person is; null while
+   * none was. */
+  chosen: () => string | null;
   draft: Draft | null;
   keepDraft: (draft: Draft) => Promise<void>;
   dropDraft: () => Promise<void>;
@@ -158,7 +168,7 @@ export type ProContextState = {
 export function useProContext(): ProContextState {
   const send = useApi();
   const { session } = useSession();
-  const { kept, choose, keepDraft, dropDraft, holdKey } = useKept();
+  const { kept, choose, chosen, keepDraft, dropDraft, holdKey } = useKept();
   const query = useQuery({
     queryKey: keys.pro(),
     queryFn: proQuery(send),
@@ -187,6 +197,7 @@ export function useProContext(): ProContextState {
     },
     reading: kept.tag === undefined,
     choose,
+    chosen,
     draft: kept.draft,
     keepDraft,
     dropDraft,
