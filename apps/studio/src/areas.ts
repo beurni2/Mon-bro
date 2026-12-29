@@ -123,6 +123,13 @@ export const REPORT_PAGES: Group = {
       keeps: ["etat", "curseur"],
       operation: "listStudioMessageReports",
     },
+    {
+      key: "details",
+      href: "/assistance/signalements/details",
+      label: "nav.reported.details",
+      keeps: ["etat", "curseur"],
+      operation: "listStudioDetailsReports",
+    },
   ],
 };
 

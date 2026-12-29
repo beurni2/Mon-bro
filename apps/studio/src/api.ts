@@ -62,6 +62,9 @@ import type {
   StudioStaffList,
   StudioSupportCase,
   StudioSupportCasePage,
+  StudioDetailsReport,
+  StudioDetailsReportPage,
+  ShopRecordingLink,
   StudioMessageReport,
   StudioMessageReportPage,
   StudioPriceCheck,
@@ -166,6 +169,9 @@ export type IntentRemovalPreviewBody = Answer<typeof StudioIntentRemovalPreview>
 export type IntentDecisionBody = Answer<typeof StudioIntentDecision>;
 export type MessageReportBody = Answer<typeof StudioMessageReport>;
 export type MessageReportPageBody = Answer<typeof StudioMessageReportPage>;
+export type DetailsReportBody = Answer<typeof StudioDetailsReport>;
+export type DetailsReportPageBody = Answer<typeof StudioDetailsReportPage>;
+export type RecordingLinkBody = Answer<typeof ShopRecordingLink>;
 export type PriceCheckBody = Answer<typeof StudioPriceCheck>;
 export type PriceCheckPageBody = Answer<typeof StudioPriceCheckPage>;
 export type PlanPageBody = Answer<typeof StudioCampaignPage>;
@@ -300,6 +306,10 @@ export type OperationId =
   | "listStudioMessageReports"
   | "getStudioMessageReport"
   | "decideStudioMessageReport"
+  | "listStudioDetailsReports"
+  | "getStudioDetailsReport"
+  | "getStudioDetailsRecording"
+  | "decideStudioDetailsReport"
   | "listStudioPriceChecks"
   | "getStudioPriceCheck"
   | "recordStudioPriceCheck"

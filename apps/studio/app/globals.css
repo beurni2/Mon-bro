@@ -1356,6 +1356,13 @@ h3 {
   quotes: "«\A0" "\A0»";
 }
 
+/* A shop's recording: the browser's own player, as wide as the words it goes with. */
+.recording {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+}
+
 .reported-text::before {
   content: open-quote;
 }

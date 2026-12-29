@@ -1,0 +1,462 @@
+// S04 / Détails de produits signalés against the contract's mock (ADR-092; spec §19; studio §8.4; T6, T7, T9, T13,
+// T14, T15, T54): the list of what shops say of a product, written or recorded, that buyers reported; one report, with
+// the recording heard only at the press, from an address asked for then and kept by the page alone; and an admin's
+// decision, kept or hidden with a reason, checked before it's sent. Never who reported. The sound is a
+// silent file written here: the browser of the tests plays no AAC, which the shops' recordings are.
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+import { RECORDING } from "./details-fixtures.ts";
+import {
+  accessible,
+  BASE,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+  wayBack,
+} from "./helpers.ts";
+import { STORAGE } from "./photo-fixtures.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const TOKEN = "mock-access-token-studio";
+const HERE = "/assistance/signalements/details";
+const RICE = `${HERE}/rpt_details_wend_riz`;
+const REPORTS = "/v1/studio/details-reports";
+const HIDDEN_REASON = "Numéro de téléphone donné dans l’enregistrement.";
+
+async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, choices);
+  await resetSeen();
+}
+
+/** Silence as a WAV file: 8,000 samples a second, a byte each. */
+function silence(seconds: number): Buffer {
+  const samples = Buffer.alloc(8000 * seconds, 0x80);
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0, "ascii");
+  head.writeUInt32LE(36 + samples.length, 4);
+  head.write("WAVEfmt ", 8, "ascii");
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(8000, 28);
+  head.writeUInt16LE(1, 32);
+  head.writeUInt16LE(8, 34);
+  head.write("data", 36, "ascii");
+  head.writeUInt32LE(samples.length, 40);
+  return Buffer.concat([head, samples]);
+}
+
+/** Answers the storage host with the sound, or with a refusal, once `until` is over, and says what was asked of it. */
+async function sound(context: BrowserContext, status = 200, until?: Promise<void>): Promise<string[]> {
+  const asked: string[] = [];
+  await context.route(`${STORAGE}/**`, async (route) => {
+    asked.push(route.request().url());
+    await until;
+    await route.fulfill(
+      status === 200
+        ? { status, headers: { "content-type": "audio/wav" }, body: silence(14) }
+        : { status, headers: { "content-type": "application/json" }, body: "{}" },
+    );
+  });
+  return asked;
+}
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const sent = async (path: string, method = "GET") =>
+  (await seenByApi()).filter((r) => r.method === method && r.path.split("?")[0] === path);
+const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
+const rows = (page: Page, name = "Détails de produits signalés") =>
+  page.getByRole("table", { name, exact: true }).locator("tbody").getByRole("row");
+const filters = (page: Page) => page.getByRole("form", { name: "Filtrer la liste" });
+const decision = (page: Page) => page.getByRole("region", { name: "Décision", exact: true });
+const said = (page: Page) => page.getByRole("region", { name: "Ce que dit la boutique", exact: true });
+const listen = (page: Page) => page.getByRole("button", { name: /^Écouter l’enregistrement/u });
+const player = (page: Page) => page.locator("audio");
+const result = (page: Page) => page.locator("#result-title");
+
+/** Nothing of the answers the page doesn't show reaches its HTML or its server components' payload (T9), nor the
+ * recording's address before anyone asks for it (T14). */
+async function nothingUnshown(page: Page): Promise<void> {
+  const html = await page.content();
+  for (const hidden of [
+    "sdt_",
+    "var_riz_parfume_25kg",
+    "var_huile_5l",
+    "var_sucre_1kg",
+    "mer_alimentation_wend",
+    "mer_maison_awa",
+    "zone_pissy",
+    "zone_gounghin",
+    "usr_founder",
+    "/object/sign/monbro-private",
+    "web-voice",
+  ]) {
+    expect(html).not.toContain(hidden);
+  }
+}
+
+test("S04 / Détails de produits signalés: what shops said, reported, the oldest first, then every one", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { listStudioDetailsReports: "example=web-details-queue" });
+  await page.goto(HERE);
+  await expect(title(page)).toHaveText("Détails de produits signalés");
+  await standsIn(page, "Assistance", { tab: "Signalements" });
+  await expect(page.getByText(/^Dernière actualisation · 2\s+décembre à 10\s+h$/u)).toBeVisible();
+  const [listed] = await sent(REPORTS);
+  expect(listed).toMatchObject({ bearer: TOKEN });
+  expect(queryOf(listed?.path ?? "")).toEqual({ state: "open" });
+  await expect(rows(page)).toHaveText([
+    /^Riz de cette année, sac bien fermé\. On peut le mettre sur ta moto\.\s*Enregistrement de 14\s+s\s*Riz parfumé Marque du Marché · 25 kg · Alimentation Wend · Pissy\s*Coordonnées personnelles\s*2\s+décembre à 09:40\s*À examiner\s*Examiner/u,
+    /^Enregistrement de 28\s+s\s*Huile végétale Marque du Marché · 5 L · Maison Awa · Gounghin\s*Propos abusifs\s*2\s+décembre à 09:45\s*À examiner\s*Examiner/u,
+  ]);
+  await expect(
+    page.getByRole("link", {
+      name: "Examiner les détails de Riz parfumé Marque du Marché · 25 kg, Alimentation Wend · Pissy, signalés le 2 décembre à 09:40",
+    }),
+  ).toHaveAttribute("href", RICE);
+  await expect(
+    page.getByRole("navigation", { name: "Pages de la liste" }).getByRole("link", { name: "Page suivante" }),
+  ).toHaveAttribute("href", `${HERE}?curseur=page-2`);
+  await nothingUnshown(page);
+  await accessible(page);
+
+  // Every report: no state in the API's query; each row says where its report stands, and its link brings the choice.
+  await mock(context, { listStudioDetailsReports: "example=web-details-all" });
+  await filters(page).getByRole("combobox", { name: "État" }).selectOption({ label: "Tous" });
+  await expect(page).toHaveURL(`${BASE}${HERE}?etat=tous`);
+  expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({});
+  const every = rows(page, "Détails de produits signalés filtrés");
+  await expect(every.locator('[data-label="État"]')).toHaveText(["Détails masqués", "À examiner", "Détails conservés"]);
+  await expect(page.getByRole("link", { name: /^Voir les détails de Riz/u })).toHaveAttribute(
+    "href",
+    `${RICE}?etat=tous`,
+  );
+  await page.reload();
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S04-details-signales");
+});
+
+test("S04 / Détails de produits signalés / vide and an old page: nothing to examine, nothing for this filter, the first page", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { listStudioDetailsReports: "example=empty" });
+  await page.goto(HERE);
+  await expect(page.getByRole("heading", { name: "Aucun détail à examiner" })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S04-details-signales-vide", ["390", "1280"]);
+  await page.goto(`${HERE}?etat=decided`);
+  await expect(page.getByRole("heading", { name: "Aucun résultat pour ces filtres" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", HERE);
+
+  await mock(context, { listStudioDetailsReports: "example=web-details-page-emptied" });
+  await resetSeen();
+  await page.goto(`${HERE}?curseur=page-2`);
+  await expect(page).toHaveURL(`${BASE}${HERE}`);
+  await expect(rows(page)).toHaveCount(2);
+
+  await mock(context, { listStudioDetailsReports: "example=web-details-bad-cursor" });
+  await resetSeen();
+  await page.goto(`${HERE}?etat=decided&curseur=old-page`);
+  await expect(page).toHaveURL(`${BASE}${HERE}?etat=decided`);
+  const asked = (await sent(REPORTS)).map((r) => queryOf(r.path));
+  expect(asked[0]).toEqual({ state: "decided", cursor: "old-page" });
+  expect(asked.at(-1)).toEqual({ state: "decided" });
+  await expect(page.getByRole("heading", { name: "Détails de produits signalés indisponibles" })).toBeVisible();
+});
+
+test("S04 / Détails signalés: the recording is asked for at the press and played, and an admin hides all of it, once", async ({
+  page,
+  context,
+}) => {
+  const asked = await sound(context);
+  await signedIn(context, {
+    getStudioDetailsReport: "example=web-details-open-then-hidden",
+    getStudioDetailsRecording: "example=web-details-recording",
+    decideStudioDetailsReport: "example=hidden",
+  });
+  await page.goto(RICE);
+  await expect(title(page)).toHaveText("Examiner des détails signalés");
+  await expect(page).toHaveTitle(/Détails signalés/u);
+  await standsIn(page, "Assistance", { back: "Détails" });
+  await expect(wayBack(page)).toHaveAttribute("href", HERE);
+  await expect(
+    page.getByText("Riz parfumé Marque du Marché · 25 kg · Alimentation Wend · Pissy", { exact: true }),
+  ).toBeVisible();
+  await expect(said(page).getByRole("blockquote")).toHaveText(/^Riz de cette année, sac bien fermé\./u);
+  await expect(said(page)).toContainText(
+    /Ajouté par la boutique le 2\s+décembre à 08:40.*Ces détails sont encore sur le produit de la boutique\./su,
+  );
+  await expect(page.getByRole("region", { name: "Signalement", exact: true })).toHaveText(
+    /Coordonnées personnelles\s*La boutique donne son numéro dans l’enregistrement\.\s*Reçu le 2\s+décembre à 09:40$/u,
+  );
+  // Nothing asked for, and nothing played, before the press.
+  await expect(listen(page)).toHaveText(/^Écouter l’enregistrement · 14\s+s$/u);
+  await expect(player(page)).toHaveCount(0);
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S04-details-signale");
+  expect(await sent(`${REPORTS}/rpt_details_wend_riz/recording`)).toHaveLength(0);
+  expect(asked).toEqual([]);
+
+  await listen(page).click();
+  await expect(player(page)).toHaveAttribute("src", RECORDING);
+  await expect(player(page)).toBeFocused();
+  await expect(player(page)).toHaveAccessibleName("Enregistrement de la boutique");
+  // Heard here, never kept: the player offers no file to save (T14).
+  await expect(player(page)).toHaveAttribute("controlslist", "nodownload");
+  // It plays, under Studio's own content security policy (src/headers.ts).
+  await expect.poll(() => player(page).evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
+  const [heard] = await sent(`${REPORTS}/rpt_details_wend_riz/recording`);
+  expect(heard).toMatchObject({ bearer: TOKEN });
+  expect(new Set(asked)).toEqual(new Set([RECORDING]));
+  await expect(page).toHaveURL(`${BASE}${RICE}`);
+  await accessible(page);
+  await shoot(page, "S04-details-signale-ecoute", ["390", "1280"]);
+
+  // What it does, to what, and why, and that it settles every open report of these details.
+  await page.getByRole("radio", { name: /Masquer ces détails/u }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill(HIDDEN_REASON);
+  await page.getByRole("button", { name: "Vérifier la décision" }).click();
+  await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeFocused();
+  const facts = decision(page).locator(".facts");
+  await expect(facts.locator("dt")).toHaveText(["Décision", "Ce que dit la boutique", "Motif"]);
+  await expect(facts.locator("dd").nth(0)).toHaveText(
+    /^Masquer ces détails\s*Plus aucun acheteur ne les lit ni ne les entend, même sur une offre déjà envoyée\. Si la boutique a remis depuis le même texte ou le même enregistrement, ses nouveaux détails sont masqués en entier\./u,
+  );
+  // The words and the recording: the decision takes both.
+  await expect(facts.locator("dd").nth(1)).toHaveText(
+    /^Riz de cette année, sac bien fermé\. On peut le mettre sur ta moto\.\s*Enregistrement de 14\s+s$/u,
+  );
+  await expect(
+    page.getByText("Cette décision vaut pour tous les signalements encore ouverts de ces détails."),
+  ).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S04-details-signale-verification", ["390", "1280"]);
+  expect(await sent(`${REPORTS}/rpt_details_wend_riz/decision`, "POST")).toHaveLength(0);
+  await page.getByRole("button", { name: "Confirmer et masquer ces détails" }).click();
+  await expect(result(page)).toHaveText("Décision enregistrée");
+  const posts = await sent(`${REPORTS}/rpt_details_wend_riz/decision`, "POST");
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ bearer: TOKEN, ifMatch: null, body: { outcome: "hidden", reason: HIDDEN_REASON } });
+  expect(posts[0]?.idempotencyKey).toMatch(UUID);
+  // Read again: the decision in place of the form, and where the details stand now.
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(title(page)).toHaveText("Détails signalés");
+  await expect(page.locator(".page-head .badge")).toHaveText("Détails masqués");
+  await expect(said(page)).toContainText("Les acheteurs ne voient plus ces détails.");
+  await expect(decision(page)).toContainText(/Détails masqués.*Ben · 2\s+décembre à 10:20.*Numéro de téléphone/su);
+  await shoot(page, "S04-details-signale-decide", ["390", "1280"]);
+  await page.reload();
+  await nothingUnshown(page);
+  await accessible(page);
+});
+
+test("S04 / Détails signalés: the player goes before its address stops working, and the button comes back", async ({
+  page,
+  context,
+}) => {
+  await sound(context);
+  await signedIn(context, {
+    getStudioDetailsReport: "example=web-details-recorded",
+    getStudioDetailsRecording: "example=web-details-recording-soon",
+  });
+  await page.clock.install();
+  await page.goto(`${HERE}/rpt_details_awa_huile`);
+  // A recording alone: no words to quote.
+  await expect(said(page).getByRole("blockquote")).toHaveCount(0);
+  await listen(page).click();
+  await expect(player(page)).toBeFocused();
+  await page.clock.runFor(6500);
+  await expect(player(page)).toHaveCount(1);
+  await page.clock.runFor(1000);
+  await expect(player(page)).toHaveCount(0);
+  await expect(listen(page)).toBeFocused();
+  // Pressed again, a new address.
+  await listen(page).click();
+  await expect(player(page)).toHaveCount(1);
+  expect(await sent(`${REPORTS}/rpt_details_awa_huile/recording`)).toHaveLength(2);
+});
+
+test("S04 / Détails signalés: a recording that can't be heard says so, and what can be done", async ({
+  page,
+  context,
+}) => {
+  const refused = page.locator("#recording-said");
+  await sound(context, 400);
+  await signedIn(context, {
+    getStudioDetailsReport: "example=web-details-open",
+    getStudioDetailsRecording: "example=web-details-recording",
+  });
+  await page.goto(RICE);
+  // The storage refuses the address.
+  await listen(page).click();
+  await expect(refused).toHaveText("L’enregistrement n’a pas pu être lu. Réessayez.");
+  await expect(refused).toBeFocused();
+  await expect(player(page)).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S04-details-signale-non-lu", ["390", "1280"]);
+  // The API doesn't answer: the same, and the button stays.
+  await mock(context, {
+    getStudioDetailsReport: "example=web-details-open",
+    getStudioDetailsRecording: "code=502",
+  });
+  await listen(page).click();
+  await expect(refused).toHaveText("L’enregistrement n’a pas pu être lu. Réessayez.");
+  await expect(listen(page)).toBeEnabled();
+  // The recording is no longer there: said, and nothing left to press.
+  await mock(context, {
+    getStudioDetailsReport: "example=web-details-open",
+    getStudioDetailsRecording: "example=web-details-recording-gone",
+  });
+  await listen(page).click();
+  await expect(refused).toHaveText("Cet enregistrement n’est plus disponible.");
+  await expect(listen(page)).toHaveCount(0);
+  // A role that changed: refused, without signing out.
+  await mock(context, {
+    getStudioDetailsReport: "example=web-details-open",
+    getStudioDetailsRecording: "example=web-details-recording-forbidden",
+  });
+  await page.reload();
+  await listen(page).click();
+  await expect(refused).toHaveText("Le service a refusé cette action.");
+  await expect(page.getByText("Référence req_web_recording_forbidden")).toBeVisible();
+  await expect(decision(page).getByRole("radio")).toHaveCount(2);
+});
+
+test("S04 / Détails signalés: a recording that fails late never takes the focus from the decision", async ({
+  page,
+  context,
+}) => {
+  let answer = (): void => undefined;
+  const until = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await sound(context, 400, until);
+  await signedIn(context, {
+    getStudioDetailsReport: "example=web-details-open",
+    getStudioDetailsRecording: "example=web-details-recording",
+  });
+  await page.goto(RICE);
+  await listen(page).click();
+  await expect(player(page)).toBeFocused();
+  const reason = page.getByRole("textbox", { name: "Motif" });
+  await reason.fill("Numéro donné");
+  answer();
+  await expect(page.locator("#recording-said")).toHaveText("L’enregistrement n’a pas pu être lu. Réessayez.");
+  await expect(reason).toBeFocused();
+});
+
+test("S04 / Détails signalés: the wait for a recording holds no other page back, and a session that ended signs out", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioDetailsReport: "example=web-details-open",
+    listStudioDetailsReports: "example=web-details-queue",
+    getStudioDetailsRecording: "wait=5, example=web-details-recording",
+  });
+  await page.goto(RICE);
+  await listen(page).click();
+  await expect(page.getByRole("button", { name: "Préparation de l’enregistrement…" })).toBeDisabled();
+  await wayBack(page).click();
+  await expect(title(page)).toHaveText("Détails de produits signalés", { timeout: 3000 });
+  await expect(page).toHaveURL(`${BASE}${HERE}`);
+
+  await mock(context, {
+    getStudioDetailsReport: "example=web-details-open",
+    getStudioDetailsRecording: "code=401, example=UNAUTHENTICATED",
+  });
+  await page.goto(RICE);
+  await listen(page).click();
+  await expect(page).toHaveURL(/\/connexion\?motif=session$/u);
+  expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain("__Host-mb_session");
+});
+
+test("S04 / Détails signalés / accès refusé, indisponible: the list and a report say so, without signing out", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    listStudioDetailsReports: "example=web-details-queue-forbidden",
+    getStudioDetailsReport: "example=web-details-forbidden",
+  });
+  await page.goto(HERE);
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.getByText("Référence req_web_queue_forbidden")).toBeVisible();
+  await page.goto(RICE);
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.getByText("Référence req_web_details_forbidden")).toBeVisible();
+  await mock(context, { getStudioDetailsReport: "code=502" });
+  await page.goto(`${RICE}?etat=tous`);
+  await expect(title(page)).toHaveText("Détails signalés indisponibles");
+  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", `${RICE}?etat=tous`);
+  expect((await context.cookies()).map((cookie) => cookie.name)).toContain("__Host-mb_session");
+});
+
+test("S04 / Détails signalés / déjà décidé: another report of the details decided first, said, the reason kept", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioDetailsReport: "example=web-details-open-then-hidden",
+    decideStudioDetailsReport: "example=web-details-already-decided",
+  });
+  await page.goto(RICE);
+  await page.getByRole("radio", { name: /Conserver ces détails/u }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill("Aucun numéro dans l’enregistrement.");
+  await page.getByRole("button", { name: "Vérifier la décision" }).click();
+  await page.getByRole("button", { name: "Confirmer et conserver ces détails" }).click();
+  await expect(result(page)).toHaveText("Signalement déjà décidé");
+  await expect(page.getByRole("alert").filter({ has: result(page) })).toContainText(
+    /Votre motif, non enregistré\s*Aucun numéro dans l’enregistrement\./u,
+  );
+  await expect(decision(page)).toContainText(/Détails masqués/u);
+});
+
+test("S04 / Détails signalés / support: what the shop changed since is said, and the decision is an admin's", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioOverview: "example=web-support",
+    getStudioDetailsReport: "example=web-details-written-kept",
+  });
+  await page.goto(`${HERE}/rpt_details_wend_sucre?etat=tous`);
+  await expect(page.locator(".page-head .badge")).toHaveText("Détails conservés");
+  await expect(said(page)).toContainText(
+    /Sucre fin, bien sec\..*Ces détails ne sont plus sur le produit\. Une offre déjà envoyée ou de nouveaux détails de la boutique peuvent encore reprendre le même texte ou le même enregistrement\./su,
+  );
+  // Words alone: nothing to hear.
+  await expect(listen(page)).toHaveCount(0);
+  await expect(wayBack(page)).toHaveAttribute("href", `${HERE}?etat=tous`);
+  await mock(context, { getStudioOverview: "example=web-support", getStudioDetailsReport: "example=web-details-open" });
+  await page.goto(RICE);
+  await expect(decision(page)).toHaveText(/^Décision\s*Seul un administrateur peut décider de ce signalement\.$/u);
+  await expect(listen(page)).toBeVisible();
+  await nothingUnshown(page);
+  await accessible(page);
+});
+
+test("S04 / Détails signalés: a report that isn't there, or an id Studio wouldn't send, is missing", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioDetailsReport: "example=web-details-missing" });
+  await page.goto(`${HERE}/rpt_details_gone`);
+  await expect(title(page)).toHaveText("Détails signalés introuvables");
+  await resetSeen();
+  await page.goto(`${HERE}/..%2Fx`);
+  await expect(title(page)).toHaveText("Détails signalés introuvables");
+  expect(await sent(`${REPORTS}/..%2Fx`)).toHaveLength(0);
+});

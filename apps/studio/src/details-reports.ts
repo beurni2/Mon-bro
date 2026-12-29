@@ -1,0 +1,169 @@
+// S04's reports of what a shop says of a product, written or recorded, on Studio's server and in its pages (ADR-092;
+// spec §19; ux §19; T9, T13, T14): the fields the queue and a report show, picked from the contract's answers
+// (listStudioDetailsReports, getStudioDetailsReport, decideStudioDetailsReport), each checked, so a field the contract
+// adds later never reaches a page unread (T9); where these details stand now; and the words. A report is what the shop
+// said as it was when reported, never who reported it. The recording is only its length here: its address is asked for
+// at the press (./recording.ts). The decision's body, the branch and the decision are a reported review's
+// (src/review-reports.ts). src/details-reports.test.ts tests it.
+import { queueHref, reportHref, type StateFilter } from "./report-queue.ts";
+import {
+  excerpt,
+  pickBranch,
+  pickDecision,
+  REPORT_REASONS,
+  REPORT_STATES,
+  type ReportBranch,
+  type ReportDecision,
+  type ReportReason,
+  type ReportState,
+} from "./review-reports.ts";
+import { t } from "./page-strings.ts";
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
+/** The contract's cursor: 1 to 512 characters. */
+const CURSOR_MAX = 512;
+const LONG_TEXT = 5000;
+/** The contract's recording: 1 to 30 seconds. */
+const VOICE_MAX = 30;
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isInstant = (value: unknown): value is string =>
+  typeof value === "string" && INSTANT.test(value) && !Number.isNaN(Date.parse(value));
+const isText = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "" && value.length <= LONG_TEXT;
+const text = (value: unknown): string | null => (isText(value) ? value : null);
+const oneOf = <T extends string>(choices: readonly T[], value: unknown): T | null =>
+  choices.find((choice) => choice === value) ?? null;
+/** An optional field: absent is null; present, it must pass `pick`, else the answer is refused. */
+function optional<T>(value: unknown, pick: (value: unknown) => T | null): T | null | undefined {
+  if (value === undefined) return null;
+  const picked = pick(value);
+  return picked === null ? undefined : picked;
+}
+
+/** A recording's length, in whole seconds. */
+function pickVoice(value: unknown): number | null {
+  const seconds = isRecord(value) ? value["seconds"] : null;
+  return typeof seconds === "number" && Number.isInteger(seconds) && seconds >= 1 && seconds <= VOICE_MAX
+    ? seconds
+    : null;
+}
+
+/** Where reported details stand now: on the product still, no longer (an offer sent may show them), or hidden. */
+export type Standing = "shown" | "replaced" | "hidden";
+
+/** Reported details (StudioDetailsReport), as the queue and their page show them. */
+export interface DetailsReport {
+  /** The report's id: its page's address. */
+  readonly id: string;
+  readonly state: ReportState;
+  readonly branch: ReportBranch;
+  /** The product's name, as shown. */
+  readonly product: string;
+  /** What the shop wrote, and how long what it recorded lasts, in seconds: one of them at least. */
+  readonly written: string | null;
+  readonly voice: number | null;
+  readonly savedAt: string;
+  readonly standing: Standing;
+  readonly reason: ReportReason;
+  /** What the reporter added. */
+  readonly note: string | null;
+  readonly receivedAt: string;
+  readonly decision: ReportDecision | null;
+}
+
+/** A report of the contract's answer, or null when a field isn't one Studio reads. */
+export function pickDetailsReport(value: unknown): DetailsReport | null {
+  if (!isRecord(value) || typeof value["id"] !== "string" || !ID.test(value["id"])) return null;
+  const state = oneOf(REPORT_STATES, value["state"]);
+  const reason = oneOf(REPORT_REASONS, value["reason"]);
+  const branch = pickBranch(value["branch"]);
+  const variant = value["variant"];
+  const product = isRecord(variant) ? text(variant["title"]) : null;
+  const written = optional(value["shop_note"], text);
+  const voice = optional(value["voice"], pickVoice);
+  const note = optional(value["note"], text);
+  const decision = optional(value["decision"], pickDecision);
+  const { shown, hidden } = value;
+  if (
+    state === null ||
+    reason === null ||
+    branch === null ||
+    product === null ||
+    written === undefined ||
+    voice === undefined ||
+    note === undefined ||
+    decision === undefined ||
+    typeof shown !== "boolean" ||
+    typeof hidden !== "boolean" ||
+    !isInstant(value["saved_at"]) ||
+    !isInstant(value["received_at"])
+  ) {
+    return null;
+  }
+  // Details say something, one way or the other; a decided report names its decision, and an open one has none.
+  if (written === null && voice === null) return null;
+  if ((state === "decided") !== (decision !== null)) return null;
+  return {
+    id: value["id"],
+    state,
+    branch,
+    product,
+    written,
+    voice,
+    savedAt: value["saved_at"],
+    standing: hidden ? "hidden" : shown ? "shown" : "replaced",
+    reason,
+    note,
+    receivedAt: value["received_at"],
+    decision,
+  };
+}
+
+export interface DetailsReportPage {
+  readonly items: readonly DetailsReport[];
+  readonly next: string | null;
+  readonly serverTime: string;
+}
+
+/** The queue's page (StudioDetailsReportPage), or null when a report in it isn't one Studio reads. */
+export function pickDetailsReportPage(value: unknown): DetailsReportPage | null {
+  if (!isRecord(value) || !Array.isArray(value["items"]) || value["items"].length > 100) return null;
+  const items = value["items"].map(pickDetailsReport);
+  const next = optional(value["next_cursor"], (v) =>
+    typeof v === "string" && v.length >= 1 && v.length <= CURSOR_MAX ? v : null,
+  );
+  const serverTime = value["server_time"];
+  if (!items.every((item) => item !== null) || next === undefined || !isInstant(serverTime)) return null;
+  return { items, next, serverTime };
+}
+
+export const DETAILS_QUEUE = "/assistance/signalements/details";
+
+/** The queue's address for its filter and a page. */
+export const detailsQueueHref = (filter: StateFilter, cursor: string | null = null): string =>
+  queueHref(DETAILS_QUEUE, filter, cursor);
+
+/** A report's address, carrying the queue's filter and page. */
+export const detailsReportHref = (id: string, filter: StateFilter, cursor: string | null): string =>
+  reportHref(DETAILS_QUEUE, id, filter, cursor);
+
+/** A recording's length: "14 s". */
+export const lengthWords = (seconds: number): string => t("duration.seconds", { s: seconds });
+const voiceWords = (seconds: number): string => t("details.queue.voice", { length: lengthWords(seconds) });
+
+/** What the shop said, in one line of the queue: its words cut to one, or that it's a recording; and the recording
+ * beside the words. */
+export function saidInShort({ written, voice }: Pick<DetailsReport, "written" | "voice">): {
+  readonly words: string | null;
+  readonly voice: string | null;
+} {
+  return { words: written === null ? null : excerpt(written), voice: voice === null ? null : voiceWords(voice) };
+}
+
+/** Where these details stand now, as their page says it. */
+export const standingWords = (standing: Standing): string => t(`details.standing.${standing}`);
+/** "Détails conservés" or "Détails masqués". */
+export const detailsOutcomeWords = (outcome: "kept" | "hidden"): string => t(`details.outcomes.${outcome}`);

@@ -1,0 +1,24 @@
+{
+  "details": {
+    "report": {
+      "saidTitle": "Ce que dit la boutique"
+    },
+    "voice": {
+      "listen": "Écouter l’enregistrement · {length}",
+      "preparing": "Préparation de l’enregistrement…",
+      "player": "Enregistrement de la boutique",
+      "failed": "L’enregistrement n’a pas pu être lu. Réessayez.",
+      "gone": "Cet enregistrement n’est plus disponible."
+    },
+    "decision": {
+      "kept": "Conserver ces détails",
+      "keptHelp": "Rien ne change pour les acheteurs ni pour la boutique.",
+      "hidden": "Masquer ces détails",
+      "hiddenHelp": "Plus aucun acheteur ne les lit ni ne les entend, même sur une offre déjà envoyée. Si la boutique a remis depuis le même texte ou le même enregistrement, ses nouveaux détails sont masqués en entier. Le produit, son prix et les offres restent.",
+      "missingOutcome": "Choisissez de conserver ou de masquer ces détails.",
+      "everyReport": "Cette décision vaut pour tous les signalements encore ouverts de ces détails.",
+      "keptConfirm": "Confirmer et conserver ces détails",
+      "hiddenConfirm": "Confirmer et masquer ces détails"
+    }
+  }
+}

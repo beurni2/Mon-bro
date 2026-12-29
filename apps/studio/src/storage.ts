@@ -19,4 +19,6 @@ export function underStorage(value: unknown, storage: string | null, path: strin
 }
 
 export const PUBLIC_PATH = "/storage/v1/object/public/";
+/** A private file's address, signed for one reader. */
+export const SIGNED_PATH = "/storage/v1/object/sign/";
 export const UPLOAD_PATH = "/storage/v1/object/upload/sign/";

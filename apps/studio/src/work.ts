@@ -21,7 +21,9 @@ const FINANCE_QUEUES = [
   "to_cover_xof",
   "money_cases",
 ] as const satisfies readonly (keyof Finance)[];
-type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
+/** Every queue: the overview's `queues`, the reports of shops' own details, counted in a field of their own
+ * (ADR-092), and finance's. */
+type QueueName = OverviewBody["queues"][number]["queue"] | "details_reports" | (typeof FINANCE_QUEUES)[number];
 
 interface Queue {
   readonly href: string;
@@ -71,6 +73,11 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     action: "overview.examine",
     operation: "listStudioMessageReports",
   },
+  details_reports: {
+    href: "/assistance/signalements/details",
+    action: "overview.examine",
+    operation: "listStudioDetailsReports",
+  },
   payments_to_check: {
     href: "/finances/paiements",
     action: "overview.examine",
@@ -112,7 +119,10 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
 
 const GROUPS = [
   { key: "catalog", queues: ["verifications", "branch_checks", "catalog_proposals"] },
-  { key: "assistance", queues: ["support_cases", "intent_reports", "review_reports", "message_reports"] },
+  {
+    key: "assistance",
+    queues: ["support_cases", "intent_reports", "review_reports", "message_reports", "details_reports"],
+  },
   { key: "finance", queues: FINANCE_QUEUES },
 ] as const satisfies readonly { readonly key: string; readonly queues: readonly QueueName[] }[];
 
@@ -140,12 +150,15 @@ export function workGroups(
   roles: readonly StudioRole[],
   /** Finance's counts; absent for a role that has no part in them, and until the API counts them. */
   finance?: Finance,
+  /** The reports of shops' own details; absent for a role that reads none, and until the API counts them. */
+  detailsReports?: number,
 ): readonly QueueGroup[] {
   const counts = new Map(queues.map(({ queue, open }) => [queue, open]));
   for (const queue of FINANCE_QUEUES) {
     const waiting = finance?.[queue];
     if (waiting !== undefined) counts.set(queue, waiting);
   }
+  if (detailsReports !== undefined) counts.set("details_reports", detailsReports);
   return GROUPS.flatMap(({ key, queues: names }) => {
     const rows = names.flatMap((queue): QueueRow[] => {
       const waiting = counts.get(queue);

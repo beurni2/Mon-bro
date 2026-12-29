@@ -286,6 +286,42 @@ test.describe("before the page's scripts run", () => {
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
+  test("the decision on a shop's reported details goes to Studio's server with its key, never to the address (ADR-092; T13, T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      getStudioDetailsReport: "example=open",
+      decideStudioDetailsReport: "example=hidden",
+    });
+    const here = "/assistance/signalements/details/rpt_details_wend_riz";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Examiner des détails signalés");
+    expect(refused).toBeGreaterThan(0);
+    // The recording's address is asked for by the page's scripts alone.
+    await expect(page.getByRole("button", { name: /^Écouter l’enregistrement/u })).toBeDisabled();
+    const reason = "Numéro de téléphone donné dans l’enregistrement.";
+    await page.getByRole("radio", { name: /Masquer ces détails/u }).check();
+    await page.getByRole("textbox", { name: "Motif" }).fill(reason);
+    const checked = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Vérifier la décision" }).click();
+    await checked;
+    await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
+    expect((await seenByApi()).filter((r) => r.method === "POST")).toEqual([]);
+    await mock(context, { getStudioDetailsReport: "example=hidden", decideStudioDetailsReport: "example=hidden" });
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Confirmer et masquer ces détails" }).click();
+    await pressed;
+    await expect(page).toHaveURL(`${BASE}${here}`);
+    await expect(page.getByRole("heading", { name: "Décision enregistrée" })).toBeVisible();
+    const posts = (await seenByApi()).filter(
+      (r) => r.method === "POST" && r.path === "/v1/studio/details-reports/rpt_details_wend_riz/decision",
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ ifMatch: null, body: { outcome: "hidden", reason } });
+    expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
+  });
+
   test("a price's check goes to Studio's server with the key its page holds, never to the address (spec §35; T13, T54)", async ({
     page,
     context,

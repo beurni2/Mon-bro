@@ -263,15 +263,18 @@ describe("headers", () => {
     expect(FIXED_HEADERS["Referrer-Policy"]).toBe("same-origin");
     expect(FIXED_HEADERS["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains");
     expect(csp).toContain("img-src 'self';");
+    expect(csp).toContain("media-src 'self';");
     expect(csp).toContain("connect-src 'self';");
   });
 
-  it("name the one storage origin for images and uploads, and nothing else", () => {
+  it("name the one storage origin for images, recordings and uploads, and nothing else", () => {
     const csp = contentSecurityPolicy("abc", false, "https://ref.supabase.co");
     // By its paths: the public derivatives and the signed originals; uploads to their signed URLs.
     expect(csp).toContain(
       "img-src 'self' https://ref.supabase.co/storage/v1/object/public/ https://ref.supabase.co/storage/v1/object/sign/;",
     );
+    // A recording only by the address signed for it.
+    expect(csp).toContain("media-src 'self' https://ref.supabase.co/storage/v1/object/sign/;");
     expect(csp).toContain("connect-src 'self' https://ref.supabase.co/storage/v1/object/upload/sign/;");
     expect(csp).not.toMatch(/https:\/\/ref\.supabase\.co[ ;]/u);
     expect(csp).toContain("default-src 'self';");

@@ -72,6 +72,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/signalements/avis/x": "assistance/reports/reviews",
   "/assistance/signalements/demandes": "assistance/reports/requests",
   "/assistance/signalements/demandes/x": "assistance/reports/requests",
+  "/assistance/signalements/details": "assistance/reports/details",
+  "/assistance/signalements/details/x": "assistance/reports/details",
   "/assistance/signalements/messages": "assistance/reports/messages",
   "/assistance/signalements/messages/x": "assistance/reports/messages",
   "/boutiques": "shops/shops",
@@ -175,7 +177,12 @@ describe("Studio's areas", () => {
       "Recherches sans résultat",
       "Catalogue et demande",
     ]);
-    expect(groupPages(REPORT_PAGES, ["admin"]).map((page) => t(page.label))).toEqual(["Demandes", "Avis", "Messages"]);
+    expect(groupPages(REPORT_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
+      "Demandes",
+      "Avis",
+      "Messages",
+      "Détails",
+    ]);
     expect(groupPages(AI_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
       "Travail automatique",
       "Budget IA",
@@ -280,6 +287,7 @@ describe("where a page stands", () => {
     expect(way("/boutiques/adresses/br_1")).toBe("← Nouvelles adresses /boutiques/adresses");
     expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
     expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");
+    expect(way("/assistance/signalements/details/rpt_1")).toBe("← Détails /assistance/signalements/details");
     expect(way("/assistance/marche/prix-du-jour/chk_1")).toBe("← Contrôle des prix /assistance/marche/prix-du-jour");
     expect(way("/reglages/fonctions/historique")).toBe("← Fonctions /reglages/fonctions");
   });
