@@ -20,10 +20,10 @@ import { problem } from "./answers.ts";
 import type { Attribute } from "./category-schema.ts";
 import {
   attributesFit,
+  identified,
   kindProblem,
   materialChange,
   requiredKeysFit,
-  requiredStated,
   valueDisplay,
   type Condition,
   type Content,
@@ -924,9 +924,9 @@ interface VariantBody {
 }
 
 /**
- * A new variant, as a draft, in a family (createCatalogVariant; cat §2.1; FQ53): exact with a brand
- * and a model, or generic with neither and every attribute the schema requires; its attributes from
- * its category's latest published schema. The family is shared, so it isn't discarded while the
+ * A new variant, as a draft, in a family (createCatalogVariant; cat §2.1; FQ53, FQ158): exact with a
+ * brand, and a model when the goods have one, or generic with neither; without a model, every attribute
+ * the schema requires; its attributes from its category's latest published schema. The family is shared, so it isn't discarded while the
  * variant is made, and discardCatalogDraft refuses it afterwards while the variant lives; an archived
  * family takes none.
  */
@@ -987,7 +987,7 @@ export async function createCatalogVariant(
     if (schema === null) throw new Error("catalog-entries: a family's category has no published schema");
     const follows = followed(content, [schema]);
     if ("param" in follows) return { refusal: "INVALID_REQUEST", facts: { param: follows.param } };
-    if (body.generic && !requiredStated(content.attributes, follows.attributes)) {
+    if (!identified(content, follows.attributes)) {
       return { refusal: "INVALID_REQUEST", facts: { param: "attributes" } };
     }
     const entry = { id: newId("var"), kind: "variant" as const, category_id: family.category_id };
@@ -1076,7 +1076,7 @@ export async function lockEntryAndFamily(
  * Saves the entry's next version as its draft (saveCatalogVersion; cat §2.3, §8.2, §11.2; T64;
  * CAT-07): from its draft, else from its latest published version, with the fields given. A field
  * the entry's kind doesn't hold answers INVALID_REQUEST naming it. Until the first publication, a
- * variant is exact or generic (FQ53); after it, the material rule (./catalog-entry-rules.ts). The
+ * variant is exact or generic (FQ53, FQ158); after it, the material rule (./catalog-entry-rules.ts). The
  * draft follows the category's latest published schema version when what it states fits it, else
  * the version it started from.
  */
@@ -1144,7 +1144,7 @@ export async function saveCatalogVersion(
         : [latest, await schemaVersion(tx, locked.category_id, start.schema_version)];
     const follows = followed(next, candidates);
     if ("param" in follows) return { refusal: "INVALID_REQUEST", facts: { param: follows.param } };
-    if (row.published === null && next.generic === true && !requiredStated(next.attributes, follows.attributes)) {
+    if (row.published === null && locked.kind === "variant" && !identified(next, follows.attributes)) {
       return { refusal: "INVALID_REQUEST", facts: { param: "attributes" } };
     }
     const at = pgInstant(now.epochMicroseconds);

@@ -319,12 +319,12 @@ const gtin = () => Type.String({ pattern: "^[0-9]{8,14}$", description: "A barco
 
 export const CatalogVariantCreate = named(
   "CatalogVariantCreate",
-  "A new variant, as a draft, in a family: exact, with a brand and a model (one missing answers INVALID_REQUEST naming it), or generic, with neither, stating every attribute its category requires (FQ53). Once published, a materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
+  "A new variant, as a draft, in a family: exact, with a brand, and a model when the goods have one (without its brand it answers INVALID_REQUEST naming `brand`, a model or none), or generic, with neither (FQ53, FQ158). Without a model, it states every attribute its category requires, else INVALID_REQUEST names `attributes`; and the pack says its size if shops are to give it a price of the day, since it can't be added once published. Once published, a materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
   input({
     family_id: id(),
     title: displayText(120, '"Écranor 43EX1 · 43 pouces".'),
     brand: opt(displayText(60, "The brand.")),
-    model: opt(displayText(60, "The model reference.")),
+    model: opt(displayText(60, "The model reference, when the goods have one (FQ158).")),
     grade: opt(displayText(60, "The grade, for a commodity.")),
     gtin: opt(gtin()),
     generic: Type.Boolean({ description: "True for a generic saleable entry (FQ53)." }),
@@ -337,11 +337,11 @@ export const CatalogVariantCreate = named(
 );
 
 const materialRule =
-  "Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.";
+  "Until the entry's first publication every field may change, a variant staying what `CatalogVariantCreate` says, else INVALID_REQUEST names `brand`, `model` or `attributes`. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model (one left out can't be added), the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.";
 
 export const CatalogVersionChange = named(
   "CatalogVersionChange",
-  `Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those. ${materialRule}`,
+  `Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those, and none is emptied. ${materialRule}`,
   input(
     {
       title: opt(displayText(120, "The title, corrected.")),

@@ -297,13 +297,44 @@ describe("creating a variant (createCatalogVariant)", () => {
     expect((answer.json<Json>()["draft"] as Json)["brand"]).toBeUndefined();
   });
 
+  it("makes a branded variant without a model, stating every required attribute (FQ158)", async () => {
+    const parent = await family();
+    const id = parent["id"] as string;
+    const noModel = without(variantBody(id, { title: `Écranor 43 pouces ${tag}` }), "model");
+    const answer = await createVariant(noModel);
+    expect(answer.statusCode).toBe(201);
+    const draft = answer.json<Json>()["draft"] as Json;
+    expect(draft).toMatchObject({ brand: "Écranor", generic: false, title: `Écranor 43 pouces ${tag}` });
+    expect(draft["model"]).toBeUndefined();
+    // With a model, the draft may wait for the attribute; without one, it's what says which goods it is.
+    const less = { attributes: [wifi(true)] };
+    expect((await createVariant(variantBody(id, less))).statusCode).toBe(201);
+    const vague = await createVariant({ ...noModel, ...less });
+    expect([vague.statusCode, codeOf(vague), paramOf(vague)]).toEqual([422, "INVALID_REQUEST", "attributes"]);
+    // Its saves keep the rule: the attribute stays, until a model says as much.
+    const made = answer.json<Json>()["id"] as string;
+    const emptied = await save(made, less, 1);
+    expect([emptied.statusCode, codeOf(emptied), paramOf(emptied)]).toEqual([422, "INVALID_REQUEST", "attributes"]);
+    const named = await save(made, { ...less, model: "43EX9" }, 1);
+    expect(named.statusCode).toBe(200);
+    expect(named.json<Json>()["draft"]).toMatchObject({ brand: "Écranor", model: "43EX9" });
+    // A generic draft becomes a branded one with its brand alone.
+    const plain = await createVariant({ ...without(noModel, "brand"), generic: true });
+    const branded = await save(plain.json<Json>()["id"] as string, { generic: false, brand: "Écranor" }, 1);
+    expect(branded.statusCode).toBe(200);
+    expect(branded.json<Json>()["draft"]).toMatchObject({ brand: "Écranor", generic: false });
+    // The rule is a variant's: a family states what it wants, at a save too.
+    const free = await family({ attributes: [], required_attribute_keys: [] });
+    expect((await save(free["id"] as string, { aliases: ["écran"] }, 1)).statusCode).toBe(200);
+  });
+
   it("names what's missing or out of place, and refuses an unknown or archived family", async () => {
     const parent = await family();
     const id = parent["id"] as string;
-    const noModel = without(variantBody(id), "model");
     const unbranded = without(variantBody(id), "brand", "model");
     for (const [payload, param] of [
-      [noModel, "model"],
+      [without(variantBody(id), "brand"), "brand"],
+      [unbranded, "brand"],
       [{ ...variantBody(id), generic: true }, "brand"],
       [{ ...unbranded, generic: true, attributes: [wifi(true)] }, "attributes"],
       [variantBody(id, { attributes: [wifi(true), wifi(false)] }), "attributes"],

@@ -162,7 +162,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-variants",
     summary: "Create a variant",
     description:
-      "A new variant, as a draft, in a family (cat §2.1; FQ53): its attributes follow the category's published schema; an unknown key or a value of the wrong type answers INVALID_REQUEST naming `attributes`. A generic entry states every attribute the schema requires, checked again before publishing.",
+      "A new variant, as a draft, in a family (cat §2.1; FQ53, FQ158): its attributes follow the category's published schema; an unknown key or a value of the wrong type answers INVALID_REQUEST naming `attributes`. A variant without a model, branded or generic, states every attribute the schema requires, checked again before publishing.",
     studioRoles: ["admin"],
     idempotent: true,
     body: sc.CatalogVariantCreate,

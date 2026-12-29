@@ -4311,9 +4311,9 @@ function familyCreateRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" |
 /**
  * An exact variant the cell's caller creates in the world's published family (S02), its alias planted
  * for Studio's admin alone, after the admin's same key and body before (`replay`); or in a family that
- * isn't there, or one discarded before any publication (`archived`); or without its model (FQ53).
+ * isn't there, or one discarded before any publication (`archived`); or with a model and no brand (FQ158).
  */
-function variantCreateRequest(kind: "fresh" | "replay" | "unknown" | "archived" | "unmodelled") {
+function variantCreateRequest(kind: "fresh" | "replay" | "unknown" | "archived" | "unbranded") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const alias = nameSentinel(`a new variant's alias (${kind})`, ["studio.admin"]);
@@ -4321,8 +4321,8 @@ function variantCreateRequest(kind: "fresh" | "replay" | "unknown" | "archived" 
     const body = {
       family_id: familyId,
       title: random("Variante"),
-      brand: random("Marque"),
-      ...(kind === "unmodelled" ? {} : { model: random("Modele") }),
+      ...(kind === "unbranded" ? {} : { brand: random("Marque") }),
+      model: random("Modele"),
       generic: false,
       pack: { count: 1 },
       attributes: STATED,
@@ -11570,9 +11570,9 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
       {
-        name: "a brand without a model",
+        name: "a model without a brand",
         database: "answers",
-        request: variantCreateRequest("unmodelled"),
+        request: variantCreateRequest("unbranded"),
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
     ],
