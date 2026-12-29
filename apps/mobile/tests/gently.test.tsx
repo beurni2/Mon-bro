@@ -16,7 +16,7 @@ const settle = (ms = 0) =>
 const width = () => {
   const [filled] = screen.getByTestId("bar", { includeHiddenElements: true }).children;
   if (!filled || typeof filled === "string") throw new Error("no bar");
-  return StyleSheet.flatten(filled.props.style as { width?: string }).width;
+  return (StyleSheet.flatten(filled.props.style) as { width?: string } | undefined)?.width;
 };
 
 beforeEach(() => {

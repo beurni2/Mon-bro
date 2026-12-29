@@ -18,11 +18,11 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { entryLine } from "../requests/termWords.ts";
-import { pickupDays } from "./planWords.ts";
+import { mostSaid, pickupDays } from "./planWords.ts";
 
 export type AmountRow = {
   id: "due" | "fees" | "most" | "left";
-  label: string;
+  label: Said;
   amount: Said;
   /** What it was when the buyer last agreed; null when it hasn't changed. */
   was: Said | null;
@@ -46,8 +46,9 @@ export type JoinView = {
   shop: string;
   /** Its address, when it's outside the buyer's zones (T18). */
   address: string[];
-  /** « Retrait du 2 au 5 janvier · Gounghin ». */
+  /** « Retrait du 2 au 5 janvier · Gounghin », then « Dernier retrait le 5 janvier 2027 à 18 h. » (T4). */
   pickup: Said;
+  pickupLast: Said;
   networks: { id: string; name: string }[];
   /** Until when the buyer may leave, then that fees don't come back. */
   rules: Said[];
@@ -70,6 +71,10 @@ const short = (francs: number): Said => ({ text: formatAmountShort(francs), spok
 /** What the page says from the plan, as one text: with others, the terms aren't the ones quoted. */
 export const factsOf = ({ entry, minimum }: TheirPlan) => JSON.stringify([entry.title, entryLine(entry), minimum]);
 
+/** Whether whoever pays may still leave the plan, at a time of the server's. */
+export const leavesAt = ({ cancelBefore }: Pick<PlaceQuote, "cancelBefore">, at: number) =>
+  at < Date.parse(cancelBefore);
+
 /** All that isn't an amount: the terms by their hash, then each thing the page says of them. */
 const termsOf = ({ quote, plan }: Review) =>
   JSON.stringify([
@@ -82,6 +87,7 @@ const termsOf = ({ quote, plan }: Review) =>
     quote.outside,
     quote.pickup,
     quote.cancelBefore,
+    leavesAt(quote, Date.parse(quote.serverTime)),
   ]);
 
 /** What the buyer agrees to, as one text: ticked for what this page says, the box isn't for anything else (T33). The
@@ -102,9 +108,9 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
   const { quote, plan } = review;
   const changedFrom = (amount: (one: PlaceQuote) => number, say = said) =>
     amount(before.quote) === amount(quote) ? null : say(amount(before.quote));
-  const row = (id: AmountRow["id"], label: string, amount: (one: PlaceQuote) => number): AmountRow => ({
+  const row = (id: AmountRow["id"], label: string | Said, amount: (one: PlaceQuote) => number): AmountRow => ({
     id,
-    label,
+    label: typeof label === "string" ? { text: label, spoken: label } : label,
     amount: short(amount(quote)),
     was: changedFrom(amount, short),
   });
@@ -115,7 +121,7 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
       : tb("join.accept", { amount: most });
   };
   const mostWas = changedFrom((one) => one.maximum);
-  const canLeave = now < Date.parse(quote.cancelBefore);
+  const canLeave = leavesAt(quote, now);
   const leave = (when: string) => tb(canLeave ? "join.cancel" : "join.noCancel", { when });
   const deposit = quote.kind === "deposit";
   const pickup = pickupDays(quote.pickup, false);
@@ -134,10 +140,7 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
           ]
         : [],
     rows: deposit
-      ? [
-          row("most", tb("plan.most"), (one) => one.maximum),
-          row("left", tb("join.leftMost"), (one) => one.balance.most),
-        ]
+      ? [row("most", mostSaid(plan), (one) => one.maximum), row("left", tb("join.leftMost"), (one) => one.balance.most)]
       : [],
     rest: deposit ? tb("join.price.final.rest") : null,
     assured: assuredOf(quote, plan.minimum),
@@ -148,6 +151,12 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
     pickup: {
       text: tb("join.pickup", { days: pickup.text, zone }),
       spoken: tb("join.pickup", { days: pickup.spoken, zone }),
+    },
+    pickupLast: {
+      text: tb("join.pickupLast", {
+        when: formatDateTime(quote.pickup.until, { now: new Date(now).toISOString() }),
+      }),
+      spoken: tb("join.pickupLast", { when: formatFullDateTime(quote.pickup.until) }),
     },
     networks: quote.networks,
     rules: [
@@ -169,13 +178,17 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
     },
     mostWas,
     collect: quote.outside ? tb("reserve.acceptZone", { zone: quote.shop.zone }) : null,
-    pay: {
-      text: deposit ? tb("join.payDeposit") : tb("join.pay", { amount: formatAmount(quote.total) }),
-      spoken: deposit
-        ? `${tb("join.payDeposit")}, ${spokenAmount(quote.total)}`
-        : tb("join.pay", { amount: spokenAmount(quote.total) }),
-    },
+    pay: payOf(quote),
   };
+}
+
+/** « Payer mon acompte », as the founder's mockup has it, its amount large on the page and by ear; with fees, a deposit
+ * isn't all that's taken, so the button says how much (T38, T48). */
+function payOf({ kind, fees, total }: PlaceQuote): Said {
+  const words = (amount: string) => tb("join.pay", { amount });
+  return kind === "deposit" && fees === 0
+    ? { text: tb("join.payDeposit"), spoken: `${tb("join.payDeposit")}, ${spokenAmount(total)}` }
+    : { text: words(formatAmount(total)), spoken: words(spokenAmount(total)) };
 }
 
 /** What becomes of what is paid now. Fees, when there are any, aren't promised back (spec §13). */

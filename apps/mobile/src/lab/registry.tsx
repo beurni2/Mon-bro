@@ -3857,6 +3857,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B16-sous-le-minimum": () => plan(labPlans.tele, {}, labPlans.tele.serverTime),
   "B16-minimum-atteint": () => plan(labPlans.teleReached, {}, labPlans.tele.serverTime),
   "B16-prix-qui-baisse": () => plan(labPlans.teleLower, {}, labPlans.tele.serverTime),
+  "B16-meilleur-prix": () => plan(labPlans.teleBest, {}, labPlans.tele.serverTime),
   "B16-complet": () => plan(labPlans.full),
   "B16-suspendu": () => plan(labPlans.suspended),
   "B16-a-venir": () => plan(labPlans.scheduled),

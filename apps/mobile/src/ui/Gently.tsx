@@ -2,7 +2,7 @@
 // should animate gently when a new tier is reached »; ADR-086): a bar that fills, a price that changes. Never as the page
 // opens, and never for someone who asked their phone for less movement: the new value is then simply there. What changed
 // is said in words by the page; the movement says nothing by itself (T49).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
 
 import { color, ground } from "./theme.ts";
@@ -28,14 +28,15 @@ function useStillness(): boolean {
   return still;
 }
 
-/** Runs `move` each time `value` changes, but for the first. */
+/** Runs `move` each time `value` changes, but for the first: before the new one is drawn, so that it never shows and
+ * leaves again to come in. */
 function useOnChange(value: string | number, move: () => (() => void) | undefined) {
   const last = useRef(value);
   const latest = useRef(move);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = move;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (last.current === value) return undefined;
     last.current = value;
     return latest.current();

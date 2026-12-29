@@ -32,11 +32,11 @@ function Amount({ row, stacked }: { row: AmountRow; stacked: boolean }) {
   return (
     <View
       accessible
-      accessibilityLabel={[row.label, row.amount.spoken, before?.spoken].filter(Boolean).join(", ")}
+      accessibilityLabel={[row.label.spoken, row.amount.spoken, before?.spoken].filter(Boolean).join(", ")}
       testID={`join-${row.id}`}
       style={stacked ? undefined : styles.row}
     >
-      <Txt style={stacked ? undefined : styles.label}>{row.label}</Txt>
+      <Txt style={stacked ? undefined : styles.label}>{row.label.text}</Txt>
       <View style={stacked ? undefined : styles.right}>
         <Txt variant="strong">
           {row.amount.text}
@@ -169,6 +169,9 @@ export function Join(props: JoinProps) {
           </Panel>
           <View style={styles.lines}>
             <Fact icon="pin" said={view.pickup} testID="join-pickup" />
+            <Txt variant="sub" accessibilityLabel={view.pickupLast.spoken} testID="join-pickup-last">
+              {view.pickupLast.text}
+            </Txt>
             {view.address.map((line) => (
               <Txt key={line}>{line}</Txt>
             ))}

@@ -3440,6 +3440,16 @@ export const labPlans = {
   tele: labTele,
   teleReached: { ...labTele, ...teleAt(5) },
   teleLower: { ...labTele, ...teleAt(8) },
+  /** Every place paid for: its best price, and nobody new while it stays so. */
+  teleBest: {
+    ...labTele,
+    confirmed: 10,
+    full: true,
+    price: 12_500,
+    tiers: teleTiers(12_500),
+    next: null,
+    balance: { now: 10_000, most: 11_500 },
+  },
   below: labPlan({ confirmed: 4, next: { missing: 16, price: 12_000 } }),
   full: labPlan({
     full: true,

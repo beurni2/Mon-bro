@@ -200,6 +200,7 @@
       }
     },
     "pickup": "{days} · {zone}",
+    "pickupLast": "Dernier retrait le {when}.",
     "nothingLeft": "Rien à payer au retrait.",
     "fees": "Frais",
     "was": "Avant · {amount}",
@@ -276,6 +277,8 @@
       "short": "prix provisoire"
     },
     "most": "Prix max. si le plan réussit",
+    "mostSpoken": "Prix maximum si le plan réussit",
+    "mostPlain": "Prix maximum",
     "mostShort": "max. si le plan réussit",
     "atMost": "{amount} au maximum",
     "isMost": "C’est le maximum",
@@ -316,7 +319,7 @@
       "body": "Une place peut se libérer avant la fin."
     },
     "withFees": "{paid} + {fees} de frais",
-    "suspended": "Ce plan ne prend plus de nouveaux acheteurs",
+    "suspended": "Ce plan ne prend pas de nouveaux acheteurs pour le moment",
     "ended": "Ce plan est terminé",
     "takes": "Ce plan prend de nouveaux acheteurs",
     "leave": {
@@ -360,8 +363,8 @@
         "falls": "Il baisse quand d’autres paient.",
         "rises": "Il peut remonter si quelqu’un annule."
       },
-      "deposit": "Tu paies {amount} maintenant. Au retrait, tu paies le reste.",
-      "full": "Tu paies le maximum maintenant, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
+      "deposit": "Pour participer, tu paies {amount}. Au retrait, tu paies le reste.",
+      "full": "Pour participer, tu paies le maximum, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
       "balance": {
         "title": "Au retrait",
         "body": "Il te reste {now} à payer au prix provisoire, {most} au maximum.",
@@ -381,8 +384,8 @@
       },
       "back": {
         "title": "Si le plan s’arrête",
-        "body": "Il s’arrête s’il a moins de {count} acheteurs à la fin, ou si la boutique l’annule.",
-        "none": "Il s’arrête si la boutique l’annule."
+        "body": "Il s’arrête s’il a moins de {count} acheteurs à la fin, ou si la boutique ou Mon Bro l’annule.",
+        "none": "Il s’arrête si la boutique ou Mon Bro l’annule."
       },
       "paidBack": "Ce que tu as payé te revient en entier.",
       "productBack": "Ce que tu as payé pour le produit te revient en entier."
@@ -393,7 +396,7 @@
       "state": "Remboursement",
       "refund": {
         "due": {
-          "line": "Ton remboursement va partir.",
+          "line": "Ton argent va te revenir.",
           "state": "À venir"
         },
         "in_progress": {

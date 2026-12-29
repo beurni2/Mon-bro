@@ -59,7 +59,7 @@ export function PlanTile({
         {plan.shop ? <Txt variant="sub">{plan.shop}</Txt> : null}
       </View>
       <CardPrice price={plan.price} />
-      <Progress progress={plan.progress} />
+      <Progress progress={plan.progress} inCard />
       {plan.held ? <Txt variant="strong">{plan.held}</Txt> : null}
       <View style={stacked ? styles.footStacked : styles.foot}>
         <Fact icon="calendar" said={{ text: plan.when, spoken: plan.when }} tone="sub" />
@@ -97,7 +97,7 @@ export function MyPlanTile({ plan, onOpen }: { plan: MyPlanView; onOpen: (id: st
         </View>
         <Icon name="forward" color={color.forest} />
       </View>
-      <Progress progress={plan.progress} />
+      <Progress progress={plan.progress} inCard />
       <Fact icon="calendar" said={{ text: plan.when, spoken: plan.when }} tone="sub" />
     </Pressable>
   );

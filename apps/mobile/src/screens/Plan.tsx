@@ -59,10 +59,22 @@ const Share = ({ label, onPress }: { label: string; onPress: () => void }) => (
   </Pressable>
 );
 
-/** When it ends, when to collect, what comes back, and the way to the conditions. */
-function Offer({ offer, onTerms }: { offer: PlanOffer; onTerms: () => void }) {
+/** When it ends, when to collect, what comes back, and the way to the conditions; `joins`: what is paid to take part is
+ * beside « Je participe », else it's first here (T28); `ruled`: the lines above end with their own rule. */
+function Offer({
+  offer,
+  joins,
+  ruled,
+  onTerms,
+}: {
+  offer: PlanOffer;
+  joins: boolean;
+  ruled: boolean;
+  onTerms: () => void;
+}) {
   return (
-    <View style={styles.facts}>
+    <View style={[styles.facts, !ruled && styles.factsRule]}>
+      {offer.upfront && !joins ? <Fact icon="receipt" said={offer.upfront} testID="plan-upfront" /> : null}
       <View style={styles.dates}>
         <Fact icon="calendar" said={offer.ends} />
         <Fact icon="box" said={offer.pickup} />
@@ -80,7 +92,7 @@ function Place({ place }: { place: PlaceView | null }) {
   return place && (place.title ?? place.body) ? (
     <Panel testID="plan-place">
       <View style={styles.place}>
-        <Icon name={place.paid ? "check" : "info"} color={color.forest} />
+        <Icon name={place.confirmed ? "check" : "info"} color={color.forest} />
         <View style={styles.grow}>
           {place.title ? (
             <Txt variant="strong">
@@ -270,7 +282,13 @@ function dockOf({
   asked: boolean;
   stacked: boolean;
 }) {
-  if (view.outcome) return <OutcomeDock outcome={view.outcome} onPickup={onPickup} onPayment={onPayment} />;
+  if (view.outcome) {
+    const { pickup, payment } = view.outcome;
+    return (pickup ?? payment) ? (
+      <OutcomeDock outcome={view.outcome} onPickup={onPickup} onPayment={onPayment} />
+    ) : null;
+  }
+  if (asked) return null;
   const follow = over
     ? over.follow
     : pending === null
@@ -319,7 +337,7 @@ function dockOf({
         </View>
       </>
     );
-  return share && view.share?.first && !asked ? (
+  return share && view.share?.first ? (
     <Button label={share.label} onPress={share.onPress} testID="plan-share-first" />
   ) : null;
 }
@@ -346,10 +364,10 @@ export function PlanPage({
   const stacked = useStacked();
   const outcome = view?.outcome ?? null;
   const over = outcome || asPlan ? null : (view?.over ?? null);
-  // What became of a place that's gone is its page's to say, never the plan's.
-  const place = view?.over ? null : (view?.place ?? null);
+  // What became of a place that's gone is its page's to say, never the plan's: but that its payment isn't settled.
+  const place = view?.over ? view.over.waiting : (view?.place ?? null);
   const paymentId = place?.paymentId ?? leave?.payment ?? null;
-  const pending = place?.paid ? null : paymentId;
+  const pending = place?.confirmed ? null : paymentId;
   const shared = view?.share ?? null;
   const share =
     shared && onShare && !over
@@ -361,7 +379,7 @@ export function PlanPage({
         }
       : null;
   const asked = leave !== null && leave.asking && leave.asked !== null;
-  const theirs = outcome !== null || over !== null || Boolean(place?.paid);
+  const theirs = outcome !== null || over !== null || Boolean(place?.confirmed);
   const dock = view ? dockOf({ view, over, pending, join, share, asked, stacked, onPayment, onPickup }) : null;
   return (
     <Screen
@@ -422,10 +440,18 @@ export function PlanPage({
           {view.offer?.reached ? <Fact icon="check" said={REACHED()} testID="plan-reached" /> : null}
           {view.tiers.length > 0 ? <Steps tiers={view.tiers} /> : null}
           {place?.paid ? <Sums place={place} /> : null}
-          {view.offer ? <Offer offer={view.offer} onTerms={onTerms} /> : null}
+          {view.offer ? (
+            <Offer
+              offer={view.offer}
+              joins={Boolean(view.join && join)}
+              ruled={Boolean(place?.paid)}
+              onTerms={onTerms}
+            />
+          ) : null}
           {paymentId !== null && (pending === null || view.join) ? (
             <Link
               label={tb(place?.refunding ? "plan.participation.refund" : "plan.participation.payment")}
+              chevron
               onPress={() => {
                 onPayment(paymentId);
               }}
@@ -485,14 +511,15 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   pressed: { opacity: 0.7 },
   hit: { width: touch, minHeight: touch, alignItems: "center", justifyContent: "center" },
-  facts: { gap: 10, borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 14 },
+  facts: { gap: 10 },
+  factsRule: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 14 },
   // Side by side where they fit, one under the other on a narrow phone or at large text.
   dates: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, rowGap: 8 },
   place: { flexDirection: "row", alignItems: "center", gap: 10 },
   ruled: { borderTopWidth: 1, borderTopColor: hairline.row },
   join: { flexDirection: "row", alignItems: "center", gap: 12 },
   joinStacked: { gap: 6 },
-  joinButton: { flexGrow: 1, flexShrink: 0, maxWidth: "60%" },
+  joinButton: { flexShrink: 0, minWidth: "48%", maxWidth: "60%" },
   waits: { textAlign: "center" },
   term: { gap: 2, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: hairline.row },
 });

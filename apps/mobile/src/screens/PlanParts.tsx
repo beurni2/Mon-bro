@@ -42,7 +42,7 @@ export function PagePrice({ price, children }: { price: PriceView; children?: Re
       <View style={styles.mark} />
       <View style={styles.priceWords}>
         <View accessible accessibilityLabel={priceSpoken(price)} style={styles.lines}>
-          <Txt>{price.label}</Txt>
+          <Txt>{price.label.text}</Txt>
           <Gently of={price.amount.text}>
             <Txt variant={stacked ? "amount" : "price"}>
               {price.amount.text}
@@ -82,13 +82,22 @@ export function CardPrice({ price }: { price: PriceView }) {
   );
 }
 
-/** « 5 sur 10 acheteurs confirmés », and its bar. */
-export function Progress({ progress, next }: { progress: ProgressView; next?: Said | null }) {
+/** « 5 sur 10 acheteurs confirmés », and its bar. `inCard`: a card is read as one, its count with the rest. */
+export function Progress({
+  progress,
+  next,
+  inCard = false,
+}: {
+  progress: ProgressView;
+  next?: Said | null;
+  inCard?: boolean;
+}) {
   return (
     <View
       style={styles.progress}
-      accessible
-      accessibilityLabel={[progress.spoken, next?.spoken].filter(Boolean).join(". ")}
+      {...(inCard
+        ? {}
+        : { accessible: true, accessibilityLabel: [progress.spoken, next?.spoken].filter(Boolean).join(". ") })}
       testID="plan-count"
     >
       <Txt>
@@ -128,7 +137,7 @@ export function Steps({ tiers }: { tiers: readonly TierView[] }) {
                 {tier.buyers}
                 <Room />
               </Txt>
-              {tier.current ? <Txt variant="sub">{tb("plan.marks.current")}</Txt> : null}
+              {tier.mark ? <Txt variant="sub">{tier.mark}</Txt> : null}
             </View>
             <Txt variant="strong" tone={tier.best ? "forest" : "ink"}>
               {tier.amount}

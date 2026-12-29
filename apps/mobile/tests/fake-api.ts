@@ -3914,6 +3914,8 @@ export type FakePlan = {
   terms?: string;
   /** The buyer's own place, the last, and its payment (`FakePayment`), which says whether it's confirmed (T34). */
   place?: {
+    /** A second place in the same plan has its own. */
+    id?: string;
     state: "paying" | "checking" | "confirmed" | "counted" | "ended";
     ended?: string;
     payment: string;
@@ -4102,17 +4104,20 @@ const mayLeave = (plan: FakePlan) =>
 
 /** `cancelParticipation` (F06): the place free at once, what was paid owed back. */
 function leaveAnswer(id: string): Response {
-  const plan = world.plans.find((one) => one.place && `par_${one.id}` === id);
+  const plan = world.plans.find((one) => one.place && placeId(one) === id);
   if (!plan?.place) return refusal(404, "NOT_FOUND");
   if (!mayLeave(plan)) return refusal(409, "STATE_CONFLICT");
   const paid = paymentOf(plan);
   const refund = paid?.state === "confirmed" ? { refund: { state: "due", amount: paid.amount } } : {};
   if (plan.place.state === "confirmed") plan.confirmed -= 1;
-  plan.place = { state: "ended", ended: "buyer_cancelled", payment: plan.place.payment, ...refund };
+  const { id: own, payment } = plan.place;
+  plan.place = { ...(own ? { id: own } : {}), state: "ended", ended: "buyer_cancelled", payment, ...refund };
   // Nothing more is to be done on the partner's page.
   if (paid) delete paid.payUrl;
   return json(201, { participation: participationBody(plan), server_time: world.priceTime });
 }
+
+const placeId = (plan: FakePlan) => plan.place?.id ?? `par_${plan.id}`;
 
 /** `Participation`: the buyer's own place, as its payment says. */
 function participationBody(plan: FakePlan) {
@@ -4123,7 +4128,7 @@ function participationBody(plan: FakePlan) {
   // A place confirmed keeps its amounts while its payment is looked at again.
   const isIn = paid.state === "confirmed" || state === "confirmed" || state === "counted";
   return {
-    id: `par_${plan.id}`,
+    id: placeId(plan),
     campaign_id: plan.id,
     state,
     ...(ended === undefined ? {} : { ended_because: ended }),
@@ -4185,7 +4190,8 @@ function joinAnswer(id: string, body: unknown): Response {
       startedAt: world.priceTime,
       plan: plan.id,
     });
-    plan.place = { state: "paying", payment, quote: String(sent.quote_id) };
+    const again = plan.place ? { id: `par_${plan.id}_${String(world.payments.length)}` } : {};
+    plan.place = { ...again, state: "paying", payment, quote: String(sent.quote_id) };
   }
   return json(202, { participation: participationBody(plan), resumed, server_time: world.priceTime });
 }

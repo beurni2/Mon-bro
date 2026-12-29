@@ -87,13 +87,15 @@ test("what a place commits to, with nothing chosen for the buyer (T28, T33, T38)
   expect(quotes(fan)).toHaveLength(1);
   expect(quotes(fan)[0]?.key).toBeTruthy();
   expect(spoken("join-total")).toBe("À payer maintenant, 3000 francs CFA");
-  expect(spoken("join-most")).toBe("Prix max. si le plan réussit, 13500 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum si le plan réussit, 13500 francs CFA");
   expect(spoken("join-left")).toBe("Reste à payer au maximum, 10500 francs CFA");
   expect(screen.getByText(tb("join.price.final.rest"))).toBeTruthy();
   expect(spoken("join-pickup")).toBe(
     "Retrait du samedi 12 décembre 2026 à 8 h au vendredi 18 décembre 2026 à 18 h · Gounghin",
   );
   expect(screen.getByTestId("join-pickup")).toHaveTextContent(/^Retrait du 12 au 18 décembre · Gounghin/u);
+  // Its last day and hour, before anything is paid (T4).
+  expect(plain(screen.getByTestId("join-pickup-last").props.children)).toBe("Dernier retrait le 18 décembre à 18 h.");
   expect(few(10)).toBeTruthy();
   expect(spoken("join-accept")).toBe("J’accepte de payer 13500 francs CFA au maximum, et les conditions du plan.");
   expect(screen.queryByTestId("join-collect")).toBeNull();
@@ -155,7 +157,7 @@ test("at its last instant it's asked for again: the same figures keep the box, o
   expect(quotes(fan)).toHaveLength(3);
   expect(screen.getByTestId("join-changed")).toHaveTextContent(/Un montant a changé/u);
   expect(spoken("join-total")).toBe("À payer maintenant, 3100 francs CFA, Avant · 3000 francs CFA");
-  expect(spoken("join-most")).toBe("Prix max. si le plan réussit, 13500 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum si le plan réussit, 13500 francs CFA");
   expect(said.mock.calls.map(([text]) => plain(text))).toEqual([
     "Un montant a changé. Vérifie-le, puis coche de nouveau la case.",
   ]);
@@ -466,7 +468,7 @@ test("what changed is said by the button too, with what each amount was, until i
   await pass(610_000);
   expect(spoken("join-total")).toBe("À payer maintenant, 3150 francs CFA, Avant · 3100 francs CFA");
   expect(spoken("join-fees")).toBe("Frais, 150 francs CFA, Avant · 100 francs CFA");
-  expect(spoken("join-most")).toBe("Prix max. si le plan réussit, 14500 francs CFA, Avant · 13500 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum si le plan réussit, 14500 francs CFA, Avant · 13500 francs CFA");
   expect(spoken("join-left")).toBe("Reste à payer au maximum, 11500 francs CFA, Avant · 10500 francs CFA");
   expect(spoken("join-accept")).toMatch(/14500 francs CFA au maximum.*Avant · 13500 francs CFA$/u);
   expect(waits()).toHaveTextContent(toCheck("amount"));
@@ -474,6 +476,28 @@ test("what changed is said by the button too, with what each amount was, until i
   expect(screen.queryByTestId("join-waits")).toBeNull();
   // The card stays where it was: the box doesn't move under the finger.
   expect(screen.getByTestId("join-changed")).toHaveTextContent(new RegExp(tb("join.changed.amount.accepted"), "u"));
+});
+
+test("with fees, the button says all that's taken: a deposit isn't (T38, T48)", async () => {
+  const fan = offered({ fees: 100 });
+  await open(fan);
+  expect(plain(pay().props.accessibilityLabel)).toBe("Payer 3100 francs CFA");
+  expect(pay()).toHaveTextContent(/^Payer\s3\s100\sF\sCFA/u);
+});
+
+test("the last instant to leave the plan passes: it's read again, and agreed to again (T33)", async () => {
+  const fan = offered();
+  fan.cancelBefore = new Date(Date.parse(world.priceTime) + 300_000).toISOString();
+  await open(fan);
+  await press("join-network-net_a");
+  await press("join-accept");
+  await pass(290_000);
+  expect([quotes(fan).length, ticked("join-accept")]).toEqual([1, true]);
+  await pass(20_000);
+  expect(quotes(fan)).toHaveLength(2);
+  expect(screen.getByText(/^On ne peut plus annuler depuis/u)).toBeTruthy();
+  expect(ticked("join-accept")).toBe(false);
+  expect(screen.getByTestId("join-changed")).toHaveTextContent(/Les conditions du plan ont changé/u);
 });
 
 test("past its last instant with nothing newer, no amount is offered (T1)", async () => {

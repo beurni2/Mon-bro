@@ -324,8 +324,11 @@ export function PlanScreen() {
   // What the plan becomes while it's open is said by ear too: no place left, places again, its end, its result, gone;
   // then the refund that moves, and the pickup once it's there.
   const stage = plan && stageAt(plan, now, plan.serverTime);
+  // Opened from the page of a place that's gone: that one alone. The place taken since says what becomes of it.
+  const asPlan = vue !== undefined && vue === plan?.place?.id;
   useNews(
-    gone ? "gone" : stage,
+    // On the page of a place that's gone, the plan isn't shown.
+    gone ? "gone" : view?.over && !view.outcome && !asPlan ? null : stage,
     gone ? tb("plan.gone") : view ? planNews(view) : undefined,
     focused,
     // The place they've just given back is no news to them.
@@ -335,7 +338,7 @@ export function PlanScreen() {
   const outcome = plan?.place?.paymentId ? view?.outcome : null;
   const refund = outcome?.rows.find(({ id }) => id === "refund");
   // Out of a plan that goes on, its page says the money's way back: not as they leave, which says it already.
-  const over = vue === "plan" || !view?.over?.refund ? null : view.over.line;
+  const over = asPlan || !view?.over?.refund ? null : view.over.line;
   const comesBack = refund ? `${refund.label}, ${refund.amount.spoken}` : over;
   useNews(comesBack, comesBack ?? undefined, focused);
   const pickup = outcome?.pickup ?? null;
@@ -354,9 +357,10 @@ export function PlanScreen() {
       outside={stage && isLive(stage) ? outside : null}
       stopped={gone ? null : stopped}
       stale={stale}
-      asPlan={vue === "plan"}
+      asPlan={asPlan}
       onPlan={() => {
-        router.push({ pathname: "/plans-d-offre/[id]", params: { id: planId, vue: "plan" } });
+        const from = plan?.place?.id;
+        router.push({ pathname: "/plans-d-offre/[id]", params: { id: planId, ...(from ? { vue: from } : {}) } });
       }}
       onTerms={() => {
         router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId } });

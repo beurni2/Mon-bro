@@ -2650,6 +2650,10 @@ export const isCampaignCard = (value: unknown): value is Record<string, unknown>
     isWhole(upfront.amount_xof, 1) &&
     isWhole(upfront.fees_xof, 0) &&
     upfront.total_xof === (upfront.amount_xof as number) + (upfront.fees_xof as number) &&
+    // The lowest its price can go, from a server that says it on a card.
+    (value.lowest_xof === undefined ||
+      (isWhole(value.lowest_xof, 1) &&
+        (value.lowest_xof as number) <= ((value.provisional_xof ?? value.final_xof ?? value.maximum_xof) as number))) &&
     (upfront.kind === "full"
       ? upfront.amount_xof === value.maximum_xof
       : (upfront.amount_xof as number) < (value.maximum_xof as number) &&
@@ -2703,6 +2707,7 @@ function isLadder(plan: Record<string, unknown>): boolean {
   return (
     areSteps(tiers, minimum, places) &&
     tiers[0]?.unit_xof === plan.maximum_xof &&
+    (plan.lowest_xof === undefined || plan.lowest_xof === tiers.at(-1)?.unit_xof) &&
     (upfront.kind === "full" || tiers.every((one) => one.unit_xof >= upfront.amount_xof)) &&
     (now === undefined
       ? marked.length === 0

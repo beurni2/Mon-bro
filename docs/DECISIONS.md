@@ -1156,10 +1156,11 @@ Decision:
 - **« Acheteurs confirmés »** replaces « paiements confirmés » (FQ7's default) on a buyer's pages, in the founder's words. It counts what it counted: payments the partner confirmed (T30).
 - **Each moment has its page:** the plan; « Ma participation »; a participation that's gone, with its money; the result. Coming back to a plan one left is « Participer de nouveau », reached from the plan and never offered on the cancelled participation; it goes through a new review, as any joining.
 - **At checkout, what isn't on the page isn't what's agreed to:** the provisional price left it, so it no longer empties the box when others pay. The maximum, the deposit, the fees, the most that's left and every term still do (T33).
-- **« 14 000 F »** for a plan's prices, as the mockups write them; « F CFA » for money paid, to pay now or coming back (T48).
+- **« 14 000 F »** for a plan's prices, as the mockups write them; « F CFA » for money paid, to pay now or coming back (T48). « Payer mon acompte » has no amount on it, as the mockup draws it: the sum is alone and large above, and said by ear. With fees, the button says it.
+- **Short days** (« Fin le 1er janv. ») on the cards and the plan's page, in full by ear; the last day and hour to collect, and to leave, in full at checkout before anything is paid (T4).
 Alternatives:
 - **Keep the amount paid now on each card, as T28 had it:** true, but it's the first thing the founder asked to take away.
 - **« Je participe » on the cancelled page, with a warning:** the fault itself.
 - **Animate every read of the page:** movement for nothing; only a count or a price that changes moves, and never on a phone that asks for less.
-Consequences: the public page (W01) takes the same words in the web lane's branch. The rules for the rest of the app that came with the message (photos first, one filled button, white grounds, short dates) are applied here first, and proposed for the other pages after. To undo: the pages and their words are in the commit before this one.
+Consequences: T4, T28 and T48 in `docs/INVARIANTS.md` and FQ7 in `docs/QUESTIONS.md` take these words in a pull request of their own, once this one is approved. The public page (W01) takes the same words in the web lane's branch. The rules for the rest of the app that came with the message (photos first, one filled button, white grounds, short dates) are applied here first, and proposed for the other pages after. To undo: the pages and their words are in the commit before this one.
 Links: ux §03, §10, §11, §13; spec §10, §11, §13; T28, T30, T33 to T37, T41, T48, T49, T50; ADR-085; FQ7, FQ9; KD1, KD2; `docs/plans/stage-6-app-redesign.md`.

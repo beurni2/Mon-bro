@@ -224,7 +224,7 @@ export function Screen({
       {dock ? (
         <View style={[styles.dock, { paddingBottom: 12 + (tabbed ? 0 : insets.bottom) }]}>{dock}</View>
       ) : !tabbed ? (
-        <View style={{ height: insets.bottom }} />
+        <View style={[{ height: insets.bottom }, plain && styles.plain]} />
       ) : null}
     </KeyboardAvoidingView>
   );

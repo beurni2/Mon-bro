@@ -2346,6 +2346,20 @@ test("the payout account: its network, two digits and whose it is, and nothing m
   expect(JSON.stringify(read)).not.toContain("SENTINEL");
 });
 
+test("the lowest a plan's price can go is an amount, no higher than its price, and its last step's (T28)", () => {
+  type Body = Record<string, unknown>;
+  const [page] = examples("listCampaigns") as Body[];
+  const line = (page?.items as Body[]).find((one) => one.state === "open") as Body;
+  const listed = (lowest_xof: unknown) => isCampaignPage({ ...page, items: [{ ...line, lowest_xof }] });
+  expect([undefined, 5_000, line.provisional_xof].map(listed)).toEqual([true, true, true]);
+  const above = (line.provisional_xof as number) + 1;
+  expect(["5000", 0, 5_000.5, null, above].map(listed)).toEqual([false, false, false, false, false]);
+  const plan = (examples("getCampaign") as Body[]).find((one) => one.state === "open") as Body;
+  const last = (plan.tiers as Body[]).at(-1)?.unit_xof as number;
+  const opened = (lowest_xof: unknown) => isCampaign({ ...plan, lowest_xof });
+  expect([undefined, last, last - 1, last + 1].map(opened)).toEqual([true, true, false, false]);
+});
+
 test("every example of a Plan d'offre passes its guard, and one whose money doesn't hold together is refused (B15, B16)", async () => {
   type Body = Record<string, unknown>;
   const pages = examples("listCampaigns") as Body[];

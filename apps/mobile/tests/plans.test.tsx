@@ -232,7 +232,8 @@ test("the server's word on it follows: the last payments being checked, then the
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
   await pass(61_000);
   expect(status()).toHaveTextContent(new RegExp(tb("plan.verifying.title"), "u"));
-  expect(price()).toBe(FAN_NOW);
+  // Nobody new can lower it: no lower price is promised any more.
+  expect(price()).toBe("Prix collectif provisoire, 13500 francs CFA. C’est le maximum");
   fan.ended = "unsuccessful";
   fan.confirmed = 7;
   await pass(31_000);

@@ -55,7 +55,7 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: PhotoSize
       photo={
         entry.image && kind
           ? {
-              uri: size === "wide" || size === "card" ? entry.image.wide : entry.image.thumb,
+              uri: size === "wide" ? entry.image.wide : size === "card" ? entry.image.card : entry.image.thumb,
               spoken: photoSpoken(entry.image.alt, kind),
             }
           : null

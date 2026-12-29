@@ -138,7 +138,7 @@ describe("leaving a plan (F06)", () => {
     expect(row("plan-refund-state")).toBe("Remboursement, À venir");
     // Said by ear too, once: the press was at the foot of the page, and it's written near its top.
     const left = said.mock.calls.map(([text]) => plain(text)).filter((text) => text.includes("annulée"));
-    expect(left).toEqual(["Participation annulée. Ton remboursement va partir. Montant à rembourser, 3000 francs CFA"]);
+    expect(left).toEqual(["Participation annulée. Ton argent va te revenir. Montant à rembourser, 3000 francs CFA"]);
     expect(screen.queryByTestId("plan-leave")).toBeNull();
     // What was paid isn't shown as still in it. Nothing invites him back on this page: its one button follows the money.
     expect([screen.queryByTestId("plan-sums"), screen.queryByTestId("plan-join")]).toEqual([null, null]);
@@ -161,6 +161,55 @@ describe("leaving a plan (F06)", () => {
     );
     await press("plan-join");
     expect(screen).toHavePathname(`${page(fan)}/payer`);
+  });
+
+  test("who came back, and leaves again, is told so on the same page, with the money that comes back", async () => {
+    const fan = joined();
+    await open(page(fan));
+    await press("plan-leave");
+    await press("plan-leave-confirm");
+    await press("plan-open");
+    expect(screen.queryByTestId("plan-place")).toBeNull();
+    // Paid from there: this page is under the payment's.
+    fan.place = { id: "par_second", state: "confirmed", payment: `pay_${fan.id}` };
+    await readAgain();
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.participation.confirmed.short")));
+    await press("plan-leave");
+    await press("plan-leave-confirm");
+    expect(sent("POST", "/v1/participations/par_second/cancellation")).toHaveLength(1);
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.title")));
+    expect(screen.getByTestId("plan-refund")).toBeTruthy();
+    expect(screen.queryByTestId("plan-join")).toBeNull();
+  });
+
+  test("the question has the page's one filled button, whatever the payment", async () => {
+    const fan = joined({}, "to_verify");
+    await open(page(fan));
+    expect(screen.getByTestId("plan-payment")).toBeTruthy();
+    await press("plan-leave");
+    expect(screen.getByTestId("plan-leave-confirm")).toBeTruthy();
+    expect(screen.queryByTestId("plan-payment")).toBeNull();
+    await press("plan-leave-keep");
+    expect(screen.getByTestId("plan-payment")).toBeTruthy();
+  });
+
+  test("left while the partner hadn't said: the plan's page says so, and takes no second payment (T35)", async () => {
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const fan = joined({}, "pending");
+    await open(page(fan));
+    await press("plan-leave");
+    await press("plan-leave-confirm");
+    // The plan isn't on this page any more: what becomes of it isn't said here.
+    said.mockClear();
+    fan.suspended = true;
+    await readAgain();
+    expect(said.mock.calls.map(([text]) => plain(text)).join(" ")).not.toContain("nouveaux acheteurs");
+    fan.suspended = false;
+    await press("plan-open");
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("payments.once")));
+    expect(screen.queryByTestId("plan-join")).toBeNull();
+    await press("plan-payment");
+    expect(screen).toHavePathname(`/paiements/pay_${fan.id}`);
   });
 
   test("its answer is said at once, before the plan is read again", async () => {
