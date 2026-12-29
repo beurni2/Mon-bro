@@ -12,7 +12,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { campaignEligibility } from "./authz/campaigns.ts";
-import { registrationPage, type RegistrationQuery } from "./branch-products.ts";
+import { registrationOf, registrationPage, type RegistrationQuery } from "./branch-products.ts";
 import { fold } from "./catalog-text.ts";
 import type { Deps } from "./deps.ts";
 import { photoList, photosOf, signPhotos } from "./photos.ts";
@@ -319,7 +319,7 @@ export async function listStudioBranchProducts(
     if (branch === undefined) return { refusal: "NOT_FOUND" as const };
     // The filters this read declares, alone: the staff's own list has one more.
     const { state, cursor, limit } = request.query as Pick<RegistrationQuery, "state" | "cursor" | "limit">;
-    return registrationPage(deps, tx, branchId, {
+    return registrationPage(tx, branchId, {
       ...(state === undefined ? {} : { state }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(limit === undefined ? {} : { limit }),
@@ -327,5 +327,8 @@ export async function listStudioBranchProducts(
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  return send(reply, 200, "studio", "BranchProductPage", answer.page);
+  return send(reply, 200, "studio", "BranchProductPage", {
+    items: answer.rows.map((row) => registrationOf(deps, row)),
+    ...(answer.nextCursor === undefined ? {} : { next_cursor: answer.nextCursor }),
+  });
 }

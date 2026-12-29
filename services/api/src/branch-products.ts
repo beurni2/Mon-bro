@@ -1,4 +1,5 @@
-// Mes produits (the contract's listBranchProducts, registerBranchProducts and updateBranchProducts;
+// Mes produits (the contract's registerBranchProducts and updateBranchProducts; what its list and a product's own page read
+// and save beside it, a price and a count, is ./branch-product-page.ts;
 // M07; cat §5, §11.1, §12.1; ADR-044, ADR-053; T6, T7, T20, T54, T55, T64, T65;
 // docs/plans/stage-2-registrations.md): the published variants a branch says it sells, each in a
 // condition, each registration the branch's own.
@@ -30,20 +31,28 @@ import { newId } from "./ids.ts";
 import { jobDue } from "./jobs.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
-import { send } from "./respond.ts";
 import { lockVariants, type Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
-type State = "active" | "paused" | "removed";
-type Availability = "unknown" | "available" | "unavailable";
-type Rejection = "not_published" | "archived" | "family" | "condition_not_allowed" | "version_conflict" | "removed";
+export type State = "active" | "paused" | "removed";
+export type Availability = "unknown" | "available" | "unavailable";
+export type Rejection =
+  "not_published" | "archived" | "family" | "condition_not_allowed" | "version_conflict" | "removed";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
+const ACTIONS = {
+  pause: "branch_product.pause",
+  resume: "branch_product.resume",
+  confirm: "branch_product.confirm",
+  set_availability: "branch_product.set_availability",
+  remove: "branch_product.remove",
+} as const;
+
 // ---- Reading.
 
-interface RegistrationRow {
+export interface RegistrationRow {
   readonly id: string;
   readonly branch_id: string;
   readonly merchant_id: string;
@@ -69,7 +78,7 @@ interface RegistrationRow {
  * The registrations `rest` selects: a fragment after `WHERE`, its condition then any `ORDER BY` and
  * `LIMIT`, on the registration `p` (its published version's title is `published_title`).
  */
-async function registrationRows(
+export async function registrationRows(
   tx: postgres.TransactionSql,
   rest: postgres.PendingQuery<postgres.Row[]>,
 ): Promise<RegistrationRow[]> {
@@ -93,7 +102,7 @@ async function registrationRows(
 }
 
 /** A registration as the branch's staff read it (the contract's BranchProduct). */
-function registrationOf(deps: Deps, row: RegistrationRow): Record<string, unknown> {
+export function registrationOf(deps: Deps, row: RegistrationRow): Record<string, unknown> {
   if (row.published === null) throw new Error("branch-products: a registered variant without a published version");
   return {
     id: row.id,
@@ -116,16 +125,17 @@ function registrationOf(deps: Deps, row: RegistrationRow): Record<string, unknow
 }
 
 /** The branch's facts, and the caller as the policy judges them for `action` there, at the clock now. */
-async function mayAt(
+export async function mayAt(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   branchId: string,
   action: "branch.read" | "catalog.register",
+  hold = true,
 ): Promise<{ readonly person: Person; readonly now: ServerNow; readonly merchantId: string } | Refused> {
   const facts = await branchFacts(tx, branchId);
   if (facts === null) return { refusal: "NOT_FOUND" };
-  const who = await allowed(deps, tx, request, { action, branch: facts });
+  const who = await allowed(deps, tx, request, { action, branch: facts }, hold);
   return "refusal" in who ? who : { ...who, merchantId: facts.merchantId };
 }
 
@@ -138,17 +148,16 @@ export interface RegistrationQuery {
 }
 
 /**
- * A page of a branch's registrations (the contract's BranchProductPage), for whoever the caller has
- * let read them: by its variant's published title in French order, then condition (new first), then
+ * A page of a branch's registrations, for whoever the caller has let read them (Studio's BranchProductPage, and the
+ * shop's own with prices and counts: ./branch-product-page.ts): by its variant's published title in French order, then condition (new first), then
  * id; filtered by state and availability. The cursor is the last registration's id; `invalid` when it
  * names none of the branch's.
  */
 export async function registrationPage(
-  deps: Deps,
   tx: postgres.TransactionSql,
   branchId: string,
   query: RegistrationQuery,
-): Promise<{ readonly page: Record<string, unknown> } | { readonly invalid: "cursor" }> {
+): Promise<{ readonly rows: RegistrationRow[]; readonly nextCursor?: string } | { readonly invalid: "cursor" }> {
   const limit = query.limit ?? 20;
   let after: { title: string; condition: Condition; id: string } | null = null;
   if (query.cursor !== undefined) {
@@ -171,32 +180,7 @@ export async function registrationPage(
   );
   const items = rows.slice(0, limit);
   const last = rows.length > limit ? items.at(-1) : undefined;
-  return {
-    page: {
-      items: items.map((row) => registrationOf(deps, row)),
-      ...(last === undefined ? {} : { next_cursor: last.id }),
-    },
-  };
-}
-
-/**
- * A branch's registrations for its staff (listBranchProducts; M07), as `registrationPage` lists them.
- * Another branch's, or a missing one, NOT_FOUND (T7).
- */
-export async function listBranchProducts(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<FastifyReply> {
-  const { branch_id: branchId } = request.params as { branch_id: string };
-  const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayAt(deps, tx, request, branchId, "branch.read");
-    if ("refusal" in who) return who;
-    return registrationPage(deps, tx, branchId, request.query as RegistrationQuery);
-  });
-  if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  return send(reply, 200, "branch", "BranchListedProductPage", answer.page);
+  return { rows: items, ...(last === undefined ? {} : { nextCursor: last.id }) };
 }
 
 // ---- Writing.
@@ -237,6 +221,133 @@ export async function registrationChanged(
       availability: row.availability,
     },
   });
+}
+
+/** Who writes a registration, under which request, and when. */
+export interface By {
+  readonly personId: string;
+  readonly requestId: string;
+  readonly now: ServerNow;
+}
+
+/** What names a registration that stands: its branch, variant and condition. */
+interface RegistrationKey {
+  readonly branchId: string;
+  readonly variantId: string;
+  readonly condition: Condition;
+}
+
+/** The branch's registration of a variant in a condition, active or paused, locked for its change (T24); null with none. */
+export async function lockRegistration(
+  tx: postgres.TransactionSql,
+  key: RegistrationKey,
+): Promise<RegistrationFacts | null> {
+  const [row] = await tx<RegistrationFacts[]>`
+    SELECT id, branch_id, variant_id, condition, state, availability, version FROM app.branch_product
+    WHERE branch_id = ${key.branchId} AND variant_id = ${key.variantId} AND condition = ${key.condition}
+      AND state <> 'removed'
+    FOR NO KEY UPDATE
+  `;
+  return row ?? null;
+}
+
+/**
+ * Registers a variant at the branch, active and confirmed now, with its audit and its event; or answers false, writing
+ * nothing, when one stands in the way, waiting first for a command that is making it.
+ */
+export async function addRegistration(
+  tx: postgres.TransactionSql,
+  row: RegistrationKey & { readonly id: string; readonly availability: Availability },
+  by: By,
+): Promise<boolean> {
+  const at = pgInstant(by.now.epochMicroseconds);
+  const inserted = await tx`
+    INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                    registered_at, updated_at, version)
+    VALUES (${row.id}, ${row.branchId}, ${row.variantId}, ${row.condition}, 'active', ${row.availability},
+            ${at}, ${at}, ${at}, 1)
+    ON CONFLICT (branch_id, variant_id, condition) WHERE state <> 'removed' DO NOTHING
+    RETURNING id
+  `;
+  if (inserted.length === 0) return false;
+  await audit(tx, {
+    actorId: by.personId,
+    action: "branch_product.register",
+    targetType: "branch_product",
+    targetId: row.id,
+    reason: null,
+    requestId: by.requestId,
+    now: by.now,
+  });
+  await registrationChanged(
+    tx,
+    {
+      id: row.id,
+      branch_id: row.branchId,
+      variant_id: row.variantId,
+      condition: row.condition,
+      state: "active",
+      availability: row.availability,
+      version: 1,
+    },
+    { requestId: by.requestId, now: by.now, made: true },
+  );
+  return true;
+}
+
+/**
+ * Writes a locked registration's change, its audit and, when demand reads it otherwise, its event. Whether it may
+ * grant again: the caller then calls `nowCounted`, once, after its writes.
+ */
+export async function changeRegistration(
+  tx: postgres.TransactionSql,
+  row: RegistrationFacts,
+  next: { readonly state: State; readonly availability: Availability; readonly confirm: boolean },
+  action: (typeof ACTIONS)[keyof typeof ACTIONS],
+  by: By,
+): Promise<boolean> {
+  const at = pgInstant(by.now.epochMicroseconds);
+  const [written] = await tx<RegistrationFacts[]>`
+    UPDATE app.branch_product
+    SET state = ${next.state}, availability = ${next.availability},
+        confirmed_at = CASE WHEN ${next.confirm} THEN ${at}::timestamptz ELSE confirmed_at END,
+        version = version + 1, updated_at = ${at}
+    WHERE id = ${row.id}
+    RETURNING id, branch_id, variant_id, condition, state, availability, version
+  `;
+  if (written === undefined) throw new Error("branch-products: a locked registration went missing");
+  await audit(tx, {
+    actorId: by.personId,
+    action,
+    targetType: "branch_product",
+    targetId: row.id,
+    reason: null,
+    requestId: by.requestId,
+    now: by.now,
+  });
+  // The outbox tells what demand reads (state, availability); a confirmation alone changes neither.
+  if (written.state === row.state && written.availability === row.availability) return false;
+  await registrationChanged(tx, written, { requestId: by.requestId, now: by.now });
+  // A pause, a removal or "unavailable" admits nothing; a resume or availability again may.
+  return written.state === "active" && written.availability !== "unavailable";
+}
+
+/**
+ * What a count, or units received, say of the product the branch registered (ADR-090): none on hand, and it's
+ * unavailable; some, and one marked unavailable is available again. A registration it already agrees with, or none, is
+ * left as it is. The registration's lock comes before the stock line's (T24).
+ */
+export async function stockSays(
+  tx: postgres.TransactionSql,
+  row: RegistrationFacts | null,
+  onHand: number,
+  by: By,
+): Promise<void> {
+  if (row === null || (onHand === 0) === (row.availability === "unavailable")) return;
+  const next = { state: row.state, availability: onHand === 0 ? "unavailable" : "available", confirm: false } as const;
+  if (await changeRegistration(tx, row, next, ACTIONS.set_availability, by)) {
+    await nowCounted(tx, row.branch_id, by.requestId, by.now);
+  }
 }
 
 /** A batch's receipt: the policy again on a replay, so a caller who has lost the branch since gets the refusal (T7). */
@@ -370,7 +481,7 @@ export async function namedEntries(tx: postgres.TransactionSql, ids: readonly st
  * The rejection a selection meets, or none: not published (no entry, or never published, a family's
  * draft too, so it answers as a missing id, T7), a family, archived, a condition it doesn't allow.
  */
-function rejectionOf(selection: Selection, named: Named | undefined): Rejection | undefined {
+export function rejectionOf(selection: Selection, named: Named | undefined): Rejection | undefined {
   if (named === undefined || !named.published) return "not_published";
   if (named.kind === "family") return "family";
   if (named.conditions === null || named.stage_one === null) return "not_published";
@@ -425,7 +536,7 @@ export async function registerBranchProducts(
     const who = await mayAt(deps, tx, request, branchId, "catalog.register");
     if ("refusal" in who) return who;
     const named = await namedEntries(tx, variantIds);
-    const at = pgInstant(who.now.epochMicroseconds);
+    const by = { personId: who.person.userId, requestId: request.id, now: who.now };
     const made = new Map<string, { id: string; made: boolean }>();
     let written = false;
     // The inserts in variant, then condition, order, so two batches at one branch never wait on each
@@ -439,50 +550,25 @@ export async function registerBranchProducts(
       // The insert, or the registration in the way. A change batch holds the variant shared too, so it
       // may remove that one between the two reads: then the insert is tried again, and finds room.
       let held: { id: string } | undefined;
-      let inserted: { id: string }[] = [];
-      for (let attempt = 0; inserted.length === 0 && held === undefined; attempt += 1) {
+      let inserted = false;
+      for (let attempt = 0; held === undefined; attempt += 1) {
         if (attempt === 3) throw new Error("branch-products: a registration in the way kept going missing");
-        inserted = await tx<{ id: string }[]>`
-          INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
-                                          registered_at, updated_at, version)
-          VALUES (${id}, ${branchId}, ${selection.variant_id}, ${selection.condition}, 'active', ${availability},
-                  ${at}, ${at}, ${at}, 1)
-          ON CONFLICT (branch_id, variant_id, condition) WHERE state <> 'removed' DO NOTHING
-          RETURNING id
-        `;
-        if (inserted.length > 0) break;
+        inserted = await addRegistration(
+          tx,
+          { id, branchId, variantId: selection.variant_id, condition: selection.condition, availability },
+          by,
+        );
+        if (inserted) break;
         [held] = await tx<{ id: string }[]>`
           SELECT id FROM app.branch_product
           WHERE branch_id = ${branchId} AND variant_id = ${selection.variant_id}
             AND condition = ${selection.condition} AND state <> 'removed'
         `;
       }
-      if (inserted.length > 0) {
+      if (inserted) {
         made.set(`${selection.variant_id} ${selection.condition}`, { id, made: true });
         // Only a registration that may grant can admit the branch to anything; the predicate decides what.
         written ||= availability !== "unavailable";
-        await audit(tx, {
-          actorId: who.person.userId,
-          action: "branch_product.register",
-          targetType: "branch_product",
-          targetId: id,
-          reason: null,
-          requestId: request.id,
-          now: who.now,
-        });
-        await registrationChanged(
-          tx,
-          {
-            id,
-            branch_id: branchId,
-            variant_id: selection.variant_id,
-            condition: selection.condition,
-            state: "active",
-            availability,
-            version: 1,
-          },
-          { requestId: request.id, now: who.now, made: true },
-        );
         continue;
       }
       if (held === undefined) throw new Error("branch-products: a registration in the way went missing");
@@ -508,7 +594,7 @@ export async function registerBranchProducts(
  * (T46), and the worker's look at the alerts its prices reach, since one kept from before counts again
  * (./price-alert-jobs.ts).
  */
-async function nowCounted(
+export async function nowCounted(
   tx: postgres.TransactionSql,
   branchId: string,
   requestId: string,
@@ -552,14 +638,6 @@ function changed(change: Change, row: Locked): { state: State; availability: Ava
       return { state: "removed", availability: row.availability, confirm: false };
   }
 }
-
-const ACTIONS = {
-  pause: "branch_product.pause",
-  resume: "branch_product.resume",
-  confirm: "branch_product.confirm",
-  set_availability: "branch_product.set_availability",
-  remove: "branch_product.remove",
-} as const;
 
 /**
  * Changes a branch's registrations (updateBranchProducts; M07; cat §5.2, §5.3), as one command (T54).
@@ -608,7 +686,7 @@ export async function updateBranchProducts(
     if ("refusal" in who) return who;
     if (locked.length !== ids.length) return { refusal: "NOT_FOUND" };
     const byId = new Map(locked.map((row) => [row.id, row]));
-    const at = pgInstant(who.now.epochMicroseconds);
+    const by = { personId: who.person.userId, requestId: request.id, now: who.now };
     const results: Result[] = [];
     let moved = false;
     for (const change of body.changes) {
@@ -633,30 +711,7 @@ export async function updateBranchProducts(
         results.push({ outcome: "unchanged", row: sent, registrationId: row.id });
         continue;
       }
-      const [written] = await tx<RegistrationFacts[]>`
-        UPDATE app.branch_product
-        SET state = ${next.state}, availability = ${next.availability},
-            confirmed_at = CASE WHEN ${next.confirm} THEN ${at}::timestamptz ELSE confirmed_at END,
-            version = version + 1, updated_at = ${at}
-        WHERE id = ${row.id}
-        RETURNING id, branch_id, variant_id, condition, state, availability, version
-      `;
-      if (written === undefined) throw new Error("branch-products: a locked registration went missing");
-      await audit(tx, {
-        actorId: who.person.userId,
-        action: ACTIONS[change.action],
-        targetType: "branch_product",
-        targetId: row.id,
-        reason: null,
-        requestId: request.id,
-        now: who.now,
-      });
-      // The outbox tells what demand reads (state, availability); a confirmation alone changes neither.
-      if (written.state !== row.state || written.availability !== row.availability) {
-        await registrationChanged(tx, written, { requestId: request.id, now: who.now });
-        // A pause, a removal or "unavailable" admits nothing; a resume or availability again may.
-        moved ||= written.state === "active" && written.availability !== "unavailable";
-      }
+      if (await changeRegistration(tx, row, next, ACTIONS[change.action], by)) moved = true;
       results.push({ outcome: "changed", row: sent, registrationId: row.id });
     }
     // A registration resumed or available again: the open requests the branch is admitted to now and

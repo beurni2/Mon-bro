@@ -270,6 +270,8 @@ describe("a line's price (app.price_lines), each term turned off alone", () => {
       made(await counter.recorded(at, { reason: "count", counted_on_hand: found, expected_version: 3 }));
       kit.clock.advance(24 * HOUR_MS);
       const later = { ...at, owner: await counter.again(at.owner) };
+      // A count of none also marks the product unavailable (ADR-090), said back here: the free unit alone decides.
+      if (found === 0) await daily.change(later, pack, "set_availability", { availability: "available" });
       await daily.confirm(later, pack, 150_000);
       expect(await reasonOf(later, pack), String(found)).toBe(reason);
     }

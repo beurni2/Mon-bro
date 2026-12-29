@@ -279,6 +279,18 @@ describe("a product archived while a plan holds units of it (FQ78)", () => {
     expect(await answered({ reason: "count", counted_on_hand: 4, expected_version: 3 })).toEqual(taken);
     expect(await answered({ reason: "received", quantity: 1 })).toEqual(refused);
     expect(await answered({ reason: "shelf_sale", quantity: 1 })).toEqual(refused);
+    // None left: what the branch registered of it stays as it was, since an archived product's only waits to go (0018).
+    const registered = () => kit.sql`
+      SELECT availability, version FROM app.branch_product WHERE branch_id = ${boutique.branchId} AND variant_id = ${fan}`;
+    const before = await registered();
+    const line = async () =>
+      (
+        await kit.sql<{ version: number }[]>`
+        SELECT version FROM app.branch_stock WHERE branch_id = ${boutique.branchId} AND variant_id = ${fan}`
+      )[0]?.version;
+    expect(await answered({ reason: "count", counted_on_hand: 0, expected_version: await line() })).toEqual(taken);
+    expect(await answered({ reason: "count", counted_on_hand: 4, expected_version: await line() })).toEqual(taken);
+    expect(await registered()).toEqual(before);
     // Its used ones, which no plan has, have no line and get none.
     expect((await answered({ reason: "discrepancy", condition: "used", quantity: 1, note: "Cassé" }))[0]).not.toBe(201);
     // The loss waits for the line while the plan ends: there's nothing left to say it of.
