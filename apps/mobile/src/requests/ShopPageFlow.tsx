@@ -7,7 +7,7 @@
 // when (T49, T52). Closed today is the server's clock against the shop's hours (T1, T4), moved on
 // while the page is open.
 // Its prices of the day (Stage 3, slice 4b) come with the page: each leaves at its last instant by the
-// server's clock (T1, T2), and « Comparer » opens that pack in Le Prix du Jour, in the buyer's own zones.
+// server's clock (T1, T2), and its card, « Comparer », opens that pack in Le Prix du Jour, in the buyer's own zones.
 // Its Plans d'offre (Stage 6, slice 11) come with it too, a section apart (T66): each opens its own page, and leaves at
 // its end. Others pay meanwhile, so while there's one the page is read again as a plan's is.
 // Its heart keeps the branch in Favoris (Stage 3, slice 9; src/saved/SavedFlow.tsx).

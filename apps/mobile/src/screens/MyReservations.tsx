@@ -4,8 +4,8 @@
 // - Each reservation is one card (`ReservationCard`): its state's badge, the product's title, « Wend
 //   Électronique · Pissy », « Neuf · quantité 1 » beside the catalog photo when there is one, as F38 and
 //   F01 draw them (the list carries the product since the api lane's PR #184); to collect, « À payer au
-//   retrait » with the amount and « Avant le 3 décembre à 14 h »; then « Voir ma réservation », its one
-//   page, whatever its state (docs/plans/simple-reservation.md).
+//   retrait » with the amount and « Avant le 3 décembre à 14 h ». The whole card opens « Ma réservation », its one
+//   page, whatever its state (docs/plans/stage-6-app-reservations.md).
 // - « À retirer », then « Historique », each only when it has something; the first's cards without
 //   the badge its heading already is, the second's saying when each ended (docs/plans/simple-home.md).
 //   None to collect, one card says so.
@@ -16,40 +16,22 @@
 // outlined button, to one that ended a text button; the deadline beside its clock; offline, part 3's
 // notice look with « Réessayer » across it and the words F06 draws.
 // Every word comes from src/requests/reservationWords.ts; this file only draws it.
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import { allSimulated } from "../payments/paymentWords.ts";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
-import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, hairline } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
-import { MediaHead } from "./Find.tsx";
+import { color } from "../ui/theme.ts";
+import { Room, Txt } from "../ui/Txt.tsx";
+import { EntryPhoto } from "./Find.tsx";
 import { Simulated } from "./Payments.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
-/** « À payer au retrait » and the amount at the row's end, as F38 draws them; the amount under its label
- * when the text is large for the screen (T51), as `Rows` does. Not a node of its own for a screen
- * reader: the card's words are heard once, as one. */
-function PayRow({ amount, testID }: { amount: string; testID: string }) {
-  const stacked = useStacked();
-  return (
-    <View style={stacked ? styles.payStacked : styles.payRow} testID={testID}>
-      <Txt variant="sub" style={stacked ? undefined : styles.grow}>
-        {tb("reserve.payTitle")}
-      </Txt>
-      <Txt variant="strong" style={stacked ? undefined : styles.end}>
-        {amount}
-      </Txt>
-    </View>
-  );
-}
-
-/** One reservation (F38's card, F01's on Accueil). The card's words are read as one, its photo
- * silent, since the title names the product; « Voir ma réservation » names the product it opens. */
+/** One reservation, on Accueil and in Mes réservations: its photo, its product, its shop, what's to pay and by when;
+ * the whole card opens it, as a plan's does. Read as one, its photo silent, since the title names the product. */
 export function ReservationCard({
   card,
   onOpen,
@@ -63,65 +45,75 @@ export function ReservationCard({
   /** « Simulation » is over the cards, for them all (T44). */
   simulationSaid?: boolean;
 }) {
+  const stacked = useStacked();
+  const id = `reservation-card-${card.id}`;
+  const simulated = card.simulated && !simulationSaid;
   return (
-    <Card testID={`reservation-card-${card.id}`}>
-      {card.simulated && !simulationSaid ? <Simulated /> : null}
-      <View
-        style={styles.stack}
-        accessible
-        accessibilityLabel={stateSaid ? card.spokenStateSaid : card.spoken}
-        testID={`reservation-card-${card.id}-words`}
-      >
+    <Pressable
+      onPress={() => {
+        onOpen(card.id);
+      }}
+      accessibilityRole="link"
+      accessibilityLabel={[
+        tb("reserve.open"),
+        // Money that isn't real is always said (T44).
+        simulated ? tb("payments.simulated") : null,
+        stateSaid ? card.spokenStateSaid : card.spoken,
+      ]
+        .filter(Boolean)
+        .join(". ")}
+      style={({ pressed }) => (pressed ? styles.pressed : null)}
+      testID={`${id}-open`}
+    >
+      <Card testID={id}>
+        {simulated ? <Simulated /> : null}
         {stateSaid ? null : (
           <View style={styles.badges}>
-            <Badge label={card.badge} testID={`reservation-card-${card.id}-state`} />
+            <Badge label={card.badge} testID={`${id}-state`} />
           </View>
         )}
-        {/* The photo beside the title, the branch and the line, as F38 and part 5's F05 draw it; the
-            card is read as one, so the photo isn't read again. */}
-        <MediaHead photo={card.photo} photoHidden>
-          <Txt variant="section">{card.title}</Txt>
-          <Txt variant="sub">{card.place}</Txt>
-          <Txt variant="sub" style={styles.semibold} testID={`reservation-card-${card.id}-line`}>
-            {card.line}
-          </Txt>
-        </MediaHead>
-        {card.pay ? <PayRow amount={card.pay.text} testID={`reservation-card-${card.id}-pay`} /> : null}
-        {card.deadline || card.held || card.ended ? (
-          <View style={card.pay ? styles.ruled : undefined}>
-            {card.deadline ? (
-              // Beside its clock, as part 5's F06 draws it; not DateLine, whose own label would be heard
-              // apart from the card's words, read as one.
-              <View style={styles.inline}>
-                <Icon name="clock" color={color.ink} />
-                <Txt
-                  variant="sub"
-                  style={[styles.grow, styles.semibold]}
-                  testID={`reservation-card-${card.id}-deadline`}
-                >
-                  {card.deadline.text}
-                </Txt>
-              </View>
-            ) : null}
-            {card.held ? <Txt testID={`reservation-card-${card.id}-held`}>{card.held}</Txt> : null}
-            {card.ended ? (
-              <Txt variant="sub" testID={`reservation-card-${card.id}-ended`}>
-                {card.ended.text}
-              </Txt>
-            ) : null}
+        <View style={styles.inline}>
+          {stacked ? null : <EntryPhoto entry={card.photo} size="row" quiet />}
+          <View style={styles.grow}>
+            <Txt variant="strong">
+              {card.title}
+              <Room />
+            </Txt>
+            <Txt variant="sub">{card.place}</Txt>
+            <Txt variant="sub" testID={`${id}-line`}>
+              {card.line}
+            </Txt>
+          </View>
+          <Icon name="forward" color={color.ink} />
+        </View>
+        {card.pay ? (
+          <View testID={`${id}-pay`}>
+            <Txt variant="sub">{tb("reserve.payTitle")}</Txt>
+            {/* At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51). */}
+            <Txt variant={stacked ? "section" : "amount"}>
+              {card.pay.text}
+              <Room />
+            </Txt>
           </View>
         ) : null}
-      </View>
-      <Button
-        kind={card.live ? "secondary" : "text"}
-        label={tb("reserve.open")}
-        spoken={tb("reserve.openLabel", { title: card.title })}
-        onPress={() => {
-          onOpen(card.id);
-        }}
-        testID={`reservation-card-${card.id}-open`}
-      />
-    </Card>
+        {card.deadline ? (
+          // Not a line of its own for a screen reader: the card is heard as one.
+          <View style={styles.when}>
+            <Icon name="clock" color={color.forest} />
+            <Txt variant="strong" style={styles.grow} testID={`${id}-deadline`}>
+              {card.deadline.text}
+              <Room />
+            </Txt>
+          </View>
+        ) : null}
+        {card.held ? <Txt testID={`${id}-held`}>{card.held}</Txt> : null}
+        {card.ended ? (
+          <Txt variant="sub" testID={`${id}-ended`}>
+            {card.ended.text}
+          </Txt>
+        ) : null}
+      </Card>
+    </Pressable>
   );
 }
 
@@ -202,14 +194,9 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 4 },
-  inline: { flexDirection: "row", alignItems: "center", gap: 8 },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
-  semibold: { fontFamily: "SourceSans3_600SemiBold" },
-  ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12, gap: 4 },
-  // `Rows`' row (src/ui/Card.tsx), without a node of its own for a screen reader.
-  payRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingVertical: 10 },
-  payStacked: { gap: 2, paddingVertical: 10 },
+  inline: { flexDirection: "row", alignItems: "center", gap: 12 },
+  when: { flexDirection: "row", alignItems: "center", gap: 8 },
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start" },
+  pressed: { opacity: 0.7 },
   grow: { flex: 1 },
-  end: { flex: 1, textAlign: "right" },
 });

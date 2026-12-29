@@ -66,7 +66,14 @@ async function press(testID: string) {
   await settle();
 }
 
-const text = (testID: string) => String(screen.getByTestId(testID).props.children);
+const text = (testID: string) => {
+  const children: unknown = screen.getByTestId(testID).props.children;
+  // The room kept after a last word (src/ui/Txt.tsx `Room`) isn't one of its words.
+  return [children]
+    .flat()
+    .filter((one) => typeof one === "string")
+    .join("");
+};
 
 const PISSY = "bq_wend_pissy";
 const GOUNGHIN = "bq_wend_gounghin";
@@ -132,14 +139,14 @@ test("an offer's « Voir la boutique » opens its branch's page, and Back return
   expect(text("shop-name")).toBe("Wend Électronique");
   expect(text("shop-place")).toBe("Pissy · Ouagadougou");
   expect(screen.getByText(tb("shop.standing.verified.line"))).toBeTruthy();
-  expect(text("shop-address")).toBe("Rue fictive 12, Pissy");
-  expect(text("shop-landmark")).toBe("Face à la pharmacie fictive");
+  expect(text("shop-address-0")).toBe("Rue fictive 12, Pissy");
+  expect(text("shop-address-1")).toBe("Repère · Face à la pharmacie fictive");
   expect(text("shop-hours-0")).toBe("Lundi–vendredi · 8\u00A0h–18\u00A0h");
   // The categories by the catalog's names; one it doesn't name is left out.
   expect(text("shop-categories")).toBe("Électronique");
   expect(screen.getByText(tb("shop.reviews"))).toBeTruthy();
   expect(screen.getByLabelText("Retrait, 3 / 5")).toBeTruthy();
-  expect(screen.getByText("Novembre 2026")).toBeTruthy();
+  expect(screen.getByText(/Novembre 2026/u)).toBeTruthy();
   expect(screen.getByText("Merci pour votre retour.")).toBeTruthy();
   expect(screen.queryByTestId("shop-confirm-pickup")).toBeNull();
   await fireEvent.press(screen.getByLabelText(tb("shop.pageTitle")));
@@ -282,26 +289,28 @@ const frontPrice = (n: number, amount: number, confirmedAt = "2026-12-09T07:40:0
   expires_at: `2026-12-${confirmedAt.startsWith("2026-12-08") ? "09" : "10"}${confirmedAt.slice(10)}`,
 });
 const pricesShown = () =>
-  screen.queryAllByTestId(/^shop-price-prq_/u).map((one) => String(one.props.testID).slice("shop-price-".length));
+  screen.queryAllByTestId(/^day-pack-var_riz_\d+$/u).map((one) => String(one.props.testID).slice("day-pack-".length));
 
-test("the shop's prices of the day: the three latest, then all; « Comparer » opens that exact pack (Stage 3, slice 4b; T4, T64)", async () => {
-  const prices = [14_500, 5_700, 16_500, 32_000].map((amount, index) => frontPrice(index + 1, amount));
+test("the shop's prices of the day: the four latest, then all, each on its card, which opens that exact pack's prices (Stage 3, slice 4b; T4, T64)", async () => {
+  const prices = [14_500, 5_700, 16_500, 32_000, 9_000].map((amount, index) => frontPrice(index + 1, amount));
   shops({ page: { prices, price_count: prices.length } });
   signIn();
   await open(`/boutique/${PISSY}`);
   const section = screen.getByTestId("shop-prices");
-  expect(section).toHaveTextContent(/14 500 F CFA/u);
-  expect(section).toHaveTextContent(/En stock · confirmé aujourd’hui à 07:40/u);
-  expect(section).toHaveTextContent(tb("daily.retail"), { exact: false });
-  expect(pricesShown()).toEqual(["prq_1", "prq_2", "prq_3"]);
+  expect(section).toHaveTextContent(/14 500 F/u);
+  expect(section).toHaveTextContent(/Confirmé aujourd’hui à 07:40/u);
+  expect(pricesShown()).toEqual(["var_riz_1", "var_riz_2", "var_riz_3", "var_riz_4"]);
   await press("shop-prices-all");
-  expect(pricesShown()).toEqual(["prq_1", "prq_2", "prq_3", "prq_4"]);
+  expect(pricesShown()).toEqual(["var_riz_1", "var_riz_2", "var_riz_3", "var_riz_4", "var_riz_5"]);
   expect(screen.queryByTestId("shop-prices-all")).toBeNull();
-  await press("shop-compare-prq_2");
+  // The price's kind, and what a press on a card does, are on the page (T49).
+  expect(screen.getByText(tb("daily.retail"))).toBeTruthy();
+  expect(screen.getAllByText(tb("daily.compare")).length).toBeGreaterThan(0);
+  await press("day-pack-var_riz_2");
   expect(sent("GET", "/v1/daily-prices/var_riz_2")).toHaveLength(1);
 });
 
-test("« Comparer » goes back to that pack's comparison when the page was opened from it, with the zones added there (T17)", async () => {
+test("a price of the day goes back to that pack's comparison when the page was opened from it, with the zones added there (T17)", async () => {
   signIn();
   follow(RIZ, [{ shop: "Wend", zone: ouaga2000, amount: 14_000, confirmedAt: "2026-12-09T07:40:00.000Z" }]);
   shops({ page: { prices: [{ ...frontPrice(1, 14_000), variant: cardOfEntry(RIZ) }], price_count: 1 } });
@@ -312,7 +321,7 @@ test("« Comparer » goes back to that pack's comparison when the page was opene
   await press(`publish-zone-${ouaga2000.id}`);
   await press("zones-done");
   await press(`day-shop-qte_wend_var_riz_25`);
-  await press("shop-compare-prq_1");
+  await press(`day-pack-${RIZ.id}`);
   expect(testRouter.canGoBack()).toBe(false);
   expect(screen.getByTestId("day-zones")).toHaveTextContent(/Ouaga 2000/u);
   expect(screen.getByTestId("day-summary")).toHaveTextContent(/14 000 F CFA/u);
@@ -321,7 +330,7 @@ test("« Comparer » goes back to that pack's comparison when the page was opene
 test("a price past its last instant leaves the shop's page, which is read again; with none, nothing is said of them (T2)", async () => {
   shops({ page: { prices: [frontPrice(1, 14_500), frontPrice(2, 5_700, "2026-12-08T08:00:20Z")], price_count: 2 } });
   await open(`/boutique/${PISSY}`);
-  expect(pricesShown()).toEqual(["prq_1", "prq_2"]);
+  expect(pricesShown()).toEqual(["var_riz_1", "var_riz_2"]);
   shops({ page: { prices: [], price_count: 0, server_time: "2026-12-09T08:00:21Z" } });
   const before = pages(PISSY).length;
   await settle(10_000);
@@ -329,6 +338,39 @@ test("a price past its last instant leaves the shop's page, which is read again;
   expect(pricesShown()).toEqual([]);
   expect(screen.queryByTestId("shop-prices")).toBeNull();
   expect(pages(PISSY)).toHaveLength(before + 1);
+});
+
+test("the shop's photos lead its page, each opened large; none, « Pas de photo »; none of a closed shop's (F59; T9)", async () => {
+  const photo = (name: string) => ({ url: `https://photos.example/${name}.webp`, width: 1200, height: 900 });
+  shops({ front: { photos: [photo("facade")] } });
+  await open(`/boutique/${PISSY}`);
+  const facade = await screen.findByTestId("shop-photo");
+  expect(String(facade.props.accessibilityLabel)).toContain(tb("shop.photoOf", { name: "Wend Électronique" }));
+  await fireEvent.press(facade);
+  await fireEvent(screen.getByTestId("shop-photo-whole-box"), "layout", {
+    nativeEvent: { layout: { width: 360, height: 640 } },
+  });
+  const drawn = screen.getByTestId("shop-photo-whole-image").props as { source: { uri: string }[] };
+  expect(drawn.source).toEqual([expect.objectContaining({ uri: "https://photos.example/facade.webp" })]);
+  // It's the shop's own: no kind, which is the catalog's to say (T71).
+  expect(screen.queryByText(tb("find.photoKind.exact"), { includeHiddenElements: true })).toBeNull();
+  await fireEvent.press(screen.getByTestId("shop-photo-whole-close"));
+
+  shops({ front: { photos: [photo("facade"), photo("rayon")] } });
+  queryClient.clear();
+  await open(`/boutique/${PISSY}`);
+  expect(await screen.findByTestId("shop-photo-2")).toBeTruthy();
+
+  shops();
+  queryClient.clear();
+  await open(`/boutique/${PISSY}`);
+  expect(await screen.findByText(tb("find.photoNone"), { includeHiddenElements: true })).toBeTruthy();
+
+  shops({ front: { standing: "closed", photos: [photo("facade")] } });
+  queryClient.clear();
+  await open(`/boutique/${PISSY}`);
+  expect(await screen.findByText(tb("shop.standing.closed.title"))).toBeTruthy();
+  expect(screen.queryByTestId("shop-photo")).toBeNull();
 });
 
 test("a branch that welcomes no buyer for now keeps its details and its reviews; a restricted one says so (F59; FQ42)", async () => {
@@ -340,7 +382,7 @@ test("a branch that welcomes no buyer for now keeps its details and its reviews;
   await open(`/boutique/${PISSY}`);
   expect(await screen.findByText(tb("shop.standing.closed.title"))).toBeTruthy();
   expect(screen.getByTestId("shop-no-reservations")).toBeTruthy();
-  expect(screen.getByTestId("shop-address")).toBeTruthy();
+  expect(screen.getByTestId("shop-address-0")).toBeTruthy();
   expect(screen.getByTestId("shop-review-rev_1")).toBeTruthy();
   expect(screen.queryByText(tb("shop.response"))).toBeNull();
   shops({ front: { standing: "restricted" } });

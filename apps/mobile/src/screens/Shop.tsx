@@ -1,25 +1,29 @@
-// B31 · La boutique (ux §27; spec §18, §20; FQ42, FQ44, FQ52; docs/plans/stage-2-app-storefront.md),
-// as handoff 3's part 1 draws it (F56 Fiche, F57 Autre succursale, F58 Fermée aujourd'hui, F59
-// Inactive ou restreinte): the branch's name and place, « Changer de succursale », what Mon Bro checked,
-// the address, the landmark and the week, the categories, its prices of the day (Stage 3, slice 4b), its Plans
-// d'offre that run (Stage 6, slice 11), what the shop offers now, and the reviews of completed purchases. It draws only what the public projection
-// says (T9); what waits for a buyer's way to do it is left out: « Signaler cet avis » (the contract's report
-// is the shop's), and the shop's photo (no frame draws one). Every word comes from
-// src/requests/shopWords.ts, src/daily/dayWords.ts or strings/buyer.json.
+// B31 · La boutique (ux §27; spec §18, §20; FQ42, FQ44, FQ52; docs/plans/stage-2-app-storefront.md), under the founder's
+// design rules of 29 December 2026 (ADR-088; docs/plans/stage-6-app-reservations.md): the shop's photo, its name and
+// place and what it sells, what Mon Bro checked, where it is and when it opens, its other branches, its prices of the
+// day and its Plans d'offre, each on the card its own page draws, then the reviews of completed purchases. It draws only
+// what the projection says (T9); « Signaler cet avis » is left out (the contract's report is the shop's). Every word
+// comes from src/requests/shopWords.ts, src/daily/dayWords.ts or strings/buyer.json.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import type { ShopReviewView, ShopView } from "../requests/shopWords.ts";
-import { Button } from "../ui/Button.tsx";
-import { ActionCard, Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { ActionCard, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { CatalogPhoto } from "../ui/CatalogPhoto.tsx";
+import { ProductPhotos } from "../ui/CatalogPhotos.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen, useLabAnchor } from "../ui/Screen.tsx";
-import { hairline } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { color } from "../ui/theme.ts";
+import { Room, Txt } from "../ui/Txt.tsx";
+import { photosWords } from "./Find.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
+import { Packs } from "./PackTile.tsx";
 import { Simulated } from "./Payments.tsx";
+import { Panel } from "./PlanParts.tsx";
 import { PlanTile } from "./PlanTile.tsx";
+import { Whereabouts } from "./Whereabouts.tsx";
 
 export type ShopReviewsProps =
   | { kind: "loading" }
@@ -46,7 +50,7 @@ export type ShopPageProps = {
   /** « Électronique · Maison », once the catalog's names are read. */
   categories: string;
   reviews: ShopReviewsProps;
-  /** Its prices of the day: whether all are shown or the first three, and one pack's comparison. */
+  /** Its prices of the day: whether all are shown or the first four, and one pack's comparison. */
   prices: { all: boolean; onAll: () => void; onCompare: (variantId: string) => void };
   /** Its Plans d'offre: whether all are shown or the first three, and one plan's page. */
   plans: { all: boolean; onAll: () => void; onOpen: (id: string) => void };
@@ -59,10 +63,9 @@ export type ShopPageProps = {
 function Branches({ others, branches }: Pick<ShopPageProps, "branches"> & { others: ShopView["others"] }) {
   return (
     <>
-      <Button
-        kind="secondary"
-        icon="shop"
+      <Link
         label={tb("shop.change")}
+        role="button"
         expanded={branches.open}
         onPress={branches.onToggle}
         testID="shop-change"
@@ -85,20 +88,54 @@ function Branches({ others, branches }: Pick<ShopPageProps, "branches"> & { othe
   );
 }
 
-/** One review (F56): « Achat vérifié » with the purchase's month, the five ratings kept apart (spec
- * §20), the text, then the shop's one response. */
+/** The shop's photos at the top, each opening large; « Pas de photo » in their place without one (FQ19). */
+function Photos({ view }: { view: ShopView }) {
+  const { photos } = view;
+  // A shop that welcomes no buyer for now shows none, as on its public page (F59).
+  if (view.standing === "closed") return null;
+  const words = photosWords();
+  if (photos.length === 0)
+    return (
+      <CatalogPhoto
+        photo={null}
+        words={{ kind: null, none: tb("find.photoNone"), failed: words.failed }}
+        size="card"
+        testID="shop-photo"
+      />
+    );
+  return (
+    <ProductPhotos
+      photos={photos.map((url) => ({
+        small: url,
+        large: url,
+        kind: null,
+        spoken: tb("shop.photoOf", { name: view.name }),
+      }))}
+      size="card"
+      words={{ ...words, one: tb("shop.photo") }}
+      testID="shop-photo"
+    />
+  );
+}
+
+/** One review (F56): « Achat vérifié » with the purchase's month, the text, the five ratings kept apart (spec
+ * §20), then the shop's one response. */
 function Review({ review }: { review: ShopReviewView }) {
   return (
     <Card testID={`shop-review-${review.id}`}>
-      <Badge label={tb("receipt.verified")} />
-      <Txt variant="fine">{review.month}</Txt>
-      <Rows bare rows={review.rows} closed={review.text !== null || review.response !== null} />
-      {review.text ? <Txt>{review.text}</Txt> : null}
+      <View style={styles.line} accessible>
+        <Icon name="check" color={color.forest} size={20} />
+        <Txt variant="sub" style={styles.words}>
+          {tb("shop.reviewed", { month: review.month })}
+        </Txt>
+      </View>
+      {review.text ? <Txt variant="strong">{review.text}</Txt> : null}
+      <Rows bare plain rows={review.rows} />
       {review.response ? (
-        <>
+        <Panel testID={`shop-response-${review.id}`}>
           <Txt variant="strong">{tb("shop.response")}</Txt>
           <Txt>{review.response}</Txt>
-        </>
+        </Panel>
       ) : null}
     </Card>
   );
@@ -142,44 +179,26 @@ function Reviews({ reviews }: { reviews: ShopReviewsProps }) {
   );
 }
 
-/** The latest prices shown before « Voir tous les prix », as the shop's public page shows them (W03); and the plans
- * soonest to close, before « Voir tout ». */
-const FIRST_PRICES = 3;
+/** The latest prices shown before « Voir tous les prix », two rows of them; and the plans soonest to close, before
+ * « Voir tout ». */
+const FIRST_PRICES = 4;
 const FIRST_PLANS = 3;
 
-/** The shop's prices of the day (Stage 3, slice 4b; spec §18), in handoff 6's plain lines (its F20): the
- * exact pack, the price, when it was confirmed, and « Comparer ». One with none says nothing of them. */
+/** The shop's prices of the day (Stage 3, slice 4b; spec §18), drawn as Le Prix du Jour draws a pack (ADR-088): its
+ * photo, its name, the shop's price and when it was confirmed; a press compares it. One with none says nothing of
+ * them. */
 function Prices({ list, prices }: { list: ShopView["prices"]; prices: ShopPageProps["prices"] }) {
-  const stacked = useStacked();
   // The Lab's « Plusieurs prix » state opens at the list (src/ui/Screen.tsx `OpensAtAnchor`).
   const anchor = useLabAnchor();
   if (list.length === 0) return null;
   const shown = prices.all ? list : list.slice(0, FIRST_PRICES);
   return (
-    <View ref={anchor} testID="shop-prices">
+    <View ref={anchor} style={styles.group} testID="shop-prices">
       <Txt variant="section" accessibilityRole="header">
         {tb("daily.title")}
       </Txt>
       <Txt variant="sub">{tb("daily.retail")}</Txt>
-      {shown.map((one) => (
-        <View key={one.id} style={[styles.price, stacked && styles.stacked]} testID={`shop-price-${one.id}`}>
-          <View accessible accessibilityLabel={one.spoken} style={stacked ? undefined : styles.words}>
-            <Txt variant="strong">{one.title}</Txt>
-            {one.detail === "" ? null : <Txt variant="sub">{one.detail}</Txt>}
-            <Txt variant="strong">{one.amount}</Txt>
-            <Txt variant="sub">{one.says}</Txt>
-          </View>
-          <Link
-            label={tb("daily.compare")}
-            accessibilityLabel={tb("daily.compareOf", { product: one.title })}
-            onPress={() => {
-              prices.onCompare(one.variantId);
-            }}
-            style={stacked ? undefined : styles.compare}
-            testID={`shop-compare-${one.id}`}
-          />
-        </View>
-      ))}
+      <Packs packs={shown} onOpen={prices.onCompare} />
       {shown.length < list.length ? (
         <Link label={tb("daily.all")} role="button" onPress={prices.onAll} testID="shop-prices-all" />
       ) : null}
@@ -193,7 +212,7 @@ function Plans({ view, plans }: { view: ShopView; plans: ShopPageProps["plans"] 
   if (view.plans.length === 0) return null;
   const shown = plans.all ? view.plans : view.plans.slice(0, FIRST_PLANS);
   return (
-    <View ref={anchor} style={styles.plans} testID="shop-plans">
+    <View ref={anchor} style={styles.group} testID="shop-plans">
       <Txt variant="section" accessibilityRole="header">
         {tb("plans.offers")}
       </Txt>
@@ -214,22 +233,12 @@ function Plans({ view, plans }: { view: ShopView; plans: ShopPageProps["plans"] 
   );
 }
 
-/** The address with its landmark, and the week, closed today said inside it (F58). */
+/** Where it is and when it opens, closed today said with them (F58). */
 function Details({ view }: { view: ShopView }) {
+  if (view.address === null && view.landmark === null && view.hours.length === 0) return null;
   return (
     <Card testID="shop-details">
-      <Txt variant="section">{tb("shop.address")}</Txt>
-      <Txt testID="shop-address">{view.address}</Txt>
-      <Txt variant="sub" testID="shop-landmark">
-        {view.landmark}
-      </Txt>
-      <Txt variant="section">{tb("shop.hours")}</Txt>
-      {view.hours.length === 0 ? <Txt variant="sub">{tb("shop.noHours")}</Txt> : null}
-      {view.hours.map((line, index) => (
-        <Txt key={line} variant={index === 0 ? "body" : "sub"} testID={`shop-hours-${String(index)}`}>
-          {line}
-        </Txt>
-      ))}
+      <Whereabouts address={view.address} landmark={view.landmark} hours={view.hours} id="shop" />
       {view.closed ? (
         <StatusCard inside icon="clock" title={tb("shop.closedToday")} testID="shop-closed-today">
           <Txt accessibilityLabel={view.closed.next.spoken}>{view.closed.next.text}</Txt>
@@ -237,6 +246,30 @@ function Details({ view }: { view: ShopView }) {
         </StatusCard>
       ) : null}
     </Card>
+  );
+}
+
+/** « Boutique vérifiée · Adresse et façade examinées. » in one line; what limits a shop, on a card of its own. */
+function Standing({ standing }: { standing: ShopView["standing"] }) {
+  if (standing === "verified")
+    return (
+      <View style={styles.line} accessible testID="shop-standing">
+        <Icon name="check" color={color.forest} />
+        <View style={styles.words}>
+          <Txt variant="strong">{tb("shop.standing.verified.title")}</Txt>
+          <Txt variant="sub">{tb("shop.standing.verified.line")}</Txt>
+        </View>
+      </View>
+    );
+  return (
+    <StatusCard
+      icon={standing === "closed" ? "shop" : "check"}
+      edge={standing === "closed" ? undefined : "confirmed"}
+      title={tb(`shop.standing.${standing}.title`)}
+      testID="shop-standing"
+    >
+      <Txt>{tb(`shop.standing.${standing}.line`)}</Txt>
+    </StatusCard>
   );
 }
 
@@ -299,30 +332,24 @@ export function ShopPage(props: ShopPageProps) {
       ) : null}
       {view ? (
         <>
+          <Photos view={view} />
           <View style={styles.head}>
             <Txt variant="title" testID="shop-name">
               {view.name}
+              <Room />
             </Txt>
             <Txt variant="sub" testID="shop-place">
               {view.place}
             </Txt>
+            {props.categories ? (
+              <Txt variant="sub" testID="shop-categories">
+                {props.categories}
+              </Txt>
+            ) : null}
           </View>
-          {view.others.length > 0 ? <Branches others={view.others} branches={props.branches} /> : null}
-          <StatusCard
-            icon={view.standing === "closed" ? "shop" : "check"}
-            edge={view.standing === "closed" ? undefined : "confirmed"}
-            title={tb(`shop.standing.${view.standing}.title`)}
-            testID="shop-standing"
-          >
-            <Txt>{tb(`shop.standing.${view.standing}.line`)}</Txt>
-          </StatusCard>
+          <Standing standing={view.standing} />
           <Details view={view} />
-          {props.categories ? (
-            <View style={styles.section}>
-              <Txt variant="section">{tb("shop.categories")}</Txt>
-              <Txt testID="shop-categories">{props.categories}</Txt>
-            </View>
-          ) : null}
+          {view.others.length > 0 ? <Branches others={view.others} branches={props.branches} /> : null}
           <Prices list={view.prices} prices={props.prices} />
           <Plans view={view} plans={props.plans} />
           {view.standing === "closed" ? (
@@ -344,18 +371,8 @@ export function ShopPage(props: ShopPageProps) {
 }
 
 const styles = StyleSheet.create({
-  plans: { gap: 12 },
-  head: { gap: 4 },
-  section: { gap: 8 },
+  group: { gap: 12 },
+  head: { gap: 2 },
+  line: { flexDirection: "row", alignItems: "center", gap: 8 },
   words: { flex: 1 },
-  compare: { alignSelf: "center" },
-  price: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: hairline.row,
-  },
-  stacked: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
 });

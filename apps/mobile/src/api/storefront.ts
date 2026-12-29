@@ -1,7 +1,7 @@
 // A branch's public storefront, read from the server's own public projection (`PublicStorefront`, the
 // contract's; T9). The app keeps no list of public fields of its own that could drift from W03's: each
 // screen shows what `publicFront` takes of the answer, and the cache keeps it in memory only
-// (src/api/keys.ts). Its photos are left out: neither F42 nor F56 draws one.
+// (src/api/keys.ts). Its photos are read for B31 alone (`shopOf`): F42 draws none.
 // - M20 / Aperçu public (`GET /v1/branches/{id}/storefront-preview`, `StorefrontPreview`): what guests
 //   will see of a branch, for whoever holds `manage_branches` there
 //   (docs/plans/stage-1-app-pro-storefront.md).
@@ -18,6 +18,7 @@ import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isCampaignCard,
+  isPublicPhoto,
   isPublicStorefront,
   isStorefrontPreview,
   isStorefrontReviews,
@@ -91,6 +92,8 @@ export type FrontPrice = { id: string; entry: BuyerEntry; amount: number; confir
  * other branches, and the server's time (T1). */
 export type Shop = {
   front: PublicFront;
+  /** The branch's public photos, their addresses alone (T14), in the shop's order. */
+  photos: string[];
   prices: FrontPrice[];
   plans: PlanCard[];
   others: OtherBranch[];
@@ -99,6 +102,8 @@ export type Shop = {
 
 export const shopOf = (body: StorefrontBody): Shop => ({
   front: publicFront(body.storefront),
+  // One this version can't draw is left out, and the page stays.
+  photos: body.storefront.photos.filter(isPublicPhoto).map(({ url }) => url),
   prices: (body.prices ?? []).map((one) => ({
     id: one.id,
     entry: buyerVariant(one.variant),

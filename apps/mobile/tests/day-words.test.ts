@@ -103,12 +103,14 @@ test("a shop's own prices, in the server's order, each to its last instant (B31;
     [own("a", 14_500, "2026-12-09T08:40:00.000Z"), own("b", 9_000, "2026-12-08T09:00:00.000Z")],
     NOW,
   );
-  expect(views.map((one) => [one.id, plain(one.amount), plain(one.says)])).toEqual([
-    ["a", "14 500 F CFA", "En stock · confirmé aujourd’hui à 08:40"],
-  ]);
+  // `id` is the pack's: its card opens every shop's price of it.
+  expect(
+    views.map(({ id, tile }) => [id, plain(tile?.price ?? ""), plain(tile?.confirmed ?? ""), tile?.shops]),
+  ).toEqual([[RIZ.id, "14 500 F", "Confirmé aujourd’hui à 08:40", null]]);
   expect(plain(views[0]?.spoken ?? "")).toBe(
-    "Riz parfumé · Marque du Marché · sac de 25 kg. 14500 francs CFA. En stock · confirmé le mercredi 9 décembre 2026 à 08:40",
+    "Comparer. Riz parfumé · Marque du Marché · sac de 25 kg. 14500 francs CFA. En stock · confirmé le mercredi 9 décembre 2026 à 08:40",
   );
+  expect(views[0]?.press).toBe("Comparer");
 });
 
 test("a shop's price names the shop, its zone and when it was confirmed, heard with the full date (T4)", () => {
