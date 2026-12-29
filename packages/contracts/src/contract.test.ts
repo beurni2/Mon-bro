@@ -566,6 +566,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       "PrivatePhoto.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
+      "StorefrontPhoto.small_url",
       "StorefrontPhoto.url",
       // Stage 4: a proof an operator attached to a case, signed for the operator who reads it (T14).
       "StudioProof.url",
@@ -657,6 +658,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "OpeningHours.closes",
         "PublicStorefront.photos",
         "StorefrontPhoto.url",
+        "StorefrontPhoto.small_url",
         "StorefrontPhoto.width",
         "StorefrontPhoto.height",
         "PublicStorefront.category_ids",

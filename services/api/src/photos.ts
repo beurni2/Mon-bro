@@ -53,19 +53,22 @@ export async function photosOf(
 }
 
 /**
- * A photo's live public copy (db/migrations/0031): its key, its number and its size. Not the photo's own
- * id, which the shop's forms use and a public answer never carries (T9): nothing on the public path has it.
+ * A photo's live public copy (db/migrations/0031): its key, its number and its size, and the number of the
+ * small one made with it, or null when there's none yet (0107). Not the photo's own id, which the shop's forms
+ * use and a public answer never carries (T9): nothing on the public path has it.
  */
 export interface CopyFacts {
   readonly key: string;
   readonly copy: number;
+  readonly small: number | null;
   readonly width: number;
   readonly height: number;
 }
 
-/** The contract's StorefrontPhoto: a public copy's address and size, and nothing else. */
+/** The contract's StorefrontPhoto: a public copy's address and size, its small copy's address, and nothing else. */
 export interface StorefrontPhoto {
   readonly url: string;
+  readonly small_url?: string;
   readonly width: number;
   readonly height: number;
 }
@@ -76,7 +79,7 @@ export interface StorefrontPhoto {
  */
 export async function publicCopiesOf(tx: postgres.TransactionSql, branchId: string): Promise<CopyFacts[]> {
   return tx<CopyFacts[]>`
-    SELECT c.key, c.live AS copy, c.width, c.height
+    SELECT c.key, c.live AS copy, CASE WHEN c.small = c.live + 1 THEN c.small END AS small, c.width, c.height
     FROM app.branch_photo p JOIN app.branch_photo_copy c ON c.photo_id = p.upload_id
     WHERE p.branch_id = ${branchId} AND p.detached_at IS NULL AND c.live IS NOT NULL
     ORDER BY p.position, p.upload_id
@@ -90,6 +93,9 @@ export function publicPhotos(
 ): StorefrontPhoto[] {
   return copies.map((copy) => ({
     url: storage.publicUrl(PUBLIC_BUCKET.id, branchPhotoPath(copy.key, copy.copy)),
+    ...(copy.small === null
+      ? {}
+      : { small_url: storage.publicUrl(PUBLIC_BUCKET.id, branchPhotoPath(copy.key, copy.small)) }),
     width: copy.width,
     height: copy.height,
   }));

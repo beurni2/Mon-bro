@@ -53,11 +53,12 @@ export function derivativePath(imageId: string, number: number, side: number): s
 }
 
 /**
- * A storefront photo's public copy's path in the public bucket: the key drawn for its copies (never the
- * photo's own id, which the storefront doesn't show: T9), then the copy's number (taken before the copy is
- * put, never reused, so a URL never serves two pictures: ADR-046, ADR-056). The worker puts it and
- * removes it (../branch-photo-jobs.ts); the API names it, through `publicUrl`, only for a live copy of a
- * photo shown on a published storefront (../photos.ts `publicPhotos`).
+ * The path in the public bucket of a storefront photo's public copy, the large one or the small one, each
+ * at its own number (db/migrations/0107): the key drawn for its copies (never the photo's own id, which the
+ * storefront doesn't show: T9), then the copy's number (taken before the copy is put, never reused, so a
+ * URL never serves two pictures: ADR-046, ADR-056). The worker puts it and removes it
+ * (../branch-photo-jobs.ts); the API names it, through `publicUrl`, only for a live copy of a photo shown
+ * on a published storefront (../photos.ts `publicPhotos`).
  */
 export function branchPhotoPath(key: string, number: number): string {
   return `branch/${key}/${String(number)}.jpg`;
