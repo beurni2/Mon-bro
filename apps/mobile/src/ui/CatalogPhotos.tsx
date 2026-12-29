@@ -4,8 +4,8 @@
 // how many there are under it. Where the photo leads the page (`card`: a Plan d'offre, a pack's prices, an offer) they're
 // large, as the founder's mockup of 29 December 2026 draws the one, side by side: the edge of the next says there are
 // more, and each is loaded as the row comes near it (ADR-086, ADR-088). A press opens one large in the sheet the shops' own photos open in
-// (src/ui/PrivatePhoto.tsx), where « Photo suivante » goes round them. Each keeps its kind on its pill, small and
-// large (T71). The words come from the screens: src/screens/Find.tsx in tu, src/screens/Products.tsx in vous.
+// (src/ui/PrivatePhoto.tsx), where « Photo suivante » goes round them. « représentative » is on its pill, small
+// and large (T71). The words come from the screens: src/screens/Find.tsx in tu, src/screens/Products.tsx in vous.
 import { useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
@@ -14,7 +14,8 @@ import { CatalogPhoto, frameOf, KindTag, type PhotoSize } from "./CatalogPhoto.t
 import { WholePhoto, type PhotoWords } from "./PrivatePhoto.tsx";
 import { Txt } from "./Txt.tsx";
 
-/** One of them: the copy the page draws and the one that opens, its kind (null for a shop's own), and what a screen reader hears for it. */
+/** One of them: the copy the page draws and the one that opens, « représentative » when that's its kind (T71), and what
+ * a screen reader hears for it. */
 export type ShownPhoto = {
   small: string;
   large: string;
@@ -37,7 +38,9 @@ export type ProductPhotosWords = Omit<PhotoWords, "label" | "spoken"> & {
 /** A page's margin, the space between two large photos, and how much of the next one is in view. */
 const MARGIN = 16;
 const GAP = 8;
-const EDGE = 28;
+const EDGE = 58;
+/** For a shop's own, which reach their frames' edges. */
+const SHOP_EDGE = 28;
 
 /** What the sheet holds beside a photo: its kind, then « Photo suivante ». */
 const KIND_ROOM = 34;
@@ -66,12 +69,12 @@ export function ProductPhotos({
   const opener = useRef<ComponentRef<typeof View>>(null);
   const total = photos.length;
   const several = total > 1;
-  const large = several && size === "card";
+  const large = several && (size === "card" || size === "shop");
   // A large one's width, and the last one the row has come near: the second is in view from the start.
-  const across = useWindowDimensions().width - 2 * MARGIN - EDGE;
+  const across = useWindowDimensions().width - 2 * MARGIN - (size === "shop" ? SHOP_EDGE : EDGE);
   const [near, setNear] = useState(1);
-  const drawnAt = several && !large ? "strip" : size;
-  // Side by side they're as tall as one another: the main one fills its frame.
+  const drawnAt = !several || size === "shop" ? size : large ? "slide" : "strip";
+  // Side by side they're as tall as one another, by the main one's shape.
   const frame = frameOf(drawnAt, photos[0]?.shape);
   const drawn = photos.map((photo, index) => (
     <CatalogPhoto

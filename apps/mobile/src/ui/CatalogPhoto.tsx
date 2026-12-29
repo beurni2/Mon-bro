@@ -1,14 +1,15 @@
-// A catalog product's photo and head, as every handoff 4 frame draws them for the buyer and for
-// Espace Pro (`.catalogphoto`, `.imagekind`, `.mediahead` in the parts' style.css): the photo with its
-// kind on a pill, or « Pas de photo » in a small dashed box (FQ56, ADR-067); the head sets the title and its
-// lines beside the photo's column, their tops aligned, the photo under them when the text is large.
+// A catalog product's photo and head, for the buyer and for Espace Pro (`.catalogphoto`, `.imagekind`,
+// `.mediahead` in the style.css of handoff 4's parts): the photo, with « représentative » on a pill when it's of
+// a product like it (T71, ADR-091), or « Pas de photo » in a small dashed box (FQ56, ADR-067); the head sets the
+// title and its lines beside the photo's column, their tops aligned, the photo under them when the text is large.
 // The words come from the screens (src/screens/Find.tsx in tu, src/screens/Products.tsx in vous).
 // On a product's own page a press on it opens it large: src/ui/CatalogPhotos.tsx.
-// The picture itself fills its frame (the founder, 29 December 2026: « Products images are small in the cards »;
-// docs/plans/stage-6-app-bigger-photos.md), whole: the white the server puts round it in its square is left outside.
+// The product stands large and whole with air round it, as the founder's mockup draws it (29 December 2026;
+// docs/plans/stage-6-app-bigger-photos.md): the white the server puts round it in its square doesn't count.
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, useWindowDimensions, View, type ImageStyle } from "react-native";
 
+import { useInFront } from "../api/focus.ts";
 import { useOnline } from "../api/online.ts";
 import { BADGE_ROOM, keepShortWords, useStacked } from "./Card.tsx";
 import { Icon } from "./Icon.tsx";
@@ -23,42 +24,56 @@ const NONE_COLUMN = 92;
 const NARROW = 360;
 
 /** `card` across a card or a page: over a plan's words (the founder's mockups of 29 December 2026), at the top of a
- * pack's prices and of an offer (ADR-088); `wide` the same, under a head's words at large text; `tile` over a price of
- * Accueil or of Le Prix du Jour, beside another; `small` in a head's photo column; `row` before a line's words (handoff
- * 6's B10), one width with a photo or without, so the words of every line start together; `strip` one of a product's
- * several photos, side by side. */
-export type PhotoSize = "small" | "wide" | "row" | "strip" | "card" | "tile";
+ * pack's prices and of an offer (ADR-088); `wide` the same, under a head's words at large text; `shop` a shop's own, at
+ * the top of its page; `tile` over a price of Accueil or of Le Prix du Jour, beside another; `small` in a head's photo
+ * column; `row` before a line's words (handoff 6's B10), one width with a photo or without, so the words of every line
+ * start together; of a product's several photos, side by side, `slide` where the photo leads the page and `strip` a small
+ * one. */
+export type PhotoSize = "small" | "wide" | "row" | "strip" | "card" | "slide" | "shop" | "tile";
 
-/** How wide a frame is for its height: the picture's own shape between these two, so that it fills it; `plain` while
- * its shape isn't known. The tiles' are all alike, so that the words under them start together. */
-const LARGE = { from: 4 / 3, to: 16 / 9, plain: 16 / 10 };
-const SMALL = { from: 1, to: 4 / 3, plain: 1 };
-const FRAMES: Record<PhotoSize, { from: number; to: number; plain: number }> = {
+/** The room a picture has in its frame, as shares of the frame's width: how wide and how tall it's drawn at most, and
+ * the air over and under it. The product stands whole on white with air all round, as the founder's mockup has it: two
+ * thirds of its card's width. `least`: the frame's own height leaves a short picture, for the words it may hold. */
+type Room = { wide: number; tall: number; least: number; air: number };
+const LARGE: Room = { wide: 0.68, tall: 0.56, least: 0.3, air: 0.045 };
+/** A frame narrower than the page, so that the edge of the next picture is in view; the picture is as wide as alone. */
+const SLIDE: Room = { wide: 0.84, tall: 0.68, least: 0.3, air: 0.05 };
+const SMALL: Room = { wide: 0.92, tall: 0.86, least: 0.5, air: 0.04 };
+/** The tiles' frames are all alike, so that the words under them start together. */
+const TILE: Room = { wide: 0.76, tall: 0.68, least: 0.68, air: 0.08 };
+const ROOMS: Record<Exclude<PhotoSize, "shop">, Room> = {
   card: LARGE,
   wide: LARGE,
-  tile: { from: 5 / 4, to: 5 / 4, plain: 5 / 4 },
+  slide: SLIDE,
+  tile: TILE,
   small: SMALL,
   row: SMALL,
   strip: SMALL,
 };
-export const frameOf = (size: PhotoSize, shape: number | undefined): number => {
-  const { from, to, plain } = FRAMES[size];
-  return shape === undefined ? plain : Math.min(Math.max(shape, from), to);
-};
 
-/** The white on each side of a public copy, a square with the picture whole in its middle (the contract's
- * `CatalogImage`), as a share of its side; and how much larger than its frame the picture is drawn, so that no line of
- * that white is left at its edge once pixels are rounded. */
+/** How wide a shop's own photo's frame is for its height: the photo reaches its edges, whole. */
+const SHOP = 16 / 10;
+
+/** How wide a frame is for its height: as tall as its picture, `shape` times as wide as tall, needs. A picture whose
+ * shape isn't known has a square one's. */
+export function frameOf(size: PhotoSize, shape = 1): number {
+  if (size === "shop") return SHOP;
+  const { wide, tall, least, air } = ROOMS[size];
+  return 1 / (Math.min(Math.max(wide / shape, least), tall) + 2 * air);
+}
+
+/** The white on each side of a catalog photo's public copy, a square with the picture whole in its middle (the
+ * contract's `CatalogImage`), as a share of its side. */
 const WHITE = 1 / 20;
-const OVER = 1.01;
 const percent = (share: number): `${number}%` => `${String(Math.round(share * 1e4) / 100) as `${number}`}%`;
 
-/** Where the square goes so that the picture in it, `shape` times as wide as tall, fills a frame `frame` times as wide
- * as tall, and is whole. The square itself, while the shape isn't known. */
-export function squareIn(frame: number, shape: number | undefined): ImageStyle {
-  if (shape === undefined) return { width: "100%", height: "100%" };
+/** Where the square goes in a frame `frame` times as wide as tall, so that the picture in it is as large as its room
+ * lets it be, whole. */
+export function squareIn(size: PhotoSize, frame: number, shape = 1): ImageStyle {
+  if (size === "shop") return { position: "absolute", width: "100%", height: "100%", left: 0, top: 0 };
+  const { wide, air } = ROOMS[size];
   const held = 1 - 2 * WHITE;
-  const across = OVER / Math.max(held * Math.min(1, shape), frame * held * Math.min(1, 1 / shape));
+  const across = Math.min(wide / Math.min(1, shape), (1 / frame - 2 * air) / Math.min(1, 1 / shape)) / held;
   const down = across * frame;
   return {
     position: "absolute",
@@ -72,16 +87,18 @@ export function squareIn(frame: number, shape: number | undefined): ImageStyle {
 /** How long before a photo that couldn't be loaded is asked for again, each time (ux §22: a weak connection). */
 const AGAIN_MS = [2_000, 6_000];
 
-/** A photo that couldn't be loaded is asked for again by itself, twice, then once the network is back; `failed` once
- * nothing more is tried. Offline there's nothing to wait for. */
+/** A photo that couldn't be loaded is asked for again by itself, twice; then each time the network is back or the app
+ * is in front again. `failed` once nothing more is tried. Offline there's nothing to wait for. */
 function useTries(uri: string) {
   const online = useOnline();
-  const start = { uri, online, turn: 0, tries: 0, lost: false };
+  const inFront = useInFront();
+  const able = online && inFront;
+  const start = { uri, able, turn: 0, tries: 0, lost: false };
   const [at, setAt] = useState(start);
   if (at.uri !== uri) setAt(start);
-  else if (at.online !== online)
-    setAt(online && at.lost ? { ...at, online, turn: at.turn + 1, tries: 0, lost: false } : { ...at, online });
-  const wait = at.lost && online ? AGAIN_MS[at.tries] : undefined;
+  else if (at.able !== able)
+    setAt(able ? { ...at, able, tries: 0, lost: false, turn: at.turn + (at.lost ? 1 : 0) } : { ...at, able });
+  const wait = at.lost && able ? AGAIN_MS[at.tries] : undefined;
   useEffect(() => {
     if (wait === undefined) return;
     const timer = setTimeout(() => {
@@ -114,7 +131,7 @@ export function KindTag({ label, small }: { label: string; small: boolean }) {
 }
 
 /** A photo that can't be loaded (offline from a list kept on the phone, or since Studio withdrew it,
- * ADR-046) says so in the same box, never an empty one. */
+ * ADR-046) says so in its own place. */
 export function CatalogPhoto({
   photo,
   words,
@@ -130,7 +147,8 @@ export function CatalogPhoto({
    * with its kind; null for none. */
   photo: { uri: string; shape?: number | undefined; spoken: string } | null;
   words: {
-    /** The photo's kind, « exacte » or « représentative » (T71). */
+    /** « représentative » on a photo of a product like it (T71); null for one of the product itself, which says
+     * nothing of it (ADR-091). */
     kind: string | null;
     /** « Pas de photo », all that the box says without one; « Photo non disponible » for one that can't
      * be loaded. */
@@ -138,9 +156,9 @@ export function CatalogPhoto({
     failed: string;
   };
   size: PhotoSize;
-  /** The frame it shares with the others beside it (`frameOf`); its own without. */
+  /** The frame it shares with the others beside it (`frameOf`); its own otherwise. */
   frame?: number | undefined;
-  /** To the edges of the card it's at the top of, which rounds its corners. */
+  /** At the top of a card, whose white it's on, rather than on a page. */
   flush?: boolean | undefined;
   /** Not in view yet: its place is there, and its copy isn't loaded (T52). */
   later?: boolean | undefined;
@@ -153,7 +171,7 @@ export function CatalogPhoto({
   const { fontScale, width } = useWindowDimensions();
   const { failed, key, onError } = useTries(photo?.uri ?? "");
   const pressed = useRef<ComponentRef<typeof View>>(null);
-  const large = size === "wide" || size === "card" || size === "tile";
+  const large = size !== "small" && size !== "row" && size !== "strip";
   // A column grows with the text, so the pill's word keeps its line (past 130 % the heads and the lines stack,
   // `useStacked`).
   const least = Math.round(NONE_COLUMN * Math.max(1, fontScale));
@@ -176,13 +194,15 @@ export function CatalogPhoto({
   const drawn = loads ? (
     <>
       <View style={box}>
+        {/* Until the photo is there, and under it then. */}
+        <Icon name="image" color={color.secondary} size={24} />
         {/* Mounted only once it's to be loaded: iOS takes an image with no address for one that couldn't be. */}
         {later ? null : (
           <Image
             key={key}
             source={{ uri: photo.uri }}
             resizeMode="contain"
-            style={squareIn(ratio, photo.shape)}
+            style={squareIn(size, ratio, photo.shape)}
             onError={onError}
             accessible={!onPress}
             accessibilityLabel={onPress ? undefined : photo.spoken}
@@ -195,7 +215,7 @@ export function CatalogPhoto({
         <View
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
-          style={large ? styles.corner : undefined}
+          style={size === "tile" ? styles.foot : large ? styles.corner : undefined}
         >
           <KindTag label={words.kind} small />
         </View>
@@ -278,14 +298,21 @@ const styles = StyleSheet.create({
   // Handoff 4's `.photo.catalogphoto`: the words centred in the secondary ink, 6 points apart.
   photo: { alignItems: "center", justifyContent: "center", gap: 6 },
   // On white, as most products are photographed.
-  frame: { alignSelf: "stretch", overflow: "hidden", backgroundColor: color.surface },
+  frame: {
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    backgroundColor: color.surface,
+  },
   rounded: { borderRadius: radius.control },
-  empty: { alignItems: "center", justifyContent: "center", gap: 6, padding: 6, backgroundColor: color.cream },
+  empty: { gap: 6, padding: 6, backgroundColor: color.cream },
   corner: { position: "absolute", right: 8, bottom: 8 },
+  // In the air under a tile's picture, which has no corner to spare.
+  foot: { position: "absolute", bottom: 4 },
   edge: { borderWidth: 1, borderStyle: "dashed", borderColor: color.control },
   dashed: { minHeight: 72, padding: 6, borderRadius: radius.control, backgroundColor: color.cream },
-  // At the top of a card whose photo would go to its edges.
-  within: { marginTop: 16, marginHorizontal: 16 },
+  within: { margin: 16 },
   // In the head, the photo's words are 12 points: the tab label's size (`type.tab`).
   smallWords: { ...type.tab },
   kind: {

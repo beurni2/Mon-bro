@@ -259,7 +259,7 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // reference, state, variant, condition, quantity, amount, deadline and, since slice 8b, the
   // purchase's id (M12's reserved card opens M17), and with one a plan made whether its last day has
   // passed and its money is simulated (T44), and since Stage 6 its product's catalog photo: one public
-  // address with its words and kind (src/api/products.ts `soldCard`), as Mes réservations keeps it. Never a
+  // address with its words, kind and shape (src/api/products.ts `soldCard`), as Mes réservations keeps it. Never a
   // code, a buyer's name or phone (T13). Under the branch, they go with its access.
   ["branch", "*", "reservations"],
   // Slice 8b (M16): the branch's purchases, so the counter's board reads offline with the time of its

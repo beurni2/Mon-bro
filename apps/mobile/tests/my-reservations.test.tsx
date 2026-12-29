@@ -45,7 +45,10 @@ jest.mock("expo-crypto", () => ({
 }));
 
 beforeEach(installFakeApi);
-afterEach(removeFakeApi);
+afterEach(() => {
+  onlineManager.setOnline(true);
+  removeFakeApi();
+});
 afterAll(() => {
   queryClient.clear();
 });
@@ -323,7 +326,7 @@ test("the list is kept on the phone by its cards' fields alone, and read offline
   });
 });
 
-test("a reserved variant's approved photo shows on its card, labelled, and only its public derivatives are kept (ADR-046)", async () => {
+test("a reserved variant's approved photo shows on its card, unlabelled, and only its public derivatives are kept (ADR-046)", async () => {
   signIn();
   const due = reserved();
   const product = due.product as { variant: Record<string, unknown> };
@@ -345,14 +348,10 @@ test("a reserved variant's approved photo shows on its card, labelled, and only 
   };
   await open("/moi/reservations");
   expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
-  // Drawn with its kind's label, which the card's words don't repeat: the title names the product.
+  // Nothing is said of it, for it's the product itself (ADR-091): the title names it.
   const hidden = { includeHiddenElements: true };
   const card = () => within(screen.getByTestId(`reservation-card-${due.id}`));
-  const kind = tb("find.photoKind.exact");
-  const image = card().getByLabelText(
-    tb("find.photoSpokenOf", { alt: "Téléviseur Hisense noir, de face", kind }),
-    hidden,
-  );
+  const image = card().getByLabelText(`Téléviseur Hisense noir, de face. ${tb("find.photoHeard.exact")}`, hidden);
   expect((image.props.source as { uri: string }).uri).toMatch(/^https:\/\/storage\.example\/catalog\/hisense\//u);
   expect(card().queryByText(tb("find.photoNone"), hidden)).toBeNull();
   const kept = persisted();
@@ -361,7 +360,7 @@ test("a reserved variant's approved photo shows on its card, labelled, and only 
   // The image's id isn't part of what the card draws.
   expect(kept).not.toContain("img_hisense_kept");
 
-  // Offline from the copy kept it can't load, and it says so at once, with no kind, never empty (online it's asked for
+  // Offline from the copy kept it can't load, and it says so at once, never empty (online it's asked for
   // again first: tests/product-photos.test.tsx).
   await act(() => {
     onlineManager.setOnline(false);
@@ -369,10 +368,7 @@ test("a reserved variant's approved photo shows on its card, labelled, and only 
   await fireEvent(image, "error");
   expect(card().getByText(tb("find.photoFailed"), hidden)).toBeTruthy();
   expect(card().queryByText(tb("find.photoNone"), hidden)).toBeNull();
-  expect(card().queryByText(kind, hidden)).toBeNull();
-  await act(() => {
-    onlineManager.setOnline(true);
-  });
+  expect(card().queryByText(/exacte|représentative/u, hidden)).toBeNull();
 });
 
 test("offline with nothing kept, the list says so; a read that failed says so, and Réessayer reads it again", async () => {

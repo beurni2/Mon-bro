@@ -38,10 +38,8 @@ export type BuyerAttribute = {
 export type BuyerImage = {
   kind: "exact" | "representative";
   alt: string;
-  /** Before a line's words, over a price of the day, across a card, and opened large. */
+  /** Before a line's words and over a price of the day; across a card or a page; and opened large. */
   thumb: string;
-  /** None in a copy an older app kept on the phone. */
-  tile?: string | undefined;
   card: string;
   wide: string;
   /** How wide the picture is for its height; none while the server doesn't say. */
@@ -72,16 +70,15 @@ export type BuyerFamily = BuyerEntry & { kind: "family"; variants: BuyerEntry[] 
 /** Results per search: the first page is what B05 shows, best match first. */
 export const FOUND_AT_MOST = 20;
 
-/** How wide a copy, the white round its picture with it, is drawn at most on most phones, in points (src/ui/
- * CatalogPhoto.tsx): in a head's column (`EntryPhoto` `small`) or before a line's words; over a price of the day
- * (`tile`); across a card (`card`); and opened large. */
-const THUMB_POINTS = 140;
-const TILE_POINTS = 190;
-export const CARD_POINTS = 398;
+/** How wide a copy, the white round its picture with it, is drawn on most phones, in points (src/ui/CatalogPhoto.tsx
+ * `squareIn`): before a line's words, in a head's column or over a price of the day; across a card or a page; and
+ * opened large. */
+const THUMB_POINTS = 138;
+export const CARD_POINTS = 270;
 export const WIDE_POINTS = 360;
-/** A copy drawn up to a quarter larger than it is still looks sharp: phones of two pixels a point, the most common and
- * the slowest to load, keep the light ones (T53). */
-export const SHARP = 1.25;
+/** A copy drawn up to this much larger than it is still looks sharp, and is lighter than the next one: 320 pixels for
+ * the first and 640 for the second, on phones of two and of three pixels a point (T52, T53). */
+export const SHARP = 1.3;
 
 type Card = {
   id: string;
@@ -124,7 +121,6 @@ function imageOf(image: NonNullable<Card["image"]>): BuyerImage {
     kind: image.kind,
     alt: image.alt_text,
     thumb: sizeFor(image.sizes, THUMB_POINTS, SHARP),
-    tile: sizeFor(image.sizes, TILE_POINTS, SHARP),
     card: sizeFor(image.sizes, CARD_POINTS, SHARP),
     wide: sizeFor(image.sizes, WIDE_POINTS),
     ...shapeOf(image),

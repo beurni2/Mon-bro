@@ -44,18 +44,24 @@ export type CardView = {
 /** Up to this many products a list is read at a glance: nothing to look through it with. */
 export const LONG = 10;
 
+/** What a reader hears for a catalog photo: what it shows, and « représentative » when it's of the product's like. */
+export const heardOf = ({ alt, kind }: NonNullable<PhotoView>) =>
+  [alt.trim(), tp(`products.photoHeard.${kind}`)].filter(Boolean).join(". ");
+/** « représentative » on such a photo; nothing on one of the product itself (T71; ADR-091). */
+export const photoLabel = ({ kind }: NonNullable<PhotoView>) =>
+  kind === "representative" ? tp("products.photoLike") : null;
+
 /** The catalog photo with its kind (T71), as handoff 4's part 6 draws it (src/ui/CatalogPhoto.tsx, the
  * buyer's too), or « Pas de photo »: `small` in a card's head, `wide` across the card. `quiet`: in a card read as one. */
 export function ProductPhoto({ photo, size, quiet = false }: { photo: PhotoView; size: PhotoSize; quiet?: boolean }) {
-  const kind = photo ? tp(`products.photoKind.${photo.kind}`) : null;
   const drawn = (
     <CatalogPhoto
-      photo={
-        photo && kind
-          ? { uri: photo.url, shape: photo.shape, spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind }) }
-          : null
-      }
-      words={{ kind, none: tp("products.photoNone"), failed: tp("products.photoFailed") }}
+      photo={photo ? { uri: photo.url, shape: photo.shape, spoken: heardOf(photo) } : null}
+      words={{
+        kind: photo ? photoLabel(photo) : null,
+        none: tp("products.photoNone"),
+        failed: tp("products.photoFailed"),
+      }}
       size={size}
     />
   );

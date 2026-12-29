@@ -99,7 +99,7 @@ function Photos({ view }: { view: ShopView }) {
       <CatalogPhoto
         photo={null}
         words={{ kind: null, none: tb("find.photoNone"), failed: words.failed }}
-        size="card"
+        size="shop"
         testID="shop-photo"
       />
     );
@@ -110,7 +110,7 @@ function Photos({ view }: { view: ShopView }) {
         kind: null,
         spoken: tb("shop.photoOf", { name: view.name }),
       }))}
-      size="card"
+      size="shop"
       words={{ ...words, one: tb("shop.photo") }}
       testID="shop-photo"
     />

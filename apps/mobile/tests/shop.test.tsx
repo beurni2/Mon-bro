@@ -361,7 +361,7 @@ test("the shop's photos lead its page, each opened large; none, « Pas de photo 
   const drawn = screen.getByTestId("shop-photo-whole-image").props as { source: { uri: string }[] };
   expect(drawn.source).toEqual([expect.objectContaining({ uri: "https://photos.example/facade.webp" })]);
   // It's the shop's own: no kind, which is the catalog's to say (T71).
-  expect(screen.queryByText(tb("find.photoKind.exact"), { includeHiddenElements: true })).toBeNull();
+  expect(screen.queryByText(tb("find.photoLike"), { includeHiddenElements: true })).toBeNull();
   await fireEvent.press(screen.getByTestId("shop-photo-whole-close"));
 
   shops({ front: { photos: [photo("facade"), photo("rayon")] } });

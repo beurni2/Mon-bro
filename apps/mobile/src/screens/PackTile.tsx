@@ -11,17 +11,15 @@ import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 
-/** `across`: beside another in B10's rows, as wide as its half; `alone`: the only one there, across the page, its photo
- * as large as a plan's; without either, one of Accueil's, side by side. */
+/** `across`: in B10's rows, `half` beside another, or `page` for the only one there, its photo as large as a plan's;
+ * without it, one of Accueil's, side by side. */
 export function PackTile({
   pack,
-  across = false,
-  alone = false,
+  across,
   onOpen,
 }: {
   pack: HomePackView;
-  across?: boolean;
-  alone?: boolean;
+  across?: "half" | "page";
   onOpen: (id: string) => void;
 }) {
   return (
@@ -32,10 +30,10 @@ export function PackTile({
       accessibilityRole="button"
       accessibilityLabel={[pack.spoken, entryPhotoSpoken(pack.entry)].filter(Boolean).join(". ")}
       testID={`day-pack-${pack.id}`}
-      style={({ pressed }) => [styles.tile, across || alone ? styles.half : styles.narrow, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.tile, across ? styles.half : styles.narrow, pressed && styles.pressed]}
     >
-      <EntryPhoto entry={pack.entry} size={alone ? "card" : "tile"} quiet flush />
-      <View style={[styles.under, alone && styles.underAlone]}>
+      <EntryPhoto entry={pack.entry} size={across === "page" ? "card" : "tile"} quiet flush />
+      <View style={[styles.under, across === "page" && styles.underPage]}>
         <View>
           <Txt variant="strong">
             {pack.entry.title}
@@ -107,9 +105,9 @@ export function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpe
     <View style={styles.stack}>
       {rows.map(([left, right]) => (
         <View key={left.id} style={styles.pair}>
-          <PackTile pack={left} across alone={packs.length === 1} onOpen={onOpen} />
+          <PackTile pack={left} across={packs.length === 1 ? "page" : "half"} onOpen={onOpen} />
           {right ? (
-            <PackTile pack={right} across onOpen={onOpen} />
+            <PackTile pack={right} across="half" onOpen={onOpen} />
           ) : packs.length === 1 ? null : (
             <View style={[styles.tile, styles.half, styles.rest]} testID="day-row-rest" />
           )}
@@ -121,7 +119,7 @@ export function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpe
 
 const styles = StyleSheet.create({
   tile: {
-    // The photo goes to its edges.
+    // The photo's white is the card's, to its corners.
     overflow: "hidden",
     backgroundColor: color.surface,
     borderWidth: 1,
@@ -130,13 +128,14 @@ const styles = StyleSheet.create({
   },
   narrow: { width: 148 },
   half: { flex: 1 },
-  under: { flex: 1, padding: 12, gap: 8 },
-  underAlone: { padding: 16 },
+  under: { flex: 1, padding: 12, paddingTop: 8, gap: 8 },
+  // As on a plan's card.
+  underPage: { padding: 16, paddingTop: 0 },
   // The prices at the foot of the cards, whatever the names above.
   foot: { marginTop: "auto" },
   pressed: { opacity: 0.7 },
-  // Two cards to a row, as tall as one another; the place of a missing second one has its padding and its edge, so
-  // that the first is as wide as the others.
+  // Two cards to a row, as tall as one another; the place of a missing second one has its edge, so that the first
+  // is as wide as the others.
   pair: { flexDirection: "row", gap: 12 },
   rest: { opacity: 0 },
   stack: { gap: 12 },

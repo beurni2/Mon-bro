@@ -50,7 +50,7 @@ export function PlanTile({
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
       <EntryPhoto entry={plan.entry} size="card" quiet flush />
-      <View style={styles.words}>
+      <View style={[styles.words, styles.under]}>
         <View>
           <Txt variant="section">
             {plan.entry.title}
@@ -111,10 +111,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: hairline.card,
     borderRadius: radius.card,
-    // The photo goes to its edges.
+    // The photo's white is the card's, to its corners.
     overflow: "hidden",
   },
   words: { padding: 16, gap: 12 },
+  // The photo has its own air under it.
+  under: { paddingTop: 0 },
   pressed: { opacity: 0.7 },
   fill: { flex: 1 },
   head: { flexDirection: "row", alignItems: "center", gap: 12 },

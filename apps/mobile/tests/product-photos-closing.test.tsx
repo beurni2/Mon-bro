@@ -23,7 +23,7 @@ test("closed on the third photo, it stays on the third while it goes", async () 
   const photos = [1, 2, 3, 4].map((n) => ({
     small: `https://storage.example/${String(n)}/320.jpg`,
     large: `https://storage.example/${String(n)}/1200.jpg`,
-    kind: "exacte",
+    kind: null,
     spoken: `Vue ${String(n)}`,
   }));
   await render(<ProductPhotos photos={photos} size="row" words={photosWords()} testID="photo" />);

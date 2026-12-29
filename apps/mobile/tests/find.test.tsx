@@ -144,18 +144,18 @@ test("an approved photo shows beside its product with its kind, on the results a
   world.families = world.families.map((one) => (one.id === TV_FAMILY.id ? { ...one, image: shown } : one));
   await open();
   await search("smart tv");
-  const spoken = tb("find.photoSpokenOf", { alt: image.alt_text, kind: tb("find.photoKind.exact") });
+  const spoken = `${image.alt_text}. ${tb("find.photoHeard.exact")}`;
   const hidden = { includeHiddenElements: true };
   const row = within(screen.getByTestId(`find-choose-${HISENSE.id}`));
   expect(row.getByTestId(`find-photo-${HISENSE.id}`, hidden)).toBeTruthy();
-  expect(row.getByText(tb("find.photoKind.exact"), hidden)).toBeTruthy();
+  // The product's own photo says nothing of itself (ADR-091); a family's says it stands for its models.
+  expect(row.queryByText(/exacte|représentative/u, hidden)).toBeNull();
   expect(String(screen.getByTestId(`find-choose-${HISENSE.id}`).props.accessibilityLabel)).toContain(spoken);
   expect(screen.queryByTestId(`find-photo-${TCL.id}`, hidden)).toBeNull();
-  // A family's photo says it stands for its models.
   const ofFamily = screen.getByTestId(`find-choose-${TV_FAMILY.id}`);
-  expect(within(ofFamily).getByText(tb("find.photoKind.representative"), hidden)).toBeTruthy();
+  expect(within(ofFamily).getByText(tb("find.photoLike"), hidden)).toBeTruthy();
   expect(String(ofFamily.props.accessibilityLabel)).toContain(
-    tb("find.photoSpokenOf", { alt: shown.alt_text, kind: tb("find.photoKind.representative") }),
+    `${shown.alt_text}. ${tb("find.photoHeard.representative")}`,
   );
   await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
   await settle();

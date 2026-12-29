@@ -39,16 +39,16 @@ import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
 export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { kind: "failed" };
 
 /** The photo heard: its words from the catalog, then what it is and its kind. */
-const photoSpoken = (alt: string, kind: string) =>
-  alt.trim() ? tb("find.photoSpokenOf", { alt: alt.trim(), kind }) : tb("find.photoSpoken", { kind });
+const photoSpoken = ({ alt, kind }: BuyerImage) =>
+  [alt.trim(), tb(`find.photoHeard.${kind}`)].filter(Boolean).join(". ");
+/** « représentative » on a photo of the product's like; nothing on one of the product itself (T71; ADR-091). */
+const labelOf = ({ kind }: BuyerImage) => (kind === "representative" ? tb("find.photoLike") : null);
 
 /** The entry's photo as a line read as one says it; null for one without. */
-export const entryPhotoSpoken = (entry: BuyerEntry) =>
-  entry.image ? photoSpoken(entry.image.alt, tb(`find.photoKind.${entry.image.kind}`)) : null;
+export const entryPhotoSpoken = (entry: BuyerEntry) => (entry.image ? photoSpoken(entry.image) : null);
 
 /** The copy for the size it's drawn at (src/api/requests.ts). */
-const copyFor = (image: BuyerImage, size: PhotoSize) =>
-  size === "card" || size === "wide" ? image.card : ((size === "tile" ? image.tile : undefined) ?? image.thumb);
+const copyFor = (image: BuyerImage, size: PhotoSize) => (size === "card" || size === "wide" ? image.card : image.thumb);
 
 /** The entry's catalog photo with its kind (T71: a family's stands for every model, a model's is the
  * product itself), or « Pas de photo » (FQ56): `small` in a head's photo column (`MediaHead`), `wide`
@@ -63,17 +63,14 @@ export function EntryPhoto({
   entry: BuyerEntry;
   size: PhotoSize;
   quiet?: boolean;
-  /** To the edges of its card (`CatalogPhoto`). */
+  /** At the top of its card (`CatalogPhoto`). */
   flush?: boolean;
 }) {
   const { image } = entry;
-  const kind = image ? tb(`find.photoKind.${image.kind}`) : null;
   const photo = (
     <CatalogPhoto
-      photo={
-        image && kind ? { uri: copyFor(image, size), shape: image.shape, spoken: photoSpoken(image.alt, kind) } : null
-      }
-      words={{ kind, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
+      photo={image ? { uri: copyFor(image, size), shape: image.shape, spoken: photoSpoken(image) } : null}
+      words={{ kind: image ? labelOf(image) : null, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
       size={size}
       flush={flush}
       testID={`find-photo-${entry.id}`}
@@ -112,14 +109,13 @@ export const severalPhotos = (entry: BuyerEntry) => photosOf(entry).length > 1;
 /** They as the page and the sheet draw them: the small copy, but for one alone across the page, and a plan's. */
 export const shownPhotos = (entry: BuyerEntry, size: PhotoSize): ShownPhoto[] =>
   photosOf(entry).map((photo, _, { length }) => {
-    const kind = tb(`find.photoKind.${photo.kind}`);
     const alone = length === 1 && size === "wide";
     return {
       small: copyFor(photo, alone || size === "card" ? "card" : "strip"),
       large: photo.wide,
       shape: photo.shape,
-      kind,
-      spoken: photoSpoken(photo.alt, kind),
+      kind: labelOf(photo),
+      spoken: photoSpoken(photo),
     };
   });
 

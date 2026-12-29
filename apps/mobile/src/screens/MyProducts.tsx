@@ -28,7 +28,9 @@ import { Room, Txt } from "../ui/Txt.tsx";
 import { CURRENCY } from "./Offers.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import {
+  heardOf,
   Pending,
+  photoLabel,
   photosWords,
   ProductPhoto,
   type CardView,
@@ -59,11 +61,7 @@ export function ShelfLine({ line, onOpen }: { line: ShelfView; onOpen: ((id: str
   const stacked = useStacked();
   // The photo's box is quiet, in a line heard whole: what it shows, and which kind it is (T71), is said with the rest.
   const { photo } = line;
-  const spoken = aloud(
-    photo && !stacked
-      ? `${line.spoken}. ${tp("products.photoSpokenOf", { alt: photo.alt, kind: tp(`products.photoKind.${photo.kind}`) })}`
-      : line.spoken,
-  );
+  const spoken = aloud(photo && !stacked ? `${line.spoken}. ${heardOf(photo)}` : line.spoken);
   const drawn = (
     <>
       {stacked ? null : <ProductPhoto photo={line.photo} size="row" quiet />}
@@ -330,13 +328,12 @@ export function ProductPage(props: ProductPageProps) {
           {card.photos.length > 0 ? (
             <ProductPhotos
               photos={card.photos.map((photo) => {
-                const kind = tp(`products.photoKind.${photo.kind}`);
                 return {
                   small: photo.card ?? photo.url,
                   large: photo.large,
                   shape: photo.shape,
-                  kind,
-                  spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind }),
+                  kind: photoLabel(photo),
+                  spoken: heardOf(photo),
                 };
               })}
               size="card"
