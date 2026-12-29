@@ -133,6 +133,13 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // The fan with nobody yet, and with one buyer missing for its minimum (spec §11).
   nobody: planted(example("first_buyers"), { confirmed: 0, next: { missing: 20, unit_xof: 12_000 } }),
   one_missing: planted(example("first_buyers"), { confirmed: 9, next: { missing: 11, unit_xof: 12_000 } }),
+  // One buyer is enough.
+  one_buyer: planted(example("first_buyers"), {
+    minimum: 1,
+    confirmed: 0,
+    tiers: (fan["tiers"] as Body[]).map((tier, index) => (index === 0 ? { ...tier, from: 1 } : tier)),
+    next: { missing: 20, unit_xof: 12_000 },
+  }),
   // One price from the minimum to the last place (T31).
   one_price: planted(fan, {
     lowest_xof: 13_500,
@@ -170,6 +177,7 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // With the shop's price without the plan, before the minimum and after it.
   starting: planted(example("first_buyers"), { starting_xof: 15_000 }),
   starting_reached: planted(fan, { starting_xof: 15_000 }),
+  starting_stopped: planted(example("suspended"), { starting_xof: 15_000 }),
   starting_final: planted(example("successful"), { starting_xof: 15_000 }),
   // One day to collect.
   one_day: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-05T18:00:00Z" } }),

@@ -3,7 +3,7 @@
 // was read, since a messenger keeps it longer than its price stays true.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 
-import { isRunning, planPrice, PRICE_WORDS, type Plan } from "./plan.ts";
+import { isRunning, planPrice, type Plan } from "./plan.ts";
 import { titleWords } from "./product.ts";
 import { t } from "./strings.ts";
 
@@ -74,11 +74,15 @@ function panelOf(plan: Plan): PlanImage["panel"] {
     }
     const lower = price.lowestXof === null ? [] : [t("plan.image.lower", { amount: formatAmount(price.lowestXof) })];
     return {
-      label: t(PRICE_WORDS[price.kind]),
+      label: price.provisional
+        ? t("plan.image.now")
+        : price.minimum === 1
+          ? t("plan.image.fromOne")
+          : t("plan.image.from", { count: price.minimum }),
       main: formatAmount(price.xof),
       amount: true,
       lines: [
-        ...(price.mostXof === null ? lower : [maximum]),
+        ...(!price.provisional && price.mostXof === null ? lower : [maximum]),
         paidNow(plan.payment),
         t("plan.image.confirmed", { count, places }),
       ],

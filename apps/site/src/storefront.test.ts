@@ -485,7 +485,15 @@ describe("the shop's plans", () => {
         pack: null,
         photo: null,
         condition: "new",
-        price: { kind: "provisional", xof: 13_500, mostXof: 15_000, lowestXof: 10_000, startingXof: null },
+        price: {
+          xof: 13_500,
+          minimum: 10,
+          provisional: true,
+          mostXof: 15_000,
+          lowestXof: 10_000,
+          startingXof: null,
+          fees: false,
+        },
         confirmed: 17,
         places: 30,
         closedToNew: null,
@@ -502,7 +510,7 @@ describe("the shop's plans", () => {
   it("gives no price of the moment before the opening", () => {
     const later = plans(fan({ state: "scheduled", opens_at: "2026-12-03T08:00:00Z" }));
     expect(later).toMatchObject([
-      { price: { kind: "most", xof: 15_000, mostXof: null }, opensAt: "2026-12-03T08:00:00Z" },
+      { price: { xof: 15_000, provisional: false, mostXof: null }, opensAt: "2026-12-03T08:00:00Z" },
     ]);
   });
 

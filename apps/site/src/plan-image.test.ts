@@ -41,7 +41,7 @@ describe("planImage", () => {
       shop: "Boutique A",
       zone: "Gounghin",
       panel: {
-        label: "Prix collectif provisoire",
+        label: "Prix provisoire",
         main: "13 500 F CFA",
         amount: true,
         lines: [
@@ -57,12 +57,14 @@ describe("planImage", () => {
   it("says the highest price a success can have until enough have paid, and what it can fall to (T28)", () => {
     const { panel, foot } = said(plan("first_buyers"));
     expect(panel).toEqual({
-      label: "Prix max. si le plan réussit",
+      label: "Dès 10 acheteurs",
       main: "13 500 F CFA",
       amount: true,
       lines: ["Peut baisser à 10 000 F CFA", "Acompte · 3 000 F CFA", "4 sur 30 acheteurs confirmés"],
     });
     expect(foot).toContain("Voir le prix actuel");
+    // The shop's price without the plan isn't there: seen small, a price beside the price reads as one to pay.
+    expect(said(plan("first_buyers", { startingXof: 15_000 })).panel).toEqual(panel);
     // One price for all falls to nothing lower.
     expect(said(plan("first_buyers", { lowestXof: 13_500 })).panel.lines).toHaveLength(2);
   });
@@ -75,7 +77,7 @@ describe("planImage", () => {
     ] as const) {
       const image = said(plan(name));
       expect(image.head).toBe(head);
-      expect(image.panel.label).toBe("Prix collectif provisoire");
+      expect(image.panel.label).toBe("Prix provisoire");
       expect(image.panel.lines).toHaveLength(3);
     }
     for (const name of ["successful", "unsuccessful", "cancelled"]) {

@@ -301,12 +301,14 @@ describe("startingXof", () => {
   it("is the shop's price without the plan, beside each price that can still move, and in no sum", () => {
     const starting = plan("deposit", { starting_xof: 15_000 });
     expect(starting).toEqual({ ...plan("deposit"), startingXof: 15_000 });
-    expect(planPrice(starting)).toMatchObject({ xof: 13_500, mostXof: 13_500, startingXof: 15_000 });
-    expect(planPrice(plan("first_buyers", { starting_xof: 15_000 }))).toMatchObject({
-      kind: "most",
-      startingXof: 15_000,
-    });
-    expect(planPrice(plan("successful", { starting_xof: 15_000 }))).toBeNull();
+    for (const name of ["deposit", "first_buyers", "full_for_now", "suspended", "verifying"]) {
+      const { startingXof, ...without } = planPrice(plan(name, { starting_xof: 15_000 })) ?? {};
+      expect(startingXof, name).toBe(15_000);
+      expect({ ...without, startingXof: null }, name).toEqual(planPrice(plan(name)));
+    }
+    for (const name of ["successful", "unsuccessful", "cancelled"])
+      expect(planPrice(plan(name, { starting_xof: 15_000 })), name).toBeNull();
+    expect(plan("deposit", { starting_xof: null }).startingXof).toBeNull();
   });
 });
 
@@ -316,37 +318,49 @@ describe("priceSaid", () => {
     closedToNew: null,
     confirmed: 17,
     minimum: 10,
-    priceXof: 13_500,
+    priceXof: 15_000,
     maximumXof: 15_000,
     lowestXof: 10_000,
     startingXof: null,
+    feesXof: 0,
+  };
+  const AT_MOST = {
+    xof: 15_000,
+    minimum: 10,
+    provisional: true,
+    mostXof: null,
+    lowestXof: 10_000,
+    startingXof: null,
+    fees: false,
   };
 
-  it("says the most anyone pays until the plan can succeed, then the price of the moment beside it (T28, T37)", () => {
-    expect(priceSaid(FAN_NOW)).toEqual({
-      kind: "provisional",
-      xof: 13_500,
-      mostXof: 15_000,
-      lowestXof: 10_000,
-      startingXof: null,
-    });
-    for (const before of [{ confirmed: 9 }, { confirmed: 0 }, { state: "scheduled" as const }]) {
-      expect(priceSaid({ ...FAN_NOW, ...before })).toEqual({
-        kind: "most",
-        xof: 15_000,
-        mostXof: null,
-        lowestXof: 10_000,
-        startingXof: null,
-      });
-    }
-    expect(priceSaid({ ...FAN_NOW, confirmed: 10 }).kind).toBe("provisional");
+  it("says the price at the minimum until enough have paid, then the one of the moment, and the most it can be (T28, T37)", () => {
+    expect(priceSaid(FAN_NOW)).toEqual(AT_MOST);
+    expect(priceSaid({ ...FAN_NOW, priceXof: 13_500 })).toEqual({ ...AT_MOST, xof: 13_500, mostXof: 15_000 });
+    for (const before of [{ confirmed: 9 }, { confirmed: 0 }, { state: "scheduled" as const }])
+      expect(priceSaid({ ...FAN_NOW, ...before })).toEqual({ ...AT_MOST, provisional: false });
+    expect(priceSaid({ ...FAN_NOW, confirmed: 10 }).provisional).toBe(true);
   });
 
-  it("never says that a success can bring a price above the one at the minimum (ADR-085)", () => {
-    const before = { ...FAN_NOW, confirmed: 3, priceXof: 15_000 };
-    expect(priceSaid({ ...before, successXof: 13_500 })).toMatchObject({ kind: "cap", xof: 15_000 });
-    expect(priceSaid({ ...before, successXof: 15_000 }).kind).toBe("most");
-    expect(priceSaid({ ...before, confirmed: 17, priceXof: 13_500, successXof: 13_500 }).kind).toBe("provisional");
+  it("never says that a success brings a price above the one at the minimum (ADR-085)", () => {
+    const before = { ...FAN_NOW, confirmed: 3 };
+    expect(priceSaid({ ...before, successXof: 13_500 })).toMatchObject({
+      xof: 13_500,
+      provisional: false,
+      mostXof: 15_000,
+    });
+    expect(priceSaid({ ...before, successXof: 15_000 })).toMatchObject({
+      xof: 15_000,
+      provisional: false,
+      mostXof: null,
+    });
+    // Nor promises something lower when the price at the minimum is the last one.
+    expect(priceSaid({ ...before, successXof: 10_000 }).lowestXof).toBeNull();
+  });
+
+  it("knows when fees are paid beside the price: « jamais plus » would be false", () => {
+    expect(priceSaid({ ...FAN_NOW, feesXof: 150 }).fees).toBe(true);
+    expect(planPrice(plan("deposit"))?.fees).toBe(false);
   });
 
   it("promises nothing lower once the price is the lowest, once nobody can join, or where the API doesn't say it", () => {

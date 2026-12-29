@@ -609,18 +609,6 @@ a {
   white-space: nowrap;
 }
 
-.price-lower {
-  padding: var(--mon_bro-space-1) var(--mon_bro-space-3);
-  /* Half its line's height, so that two lines at 200 % keep their corners. */
-  border-radius: 1rem;
-  background: var(--mon_bro-surface);
-}
-
-.price-lower strong {
-  color: var(--mon_bro-forest);
-  white-space: nowrap;
-}
-
 .plan-bar {
   appearance: none;
   display: block;

@@ -145,6 +145,9 @@
       "stopped": "Plan d’offre · Pas de nouveaux acheteurs pour le moment",
       "checking": "Plan d’offre · Vérification des derniers paiements",
       "opens": "Ouvre le",
+      "now": "Prix provisoire",
+      "from": "Dès {count} acheteurs",
+      "fromOne": "Prix maximum",
       "maximum": "Maximum · {amount}",
       "lower": "Peut baisser à {amount}",
       "confirmed": "{count} sur {places} acheteurs confirmés",
@@ -177,11 +180,14 @@
     "warranty": "garantie {months} mois",
     "place": "{shop} · {zone}",
     "photos": "Photos du produit",
-    "most": "Prix max. si le plan réussit",
-    "mostSpoken": "Prix maximum si le plan réussit",
-    "cap": "Prix maximum",
-    "atMost": "{amount} au maximum",
-    "isMost": "C’est le maximum",
+    "priceTitle": "Le prix",
+    "from": "dès {count} acheteurs",
+    "fromOne": "maximum",
+    "fromSpoken": "prix maximum, {from}",
+    "neverMore": "Tu ne paieras jamais plus.",
+    "neverMoreFees": "Tu ne paieras jamais plus, frais à part.",
+    "neverMoreThan": "Tu ne paieras jamais plus de {amount}.",
+    "neverMoreThanFees": "Tu ne paieras jamais plus de {amount}, frais à part.",
     "starting": "Prix de départ :",
     "startingSpoken": "Prix de départ, {amount}",
     "lower": "Peut baisser à",
@@ -193,8 +199,8 @@
     "countWhat": "acheteurs confirmés",
     "countSpoken": "{count} acheteurs confirmés sur {places}",
     "countOneSpoken": "{count} acheteur confirmé sur {places}",
-    "next": "Encore {count} acheteurs pour atteindre {amount}.",
-    "nextOne": "Encore {count} acheteur pour atteindre {amount}.",
+    "next": "Encore {count} acheteurs pour passer à {amount}.",
+    "nextOne": "Encore {count} acheteur pour passer à {amount}.",
     "unlock": "Encore {count} acheteurs pour débloquer le plan.",
     "unlockOne": "Encore {count} acheteur pour débloquer le plan.",
     "best": "Le meilleur prix est atteint.",
@@ -228,8 +234,14 @@
         "title": "Le maximum",
         "body": "Tu ne paieras jamais plus de {amount} pour ce produit."
       },
+      "starting": {
+        "title": "Prix de départ",
+        "body": "C’est le prix de la boutique pour un article seul, sans le plan. Personne ne le paie ici."
+      },
       "price": {
-        "title": "Le prix provisoire",
+        "title": "Le prix",
+        "titleNow": "Le prix provisoire",
+        "from": "{amount}, dès {count} acheteurs.",
         "falls": "Il baisse quand d’autres paient.",
         "rises": "Il peut remonter si quelqu’un annule."
       },
@@ -282,7 +294,7 @@
     "moneyBack": "L’argent versé revient à chacun.",
     "refreshed": "Actualisé le {when}",
     "price": {
-      "now": "Prix collectif provisoire",
+      "now": "prix provisoire",
       "final": {
         "label": "Prix final"
       }

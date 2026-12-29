@@ -4,7 +4,7 @@
 // address and hours, the shop's current prices (T2, T71), an empty section, and the reviews from
 // completed purchases under their summary (FQ44). Each renders only the model's words
 // (src/storefront.ts): no id, and nothing of a buyer.
-import { formatAmountShort, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { ReactNode } from "react";
 
@@ -28,7 +28,8 @@ import { titleWords, type ProductPhoto } from "../../../src/product.ts";
 import { shortDayTime } from "../../../src/short-date.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
-import { Money, Price as PlanPrice, PriceLabel, Said, StartingPrice } from "../../said.tsx";
+import { PlanPrice } from "../../plan-price.tsx";
+import { Money, Said } from "../../said.tsx";
 
 /** When the page was read, by the server's clock (T1). */
 export function Refreshed({ at }: { readonly at: string }) {
@@ -256,7 +257,6 @@ function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simula
   const { price, photo, opensAt, confirmed: count, places } = plan;
   const words = (when: string) => t(opensAt === null ? "plan.ends" : "plan.opens", { when });
   const at = opensAt ?? plan.closesAt;
-  const atMost = (amount: string) => t("plan.atMost", { amount });
   return (
     <li className="price">
       <PriceImage photo={photo} />
@@ -267,32 +267,7 @@ function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simula
         {simulated ? <p className="sub">{t("plan.simulated")}</p> : null}
         {plan.pack === null ? null : <p>{plan.pack}</p>}
         {plan.condition === "new" ? null : <p className="sub">{t(`plan.condition.${plan.condition}`)}</p>}
-        <p className="sub">
-          <PriceLabel kind={price.kind} />
-        </p>
-        <div className="price-row">
-          <p className="amount">
-            <PlanPrice xof={price.xof} />
-          </p>
-          <StartingPrice xof={price.startingXof} />
-        </div>
-        {price.mostXof === null ? null : (
-          <p className="sub">
-            {price.mostXof === price.xof ? (
-              t("plan.isMost")
-            ) : (
-              <Said shown={atMost(formatAmountShort(price.mostXof))} spoken={atMost(spokenAmount(price.mostXof))} />
-            )}
-          </p>
-        )}
-        {price.lowestXof === null ? null : (
-          <p>
-            {t("plan.lower")}{" "}
-            <strong>
-              <PlanPrice xof={price.lowestXof} />
-            </strong>
-          </p>
-        )}
+        <PlanPrice price={price} card />
         {opensAt === null ? (
           <p>
             <Said

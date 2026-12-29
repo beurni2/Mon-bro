@@ -14,13 +14,14 @@ import {
   spokenAmount,
 } from "@monbro/domain/format";
 
-import { planPrice, takesPeople, type Plan, type PlanStep, type PriceSaid } from "../../../src/plan.ts";
+import { planPrice, takesPeople, type Plan, type PlanStep } from "../../../src/plan.ts";
 import { titleWords } from "../../../src/product.ts";
 import { shortDays, shortDayTime } from "../../../src/short-date.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
 import { PlanPhoto } from "../../plan-photo.tsx";
-import { Price, PriceLabel, Said, StartingPrice } from "../../said.tsx";
+import { PlanPrice } from "../../plan-price.tsx";
+import { Price, Said } from "../../said.tsx";
 import { ShareButton } from "./share-button.tsx";
 
 /** The product's one to five photos (ADR-084), the main one first: one fills the page's width, several slide
@@ -110,42 +111,6 @@ function priceExpected({ priceExpectedAt: at, closesAt, serverTime: now }: Plan)
   const sameDay = formatDay(at, { now }) === formatDay(closesAt, { now });
   const when = formatTime(at);
   return sameDay ? t("plan.result", { when }) : t("plan.resultOn", { day: formatDay(at, { now }), when });
-}
-
-/** The price in large, the most it can be beside a provisional one (T28), and what it can fall to. */
-export function PricePanel({ price }: { readonly price: PriceSaid }) {
-  const { kind, xof, mostXof, lowestXof, startingXof } = price;
-  const atMost = (amount: string) => t("plan.atMost", { amount });
-  return (
-    <section className="price-panel">
-      <h2>
-        <PriceLabel kind={kind} />
-      </h2>
-      <div className="price-row">
-        <p className="price-now">
-          <Price xof={xof} />
-        </p>
-        <StartingPrice xof={startingXof} />
-      </div>
-      {mostXof === null ? null : (
-        <p className="sub">
-          {mostXof === xof ? (
-            t("plan.isMost")
-          ) : (
-            <Said shown={atMost(formatAmountShort(mostXof))} spoken={atMost(spokenAmount(mostXof))} />
-          )}
-        </p>
-      )}
-      {lowestXof === null ? null : (
-        <p className="price-lower">
-          {t("plan.lower")}{" "}
-          <strong>
-            <Price xof={lowestXof} />
-          </strong>
-        </p>
-      )}
-    </section>
-  );
 }
 
 /** « Encore 3 acheteurs pour débloquer le plan. », then for the next price (T31), only while somebody can still
@@ -313,9 +278,12 @@ export function Terms({ plan }: { readonly plan: Plan }) {
   const over = plan.state === "verifying";
   const moves = plan.maximumXof > plan.lowestXof;
   // How the price can still move from where it is, one way or both: up only while a buyer can leave.
-  const falls = !over && planPrice(plan)?.lowestXof != null;
+  const price = over ? null : planPrice(plan);
+  const falls = price !== null && price.lowestXof !== null;
   const canLeave = !over && Date.parse(plan.cancelBefore) > Date.parse(plan.serverTime);
   const rises = canLeave && plan.priceXof !== null && plan.priceXof < (plan.steps[0]?.priceXof ?? 0);
+  // Until enough have paid, the price is what that many bring.
+  const from = price !== null && !price.provisional && price.minimum > 1;
   const paid = kind === "deposit" ? "plan.terms.deposit" : moves ? "plan.terms.full" : ("plan.terms.fullOne" as const);
   return (
     <details className="terms">
@@ -337,13 +305,28 @@ export function Terms({ plan }: { readonly plan: Plan }) {
           )}
           {feesXof === 0 ? null : <p>{t("plan.feesKept")}</p>}
         </Term>
-        {falls || rises ? (
-          <Term title={t("plan.terms.price.title")}>
-            <p>
-              {falls ? t("plan.terms.price.falls") : null} {rises ? t("plan.terms.price.rises") : null}
-            </p>
+        {plan.startingXof === null || over ? null : (
+          <Term title={t("plan.terms.starting.title")}>
+            <p>{t("plan.terms.starting.body")}</p>
           </Term>
-        ) : null}
+        )}
+        {price === null || !(falls || rises || from) ? null : (
+          <Term title={t(price.provisional ? "plan.terms.price.titleNow" : "plan.terms.price.title")}>
+            {from ? (
+              <p>
+                <Amount
+                  words={(amount) => t("plan.terms.price.from", { amount, count: price.minimum })}
+                  xof={price.xof}
+                />
+              </p>
+            ) : null}
+            {falls || rises ? (
+              <p>
+                {falls ? t("plan.terms.price.falls") : null} {rises ? t("plan.terms.price.rises") : null}
+              </p>
+            ) : null}
+          </Term>
+        )}
         <Term title={t("plan.terms.end.title")}>
           <p>{t("plan.terms.end.body", { when: formatFullDateTime(plan.closesAt) })}</p>
           {/* Said above while the payments are checked. */}
@@ -452,7 +435,10 @@ export function PlanPage({ plan }: { readonly plan: Plan }) {
       ) : (
         <>
           <State plan={plan} />
-          <PricePanel price={price} />
+          <section className="price-panel">
+            <h2 className="visually-hidden">{t("plan.priceTitle")}</h2>
+            <PlanPrice price={price} />
+          </section>
           {state === "scheduled" ? null : <Count plan={plan} />}
           {/* One price for all: it's the one in large. */}
           {plan.steps.length === 1 ? null : <Ladder plan={plan} />}
