@@ -130,6 +130,7 @@ function willSay(terms: Terms, place: Place): Record<string, unknown> {
     minimum,
     warranty_months: terms.warrantyMonths,
     tiers: tiersOf(prices, places, prices[0].price),
+    ...(terms.startingXof === null ? {} : { starting_xof: terms.startingXof }),
     upfront: upfrontOf(terms.model.kind === "deposit" ? "deposit" : "full", terms.upfrontXof),
     closes_at: contractInstant(terms.closes),
     cancel_before: contractInstant(terms.cancelBefore),

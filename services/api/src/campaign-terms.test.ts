@@ -52,6 +52,7 @@ describe("the fan's terms", () => {
         { threshold: 20, price: 12_000 },
         { threshold: 30, price: 10_000 },
       ],
+      startingXof: null,
       model: { kind: "deposit", deposit: 3_000 },
       upfrontXof: 3_000,
       opens: null,
@@ -228,6 +229,34 @@ describe("the prices (T31; FQ131)", () => {
     expect(pricesOf({ ...draft, minimum: 0 })).toEqual([{ field: "minimum", problem: "too_low", least: 1 }]);
     expect(judged({ ...without("minimum"), ...draft }, FACTS).problems).toEqual([
       { field: "minimum", problem: "missing" },
+    ]);
+  });
+
+  it("may have a starting price beside them: above the first, and at most twice it (ADR-087; FQ154)", () => {
+    const tooLow = (least: number) => [{ field: "starting_xof", problem: "too_low", least }];
+    const tooHigh = [{ field: "starting_xof", problem: "too_high", most: 26_000 }];
+    for (const [starting_xof, problems] of [
+      ...([0, 10_000, 13_000] as const).map((said) => [said, tooLow(13_001)] as const),
+      ...([13_001, 15_000, 26_000] as const).map((said) => [said, []] as const),
+      ...([26_001, 150_000] as const).map((said) => [said, tooHigh] as const),
+    ])
+      expect(problemsOf({ starting_xof }), String(starting_xof)).toEqual(problems);
+    // Nobody pays it: it changes nothing of what a piece brings, of the deposit, or of what's paid in full.
+    for (const change of [{}, { upfront: "full", deposit_xof: undefined }] as Draft[]) {
+      const none = judged({ ...FAN, ...change }, FACTS);
+      const given = judged({ ...FAN, ...change, starting_xof: 15_000 }, FACTS);
+      expect(given).toEqual({ ...none, terms: { ...none.terms, startingXof: 15_000 } });
+    }
+    // It's judged beside the first price as soon as that one is typed, and says nothing while it isn't.
+    expect(pricesOf({ tiers: [tier(1, 14_000), tier(20, 14_000)], starting_xof: 14_000 })).toEqual([
+      { field: "tiers", row: 2, problem: "not_falling" },
+      ...tooLow(14_001),
+    ]);
+    expect(pricesOf({ tiers: [{ from: 1 }, tier(20, 12_000)], starting_xof: 1 })).toEqual([
+      { field: "tiers", row: 1, problem: "missing" },
+    ]);
+    expect(judged({ ...without("tiers"), starting_xof: 1 }, FACTS).problems).toEqual([
+      { field: "tiers", problem: "missing" },
     ]);
   });
 

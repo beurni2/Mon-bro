@@ -49,7 +49,17 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
         .map((field) => field.slice(schema.length + 1));
     const line = [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
-      ...["provisional_xof", "maximum_xof", "final_xof", "opens_at", "stops", "closes_at", "branch", "late"],
+      ...[
+        "provisional_xof",
+        "maximum_xof",
+        "starting_xof",
+        "final_xof",
+        "opens_at",
+        "stops",
+        "closes_at",
+        "branch",
+        "late",
+      ],
       "cancelled_at",
     ];
     const page = [

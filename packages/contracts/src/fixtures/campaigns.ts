@@ -1,8 +1,8 @@
 // Plans d'offre as the mock serves them (design handoff 8's brief): Debby's zones are Gounghin, Pissy and Patte d'Oie, and
 // it's Thursday 3 December 2026 at 10:00 until an example says otherwise. The fan at Boutique A: 30 places, at least 10
 // buyers, 13 500, 12 000 from 20 then 10 000, a deposit of 3 000, until Friday 4 December at 18:00. The specification's fan
-// starts at 15 000 for one to nine buyers: nobody pays that when ten must join, so no plan has such a price (ADR-085). The
-// rice, paid in full, until Saturday; the solar kit until Tuesday. The blender missed its ten buyers the day before. All
+// starts at 15 000 for one to nine buyers: nobody pays that when ten must join (ADR-085), so it's the shop's price without
+// the plan, said beside the others (ADR-087). The rice, paid in full, until Saturday; the solar kit until Tuesday. The blender missed its ten buyers the day before. All
 // of it is the simulated partner's money (T44), and everything is synthetic (T60).
 import type { Examples } from "./examples.ts";
 import { FAN_PLAN, fanDeposit, NETWORK, products, ventilateur, without } from "./payments.ts";
@@ -26,6 +26,8 @@ export interface Terms {
   readonly minimum: number;
   /** As the shop writes them: the first from one buyer, each of the others from more than the minimum (ADR-085). */
   readonly steps: readonly Step[];
+  /** The shop's price without the plan, when it gave one (ADR-087). */
+  readonly starting?: number;
   readonly deposit?: number;
   readonly fees?: number;
   readonly warrantyMonths: number;
@@ -64,6 +66,7 @@ export const fan: Terms = {
     [20, 12_000],
     [30, 10_000],
   ],
+  starting: 15_000,
   deposit: 3_000,
   warrantyMonths: 6,
   place: {
@@ -78,7 +81,7 @@ export const fan: Terms = {
 };
 /** The same fan in another plan of the shop's, paid in full: five buyers are enough, at 15 000 until the tenth. */
 export const fanInFull: Terms = {
-  ...without(fan, "deposit"),
+  ...without(fan, "deposit", "starting"),
   id: "pl_ventilateur_boutique_a_total",
   minimum: 5,
   steps: [[1, 15_000], [10, 13_500], ...fan.steps.slice(1)],
@@ -192,6 +195,7 @@ export function plan(terms: Terms, now: Now) {
     ...(provisional ? { provisional_xof: price } : {}),
     maximum_xof: maximum,
     lowest_xof: prices.at(-1) ?? 0,
+    ...(terms.starting === undefined ? {} : { starting_xof: terms.starting }),
     ...(state === "successful" ? { final_xof: price } : {}),
     upfront: {
       kind: terms.deposit === undefined ? "full" : "deposit",
