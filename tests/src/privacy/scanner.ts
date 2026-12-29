@@ -29,9 +29,9 @@
 //   createCatalogImageReadUrl's `url`, a signed read URL of the image's own checked original (the
 //   matrix names its upload beside the path's image); an approved library image's public squares (ADR-046), each `sizes[].url`
 //   on a public card or Studio's record, a square of the image its own object names, at its side; and a
-//   published storefront's photos' public copies (ADR-056), each `storefront.photos[].url` on the public
-//   page, at a copy's versioned path (the storefront shows no id: the sentinels hold each copy's key to
-//   its storefront). In no other field, header, answer or log line (T14, T57).
+//   published storefront's photos' public copies (ADR-056), each `url` and `small_url` of its
+//   `storefront.photos` on the public page, at a copy's versioned path (the storefront shows no id: the
+//   sentinels hold each copy's key to its storefront). In no other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
 import { FAKE_STORAGE_BASE, PRIVATE_BUCKET, PUBLIC_BUCKET } from "@monbro/api/testing";
@@ -1697,7 +1697,7 @@ const AUDIENCES: Readonly<
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
-    StorefrontPhoto: ["url", "width", "height"],
+    StorefrontPhoto: ["url", "small_url", "width", "height"],
     // The public page and its reviews (W03, B31; spec §20; FQ44): never the buyer, the purchase, its
     // price, a day, or whether the branch reported a review. Its prices are those that count now (FQ51).
     PublicStorefrontView: [
@@ -3063,6 +3063,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   getPublicStorefront: [
     { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "copy", object: null },
+    { audience: "storefront", path: ["storefront", "photos", "[]", "small_url"], kind: "copy", object: null },
     squares("storefront", "prices", "[]", "variant", "image"),
     squares("storefront", "campaigns", "[]", "product", "variant", "image"),
   ],

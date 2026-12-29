@@ -1,5 +1,7 @@
 // The worker's two jobs for a branch's photos' public copies (ADR-010, ADR-056; spec §18, §25; ux W03,
-// B31; FQ89; T1, T14, T24, T55; db/migrations/0031; docs/plans/stage-2-storefront.md section 5). A photo
+// B31; FQ89; T1, T14, T24, T52, T55; db/migrations/0031, 0107; docs/plans/stage-2-storefront.md section 5,
+// docs/plans/stage-6-small-shop-photos.md). A photo's public copy is two files made together: the large one,
+// at 1 200 pixels, and the small one, at 640, at the next number (T52). A photo
 // is shown while it's attached and the authorization module shows its branch's photos (the storefront
 // published, and neither the branch nor its merchant suspended: `storefrontPhotosShown`, read through
 // ./storefront-facts.ts `photosShownOn`): only then may a public copy of it exist.
@@ -7,17 +9,18 @@
 //   whether a merchant's or a branch's photos are shown (`photosMoved`: Studio's verification decision, a
 //   switch at the merchant or the branch from S14) and by the worker's hourly look
 //   (`ensureBranchPhotoCopies`): under the copy's row lock, a photo not shown has nothing made (and any
-//   copy of it that may still be public withdrawn), one with a live copy is done; otherwise, with no
-//   transaction open, it reads the checked copy and makes the public one (./media/fitted.ts), so a fault
-//   takes no number; then takes the next number under the lock, asking all that again; puts the copy at
-//   `branch/<key>/<n>.jpg` (the key drawn for the photo's copies, so no public address names the photo's
-//   own id: T9); and, under the lock again, queues the withdrawal if the photo stopped being shown
-//   meanwhile, whichever claim holds the job (a claim whose lease ran out has still put its copy), or else
-//   records the copy live if its number is still the last taken, or else queues another derive.
+//   copy of it that may still be public withdrawn), one with both files live is done; otherwise, with
+//   no transaction open, it reads the checked copy and makes the two (./media/fitted.ts), so a fault takes
+//   no number; then takes the next two numbers under the lock, asking all that again; puts the files at
+//   `branch/<key>/<n>.jpg` and `branch/<key>/<n + 1>.jpg` (the key drawn for the photo's copies, so no
+//   public address names the photo's own id: T9); and, under the lock again, queues the withdrawal if the
+//   photo stopped being shown meanwhile, whichever claim holds the job (a claim whose lease ran out has
+//   still put its files), or else records them live if their numbers are still the last taken, or else
+//   queues another derive.
 // - `branch_photo.withdraw`, queued when a photo is taken off (./photos.ts), by a derive that finds it not
 //   shown, after `photosMoved`, and by the hourly look: under the lock, a photo shown again keeps its
 //   copy; otherwise the copy stops being live, takes a number no copy is put at (so a derive in flight
-//   finds its number isn't the last and records nothing this removal removes), and Storage removes every
+//   finds its numbers aren't the last and records nothing this removal removes), and Storage removes every
 //   number the photo took. The photo's checked copy and its record stay (F25; spec §19). ADR-056 approves
 //   this removal; any other deletion of a stored object stays on `CLAUDE.md`'s ask-first list.
 // A number is taken before its copy is put, so a removal knows every place a copy may be, and a URL never
@@ -34,7 +37,7 @@ import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { finishJob, jobDue, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { newId } from "./ids.ts";
-import { fitted, type Fitted } from "./media/fitted.ts";
+import { fitted, SMALL_SIDE, type Fitted } from "./media/fitted.ts";
 import { branchPhotoPath, PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
 import { photosShownOn } from "./storefront-facts.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -58,11 +61,14 @@ export const REMOVE_BATCH = 1000;
 const mayBePublic = (tx: postgres.TransactionSql) =>
   tx`(c.live IS NOT NULL OR c.removed_at IS NULL OR c.removed_at < c.taken_at)`;
 
+/** Whether both files of the copy `c` are live: a photo copied before 0107 has no small one yet. */
+const whole = (tx: postgres.TransactionSql) => tx`(c.live IS NOT NULL AND c.small IS NOT DISTINCT FROM c.live + 1)`;
+
 /** The copy's record, as the worker reads it under its lock. */
 interface CopyRow {
   readonly key: string;
   readonly made: number;
-  readonly live: number | null;
+  readonly whole: boolean;
   readonly public: boolean;
 }
 
@@ -86,7 +92,7 @@ async function photoOf(tx: postgres.TransactionSql, photoId: string): Promise<Ph
 /** The copy's record locked, or undefined when the photo has none yet. */
 async function lockCopy(tx: postgres.TransactionSql, photoId: string): Promise<CopyRow | undefined> {
   const [row] = await tx<CopyRow[]>`
-    SELECT c.key, c.made, c.live, ${mayBePublic(tx)} AS public
+    SELECT c.key, c.made, ${whole(tx)} AS whole, ${mayBePublic(tx)} AS public
     FROM app.branch_photo_copy c WHERE c.photo_id = ${photoId} FOR UPDATE
   `;
   return row;
@@ -109,7 +115,7 @@ async function finishWith<T extends string>(
 
 /**
  * Under the copy's lock, after the clock: the derive finished, when the photo is gone, not shown (any
- * copy that may still be public withdrawn) or has a live copy; or null when a copy is to be made.
+ * copy that may still be public withdrawn) or has both files live; or null when a copy is to be made.
  */
 async function settled(
   tx: postgres.TransactionSql,
@@ -124,12 +130,18 @@ async function settled(
     await withdrawLater(tx, job.subjectId, now);
     return finishWith(tx, job, now, "withdrawn");
   }
-  if (row !== undefined && row.live !== null) return finishWith(tx, job, now, "current");
+  if (row?.whole === true) return finishWith(tx, job, now, "current");
   return null;
 }
 
+/** A public copy's two files. */
+interface Copies {
+  readonly large: Fitted;
+  readonly small: Fitted;
+}
+
 /** The public copy made from the photo's checked copy, read with no transaction open (T24). */
-async function copyOf(deps: WorkerDeps, photoId: string, checksum: string | null): Promise<Fitted> {
+async function copyOf(deps: WorkerDeps, photoId: string, checksum: string | null): Promise<Copies> {
   const read = await deps.storage.read(PRIVATE_BUCKET.id, checkedPath(photoId), PRIVATE_BUCKET.fileSizeLimit);
   // A photo is attached only once checked, and a checked copy is never removed: Storage lost it.
   if (read.kind !== "found") throw new BranchPhotoFault("checked_missing");
@@ -138,29 +150,32 @@ async function copyOf(deps: WorkerDeps, photoId: string, checksum: string | null
   if (checksum !== null && createHash("sha256").update(read.bytes).digest("hex") !== checksum) {
     throw new BranchPhotoFault("checked_changed");
   }
-  let made: Fitted;
+  let made: Copies;
   try {
-    made = await fitted(read.bytes);
+    made = { large: await fitted(read.bytes), small: await fitted(read.bytes, SMALL_SIDE) };
   } catch {
     // sharp's message can quote the file's own text, so it isn't kept.
     throw new BranchPhotoFault("checked_unreadable");
   }
-  if (made.bytes.length > PUBLIC_BUCKET.fileSizeLimit) throw new BranchPhotoFault("copy_too_large");
+  if (Math.max(made.large.bytes.length, made.small.bytes.length) > PUBLIC_BUCKET.fileSizeLimit) {
+    throw new BranchPhotoFault("copy_too_large");
+  }
   return made;
 }
 
-/** The number this claim's copy goes at, and the key of the photo's copies. */
+/** The numbers this claim's two files go at, and the key of the photo's copies. */
 interface Taken {
   readonly key: string;
-  readonly number: number;
+  readonly largeAt: number;
+  readonly smallAt: number;
 }
 
 /**
- * The next number, under the copy's lock, if the photo still needs a copy made (the look of `settled`
- * again: things may have moved since the first). A photo with no record yet gets one, with number 1; if
+ * The next two numbers, under the copy's lock, if the photo still needs a copy made (the look of `settled`
+ * again: things may have moved since the first). A photo with no record yet gets one, with numbers 1 and 2; if
  * another claim made it meanwhile, the look is taken again under its lock.
  */
-async function takeNumber(
+async function takeNumbers(
   deps: WorkerDeps,
   tx: postgres.TransactionSql,
   job: ClaimedJob,
@@ -172,26 +187,26 @@ async function takeNumber(
     if (done !== null) return done;
     const at = pgInstant(now.epochMicroseconds);
     if (row !== undefined) {
-      const number = row.made + 1;
+      const [largeAt, smallAt] = [row.made + 1, row.made + 2];
       await tx`
-        UPDATE app.branch_photo_copy SET made = ${number}, taken_at = ${at}, updated_at = ${at}
+        UPDATE app.branch_photo_copy SET made = ${smallAt}, taken_at = ${at}, updated_at = ${at}
         WHERE photo_id = ${job.subjectId}
       `;
-      return { key: row.key, number };
+      return { key: row.key, largeAt, smallAt };
     }
     const key = newId("bpc");
     const inserted = await tx`
       INSERT INTO app.branch_photo_copy (photo_id, key, made, taken_at, updated_at)
-      VALUES (${job.subjectId}, ${key}, 1, ${at}, ${at})
+      VALUES (${job.subjectId}, ${key}, 2, ${at}, ${at})
       ON CONFLICT (photo_id) DO NOTHING RETURNING 1
     `;
-    if (inserted.length > 0) return { key, number: 1 };
+    if (inserted.length > 0) return { key, largeAt: 1, smallAt: 2 };
   }
   throw new Error("branch_photo: the copy's record was neither found nor made");
 }
 
 export async function deriveBranchPhoto(deps: WorkerDeps, job: ClaimedJob): Promise<DeriveOutcome> {
-  // 1. The look, under the copy's lock: a photo gone, not shown or with a live copy is settled here.
+  // 1. The look, under the copy's lock: a photo gone, not shown or with both files live is settled here.
   const first = await deps.sql.begin(async (tx): Promise<DeriveOutcome | { readonly checksum: string | null }> => {
     const row = await lockCopy(tx, job.subjectId);
     const now = await deps.clock.sample(tx);
@@ -200,39 +215,44 @@ export async function deriveBranchPhoto(deps: WorkerDeps, job: ClaimedJob): Prom
   });
   if (typeof first === "string") return first;
 
-  // 2. The public copy made, before a number is taken, so a fault of the photo's own takes none.
+  // 2. The public copy made, before its numbers are taken, so a fault of the photo's own takes none.
   const made = await copyOf(deps, job.subjectId, first.checksum);
 
-  // 3. Its number, under the lock.
-  const taken = await deps.sql.begin(async (tx) => takeNumber(deps, tx, job));
+  // 3. Its numbers, under the lock.
+  const taken = await deps.sql.begin(async (tx) => takeNumbers(deps, tx, job));
   if (typeof taken === "string") return taken;
 
-  // 4. Put, with no transaction open (T24).
-  await deps.storage.put(PUBLIC_BUCKET.id, branchPhotoPath(taken.key, taken.number), made.bytes, {
-    contentType: "image/jpeg",
-    cacheControl: PUBLIC_CACHE_CONTROL,
-    upsert: true,
-  });
+  // 4. Both files put, with no transaction open (T24).
+  for (const [number, file] of [
+    [taken.largeAt, made.large],
+    [taken.smallAt, made.small],
+  ] as const) {
+    await deps.storage.put(PUBLIC_BUCKET.id, branchPhotoPath(taken.key, number), file.bytes, {
+      contentType: "image/jpeg",
+      cacheControl: PUBLIC_CACHE_CONTROL,
+      upsert: true,
+    });
+  }
 
   // 5. Under the lock again: withdrawn if the photo stopped being shown meanwhile, by whichever claim put
-  // it; otherwise recorded live by the claim that holds the job, if its number is still the last taken.
+  // them; otherwise recorded live by the claim that holds the job, if their numbers are still the last taken.
   return deps.sql.begin(async (tx): Promise<DeriveOutcome> => {
     const row = await lockCopy(tx, job.subjectId);
     const now = await deps.clock.sample(tx);
     const finished = await finishJob(tx, job, now);
     if ((await photoOf(tx, job.subjectId))?.shown !== true) {
-      // Its removal covers this number, which is now among those the photo took.
+      // Its removal covers these numbers, which are now among those the photo took.
       await withdrawLater(tx, job.subjectId, now);
       return finished ? "withdrawn" : "superseded";
     }
     // A claim whose lease ran out records nothing: the claim that holds the job now does.
     if (!finished) return "superseded";
-    if (row === undefined || row.live !== null) return "current";
-    if (row.made === taken.number) {
+    if (row === undefined || row.whole) return "current";
+    if (row.made === taken.smallAt) {
       await tx`
         UPDATE app.branch_photo_copy
-        SET live = ${taken.number}, width = ${made.width}, height = ${made.height},
-            updated_at = ${pgInstant(now.epochMicroseconds)}
+        SET live = ${taken.largeAt}, small = ${taken.smallAt}, width = ${made.large.width},
+            height = ${made.large.height}, updated_at = ${pgInstant(now.epochMicroseconds)}
         WHERE photo_id = ${job.subjectId}
       `;
       return "made";
@@ -261,7 +281,7 @@ export async function withdrawBranchPhoto(deps: WorkerDeps, job: ClaimedJob): Pr
     if ((await photoOf(tx, job.subjectId))?.shown === true) return { outcome: await finishWith(tx, job, now, "kept") };
     const made = row.made + 1;
     await tx`
-      UPDATE app.branch_photo_copy SET live = NULL, width = NULL, height = NULL, made = ${made},
+      UPDATE app.branch_photo_copy SET live = NULL, small = NULL, width = NULL, height = NULL, made = ${made},
              updated_at = ${pgInstant(now.epochMicroseconds)}
       WHERE photo_id = ${job.subjectId}
     `;
@@ -325,8 +345,9 @@ export const ENSURE_BATCH = 500;
 /**
  * The worker's hourly look (./worker-loop.ts, beside `ensureRetention`), at most ENSURE_BATCH of each
  * kind a run, in code-point order:
- * - a derive for each shown photo with no live copy and no derive open or dead (a derive that failed as
- *   its own waits for its next round, ./late-work.ts): photos attached before 0031, and any whose derive was lost;
+ * - a derive for each shown photo without both files live and no derive open or dead (a derive that failed as
+ *   its own waits for its next round, ./late-work.ts): photos attached before 0031, those copied before 0107,
+ *   and any whose derive was lost;
  * - a withdrawal, with none open, for each photo not shown of which a copy may still be public, or whose
  *   last removal's list was made less than an hour after its last number was taken, once that hour has
  *   passed: a put still on its way then is removed too, and that removal's list, made after the hour,
@@ -350,7 +371,7 @@ export async function ensureBranchPhotoCopies(deps: Pick<WorkerDeps, "sql" | "cl
     const uncopied = await tx<{ id: string }[]>`
       SELECT p.upload_id AS id
       FROM app.branch_photo p LEFT JOIN app.branch_photo_copy c ON c.photo_id = p.upload_id
-      WHERE p.detached_at IS NULL AND c.live IS NULL AND p.branch_id = ANY(${shown}::text[])
+      WHERE p.detached_at IS NULL AND ${whole(tx)} IS NOT TRUE AND p.branch_id = ANY(${shown}::text[])
         AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.kind = 'branch_photo.derive' AND j.subject_id = p.upload_id
                           AND j.state IN ('queued', 'running', 'dead'))
       ORDER BY p.upload_id COLLATE "C" LIMIT ${ENSURE_BATCH}
