@@ -184,6 +184,7 @@ const NO_PIECE = words(
     "remise reduction rabais ristourne baisse bonus cadeau promo promotion economie difference gain moitie tiers quart " +
     "caution depot arrhes versement tranche inscription assurance emballage reservation supplement valeur achat marge " +
     "benefice voisin voisine grossiste fournisseur bon avantage cashback double concurrent concurrence autre autres ancien ancienne marche boutique magasin gros detail lot douzaine " +
+    "base origine normal normale habituel habituelle demarrage lancement " +
     "dernier derniere derniers dernieres final finale fin second seconde deuxieme troisieme suivant suivante palier " +
     "jour jours semaine week mois annee an matin soir midi veille lendemain prochain prochaine heure heures caisse " +
     "lundi mardi mercredi jeudi vendredi samedi dimanche",
@@ -199,7 +200,16 @@ function isPiece(said: readonly string[], place: number): boolean {
 /** « Le prix descend à 10 000 »: a price for more buyers than another's. */
 const LOWERED = /\b(?:baiss|descend|tomb|diminu|reduit|pass)\p{L}* a(?!\p{L})/u;
 const PEOPLE = String.raw`(?:acheteurs?|personnes?|pers|clients?|gens|participants?|membres?|inscrits)`;
-const FIRST = /\b(?:au (?:debut|depart)|de depart|commencer?|initial|premiere?s?|sinon)\b/u;
+const FIRST = /\b(?:au (?:debut|depart)|commencer?|premiere?s?|sinon)\b/u;
+/** « Prix de départ », « prix initial »: the price nobody pays (ADR-087) or the first one buyers do, so the shop says. */
+const STARTING =
+  /(?<!\b(?:au|des le|pour le) )\bdepart\b|\bde debut\b|\binitia(?:le?s?|ux)\b|\b(?:vrai|plein) (?:prix|tarif)\b/u;
+/** That price's name, wherever the words say it; « stock de départ » and « départ lundi » say nothing of a price. */
+const STARTING_PRICE =
+  /\b(?:prix|tarif|montant)(?: unitaire| de vente)? (?:(?:(?:d[eu]?|(?:de|a) la|a l) )?(?:depart|debut|initia(?:le?s?|ux)|base|origine|normale?|habituel(?:le)?)|d avant)\b/u;
+/** Whether the shop's words name that price, between two signs. */
+const namesStarting = (text: string): boolean =>
+  text.split(/[,;:.!?()\n]/u).some((part) => STARTING_PRICE.test(spoken(part)));
 const FIRST_FEW = /\b(?:N premiere?s?|premiere?s? N|(?:jusqu a|avant|moins de) N)\b/u;
 const BETWEEN = /\b(?:entre N et N|N (?:a|jusqu a) N)\b/u;
 const FROM = new RegExp(
@@ -228,6 +238,7 @@ function tierOf({ value: price, said: all }: Quote): Tier | "unsure" {
   if (price === null || price > MOST.xof || numbers.length !== others.length + 1) return "unsure";
   if (!said.every((word, place) => isNumber(word) || PRICE_WORDS.has(word) || isPiece(said, place))) return "unsure";
   const shape = said.map((word) => (isNumber(word) ? (Number(word) === price ? "P" : "N") : word)).join(" ");
+  if (STARTING.test(shape)) return "unsure";
   // « moins 2 000 », « plus de 10 », « jusqu'à 10 000 », « 2 par personne » say another thing than a price or a number.
   if (/\bmoins\b(?! de N)|(?<!N (?:et|ou) )\bplus\b|\bjusqu a P\b|\bN\b.*\bpar\b/u.test(shape)) return "unsure";
   const isFirst = FIRST.test(shape);
@@ -255,13 +266,14 @@ const CHANGED = /%|(?<!\bau )\b(?:moins|baisse|remise|reduction|rabais|ristourne
 
 /**
  * Every price said, each from its number of buyers; the first one said without a number is the first buyer's. None when
- * `left`, what no fact about a sum quotes, holds one or a reduction: one price left out changes what the others are.
+ * `left`, what no fact about a sum quotes, holds one or a reduction: one price left out changes what the others are. Nor
+ * when `text`, all the words, names a starting price: which of them it is, the shop says.
  */
-function tiersOf(quotes: readonly Quote[], left: string): Said<NonNullable<HeardTerms["tiers"]>> {
+function tiersOf(quotes: readonly Quote[], left: string, text: string): Said<NonNullable<HeardTerms["tiers"]>> {
   if (quotes.length === 0) return undefined;
   // « À partir de 10 acheteurs, 12 000 »: a sign may stand between a price and its number of buyers.
   const isConditioned = /\b(?:a partir d[eu]?|des|quand|lorsque|si)\b(?: \p{L}+){0,3} \d/u.test(left);
-  if (CHANGED.test(left) || numbersOf(left).some((number) => number >= 500)) return "unsure";
+  if (CHANGED.test(left) || numbersOf(left).some((number) => number >= 500) || namesStarting(text)) return "unsure";
   const tiers = new Map<number, number>();
   for (const [place, its] of quotes.map(tierOf).entries()) {
     if (its === "unsure" || (its.isLoose && quotes.length === 1)) return "unsure";
@@ -449,7 +461,7 @@ export function readTerms(said: TermsSaid, text: string, now: bigint): Reading {
     places: agreed(of("PLACES").map(placesOf)),
     minimum: agreed(of("MINIMUM").map(minimumOf)),
     warranty_months: agreed(of("WARRANTY").map(monthsOf)),
-    tiers: tiersOf(of("PRICE"), left),
+    tiers: tiersOf(of("PRICE"), left, text),
     upfront,
     // A sum beside the whole price, or beside none, is no deposit (T32: one payment model).
     deposit_xof:

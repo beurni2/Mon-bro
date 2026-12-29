@@ -14,7 +14,7 @@ Api lane. The founder, 29 December 2026, 04:37 UTC: « and i want people to [see
 | Read on a plan's line and page by buyers and guests, its shop and Studio. For a plan from before, with a dearer price for fewer buyers than its minimum, that price, within the same limit; none when that price is the one paid in full | `startingOf` (`services/api/src/campaign-view.ts`) |
 | In no other amount: not a step, not the maximum, not what's left, given back or matched on a budget | nothing else reads it |
 
-A checkout's quote doesn't have it, nor does a purchase, a receipt or « Mes économies », which counts only a dated price of another shop (T45, FQ109). A plan's terms said in words don't fill it: the shop types it, so no instruction of the model changes.
+A checkout's quote doesn't have it, nor does a purchase, a receipt or « Mes économies », which counts only a dated price of another shop (T45, FQ109). A plan's terms said in words don't fill it: the shop types it, so no instruction of the model changes. When they name it (« prix de départ », « prix normal »), every price heard beside it is left to the shop, since it may mean the first one buyers pay (`STARTING_PRICE`, `services/api/src/ai/campaign.ts`).
 
 The contract's two descriptions of the price now say « Prix provisoire », the app's shorter words (its ADR-086), after the founder's « and make sure to make less confusing » of 04:39 UTC the same day. No answer and no push had the longer ones.
 

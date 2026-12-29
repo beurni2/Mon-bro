@@ -164,6 +164,22 @@ describe("a plan's terms in a shop's words (ai §10.1; T1, T67)", () => {
     ).toEqual({ tiers: [{ from: 1, unit_xof: 15_000 }] });
   });
 
+  it.each([
+    "stock de départ 30 pièces, 15 000 au départ, 12 000 dès 10",
+    "stock initial 30 pièces, 15 000 au départ, 12 000 dès 10, c'est mon dernier prix, départ lundi",
+  ])("only a price's own name says it's the starting one (ADR-087): « %s »", (text) => {
+    const facts = [
+      ["30 pièces", "PLACES", 30],
+      ["15 000 au départ", "PRICE", 15_000],
+      ["12 000 dès 10", "PRICE", 12_000],
+    ] as const;
+    const tiers = [
+      { from: 1, unit_xof: 15_000 },
+      { from: 10, unit_xof: 12_000 },
+    ];
+    expect(read(text, facts).heard.tiers).toEqual(tiers);
+  });
+
   it("a quote cut short of what changes it says nothing sure", () => {
     expect(read("on paie tout à la livraison", [["on paie tout", "FULL"]])).toEqual({ heard: {}, unsure: ["upfront"] });
     expect(read("acompte 3 mille", [["acompte 3", "DEPOSIT", 3_000]]).heard).toEqual({
@@ -377,6 +393,10 @@ describe("a plan's terms in a shop's words (ai §10.1; T1, T67)", () => {
     ["prix unitaire 15 000 F seulement", 15_000, 1],
     ["on commence à 15 000", 15_000, 1],
     ["sinon 15 000", 15_000, 1],
+    ["15 000 au départ", 15_000, 1],
+    ["le prix au départ c'est 15 000", 15_000, 1],
+    ["dès le départ 15 000", 15_000, 1],
+    ["15 000 dès le début", 15_000, 1],
   ])("« %s » is %i F from %i", (text, value, from) => {
     expect(price(text, value)).toEqual({ heard: { tiers: [{ from, unit_xof: value }] }, unsure: [] });
   });
@@ -400,6 +420,21 @@ describe("a plan's terms in a shop's words (ai §10.1; T1, T67)", () => {
     ["la livraison 1 000 F", 1_000],
     ["12 000 la première semaine", 12_000],
     ["prix normal 15 000", 15_000],
+    // « Prix de départ », the price nobody pays (ADR-087), or the first one buyers do: the shop says which.
+    ["prix de départ 18 000", 18_000],
+    ["18 000 de départ", 18_000],
+    ["prix départ : 18 000 F", 18_000],
+    ["le prix initial est 18 000", 18_000],
+    ...[
+      "le prix du début c'est",
+      "à la base c'est",
+      "à l'origine",
+      "le vrai prix c'est",
+      "le plein tarif",
+      "le normal c'est",
+    ].map((name): readonly [string, number] => [`${name} 18 000`, 18_000]),
+    ["le prix d'avant c'est 18 000", 18_000],
+    ["18 000 de début", 18_000],
     ["ancien prix 20 000", 20_000],
     ["chez le concurrent c'est 14 000", 14_000],
     ["le prix final 10 000", 10_000],
@@ -435,6 +470,31 @@ describe("a plan's terms in a shop's words (ai §10.1; T1, T67)", () => {
       [
         ["15 000 à 10", "PRICE", 15_000],
         ["12 000 à 10", "PRICE", 12_000],
+      ],
+    ],
+    // A starting price among the plan's own, whatever quotes its name (ADR-087).
+    ...[
+      "30 pièces, prix de départ 18 000, 15 000 à partir de 10",
+      "prix de départ, 18 000. 15 000 à partir de 10",
+      "Prix de départ (18 000), puis 15 000 à partir de 10",
+      "Prix unitaire de départ, 18 000. 15 000 à partir de 10",
+      "Prix de vente initial (18 000), 15 000 à partir de 10",
+      "18 000 (prix normal), 15 000 à partir de 10",
+      "Montant de base, 18 000, 15 000 à partir de 10",
+      "Prix d'origine : 18 000, 15 000 à partir de 10",
+    ].map((text): readonly [string, readonly Said[]] => [
+      text,
+      [
+        ["18 000", "PRICE", 18_000],
+        ["15 000 à partir de 10", "PRICE", 15_000],
+      ],
+    ]),
+    [
+      "mon prix initial c'est 18 000 : 15 000 au départ, 12 000 dès 10",
+      [
+        ["18 000", "OTHER"],
+        ["15 000 au départ", "PRICE", 15_000],
+        ["12 000 dès 10", "PRICE", 12_000],
       ],
     ],
     // What a quote cut short leaves out.
