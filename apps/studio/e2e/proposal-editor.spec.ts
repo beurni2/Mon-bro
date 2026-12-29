@@ -120,7 +120,7 @@ test("from the approval, a product is added from the proposal's words and attrib
   const text = (name: string) => fields(page).getByRole("textbox", { name, exact: true });
   await expect(text("Marque")).toHaveValue("Télésahel");
   await expect(text("Référence fabricant")).toHaveValue("43TS");
-  await expect(text("Nom affiché")).toHaveValue("Télésahel 43TS · 43\u00a0pouces");
+  await expect(text("Nom affiché")).toHaveValue("Smart TV 43 pouces · Télésahel 43TS");
   await expect(fields(page).getByRole("checkbox", { name: "Neuf" })).toBeChecked();
   await expect(fields(page).getByRole("checkbox", { name: "Occasion" })).not.toBeChecked();
   await expect(text("Écran")).toHaveCount(0);
@@ -146,7 +146,7 @@ test("from the approval, a product is added from the proposal's words and attrib
   // No image: the shop's reference photo never becomes the catalog's (T71).
   expect(posts[0]?.body).toEqual({
     family_id: "prd_smart_tv_43",
-    title: "Télésahel 43TS · 43\u00a0pouces",
+    title: "Smart TV 43 pouces · Télésahel 43TS",
     brand: "Télésahel",
     model: "43TS",
     generic: false,
