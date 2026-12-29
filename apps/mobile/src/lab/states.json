@@ -1541,6 +1541,15 @@
     "id": "B16-sous-le-minimum"
   },
   {
+    "id": "B16-minimum-atteint"
+  },
+  {
+    "id": "B16-prix-qui-baisse"
+  },
+  {
+    "id": "B16-meilleur-prix"
+  },
+  {
     "id": "B16-complet"
   },
   {
@@ -1676,6 +1685,15 @@
   },
   {
     "id": "B20-annulation-en-cours"
+  },
+  {
+    "id": "B20-remboursement-en-cours"
+  },
+  {
+    "id": "B20-remboursement-confirme"
+  },
+  {
+    "id": "B20-participer-de-nouveau"
   },
   {
     "id": "B21-prix-final-acompte",

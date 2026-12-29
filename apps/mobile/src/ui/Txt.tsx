@@ -6,9 +6,10 @@ import { StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
 import { saying } from "./aloud.ts";
 import { color, font, type } from "./theme.ts";
 
-export type Variant = "amount" | "title" | "section" | "strong" | "body" | "sub" | "fine" | "tab";
+export type Variant = "price" | "amount" | "title" | "section" | "strong" | "body" | "sub" | "fine" | "tab";
 
 const variants: Record<Variant, TextStyle> = {
+  price: { ...type.price, fontFamily: font.bold, letterSpacing: -1.4 },
   amount: { ...type.amount, fontFamily: font.bold, letterSpacing: -1.1 },
   title: { ...type.title, fontFamily: font.bold, letterSpacing: -0.6 },
   section: { ...type.section, fontFamily: font.bold, letterSpacing: -0.3 },
@@ -59,7 +60,7 @@ export const Room = () => <Text style={styles.room}>{ROOM}</Text>;
 export const ROOM_MARGIN = -0.72;
 
 export function Txt({ variant = "body", tone, style, children, ...rest }: Props) {
-  const heading = variant === "title" || variant === "section" || variant === "amount";
+  const heading = variant === "title" || variant === "section" || variant === "amount" || variant === "price";
   return (
     <Text
       accessibilityRole={heading ? "header" : undefined}

@@ -205,6 +205,7 @@ export function WordsBox({
   onChange,
   onSubmit,
   maxLength,
+  autoFocus = false,
   testID,
 }: {
   label: string;
@@ -213,6 +214,8 @@ export function WordsBox({
   /** The keyboard's search key: the words go when asked, never as they change. */
   onSubmit?: (() => void) | undefined;
   maxLength?: number;
+  /** The keyboard comes with the page: nothing is typed yet, and typing is what the page is for. */
+  autoFocus?: boolean | undefined;
   testID?: string;
 }) {
   const [focused, setFocused] = useState(false);
@@ -231,6 +234,7 @@ export function WordsBox({
         placeholder={label}
         placeholderTextColor={color.ink}
         maxLength={maxLength}
+        autoFocus={autoFocus}
         accessibilityLabel={label}
         autoCorrect={false}
         returnKeyType="search"

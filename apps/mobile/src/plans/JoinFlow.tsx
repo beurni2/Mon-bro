@@ -31,7 +31,7 @@ import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
-import { agreedOf, factsOf, joinViewOf } from "./joinWords.ts";
+import { agreedOf, factsOf, joinViewOf, leavesAt } from "./joinWords.ts";
 import { forgetPlace, placeMoved } from "./moved.ts";
 import { usePlan } from "./PlansFlow.tsx";
 import { canJoin, stageAt } from "./planWords.ts";
@@ -112,11 +112,14 @@ export function JoinScreen() {
     if (held && Date.parse(held.serverTime) < Date.parse(holds.plan.serverTime))
       client.setQueryData<Fetched<TheirPlan | null>>(queryKey, { data: holds.plan, at });
   }, [at, client, holds, planId]);
-  // Past its last instant, or the plan read since says something else: nothing of it is accepted, and it's read again.
+  // Past its last instant, or that of leaving the plan, or the plan read since says something else: nothing of it is
+  // accepted, and it's read again.
   const over =
     sent === null &&
     read !== null &&
-    (now >= Date.parse(read.quote.expiresAt) || (plan !== null && factsOf(plan) !== factsOf(read.plan)));
+    (now >= Date.parse(read.quote.expiresAt) ||
+      leavesAt(read.quote, now) !== leavesAt(read.quote, Date.parse(read.quote.serverTime)) ||
+      (plan !== null && factsOf(plan) !== factsOf(read.plan)));
   useReadAtEnd(client, queryKey, over ? 1 : 0, focused);
   const latest = useChanges(read);
   const review = sent?.review ?? read;

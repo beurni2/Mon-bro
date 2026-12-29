@@ -44,28 +44,34 @@ const countOf = (value: number, most = MOST_COUNT) => (value <= most ? String(va
 const francsOf = (value: number) => (value <= MOST_FRANCS ? grouped(value).replace(/\s/gu, " ") : null);
 
 /** The prices said, with those of the page they join: all of them when there are two or more and the first is from one
- * buyer, else each in place of the one already there for its number of buyers. Null when the page can't hold one. */
-function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[]): PlanRow[] | null {
+ * buyer, else each in place of the one already there for its number of buyers. The plan's first price is the one said from
+ * one buyer, « au début »; or from its `minimum`, where it starts (ADR-085); or, while the page has none, the one that
+ * holds there. Null when the page can't hold one. */
+function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], minimum: string): PlanRow[] | null {
   const said = tiers.flatMap(({ from, unit_xof }) => {
     const buyers = from < 1 ? null : countOf(from);
     const price = francsOf(unit_xof);
     return buyers === null || price === null ? [] : [{ from: buyers, price }];
   });
   if (said.length < tiers.length) return null;
-  const highest = said.find((one) => one.from === "1");
+  const typed = rows[0]?.price ?? "";
+  const highest =
+    said.find((one) => one.from === "1") ??
+    said.find((one) => Number(one.from) === Number(minimum)) ??
+    (typed === "" ? said.filter((one) => Number(one.from) < Number(minimum)).at(-1) : undefined);
   const lower = said.filter((one) => one !== highest);
-  const whole = said.length > 1 && said[0] === highest;
+  const whole = said.length > 1 && said[0]?.from === "1";
   const kept = whole
     ? []
     : rows
         .slice(1)
         .filter(
-          (row) => (row.from !== "" || row.price !== "") && !lower.some((one) => Number(one.from) === Number(row.from)),
+          (row) => (row.from !== "" || row.price !== "") && !said.some((one) => Number(one.from) === Number(row.from)),
         );
   // A price whose number of buyers isn't written yet stays last.
   const place = ({ from }: PlanRow) => (from === "" ? Number.MAX_SAFE_INTEGER : Number(from));
   const all = [
-    { from: "", price: highest?.price ?? rows[0]?.price ?? "" },
+    { from: "", price: highest?.price ?? typed },
     ...[...kept, ...lower].sort((one, other) => place(one) - place(other)),
   ];
   while (all.length < NEW_PLAN.rows.length) all.push({ from: "", price: "" });
@@ -75,11 +81,21 @@ function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[]): P
 /** `gone`: the fields these words emptied, which earlier ones may have filled. */
 export type PlanFill = { patch: Partial<PlanFields>; said: PlanSaid; gone: readonly SaidField[] };
 
-/** The fields to write for what was heard, beside those the pages hold, and what there is to say of it. */
+/** « Prix de départ » names the price nobody pays (ADR-087), and the words never fill it. */
+const STARTING = /prix\s+de\s+d[ée]part/iu;
+
+/** The fields to write for what was heard, beside those the pages hold, and what there is to say of it. `words`: what the
+ * shop wrote. When they name the starting price, one of the prices heard may be that one: they're left for the shop to
+ * write, never taken for what a buyer pays. */
 export function fillOf(
-  { heard, unsure }: Pick<CampaignGuidanceBody, "heard" | "unsure">,
+  session: Pick<CampaignGuidanceBody, "heard" | "unsure">,
   fields: PlanFields,
+  words = "",
 ): PlanFill {
+  const { tiers: prices, ...others } = session.heard;
+  const mixed = prices !== undefined && STARTING.test(words.normalize("NFC"));
+  const heard: Heard = mixed ? others : session.heard;
+  const unsure = mixed ? [...session.unsure, "tiers" as const] : session.unsure;
   const patch: Partial<PlanFields> = {};
   const filled = new Set<SaidField>();
   // Everything is paid now: no deposit stays behind, and its field isn't there to write one in.
@@ -95,7 +111,8 @@ export function fillOf(
   if (minimum !== undefined) write("minimum", countOf(minimum), (typed) => (patch.minimum = typed));
   if (warranty_months !== undefined)
     write("warranty_months", countOf(warranty_months, MOST_WARRANTY), (typed) => (patch.warranty = typed));
-  if (tiers !== undefined) write("tiers", rowsOf(tiers, fields.rows), (rows) => (patch.rows = rows));
+  if (tiers !== undefined)
+    write("tiers", rowsOf(tiers, fields.rows, patch.minimum ?? fields.minimum), (rows) => (patch.rows = rows));
   if (upfront !== undefined)
     write("upfront", upfront, (chosen) => {
       patch.upfront = chosen;

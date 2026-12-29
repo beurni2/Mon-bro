@@ -86,12 +86,18 @@ test("what a place commits to, with nothing chosen for the buyer (T28, T33, T38)
   await open(fan);
   expect(quotes(fan)).toHaveLength(1);
   expect(quotes(fan)[0]?.key).toBeTruthy();
-  expect(spoken("join-total")).toBe("À payer maintenant, 3000 francs CFA, Acompte");
-  expect(spoken("join-now")).toBe("Au prix provisoire, 10500 francs CFA");
-  expect(spoken("join-most")).toBe("Au maximum, 12000 francs CFA");
-  expect(screen.getByText(/^Retrait du 12 décembre au 18 décembre à 18 h$/u)).toBeTruthy();
-  expect(screen.getByText(/^Moins de 10 acheteurs à la fin/u)).toBeTruthy();
-  expect(spoken("join-accept")).toBe("J’accepte de payer 15000 francs CFA au maximum, et les conditions du plan.");
+  expect(spoken("join-total")).toBe("À payer maintenant, 3000 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum, 13500 francs CFA");
+  expect(spoken("join-left")).toBe("Reste à payer au maximum, 10500 francs CFA");
+  expect(screen.getByText(tb("join.price.final.rest"))).toBeTruthy();
+  expect(spoken("join-pickup")).toBe(
+    "Retrait du samedi 12 décembre 2026 à 8 h au vendredi 18 décembre 2026 à 18 h · Gounghin",
+  );
+  expect(screen.getByTestId("join-pickup")).toHaveTextContent(/^Retrait du 12 au 18 décembre · Gounghin/u);
+  // Its last day and hour, before anything is paid (T4).
+  expect(plain(screen.getByTestId("join-pickup-last").props.children)).toBe("Dernier retrait le 18 décembre à 18 h.");
+  expect(few(10)).toBeTruthy();
+  expect(spoken("join-accept")).toBe("J’accepte de payer 13500 francs CFA au maximum, et les conditions du plan.");
   expect(screen.queryByTestId("join-collect")).toBeNull();
   expect(screen.queryByTestId("join-fees")).toBeNull();
   expect(screen.queryByText(tb("join.feesKept"))).toBeNull();
@@ -107,7 +113,7 @@ test("what a place commits to, with nothing chosen for the buyer (T28, T33, T38)
   await press("join-accept");
   expect(screen.queryByTestId("join-waits")).toBeNull();
   expect(pay()).toBeEnabled();
-  expect(spoken("join-pay")).toBe("Payer 3000 francs CFA");
+  expect(spoken("join-pay")).toBe("Payer mon acompte, 3000 francs CFA");
   await press("join-accept");
   expect(pay()).toBeDisabled();
 });
@@ -146,12 +152,12 @@ test("at its last instant it's asked for again: the same figures keep the box, o
   expect(ticked("join-accept")).toBe(true);
   expect(screen.queryByTestId("join-changed")).toBeNull();
   said.mockClear();
-  fan.confirmed = 20;
+  fan.fees = 100;
   await pass(620_000);
   expect(quotes(fan)).toHaveLength(3);
   expect(screen.getByTestId("join-changed")).toHaveTextContent(/Un montant a changé/u);
-  expect(spoken("join-now")).toBe("Au prix provisoire, 9000 francs CFA, Avant · 10500 francs CFA");
-  expect(spoken("join-most")).toBe("Au maximum, 12000 francs CFA");
+  expect(spoken("join-total")).toBe("À payer maintenant, 3100 francs CFA, Avant · 3000 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum, 13500 francs CFA");
   expect(said.mock.calls.map(([text]) => plain(text))).toEqual([
     "Un montant a changé. Vérifie-le, puis coche de nouveau la case.",
   ]);
@@ -176,13 +182,21 @@ test("a shop outside the zones: its address, and a box for this plan alone (T18)
 
 test("all of it paid online, with its fees on a line of their own and one way to pay (T38)", async () => {
   world.networks = 1;
-  const rice = offered({ upfront: { kind: "full", amount: 15_000 }, fees: 150, minimum: 1 });
+  const rice = offered({
+    upfront: { kind: "full", amount: 15_000 },
+    fees: 150,
+    minimum: 1,
+    steps: [
+      [1, 15_000],
+      [30, 10_000],
+    ],
+  });
   await open(rice);
-  expect(spoken("join-total")).toBe("À payer maintenant, 15150 francs CFA, Paiement intégral");
+  expect(spoken("join-total")).toBe("À payer maintenant, 15150 francs CFA");
   expect(spoken("join-due")).toBe("Paiement intégral, 15000 francs CFA");
   expect(spoken("join-fees")).toBe("Frais, 150 francs CFA");
-  expect(screen.getByTestId("join-paid-up")).toHaveTextContent(/^Rien à payer au retrait\./u);
-  expect(screen.queryByTestId("join-now")).toBeNull();
+  expect(screen.getByText(tb("join.nothingLeft"))).toBeTruthy();
+  expect([screen.queryByTestId("join-most"), screen.queryByTestId("join-left")]).toEqual([null, null]);
   expect(screen.queryByText(/acheteurs à la fin/u)).toBeNull();
   expect(spoken("join-accept")).toBe(
     "J’accepte de payer 15000 francs CFA au maximum, 150 francs CFA de frais, et les conditions du plan.",
@@ -257,19 +271,33 @@ test("nothing of the quote stays on the phone, and nothing a buyer may not read 
 });
 
 test("figures that move, then come back, aren't agreed to again by themselves (T33)", async () => {
+  const fan = offered({ fees: 100 });
+  await open(fan);
+  await press("join-network-net_a");
+  await press("join-accept");
+  fan.fees = 150;
+  await pass(610_000);
+  expect(ticked("join-accept")).toBe(false);
+  fan.fees = 100;
+  await pass(610_000);
+  expect(quotes(fan)).toHaveLength(3);
+  expect(spoken("join-fees")).toMatch(/^Frais, 100 francs CFA/u);
+  expect(ticked("join-accept")).toBe(false);
+  expect(pay()).toBeDisabled();
+});
+
+test("others pay meanwhile: nothing the buyer reads or agrees to has moved, and the box stays ticked (T33)", async () => {
   const fan = offered();
   await open(fan);
   await press("join-network-net_a");
   await press("join-accept");
   fan.confirmed = 20;
   await pass(610_000);
-  expect(ticked("join-accept")).toBe(false);
-  fan.confirmed = 17;
-  await pass(610_000);
-  expect(quotes(fan)).toHaveLength(3);
-  expect(spoken("join-now")).toMatch(/^Au prix provisoire, 10500 francs CFA/u);
-  expect(ticked("join-accept")).toBe(false);
-  expect(pay()).toBeDisabled();
+  expect(quotes(fan)).toHaveLength(2);
+  expect(screen.queryByTestId("join-changed")).toBeNull();
+  expect(ticked("join-accept")).toBe(true);
+  expect(spoken("join-left")).toBe("Reste à payer au maximum, 10500 francs CFA");
+  expect(pay()).toBeEnabled();
 });
 
 /** What the button waits for once `what` changed. */
@@ -283,9 +311,9 @@ test.each([
     "amount",
     {
       steps: [
-        [1, 16_000],
-        [10, 13_500],
+        [10, 14_500],
         [20, 12_000],
+        [30, 10_000],
       ],
     },
   ],
@@ -310,11 +338,20 @@ async function ready(plan: FakePlan) {
   await press("join-accept");
   expect(pay()).toBeEnabled();
 }
-const few = (count: number) => screen.queryByText(tb("join.minimum", { count }));
+const few = (count: number) => screen.queryByText(tb("join.price.final.deposit", { count }));
+/** Terms with others: fifteen buyers at least, so its steps start there. */
+const FIFTEEN: Pick<FakePlan, "minimum" | "steps"> = {
+  minimum: 15,
+  steps: [
+    [15, 13_500],
+    [20, 12_000],
+    [30, 10_000],
+  ],
+};
 
 test.each([
-  ["with their hash", { terms: "0".repeat(64), minimum: 15 }],
-  ["with the same hash", { minimum: 15 }],
+  ["with their hash", { terms: "0".repeat(64), ...FIFTEEN }],
+  ["with the same hash", FIFTEEN],
 ])("terms that move while the page is open, %s: read at once, shown, and ticked again (T33)", async (_, change) => {
   const fan = offered();
   await ready(fan);
@@ -332,7 +369,7 @@ test("terms that move as they're quoted: the page never shows the ones before (T
   const fan = offered();
   reply(`POST /v1/campaigns/${fan.id}/quotes`, (next) => {
     const quoted = next();
-    Object.assign(fan, { terms: "0".repeat(64), minimum: 15 });
+    Object.assign(fan, { terms: "0".repeat(64), ...FIFTEEN });
     return Promise.resolve(quoted);
   });
   await open(fan);
@@ -342,7 +379,7 @@ test("terms that move as they're quoted: the page never shows the ones before (T
 test("the plan can't be read any more: other terms are never accepted under the words of the old ones (T33)", async () => {
   const fan = offered();
   await ready(fan);
-  Object.assign(fan, { terms: "0".repeat(64), minimum: 15 });
+  Object.assign(fan, { terms: "0".repeat(64), ...FIFTEEN });
   const read = `GET /v1/me/campaigns/${fan.id}`;
   for (let one = 0; one < 300; one += 1) reply(read, refusal(503, "UNAVAILABLE"));
   await pass(610_000);
@@ -356,7 +393,7 @@ test("opened from the phone's copy, it says what the plan says now, and so do it
   expect(few(10)).toBeTruthy();
   await screen.unmount();
   await pass(60_000);
-  Object.assign(fan, { terms: "0".repeat(64), minimum: 15 });
+  Object.assign(fan, { terms: "0".repeat(64), ...FIFTEEN });
   // The plan's own read doesn't come back; the one that follows the quote does.
   reply(`GET /v1/me/campaigns/${fan.id}`, () => new Promise(() => undefined));
   await open(fan);
@@ -401,7 +438,7 @@ test("outside the zones, both boxes are ticked again when anything changed (T18,
   await press("join-accept");
   await press("join-collect");
   expect(pay()).toBeEnabled();
-  fan.confirmed = 20;
+  fan.fees = 100;
   await pass(610_000);
   expect(ticked("join-accept")).toBe(false);
   expect(ticked("join-collect")).toBe(false);
@@ -423,21 +460,44 @@ test("what changed is said by the button too, with what each amount was, until i
   Object.assign(fan, {
     fees: 150,
     steps: [
-      [1, 16_000],
-      [10, 13_500],
+      [10, 14_500],
       [20, 12_000],
+      [30, 10_000],
     ],
   });
   await pass(610_000);
-  expect(spoken("join-total")).toBe("À payer maintenant, 3150 francs CFA, Acompte, Avant · 3100 francs CFA");
+  expect(spoken("join-total")).toBe("À payer maintenant, 3150 francs CFA, Avant · 3100 francs CFA");
   expect(spoken("join-fees")).toBe("Frais, 150 francs CFA, Avant · 100 francs CFA");
-  expect(spoken("join-most")).toBe("Au maximum, 13000 francs CFA, Avant · 12000 francs CFA");
-  expect(spoken("join-accept")).toMatch(/16000 francs CFA au maximum.*Avant · 15000 francs CFA$/u);
+  expect(spoken("join-most")).toBe("Prix maximum, 14500 francs CFA, Avant · 13500 francs CFA");
+  expect(spoken("join-left")).toBe("Reste à payer au maximum, 11500 francs CFA, Avant · 10500 francs CFA");
+  expect(spoken("join-accept")).toMatch(/14500 francs CFA au maximum.*Avant · 13500 francs CFA$/u);
   expect(waits()).toHaveTextContent(toCheck("amount"));
   await press("join-accept");
   expect(screen.queryByTestId("join-waits")).toBeNull();
   // The card stays where it was: the box doesn't move under the finger.
   expect(screen.getByTestId("join-changed")).toHaveTextContent(new RegExp(tb("join.changed.amount.accepted"), "u"));
+});
+
+test("with fees, the button says all that's taken: a deposit isn't (T38, T48)", async () => {
+  const fan = offered({ fees: 100 });
+  await open(fan);
+  expect(plain(pay().props.accessibilityLabel)).toBe("Payer 3100 francs CFA");
+  expect(pay()).toHaveTextContent(/^Payer\s3\s100\sF\sCFA/u);
+});
+
+test("the last instant to leave the plan passes: it's read again, and agreed to again (T33)", async () => {
+  const fan = offered();
+  fan.cancelBefore = new Date(Date.parse(world.priceTime) + 300_000).toISOString();
+  await open(fan);
+  await press("join-network-net_a");
+  await press("join-accept");
+  await pass(290_000);
+  expect([quotes(fan).length, ticked("join-accept")]).toEqual([1, true]);
+  await pass(20_000);
+  expect(quotes(fan)).toHaveLength(2);
+  expect(screen.getByText(/^On ne peut plus annuler depuis/u)).toBeTruthy();
+  expect(ticked("join-accept")).toBe(false);
+  expect(screen.getByTestId("join-changed")).toHaveTextContent(/Les conditions du plan ont changé/u);
 });
 
 test("past its last instant with nothing newer, no amount is offered (T1)", async () => {

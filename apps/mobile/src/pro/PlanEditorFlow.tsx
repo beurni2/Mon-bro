@@ -321,7 +321,8 @@ function useEditor(page: PlanPage, over = false) {
     if (!ready) return waiting(stopOf(readiness, () => void readiness.refetch()));
     if (ready.waits) return <Waits mine={mine} why={ready.waits} />;
     // Not one of the branch's products, or no longer.
-    if (check.error && failureOf(check.error).kind === "invalid") return <Waits mine={mine} why="sold" />;
+    const refused = check.error ? failureOf(check.error) : null;
+    if (refused?.kind === "invalid" && refused.param === "registration_id") return <Waits mine={mine} why="sold" />;
     if (!answer) return waiting(stopOf(check, () => void check.refetch()));
     const product = problems.find((one) => one.field === "product");
     if (product) return <Waits mine={mine} why={product.problem === "no_photo" ? "photo" : "sold"} />;
@@ -444,8 +445,8 @@ export function PlanPiecesFlow() {
     send: useApi(),
     branchId,
     inFront: useInFront(editor.focused),
-    onHeard: (session) => {
-      const fill = fillOf(session, planDraft(branchId, produit).fields);
+    onHeard: (session, said) => {
+      const fill = fillOf(session, planDraft(branchId, produit).fields, said);
       if (fill.said.filled.length + fill.said.left.length === 0) return false;
       fillPlan(cacheTag, branchId, produit, fill);
       setWords("");

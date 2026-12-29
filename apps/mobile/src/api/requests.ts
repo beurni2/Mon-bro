@@ -36,7 +36,7 @@ export type BuyerAttribute = {
 /** A catalog photo as B05 draws it: its kind and alternative text, and two of its derivatives, one
  * for the small box in a product's head (`MediaHead`) and one across a model's card (T52: a phone never
  * fetches more pixels than it draws). */
-export type BuyerImage = { kind: "exact" | "representative"; alt: string; thumb: string; wide: string };
+export type BuyerImage = { kind: "exact" | "representative"; alt: string; thumb: string; card: string; wide: string };
 
 /** A family or a model as B05 shows it. */
 export type BuyerEntry = {
@@ -66,6 +66,8 @@ export const FOUND_AT_MOST = 20;
  * `small`), and a model's card on the widest phone B05 is drawn for. */
 const THUMB_POINTS = 92;
 export const WIDE_POINTS = 360;
+/** As high as a plan's card draws it across a phone (`EntryPhoto` `card`): lists hold many of them (T52, T53). */
+const CARD_POINTS = 205;
 
 type Card = {
   id: string;
@@ -97,6 +99,7 @@ function imageOf(image: NonNullable<Card["image"]>): BuyerImage {
     kind: image.kind,
     alt: image.alt_text,
     thumb: sizeFor(image.sizes, THUMB_POINTS),
+    card: sizeFor(image.sizes, CARD_POINTS),
     wide: sizeFor(image.sizes, WIDE_POINTS),
   };
 }

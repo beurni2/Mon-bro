@@ -97,6 +97,82 @@ test("a field the words don't speak of keeps what it had, and nothing is made up
   expect(fill({ upfront: "full" }, held).patch).toEqual({ upfront: "full", deposit: "" });
 });
 
+test("prices said with a « prix de départ » are left to the shop: that name is the price nobody pays (ADR-087)", () => {
+  const heard: Heard = {
+    places: 30,
+    tiers: [
+      { from: 1, unit_xof: 18_000 },
+      { from: 10, unit_xof: 15_000 },
+    ],
+  };
+  const said = (words: string) => fillOf({ heard, unsure: [] }, NEW_PLAN, words);
+  for (const words of [
+    "30 pièces, prix de départ 18 000, 15 000 à partir de 10",
+    "PRIX DE DÉPART : 18 000",
+    "prix de depart 18 000",
+  ]) {
+    const { patch, said: what } = said(words);
+    expect([words, patch]).toEqual([words, { places: "30" }]);
+    expect([words, what.filled, what.left]).toEqual([words, ["places"], ["tiers"]]);
+  }
+  // « Au départ » is the first price buyers pay, as before.
+  expect(said("30 pièces, 18 000 au départ, 15 000 à partir de 10").said.filled).toEqual(["places", "tiers"]);
+});
+
+test("a first price said from the plan's minimum is its first price: nobody buys below it (ADR-085)", () => {
+  const rows = (heard: Heard, fields = NEW_PLAN) => after(heard, fields).rows;
+  const tiers = [
+    { from: 3, unit_xof: 14_000 },
+    { from: 7, unit_xof: 13_000 },
+  ];
+  const three = [
+    { from: "", price: "14 000" },
+    { from: "7", price: "13 000" },
+  ];
+  // The minimum is said with it, or typed already. With none typed yet, one said from fewer buyers holds there too.
+  expect(rows({ minimum: 3, tiers })).toEqual(three);
+  expect(rows({ tiers }, { ...NEW_PLAN, minimum: "3" })).toEqual(three);
+  expect(rows({ tiers }, { ...NEW_PLAN, minimum: "5" })).toEqual(three);
+  // It takes the place of the first price typed, and the others stay: they weren't said.
+  const twenty = { ...typed, minimum: "10", rows: [...typed.rows.slice(0, 1), ...typed.rows.slice(2)] };
+  const more = { ...twenty, rows: [...twenty.rows, { from: "30", price: "10 000" }] };
+  expect(
+    rows(
+      {
+        tiers: [
+          { from: 10, unit_xof: 14_500 },
+          { from: 20, unit_xof: 11_500 },
+        ],
+      },
+      more,
+    ),
+  ).toEqual([
+    { from: "", price: "14 500" },
+    { from: "20", price: "11 500" },
+    { from: "30", price: "10 000" },
+  ]);
+  // A row already typed from the minimum is the same price.
+  expect(rows({ tiers: [{ from: 10, unit_xof: 14_500 }] }, { ...typed, minimum: "10" })).toEqual([
+    { from: "", price: "14 500" },
+    { from: "20", price: "12 000" },
+  ]);
+  // From fewer buyers than the minimum, it never takes the place of a first price typed: the server says why it can't be.
+  expect(rows({ tiers: [{ from: 10, unit_xof: 13_500 }] }, { ...twenty, minimum: "20" })).toEqual([
+    { from: "", price: "15 000" },
+    { from: "10", price: "13 500" },
+    { from: "20", price: "12 000" },
+  ]);
+  // Above the minimum, or with none known, it's a later price, and the first is left to type.
+  for (const minimum of ["2", ""])
+    expect(rows({ tiers }, { ...NEW_PLAN, minimum })[0]).toEqual({ from: "", price: "" });
+  // Said from the first buyer too, both are kept: the server says which one nobody could pay.
+  expect(rows({ minimum: 3, tiers: [{ from: 1, unit_xof: 15_000 }, ...tiers] })).toEqual([
+    { from: "", price: "15 000" },
+    { from: "3", price: "14 000" },
+    { from: "7", price: "13 000" },
+  ]);
+});
+
 test("prices said from the first buyer on are all the plan's; one alone, or others, join the page's, each in its place", () => {
   const rows = (tiers: NonNullable<Heard["tiers"]>, fields = typed) => after({ tiers }, fields).rows;
   expect(

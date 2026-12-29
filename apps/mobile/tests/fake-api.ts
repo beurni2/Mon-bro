@@ -3903,7 +3903,8 @@ export type FakePlan = {
   confirmed: number;
   minimum: number;
   address?: string;
-  /** From how many buyers, the price of each. The last one's count is the plan's places. */
+  /** From how many buyers, the price of each: the first at the plan's minimum, its highest price. The last one's count is the
+   * plan's places. */
   steps: [from: number, price: number][];
   /** How many it takes, when the last price comes before the last place. */
   places?: number;
@@ -3918,6 +3919,8 @@ export type FakePlan = {
   terms?: string;
   /** The buyer's own place, the last, and its payment (`FakePayment`), which says whether it's confirmed (T34). */
   place?: {
+    /** A second place in the same plan has its own. */
+    id?: string;
     state: "paying" | "checking" | "confirmed" | "counted" | "ended";
     ended?: string;
     payment: string;
@@ -3949,7 +3952,6 @@ export function offered(more: Partial<FakePlan> = {}): FakePlan {
     confirmed: 17,
     minimum: 10,
     steps: [
-      [1, 15_000],
       [10, 13_500],
       [20, 12_000],
       [30, 10_000],
@@ -3970,9 +3972,11 @@ function planStateOf(plan: FakePlan) {
   return now < Date.parse(plan.opensAt) ? "scheduled" : "open";
 }
 
-function planPriceOf({ steps, confirmed }: FakePlan) {
-  const reached = Math.max(1, confirmed);
-  return steps.filter(([from]) => from <= reached).at(-1)?.[1] ?? 0;
+/** How many buyers its price is for: the fewest it needs, until more have paid. */
+const reachedOf = ({ steps, confirmed }: FakePlan) => Math.max(steps[0]?.[0] ?? 1, confirmed);
+function planPriceOf(plan: FakePlan) {
+  const reached = reachedOf(plan);
+  return plan.steps.filter(([from]) => from <= reached).at(-1)?.[1] ?? 0;
 }
 
 function planCardBody(plan: FakePlan) {
@@ -3993,6 +3997,7 @@ function planCardBody(plan: FakePlan) {
     ...(plan.ended ? {} : { provisional_xof: unit }),
     ...(plan.ended === "successful" ? { final_xof: unit } : {}),
     maximum_xof: plan.steps[0]?.[1] ?? 0,
+    lowest_xof: plan.steps.at(-1)?.[1] ?? 0,
     upfront: {
       kind: plan.upfront.kind,
       amount_xof: plan.upfront.amount,
@@ -4010,13 +4015,12 @@ function planBody(plan: FakePlan) {
   const { steps, confirmed, upfront } = plan;
   const card = planCardBody(plan);
   const unit = card.provisional_xof;
-  const next = steps.find(([from]) => from > Math.max(1, confirmed));
+  const next = steps.find(([from]) => from > reachedOf(plan));
   const live = card.state === "open" || card.state === "scheduled";
   return {
     ...card,
     images: plan.entry.images,
     warranty_months: 6,
-    lowest_xof: steps.at(-1)?.[1] ?? 0,
     tiers: steps.map(([from, price], index) => ({
       from,
       to: (steps[index + 1]?.[0] ?? (plan.places ?? from) + 1) - 1,
@@ -4106,17 +4110,20 @@ const mayLeave = (plan: FakePlan) =>
 
 /** `cancelParticipation` (F06): the place free at once, what was paid owed back. */
 function leaveAnswer(id: string): Response {
-  const plan = world.plans.find((one) => one.place && `par_${one.id}` === id);
+  const plan = world.plans.find((one) => one.place && placeId(one) === id);
   if (!plan?.place) return refusal(404, "NOT_FOUND");
   if (!mayLeave(plan)) return refusal(409, "STATE_CONFLICT");
   const paid = paymentOf(plan);
   const refund = paid?.state === "confirmed" ? { refund: { state: "due", amount: paid.amount } } : {};
   if (plan.place.state === "confirmed") plan.confirmed -= 1;
-  plan.place = { state: "ended", ended: "buyer_cancelled", payment: plan.place.payment, ...refund };
+  const { id: own, payment } = plan.place;
+  plan.place = { ...(own ? { id: own } : {}), state: "ended", ended: "buyer_cancelled", payment, ...refund };
   // Nothing more is to be done on the partner's page.
   if (paid) delete paid.payUrl;
   return json(201, { participation: participationBody(plan), server_time: world.priceTime });
 }
+
+const placeId = (plan: FakePlan) => plan.place?.id ?? `par_${plan.id}`;
 
 /** `Participation`: the buyer's own place, as its payment says. */
 function participationBody(plan: FakePlan) {
@@ -4127,7 +4134,7 @@ function participationBody(plan: FakePlan) {
   // A place confirmed keeps its amounts while its payment is looked at again.
   const isIn = paid.state === "confirmed" || state === "confirmed" || state === "counted";
   return {
-    id: `par_${plan.id}`,
+    id: placeId(plan),
     campaign_id: plan.id,
     state,
     ...(ended === undefined ? {} : { ended_because: ended }),
@@ -4189,7 +4196,8 @@ function joinAnswer(id: string, body: unknown): Response {
       startedAt: world.priceTime,
       plan: plan.id,
     });
-    plan.place = { state: "paying", payment, quote: String(sent.quote_id) };
+    const again = plan.place ? { id: `par_${plan.id}_${String(world.payments.length)}` } : {};
+    plan.place = { ...again, state: "paying", payment, quote: String(sent.quote_id) };
   }
   return json(202, { participation: participationBody(plan), resumed, server_time: world.priceTime });
 }
@@ -6240,10 +6248,10 @@ export type FakePlanGuide = Omit<FakeOfferGuide, "mode" | "intent_id" | "intent_
   heard: Record<string, unknown>;
   unsure: string[];
 };
-/** The contract's own example, said in one sentence. */
+/** The contract's own example, said in one sentence, its minimum under its second price (ADR-085). */
 export const PLAN_HEARD = {
   places: 30,
-  minimum: 10,
+  minimum: 5,
   warranty_months: 6,
   tiers: [
     { from: 1, unit_xof: 15_000 },
@@ -6367,6 +6375,7 @@ type SentPlan = {
   minimum?: number;
   warranty_months?: number;
   tiers?: { from?: number; unit_xof?: number }[];
+  starting_xof?: number;
   upfront?: "deposit" | "full";
   deposit_xof?: number;
   closes_at?: string;
@@ -6387,7 +6396,7 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
   else if (places > PLAN_LIMITS.places_max) say("places", "too_high", { most: PLAN_LIMITS.places_max });
   else if (places > free) say("places", "not_enough_stock", { most: free });
   if (!minimum) say("minimum", "missing");
-  else if (minimum > most) say("minimum", "too_high", { most });
+  else if (minimum >= most) say("minimum", "too_high", { most: most - 1 });
   if (terms.warranty_months === undefined) say("warranty_months", "missing");
   tiers.forEach(({ from, unit_xof }, index) => {
     const row = index + 1;
@@ -6395,8 +6404,16 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
     if (!from || !unit_xof) say("tiers", "missing", { row });
     else if (from > most) say("tiers", "too_high", { row, most });
     else if (before?.from && from <= before.from) say("tiers", "not_rising", { row });
+    // The first price is the one from the minimum (ADR-085).
+    else if (row > 1 && minimum > 0 && minimum < most && from <= minimum)
+      say("tiers", "too_low", { row, least: minimum + 1 });
     if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
   });
+  const highest = tiers[0]?.unit_xof;
+  if (highest && terms.starting_xof !== undefined) {
+    if (terms.starting_xof <= highest) say("starting_xof", "too_low", { least: highest + 1 });
+    else if (terms.starting_xof > 2 * highest) say("starting_xof", "too_high", { most: 2 * highest });
+  }
   const lowest = tiers.at(-1)?.unit_xof ?? 0;
   const deposit = {
     least_xof: Math.ceil((lowest * 0.2) / 500) * 500,
@@ -6480,6 +6497,7 @@ function planPreview(branchId: string, registrationId: string, terms: SentPlan) 
             places: terms.places,
             minimum: terms.minimum,
             warranty_months: terms.warranty_months,
+            ...(terms.starting_xof === undefined ? {} : { starting_xof: terms.starting_xof }),
             tiers: steps.map((one, index) => ({
               ...one,
               to: (steps[index + 1]?.from ?? (terms.places ?? 0) + 1) - 1,

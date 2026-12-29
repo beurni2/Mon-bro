@@ -55,8 +55,9 @@ export function usePlanGuide({
   branchId: string;
   /** Whether the shop is looking at the page: an answer that finds it elsewhere is dropped, its words kept (T67). */
   inFront: () => boolean;
-  /** What the server heard, for the page to write; false when there was nothing to write or to say. */
-  onHeard: (session: Session) => boolean;
+  /** What the server heard, with the words it heard it in, for the page to write; false when there was nothing to write
+   * or to say. */
+  onHeard: (session: Session, words: string) => boolean;
   /** Espace Pro's access read again: FORBIDDEN, or a branch that isn't there. */
   onAccess: () => void;
 }) {
@@ -201,7 +202,7 @@ export function usePlanGuide({
     if (outcome.kind === "session") {
       if (known.current.inFront()) {
         message.settle();
-        setView({ kind: "form", note: known.current.onHeard(outcome.session) ? null : "nothing" });
+        setView({ kind: "form", note: known.current.onHeard(outcome.session, words) ? null : "nothing" });
       } else {
         // The same words sent again get this same answer: their key stays.
         setView({ kind: "describe", busy: false, line: null });

@@ -1,8 +1,9 @@
-// B17 · « Vérifier et payer » (Stage 6, slice 3; ux §11; spec §11; docs/plans/stage-6-app-pay.md), as handoff 8's
-// F05 draws it, with the differences of docs/design/handoff-8/check.md: the product first (D18), « les conditions du
-// plan » as a target of its own that doesn't tick the box (D7), fees on their own line (D15).
-// One page: what's paid now, what's left at the counter now and at most, where and until when to collect, how to pay,
-// until when to leave. One box. « Payer » is held until everything is chosen, with what's missing over it.
+// B17 · « Confirmer ma participation » (ux §11; spec §11), as the founder's mockup of 29 December 2026 draws it (ADR-086;
+// docs/plans/stage-6-app-redesign.md): the product, what is paid now, alone and large; the highest price of a plan that
+// succeeds and the most that's left to pay; what becomes of the money; where and when to collect.
+// Then what the mockup leaves out and the rules ask for: how to pay, until when to leave, and the one box, which names the
+// maximum (T33), with « les conditions du plan » as a target of its own that doesn't tick it. « Payer » is held until
+// everything is chosen, with what's missing over it.
 // Every word comes from src/plans/joinWords.ts; the flow is src/plans/JoinFlow.tsx.
 import { StyleSheet, View } from "react-native";
 
@@ -12,28 +13,30 @@ import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { StatusCard, useStacked } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { hairline } from "../ui/theme.ts";
+import { color, hairline, touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Stopped, type DayStopped } from "./Daily.tsx";
 import { Simulated } from "./Payments.tsx";
+import { Fact, Panel, ProductRow } from "./PlanParts.tsx";
 
 /** « Avant · 10 500 F CFA »: what an amount was when the buyer last agreed. */
 const was = (amount: Said | null) =>
   amount && { text: tb("join.was", { amount: amount.text }), spoken: tb("join.was", { amount: amount.spoken }) };
 
-/** « Au maximum · 12 000 F CFA », and what it was under it when it changed. */
+/** « Reste à payer au maximum · 11 500 F », and what it was under it when it changed. */
 function Amount({ row, stacked }: { row: AmountRow; stacked: boolean }) {
   const before = was(row.was);
   return (
     <View
       accessible
-      accessibilityLabel={[row.label, row.amount.spoken, before?.spoken].filter(Boolean).join(", ")}
+      accessibilityLabel={[row.label.spoken, row.amount.spoken, before?.spoken].filter(Boolean).join(", ")}
       testID={`join-${row.id}`}
       style={stacked ? undefined : styles.row}
     >
-      <Txt style={stacked ? undefined : styles.label}>{row.label}</Txt>
+      <Txt style={stacked ? undefined : styles.label}>{row.label.text}</Txt>
       <View style={stacked ? undefined : styles.right}>
         <Txt variant="strong">
           {row.amount.text}
@@ -77,6 +80,7 @@ export function Join(props: JoinProps) {
       title={tb("join.title")}
       onBack={props.onBack}
       backLabel={tb("daily.back")}
+      plain
       testID={view ? "join" : ended ? "join-ended" : "join-waiting"}
       dock={
         view ? (
@@ -114,60 +118,63 @@ export function Join(props: JoinProps) {
       {view ? (
         <>
           {view.simulated ? <Simulated /> : null}
-          <View>
-            <Txt variant="strong">
-              {view.entry.title}
-              <Room />
-            </Txt>
-            {view.exact ? <Txt variant="sub">{view.exact}</Txt> : null}
-          </View>
+          <ProductRow entry={view.entry} exact={view.exact} shop={view.shop} testID="join-product" />
           {view.changed ? (
             <StatusCard icon="info" title={view.changed.title} testID="join-changed">
               <Txt>{props.accepted ? view.changed.accepted : view.changed.body}</Txt>
             </StatusCard>
           ) : null}
-          <View style={styles.block}>
+          <Panel>
             <View
               accessible
-              accessibilityLabel={[`${tb("join.now")}, ${view.total.spoken}`, view.kind, was(view.totalWas)?.spoken]
+              accessibilityLabel={[`${tb("join.now")}, ${view.total.spoken}`, was(view.totalWas)?.spoken]
                 .filter(Boolean)
                 .join(", ")}
               testID="join-total"
             >
-              <Txt variant="sub">{tb("join.now")}</Txt>
-              <Txt variant="amount">
+              <Txt>{tb("join.now")}</Txt>
+              <Txt variant={stacked ? "amount" : "price"}>
                 {view.total.text}
                 <Room />
               </Txt>
-              {view.parts.length > 0 ? null : <Txt variant="sub">{view.kind}</Txt>}
               {view.totalWas ? <Txt variant="sub">{was(view.totalWas)?.text}</Txt> : null}
             </View>
             {view.parts.map((row) => (
               <Amount key={row.id} row={row} stacked={stacked} />
             ))}
-          </View>
-          <View style={[styles.block, styles.ruled]}>
-            {view.paidUp ? (
-              <Txt testID="join-paid-up">{view.paidUp}</Txt>
-            ) : (
-              <>
-                <Txt variant="strong" accessibilityRole="header">
-                  {tb("join.left")}
+          </Panel>
+          {view.rows.length > 0 ? (
+            <View>
+              {view.rows.map((row) => (
+                <View key={row.id} style={styles.ruled}>
+                  <Amount row={row} stacked={stacked} />
+                </View>
+              ))}
+              {view.rest ? (
+                <Txt variant="sub" style={styles.rest}>
+                  {view.rest}
                 </Txt>
-                {view.left.map((row) => (
-                  <Amount key={row.id} row={row} stacked={stacked} />
+              ) : null}
+            </View>
+          ) : null}
+          <Panel>
+            <View style={styles.assured}>
+              <Icon name="shield" color={color.forest} />
+              <View style={styles.sentences}>
+                {view.assured.map((line) => (
+                  <Txt key={line}>{line}</Txt>
                 ))}
-              </>
-            )}
-          </View>
+              </View>
+            </View>
+          </Panel>
           <View style={styles.lines}>
-            <Txt variant="strong" testID="join-shop">
-              {view.shop}
+            <Fact icon="pin" said={view.pickup} testID="join-pickup" />
+            <Txt variant="sub" accessibilityLabel={view.pickupLast.spoken} testID="join-pickup-last">
+              {view.pickupLast.text}
             </Txt>
             {view.address.map((line) => (
               <Txt key={line}>{line}</Txt>
             ))}
-            <Txt accessibilityLabel={view.dates.spoken}>{view.dates.text}</Txt>
             {view.collect ? (
               <CheckRow
                 label={view.collect}
@@ -233,8 +240,16 @@ export function Join(props: JoinProps) {
 }
 
 const styles = StyleSheet.create({
-  block: { gap: 8 },
-  ruled: { borderBottomWidth: 1, borderBottomColor: hairline.row, paddingBottom: 14 },
+  ruled: {
+    minHeight: touch,
+    justifyContent: "center",
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: hairline.row,
+  },
+  rest: { paddingTop: 8 },
+  assured: { flexDirection: "row", alignItems: "center", gap: 12 },
+  sentences: { flex: 1, gap: 4 },
   lines: { gap: 4 },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12 },
   label: { flexShrink: 1 },

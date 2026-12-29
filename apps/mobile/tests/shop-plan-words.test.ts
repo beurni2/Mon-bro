@@ -1,5 +1,7 @@
 // What a shop reads of its own Plan d'offre (Stage 6, slice 8; ux §16, §17; spec §10, §12; T1, T28, T34, T36, T37, T47):
 // src/pro/shopPlanWords.ts, over the Lab's plans, which hold handoff 8's own figures.
+import { formatAmount } from "@monbro/domain/format";
+
 import { labShopPlans } from "../fixtures/lab.ts";
 import type { ShopPlan } from "../src/api/branchPlans.ts";
 import { tp } from "../src/copy/index.ts";
@@ -17,11 +19,15 @@ const { running, full, reopened, early, soon, short, halted, verifying, sold, ex
 test("M14 / En cours: three figures apart, the price with its maximum, the next one, its end by its day (T28, T37, T48)", () => {
   const view = viewOf(running);
   expect(view.status).toBeNull();
-  expect(view.price?.label).toBe("Prix collectif provisoire");
+  expect(view.price?.label).toBe("Prix provisoire");
   expect(texts(view.beside)).toEqual(["Maximum · 15 000 F CFA", "Acompte · 3 000 F CFA"]);
+  // Its starting price while the price can move, never beside the final one; one that gave none says none (ADR-087).
+  expect(plain(view.start?.amount.text ?? "")).toBe("18 000 F CFA");
+  expect(viewOf(sold).start).toBeNull();
+  expect(viewOf({ ...running, start: null }).start).toBeNull();
   expect(texts(view.counts)).toEqual(["24/30 paiements confirmés", "3 paiements en cours", "3 places libres"]);
   expect(view.counts[0]?.spoken).toBe("24 paiements confirmés sur 30");
-  expect(plain(view.next?.text ?? "")).toBe("Encore 6 pour atteindre 10 000 F CFA");
+  expect(plain(view.next?.text ?? "")).toBe("Encore 6 pour passer à 10 000 F CFA");
   expect(texts(view.dates)).toEqual([
     "Jusqu’au vendredi 4 décembre à 18 h",
     "Retrait du 5 décembre au 11 décembre à 18 h",
@@ -45,7 +51,7 @@ test("full, then a place free again: each as it is, one place in the singular", 
 
 test("under the buyers it needs: what happens then is said; not yet open: when it opens", () => {
   expect(plain(viewOf(early).minimum ?? "")).toBe(
-    "Moins de 10 acheteurs à la fin : le plan s’arrête et l’argent leur revient.",
+    "Moins de 5 acheteurs à la fin : le plan s’arrête et l’argent leur revient.",
   );
   expect(plain(viewOf(soon).status?.title ?? "")).toBe("Ouvre le mercredi 2 décembre à 8 h");
   expect(texts(viewOf(soon).counts)).toEqual(["0/30 paiement confirmé", "30 places libres"]);
@@ -100,16 +106,39 @@ test("the last payments are checked: when the price should be known, never a pro
   );
   expect(all({ ...verifying, resultAt: "2026-12-05T00:08:00Z" })).toContain("le 5 décembre vers 00:08");
   // Its price can still move, and no place is offered any more.
-  expect(view.price?.label).toBe("Prix collectif provisoire");
+  expect(view.price?.label).toBe("Prix provisoire");
   expect(texts(view.beside)[0]).toContain("Maximum");
   expect(all(verifying)).not.toContain("place libre");
   expect(all(verifying)).not.toContain("places libres");
 });
 
+test("until its fewest buyers have paid, a shop reads its first price as they do (T28, T36)", () => {
+  const few = { ...running, confirmed: running.minimum - 1, price: running.maximum };
+  const view = viewOf(few);
+  expect([view.price?.label, plain(view.price?.amount.text ?? "")]).toEqual([
+    `Prix dès ${String(running.minimum)} acheteurs`,
+    plain(formatAmount(running.maximum)),
+  ]);
+  // The same figure isn't said twice, and what's missing is said to unlock the plan.
+  expect(texts(view.beside).join(" ")).not.toContain("Maximum");
+  expect([plain(view.next?.text ?? ""), plain(view.next?.spoken ?? "")]).toEqual([
+    "Encore 1 pour débloquer le plan",
+    "Encore 1 acheteur pour débloquer le plan",
+  ]);
+  expect(all(few)).not.toContain("provisoire");
+  // Offres' line has no steps to tell it from: the amount alone, with what it always is.
+  const { tiers, ...line } = few;
+  expect(tiers.length).toBeGreaterThan(1);
+  expect(shopPlanLineOf(line, at(few), few.serverTime).prices.map((one) => one.label)).toEqual(["Maximum"]);
+  // A plan published before ADR-085, whose maximum is above the price of its fewest buyers.
+  const older = { ...few, price: running.maximum + 1_000, maximum: running.maximum + 1_000 };
+  expect(viewOf(older).price?.label).toBe("Maximum");
+});
+
 test("M15 / Réussi: one final price, what's paid online, what's left to collect (T36, T38)", () => {
   const view = viewOf(sold);
   expect(view.price?.label).toBe("Prix final");
-  expect(view.price?.now).toBe(false);
+  expect(view.price?.kind).toBe("final");
   expect(view.beside).toEqual([]);
   expect(texts(view.counts)).toEqual(["30 acheteurs"]);
   expect(view.rows.map(({ label, amount }) => [label, plain(amount.text)])).toEqual([
@@ -141,9 +170,9 @@ test("M15 / Exceptions: each kind with its number, and nobody named", () => {
 test("too few buyers, or cancelled: why, what goes back, and never « remboursé » (T34, T47)", () => {
   expect(viewOf(missed).status?.title).toBe("Minimum non atteint");
   expect(plain(viewOf(missed).status?.body ?? "")).toBe(
-    "7 acheteurs sur les 10 nécessaires. Vos pièces sont de nouveau libres.",
+    "3 acheteurs sur les 5 nécessaires. Vos pièces sont de nouveau libres.",
   );
-  expect(texts(viewOf(missed).notes)).toEqual(["21 000 F CFA reviennent à 7 acheteurs."]);
+  expect(texts(viewOf(missed).notes)).toEqual(["9 000 F CFA reviennent à 3 acheteurs."]);
   expect(plain(viewOf(cancelled).status?.body ?? "")).toBe(
     "Votre boutique l’a annulé le 3 décembre à 15 h. Vos pièces sont de nouveau libres.",
   );
@@ -170,11 +199,11 @@ test("too few buyers, or cancelled: why, what goes back, and never « remboursé
     expect(viewOf(plan, false).again).toBe(false);
   }
   const one = viewOf({ ...missed, confirmed: 1, back: 3_000 });
-  expect(plain(one.status?.body ?? "")).toContain("1 acheteur sur les 10 nécessaires.");
+  expect(plain(one.status?.body ?? "")).toContain("1 acheteur sur les 5 nécessaires.");
   expect(texts(one.notes)).toEqual(["3 000 F CFA reviennent à 1 acheteur."]);
   // One of them had their money already: it goes back to the others alone.
-  expect(texts(viewOf({ ...missed, confirmed: 8, back: 21_000 }).notes)).toEqual([
-    "21 000 F CFA reviennent à 7 acheteurs.",
+  expect(texts(viewOf({ ...missed, confirmed: 4, back: 9_000 }).notes)).toEqual([
+    "9 000 F CFA reviennent à 3 acheteurs.",
   ]);
   expect(viewOf({ ...missed, confirmed: 1, back: 0 }).notes).toEqual([]);
   const nobody = viewOf({ ...missed, confirmed: 0, back: 0 });
@@ -214,7 +243,7 @@ test("a line in Offres: where it stands, its price with its maximum while it can
   const line = shopPlanLineOf(running, at(running), running.serverTime);
   expect(line.state).toBe("En cours");
   expect(line.prices.map(({ label, amount }) => [label, plain(amount.text)])).toEqual([
-    ["Prix collectif provisoire", "12 000 F CFA"],
+    ["Prix provisoire", "12 000 F CFA"],
     ["Maximum", "15 000 F CFA"],
   ]);
   expect(plain(line.when?.text ?? "")).toBe("Jusqu’au vendredi 4 décembre à 18 h");
@@ -242,13 +271,14 @@ test("another plan from its prices: its terms as the editor types them, and none
   expect(fieldsOfPlan(cancelled)).toMatchObject({
     warranty: "6",
     places: "30",
-    minimum: "10",
+    minimum: "5",
     rows: [
       { from: "", price: "15000" },
       { from: "10", price: "13500" },
       { from: "20", price: "12000" },
       { from: "30", price: "10000" },
     ],
+    starting: "18000",
     upfront: "deposit",
     deposit: "3000",
     endDay: "",
@@ -256,4 +286,23 @@ test("another plan from its prices: its terms as the editor types them, and none
     pickupUntil: "",
   });
   expect(fieldsOfPlan({ ...cancelled, upfront: { kind: "full", amount: 15_000, fees: 0 } }).deposit).toBe("");
+});
+
+test("an older plan's prices for fewer buyers than its minimum aren't taken up: nobody could pay them (ADR-085)", () => {
+  const [, ...lower] = cancelled.tiers;
+  const older = { ...cancelled, tiers: [{ from: 1, price: 15_000 }, ...lower] };
+  const rows = (minimum: number) => fieldsOfPlan({ ...older, minimum }).rows;
+  expect(rows(10)).toEqual([
+    { from: "", price: "13500" },
+    { from: "20", price: "12000" },
+    { from: "30", price: "10000" },
+  ]);
+  // Its second price starts above the minimum: the first is still the one from there.
+  expect(rows(9)[0]).toEqual({ from: "", price: "15000" });
+  expect(rows(9)).toHaveLength(4);
+  // The form has two prices at least: the one that's missing is there to type.
+  expect(rows(30)).toEqual([
+    { from: "", price: "10000" },
+    { from: "", price: "" },
+  ]);
 });

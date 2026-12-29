@@ -11,6 +11,7 @@ import {
   endDays,
   errorsOf,
   firstDays,
+  firstRowWords,
   hasErrors,
   isDay,
   lastDays,
@@ -41,12 +42,13 @@ const hours = WEEKDAYS.map((day) => ({ day, opens: "08:00", closes: "18:00" }));
 const fan: PlanFields = {
   warranty: "12",
   places: "30",
-  minimum: "20",
+  minimum: "5",
   rows: [
     { from: "", price: "15 000" },
     { from: "10", price: "13500" },
     { from: "30", price: "10 000" },
   ],
+  starting: "",
   upfront: "deposit",
   deposit: "3 000",
   endDay: "2026-12-04",
@@ -72,7 +74,7 @@ const words = (problems: PlanProblem[], fields = fan, deposit: PlanCheck["deposi
 test("what's typed goes as whole numbers and one instant; what's empty is left out, for the server to say", () => {
   expect(termsOf(fan, { from: "2026-12-05", until: "2026-12-11" })).toEqual({
     places: 30,
-    minimum: 20,
+    minimum: 5,
     warranty_months: 12,
     tiers: [
       { from: 1, unit_xof: 15_000 },
@@ -95,6 +97,15 @@ test("what's typed goes as whole numbers and one instant; what's empty is left o
   // Half an end isn't one.
   for (const half of [{ endTime: "" }, { endDay: "" }, { endTime: "25 h" }])
     expect(termsOf({ ...fan, ...half }, NONE)).not.toHaveProperty("closes_at");
+});
+
+test("the first price is said from the plan's minimum of buyers, and still goes as the first one (ADR-085)", () => {
+  const said = (minimum: string) => Object.values(firstRowWords(minimum)).map(plain);
+  expect(said("3")).toEqual(["À partir de 3", "Prix à partir de 3 acheteurs"]);
+  expect(said("1")).toEqual(["À partir de 1", "Prix à partir d’un acheteur"]);
+  for (const nothing of ["", "0"])
+    expect(said(nothing)).toEqual(["À partir du minimum", "Prix à partir du nombre minimum d’acheteurs"]);
+  expect(termsOf({ ...fan, minimum: "3" }, NONE).tiers?.[0]).toMatchObject({ from: 1 });
 });
 
 test("the end and the days to collect are offered from the server's time and limits (T1; FQ133)", () => {
@@ -184,6 +195,10 @@ test("a price's refusal is on its buyers or on its price, and names the one befo
       price: tp("plans.errors.notFalling", { amount: formatAmount(13_500) }),
     },
   ]);
+  // The one before the second is the first price, from the plan's minimum.
+  expect(words([problem("tiers", "not_rising", { row: 2 })]).rows[1]).toEqual({
+    from: tp("plans.errors.notRising", { count: "5" }),
+  });
   const half = { ...fan, rows: [...fan.rows.slice(0, 1), { from: "10", price: "" }, { from: "", price: "" }] };
   expect(words([problem("tiers", "missing", { row: 2 }), problem("tiers", "missing", { row: 3 })], half).rows).toEqual([
     {},
@@ -247,7 +262,7 @@ test("a refusal about the minimum goes when the minimum or the pieces change", (
     problems: [problem("minimum", "too_high", { most: 29 }), problem("tiers", "too_low", { row: 2, least: 11 })],
   } as unknown as PlanCheck;
   expect(standing(answer, terms)).toHaveLength(2);
-  expect(standing(answer, { ...terms, minimum: 5 })).toEqual([]);
+  expect(standing(answer, { ...terms, minimum: 4 })).toEqual([]);
   expect(standing(answer, { ...terms, places: 40 })).toEqual([answer.problems[1]]);
 });
 
@@ -308,6 +323,27 @@ test("an end out of its days is said on the day, one out by hours on the hour, e
   expect(words([late], { ...fan, endDay: "2026-12-05" }).endTime).toBeUndefined();
 });
 
+test("the starting price goes as typed, or not at all, and its refusal says which price it's judged by (ADR-087)", () => {
+  const typed = termsOf({ ...fan, starting: "18 000" }, NONE);
+  expect(typed).toMatchObject({ starting_xof: 18_000 });
+  expect(termsOf(fan, NONE)).not.toHaveProperty("starting_xof");
+  const low = problem("starting_xof", "too_low", { least: 15_001 });
+  expect(pageOf(low)).toBe("prices");
+  expect(plain(words([low]).starting)).toBe("Il doit être plus haut que 15 000 F CFA, votre premier prix.");
+  expect(plain(words([problem("starting_xof", "too_high", { most: 30_000 })]).starting)).toBe(
+    "30 000 F CFA au plus : le double de votre premier prix.",
+  );
+  expect(hasErrors(words([low]))).toBe(true);
+  // Judged beside the first price alone: it stands until one of the two changes.
+  const check = { terms: typed, problems: [low] } as unknown as PlanCheck;
+  const after = (more: Partial<PlanFields>) => standing(check, termsOf({ ...fan, starting: "18 000", ...more }, NONE));
+  type Row = PlanFields["rows"][number];
+  const [first, second, third] = fan.rows as [Row, Row, Row];
+  expect(after({ rows: [first, { ...second, price: "13 000" }, third] })).toEqual([low]);
+  expect(after({ starting: "19 000" })).toEqual([]);
+  expect(after({ rows: [{ ...first, price: "14 000" }, second, third] })).toEqual([]);
+});
+
 test("whether a page has something to correct", () => {
   expect(hasErrors(words([]))).toBe(false);
   expect(hasErrors(words([problem("tiers", "not_falling", { row: 2 })]))).toBe(true);
@@ -321,6 +357,7 @@ const edition: PlanEdition = {
   places: 30,
   minimum: 20,
   warrantyMonths: 12,
+  start: null,
   highest: 15_000,
   lowest: 10_000,
   upfront: { kind: "deposit", amount: 3_000, fees: 0 },
@@ -367,7 +404,7 @@ test("a plan sent and not answered is named by what the phone kept (T54)", () =>
     "4 décembre à 18 h",
   ]);
   expect(one.range?.text).toBe(
-    tp("plans.publish.range", { highest: formatAmount(15_000), lowest: formatAmount(10_000) }),
+    tp("plans.publish.range", { highest: formatAmount(15_000), lowest: formatAmount(10_000), count: fan.minimum }),
   );
   expect(heldView(NEW_PLAN, "", NOW)).toMatchObject({ range: null, end: null });
 });

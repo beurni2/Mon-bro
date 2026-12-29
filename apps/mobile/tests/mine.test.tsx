@@ -403,7 +403,7 @@ test("a signed-in buyer with none: Aucune recherche with Créer une recherche", 
   expect(screen.queryByTestId("searches-current")).toBeNull();
 });
 
-test("Home's « Trouve-moi ça » opens B05; a composed draft kept opens Reprends ta recherche", async () => {
+test("Home's search opens B05, its field ready to type in; a composed draft kept opens Reprends ta recherche", async () => {
   signIn();
   await open("/accueil");
   await screen.findByTestId("home-find");
@@ -424,6 +424,8 @@ test("Home's « Trouve-moi ça » opens B05; a composed draft kept opens Reprend
   ]);
   const before = world.calls.length;
   await fireEvent.press(screen.getByTestId("home-find"));
+  // From its first drawing: a field takes the keyboard only as it comes.
+  expect((await screen.findByTestId("find-words")).props.autoFocus).toBe(true);
   await settle();
   expect(await screen.findByTestId("find")).toBeTruthy();
   // Its search starts Trouve-moi ça and nothing else (T66): no price, plan or count read. B05, since Stage 2A

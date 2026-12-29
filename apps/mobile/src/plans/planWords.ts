@@ -1,13 +1,16 @@
-// Les bons plans in the buyer's words (tu), as handoff 8 draws B15 and B16 (Stage 6, slice 2; ux §10, §11;
-// spec §10, §11; docs/plans/stage-6-app-offers.md). The screens only draw what these give.
-// - Every amount and every count is the server's; nothing is added up or compared here (T30, T38, T39).
-// - A plan's price never goes alone: its maximum and what is paid now are beside it (T28).
+// Les bons plans in the buyer's words (tu), as the founder's mockups of 29 December 2026 draw them (ADR-086;
+// docs/plans/stage-6-app-redesign.md; ux §10, §11; spec §10, §11). The screens only draw what these give.
+// - Every amount is the server's; nothing is added up here (T38, T39). The one count made here is how many buyers the
+//   plan still needs: its minimum, less those who have paid.
+// - One price is large: the one from the fewest buyers a plan needs, until they have paid; then the price now, with the
+//   most this buyer can pay under it (T28). How low it can go is said on a card as what it is: « Peut baisser à … ».
 // - « Provisoire » before the result, « Prix final » after a plan that succeeded, and nowhere else (T36, T37).
 // - Past its end by the server's clock, a plan takes nobody, whatever the copy on the phone says (T1). What
 //   became of it is the server's to say: until it does, the page says that it has ended and gives no price.
 // - Why a plan takes nobody new is never said (T9): only that it doesn't.
 import {
   formatAmount,
+  formatAmountShort,
   formatDateTime,
   formatDay,
   formatDayTime,
@@ -16,7 +19,7 @@ import {
   spokenAmount,
 } from "@monbro/domain/format";
 
-import type { MyPlan, PlanCard, PlanTier, TheirPlan } from "../api/plans.ts";
+import type { MyPlace, MyPlan, PlanCard, PlanTier, TheirPlan } from "../api/plans.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { refundLineOf } from "../payments/paymentWords.ts";
@@ -73,31 +76,169 @@ export const pastOfPlan = (plan: Pick<PlanCard, "state" | "opensAt" | "closesAt"
   endsOfPlan(plan, readAt).filter((end) => Date.parse(end) <= now).length;
 
 const amountSaid = (francs: number): Said => ({ text: formatAmount(francs), spoken: spokenAmount(francs) });
+/** The same words by ear. */
+const same = (text: string): Said => ({ text, spoken: text });
+/** « 14 000 F »: a plan's prices, as the mockups write them. What is paid or comes back keeps « F CFA » (T48). */
+const priceSaid = (francs: number): Said => ({ text: formatAmountShort(francs), spoken: spokenAmount(francs) });
 
-/** The same words with an instant: « vendredi 4 décembre à 18 h », in full by ear (T4). */
-const dated = (words: "plan.until" | "plan.opens", at: string, now: number): Said => ({
-  text: tb(words, { when: formatDayTime(at, { now: new Date(now).toISOString() }) }),
-  spoken: tb(words, { when: formatFullDateTime(at) }),
+/** « Ouvre le vendredi 4 décembre à 18 h », in full by ear (T4). */
+const opensSaid = ({ opensAt }: Pick<PlanCard, "opensAt">, now: number): Said => ({
+  text: tb("plan.opens", { when: formatDayTime(opensAt, { now: new Date(now).toISOString() }) }),
+  spoken: tb("plan.opens", { when: formatFullDateTime(opensAt) }),
 });
 
-/** « 17/30 paiements confirmés », and « 17 paiements confirmés sur 30 » by ear. */
-function countSaid({ confirmed, places }: Pick<PlanCard, "confirmed" | "places">): Said {
+/** How many have paid, of how many places: « 5 sur 10 », then « acheteurs confirmés » (T30). */
+export type ProgressView = {
+  count: string;
+  what: string;
+  spoken: string;
+  /** Its bar: from 0 to 1. */
+  share: number;
+};
+function progressOf({ confirmed, places }: Pick<PlanCard, "confirmed" | "places">): ProgressView {
   const vars = { count: confirmed, places };
-  return confirmed < 2
-    ? { text: tb("plan.countOne", vars), spoken: tb("plan.countOneSpoken", vars) }
-    : { text: tb("plan.count", vars), spoken: tb("plan.countSpoken", vars) };
+  return {
+    count: tb("plan.count", vars),
+    what: tb("plan.countWhat"),
+    spoken: tb(confirmed < 2 ? "plan.countOneSpoken" : "plan.countSpoken", vars),
+    share: Math.min(1, confirmed / places),
+  };
+}
+
+/** A plan's price, each amount with one plain meaning (the founder, 29 December 2026): what one costs without the plan,
+ * crossed out; the price, with what it is; then the most this buyer can pay, or how low it can go. */
+export type PriceView = {
+  /** « Prix de départ : 15 000 F »: the shop's own price, which nobody pays here; null when it gave none, and once the
+   * price is final. */
+  start: Said | null;
+  /** « Prix maximum, dès 3 acheteurs », « Prix provisoire », « Prix final »: what the amount is, by ear (T28). */
+  label: string;
+  /** The same in few words, beside the amount: « dès 3 acheteurs », « prix provisoire »; null for « Prix final », which
+   * stands over it. */
+  beside: string | null;
+  amount: Said;
+  /** « Tu ne paieras jamais plus cher. », with the maximum itself once the price is under it. A card says it then alone;
+   * null once the price is final. */
+  most: Said | null;
+  /** « Peut baisser à 12 500 F », on a card whose price hasn't come down yet: the plan's page has its steps. */
+  lower: Said | null;
+};
+
+/** The price of the fewest buyers a plan needs, from its steps. A card has none: it's its highest one there, but in a plan
+ * paid in full and published before ADR-085. */
+const firstPrice = ({ tiers, minimum }: Partial<Pick<TheirPlan, "tiers">> & Pick<PlanCard, "minimum">) =>
+  tiers?.find((one) => one.to >= minimum)?.price ?? null;
+
+/** What that price is, in words. A plan that needs one buyer says no number, nor one whose first step isn't known. */
+const fromWords = (minimum: number | null, under: boolean): Pick<PriceView, "label" | "beside"> =>
+  minimum === null || minimum === 1
+    ? { label: tb("plan.most"), beside: tb("plan.mostShort") }
+    : {
+        label: tb(under ? "plan.fromSpoken" : "plan.mostFrom", { count: minimum }),
+        beside: tb("plan.from", { count: minimum }),
+      };
+
+/** Whether its price may still fall for who joins, or has: not once the last payments alone are checked, nor in a plan
+ * that takes nobody new. */
+const mayFall = (stage: PlanStage) => stage === "scheduled" || stage === "running" || stage === "full";
+
+/** The price of the fewest buyers the plan needs, until they have paid; then the price now. A card has no steps under
+ * it: it says how low the price can go until it has come down, then the most anyone pays, so never more than three
+ * amounts. */
+function priceOf(
+  plan: Pick<PlanCard, "start" | "maximum" | "lowest" | "confirmed" | "minimum" | "upfront"> &
+    Partial<Pick<TheirPlan, "tiers">>,
+  now: number,
+  stage: PlanStage,
+  inCard: boolean,
+): PriceView {
+  const { start, maximum, lowest, minimum } = plan;
+  const reached = plan.confirmed >= minimum;
+  const first = firstPrice(plan);
+  const shown = reached ? now : (first ?? maximum);
+  const under = shown < maximum;
+  // The partner's fees, when there are any, come on top (T38).
+  const fees = plan.upfront.fees > 0 ? "Fees" : "";
+  return {
+    start: start === null ? null : priceSaid(start),
+    ...((inCard ? under : reached)
+      ? { label: tb("plan.price.provisional"), beside: tb("plan.price.short") }
+      : fromWords(first === null && plan.upfront.kind === "full" ? null : minimum, under)),
+    amount: priceSaid(shown),
+    most: under
+      ? {
+          text: tb(`plan.atMost${fees}`, { amount: formatAmountShort(maximum) }),
+          spoken: tb(`plan.atMost${fees}`, { amount: spokenAmount(maximum) }),
+        }
+      : inCard
+        ? null
+        : same(tb(`plan.isMost${fees}`)),
+    lower: inCard && !under && mayFall(stage) && lowest !== null && lowest < shown ? priceSaid(lowest) : null,
+  };
+}
+
+/** The same, as a screen reader hears it. */
+export const priceSpoken = ({ start, label, amount, most, lower }: PriceView) =>
+  [
+    start && tb("plan.startSpoken", { amount: start.spoken }),
+    `${label}, ${amount.spoken}`,
+    most?.spoken.replace(/\.$/u, ""),
+    lower && `${tb("plan.lower")} ${lower.spoken}`,
+  ]
+    .filter(Boolean)
+    .join(". ");
+
+/** « 1er janv. »: a day as a card and the plan's page write it. A plan is never months away, so its year is said by ear
+ * alone, with the weekday and the hour (T4). */
+const shortDay = (at: string) => {
+  const [day = "", month = ""] = formatDay(at, { now: at }).split("\u00a0");
+  return `${day}\u00a0${SHORT_MONTHS[month] ?? month}`;
+};
+const SHORT_MONTHS: Readonly<Record<string, string>> = {
+  janvier: "janv.",
+  février: "févr.",
+  juillet: "juil.",
+  septembre: "sept.",
+  octobre: "oct.",
+  novembre: "nov.",
+  décembre: "déc.",
+};
+
+/** The day an end without its hour is said to be: at midnight, the one that has just passed. */
+const lastDay = (at: string) => new Date(Date.parse(at) - 1).toISOString();
+
+/** « Fin le 1er janv. », and « à 20 h » on the plan's page. */
+const endSaid = (at: string, hour: boolean): Said => ({
+  text: tb("plan.ends", {
+    when: hour ? tb("plan.dayTime", { day: shortDay(at), time: formatTime(at) }) : shortDay(lastDay(at)),
+  }),
+  spoken: tb("plan.ends", { when: formatFullDateTime(at) }),
+});
+
+/** « Retrait du 2 au 5 janv. », the month once when both days share it. Its hours are in the conditions, and by ear. */
+export function pickupDays({ from, until }: TheirPlan["pickup"], short = true): Said {
+  const day = short ? shortDay : (at: string) => formatDay(at, { now: at });
+  const [first, last] = [day(from), day(lastDay(until))];
+  const [number = first, month] = first.split("\u00a0");
+  return {
+    text:
+      first === last
+        ? tb("plan.pickupDay", { day: first })
+        : tb("plan.pickup", { from: last.endsWith(`\u00a0${month ?? ""}`) ? number : first, until: last }),
+    spoken: tb("plan.pickup", { from: formatFullDateTime(from), until: formatFullDateTime(until) }),
+  };
 }
 
 /** An amount paid now, its fees after it when there are any: « 3 000 F CFA + 100 F CFA de frais » (T38). */
 const withFees = ({ upfront }: Pick<PlanCard, "upfront">, paid: string, amount: (francs: number) => string) =>
   upfront.fees > 0 ? tb("plan.withFees", { paid, fees: amount(upfront.fees) }) : paid;
 
-/** What is paid now: « Acompte · 3 000 F CFA », « Paiement intégral · 14 000 F CFA ». */
+/** What is paid to take part: « Acompte : 2 500 F », « À payer : 14 000 F ». */
 function upfrontSaid(plan: Pick<PlanCard, "upfront">): Said {
   const { kind, amount: paid } = plan.upfront;
   const words = (amount: (francs: number) => string) =>
-    withFees(plan, tb("payments.paid", { kind: tb(`payments.kinds.${kind}`), amount: amount(paid) }), amount);
-  return { text: words(formatAmount), spoken: words(spokenAmount) };
+    withFees(plan, tb(`plan.upfront.${kind}`, { amount: amount(paid) }), amount);
+  return { text: words(formatAmountShort), spoken: words(spokenAmount) };
 }
 
 /** What leaving does, said before it's asked (F06): what comes back is the server's sum. Null once they can't, by its
@@ -112,8 +253,6 @@ function leaveOf({ place, cancelBefore }: TheirPlan, now: number): Said | null {
   return { text: line(text), spoken: line(spoken) };
 }
 
-const same = (text: string): Said => ({ text, spoken: text });
-
 function placeView(plan: TheirPlan, now: number, live: boolean): PlaceView | null {
   const said = placeSaid(plan, now, live);
   return said && { ...said, spoken: [said.title, said.body?.spoken].filter(Boolean).join(" ") };
@@ -125,6 +264,7 @@ function placeSaid(plan: TheirPlan, now: number, live: boolean): Omit<PlaceView,
   const { paymentId } = place;
   const base = {
     paymentId,
+    confirmed: false,
     title: null,
     body: null,
     refunding: false,
@@ -164,7 +304,11 @@ function placeSaid(plan: TheirPlan, now: number, live: boolean): Omit<PlaceView,
               title: tb(`payments.states.${place.settled === "reversed" ? "reversed" : "failed"}`),
               body: same(tb("payments.notIn")),
             };
+      // They left, and nothing was ever taken: there's nothing left of it to say.
       case "buyer_cancelled":
+        return back === null && place.settled === "failed"
+          ? base
+          : { ...withBack, title: tb("payments.reasons.buyer_cancelled") };
       case "no_place":
       case "amount_mismatch":
       case "not_supplied":
@@ -177,6 +321,7 @@ function placeSaid(plan: TheirPlan, now: number, live: boolean): Omit<PlaceView,
   const deposit = upfront.kind === "deposit";
   return {
     ...withBack,
+    confirmed: true,
     title: tb(deposit ? "plan.participation.confirmed.deposit" : "plan.participation.confirmed.full"),
     // The phone's copy doesn't hold it.
     paid:
@@ -186,13 +331,85 @@ function placeSaid(plan: TheirPlan, now: number, live: boolean): Omit<PlaceView,
             label: tb(deposit ? "plan.participation.depositPaid" : "plan.participation.fullPaid"),
             amount: amountSaid(place.paid),
           },
-    left:
-      deposit && live && balance
-        ? [
-            { label: tb("join.leftNow"), amount: amountSaid(balance.now) },
-            { label: tb("join.leftMost"), amount: amountSaid(balance.most) },
-          ]
-        : [],
+    left: deposit && live && balance ? [{ label: tb("join.leftMost"), amount: amountSaid(balance.most) }] : [],
+  };
+}
+
+/** A place that's gone, with its money (B20): a page of its own, apart from the plan it was in. */
+export type OverView = {
+  icon: "clock" | "check";
+  /** « Participation annulée ». */
+  title: string;
+  /** Where its money is, in a sentence. */
+  line: string | null;
+  /** « Montant à rembourser », and its refund's state in one word; null while there's nothing to give back. */
+  refund: { label: string; amount: Said; state: string; done: boolean } | null;
+  /** « Suivre mon remboursement »; null from the phone's copy, which doesn't hold it. */
+  follow: { paymentId: string; label: string } | null;
+  /** What the plan's own page says of it, opened from there: that its payment isn't settled, so that nobody pays again
+   * (T35); null once it is. */
+  waiting: PlaceView | null;
+  /** Its title, its line and its sum, as a screen reader is told them once they've left. */
+  spoken: string;
+};
+
+function overTitle(ended: MyPlace["ended"]): string {
+  switch (ended) {
+    case "buyer_cancelled":
+      return tb("plan.over.title");
+    case "no_place":
+    case "amount_mismatch":
+    case "not_supplied":
+    case "dispute":
+      return tb(`payments.reasons.${ended}`);
+    default:
+      return tb("payments.notIn");
+  }
+}
+
+/** « Suivre mon remboursement » until it's back; then, as with no refund, « Voir mon paiement ». */
+const paymentLabel = (refund: MyPlace["refund"]) =>
+  tb(refund && refund.state !== "confirmed" ? "plan.participation.refund" : "plan.participation.payment");
+
+/** Null as long as the plan's own page says it all: they have a place, nothing was ever taken, the plan itself was
+ * decided (the result has its page), or the partner is still to say, but for who left: what they asked for is done. */
+function overOf({ place }: TheirPlan): OverView | null {
+  if (place?.state !== "ended" || place.ended === "minimum_not_met" || place.ended === "plan_cancelled") return null;
+  const { ended, refund, paymentId } = place;
+  if (ended !== "buyer_cancelled" && (refund === null || place.checking)) return null;
+  if (refund === null && place.settled === "failed" && !place.checking) return null;
+  const done = refund?.state === "confirmed";
+  const title = overTitle(ended);
+  const line = refund ? tb(`plan.over.refund.${refund.state}.line`) : place.checking ? tb("plan.leave.unpaid") : null;
+  const back = refund && {
+    label: tb(done ? "plan.over.refund.confirmed.amount" : "plan.over.amount"),
+    amount: amountSaid(refund.amount),
+    state: tb(`plan.over.refund.${refund.state}.state`),
+    done,
+  };
+  return {
+    icon: done ? "check" : "clock",
+    title,
+    line,
+    refund: back,
+    spoken: [title, line, back && `${back.label}, ${back.amount.spoken}`]
+      .map((one) => one?.replace(/\.$/u, ""))
+      .filter(Boolean)
+      .join(". "),
+    follow: paymentId === null ? null : { paymentId, label: paymentLabel(refund) },
+    waiting: place.checking
+      ? {
+          paymentId,
+          confirmed: false,
+          title: tb("payments.states.checking"),
+          body: same(tb("payments.once")),
+          spoken: `${tb("payments.states.checking")} ${tb("payments.once")}`,
+          refunding: false,
+          paid: null,
+          left: [],
+          leave: null,
+        }
+      : null,
   };
 }
 
@@ -205,27 +422,24 @@ export type PlanLineView = {
   exact: string;
   /** « Boutique A · Gounghin »; null on that shop's own page. */
   shop: string | null;
-  price: string;
-  maximum: string;
-  upfront: string;
-  count: string;
+  price: PriceView;
+  progress: ProgressView;
   /** « Complet pour le moment », « Ce plan ne prend plus… »: why nobody new can join now. */
   held: string | null;
-  /** « Jusqu’au vendredi 4 décembre à 18 h », « Ouvre le … ». */
+  /** « Fin le 4 déc. », « Ouvre le … ». */
   when: string;
-  /** The whole line, as a screen reader hears it. */
+  /** The whole card, as a screen reader hears it. */
   spoken: string;
 };
 
-/** One of B15's plans; null once its end has passed: the list holds those that can still be joined. */
+/** One of B15's plans; null once its end has passed: the list holds those that can still be joined. What is paid to
+ * take part is its page's to say (ADR-086). */
 export function planLineOf(plan: PlanCard, now: number, readAt: string, named = true): PlanLineView | null {
   const stage = stageAt(plan, now, readAt);
   if (!isLive(stage) || plan.price === null) return null;
-  const price = amountSaid(plan.price);
-  const maximum = amountSaid(plan.maximum);
-  const upfront = upfrontSaid(plan);
-  const count = countSaid(plan);
-  const when = stage === "scheduled" ? dated("plan.opens", plan.opensAt, now) : dated("plan.until", plan.closesAt, now);
+  const price = priceOf(plan, plan.price, stage, true);
+  const progress = progressOf(plan);
+  const when = stage === "scheduled" ? opensSaid(plan, now) : endSaid(plan.closesAt, false);
   const held = stage === "full" ? tb("plan.fullShort") : stage === "suspended" ? tb("plan.suspended") : null;
   const shop = named ? placeOf(plan) : null;
   const exact = entryLine(plan.entry);
@@ -234,23 +448,11 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string, named = 
     entry: plan.entry,
     exact,
     shop,
-    price: price.text,
-    maximum: maximum.text,
-    upfront: upfront.text,
-    count: count.text,
+    price,
+    progress,
     held,
     when: when.text,
-    spoken: [
-      plan.entry.title,
-      exact,
-      shop,
-      `${tb("plan.price.provisional")}, ${price.spoken}`,
-      `${tb("plan.maximum")}, ${maximum.spoken}`,
-      upfront.spoken,
-      count.spoken,
-      held,
-      when.spoken,
-    ]
+    spoken: [plan.entry.title, exact, shop, priceSpoken(price), progress.spoken, held, when.spoken]
       .filter(Boolean)
       .join(". "),
   };
@@ -258,7 +460,7 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string, named = 
 
 export type MyPlanView = {
   id: string;
-  title: string;
+  entry: BuyerEntry;
   /** What tells the exact product and its title doesn't say (T64). */
   exact: string;
   /** « Boutique A · Gounghin »: two shops may each have a plan for the same product. */
@@ -267,7 +469,7 @@ export type MyPlanView = {
   confirmed: boolean;
   /** « Tu participes » once it has; « Paiement en vérification » until then. */
   stands: string;
-  count: string;
+  progress: ProgressView;
   when: string;
   spoken: string;
 };
@@ -277,73 +479,92 @@ export function myPlanOf({ plan, place }: MyPlan, now: number, readAt: string): 
   const stage = stageAt(plan, now, readAt);
   const confirmed = !place.checking && (place.state === "confirmed" || place.state === "counted");
   const stands = tb(confirmed ? "plan.participation.confirmed.short" : "payments.states.checking");
-  const count = countSaid(plan);
+  const progress = progressOf(plan);
   const when =
     stage === "verifying"
       ? same(tb("plan.verifying.title"))
       : isLive(stage)
-        ? dated("plan.until", plan.closesAt, now)
+        ? endSaid(plan.closesAt, true)
         : same(tb("plan.ended"));
   const exact = entryLine(plan.entry);
   const shop = placeOf(plan);
   return {
     id: plan.id,
-    title: plan.entry.title,
+    entry: plan.entry,
     exact,
     shop,
     confirmed,
     stands,
-    count: count.text,
+    progress,
     when: when.text,
-    spoken: [plan.entry.title, exact, shop, stands, count.spoken, when.spoken].filter(Boolean).join(". "),
+    spoken: [plan.entry.title, exact, shop, stands, progress.spoken, when.spoken].filter(Boolean).join(". "),
   };
 }
 
 export type TierView = {
   id: string;
-  /** « 1 à 9 acheteurs », « 1 acheteur » or « 3 acheteurs » on the first; « 10 à 19 », « 30 » after it. */
+  /** « 3 à 6 acheteurs », « 10 acheteurs », « 1 acheteur ». */
   buyers: string;
   amount: string;
-  /** « Maximum » or « Objectif », and « Actuel » where the price is now: words, never the weight alone (T49). */
-  marks: string[];
+  /** Where the price is now. */
   current: boolean;
+  /** The lowest price the plan can reach. */
+  best: boolean;
+  /** « Prix actuel », « Meilleur prix »: what its ground says, in words (T49); null for a step that's neither. */
+  mark: string | null;
   spoken: string;
 };
 
-function tierOf(tier: PlanTier, index: number, all: readonly PlanTier[]): TierView {
-  const { from, to, current } = tier;
-  const first = index === 0;
+/** The steps of a plan that succeeds: they start at the fewest buyers it needs, since below that nobody buys (T36). */
+function tiersOf({ tiers, minimum, confirmed }: Pick<TheirPlan, "tiers" | "minimum" | "confirmed">): TierView[] {
+  const reached = confirmed >= minimum;
+  return tiers
+    .filter((one) => one.to >= minimum)
+    .map((one, index, all) =>
+      tierOf(one, Math.max(one.from, minimum), reached && one.current, index === all.length - 1),
+    );
+}
+
+function tierOf({ to, price }: PlanTier, from: number, current: boolean, best: boolean): TierView {
   const alone = from === to;
-  const range = alone ? countText(from) : tb("plan.tierRange", { from, to });
-  // The first step starts at the plan's minimum, or at one buyer: a step for one count alone says which.
-  const one = from === 1 ? tb("plan.tierOne") : tb("plan.tierBuyers", { range });
-  const marks = [
-    ...(first ? [tb("plan.maximum")] : index === all.length - 1 ? [tb("plan.marks.objective")] : []),
-    ...(current ? [tb("plan.marks.current")] : []),
-  ];
-  const buyers = alone && first ? one : tb(alone ? "plan.tierAloneSpoken" : "plan.tierSpoken", { from, to });
+  const buyers = tierBuyers(from, to);
+  const spoken = alone ? buyers : tb("plan.tierSpoken", { from, to });
+  const marks = [...(current ? [tb("plan.marks.current")] : []), ...(best ? [tb("plan.marks.best")] : [])];
   return {
     id: String(from),
-    buyers: first ? (alone ? one : tb("plan.tierBuyers", { range })) : range,
-    amount: formatAmount(tier.price),
-    marks,
+    buyers,
+    amount: formatAmountShort(price),
     current,
-    spoken: [`${buyers}, ${spokenAmount(tier.price)}`, ...marks].join(". "),
+    best,
+    mark: marks.length > 0 ? marks.join(" · ") : null,
+    spoken: [`${spoken}, ${spokenAmount(price)}`, ...marks].join(". "),
   };
 }
+
+const tierBuyers = (from: number, to: number) =>
+  from !== to
+    ? tb("plan.tierBuyers", { range: tb("plan.tierRange", { from, to }) })
+    : from === 1
+      ? tb("plan.tierOne")
+      : tb("plan.tierBuyers", { range: countText(from) });
 
 export type PlanStatus = { icon: "info" | "clock"; title: string; spoken?: string; body: string | null };
 
 /** What a plan that hasn't ended shows, whoever it takes. */
 export type PlanOffer = {
-  /** « Encore 3 pour atteindre 12 000 F CFA »; null at the lowest price. */
+  /** « Encore 3 acheteurs pour débloquer le plan. », « Encore 2 acheteurs pour passer à 13 000 F. », as long as someone
+   * may join; then that its best price is reached. */
   next: Said | null;
-  /** What is paid now; null once this buyer has paid it. */
+  /** « Minimum atteint »: enough have paid for the plan to succeed as things stand. */
+  reached: boolean;
+  /** « Acompte : 2 500 F »; null once this buyer has paid it. */
   upfront: Said | null;
-  /** Until when, then the collection. */
-  dates: Said[];
-  /** What too few buyers do, and what comes back of a full payment. */
-  notes: string[];
+  /** « Fin le 1er janv. à 20 h »: null before it opens, which its status says. */
+  ends: Said;
+  /** « Retrait du 2 au 5 janv. ». */
+  pickup: Said;
+  /** What comes back, and when. */
+  back: string[];
 };
 
 export type PlanView = {
@@ -356,21 +577,24 @@ export type PlanView = {
   shop: string;
   /** Said before everything else when nobody new can join; null while anyone can. */
   status: PlanStatus | null;
-  /** The price under its label; null once the plan has ended without one, or one that isn't known. `now`: it's the
-   * « provisoire » one, the only one on sunshine (handoff 8's check). */
-  price: { label: string; amount: Said; now: boolean } | null;
+  /** Null once the plan has ended without one, or one that isn't known. */
+  price: PriceView | null;
+  /** « Prix final »: set, once and for all (T36). */
+  final: boolean;
   /** « Prix fixé le 4 décembre à 18:06. » (FQ137). */
   fixed: Said | null;
-  count: Said | null;
-  /** The ladder, as long as the price is « provisoire »: it holds the maximum (T28). */
+  progress: ProgressView | null;
+  /** The steps, as long as the price can move; none for a plan that has one price alone. */
   tiers: TierView[];
   /** Null once it has ended. */
   offer: PlanOffer | null;
   place: PlaceView | null;
+  /** Their place is gone, and its money with it, or on its way back: that has a page of its own. */
+  over: OverView | null;
   /** What the decision means for this buyer's money and their pickup (B21); null while there's none, or for someone it
    * changes nothing for. */
   outcome: OutcomeView | null;
-  /** « Je participe · 3 000 F CFA », to someone who may; null otherwise. */
+  /** « Je participe », or « Participer de nouveau » to someone who left, to whoever may; null otherwise. */
   join: Said | null;
   /** « Partager », and what it sends (src/plans/share.ts); null once nobody can join any more. */
   share: ShareView | null;
@@ -383,7 +607,7 @@ export type ShareView = { label: string; first: boolean; plan: SharedPlan };
 export type OutcomeView = {
   /** « 30 acheteurs », with the final price. */
   buyers: string | null;
-  /** « Acompte déjà payé », « Remboursement en cours », « À payer au retrait »: none from the phone's copy. */
+  /** « Acompte payé », « Remboursement en cours », « À payer au retrait »: none from the phone's copy. */
   rows: { id: "paid" | "refund" | "left"; label: string; amount: Said }[];
   /** Under the money, when it doesn't say it all: the partner took the payment back, the fees don't come back. */
   notes: string[];
@@ -399,6 +623,8 @@ export type OutcomeView = {
 export type PlaceView = {
   /** Null from the phone's copy, which doesn't hold it. */
   paymentId: string | null;
+  /** They take part: the partner has confirmed their payment, by the phone's copy too (T34). */
+  confirmed: boolean;
   /** « Ton acompte est confirmé. Tu participes ! »; null when the plan's own state says it. */
   title: string | null;
   body: Said | null;
@@ -406,7 +632,7 @@ export type PlaceView = {
   spoken: string;
   /** `body` says what comes back, or came back. */
   refunding: boolean;
-  /** « Acompte déjà payé », once the partner has confirmed it (T34). */
+  /** « Acompte payé », once the partner has confirmed it (T34). */
   paid: { label: string; amount: Said } | null;
   /** « À payer au retrait », at the price now and at the maximum; none once it's all paid, or the price is set. */
   left: { label: string; amount: Said }[];
@@ -432,7 +658,7 @@ function statusOf(stage: PlanStage, plan: TheirPlan, now: number): PlanStatus | 
     case "ended":
       return { icon: "info", title: tb("plan.ended"), body: null };
     case "scheduled": {
-      const { text, spoken } = dated("plan.opens", plan.opensAt, now);
+      const { text, spoken } = opensSaid(plan, now);
       return { icon: "clock", title: text, spoken, body: null };
     }
     case "full":
@@ -475,24 +701,33 @@ export function pickupSaid({ pickup }: Pick<TheirPlan, "pickup">, now: number): 
   };
 }
 
-function offerOf(plan: TheirPlan, now: number): PlanOffer {
-  const { next } = plan;
+/** What the next buyers bring, while someone may join: enough of them for the plan to succeed, then the next price
+ * down. One that has a single price has no best one to reach. */
+function nextOf(plan: TheirPlan, stage: PlanStage): Said | null {
+  const { minimum, confirmed, next } = plan;
+  const missing = minimum - confirmed;
+  if (missing <= 0 && next === null) return tiersOf(plan).length > 1 ? same(tb("plan.best")) : null;
+  if (stage !== "running") return null;
+  if (missing > 0) return same(tb(missing === 1 ? "plan.unlockOne" : "plan.unlock", { count: missing }));
+  if (next === null) return null;
+  const words = (amount: string) =>
+    tb(next.missing === 1 ? "plan.nextOne" : "plan.next", { count: next.missing, amount });
+  return { text: words(formatAmountShort(next.price)), spoken: words(spokenAmount(next.price)) };
+}
+
+function offerOf(plan: TheirPlan, stage: PlanStage): PlanOffer {
+  const { upfront, minimum } = plan;
+  // Fees, when there are any, aren't promised back (spec §13).
+  const back = upfront.fees > 0 ? "fees" : upfront.kind;
   return {
-    next: next && {
-      text: tb("plan.next", { count: next.missing, amount: formatAmount(next.price) }),
-      spoken: tb(next.missing === 1 ? "plan.nextOneSpoken" : "plan.nextSpoken", {
-        count: next.missing,
-        amount: spokenAmount(next.price),
-      }),
-    },
+    next: nextOf(plan, stage),
+    reached: plan.confirmed >= minimum,
     upfront: plan.place?.state === "confirmed" ? null : upfrontSaid(plan),
-    dates: [dated("plan.until", plan.closesAt, now), pickupSaid(plan, now)],
-    notes: [
-      // Fees, when there are any, aren't promised back (spec §13).
-      ...(plan.minimum > 1
-        ? [tb(plan.upfront.fees > 0 ? "plan.minimumFees" : "plan.minimum", { count: plan.minimum })]
-        : []),
-      ...(plan.upfront.kind === "full" ? [tb("plan.difference")] : []),
+    ends: endSaid(plan.closesAt, true),
+    pickup: pickupDays(plan.pickup),
+    back: [
+      ...(minimum > 1 ? [tb(`plan.back.${back}`, { count: minimum })] : []),
+      ...(upfront.kind === "full" ? [tb("plan.difference")] : []),
     ],
   };
 }
@@ -551,7 +786,7 @@ function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
     payment:
       paymentId === null || (counted && !refund && settled === "confirmed")
         ? null
-        : { id: paymentId, label: tb(refund ? "plan.participation.refund" : "plan.participation.payment") },
+        : { id: paymentId, label: paymentLabel(refund) },
   };
 }
 
@@ -585,6 +820,9 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
           warranty: tb("compare.factWarranty", { count: countText(plan.warrantyMonths) }),
         })
       : conditionWord(plan.condition);
+  const place = placeView(plan, now, live);
+  const over = overOf(plan);
+  const tiers = provisional !== null ? tiersOf(plan) : [];
   return {
     simulated: plan.simulated,
     entry: plan.entry,
@@ -594,10 +832,18 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
     status: statusOf(stage, plan, now),
     price:
       plan.finalPrice !== null
-        ? { label: tb("plan.price.final"), amount: amountSaid(plan.finalPrice), now: false }
+        ? {
+            start: null,
+            label: tb("plan.price.final"),
+            beside: null,
+            amount: priceSaid(plan.finalPrice),
+            most: null,
+            lower: null,
+          }
         : provisional !== null
-          ? { label: tb("plan.price.provisional"), amount: amountSaid(provisional), now: true }
+          ? priceOf(plan, provisional, stage, false)
           : null,
+    final: plan.finalPrice !== null,
     fixed:
       plan.finalPrice !== null && plan.decidedAt !== null
         ? {
@@ -606,40 +852,39 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
           }
         : null,
     // With a price, how many made it.
-    count: provisional !== null || plan.finalPrice !== null ? countSaid(plan) : null,
-    tiers: provisional !== null ? plan.tiers.map(tierOf) : [],
-    offer: live ? offerOf(plan, now) : null,
-    place: placeView(plan, now, live),
+    progress: provisional !== null || plan.finalPrice !== null ? progressOf(plan) : null,
+    tiers: tiers.length > 1 ? tiers : [],
+    offer: live ? offerOf(plan, stage) : null,
+    place: place && over ? { ...place, spoken: over.spoken } : place,
+    over,
     outcome: outcomeOf(plan, now),
-    join: canJoin(plan, now)
-      ? {
-          text: tb("plan.join", { amount: formatAmount(plan.upfront.total) }),
-          spoken: tb("plan.join", { amount: spokenAmount(plan.upfront.total) }),
-        }
-      : null,
+    join: canJoin(plan, now) ? joinSaid(plan) : null,
     share: shareOf(plan, stage, facts),
   };
 }
 
+/** « Je participe », with what's paid by ear. Whoever left takes a new place, with a new payment: it's named so. */
+function joinSaid(plan: TheirPlan): Said {
+  const text = tb(plan.place?.ended === "buyer_cancelled" ? "plan.joinAgain" : "plan.join");
+  return { text, spoken: `${text}. ${upfrontSaid(plan).spoken}` };
+}
+
 /** What a page left open says by ear when its plan changes: where it stands now, with its price once it's final. */
-export const planNews = ({ status, price }: PlanView) =>
+export const planNews = ({ status, price, final }: PlanView) =>
   status
-    ? [
-        status.spoken ?? status.title,
-        status.body,
-        price && !price.now ? `${price.label}, ${price.amount.spoken}` : null,
-      ]
+    ? [status.spoken ?? status.title, status.body, price && final ? priceSpoken(price) : null]
         .filter(Boolean)
         .join(". ")
     : tb("plan.takes");
 
-/** « Les conditions du plan »: seven short answers from the plan's own terms (ai §10.3; T73). */
+/** « Les conditions du plan »: short answers from the plan's own terms (ai §10.3; T73). */
 export type PlanTerm = { id: string; title: string; text: string; spoken: string };
 
 /** None once the plan has ended: they say what joining it does. */
 export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
   const { price, balance, upfront } = plan;
-  if (!isLive(stageAt(plan, now, plan.serverTime)) || price === null || balance === null) return null;
+  const stage = stageAt(plan, now, plan.serverTime);
+  if (!isLive(stage) || price === null || balance === null) return null;
   const at = { now: new Date(now).toISOString() };
   const term = (
     id: string,
@@ -654,15 +899,28 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
   const canLeave = now < Date.parse(plan.cancelBefore);
   // What comes back is the product's money; fees, when there are any, aren't promised (spec §13).
   const back = tb(upfront.fees > 0 ? "plan.terms.productBack" : "plan.terms.paidBack");
+  const { start } = plan;
+  const reached = plan.confirmed >= plan.minimum;
   return [
+    ...(start === null
+      ? []
+      : [
+          term("start", tb("plan.terms.start.title"), (amount) =>
+            tb("plan.terms.start.body", { amount: amount(start) }),
+          ),
+        ]),
     term("maximum", tb("plan.terms.maximum.title"), (amount) =>
-      tb("plan.terms.maximum.body", { amount: amount(plan.maximum) }),
+      tb(upfront.fees > 0 ? "plan.terms.maximum.bodyFees" : "plan.terms.maximum.body", {
+        amount: amount(plan.maximum),
+      }),
     ),
-    term("price", tb("plan.terms.price.title"), (amount) =>
+    term("price", tb(reached ? "plan.terms.price.provisional" : "plan.terms.price.title"), (amount) =>
       [
-        tb("plan.terms.price.body", { amount: amount(price), count: countSaid(plan).spoken }),
-        ...(plan.next ? [tb("plan.terms.price.falls")] : []),
-        ...(canLeave ? [tb("plan.terms.price.rises")] : []),
+        reached || plan.minimum === 1
+          ? tb("plan.terms.price.body", { amount: amount(price), count: progressOf(plan).spoken })
+          : tb("plan.terms.price.from", { amount: amount(firstPrice(plan) ?? price), count: plan.minimum }),
+        ...(plan.next && mayFall(stage) ? [tb("plan.terms.price.falls")] : []),
+        ...(canLeave && price < plan.maximum ? [tb("plan.terms.price.rises")] : []),
       ].join(" "),
     ),
     term("upfront", tb(`payments.kinds.${upfront.kind}`), (amount) =>
@@ -670,11 +928,16 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
         amount: withFees(plan, amount(upfront.amount), amount),
       }),
     ),
-    term("balance", tb("plan.terms.balance.title"), (amount) =>
-      upfront.kind === "deposit"
-        ? tb("plan.terms.balance.body", { now: amount(balance.now), most: amount(balance.most) })
-        : tb("plan.terms.balance.none"),
-    ),
+    term("balance", tb("plan.terms.balance.title"), (amount, when) => {
+      const { from, until } = plan.pickup;
+      const left =
+        upfront.kind === "full"
+          ? tb("plan.terms.balance.none")
+          : balance.now === balance.most
+            ? tb("plan.terms.balance.most", { most: amount(balance.most) })
+            : tb("plan.terms.balance.body", { now: amount(balance.now), most: amount(balance.most) });
+      return `${left} ${tb("plan.terms.balance.when", { from: when(from), until: when(until) })}`;
+    }),
     term(
       "end",
       tb("plan.terms.end.title"),

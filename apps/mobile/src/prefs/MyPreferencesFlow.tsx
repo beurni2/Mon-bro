@@ -42,7 +42,7 @@ export function MyPreferencesFlow({
 }: {
   me: MeBody;
   phoneSuffix: string;
-  /** Under the tabs (Moi), or over them (Accueil's « Mes 3 zones »). */
+  /** Under the tabs (Moi), or over them (Accueil's zones). */
   tabbed?: boolean;
 }) {
   const send = useApi();

@@ -83,6 +83,8 @@ type Props = {
   dock?: ReactNode;
   children: ReactNode;
   testID?: string;
+  /** The body on the surface, not on cream: a page led by a photo, as the founder's mockups draw them (ADR-086). */
+  plain?: boolean;
   /** Under a tab bar, the bottom inset belongs to the tab bar. */
   tabbed?: boolean;
   /** The back chevron, for a screen that returns the reader's focus to it. */
@@ -107,6 +109,7 @@ export function Screen({
   dock,
   children,
   testID,
+  plain,
   tabbed,
   backRef,
   endKey,
@@ -177,7 +180,7 @@ export function Screen({
       <ScrollView
         ref={scroll}
         innerViewRef={inner}
-        style={styles.scroll}
+        style={[styles.scroll, plain && styles.plain]}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={hold === null}
@@ -221,7 +224,7 @@ export function Screen({
       {dock ? (
         <View style={[styles.dock, { paddingBottom: 12 + (tabbed ? 0 : insets.bottom) }]}>{dock}</View>
       ) : !tabbed ? (
-        <View style={{ height: insets.bottom }} />
+        <View style={[{ height: insets.bottom }, plain && styles.plain]} />
       ) : null}
     </KeyboardAvoidingView>
   );
@@ -328,6 +331,7 @@ const styles = StyleSheet.create({
   hit: { width: touch, minHeight: touch, alignItems: "center", justifyContent: "center" },
   topTitle: { flex: 1, textAlign: "center" },
   scroll: { flex: 1 },
+  plain: { backgroundColor: color.surface },
   body: { flexGrow: 1, padding: 16, gap: 12 },
   dock: {
     backgroundColor: color.surface,

@@ -337,7 +337,7 @@ describe("the plan's page", () => {
     await open(PAGE);
     const words = shown();
     for (const line of [
-      "Prix collectif provisoire",
+      "Prix provisoire",
       "12 000 F CFA",
       // The contract's own figure: the highest price of a plan is the server's to say.
       `Maximum · ${plain(formatAmount(Number(example("running").maximum_xof)))}`,
@@ -345,10 +345,14 @@ describe("the plan's page", () => {
       "24/30 paiements confirmés",
       "3 paiements en cours",
       "3 places libres",
-      "Encore 6 pour atteindre 10 000 F CFA",
+      "Encore 6 pour passer à 10 000 F CFA",
       "Jusqu’au vendredi 4 décembre à 18 h",
     ])
       expect(words).toContain(line);
+    // Its price without the plan: its amount alone is crossed out (T49, ADR-087).
+    const start = formatAmount(Number(example("running").starting_xof));
+    expect(screen.getByTestId("shop-plan-start")).toHaveTextContent(plain(`Prix de départ · ${start}`));
+    expect(screen.getByText(start)).toHaveStyle({ textDecorationLine: "line-through" });
     expect(words).not.toContain("Prix final");
   });
 
@@ -866,9 +870,11 @@ describe("another plan", () => {
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/prix");
-    expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe(
-      String((example("cancelled").tiers as { unit_xof: number }[])[0]?.unit_xof),
-    );
+    // The price from its minimum of buyers.
+    const { tiers, minimum } = example("cancelled") as { tiers: { from: number; unit_xof: number }[]; minimum: number };
+    const first = tiers.filter((one) => one.from <= minimum).at(-1);
+    expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe(String(first?.unit_xof));
+    expect(plain(screen.getByTestId("plan-starting").props.value)).toBe(String(example("cancelled").starting_xof));
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/publier");
     expect(screen.queryByTestId("plan-edition")).toBeNull();

@@ -13,7 +13,7 @@ export type Reopening =
 const TABS: readonly BuyerTab[] = ["/accueil", "/recherches", "/bons-plans", "/moi"];
 
 export function reopenAt(path: string): Reopening {
-  // Accueil's « Mes 3 zones » is a guest's too, but opens on what the account had.
+  // Accueil's zones are a guest's too, but open on what the account had.
   if (path === "/" || path === "/mes-zones") return { tab: "/accueil" };
   const tab = TABS.find((one) => one === path);
   if (tab) return { tab };

@@ -14,6 +14,10 @@ export const hairline = {
   onForest: `${tokens.color.cream}40`,
 } as const;
 
+/** The founder's mockups of 29 December 2026: what counts most stands on forest at a low alpha, never on sunshine, which
+ * is for the best price alone (ADR-086). */
+export const ground = { panel: "#14533C17", bar: "#14533C24" } as const;
+
 export const font = {
   regular: "SourceSans3_400Regular",
   semibold: "SourceSans3_600SemiBold",
@@ -21,6 +25,8 @@ export const font = {
 } as const;
 
 export const type = {
+  /** The one price of a page: the founder's mockups of 29 December 2026 (ADR-086). */
+  price: { fontSize: 40, lineHeight: 46 },
   amount: tokens.type.amount,
   title: tokens.type.title,
   section: tokens.type.section,

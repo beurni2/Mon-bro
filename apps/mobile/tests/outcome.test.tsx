@@ -94,10 +94,10 @@ const said = (plan: TheirPlan, place: Partial<MyPlace> = {}) =>
 
 describe("its words", () => {
   test("a deposit, all of it, 0 at the counter: the server's sums, each once (T38, T39; F07, F09)", () => {
-    expect(said(labPlans.won)).toEqual(["Acompte déjà payé · 3 000 F CFA", "À payer au retrait · 7 000 F CFA"]);
+    expect(said(labPlans.won)).toEqual(["Acompte payé · 3 000 F CFA", "À payer au retrait · 7 000 F CFA"]);
     expect(said(labPlans.wonPaidUp)).toEqual([
-      "Déjà payé · 14 000 F CFA",
-      "Remboursement en cours · 2 000 F CFA",
+      "Déjà payé · 12 500 F CFA",
+      "Remboursement en cours · 500 F CFA",
       "À payer au retrait · 0 F CFA",
     ]);
     expect(outcome(labPlans.won)?.buyers).toBe("30 acheteurs");
@@ -140,7 +140,7 @@ describe("its words", () => {
 
   test("what is left to pay is what the server says, not a subtraction made here (T39)", () => {
     expect(said(labPlans.won, { paid: 3_000, balance: 6_500 })).toEqual([
-      "Acompte déjà payé · 3 000 F CFA",
+      "Acompte payé · 3 000 F CFA",
       "À payer au retrait · 6 500 F CFA",
     ]);
   });
@@ -236,7 +236,7 @@ describe("its page", () => {
   test("a deposit: the final price, what is left to pay, and the way to the pickup", async () => {
     const fan = decided({}, {});
     await open(page(fan));
-    expect(plain(screen.getByTestId("plan-price").props.accessibilityLabel)).toBe("Prix final, 10000 francs CFA");
+    expect(screen.getByLabelText(/^Prix\sfinal, 10\s?000 francs CFA$/u)).toBeTruthy();
     expect(screen.getByTestId("plan-buyers")).toHaveTextContent("30 acheteurs");
     // What, where, when, and that no real money is in it (T4, T44, T64).
     expect(screen.getByTestId("simulated")).toBeTruthy();
@@ -248,7 +248,7 @@ describe("its page", () => {
     );
     expect(screen.getByTestId("plan-fixed")).toHaveTextContent(/^Prix fixé /u);
     expect(screen.queryByTestId("plan-payment")).toBeNull();
-    expect(rows()).toEqual(["Acompte déjà payé, 3000 francs CFA", "À payer au retrait, 7000 francs CFA"]);
+    expect(rows()).toEqual(["Acompte payé, 3000 francs CFA", "À payer au retrait, 7000 francs CFA"]);
     // One page for one thing: not that the plan is over, nor that they take part in it.
     expect(screen.queryByText(tb("plan.ended"))).toBeNull();
     expect(screen.queryByText(/Tu participes/u)).toBeNull();
@@ -260,8 +260,8 @@ describe("its page", () => {
 
   test("all of it paid: 0 F CFA at the counter, and the refund one press away (UX08)", async () => {
     const rice = decided(
-      { upfront: { kind: "full", amount: 15_000 } },
-      { refund: { state: "in_progress", amount: 5_000 } },
+      { upfront: { kind: "full", amount: 13_500 } },
+      { refund: { state: "in_progress", amount: 3_500 } },
     );
     await open(page(rice));
     expect(rows()).toContain("À payer au retrait, 0 franc CFA");
@@ -360,7 +360,7 @@ describe("its page", () => {
   test("collected: said, with nothing left to pay nor to come for", async () => {
     const fan = decided({}, { collected: true });
     await open(page(fan));
-    expect(rows()).toEqual(["Acompte déjà payé, 3000 francs CFA"]);
+    expect(rows()).toEqual(["Acompte payé, 3000 francs CFA"]);
     expect(screen.getByTestId("plan-when")).toHaveTextContent(tb("plan.participation.collected"));
     expect(screen.queryByText(/^Retrait du/u)).toBeNull();
     expect(screen.getByTestId("plan-pickup")).toBeEnabled();
@@ -378,7 +378,7 @@ describe("its page", () => {
     expect(reads(fan)).toBeGreaterThan(before);
   });
 
-  test("left before the end, the plan is decided: the plan's page, not a result for them", async () => {
+  test("left before the end, the plan is decided: what became of their place, not a result for them", async () => {
     const fan = decided(
       {},
       { state: "ended", ended: "buyer_cancelled", refund: { state: "confirmed", amount: 3_000 } },
@@ -386,7 +386,32 @@ describe("its page", () => {
     await open(page(fan));
     expect(screen.queryByTestId("plan-pickup")).toBeNull();
     expect(screen.queryByTestId("plan-buyers")).toBeNull();
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(/Ta participation est annulée/u);
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(/Participation annulée/u);
+    expect(plain(screen.getByTestId("plan-refund").props.accessibilityLabel)).toBe(
+      "Montant remboursé, 3000 francs CFA",
+    );
+    expect(screen.queryByText(/Prix final/u)).toBeNull();
+  });
+
+  test("out of a plan that goes on: the refund's next step is said by itself, once, on the partner's word (T34)", async () => {
+    const fan = decided(
+      { confirmed: 17, closesAt: "2026-12-11T18:00:00.000Z" },
+      { state: "ended", ended: "buyer_cancelled", refund: { state: "due", amount: 3_000 } },
+    );
+    delete fan.ended;
+    await open(page(fan));
+    const heard = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    fan.place = {
+      ...fan.place,
+      state: "ended",
+      payment: `pay_${fan.id}`,
+      refund: { state: "confirmed", amount: 3_000 },
+    };
+    await pass(31_000);
+    expect(heard.mock.calls.map(([text]) => plain(text))).toEqual(["Ton argent est revenu sur ton moyen de paiement."]);
+    expect(plain(screen.getByTestId("plan-refund-state").props.accessibilityLabel)).toBe("Remboursement, Confirmé");
+    await pass(62_000);
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   test("an old copy says it's old, and is read again until the server answers (T52)", async () => {

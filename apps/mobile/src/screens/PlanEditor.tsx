@@ -10,7 +10,14 @@ import { StyleSheet, View } from "react-native";
 import type { PlanReadiness } from "../api/branchPlans.ts";
 import { tp } from "../copy/index.ts";
 import type { EditionView, HeldView, PublishedView } from "../pro/planEdition.ts";
-import type { DayChoice, PlanErrors, PlanFields, PlanPage, PlanRow } from "../pro/planForm.ts";
+import {
+  firstRowWords,
+  type DayChoice,
+  type PlanErrors,
+  type PlanFields,
+  type PlanPage,
+  type PlanRow,
+} from "../pro/planForm.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
@@ -257,7 +264,7 @@ export type PlanPricesProps = Page & {
   /** Another price may be added, or the last taken away. */
   canAdd: boolean;
   canRemove: boolean;
-  /** The first price, beside « Le prix maximum », once it's typed. */
+  /** The first price, beside « Tout le prix », once it's typed. */
   highest: Said | null;
   /** What a deposit may be, once the lowest price allows one (FQ132). */
   depositHint: string | null;
@@ -265,15 +272,16 @@ export type PlanPricesProps = Page & {
 };
 
 /** The first of a page's errors, in its order: it takes the focus. */
-function firstOf({ rows, table, upfront, deposit }: PlanErrors): string | null {
+function firstOf({ rows, table, starting, upfront, deposit }: PlanErrors): string | null {
   const row = rows.findIndex((one) => one.from ?? one.price);
   if (row >= 0) return `${String(row)}.${rows[row]?.from ? "from" : "price"}`;
-  return table ? "table" : upfront ? "upfront" : deposit ? "deposit" : null;
+  return table ? "table" : starting ? "starting" : upfront ? "upfront" : deposit ? "deposit" : null;
 }
 
 function PriceRow({
   row,
   index,
+  minimum,
   errors,
   first,
   attempt,
@@ -281,6 +289,8 @@ function PriceRow({
 }: {
   row: PlanRow;
   index: number;
+  /** The plan's fewest buyers, as typed: the first price is from there. */
+  minimum: string;
   errors: { from?: string | undefined; price?: string | undefined };
   first: string | null;
   attempt: number;
@@ -289,6 +299,7 @@ function PriceRow({
   const stacked = useStacked();
   const number = String(index + 1);
   const half = stacked ? undefined : styles.half;
+  const lead = firstRowWords(minimum);
   return (
     <View style={stacked ? styles.stack : styles.columns} testID={`plan-row-${number}`}>
       <View style={half}>
@@ -296,7 +307,7 @@ function PriceRow({
           <>
             {stacked ? <Txt variant="strong">{tp("plans.prices.buyers")}</Txt> : null}
             <View style={styles.first}>
-              <Txt>{tp("plans.prices.first")}</Txt>
+              <Txt testID="plan-from-1">{lead.text}</Txt>
             </View>
           </>
         ) : (
@@ -321,7 +332,7 @@ function PriceRow({
         <TextField
           label={tp("plans.prices.price")}
           labelHeard={!stacked}
-          spoken={index === 0 ? tp("plans.prices.firstSpoken") : tp("plans.prices.priceSpoken", { number })}
+          spoken={index === 0 ? lead.spoken : tp("plans.prices.priceSpoken", { number })}
           suffix={CURRENCY}
           value={row.price}
           onChange={(typed) => {
@@ -347,7 +358,10 @@ export function PlanPrices(props: PlanPricesProps) {
   return (
     <Screen testID="plan-prices" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
       {props.simulated ? <Simulated /> : null}
-      <Txt variant="title">{tp("plans.prices.title")}</Txt>
+      <View>
+        <Txt variant="title">{tp("plans.prices.title")}</Txt>
+        <Txt>{tp("plans.prices.why")}</Txt>
+      </View>
       <FromWords said={props.said} />
       <View style={styles.stack}>
         {stacked ? null : (
@@ -365,6 +379,7 @@ export function PlanPrices(props: PlanPricesProps) {
             key={index}
             row={row}
             index={index}
+            minimum={fields.minimum}
             errors={errors.rows[index] ?? {}}
             first={first}
             attempt={attempt}
@@ -399,6 +414,20 @@ export function PlanPrices(props: PlanPricesProps) {
           ) : null}
         </View>
       ) : null}
+      <TextField
+        label={tp("plans.prices.starting")}
+        value={fields.starting}
+        onChange={(typed) => {
+          onChange({ starting: francs(typed) });
+        }}
+        keyboardType="number-pad"
+        suffix={CURRENCY}
+        hint={tp("plans.prices.startingHint")}
+        error={errors.starting}
+        attempt={attempt}
+        focusOnError={first === "starting"}
+        testID="plan-starting"
+      />
       <View style={styles.choices}>
         <GroupTitle error={errors.upfront} first={first === "upfront"} attempt={attempt}>
           {tp("plans.prices.upfront")}
@@ -427,6 +456,7 @@ export function PlanPrices(props: PlanPricesProps) {
             {errors.upfront}
           </Txt>
         ) : null}
+        {upfront === "full" ? <Txt variant="sub">{tp("plans.prices.difference")}</Txt> : null}
       </View>
       {upfront === "deposit" ? (
         <TextField
@@ -652,7 +682,18 @@ const Heard = ({ said, testID }: { said: Said; testID: string }) => (
   </Txt>
 );
 
-function Sum({ label, amount, testID }: { label: string; amount: Said; testID: string }) {
+/** `struck`: « Prix de départ », crossed out as buyers see it; its name says what it is, never the line alone (T49). */
+function Sum({
+  label,
+  amount,
+  struck = false,
+  testID,
+}: {
+  label: string;
+  amount: Said;
+  struck?: boolean;
+  testID: string;
+}) {
   const stacked = useStacked();
   return (
     <View
@@ -662,7 +703,7 @@ function Sum({ label, amount, testID }: { label: string; amount: Said; testID: s
       testID={testID}
     >
       <Txt variant="sub">{label}</Txt>
-      <Txt variant="strong">
+      <Txt variant={struck ? "sub" : "strong"} style={struck ? styles.struck : undefined}>
         {amount.text}
         <Room />
       </Txt>
@@ -694,6 +735,7 @@ function Edition({ view }: { view: EditionView }) {
         {view.exact ? <Txt variant="sub">{view.exact}</Txt> : null}
         <Txt variant="sub">{view.condition}</Txt>
       </View>
+      {view.start ? <Sum label={tp("plans.publish.start")} amount={view.start} struck testID="plan-start" /> : null}
       <Heard said={view.range} testID="plan-range" />
       <Sum label={view.upfront.label} amount={view.upfront.amount} testID="plan-upfront" />
       {view.fees ? <Sum label={view.fees.label} amount={view.fees.amount} testID="plan-fees" /> : null}
@@ -749,6 +791,7 @@ export function PlanPublished({
 }
 
 const styles = StyleSheet.create({
+  struck: { textDecorationLine: "line-through" },
   stack: { gap: 12 },
   columns: { flexDirection: "row", gap: 8 },
   half: { flex: 1 },

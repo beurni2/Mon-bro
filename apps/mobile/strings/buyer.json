@@ -145,17 +145,17 @@
     "me": "Moi"
   },
   "home": {
-    "greeting": "Bonjour {name} !",
+    "greeting": "Bonjour {name},",
     "greetingGuest": "Bonjour !",
-    "zones": "Mes {count} zones",
-    "zonesOne": "Ma zone",
-    "heroTitle": "Les boutiques cherchent pour toi.",
-    "heroBody": "Dis-nous ce que tu veux. Compare leurs offres.",
+    "zones": "{zone} + {count} zones",
+    "zonesTwo": "{zone} + 1 zone",
+    "zonesSpoken": "Mes zones : {zones}",
     "offlineTitle": "Hors connexion",
     "offlineBody": "Les informations ci-dessous viennent de ta dernière visite.",
     "lastRefresh": "Dernière actualisation · {when}",
     "retry": "Réessayer",
-    "find": "Trouve-moi ça",
+    "find": "Qu’est-ce que tu cherches ?",
+    "findSpoken": "Trouve-moi ça. Qu’est-ce que tu cherches ?",
     "allPlans": "Voir tout",
     "allPlansSpoken": "Voir tous les bons plans",
     "pickupTitle": "Ton retrait du jour",
@@ -188,11 +188,19 @@
     "noZones": "Choisis tes zones pour voir les Plans d’offre des boutiques."
   },
   "join": {
-    "title": "Vérifier et payer",
+    "title": "Confirmer ma participation",
     "now": "À payer maintenant",
     "left": "À payer au retrait",
-    "leftNow": "Au prix provisoire",
-    "leftMost": "Au maximum",
+    "leftMost": "Reste à payer au maximum",
+    "price": {
+      "final": {
+        "rest": "Le reste dépend du prix final.",
+        "deposit": "Ton acompte est déduit du prix final, ou te revient si le plan n’atteint pas {count} acheteurs.",
+        "depositAlways": "Ton acompte est déduit du prix final."
+      }
+    },
+    "pickup": "{days} · {zone}",
+    "pickupLast": "Dernier retrait le {when}.",
     "nothingLeft": "Rien à payer au retrait.",
     "fees": "Frais",
     "was": "Avant · {amount}",
@@ -206,6 +214,7 @@
     "acceptFees": "J’accepte de payer {amount} au maximum, {fees} de frais, et",
     "conditions": "les conditions du plan.",
     "pay": "Payer {amount}",
+    "payDeposit": "Payer mon acompte",
     "changed": {
       "amount": {
         "title": "Un montant a changé",
@@ -237,7 +246,14 @@
     "failed": "Impossible de charger ce Plan d’offre",
     "gone": "Ce Plan d’offre n’est plus disponible.",
     "others": "Voir les autres plans",
-    "join": "Je participe · {amount}",
+    "open": "Voir le plan",
+    "join": "Je participe",
+    "joinAgain": "Participer de nouveau",
+    "mine": "Ma participation",
+    "upfront": {
+      "deposit": "Acompte : {amount}",
+      "full": "À payer : {amount}"
+    },
     "joinOffline": "Tu pourras participer quand la connexion reviendra.",
     "participation": {
       "confirmed": {
@@ -246,49 +262,69 @@
         "short": "Tu participes"
       },
       "paying": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement.",
-      "depositPaid": "Acompte déjà payé",
+      "depositPaid": "Acompte payé",
       "fullPaid": "Déjà payé",
       "payment": "Voir mon paiement",
-      "refund": "Suivre le remboursement",
+      "refund": "Suivre mon remboursement",
       "pickup": "Voir mon retrait",
       "pickupSoon": "Le détail de ton retrait arrive dans un instant.",
       "collected": "Produit retiré."
     },
     "condition": "{condition} · {warranty}",
     "price": {
-      "provisional": "Prix collectif provisoire",
-      "final": "Prix final"
+      "provisional": "Prix provisoire",
+      "final": "Prix final",
+      "short": "prix provisoire"
     },
-    "maximum": "Maximum",
+    "start": "Prix de départ :",
+    "startSpoken": "Prix de départ, {amount}",
+    "most": "Prix maximum",
+    "mostShort": "maximum",
+    "from": "dès {count} acheteurs",
+    "fromSpoken": "Prix dès {count} acheteurs",
+    "mostFrom": "Prix maximum, dès {count} acheteurs",
+    "atMost": "Tu ne paieras jamais plus de {amount}.",
+    "atMostFees": "Tu ne paieras jamais plus de {amount}, frais à part.",
+    "isMost": "Tu ne paieras jamais plus cher.",
+    "isMostFees": "Tu ne paieras jamais plus cher, frais à part.",
+    "lower": "Peut baisser à",
     "marks": {
-      "current": "Actuel",
-      "objective": "Objectif"
+      "current": "Prix actuel",
+      "best": "Meilleur prix"
     },
-    "count": "{count}/{places} paiements confirmés",
-    "countOne": "{count}/{places} paiement confirmé",
-    "countSpoken": "{count} paiements confirmés sur {places}",
-    "countOneSpoken": "{count} paiement confirmé sur {places}",
-    "next": "Encore {count} pour atteindre {amount}",
-    "nextSpoken": "Encore {count} acheteurs pour atteindre {amount}",
-    "nextOneSpoken": "Encore {count} acheteur pour atteindre {amount}",
+    "count": "{count} sur {places}",
+    "countWhat": "acheteurs confirmés",
+    "countSpoken": "{count} acheteurs confirmés sur {places}",
+    "countOneSpoken": "{count} acheteur confirmé sur {places}",
+    "next": "Encore {count} acheteurs pour passer à {amount}.",
+    "nextOne": "Encore {count} acheteur pour passer à {amount}.",
+    "unlock": "Encore {count} acheteurs pour débloquer le plan.",
+    "unlockOne": "Encore {count} acheteur pour débloquer le plan.",
+    "best": "Le meilleur prix est atteint.",
+    "reached": "Minimum atteint",
+    "tiersTitle": "Plus on est nombreux, moins on paie",
     "tierRange": "{from} à {to}",
     "tierBuyers": "{range} acheteurs",
     "tierSpoken": "De {from} à {to} acheteurs",
-    "tierAloneSpoken": "{from} acheteurs",
     "tierOne": "1 acheteur",
-    "until": "Jusqu’au {when}",
+    "ends": "Fin le {when}",
+    "dayTime": "{day} à {time}",
     "opens": "Ouvre le {when}",
     "fullShort": "Complet pour le moment",
     "pickup": "Retrait du {from} au {until}",
-    "minimum": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent revient à chacun.",
-    "minimumFees": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent du produit revient à chacun.",
+    "pickupDay": "Retrait le {day}",
+    "back": {
+      "deposit": "Moins de {count} acheteurs à la fin : ton acompte te revient.",
+      "full": "Moins de {count} acheteurs à la fin : ton argent te revient.",
+      "fees": "Moins de {count} acheteurs à la fin : ce que tu as payé pour le produit te revient."
+    },
     "difference": "Tu paies le maximum ; si le prix est plus bas à la fin, la différence te revient.",
     "full": {
       "title": "Toutes les places sont prises pour le moment",
       "body": "Une place peut se libérer avant la fin."
     },
     "withFees": "{paid} + {fees} de frais",
-    "suspended": "Ce plan ne prend plus de nouveaux acheteurs",
+    "suspended": "Ce plan ne prend pas de nouveaux acheteurs pour le moment",
     "ended": "Ce plan est terminé",
     "takes": "Ce plan prend de nouveaux acheteurs",
     "leave": {
@@ -322,22 +358,31 @@
     "share": "Partager",
     "shareLess": "Partager pour payer moins",
     "terms": {
+      "start": {
+        "title": "Le prix de départ",
+        "body": "{amount} : le prix de la boutique pour un article seul, sans le plan. Dans ce plan, personne ne le paie."
+      },
       "maximum": {
         "title": "Le maximum",
-        "body": "Tu ne paieras jamais plus de {amount} pour ce produit."
+        "body": "Tu ne paieras jamais plus de {amount} pour ce produit.",
+        "bodyFees": "Tu ne paieras jamais plus de {amount} pour ce produit, frais à part."
       },
       "price": {
-        "title": "Le prix provisoire",
+        "title": "Le prix",
+        "provisional": "Le prix provisoire",
+        "from": "{amount}, dès {count} acheteurs.",
         "body": "{amount}, avec {count}.",
         "falls": "Il baisse quand d’autres paient.",
         "rises": "Il peut remonter si quelqu’un annule."
       },
-      "deposit": "Tu paies {amount} maintenant. Au retrait, tu paies le reste.",
-      "full": "Tu paies le maximum maintenant, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
+      "deposit": "Pour participer, tu paies {amount}. Au retrait, tu paies le reste.",
+      "full": "Pour participer, tu paies le maximum, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
       "balance": {
         "title": "Au retrait",
         "body": "Il te reste {now} à payer au prix provisoire, {most} au maximum.",
-        "none": "Rien à payer."
+        "most": "Il te reste {most} à payer au maximum.",
+        "none": "Rien à payer.",
+        "when": "Du {from} au {until}."
       },
       "end": {
         "title": "La fin du plan",
@@ -351,11 +396,35 @@
       },
       "back": {
         "title": "Si le plan s’arrête",
-        "body": "Il s’arrête s’il a moins de {count} acheteurs à la fin, ou si la boutique l’annule.",
-        "none": "Il s’arrête si la boutique l’annule."
+        "body": "Il s’arrête s’il a moins de {count} acheteurs à la fin, ou si la boutique ou Mon Bro l’annule.",
+        "none": "Il s’arrête si la boutique ou Mon Bro l’annule."
       },
       "paidBack": "Ce que tu as payé te revient en entier.",
       "productBack": "Ce que tu as payé pour le produit te revient en entier."
+    },
+    "over": {
+      "title": "Participation annulée",
+      "amount": "Montant à rembourser",
+      "state": "Remboursement",
+      "refund": {
+        "due": {
+          "line": "Ton argent va te revenir.",
+          "state": "À venir"
+        },
+        "in_progress": {
+          "line": "Ton remboursement est en cours.",
+          "state": "En cours"
+        },
+        "to_verify": {
+          "line": "Mon Bro vérifie ton remboursement.",
+          "state": "À vérifier"
+        },
+        "confirmed": {
+          "line": "Ton argent est revenu sur ton moyen de paiement.",
+          "state": "Confirmé",
+          "amount": "Montant remboursé"
+        }
+      }
     }
   },
   "me": {
@@ -1550,6 +1619,7 @@
     "compareOf": "Comparer · {product}",
     "lowestConfirmed": "Prix le plus bas confirmé {when}",
     "onlyConfirmed": "Prix confirmé {when}",
+    "tileConfirmed": "Confirmé {when}",
     "all": "Voir tous les prix",
     "capped": "{count} produits affichés. Écris le nom du produit que tu cherches.",
     "empty": "Aucun produit suivi pour le moment.",

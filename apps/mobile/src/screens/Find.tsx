@@ -48,20 +48,31 @@ export const entryPhotoSpoken = (entry: BuyerEntry) =>
 
 /** The entry's catalog photo with its kind (T71: a family's stands for every model, a model's is the
  * product itself), or « Pas de photo » (FQ56): `small` in a head's photo column (`MediaHead`), `wide`
- * under it at large text and across a card; drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. */
-export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: PhotoSize }) {
+ * under it at large text and across a card; drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. `quiet`: in a card read as one, whose words say the photo
+ * (`entryPhotoSpoken`): a reader doesn't stop on it again. */
+export function EntryPhoto({ entry, size, quiet = false }: { entry: BuyerEntry; size: PhotoSize; quiet?: boolean }) {
   const kind = entry.image ? tb(`find.photoKind.${entry.image.kind}`) : null;
-  return (
+  const photo = (
     <CatalogPhoto
       photo={
         entry.image && kind
-          ? { uri: size === "wide" ? entry.image.wide : entry.image.thumb, spoken: photoSpoken(entry.image.alt, kind) }
+          ? {
+              uri: size === "wide" ? entry.image.wide : size === "card" ? entry.image.card : entry.image.thumb,
+              spoken: photoSpoken(entry.image.alt, kind),
+            }
           : null
       }
       words={{ kind, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
       size={size}
       testID={`find-photo-${entry.id}`}
     />
+  );
+  return quiet ? (
+    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {photo}
+    </View>
+  ) : (
+    photo
   );
 }
 
@@ -86,12 +97,13 @@ const photosOf = (entry: BuyerEntry) => entry.photos ?? (entry.image ? [entry.im
 /** Whether its photos take a row of their own, under its words. */
 export const severalPhotos = (entry: BuyerEntry) => photosOf(entry).length > 1;
 
-/** They as the page and the sheet draw them: the small copy, but for one alone across the page. */
+/** They as the page and the sheet draw them: the small copy, but for one alone across the page, and a plan's. */
 export const shownPhotos = (entry: BuyerEntry, size: PhotoSize): ShownPhoto[] =>
   photosOf(entry).map((photo, _, { length }) => {
     const kind = tb(`find.photoKind.${photo.kind}`);
+    const alone = length === 1 && size === "wide";
     return {
-      small: length === 1 && size === "wide" ? photo.wide : photo.thumb,
+      small: alone ? photo.wide : size === "card" ? photo.card : photo.thumb,
       large: photo.wide,
       kind,
       spoken: photoSpoken(photo.alt, kind),
@@ -141,15 +153,7 @@ export function MediaHead({
       testID={testID}
       several={opens && severalPhotos(photo)}
       photo={(size) =>
-        opens ? (
-          <EntryPhotos entry={photo} size={size} />
-        ) : photoHidden ? (
-          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <EntryPhoto entry={photo} size={size} />
-          </View>
-        ) : (
-          <EntryPhoto entry={photo} size={size} />
-        )
+        opens ? <EntryPhotos entry={photo} size={size} /> : <EntryPhoto entry={photo} size={size} quiet={photoHidden} />
       }
     >
       {children}
@@ -266,6 +270,8 @@ export type FindResultsProps = {
   /** Stage 2A, slice 3: the guidance's line or stop above the results (src/screens/Guided.tsx), when
    * B05 draws its candidates, its no_match, or the catalog's search without it. */
   guide?: ReactNode | undefined;
+  /** The field is ready to type in as the page opens, with nothing kept from before. */
+  autoFocus?: boolean | undefined;
   /** The most the words hold: `searchCatalog`'s, or a guided message's for a signed-in buyer. */
   maxLength?: number | undefined;
   /** Slice 4: the microphone beside the words, when B05 draws the guidance's candidates. */
@@ -331,6 +337,7 @@ export function FindResults(props: FindResultsProps) {
         maxLength={props.maxLength ?? MOST_WORDS}
         voice={props.voice}
         search={search}
+        autoFocus={props.autoFocus}
       />
       {props.zones.length > 0 && !none ? <FindZones zones={props.zones} /> : null}
       {props.voice?.mic?.kind === "held" && props.voice.mic.why === "offline" ? <VoiceOfflineNote /> : null}

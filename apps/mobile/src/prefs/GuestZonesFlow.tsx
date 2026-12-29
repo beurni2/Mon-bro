@@ -1,7 +1,7 @@
 // A guest's zones on this phone (spec §2: "Guests browse and choose temporary zones"; handoff 2's
 // F10, "Modifier mes zones"): an active city and its open zones, kept on the phone by "Enregistrer
 // mes zones" (src/prefs/guest.ts, `keepGuest`), then back to Moi, or to Accueil when
-// « Mes 3 zones » opened them. Nothing is sent: no account, so
+// the zones at its top opened them. Nothing is sent: no account, so
 // no command (the reads are the public geography lists). B03 offers them back after sign-in.
 // Leaving with changes asks first, as Mes préférences does (src/prefs/leave.ts), the question over
 // the screen, which stays as it was beneath it.
@@ -26,7 +26,7 @@ export function GuestZonesFlow({
   tabbed = true,
 }: {
   guest: GuestChoices | null;
-  /** Under the tabs (Moi), or over them (Accueil's « Mes 3 zones »). */
+  /** Under the tabs (Moi), or over them (Accueil's zones). */
   tabbed?: boolean;
 }) {
   const client = useQueryClient();

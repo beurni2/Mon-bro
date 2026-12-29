@@ -2654,6 +2654,13 @@ export const isCampaignCard = (value: unknown): value is Record<string, unknown>
     isWhole(upfront.amount_xof, 1) &&
     isWhole(upfront.fees_xof, 0) &&
     upfront.total_xof === (upfront.amount_xof as number) + (upfront.fees_xof as number) &&
+    // What one costs without the plan: more than anyone pays in it, or it says two things at once.
+    (value.starting_xof === undefined ||
+      (isWhole(value.starting_xof, 1) && (value.starting_xof as number) > (value.maximum_xof as number))) &&
+    // The lowest its price can go, from a server that says it on a card.
+    (value.lowest_xof === undefined ||
+      (isWhole(value.lowest_xof, 1) &&
+        (value.lowest_xof as number) <= ((value.provisional_xof ?? value.final_xof ?? value.maximum_xof) as number))) &&
     (upfront.kind === "full"
       ? upfront.amount_xof === value.maximum_xof
       : (upfront.amount_xof as number) < (value.maximum_xof as number) &&
@@ -2708,6 +2715,7 @@ function isLadder(plan: Record<string, unknown>): boolean {
   return (
     areSteps(tiers, minimum, places) &&
     tiers[0]?.unit_xof === plan.maximum_xof &&
+    (plan.lowest_xof === undefined || plan.lowest_xof === tiers.at(-1)?.unit_xof) &&
     (upfront.kind === "full" || tiers.every((one) => one.unit_xof >= upfront.amount_xof)) &&
     (now === undefined
       ? marked.length === 0
@@ -2930,7 +2938,7 @@ function isWillSay(value: unknown): boolean {
   const { places, minimum, tiers, upfront, closes_at, cancel_before, pickup } = value as NonNullable<
     CampaignPreviewBody["will_say"]
   >;
-  const most = tiers[0]?.unit_xof;
+  const most = tiers[0]?.unit_xof ?? 0;
   return (
     isWhole(places, 2) &&
     isWhole(minimum, 1) &&
@@ -2938,6 +2946,7 @@ function isWillSay(value: unknown): boolean {
     isWhole(value.warranty_months, 0) &&
     tiers.length > 1 &&
     areSteps(tiers, minimum, places) &&
+    isOptional(value.starting_xof, (one) => isWhole(one, 1) && (one as number) > most) &&
     oneOf("deposit", "full")(upfront.kind) &&
     isWhole(upfront.amount_xof, 1) &&
     isWhole(upfront.fees_xof, 0) &&
@@ -3012,6 +3021,8 @@ const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
     (state !== "successful" || (confirmed as number) >= (minimum as number)) &&
     (state !== "unsuccessful" || (confirmed as number) < (minimum as number)) &&
     isWhole(most, 1) &&
+    // Nobody pays it: it's only above what anyone may (ADR-087).
+    isOptional(value.starting_xof, (one) => isWhole(one, 1) && (one as number) > (most as number)) &&
     (undecided ? price(value.provisional_xof) : value.provisional_xof === undefined) &&
     (state === "successful" ? price(value.final_xof) : value.final_xof === undefined) &&
     isListOf(value.stops, isText) &&

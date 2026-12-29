@@ -1,10 +1,11 @@
 // Accueil's « Le Prix du Jour » as a person meets it (Stage 3, slice 4b; B04 / Prix du Jour; T53;
 // docs/plans/stage-3-elsewhere.md), over Expo Router's testing library and the fake API in tests/fake-api.ts:
-// - two packs at most, those with a price in Mes zones or in a guest's (T19), and the way to them all;
+// - three packs at most, those with a price in Mes zones or in a guest's (T19), and the way to them all;
 // - no price past its 24 hours, with the page open or without a connection (T2, T52);
 // - no price, no zone and no answer each say so in their place, and the rest of Accueil stands (T53).
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
+import { Dimensions } from "react-native";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 
 import { CACHE_KEY } from "../src/api/cache.ts";
@@ -88,19 +89,26 @@ function market() {
   follow(RIZ, [at("Alimentation Wend", pissy, 14_000), at("Maison Awa", gounghin, 14_500)]);
 }
 
-test("two packs with a price in Mes zones, each with its count, its lowest price and when it was confirmed; a line opens its prices, « Comparer » them all (B04)", async () => {
+test("the packs with a price in Mes zones, side by side, each with its lowest price, its count and when it was confirmed; a card opens its prices, « Comparer » them all (B04)", async () => {
   market();
   follow(pack("var_sucre", "Sucre · sac de 1 kg"), [at("Maison Awa", gounghin, 700)]);
+  follow(pack("var_the", "Thé vert · boîte de 25 g"), [at("Maison Awa", gounghin, 300)]);
   const router = await open();
-  expect(packs()).toEqual([HUILE.id, RIZ.id]);
-  expect(section()).toHaveTextContent(/2 boutiques · dès 14 000 F/u);
-  expect(section()).toHaveTextContent(/Prix le plus bas confirmé aujourd’hui à 07:40/u);
-  expect(section()).toHaveTextContent(/1 boutique · 5 500 F/u);
-  // Little is asked for: two packs, in Mes zones.
+  expect(packs()).toEqual([HUILE.id, RIZ.id, "var_sucre"]);
+  const said = (id: string) => screen.getByTestId(`day-pack-${id}-prices`);
+  expect(said(RIZ.id)).toHaveTextContent(/^Dès 14 000 F ?Confirmé aujourd’hui à 07:402 boutiques$/u);
+  // One shop's price is the lowest of nobody.
+  expect(said(HUILE.id)).toHaveTextContent(/^5 500 F ?Confirmé aujourd’hui à 07:401 boutique$/u);
+  // Heard as one: the price in full, and the whole date (T4, T49).
+  const heard = String(screen.getByTestId(`day-pack-${RIZ.id}`).props.accessibilityLabel).replace(/\s+/gu, " ");
+  expect(heard).toContain(
+    "2 boutiques · dès 14000 francs CFA. Prix le plus bas confirmé le mercredi 9 décembre 2026 à 07:40",
+  );
+  // Little is asked for: three packs, in Mes zones.
   const [read] = sent("GET", "/v1/daily-prices");
   const asked = new URLSearchParams(read?.query);
   expect(asked.getAll("zone_id").sort()).toEqual([gounghin.id, pissy.id].sort());
-  expect(asked.get("limit")).toBe("2");
+  expect(asked.get("limit")).toBe("3");
   await press(`day-pack-${RIZ.id}`);
   expect(router.getPathname()).toBe(`/prix-du-jour/${RIZ.id}`);
   await act(async () => {
@@ -110,6 +118,20 @@ test("two packs with a price in Mes zones, each with its count, its lowest price
   expect(router.getPathname()).toBe("/accueil");
   await press("home-prices-compare");
   expect(router.getPathname()).toBe("/prix-du-jour");
+});
+
+test("at large text each pack is a line, its words whole (T51)", async () => {
+  const window = Dimensions.get("window");
+  Dimensions.set({ window: { ...window, width: 390, fontScale: 2 } });
+  market();
+  await open();
+  expect(screen.queryByTestId("home-prices-packs")).toBeNull();
+  expect(packs()).toEqual([HUILE.id, RIZ.id]);
+  expect(section()).toHaveTextContent(/2 boutiques · dès 14 000 F/u);
+  expect(section()).toHaveTextContent(/Prix le plus bas confirmé aujourd’hui à 07:40/u);
+  await act(() => {
+    Dimensions.set({ window });
+  });
 });
 
 test("a pack with no price isn't shown, and with none at all Accueil says so and keeps « Comparer » (T53)", async () => {
@@ -125,8 +147,7 @@ test("a guest sees those of the zones kept on the phone, with no account (T19)",
   market();
   await openAsGuest();
   expect(packs()).toEqual([RIZ.id]);
-  expect(section()).toHaveTextContent(/1 boutique · 14 500 F/u);
-  expect(section()).toHaveTextContent(/Prix confirmé aujourd’hui à 07:40/u);
+  expect(section()).toHaveTextContent(/14 500 F ?Confirmé aujourd’hui à 07:401 boutique/u);
 });
 
 test("a guest with no zone is asked for zones, and nothing is read", async () => {
@@ -137,14 +158,14 @@ test("a guest with no zone is asked for zones, and nothing is read", async () =>
   expect(sent("GET", "/v1/daily-prices")).toEqual([]);
 });
 
-test("a price leaves at its last instant with Accueil open, and the two are read again (T2)", async () => {
+test("a price leaves at its last instant with Accueil open, and they are read again (T2)", async () => {
   follow(RIZ, [at("Alimentation Wend", pissy, 14_000, "2026-12-08T08:01:00.000Z"), at("Maison Awa", gounghin, 14_500)]);
   await open();
-  expect(section()).toHaveTextContent(/2 boutiques · dès 14 000 F/u);
+  expect(section()).toHaveTextContent(/Dès 14 000 F ?Confirmé.*2 boutiques/u);
   world.priceTime = "2026-12-09T08:01:00.000Z";
   await pass(60_000);
   expect(section()).not.toHaveTextContent(/14 000/u);
-  expect(section()).toHaveTextContent(/1 boutique · 14 500 F/u);
+  expect(section()).toHaveTextContent(/14 500 F ?Confirmé.*1 boutique/u);
   expect(sent("GET", "/v1/daily-prices")).toHaveLength(2);
 });
 
@@ -265,7 +286,7 @@ test("nothing is read while another page is over Accueil", async () => {
   await open();
   await press("home-prices-compare");
   const homeReads = () =>
-    sent("GET", "/v1/daily-prices").filter((one) => new URLSearchParams(one.query).get("limit") === "2");
+    sent("GET", "/v1/daily-prices").filter((one) => new URLSearchParams(one.query).get("limit") === "3");
   expect(homeReads()).toHaveLength(1);
   await pass(90_000);
   expect(homeReads()).toHaveLength(1);

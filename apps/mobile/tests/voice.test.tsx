@@ -387,6 +387,15 @@ test("unclear speech says so; Recommencer records again and Écrire plutôt goes
   expect(screen.getByTestId("voice-mic")).toBeTruthy();
 });
 
+test("the keyboard doesn't come up over someone who chose to speak, then stopped", async () => {
+  signIn({ consented: true });
+  await open();
+  expect(screen.getByTestId("find-words").props.autoFocus).toBe(true);
+  await record();
+  await back("voice.abandonBack");
+  expect(screen.getByTestId("find-words").props.autoFocus).toBe(false);
+});
+
 test("a lost transcription is asked again under the same key, with no second upload", async () => {
   signIn({ consented: true });
   reply(`POST ${TRANSCRIBE}`, new TypeError("Network request failed"));

@@ -1,4 +1,4 @@
-// Accueil's « Mes 3 zones »: the zones where they're changed, over the tabs, so Back and saving come
+// Accueil's « Gounghin + 2 zones »: the zones where they're changed, over the tabs, so Back and saving come
 // back to Accueil and Moi stays as it was left. A signed-in account's are in Mes préférences
 // (src/prefs/MyPreferencesPage.tsx); a guest's are kept on this phone (src/prefs/GuestZonesFlow.tsx).
 import { GuestZonesFlow } from "../src/prefs/GuestZonesFlow.tsx";

@@ -92,5 +92,5 @@ test("a guest's zones opened by their address go back to Accueil, once saved too
   await press(screen.getByTestId(`guest-zone-${pissy.id}`));
   await press(screen.getByTestId("guest-zones-save"));
   expect(screen).toHavePathname("/accueil");
-  expect(screen.getByText(tb("home.zones", { count: 2 }))).toBeTruthy();
+  expect(screen.getByTestId("home-zones")).toHaveTextContent(/\S \+ 1\szone/u);
 });

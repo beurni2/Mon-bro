@@ -779,6 +779,10 @@ export function FindSearch() {
   const [typed, setTyped] = useState<string | null>(null);
   const [searched, setSearched] = useState<string | null>(null);
   const words = typed ?? draft?.words ?? "";
+  // Opened to say something new: the field is ready to type in, as Accueil's search promises (ADR-086). Not once they
+  // chose to speak: the page comes back without the keyboard, which a touch of the field brings.
+  const [spoke, setSpoke] = useState(false);
+  const blank = draft === null && searched === null && !spoke;
   const keepGuidance = useKeepGuidance();
   const guidance = useGuide({
     signedIn: scope.signedIn,
@@ -927,7 +931,10 @@ export function FindSearch() {
   const voiceSlot: VoiceSlot = {
     mic: voice.mic,
     refused: voice.view.kind === "refused",
-    onMic: voice.start,
+    onMic: () => {
+      setSpoke(true);
+      voice.start();
+    },
     onSettings: voice.openSettings,
   };
   const needs = session ? needsOf(session) : null;
@@ -1131,6 +1138,7 @@ export function FindSearch() {
       <FindGuided
         {...shared}
         view={view}
+        autoFocus={blank && (view.kind === "starting" || view.kind === "describe")}
         onContinue={() => {
           if (session) go(session);
         }}
@@ -1164,6 +1172,7 @@ export function FindSearch() {
       results={current !== "" && search.data ? items : null}
       loading={loading}
       search={{ held: loading }}
+      autoFocus={blank}
       capped={current !== "" && Boolean(search.data?.data.capped)}
       stopped={stopped}
       onRetry={() => void search.refetch()}

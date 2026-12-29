@@ -2,8 +2,8 @@
 // signed in and offline, the time of the last refresh with the way to read again (F20). The zones
 // open where they're changed, over the tabs (app/mes-zones.tsx). A payment being checked comes first (B04 / Paiement
 // en attente, src/payments/PaymentsFlow.tsx `useHomePayment`), then the buyer's pickups due today (B04 / Retrait du
-// jour, src/requests/MyReservationsFlow.tsx `useHomePickups`); « Trouve-moi ça » opens src/requests/open.ts; the running
-// plans they take part in, then others of their zones, are src/plans/PlansFlow.tsx's `useHomePlans`; Le Prix du Jour's two packs come from
+// jour, src/requests/MyReservationsFlow.tsx `useHomePickups`); its search opens src/requests/open.ts; the running
+// plans they take part in, then others of their zones, are src/plans/PlansFlow.tsx's `useHomePlans`; Le Prix du Jour's three packs come from
 // src/daily/useHomePrices.ts.
 import { useRouter } from "expo-router";
 

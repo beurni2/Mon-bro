@@ -67,6 +67,8 @@ export type FindGuidedProps = {
   /** Mes zones, as names. */
   zones: readonly string[];
   view: GuidedView;
+  /** The field is ready to type in as the page opens, with nothing kept from before. */
+  autoFocus?: boolean | undefined;
   /** A tap on its way: nothing else is pressed meanwhile. */
   busy?: boolean | undefined;
   tapStop?: TapStop | null | undefined;
@@ -437,6 +439,7 @@ export function FindGuided(props: FindGuidedProps) {
         onSearch={props.onSearch}
         maxLength={MOST_MESSAGE}
         voice={props.voice}
+        autoFocus={props.autoFocus}
       />
       {zonesLast ? null : zones}
       {mic?.kind === "held" && mic.why === "offline" ? <VoiceOfflineNote /> : null}

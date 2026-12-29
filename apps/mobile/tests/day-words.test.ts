@@ -83,8 +83,15 @@ test("on Accueil a pack also says when its lowest price was confirmed, heard wit
   expect(plain(several.spoken)).toMatch(/Prix le plus bas confirmé le mercredi 9 décembre 2026 à 08:40$/u);
   // One shop's price is the lowest of nobody.
   expect(plain(homePackViewOf(pack(1, today), NOW).confirmed ?? "")).toBe("Prix confirmé aujourd’hui à 08:40");
+  // On its card, the price alone on its line; a count no longer known isn't said.
+  const tile = (shops: number) =>
+    Object.values(homePackViewOf(pack(shops, today), NOW).tile ?? {}).map((one) => plain(one ?? ""));
+  expect(tile(3)).toEqual(["Dès 14 000 F", "Confirmé aujourd’hui à 08:40", "3 boutiques"]);
+  expect(tile(1)).toEqual(["14 000 F", "Confirmé aujourd’hui à 08:40", "1 boutique"]);
+  const uncounted = homePackViewOf({ ...pack(3, today), shopsUntil: "2026-12-09T09:00:00.000Z" }, NOW);
+  expect([plain(uncounted.tile?.price), uncounted.tile?.shops]).toEqual(["Dès 14 000 F", null]);
   const past = homePackViewOf(pack(3, price("Awa", 14_000, "2026-12-08T09:00:00.000Z")), NOW);
-  expect([past.line, past.confirmed]).toEqual(["Prix à actualiser", null]);
+  expect([past.line, past.confirmed, past.tile]).toEqual(["Prix à actualiser", null, null]);
 });
 
 test("a shop's own prices, in the server's order, each to its last instant (B31; T2, T4)", () => {

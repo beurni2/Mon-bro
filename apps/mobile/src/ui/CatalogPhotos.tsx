@@ -1,11 +1,13 @@
 // A catalog product's photos on its own page, 1 to 5 of them, the main one first (ux §03: « tap-to-zoom »;
 // docs/plans/stage-6-app-product-photos.md): one stays where the page's frame has it; several are in a row
 // that slides sideways, small, so that the price stays in view and a slow connection loads little (T52), with
-// how many there are under it. A press opens one large in the sheet the shops' own photos open in
+// how many there are under it. On a Plan d'offre (`card`) they're large, as the founder's mockup of 29 December
+// 2026 draws the one, side by side: the edge of the next says there are more, and each is loaded as the row comes near
+// it (ADR-086). A press opens one large in the sheet the shops' own photos open in
 // (src/ui/PrivatePhoto.tsx), where « Photo suivante » goes round them. Each keeps its kind on its pill, small and
 // large (T71). The words come from the screens: src/screens/Find.tsx in tu, src/screens/Products.tsx in vous.
 import { useRef, useState, type ComponentRef } from "react";
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Button } from "./Button.tsx";
 import { CatalogPhoto, KindTag, type PhotoSize } from "./CatalogPhoto.tsx";
@@ -24,6 +26,11 @@ export type ProductPhotosWords = Omit<PhotoWords, "label" | "spoken"> & {
   all: (total: number) => string;
   next: string;
 };
+
+/** A page's margin, the space between two large photos, and how much of the next one is in view. */
+const MARGIN = 16;
+const GAP = 8;
+const EDGE = 28;
 
 /** What the sheet holds beside a photo: its kind, then « Photo suivante ». */
 const KIND_ROOM = 34;
@@ -52,15 +59,20 @@ export function ProductPhotos({
   const opener = useRef<ComponentRef<typeof View>>(null);
   const total = photos.length;
   const several = total > 1;
+  const large = several && size === "card";
+  // A large one's width, and the last one the row has come near: the second is in view from the start.
+  const across = useWindowDimensions().width - 2 * MARGIN - EDGE;
+  const [near, setNear] = useState(1);
   const drawn = photos.map((photo, index) => (
     <CatalogPhoto
       key={photo.large || String(index)}
+      later={large && index > near}
       photo={{
         uri: photo.small,
         spoken: several ? `${words.nth(index + 1, total)}. ${photo.spoken}` : photo.spoken,
       }}
       words={{ kind: photo.kind, none: words.failed, failed: words.failed }}
-      size={several ? "strip" : size}
+      size={several && !large ? "strip" : size}
       hint={words.hint}
       onPress={(from) => {
         opener.current = from;
@@ -74,14 +86,37 @@ export function ProductPhotos({
     <>
       {several ? (
         <View style={styles.all}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.photos}
-            testID={testID}
-          >
-            {drawn}
-          </ScrollView>
+          {large ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.edges}
+              contentContainerStyle={[styles.photos, styles.margins]}
+              snapToInterval={across + GAP}
+              decelerationRate="fast"
+              scrollEventThrottle={100}
+              onScroll={({ nativeEvent }) => {
+                const shown = Math.round(nativeEvent.contentOffset.x / (across + GAP));
+                setNear((last) => Math.max(last, shown + 1));
+              }}
+              testID={testID}
+            >
+              {drawn.map((photo) => (
+                <View key={photo.key} style={{ width: across }}>
+                  {photo}
+                </View>
+              ))}
+            </ScrollView>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.photos}
+              testID={testID}
+            >
+              {drawn}
+            </ScrollView>
+          )}
           {/* Each photo says it to a reader. */}
           <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             <Txt variant="sub" testID={`${testID}-all`}>
@@ -173,6 +208,9 @@ const nothing = () => undefined;
 
 const styles = StyleSheet.create({
   all: { alignSelf: "stretch", gap: 4 },
-  photos: { gap: 8 },
+  photos: { gap: GAP },
+  // The large ones slide to the edges of the screen.
+  edges: { marginHorizontal: -MARGIN },
+  margins: { paddingHorizontal: MARGIN },
   kind: { alignItems: "center" },
 });

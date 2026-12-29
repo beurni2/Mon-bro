@@ -20,8 +20,11 @@ export type PlanFields = {
   warranty: string;
   places: string;
   minimum: string;
-  /** From the first buyer's price down. The first row's `from` is always one buyer (T31), so it stays empty. */
+  /** From the highest price down. The first is the one from the plan's minimum of buyers, since below that nobody buys
+   * (T36, ADR-085): the contract takes it as « from 1 », and its row's `from` stays empty. */
   rows: PlanRow[];
+  /** « Prix de départ (facultatif) »: the shop's price for one piece without the plan, which nobody pays (ADR-087). */
+  starting: string;
   upfront: "" | "deposit" | "full";
   deposit: string;
   /** "2026-12-04", in branch time. */
@@ -40,6 +43,7 @@ export const NEW_PLAN: PlanFields = {
     { from: "", price: "" },
     { from: "", price: "" },
   ],
+  starting: "",
   upfront: "",
   deposit: "",
   endDay: "",
@@ -124,6 +128,17 @@ const wholeOf = (text: string): number | null => {
 const given = <K extends string, V>(key: K, value: V | null | ""): Partial<Record<K, V>> =>
   value === null || value === "" ? {} : ({ [key]: value } as Record<K, V>);
 
+/** For how many buyers the first price is, on its row and by ear: from the minimum typed on the page before. */
+export function firstRowWords(minimum: string): { text: string; spoken: string } {
+  const count = wholeOf(minimum);
+  if (count === null || count < 1)
+    return { text: tp("plans.prices.firstUnknown"), spoken: tp("plans.prices.firstSpokenUnknown") };
+  return {
+    text: tp("plans.prices.first", { count: grouped(count) }),
+    spoken: count === 1 ? tp("plans.prices.firstSpokenOne") : tp("plans.prices.firstSpoken", { count: grouped(count) }),
+  };
+}
+
 /** What's typed, as the contract takes it. `pickup`: the days the page shows (`pickupOf`). */
 export function termsOf(fields: PlanFields, pickup: { from: string; until: string }): PlanTerms {
   const time = parseTime(fields.endTime);
@@ -135,6 +150,7 @@ export function termsOf(fields: PlanFields, pickup: { from: string; until: strin
       ...given("from", index === 0 ? 1 : wholeOf(row.from)),
       ...given("unit_xof", francsOf(row.price)),
     })),
+    ...given("starting_xof", francsOf(fields.starting)),
     ...given("upfront", fields.upfront),
     ...(fields.upfront === "deposit" ? given("deposit_xof", francsOf(fields.deposit)) : {}),
     ...given("closes_at", fields.endDay === "" || time === null ? null : `${fields.endDay}T${time}:00Z`),
@@ -152,6 +168,7 @@ const PAGES: Record<string, PlanPage> = {
   minimum: "pieces",
   warranty_months: "pieces",
   tiers: "prices",
+  starting_xof: "prices",
   upfront: "prices",
   deposit_xof: "prices",
 };
@@ -163,13 +180,15 @@ const heldBy = (problem: PlanProblem, { tiers, upfront, ...terms }: PlanTerms): 
   problem.field === "tiers"
     ? // One for no more buyers than the minimum goes with the minimum too.
       [tiers, problem.problem === "too_low" ? terms.minimum : null]
-    : problem.field === "upfront" || problem.field === "deposit_xof"
-      ? [upfront, terms.deposit_xof, tiers]
-      : problem.field === "minimum"
-        ? [terms.minimum, terms.places]
-        : problem.field === "product"
-          ? null
-          : (terms as Record<string, unknown>)[problem.field];
+    : problem.field === "starting_xof"
+      ? [terms.starting_xof, tiers?.[0]?.unit_xof]
+      : problem.field === "upfront" || problem.field === "deposit_xof"
+        ? [upfront, terms.deposit_xof, tiers]
+        : problem.field === "minimum"
+          ? [terms.minimum, terms.places]
+          : problem.field === "product"
+            ? null
+            : (terms as Record<string, unknown>)[problem.field];
 
 /** The problems still true of what's typed now. */
 export const standing = (check: PlanCheck, terms: PlanTerms): PlanProblem[] =>
@@ -182,6 +201,7 @@ export type PlanErrors = Partial<
     | "minimum"
     | "warranty"
     | "table"
+    | "starting"
     | "upfront"
     | "deposit"
     | "endDay"
@@ -247,8 +267,11 @@ function rowErrors({ row, problem, least, most }: PlanProblem, fields: PlanField
       ...(francsOf(typed?.price ?? "") ? {} : { price: tp("plans.errors.price") }),
     };
   }
-  if (problem === "not_rising")
-    return { from: tp("plans.errors.notRising", { count: grouped(wholeOf(before?.from ?? "") ?? 1) }) };
+  if (problem === "not_rising") {
+    // The first price has no number typed: it's from the plan's minimum.
+    const count = wholeOf((index === 1 ? fields.minimum : before?.from) ?? "") ?? 1;
+    return { from: tp("plans.errors.notRising", { count: grouped(count) }) };
+  }
   if (problem === "not_falling")
     return { price: tp("plans.errors.notFalling", { amount: formatAmount(francsOf(before?.price ?? "") ?? 0) }) };
   // For no more buyers than the plan's minimum: the first price is theirs, and nobody could pay another (ADR-085).
@@ -263,6 +286,13 @@ function tableWords({ problem, least, most }: PlanProblem): string {
   if (problem === "too_low" && least !== null) return tp("plans.errors.tiersLeast", { count: grouped(least) });
   if (problem === "too_high" && most !== null) return tp("plans.errors.tiersMost", { count: grouped(most) });
   return tp("plans.errors.table");
+}
+
+/** Above the first price, which it's compared with, and at most twice it (ADR-087; FQ154). */
+function startingWords({ problem, most }: PlanProblem, highest: number | null): string {
+  if (problem === "too_low" && highest !== null) return tp("plans.errors.startLow", { amount: formatAmount(highest) });
+  if (problem === "too_high" && most !== null) return tp("plans.errors.startHigh", { amount: formatAmount(most) });
+  return tp("plans.errors.other");
 }
 
 function depositErrors({ problem }: PlanProblem, { deposit }: Around): string {
@@ -314,6 +344,7 @@ export function errorsOf(problems: readonly PlanProblem[], around: Around): Plan
       const index = one.row - 1;
       errors.rows[index] = { ...rowErrors(one, fields), ...errors.rows[index] };
     } else if (one.field === "tiers") say("table", tableWords(one));
+    else if (one.field === "starting_xof") say("starting", startingWords(one, francsOf(fields.rows[0]?.price ?? "")));
     else if (one.field === "upfront")
       say("upfront", tp(one.problem === "full_only" ? "plans.errors.fullOnly" : "plans.errors.upfront"));
     else if (one.field === "deposit_xof") say("deposit", depositErrors(one, around));

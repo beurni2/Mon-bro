@@ -18,15 +18,12 @@ export function Card({
   testID,
 }: {
   children: ReactNode;
-  tone?: "plain" | "neutral" | "hero";
+  tone?: "plain" | "neutral";
   style?: ViewStyle | undefined;
   testID?: string | undefined;
 }) {
   return (
-    <View
-      testID={testID}
-      style={[styles.card, tone === "neutral" && styles.neutral, tone === "hero" && styles.hero, style]}
-    >
+    <View testID={testID} style={[styles.card, tone === "neutral" && styles.neutral, style]}>
       {children}
     </View>
   );
@@ -511,7 +508,6 @@ const styles = StyleSheet.create({
   neutral: { borderLeftWidth: 3, borderLeftColor: color.control },
   failure: { borderLeftColor: color.critical },
   confirmed: { borderLeftColor: color.forest },
-  hero: { backgroundColor: color.forest, borderColor: color.forest, padding: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   headText: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
