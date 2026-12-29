@@ -6,7 +6,18 @@
 // address (T13), and never shows another number's accounts.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, dropAnswers, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  dropAnswers,
+  mock,
+  plant,
+  resetSeen,
+  scripted,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const LIST = "/catalogue/produits";
 const ENTRIES = "/v1/studio/catalog-entries";
@@ -172,13 +183,19 @@ test("Enter sends the words before the page's scripts run", async ({ page, conte
   expect((await asked(ENTRIES)).map((r) => r.path)).toEqual([`${ENTRIES}?q=t%C3%A9l%C3%A9`]);
 });
 
-test("words typed before the page's scripts run are asked for once they do", async ({ page, context }) => {
+/** Holds the page's scripts until it's called. */
+async function held(page: Page): Promise<() => void> {
   let run: () => void = () => undefined;
   const scripts = new Promise<void>((resolve) => (run = resolve));
   await page.route(/\/_next\/static\/.*\.js$/u, async (route) => {
     await scripts;
     await route.continue();
   });
+  return run;
+}
+
+test("words typed before the page's scripts run are asked for once they do", async ({ page, context }) => {
+  const run = await held(page);
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, {});
   await page.goto(LIST, { waitUntil: "commit" });
@@ -186,6 +203,69 @@ test("words typed before the page's scripts run are asked for once they do", asy
   run();
   await expect(page).toHaveURL(`${BASE}${LIST}?q=t%C3%A9l%C3%A9`);
   await expect(words(page)).toHaveValue("télé");
+});
+
+test("a choice made before the page's scripts run is a step Back undoes too", async ({ page, context }) => {
+  const run = await held(page);
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, {});
+  await page.goto(LIST, { waitUntil: "commit" });
+  const state = search(page).getByRole("combobox", { name: "État" });
+  await state.selectOption({ label: "Publié" });
+  run();
+  await expect(page).toHaveURL(`${BASE}${LIST}?statut=published`);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}${LIST}`);
+  await expect(state).toHaveValue("");
+});
+
+test("a choice stays a step Back undoes when words follow it before the page shows it", async ({ page, context }) => {
+  const state = search(page).getByRole("combobox", { name: "État" });
+  const undone = async () => {
+    await page.goBack();
+    await expect(page).toHaveURL(`${BASE}${LIST}`);
+    await expect(state).toHaveValue("");
+    await expect(words(page)).toHaveValue("");
+  };
+  // Made before the scripts run, then words as they start (Enter would send the form itself, had they not started yet).
+  const run = await held(page);
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, {});
+  await page.goto(LIST, { waitUntil: "commit" });
+  await state.selectOption({ label: "Publié" });
+  await words(page).focus();
+  run();
+  await scripted(page, "form.filters");
+  await page.keyboard.type("té");
+  await expect(page).toHaveURL(`${BASE}${LIST}?q=t%C3%A9&statut=published`);
+  await expect(words(page)).toHaveValue("té");
+  await expect(words(page)).toBeFocused();
+  await undone();
+
+  // On a slow connection: the words are asked for while the choice's own answer is on its way.
+  await mock(context, { listStudioCatalog: "wait=2" });
+  await state.selectOption({ label: "Publié" });
+  await expect(says(page)).toHaveText("Recherche…");
+  await words(page).fill("télé");
+  await expect(page).toHaveURL(`${BASE}${LIST}?q=t%C3%A9l%C3%A9&statut=published`);
+  await mock(context, {});
+  await undone();
+
+  // Words after it's shown aren't a step of their own.
+  await state.selectOption({ label: "Publié" });
+  await expect(page).toHaveURL(`${BASE}${LIST}?statut=published`);
+  await expect(says(page)).toHaveText("Page à jour");
+  await words(page).fill("télé");
+  await expect(page).toHaveURL(`${BASE}${LIST}?q=t%C3%A9l%C3%A9&statut=published`);
+  await undone();
+
+  // Without a connection it goes once that's back, and is a step then.
+  await context.setOffline(true);
+  await state.selectOption({ label: "Publié" });
+  await expect(search(page).getByText("Pas de connexion. La recherche partira dès son retour.")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page).toHaveURL(`${BASE}${LIST}?statut=published`);
+  await undone();
 });
 
 test("an account's number is searched once it's whole, and its accounts go as soon as another is typed (T13)", async ({
@@ -277,12 +357,7 @@ test("a payment is searched again after the way back, and with what was typed be
   page,
   context,
 }) => {
-  let run: () => void = () => undefined;
-  const scripts = new Promise<void>((resolve) => (run = resolve));
-  await page.route(/\/_next\/static\/.*\.js$/u, async (route) => {
-    await scripts;
-    await route.continue();
-  });
+  const run = await held(page);
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { listStudioPaymentsToCheck: "example=some", searchStudioPayments: "example=one" });
   await page.goto("/finances/paiements", { waitUntil: "commit" });

@@ -3,8 +3,8 @@
 // rest a moment, a choice at once. What is asked goes in the page's address, as the form's own GET puts
 // it there before the page's scripts run, with Enter; so the list has its own link, and Back finds it. The words typed stay in the field and the focus with them, whatever is answered
 // meanwhile; an address the form didn't ask for (a link, Back) draws its fields again from what the page
-// shows. A choice is a step Back undoes; words aren't, or each letter would be one. Enter asks again,
-// even for what the page shows, since a search can fail. Its fields can stand outside it (`form=`). What
+// shows. A choice is a step Back undoes, however it comes to be asked for; words aren't, or each letter would be one.
+// Enter asks again, even for what the page shows, since a search can fail. Its fields can stand outside it (`form=`). What
 // was typed or chosen before the scripts ran is asked for as they start. Without a connection nothing is
 // asked, so the page and what's typed stay, and it's asked once the connection is back. Beside a form of
 // the page's own (`held`), nothing is asked while its step is on its way, since a search would give up a
@@ -68,6 +68,10 @@ export function useLiveForm({
   const [drawn, setDrawn] = useState(0);
   // The page shows something else (adjusting state during render, React's own pattern).
   const [seen, setSeen] = useState(shown);
+  // A choice not asked for yet; and whether what is on its way is a step: what is asked for meanwhile takes its place,
+  // and is the step in its turn.
+  const chose = useRef(false);
+  const step = useRef(false);
   if (seen !== shown) {
     setSeen(shown);
     const left = stillAsked(asked, shown);
@@ -77,14 +81,17 @@ export function useLiveForm({
   }
 
   // `again`: even what the page shows already, since a search can fail.
-  const ask = useEffectEvent((how: "push" | "replace", again = false, there = true) => {
+  const ask = useEffectEvent((again = false, there = true) => {
     clearTimeout(timer.current);
     if (held === true || form.current === null) return;
     const wanted = askedBy(new FormData(form.current));
     const same = wanted === ((pending ? asked.at(-1) : undefined) ?? shown);
+    if (same) chose.current = false;
     const waits = (!same || again) && !(there && navigator.onLine);
     setOffline(waits);
     if (waits || (same && !again)) return;
+    step.current = chose.current || (pending && step.current);
+    chose.current = false;
     if (same) {
       setAnswered(true);
       startTransition(() => {
@@ -93,6 +100,7 @@ export function useLiveForm({
       return;
     }
     setAsked([...asked, wanted]);
+    const how = step.current ? "push" : "replace";
     startTransition(() => {
       router[how](wanted === "" ? action : `${action}?${wanted}`, { scroll: false });
     });
@@ -103,7 +111,7 @@ export function useLiveForm({
   // The words typed or chosen while a step ran.
   const wasHeld = useRef(held);
   useEffect(() => {
-    if (wasHeld.current === true && held === false) ask("replace");
+    if (wasHeld.current === true && held === false) ask();
     wasHeld.current = held;
   }, [held]);
   const refusesEnter = useEffectEvent((event: KeyboardEvent) => {
@@ -117,33 +125,35 @@ export function useLiveForm({
         : null;
     // The last that left to reach Studio: another since takes its place.
     let turn = 0;
-    const start = (how: "push" | "replace", again = false) => {
+    const start = (again = false) => {
       clearTimeout(timer.current);
       if (!beside) {
-        ask(how, again);
+        ask(again);
         return;
       }
       const own = (turn += 1);
       void reached().then((there) => {
         if (own !== turn) return;
-        ask(how, again, there);
+        ask(again, there);
         if (there) return;
         timer.current = setTimeout(() => {
-          start(how, again);
+          start(again);
         }, RETRY_MS);
       });
     };
     const wait = () => {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        start("replace");
+        start();
       }, PAUSE_MS);
     };
     const typed = (event: Event) => {
       if (field(event.target) instanceof HTMLInputElement) wait();
     };
     const chosen = (event: Event) => {
-      if (field(event.target) instanceof HTMLSelectElement) start("push");
+      if (!(field(event.target) instanceof HTMLSelectElement)) return;
+      chose.current = true;
+      start();
     };
     const pressed = (event: KeyboardEvent) => {
       if (field(event.target) !== null) refusesEnter(event);
@@ -151,10 +161,10 @@ export function useLiveForm({
     const submitted = (event: SubmitEvent) => {
       if (event.target !== form.current) return;
       event.preventDefault();
-      start("replace", true);
+      start(true);
     };
     const back = () => {
-      if (waitsForConnection()) start("replace", true);
+      if (waitsForConnection()) start(true);
     };
     // Another page is on its way: a search that left after it would take its place.
     const leaving = (event: MouseEvent) => {
@@ -168,7 +178,10 @@ export function useLiveForm({
     document.addEventListener("keydown", pressed);
     document.addEventListener("submit", submitted);
     window.addEventListener("online", back);
-    if ([...(form.current?.elements ?? [])].some(isChanged)) wait();
+    // Asked for after the same pause, a choice too: the page's fields may still be typed in as its scripts start.
+    const early = [...(form.current?.elements ?? [])].filter(isChanged);
+    chose.current = early.some((one) => one instanceof HTMLSelectElement);
+    if (early.length > 0) wait();
     return () => {
       turn += 1;
       clearTimeout(timer.current);
