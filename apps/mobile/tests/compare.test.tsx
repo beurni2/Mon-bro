@@ -429,7 +429,7 @@ test("the product's photo: once over offers for the same one, on each card when 
   await press(`find-photo-${HISENSE.id}`);
   const sheet = within(screen.getByTestId(`find-photo-${HISENSE.id}-whole`));
   expect(sheet.getByRole("header")).toHaveTextContent("Photo du produit");
-  expect(sheet.queryByText(/exacte/u, { includeHiddenElements: true })).toBeNull();
+  expect(sheet.queryByText(/exacte|représentative/u, { includeHiddenElements: true })).toBeNull();
   await press(`find-photo-${HISENSE.id}-whole-close`);
   await screen.unmount();
 

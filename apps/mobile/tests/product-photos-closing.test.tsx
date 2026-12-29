@@ -23,14 +23,16 @@ test("closed on the third photo, it stays on the third while it goes", async () 
   const photos = [1, 2, 3, 4].map((n) => ({
     small: `https://storage.example/${String(n)}/320.jpg`,
     large: `https://storage.example/${String(n)}/1200.jpg`,
-    kind: null,
+    kind: n === 3 ? "représentative" : null,
     spoken: `Vue ${String(n)}`,
   }));
   await render(<ProductPhotos photos={photos} size="row" words={photosWords()} testID="photo" />);
   await fireEvent.press(screen.getByTestId("photo-3"));
   expect(screen.getByTestId("open")).toBeTruthy();
   expect(screen.getByTestId("title")).toHaveTextContent("Photo 3 sur 4");
+  expect(screen.getByTestId("open")).toHaveTextContent(/représentative/u);
   await fireEvent.press(screen.getByTestId("photo-whole-close"));
   expect(screen.getByTestId("closing")).toBeTruthy();
   expect(screen.getByTestId("title")).toHaveTextContent("Photo 3 sur 4");
+  expect(screen.getByTestId("closing")).toHaveTextContent(/représentative/u);
 });

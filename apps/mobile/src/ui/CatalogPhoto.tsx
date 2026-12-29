@@ -38,9 +38,12 @@ type Room = { wide: number; tall: number; least: number; air: number };
 const LARGE: Room = { wide: 0.68, tall: 0.56, least: 0.3, air: 0.045 };
 /** A frame narrower than the page, so that the edge of the next picture is in view; the picture is as wide as alone. */
 const SLIDE: Room = { wide: 0.84, tall: 0.68, least: 0.3, air: 0.05 };
-const SMALL: Room = { wide: 0.92, tall: 0.86, least: 0.5, air: 0.04 };
+const SMALL: Room = { wide: 0.92, tall: 0.86, least: 0.62, air: 0.04 };
 /** The tiles' frames are all alike, so that the words under them start together. */
 const TILE: Room = { wide: 0.76, tall: 0.68, least: 0.68, air: 0.08 };
+/** What a tile's pill takes under the picture besides that air, at the phone's own text size: a tile keeps its height,
+ * so the picture gives it up. Everywhere else the pill is under the photo. */
+const TILE_FOOT = 0.09;
 const ROOMS: Record<Exclude<PhotoSize, "shop">, Room> = {
   card: LARGE,
   wide: LARGE,
@@ -68,19 +71,19 @@ const WHITE = 1 / 20;
 const percent = (share: number): `${number}%` => `${String(Math.round(share * 1e4) / 100) as `${number}`}%`;
 
 /** Where the square goes in a frame `frame` times as wide as tall, so that the picture in it is as large as its room
- * lets it be, whole. */
-export function squareIn(size: PhotoSize, frame: number, shape = 1): ImageStyle {
+ * lets it be, whole. `foot`: what's kept free under it, as a share of the frame's width. */
+export function squareIn(size: PhotoSize, frame: number, shape = 1, foot = 0): ImageStyle {
   if (size === "shop") return { position: "absolute", width: "100%", height: "100%", left: 0, top: 0 };
   const { wide, air } = ROOMS[size];
   const held = 1 - 2 * WHITE;
-  const across = Math.min(wide / Math.min(1, shape), (1 / frame - 2 * air) / Math.min(1, 1 / shape)) / held;
+  const across = Math.min(wide / Math.min(1, shape), (1 / frame - 2 * air - foot) / Math.min(1, 1 / shape)) / held;
   const down = across * frame;
   return {
     position: "absolute",
     width: percent(across),
     height: percent(down),
     left: percent((1 - across) / 2),
-    top: percent((1 - down) / 2),
+    top: percent((1 - down - foot * frame) / 2),
   };
 }
 
@@ -88,7 +91,7 @@ export function squareIn(size: PhotoSize, frame: number, shape = 1): ImageStyle 
 const AGAIN_MS = [2_000, 6_000];
 
 /** A photo that couldn't be loaded is asked for again by itself, twice; then each time the network is back or the app
- * is in front again. `failed` once nothing more is tried. Offline there's nothing to wait for. */
+ * is in front again. `failed` once nothing more is tried, or at once offline, where there's nothing to wait for. */
 function useTries(uri: string) {
   const online = useOnline();
   const inFront = useInFront();
@@ -109,7 +112,7 @@ function useTries(uri: string) {
     };
   }, [wait]);
   return {
-    failed: uri === "" || (at.lost && wait === undefined),
+    failed: uri === "" || (at.lost && (!online || AGAIN_MS[at.tries] === undefined)),
     /** A new try is a new image. */
     key: String(at.turn),
     onError: () => {
@@ -177,6 +180,7 @@ export function CatalogPhoto({
   const least = Math.round(NONE_COLUMN * Math.max(1, fontScale));
   const column = Math.max(size === "row" ? (width < NARROW ? NONE_COLUMN : ROW_COLUMN) : PHOTO_COLUMN, least);
   const ratio = frame ?? frameOf(size, photo?.shape);
+  const foot = size === "tile" && words.kind ? TILE_FOOT * Math.max(1, fontScale) : 0;
   const box = [styles.frame, { aspectRatio: ratio }, flush ? null : styles.rounded];
   const loads = photo !== null && !failed;
   // A photo's place keeps its size when it can't be loaded, and a tile's without one, so that nothing under it moves.
@@ -202,7 +206,7 @@ export function CatalogPhoto({
             key={key}
             source={{ uri: photo.uri }}
             resizeMode="contain"
-            style={squareIn(size, ratio, photo.shape)}
+            style={squareIn(size, ratio, photo.shape, foot)}
             onError={onError}
             accessible={!onPress}
             accessibilityLabel={onPress ? undefined : photo.spoken}
@@ -215,14 +219,14 @@ export function CatalogPhoto({
         <View
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
-          style={size === "tile" ? styles.foot : large ? styles.corner : undefined}
+          style={size === "tile" ? styles.foot : flush ? styles.last : undefined}
         >
           <KindTag label={words.kind} small />
         </View>
       ) : null}
     </>
   ) : framed ? (
-    <View style={[box, styles.empty, flush ? null : styles.edge]}>{said}</View>
+    <View style={[box, styles.empty, flush ? (size === "tile" ? null : styles.last) : styles.edge]}>{said}</View>
   ) : (
     said
   );
@@ -307,9 +311,10 @@ const styles = StyleSheet.create({
   },
   rounded: { borderRadius: radius.control },
   empty: { gap: 6, padding: 6, backgroundColor: color.cream },
-  corner: { position: "absolute", right: 8, bottom: 8 },
-  // In the air under a tile's picture, which has no corner to spare.
+  // Under a tile's picture, on its white.
   foot: { position: "absolute", bottom: 4 },
+  // Before a card's words, which count on the air under the picture.
+  last: { marginBottom: 12 },
   edge: { borderWidth: 1, borderStyle: "dashed", borderColor: color.control },
   dashed: { minHeight: 72, padding: 6, borderRadius: radius.control, backgroundColor: color.cream },
   within: { margin: 16 },

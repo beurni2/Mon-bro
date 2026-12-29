@@ -37,6 +37,9 @@ and §4.3, spec §33, ADR-046, FQ56, T50, T51, T52, T53, T71, T72. The server's 
   | A pack's card beside another | 76 % | 68 % | 8 % |
   | Before a line's words, and in a small row | 92 % | 86 % | 4 % |
 
+  « représentative » never covers the product: it's under the photo, and on a pack's card, whose height doesn't change, on the
+  white under a picture that much smaller.
+
 - **The place is as tall as its picture and that air** (`frameOf`), and a pack's cards are all as tall as one another. The photos
   of one product, side by side, share the main one's. While the server doesn't say a photograph's shape, it has a square one's
   room, so the two parts may merge in any order.
@@ -62,9 +65,12 @@ Nothing else a page says changes, nor to whom.
 
 ## What it costs on a slow connection (T52, T53)
 
-What it cost before. A copy may be drawn a third larger than it is, which still looks sharp, so every phone, of two pixels a point
-or of three, loads the 320-pixel copy for a line or a pack's card and the 640 one across a card or a page. On the founder's
-product they weigh 15 and 42 KB: Accueil's first view, one plan and three packs, is some 90 KB, within spec §33's 250.
+Every phone, of two pixels a point or of three, loads the 320-pixel copy for a line or a pack's card and the 640 one across a card
+or a page. On two pixels a point that's what they're drawn at; on three, a copy is drawn a third to a half larger than it is, and
+the photo is a little softer than the phone could show. On the founder's product they weigh 15 and 42 KB: Accueil's first view, one
+plan and three packs, is some 90 KB, within spec §33's 250, as before. Two places load the 640 copy where they had the 320: one
+pack alone in Le Prix du Jour, and a product's page in Espace Pro. A single photo across a page loads the 640 one where a phone of
+three pixels a point had the 1,200.
 
 ## Not changed
 
@@ -79,9 +85,25 @@ product they weigh 15 and 42 KB: Accueil's first view, one plan and three packs,
 - `tests/product-photos.test.tsx`: nothing is drawn for a photo that waits; one that fails is asked for again, twice, then says
   so, then comes back with the network, or with the app back in front, also when the network was lost during a try; an address
   that changes meanwhile; the picture whole in every kind of place for nine shapes, with its air, as large as its room lets it
-  be; a photo taken wide two thirds of its card; each photo of a product by its own shape in the main one's frame, to a buyer and
-  to a shop; a square one's room without a shape; a line's column on two phones and at larger text; a plan's and a pack's
-  card without « exacte »; the copies for 2, 2.625, 2.75 and 3 pixels a point.
+  be; a photo taken wide two thirds of its card; a pack's picture above its « représentative »; each photo of a product by its own shape in the main one's frame, to a buyer and
+  to a shop; a square one's room without a shape; a line's column on two phones and at larger text; « représentative »
+  on the last of four photos, in the row and opened, to a buyer and to a shop, and on a plan's and a pack's card only when the
+  photo is of a product like it; the copies for 2, 2.625, 2.75 and 3 pixels a point.
 - `tests/api-shapes.test.ts`: an image with its pixels, without, and refused with pixels that aren't whole.
 - The Lab: `B10-un-seul-produit`, one pack alone. The emulator loads no photo, so a real one is looked at in the session's
   browser, with the photos of `dev`, and in Expo Go on the founder's iPhone.
+
+## Review
+
+- **The first version** (`18a3e7ab3`), by a fresh reviewer: no must-fix. Corrected with the second version: on phones of three pixels
+  a point Accueil, B15 and the lines loaded the next copies, so the weight said here was wrong; a network lost during a try could end
+  the tries for good, and nothing asked again when the app came back in front; the label had no room in a pack's card.
+- **The second version** (`c6055d0f2`), by another: no must-fix. Corrected:
+  1. nothing proved that « représentative » is seen, only that « exacte » isn't, and one check of the opened photo's label was gone:
+     both are tested where a photo is, to a buyer and to a shop;
+  2. « représentative » covered the foot of a square or a tall product on a pack's card, and its corner across a card: it's never on
+     the product now;
+  3. « Photo non disponible » was cut by some points on a narrow phone, for a photo taken wide: its place is a little taller;
+  4. a photo waiting for its next try said it couldn't be loaded for the moment the app was behind a call or the control centre;
+  5. a lost photo at the top of a card touched the title under it;
+  6. what the copies cost was said too well here: the two places that load a larger one are named, and what three pixels a point see.

@@ -24,6 +24,7 @@ import {
   removeFakeApi,
   session,
   TCL,
+  HISENSE,
   type Entry,
   world,
 } from "./fake-api.ts";
@@ -171,6 +172,12 @@ const large = async (testID: string) => {
 /** Its address: as many pixels as a phone is wide. */
 const wide = (n: number) => at(n, 1200);
 const title = (testID: string) => within(screen.getByTestId(testID)).getByRole("header");
+const hidden = { includeHiddenElements: true };
+/** The kinds a photo bears, as they're seen: a screen reader hears them with the photo. */
+const tagsIn = (testID: string) =>
+  within(screen.getByTestId(testID, hidden))
+    .queryAllByText(/exacte|représentative/u, hidden)
+    .map((tag) => String(tag.props.children).replaceAll(/\s|\u2060|\u200b/gu, ""));
 
 describe.each(pages)("%s", (page) => {
   test("four photos are in a row, each with its number, its words and its kind; one opens large, the next ones after it, round to the first", async () => {
@@ -184,6 +191,9 @@ describe.each(pages)("%s", (page) => {
       ),
     );
     expect(screen.getByTestId(`${photos}-all`, { includeHiddenElements: true })).toHaveTextContent(words.all);
+    // Only the last, of a product like it, bears its kind (T71, ADR-091).
+    for (const n of [1, 2, 3]) expect([n, tagsIn(`${photos}-${String(n)}`)]).toEqual([n, []]);
+    expect(tagsIn(`${photos}-4`)).toEqual([tb("find.photoLike")]);
     // Small copies on the page; nothing large before it's asked for (T52).
     expect(JSON.stringify(screen.toJSON())).not.toContain(at(1, 1200));
     expect(screen.queryByTestId(`${photos}-whole`)).toBeNull();
@@ -196,6 +206,7 @@ describe.each(pages)("%s", (page) => {
       await press(`${photos}-whole-next`);
       expect(title(`${photos}-whole`)).toHaveTextContent(`Photo ${String(n)} sur 4`);
       expect(await large(`${photos}-whole`)).toBe(wide(n));
+      expect(tagsIn(`${photos}-whole`)).toEqual(n === 4 ? [tb("find.photoLike")] : []);
     }
     expect(screen.getByTestId(`${photos}-whole-next`)).toHaveTextContent(words.next);
     await press(`${photos}-whole-close`);
@@ -408,13 +419,13 @@ describe("the product stands whole in its card, with air round it (the founder, 
   const WIDE = { card: 0.68, wide: 0.68, slide: 0.84, tile: 0.76, small: 0.92, row: 0.92, strip: 0.92 };
   const AIR = { card: 0.09, wide: 0.09, slide: 0.1, tile: 0.16, small: 0.08, row: 0.08, strip: 0.08 };
   /** A picture as it's drawn, in the same shares. */
-  const pictureIn = (size: PhotoSize, frame: number, shape: number) => {
-    const { width, height, left, top } = squareIn(size, frame, shape);
+  const pictureIn = (size: PhotoSize, frame: number, shape: number, foot = 0) => {
+    const { width, height, left, top } = squareIn(size, frame, shape, foot);
     const side = share(width);
-    // A square, in the middle.
+    // A square, in the middle of what the pill leaves.
     expect(share(height) / frame).toBeCloseTo(side, 3);
     expect(share(left) * 2 + side).toBeCloseTo(1, 3);
-    expect(share(top) * 2 + share(height)).toBeCloseTo(1, 3);
+    expect(share(top) * 2 + share(height) + foot * frame).toBeCloseTo(1, 3);
     // The server's: the picture in its middle, a twentieth of white on each side at least.
     return { across: side * 0.9 * Math.min(1, shape), down: side * 0.9 * Math.min(1, 1 / shape) };
   };
@@ -430,6 +441,16 @@ describe("the product stands whole in its card, with air round it (the founder, 
         const room = down / (1 / frame - AIR[size]);
         expect([at, Math.max(across / WIDE[size], room)]).toEqual([at, expect.closeTo(1, 2)]);
       }
+  });
+
+  test("a tile's picture leaves its pill all it takes", () => {
+    const frame = frameOf("tile");
+    for (const shape of [0.5, 1, 1.6]) {
+      const { down } = pictureIn("tile", frame, shape, 0.09);
+      const under = (1 / frame - 0.09 - down) / 2 + 0.09;
+      // 4 points under the pill, which is 20 tall at the phone's own text size, on a tile of a phone 360 wide.
+      expect([shape, under * 158 >= 24]).toEqual([shape, true]);
+    }
   });
 
   test("a photo taken wide is two thirds of its card, as the mockup draws it, and a tall one isn't thin", () => {
@@ -478,20 +499,22 @@ describe("the product stands whole in its card, with air round it (the founder, 
 });
 
 test.each([
-  ["Accueil's plan", "/bons-plans", offered],
-  ["a pack of the day", "/prix-du-jour", null],
+  ["a plan", "exact", "/bons-plans", offered],
+  ["a plan", "representative", "/bons-plans", offered],
+  ["a pack of the day", "exact", "/prix-du-jour", null],
+  ["a pack of the day", "representative", "/prix-du-jour", null],
 ] as const)(
-  "%s: its card says what's missing of its photo in the photo's place, and opens all the same",
-  async (_, url, plans) => {
-    const entry = pictured(1);
+  "%s's card with a photo of kind %s: only a photo of a product like it is labelled, and one that's lost says so in its place",
+  async (_, kind, url, plans) => {
+    const only = photo(1, kind);
+    const entry = { ...TCL, image: only, images: [only] };
     if (plans) plans({ entry });
     else follow(entry, [{ shop: "Boutique A", zone: gounghin, amount: 15_000, confirmedAt: world.priceTime }]);
     await saveGuestChoices({ locality: ouaga, zones: [gounghin] });
     await renderRouter(app, { initialUrl: url });
     await settle();
     const box = `find-photo-${entry.id}`;
-    const hidden = { includeHiddenElements: true };
-    expect(within(screen.getByTestId(box, hidden)).queryByText(/exacte/u, hidden)).toBeNull();
+    expect(tagsIn(box)).toEqual(kind === "exact" ? [] : [tb("find.photoLike")]);
     await act(() => {
       onlineManager.setOnline(false);
     });
@@ -528,7 +551,7 @@ test("another photo in the place of one being asked for again is asked for at on
   expect(screen.getByText(words.failed)).toBeTruthy();
 });
 
-test("the copy is as light as before the photos grew, on two pixels a point and on three (T52, T53)", async () => {
+test("the light copies, on two pixels a point and on three (T52, T53)", async () => {
   const dense = jest.spyOn(PixelRatio, "getPixelSizeForLayoutSize");
   for (const pixels of [2, 2.625, 2.75, 3]) {
     dense.mockImplementation((points: number) => Math.round(points * pixels));
@@ -538,6 +561,14 @@ test("the copy is as light as before the photos grew, on two pixels a point and 
     queryClient.clear();
     const row = await PAGES["a search being written"](pictured(2));
     expect([pixels, smallAddress(`${row.photos}-1`)]).toEqual([pixels, at(1, 320)]);
+    await screen.unmount();
+    queryClient.clear();
+    // Two packs, so that each is on a card beside another.
+    for (const entry of [pictured(1), pictured(1, HISENSE)])
+      follow(entry, [{ shop: "Boutique A", zone: gounghin, amount: 15_000, confirmedAt: world.priceTime }]);
+    await renderRouter(app, { initialUrl: "/prix-du-jour" });
+    await settle();
+    expect([pixels, smallAddress(`find-photo-${HISENSE.id}`)]).toEqual([pixels, at(1, 320)]);
     await screen.unmount();
     queryClient.clear();
   }
