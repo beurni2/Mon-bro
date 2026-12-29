@@ -362,9 +362,10 @@ describe("the answers", () => {
     expect(
       photographed("previewCatalogPublish", ({ card }) => [[within(card, "images"), within(card, "image")]]),
     ).toBeGreaterThan(0);
-    expect(
-      photographed("getCampaign", ({ images, product }) => [[images, within(product, "variant", "image")]]),
-    ).toBeGreaterThan(0);
+    // No plan of the mock has a photograph (FQ19): the pages add theirs in their own tests.
+    expect(photographed("getCampaign", ({ images, product }) => [[images, within(product, "variant", "image")]])).toBe(
+      0,
+    );
     expect(
       photographed("compareDailyPrices", ({ images, variant }) => [[images, within(variant, "image")]]),
     ).toBeGreaterThan(0);

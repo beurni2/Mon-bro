@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-29 01:18 UTC, api/st6-product-photos
+**Updated:** 2026-12-29 01:33 UTC, api/st6-product-photos
 
 - **PRs:**
     - `api/st6-product-photos` (from `main` at `d19baff`), its PR next: a product takes one to five photographs, in Studio's order, the first the main one (ADR-084, proposed; `docs/plans/stage-6-product-photos.md`), asked by the founder on 29 December. A version names the others in `more_image_ids` (migration 0103), a save takes the whole list (`image_ids`), and `images` gives them where a buyer looks at one product: `getCatalogEntry`, a plan's page and a pack's prices of the day. Every card keeps `image`, the main one. Studio's page is the web lane's, the buyer's pages the app's and the web's.

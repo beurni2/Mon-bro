@@ -3,7 +3,6 @@
 // buyers, 15 000, 13 500, 12 000 then 10 000, a deposit of 3 000, until Friday 4 December at 18:00. The rice, paid in
 // full, until Saturday; the solar kit until Tuesday. The blender missed its ten buyers the day before. All of it is the
 // simulated partner's money (T44), and everything is synthetic (T60).
-import { exactImage } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { FAN_PLAN, fanDeposit, NETWORK, products, ventilateur, without } from "./payments.ts";
 import { alimentationWend, rizCard } from "./prices.ts";
@@ -51,13 +50,6 @@ export const productOf = (variant: object) => ({
   catalog_version: 1,
   condition: "new",
 });
-
-/** The fan's photographs, the first its main one (ADR-084). */
-const fanPhotos = [
-  exactImage("img_ventilateur_face", "Ventilateur sur pied, vu de face"),
-  exactImage("img_ventilateur_profil", "Ventilateur sur pied, vu de profil"),
-  exactImage("img_ventilateur_boutons", "Ventilateur sur pied, ses boutons de vitesse"),
-];
 
 export const fan: Terms = {
   id: FAN_PLAN,
@@ -399,14 +391,6 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     lowest: {
       summary: "Thirty confirmed: the lowest price, provisional until the close",
       value: plan(fan, { confirmed: 30, full: true }).page,
-    },
-    photos: {
-      summary: "The fan, 17 of 30, with three photographs, the first its card's (ADR-084)",
-      value: {
-        ...open17.page,
-        product: { ...fan.product, variant: { ...fan.product.variant, image: fanPhotos[0] } },
-        images: fanPhotos,
-      },
     },
     suspended: {
       summary: "It takes nobody new for now, without a reason (A14)",
