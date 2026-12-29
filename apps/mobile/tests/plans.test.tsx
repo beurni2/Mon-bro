@@ -85,7 +85,7 @@ const lines = () => screen.queryAllByTestId(/^plan-pl_/u).map((one) => String(on
 const price = () =>
   plain(within(screen.getByTestId("plan-price")).getAllByLabelText(/^Prix/u)[0]?.props.accessibilityLabel);
 /** The fan's, while enough have paid and its price is the maximum. */
-const FAN_NOW = "Prix provisoire, 13500 francs CFA. Tu ne paieras jamais plus";
+const FAN_NOW = "Prix provisoire, 13500 francs CFA. Tu ne paieras jamais plus cher";
 const status = () => screen.getByTestId("plan-status");
 const noAnswer = () => Promise.reject<Response>(new TypeError("Network request failed"));
 const RICE = { ...TCL, id: "var_riz_25", title: "Riz parfumé · sac de 25 kg", attributes: [] };

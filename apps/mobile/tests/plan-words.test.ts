@@ -173,7 +173,7 @@ test("the page before enough have paid: the highest price, what unlocks the plan
   expect([view.price?.start, view.price?.amount, view.price?.most].map((one) => plain(one?.text))).toEqual([
     "15 000 F",
     "14 000 F",
-    "Tu ne paieras jamais plus.",
+    "Tu ne paieras jamais plus cher.",
   ]);
   // How low it can go is said by its steps, right under.
   expect([plain(view.price?.label), plain(view.price?.beside), view.price?.lower]).toEqual([
@@ -221,7 +221,7 @@ test("the page once enough have paid: « Minimum atteint », the price now, and 
     "prix provisoire",
     "14 000 F",
     // Never without its maximum (T28), and no figure twice.
-    "Tu ne paieras jamais plus.",
+    "Tu ne paieras jamais plus cher.",
   ]);
   expect(plain(five.offer?.next?.text)).toBe("Encore 2 acheteurs pour passer à 13 000 F.");
   expect(five.tiers.map((one) => one.current)).toEqual([true, false, false]);
@@ -266,6 +266,16 @@ test("steps a server still starts at one buyer start at the fewest the plan need
     "14 000 F",
     "Tu ne paieras jamais plus de 15 000 F.",
   ]);
+  // A card can't tell such a plan, always paid in full: it says no number of buyers for one.
+  const card = (kind: "deposit" | "full") => {
+    const { tiers, ...line } = { ...labPlans.rice, confirmed: 0, upfront: { ...labPlans.rice.upfront, kind } };
+    expect(tiers.length).toBeGreaterThan(1);
+    return planLineOf(line, NOW, labPlans.rice.serverTime)?.price;
+  };
+  expect([card("full")?.beside, card("full")?.label]).toEqual(["maximum", "Prix maximum"]);
+  expect(plain(card("deposit")?.beside)).toBe("dès 30 acheteurs");
+  const conditions = planTermsOf({ ...before, start: null, maximum: 15_000, price: 15_000 }, TELE);
+  expect(plain(conditions?.find((one) => one.id === "price")?.text)).toContain("14 000 F CFA, dès 3 acheteurs.");
   // Nor is a number said when one buyer is enough.
   expect(planLineOf({ ...tele, minimum: 1 }, TELE, tele.serverTime)?.price.beside).toBe("maximum");
 });
@@ -299,7 +309,7 @@ test("a plan of one price has no steps, and no best price to reach", () => {
   expect([all.offer?.next, all.offer?.reached, all.price?.most?.text]).toEqual([
     null,
     true,
-    "Tu ne paieras jamais plus.",
+    "Tu ne paieras jamais plus cher.",
   ]);
 });
 
@@ -541,10 +551,13 @@ test("with fees, the most they pay is the product's: the fees come on top (T38)"
   const upfront = { kind: "deposit", amount: 2_500, fees: 100, total: 2_600 } as const;
   const most = (plan: TheirPlan) => plain(planViewOf({ ...plan, upfront }, TELE).price?.most?.text);
   expect([most(tele), most(teleReached), most(teleLower)]).toEqual([
-    "Tu ne paieras jamais plus, frais à part.",
-    "Tu ne paieras jamais plus, frais à part.",
+    "Tu ne paieras jamais plus cher, frais à part.",
+    "Tu ne paieras jamais plus cher, frais à part.",
     "Tu ne paieras jamais plus de 14 000 F, frais à part.",
   ]);
+  expect(plain(planTermsOf({ ...tele, upfront }, TELE)?.find((one) => one.id === "maximum")?.text)).toBe(
+    "Tu ne paieras jamais plus de 14 000 F CFA pour ce produit, frais à part.",
+  );
 });
 
 test("with fees, too few buyers bring back what was paid for the product, and no more (spec §13)", () => {
@@ -578,7 +591,7 @@ test("what one costs without the plan: said while the price can move, never as a
   expect([start(tele), start(teleReached), start(teleLower)]).toEqual(["15 000 F", "15 000 F", "15 000 F"]);
   const { price } = planViewOf(tele, TELE);
   expect(price && plain(priceSpoken(price))).toBe(
-    "Prix de départ, 15000 francs CFA. Prix maximum, dès 3 acheteurs, 14000 francs CFA. Tu ne paieras jamais plus",
+    "Prix de départ, 15000 francs CFA. Prix maximum, dès 3 acheteurs, 14000 francs CFA. Tu ne paieras jamais plus cher",
   );
   // The conditions say what it is, first.
   expect(planTermsOf(tele, TELE)?.map((one) => one.id)).toEqual([
@@ -586,7 +599,7 @@ test("what one costs without the plan: said while the price can move, never as a
     ...(planTermsOf(labPlans.fan, NOW) ?? []).map((one) => one.id),
   ]);
   expect(plain(planTermsOf(tele, TELE)?.[0]?.text)).toBe(
-    "15 000 F CFA : le prix de la boutique pour un article seul, sans le plan. Personne ne le paie ici.",
+    "15 000 F CFA : le prix de la boutique pour un article seul, sans le plan. Dans ce plan, personne ne le paie.",
   );
   // None when the shop gave none, and none beside « Prix final » (ADR-086).
   for (const [plan, now] of Object.values(STATES)) {

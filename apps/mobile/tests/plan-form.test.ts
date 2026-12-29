@@ -381,7 +381,7 @@ test("a plan sent and not answered is named by what the phone kept (T54)", () =>
     "4 décembre à 18 h",
   ]);
   expect(one.range?.text).toBe(
-    tp("plans.publish.range", { highest: formatAmount(15_000), lowest: formatAmount(10_000) }),
+    tp("plans.publish.range", { highest: formatAmount(15_000), lowest: formatAmount(10_000), count: fan.minimum }),
   );
   expect(heldView(NEW_PLAN, "", NOW)).toMatchObject({ range: null, end: null });
 });

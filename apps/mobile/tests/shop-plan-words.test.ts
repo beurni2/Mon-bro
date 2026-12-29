@@ -1,5 +1,7 @@
 // What a shop reads of its own Plan d'offre (Stage 6, slice 8; ux §16, §17; spec §10, §12; T1, T28, T34, T36, T37, T47):
 // src/pro/shopPlanWords.ts, over the Lab's plans, which hold handoff 8's own figures.
+import { formatAmount } from "@monbro/domain/format";
+
 import { labShopPlans } from "../fixtures/lab.ts";
 import type { ShopPlan } from "../src/api/branchPlans.ts";
 import { tp } from "../src/copy/index.ts";
@@ -106,10 +108,33 @@ test("the last payments are checked: when the price should be known, never a pro
   expect(all(verifying)).not.toContain("places libres");
 });
 
+test("until its fewest buyers have paid, a shop reads its first price as they do (T28, T36)", () => {
+  const few = { ...running, confirmed: running.minimum - 1, price: running.maximum };
+  const view = viewOf(few);
+  expect([view.price?.label, plain(view.price?.amount.text ?? "")]).toEqual([
+    `Prix dès ${String(running.minimum)} acheteurs`,
+    plain(formatAmount(running.maximum)),
+  ]);
+  // The same figure isn't said twice, and what's missing is said to unlock the plan.
+  expect(texts(view.beside).join(" ")).not.toContain("Maximum");
+  expect([plain(view.next?.text ?? ""), plain(view.next?.spoken ?? "")]).toEqual([
+    "Encore 1 pour débloquer le plan",
+    "Encore 1 acheteur pour débloquer le plan",
+  ]);
+  expect(all(few)).not.toContain("provisoire");
+  // Offres' line has no steps to tell it from: the amount alone, with what it always is.
+  const { tiers, ...line } = few;
+  expect(tiers.length).toBeGreaterThan(1);
+  expect(shopPlanLineOf(line, at(few), few.serverTime).prices.map((one) => one.label)).toEqual(["Maximum"]);
+  // A plan published before ADR-085, whose maximum is above the price of its fewest buyers.
+  const older = { ...few, price: running.maximum + 1_000, maximum: running.maximum + 1_000 };
+  expect(viewOf(older).price?.label).toBe("Maximum");
+});
+
 test("M15 / Réussi: one final price, what's paid online, what's left to collect (T36, T38)", () => {
   const view = viewOf(sold);
   expect(view.price?.label).toBe("Prix final");
-  expect(view.price?.now).toBe(false);
+  expect(view.price?.kind).toBe("final");
   expect(view.beside).toEqual([]);
   expect(texts(view.counts)).toEqual(["30 acheteurs"]);
   expect(view.rows.map(({ label, amount }) => [label, plain(amount.text)])).toEqual([

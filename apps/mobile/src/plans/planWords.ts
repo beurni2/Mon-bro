@@ -2,8 +2,8 @@
 // docs/plans/stage-6-app-redesign.md; ux §10, §11; spec §10, §11). The screens only draw what these give.
 // - Every amount is the server's; nothing is added up here (T38, T39). The one count made here is how many buyers the
 //   plan still needs: its minimum, less those who have paid.
-// - One price is large: the highest of a plan that succeeds, until enough have paid; then the price now, with that
-//   maximum beside it (T28). How low it can go is said as what it is: « Peut baisser à … ».
+// - One price is large: the one from the fewest buyers a plan needs, until they have paid; then the price now, with the
+//   most this buyer can pay under it (T28). How low it can go is said on a card as what it is: « Peut baisser à … ».
 // - « Provisoire » before the result, « Prix final » after a plan that succeeded, and nowhere else (T36, T37).
 // - Past its end by the server's clock, a plan takes nobody, whatever the copy on the phone says (T1). What
 //   became of it is the server's to say: until it does, the page says that it has ended and gives no price.
@@ -117,17 +117,21 @@ export type PriceView = {
    * stands over it. */
   beside: string | null;
   amount: Said;
-  /** « Tu ne paieras jamais plus. », with the maximum itself once the price is under it. A card says it then alone;
+  /** « Tu ne paieras jamais plus cher. », with the maximum itself once the price is under it. A card says it then alone;
    * null once the price is final. */
   most: Said | null;
   /** « Peut baisser à 12 500 F », on a card whose price hasn't come down yet: the plan's page has its steps. */
   lower: Said | null;
 };
 
-/** What the price of the fewest buyers a plan needs is: its highest one, but in a plan published before ADR-085. A plan
- * that needs one alone says no number. */
-const fromWords = (minimum: number, under: boolean): Pick<PriceView, "label" | "beside"> =>
-  minimum === 1
+/** The price of the fewest buyers a plan needs, from its steps. A card has none: it's its highest one there, but in a plan
+ * paid in full and published before ADR-085. */
+const firstPrice = ({ tiers, minimum }: Partial<Pick<TheirPlan, "tiers">> & Pick<PlanCard, "minimum">) =>
+  tiers?.find((one) => one.to >= minimum)?.price ?? null;
+
+/** What that price is, in words. A plan that needs one buyer says no number, nor one whose first step isn't known. */
+const fromWords = (minimum: number | null, under: boolean): Pick<PriceView, "label" | "beside"> =>
+  minimum === null || minimum === 1
     ? { label: tb("plan.most"), beside: tb("plan.mostShort") }
     : {
         label: tb(under ? "plan.fromSpoken" : "plan.mostFrom", { count: minimum }),
@@ -150,7 +154,8 @@ function priceOf(
 ): PriceView {
   const { start, maximum, lowest, minimum } = plan;
   const reached = plan.confirmed >= minimum;
-  const shown = reached ? now : (plan.tiers?.find((one) => one.to >= minimum)?.price ?? maximum);
+  const first = firstPrice(plan);
+  const shown = reached ? now : (first ?? maximum);
   const under = shown < maximum;
   // The partner's fees, when there are any, come on top (T38).
   const fees = plan.upfront.fees > 0 ? "Fees" : "";
@@ -158,7 +163,7 @@ function priceOf(
     start: start === null ? null : priceSaid(start),
     ...((inCard ? under : reached)
       ? { label: tb("plan.price.provisional"), beside: tb("plan.price.short") }
-      : fromWords(minimum, under)),
+      : fromWords(first === null && plan.upfront.kind === "full" ? null : minimum, under)),
     amount: priceSaid(shown),
     most: under
       ? {
@@ -905,13 +910,15 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
           ),
         ]),
     term("maximum", tb("plan.terms.maximum.title"), (amount) =>
-      tb("plan.terms.maximum.body", { amount: amount(plan.maximum) }),
+      tb(upfront.fees > 0 ? "plan.terms.maximum.bodyFees" : "plan.terms.maximum.body", {
+        amount: amount(plan.maximum),
+      }),
     ),
     term("price", tb(reached ? "plan.terms.price.provisional" : "plan.terms.price.title"), (amount) =>
       [
         reached || plan.minimum === 1
           ? tb("plan.terms.price.body", { amount: amount(price), count: progressOf(plan).spoken })
-          : tb("plan.terms.price.from", { amount: amount(price), count: plan.minimum }),
+          : tb("plan.terms.price.from", { amount: amount(firstPrice(plan) ?? price), count: plan.minimum }),
         ...(plan.next && mayFall(stage) ? [tb("plan.terms.price.falls")] : []),
         ...(canLeave && price < plan.maximum ? [tb("plan.terms.price.rises")] : []),
       ].join(" "),

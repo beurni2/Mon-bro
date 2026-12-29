@@ -67,12 +67,25 @@ const opensSaid = ({ opensAt }: ShopPlanCard, now: number): Said | null =>
 const exactOf = ({ card, condition }: ShopPlanCard, warranty: string | null = null) =>
   [cardLine(card), conditionWord(condition), warranty].filter(Boolean).join(" · ");
 
+/** `now`: the price reached, which its maximum goes with (T28); `from`: the one from its fewest buyers, its highest. */
+type ShopPrice = { kind: "now" | "from" | "final"; label: string; amount: Said };
+
+/** What its first price is: from its fewest buyers, by its own steps. Offres' line has none, and a plan published before
+ * ADR-085 may have a higher maximum: no number of buyers is said there. */
+const fromLabel = ({ minimum, price, tiers }: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>) =>
+  minimum > 1 && tiers?.filter((one) => one.from <= minimum).at(-1)?.price === price
+    ? tp("plans.own.price.from", { count: grouped(minimum) })
+    : tp("plans.own.maximum");
+
 /** The price it has at that stage: none once its end has passed without a word from the server. */
-function priceOf(plan: ShopPlanCard, stage: PlanStage): { label: string; amount: Said; now: boolean } | null {
-  if (plan.finalPrice !== null) return { label: tp("plans.own.price.final"), amount: sum(plan.finalPrice), now: false };
-  return plan.price !== null && (isLive(stage) || stage === "verifying")
-    ? { label: tp("plans.own.price.provisional"), amount: sum(plan.price), now: true }
-    : null;
+function priceOf(plan: ShopPlanCard, stage: PlanStage): ShopPrice | null {
+  if (plan.finalPrice !== null)
+    return { kind: "final", label: tp("plans.own.price.final"), amount: sum(plan.finalPrice) };
+  if (plan.price === null || !(isLive(stage) || stage === "verifying")) return null;
+  // As its buyers read it: until the fewest it needs have paid, no price is « provisoire » (ADR-086).
+  return plan.confirmed >= plan.minimum
+    ? { kind: "now", label: tp("plans.own.price.provisional"), amount: sum(plan.price) }
+    : { kind: "from", label: fromLabel(plan), amount: sum(plan.price) };
 }
 
 export type ShopPlanLine = {
@@ -81,7 +94,7 @@ export type ShopPlanLine = {
   card: CardView;
   /** « En cours », « Réussi »: words, never a colour alone (T49). */
   state: string;
-  /** « Prix provisoire » with its maximum (T28), or « Prix final » alone. */
+  /** « Prix dès 3 acheteurs », « Prix provisoire » with its maximum (T28), or « Prix final » alone. */
   prices: { label: string; amount: Said }[];
   /** Null once its end has passed without a word from the server: those still paying aren't counted yet. */
   count: Said | null;
@@ -100,7 +113,7 @@ export function shopPlanLineOf(plan: ShopPlanCard, now: number, readAt: string):
     prices: price
       ? [
           { label: price.label, amount: price.amount },
-          ...(price.now ? [{ label: tp("plans.own.maximum"), amount: sum(plan.maximum) }] : []),
+          ...(price.kind === "now" ? [{ label: tp("plans.own.maximum"), amount: sum(plan.maximum) }] : []),
         ]
       : [],
     count: stage === "ended" ? null : countSaid(plan),
@@ -116,7 +129,7 @@ export type ShopPlanView = {
   status: { icon: "info" | "clock"; title: string; spoken: string; body: string | null } | null;
   /** The branch promised pieces that its stock lacks: the way to it, for whoever counts them (T20). */
   short: boolean;
-  price: { label: string; amount: Said; now: boolean } | null;
+  price: ShopPrice | null;
   /** Beside a price that can still move: the maximum, and what each buyer pays now (T28, T38). */
   beside: Said[];
   /** « 24/30 paiements confirmés », « 3 paiements en cours », « 3 places libres »; « 30 acheteurs » once it's decided. */
@@ -282,6 +295,7 @@ export function shopPlanViewOf(
   const short = counts && stage === "suspended" && plan.stops.includes("units_missing");
   const price = priceOf(plan, stage);
   const { upfront, result, next } = plan;
+  const missing = plan.minimum - plan.confirmed;
   const paidNow = (amount: (francs: number) => string) => {
     const paid = amount(upfront.amount);
     return `${tp(upfront.kind === "deposit" ? "plans.own.deposit" : "plans.own.inFull")} · ${
@@ -319,12 +333,13 @@ export function shopPlanViewOf(
     status: statusOf(plan, stage, now, short),
     short,
     price,
-    beside: price?.now
-      ? [
-          { text: maximum(formatAmount), spoken: maximum(spokenAmount) },
-          { text: paidNow(formatAmount), spoken: paidNow(spokenAmount) },
-        ]
-      : [],
+    beside:
+      price && price.kind !== "final"
+        ? [
+            ...(price.kind === "now" ? [{ text: maximum(formatAmount), spoken: maximum(spokenAmount) }] : []),
+            { text: paidNow(formatAmount), spoken: paidNow(spokenAmount) },
+          ]
+        : [],
     counts:
       result !== null
         ? [same(counted(plan.confirmed, "plans.own.buyersOne", "plans.own.buyers"))]
@@ -344,15 +359,22 @@ export function shopPlanViewOf(
                 : []),
             ],
     next:
-      live && stage !== "suspended" && next
+      live && stage !== "suspended" && missing > 0 && plan.minimum > 1
         ? {
-            text: tp("plans.own.next", { count: grouped(next.missing), amount: formatAmount(next.price) }),
-            spoken: tp(next.missing === 1 ? "plans.own.nextOneSpoken" : "plans.own.nextSpoken", {
-              count: grouped(next.missing),
-              amount: spokenAmount(next.price),
+            text: tp("plans.own.unlock", { count: grouped(missing) }),
+            spoken: tp(missing === 1 ? "plans.own.unlockOneSpoken" : "plans.own.unlockSpoken", {
+              count: grouped(missing),
             }),
           }
-        : null,
+        : live && stage !== "suspended" && next
+          ? {
+              text: tp("plans.own.next", { count: grouped(next.missing), amount: formatAmount(next.price) }),
+              spoken: tp(next.missing === 1 ? "plans.own.nextOneSpoken" : "plans.own.nextSpoken", {
+                count: grouped(next.missing),
+                amount: spokenAmount(next.price),
+              }),
+            }
+          : null,
     dates: [
       // Not open yet and stopped: its status says the stop, and this when it was to open.
       ...(stage === "suspended" ? [opensSaid(plan, now)].filter((one) => one !== null) : []),

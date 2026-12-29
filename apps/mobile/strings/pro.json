@@ -1515,6 +1515,7 @@
       "upfront": "L’acheteur paie maintenant",
       "deposit": "Un acompte",
       "full": "Tout le prix",
+      "difference": "Si le prix baisse, la différence revient à l’acheteur.",
       "amount": "Montant de l’acompte"
     },
     "depositRange": "De {least} à {most}, de {step} en {step}.",
@@ -1532,7 +1533,9 @@
       "preview": "Voici ce que l’acheteur verra.",
       "warranty": "{condition} · garantie {months}",
       "noWarranty": "{condition} · sans garantie",
-      "range": "De {highest} à {lowest}, selon le nombre d’acheteurs",
+      "range": "{highest} dès {count} acheteurs. Peut baisser à {lowest}.",
+      "rangeOne": "{highest} au maximum. Peut baisser à {lowest}.",
+      "single": "{highest} dès {count} acheteurs.",
       "deposit": "Acompte",
       "full": "À payer maintenant",
       "fees": "Frais",
@@ -1625,6 +1628,7 @@
       },
       "price": {
         "provisional": "Prix provisoire",
+        "from": "Prix dès {count} acheteurs",
         "final": "Prix final"
       },
       "maximum": "Maximum",
@@ -1641,6 +1645,9 @@
       "free": "{count} places libres",
       "freeOne": "{count} place libre",
       "freeNone": "Aucune place libre",
+      "unlock": "Encore {count} pour débloquer le plan",
+      "unlockSpoken": "Encore {count} acheteurs pour débloquer le plan",
+      "unlockOneSpoken": "Encore {count} acheteur pour débloquer le plan",
       "next": "Encore {count} pour passer à {amount}",
       "nextSpoken": "Encore {count} acheteurs pour passer à {amount}",
       "nextOneSpoken": "Encore {count} acheteur pour passer à {amount}",

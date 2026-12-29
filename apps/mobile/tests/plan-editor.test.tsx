@@ -179,7 +179,7 @@ test("from Offres: the product, three pages, and the plan is published as it was
   expect(screen.queryByTestId("plan-edition")).toBeNull();
   await days();
   // What buyers will read, in the server's figures.
-  expect(spoken("plan-range")).toBe("De 15000 francs CFA à 10000 francs CFA, selon le nombre d’acheteurs");
+  expect(spoken("plan-range")).toBe("15000 francs CFA dès 5 acheteurs. Peut baisser à 10000 francs CFA.");
   expect(spoken("plan-upfront")).toBe("Acompte, 3000 francs CFA");
   expect(screen.queryByTestId("plan-fees")).toBeNull();
   expect(says(tp("plans.publish.cancel"))).toBe(1);

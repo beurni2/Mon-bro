@@ -41,6 +41,16 @@ const endOf = (closesAt: string, now: string) => ({
   when: { text: formatDateTime(closesAt, { now }), spoken: formatFullDateTime(closesAt) },
 });
 
+/** What buyers read of its prices: « 14 000 F CFA dès 3 acheteurs. Peut baisser à 12 500 F CFA. » */
+const pricesSaid = (minimum: number, highest: number, lowest: number): Said =>
+  said((amount) => {
+    const sums = { highest: amount(highest), lowest: amount(lowest), count: grouped(minimum) };
+    return tp(
+      minimum === 1 ? "plans.publish.rangeOne" : lowest < highest ? "plans.publish.range" : "plans.publish.single",
+      sums,
+    );
+  });
+
 /** `account`: « Réseau A · numéro se terminant par 42 », for whoever may read it; null for the others (FQ129). */
 export function editionView(
   edition: PlanEdition,
@@ -62,7 +72,7 @@ export function editionView(
       warrantyMonths > 0
         ? tp("plans.publish.warranty", { condition: word, months: tp("leads.months", { count: warrantyMonths }) })
         : tp("plans.publish.noWarranty", { condition: word }),
-    range: said((amount) => tp("plans.publish.range", { highest: amount(highest), lowest: amount(lowest) })),
+    range: pricesSaid(minimum, highest, lowest),
     upfront: {
       label: tp(upfront.kind === "deposit" ? "plans.publish.deposit" : "plans.publish.full"),
       amount: sum(upfront.amount),
@@ -93,15 +103,12 @@ export function editionView(
 export type HeldView = { title: string; range: Said | null; places: string; end: EditionView["end"] | null };
 
 export function heldView(fields: PlanFields, title: string, now: string): HeldView {
-  const { places, closes_at } = termsOf(fields, { from: fields.pickupFrom, until: fields.pickupUntil });
+  const { places, minimum, closes_at } = termsOf(fields, { from: fields.pickupFrom, until: fields.pickupUntil });
   const highest = francsOf(fields.rows[0]?.price ?? "");
   const lowest = francsOf(fields.rows.at(-1)?.price ?? "");
   return {
     title,
-    range:
-      highest && lowest
-        ? said((amount) => tp("plans.publish.range", { highest: amount(highest), lowest: amount(lowest) }))
-        : null,
+    range: minimum && highest && lowest ? pricesSaid(minimum, highest, lowest) : null,
     places: tp("plans.publish.pieces", { places: grouped(places ?? 0) }),
     end: closes_at ? endOf(closes_at, now) : null,
   };

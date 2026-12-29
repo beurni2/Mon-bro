@@ -442,6 +442,7 @@ export function PlanPrices(props: PlanPricesProps) {
             {errors.upfront}
           </Txt>
         ) : null}
+        {upfront === "full" ? <Txt variant="sub">{tp("plans.prices.difference")}</Txt> : null}
       </View>
       {upfront === "deposit" ? (
         <TextField

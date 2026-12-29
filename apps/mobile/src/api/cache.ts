@@ -57,7 +57,8 @@ export const CACHE_KEY = "mb.cache.v1";
 // are, are dropped and read again.
 // "15": a product's photo says its copy for a card, and a plan its lowest price (ADR-086), so those kept before, whose
 // photos would be drawn from no address, are dropped and read again.
-export const BUSTER = "15";
+// "16": a plan says its starting price, or that it has none, so those kept without either are dropped and read again.
+export const BUSTER = "16";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */
