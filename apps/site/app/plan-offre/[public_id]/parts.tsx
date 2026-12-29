@@ -149,21 +149,26 @@ export function PriceNow({ plan, priceXof }: { readonly plan: Plan; readonly pri
 }
 
 function bandWords(step: PlanStep, index: number): string {
-  if (index === 0) return step.to <= 1 ? t("plan.bandFirstOne") : t("plan.bandFirst", { to: step.to });
-  return step.from === step.to
-    ? t("plan.bandOne", { from: step.from })
-    : t("plan.band", { from: step.from, to: step.to });
+  const { from, to } = step;
+  if (index === 0) {
+    if (from < to) return t("plan.bandFirst", { from, to });
+    return from === 1 ? t("plan.buyersOne") : t("plan.buyers", { count: from });
+  }
+  return from === to ? t("plan.bandOne", { from }) : t("plan.band", { from, to });
 }
 
-/** « Actuel » only once the plan is open: before, no price is anybody's yet. */
-const markWords = (step: PlanStep, index: number, last: number, opened: boolean): string =>
-  [
+/** « Actuel » only once the plan is open: before, no price is anybody's yet. Nor is one that starts at the
+ * plan's minimum, until that many have paid. */
+function markWords(step: PlanStep, index: number, { steps, state, confirmed }: Plan): string {
+  const reached = state !== "scheduled" && confirmed >= (step.from === 1 ? 0 : step.from);
+  return [
     index === 0 ? t("plan.mark.maximum") : null,
-    step.current && opened ? t("plan.mark.current") : null,
-    index === last && index > 0 && !step.current ? t("plan.mark.lowest") : null,
+    step.current && reached ? t("plan.mark.current") : null,
+    index === steps.length - 1 && index > 0 && !step.current ? t("plan.mark.lowest") : null,
   ]
     .filter((word) => word !== null)
     .join(" · ");
+}
 
 /** The ladder: which price from how many buyers (T31). Its marks are words, never a colour alone. A
  * list and not a table: at 200 % each line folds in two instead of leaving the page. Its role is said
@@ -177,7 +182,7 @@ export function Ladder({ plan }: { readonly plan: Plan }) {
           <strong>
             <Money xof={step.priceXof} />
           </strong>
-          <strong className="mark">{markWords(step, index, plan.steps.length - 1, plan.state !== "scheduled")}</strong>
+          <strong className="mark">{markWords(step, index, plan)}</strong>
         </li>
       ))}
     </ol>
@@ -196,7 +201,8 @@ export function Cost({ plan }: { readonly plan: Plan }) {
           </Line>
         ) : null}
       </dl>
-      {kind === "full" ? <p className="sub">{t("plan.price.final.difference")}</p> : null}
+      {/* One price for all leaves no difference. */}
+      {kind === "full" && plan.steps.length > 1 ? <p className="sub">{t("plan.price.final.difference")}</p> : null}
       {feesXof === 0 ? null : <p className="sub">{t("plan.feesKept")}</p>}
     </div>
   );

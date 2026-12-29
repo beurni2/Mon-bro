@@ -57,7 +57,7 @@ import {
   type VersionJson,
 } from "./catalog-entries.ts";
 import { valueDisplay, type Content } from "./catalog-entry-rules.ts";
-import { imageAllowed, imageRefused } from "./catalog-images.ts";
+import { imageRefused, imagesAllowed } from "./catalog-images.ts";
 import { equivalenceKey, fold, searchText, type PackSize, type Spec, type VariantFacts } from "./catalog-text.ts";
 import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import { dailyPack, dailyPackUse, endDailyPack, type DailyPack, type DailyPackUse } from "./daily-packs.ts";
@@ -309,7 +309,9 @@ async function checked(deps: Deps, tx: Tx, row: EntryRow, notDuplicates: Readonl
     followed: { number: draft.schema_version, attributes: draft.schema },
     latest: latest?.number ?? null,
     placeholderAllowed: deps.environment === "dev",
-    imageAllowed: content.image === undefined ? false : (await imageAllowed(tx, content.image.id, row.id)) !== null,
+    imageAllowed:
+      content.image !== undefined &&
+      (await imagesAllowed(tx, [content.image.id, ...(content.more_image_ids ?? [])], row.id)) !== null,
     family: familyFacts,
     firstPublication: row.published === null,
     duplicates: probable.map((ref) => ref.id),
@@ -358,6 +360,7 @@ export async function previewCatalogPublish(
     result.draft,
     variants,
     deps.storage,
+    true,
   );
   if (card === null) throw new Error("catalog-publish: a variant's draft without its family's title");
   return send(reply, 200, "studio", "CatalogPublishPreview", {

@@ -1835,6 +1835,8 @@ export type Entry = {
   pack: { count: number };
   attributes: { type: string; key: string; label: string; value: unknown; display: string; on_card: boolean }[];
   image?: unknown;
+  /** All its photos, on what's read about it alone: the plan's page, a pack's prices, the entry. */
+  images?: unknown[];
   status: "published" | "archived";
   version: number;
   category_id: string;
@@ -1850,6 +1852,8 @@ export type Family = {
   attributes: Entry["attributes"];
   required_attribute_keys: string[];
   image?: unknown;
+  /** All its photos, on what's read about it alone: the plan's page, a pack's prices, the entry. */
+  images?: unknown[];
   status: "published" | "archived";
   version: number;
   category_id: string;
@@ -3869,6 +3873,7 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
   const [first] = prices;
   return json(200, {
     variant: cardOfEntry(pack.entry),
+    images: pack.entry.images,
     variant_version: 1,
     followed: pack.followed,
     ...(pack.mergedInto === undefined ? {} : { merged_into: { id: pack.mergedInto } }),
@@ -4014,6 +4019,7 @@ function planBody(plan: FakePlan) {
   const live = card.state === "open" || card.state === "scheduled";
   return {
     ...card,
+    images: plan.entry.images,
     warranty_months: 6,
     tiers: steps.map(([from, price], index) => ({
       from,
@@ -5321,7 +5327,8 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
           : world.families.filter(
               (family) => family.status === "published" && words.every((word) => fold(family.title).includes(word)),
             );
-      const found = [...families, ...items];
+      // A list has the main photo alone.
+      const found = [...families, ...items].map((one) => ({ ...one, images: undefined }));
       return json(200, { ...paged(found, query), total: found.length });
     }
     const brands = new Map<string, { name: string; entries: number }>();

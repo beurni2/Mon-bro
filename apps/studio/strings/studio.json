@@ -648,6 +648,10 @@
         "duplicatesUnlisted": {
           "title": "Nom ou identité refusés",
           "body": "Aucun produit listé n’explique ce refus : un titre sans lettre ni chiffre, une identité trop longue, ou un nom déjà pris hors du catalogue. Modifiez le brouillon."
+        },
+        "imageLeft": {
+          "title": "Une photo a été retirée",
+          "body": "Une photo de ce brouillon a été retirée de Mon Bro. Enregistrez celles qui restent, ou ajoutez-en d’autres."
         }
       },
       "entry": {
@@ -678,14 +682,14 @@
         "editNew": "Modifier",
         "addVariant": "Ajouter un produit exact",
         "merge": "Fusionner avec un autre produit",
-        "photoAdd": "Ajouter une photo"
+        "photoAdd": "Ajouter des photos"
       },
       "change": {
         "title": "Titre corrigé · {value}",
         "aliasesAdded": "Autres noms ajoutés · {values}",
         "aliasesRemoved": "Autres noms retirés · {values}",
-        "photo": "Photo changée",
-        "photoWithdrawn": "Photo changée, retirée depuis",
+        "photo": "Photos changées",
+        "photoWithdrawn": "Photos changées, retirées depuis",
         "photoNone": "Photo provisoire, sur ce site d’essai",
         "gtin": "Code-barres vérifié · {value}",
         "attributesAdded": "Caractéristiques ajoutées · {values}",
@@ -734,7 +738,8 @@
         "duplicatesTitle": "Doublons à examiner",
         "passedTitle": "Contrôles validés",
         "publication": "Publication",
-        "first": "Première publication : les boutiques et les acheteurs verront cette fiche."
+        "first": "Première publication : les boutiques et les acheteurs verront cette fiche.",
+        "allPhotos": "Sur la page du produit, toutes ses photos :"
       },
       "publishedView": {
         "title": "Version {number} publiée",
@@ -836,7 +841,7 @@
           "tooManyRequired": "20 caractéristiques exigées au plus.",
           "kept": "Ce champ ne peut pas être vidé : gardez la valeur enregistrée ou remplacez-la.",
           "fixed": "Fixé par la version publiée : créez un autre produit.",
-          "photoWithdrawn": "Sa photo a été retirée : ajoutez-en une autre d’abord.",
+          "photoWithdrawn": "Ce produit n’a plus de photo depuis un retrait : ajoutez-en une d’abord.",
           "known": "Il existe déjà : « {title} ». Choisissez-le dans la liste."
         },
         "fixedTitle": "Fixé par la version publiée",
@@ -845,12 +850,12 @@
         "keptTitle": "Gardé d’une ancienne version des caractéristiques",
         "nothingSaved": "Rien n’a été enregistré.",
         "createdPhoto": "Il reste à lui donner une photo, puis à le vérifier avant de le publier.",
-        "photoTitle": "Photo en place",
-        "photo": "Mon Bro la montre maintenant.",
-        "photoDraftTitle": "Photo ajoutée au brouillon",
-        "photoDraft": "Vérifiez le produit, puis publiez-le : Mon Bro la montrera alors.",
+        "photoTitle": "Photos en place",
+        "photo": "Mon Bro les montre maintenant.",
+        "photoDraftTitle": "Photos ajoutées au brouillon",
+        "photoDraft": "Vérifiez le produit, puis publiez-le : Mon Bro les montrera alors.",
         "photoFirstTitle": "Il lui faut d’abord une photo",
-        "photoFirst": "Sa photo a été retirée. Ajoutez-en une autre, puis revenez changer le reste.",
+        "photoFirst": "Ce produit n’a plus de photo depuis un retrait. Ajoutez-en une, puis revenez changer le reste.",
         "addedTitle": "Produit publié",
         "addedChecks": "Il n’est pas encore publié : un point reste à vérifier. Ouvrez « Vérifier avant publication »."
       },
@@ -910,8 +915,8 @@
       },
       "proposal": {
         "title": "Proposition d’une boutique",
-        "variant": "Pour la proposition {id} : publiez ce produit exact, et son produit général d’abord s’il est encore un brouillon, puis revenez à la proposition pour l’approuver avec lui.",
-        "variantPublished": "Pour la proposition {id} : revenez-y pour l’approuver avec ce produit.",
+        "variant": "Publiez ce produit exact, et son produit général d’abord s’il est encore un brouillon, puis revenez à la proposition pour l’approuver avec lui.",
+        "variantPublished": "Revenez à la proposition pour l’approuver avec ce produit.",
         "back": "Revenir à la proposition"
       },
       "daily": {
@@ -985,9 +990,9 @@
         "soldPack": "En sac, bidon, carton ou lot",
         "conditions": "Les boutiques peuvent le vendre",
         "more": "Autres précisions (facultatif)",
-        "photo": "Sa photo",
+        "photo": "Ses photos",
         "submitHelp": "Publié, il est visible des boutiques et des acheteurs.",
-        "familyToo": "Son produit général « {title} » est publié avec lui, et montre la même photo.",
+        "familyToo": "Son produit général « {title} » est publié avec lui, et montre sa photo principale.",
         "familyAlong": "Son produit général « {title} » est publié avec lui.",
         "noSchema": "Cette catégorie n’est pas encore prête : publiez d’abord ses caractéristiques.",
         "toSchema": "Ouvrir cette catégorie",
@@ -1245,10 +1250,10 @@
       "openEditor": "Ouvrir l’éditeur",
       "prepared": "Produit préparé",
       "orSearch": "Si le produit exact est déjà publié, cherchez-le.",
-      "preparedDraft": "Le produit exact {id} n’est pas encore publié. Publiez-le, puis revenez ici.",
-      "preparedUnusable": "Le produit {id} ne peut pas être choisi : ce n’est pas un produit exact publié, ou il a été archivé ou fusionné.",
-      "preparedElsewhere": "Le produit exact {id} n’est pas dans la catégorie de la proposition. Choisissez-en un autre.",
-      "preparedUnreadable": "Le produit exact {id} n’a pas pu être lu. Cherchez-le ci-dessous.",
+      "preparedDraft": "Le produit préparé n’est pas encore publié. Publiez-le, puis revenez ici.",
+      "preparedUnusable": "Le produit préparé ne peut pas être choisi : ce n’est pas un produit exact publié, ou il a été archivé ou fusionné.",
+      "preparedElsewhere": "Le produit préparé n’est pas dans la catégorie de la proposition. Choisissez-en un autre.",
+      "preparedUnreadable": "Le produit préparé n’a pas pu être lu. Cherchez-le ci-dessous.",
       "openPrepared": "Ouvrir le produit exact",
       "described": "Même identité et même état que la proposition",
       "describedHelp": "Cochez seulement si c’est exactement le produit décrit, dans l’état vendu.",
@@ -1287,166 +1292,6 @@
     "confirms": "{operator} · à la confirmation",
     "takesEffect": "{operator} · prise d’effet à la confirmation",
     "decides": "{operator} · décision à la confirmation"
-  },
-  "switches": {
-    "title": "Fonctions",
-    "back": "Revenir aux fonctions",
-    "rule": "Une fonction est ouverte dans une boutique quand sa localité l’ouvre et qu’aucune zone, aucun commerce ni aucune boutique ne la ferme.",
-    "historyLink": "Historique des changements",
-    "unknownScope": "Lieu inconnu",
-    "gone": "Ce lieu n’existe plus : la liste a été actualisée.",
-    "subject": "{feature} · {scope}",
-    "scopeLine": "{kind} · {scope}",
-    "feature": {
-      "requests": "Trouve-moi ça",
-      "daily_prices": "Le Prix du Jour",
-      "buying_plans": "Plans d’achat",
-      "offer_plans": "Plans d’offre",
-      "paid_joins": "Participations payantes",
-      "ai_request_guidance": "Guidage de Trouve-moi ça",
-      "ai_price_guidance": "Guidage du Prix du Jour",
-      "ai_merchant_guidance": "Guidage des boutiques",
-      "ai_voice": "Transcription vocale",
-      "ai_embeddings": "Indexation sémantique du catalogue"
-    },
-    "scope": {
-      "locality": "Localité",
-      "zone": "Zone",
-      "merchant": "Commerce",
-      "branch": "Boutique",
-      "platform": "Plateforme"
-    },
-    "state": {
-      "on": "Activé",
-      "off": "Désactivé",
-      "none": "Aucun interrupteur",
-      "offNone": "Désactivé · aucun interrupteur",
-      "stopped": "Activé · arrêté par le budget"
-    },
-    "do": {
-      "on": "Activer",
-      "off": "Désactiver"
-    },
-    "table": {
-      "caption": "Fonctions, de la portée la plus large à la plus étroite",
-      "feature": "Fonction",
-      "where": "Où",
-      "everywhere": "Partout",
-      "state": "État",
-      "since": "Depuis",
-      "change": "Action",
-      "which": "{feature} · {scope}"
-    },
-    "paid": {
-      "dev": "Sur dev, les participations payantes sont simulées : partenaire simulé, transactions de test uniquement.",
-      "locked": "Participations payantes : activation bloquée. Le partenaire et les preuves requises doivent être validés."
-    },
-    "ai": {
-      "title": "Traitements d’IA",
-      "caption": "Les traitements d’IA, pour tout Mon Bro",
-      "feature": "Traitement",
-      "about": "Pour tout Mon Bro.",
-      "aboutDev": "Pour tout Mon Bro, sur dev.",
-      "aboutProd": "Pour tout Mon Bro, en production.",
-      "platform": "Mon Bro",
-      "prodNote": "Hors dev, activer un traitement est refusé jusqu’à l’accord pour la production ; le désactiver reste possible.",
-      "stoppedTitle": "Budget IA du mois atteint",
-      "stoppedBody": "Aucun modèle n’est appelé avant le mois suivant, même pour un traitement activé ici. Le formulaire, la recherche par mots-clés et toutes les transactions continuent.",
-      "budgetLink": "Voir le budget IA"
-    },
-    "new": {
-      "title": "Nouvel interrupteur",
-      "note": "Cet interrupteur ne remplace ni l’ajout des produits par les boutiques, ni les contrôles de compatibilité et de zone.",
-      "search": "Commerce ou boutique (facultatif)",
-      "searchHelp": "Pour un seul commerce ou une seule boutique, cherchez son nom : il s’ajoute à la liste « Où ».",
-      "found": "Résultats pour « {q} » : choisissez le commerce ou une de ses boutiques dans « Où ».",
-      "foundMore": "Premiers résultats pour « {q} » : d’autres commerces correspondent, précisez le nom pour les voir.",
-      "noMerchant": "Aucun commerce ne correspond à « {q} ».",
-      "searchUnavailable": "La recherche de commerces ne répond pas pour le moment. Réessayez.",
-      "wholeMerchant": "{name} · tout le commerce",
-      "branch": "{name} · {zone}",
-      "feature": "Fonction",
-      "where": "Où",
-      "wholeLocality": "{name} · toute la localité",
-      "zone": "Zone {name}",
-      "state": "Changement",
-      "preview": "Voir l’aperçu",
-      "unavailable": "Les localités et les zones sont indisponibles : cherchez un commerce."
-    },
-    "confirm": {
-      "on": "Activer la fonction",
-      "off": "Désactiver la fonction",
-      "aiOn": "Activer le traitement",
-      "aiOff": "Désactiver le traitement"
-    },
-    "preview": {
-      "titleOn": "Activer « {feature} »",
-      "titleOff": "Désactiver « {feature} »",
-      "off": {
-        "requests": "Les nouvelles demandes seront suspendues. Les boutiques concernées ne pourront plus répondre aux demandes ouvertes, et leurs offres en cours ne pourront plus être réservées. Les réservations déjà faites continuent.",
-        "daily_prices": "Les nouvelles publications seront suspendues. Les acheteurs ne verront plus les prix en cours des boutiques concernées, ni leurs réponses aux prix demandés. Les réservations déjà faites continuent.",
-        "buying_plans": "Les nouveaux Plans d’achat seront suspendus.",
-        "offer_plans": "Les boutiques concernées ne pourront plus publier de Plan d’offre, et personne ne pourra plus rejoindre leurs plans.",
-        "paid_joins": "Personne ne pourra plus rejoindre un Plan d’offre ici. Les boutiques pourront encore en publier."
-      },
-      "offKept": "Les enregistrements historiques restent consultables.",
-      "offKeptPlans": "Les plans déjà publiés vont jusqu’à leur date de fin avec les acheteurs qui ont payé. Si le minimum n’est pas atteint, leur argent leur revient. Les retraits et les remboursements continuent.",
-      "on": "La fonction sera ouverte ici, sauf là où une portée plus étroite la ferme.",
-      "onNarrow": "Cet interrupteur ne fermera plus la fonction ici.",
-      "onPlans": "Les acheteurs ne pourront rejoindre un plan que si la fonction « Participations payantes » est activée aussi.",
-      "onAi": "Ce traitement sera activé pour tout Mon Bro. Sur dev, seuls les cas synthétiques de l’évaluation atteignent le modèle ; les essais faits dans l’app reçoivent des réponses simulées. Une fois le budget IA du mois atteint, aucun modèle n’est appelé avant le mois suivant.",
-      "stopsTitle": "Ce qui s’arrête",
-      "stops": {
-        "ai_request_guidance": "Les acheteurs ne pourront plus chercher un produit en le décrivant avec leurs mots ou au micro.",
-        "ai_price_guidance": "Les acheteurs ne pourront plus chercher un prix en décrivant le produit avec leurs mots ou au micro.",
-        "ai_merchant_guidance": "Les boutiques ne pourront plus décrire avec leurs mots un produit à chercher, une offre privée ou les conditions d’un Plan d’offre, ni chercher un produit au micro.",
-        "ai_voice": "La transcription vocale sera suspendue. Les enregistrements vocaux en attente seront supprimés sans être transcrits.",
-        "ai_embeddings": "La recherche sémantique et l’indexation du catalogue seront suspendues."
-      },
-      "staysTitle": "Ce qui reste disponible",
-      "stays": {
-        "ai_request_guidance": "Les acheteurs termineront leur demande avec le formulaire, y compris une demande commencée avec le guidage.",
-        "ai_price_guidance": "Les acheteurs cherchent toujours un produit au clavier, par mots-clés, et voient les mêmes prix.",
-        "ai_merchant_guidance": "Mes produits, les offres privées et les Plans d’offre restent disponibles sans cette aide.",
-        "ai_voice": "La saisie au clavier reste disponible.",
-        "ai_embeddings": "La recherche exacte et par mots-clés continue, et les indexations en attente reprendront à la réactivation."
-      },
-      "moneyWaits": "Tant que chaque fonction est désactivée pour une boutique ou pour tout son commerce, l’argent de ses ventes en ligne attend : aucun versement ne part.",
-      "narrowOn": "Une portée plus étroite ne peut que fermer : rien ne s’ouvrira si une portée plus large reste fermée.",
-      "simulated": "Sur dev, seules des participations simulées sont possibles, avec le partenaire simulé.",
-      "noReturn": "Hors dev, la réactivation est refusée jusqu’à l’accord pour la production.",
-      "noReturnPaid": "Hors dev, la réactivation est refusée tant que le partenaire et les preuves requises ne sont pas validés."
-    },
-    "inPlace": {
-      "on": "L’interrupteur existant est déjà activé.",
-      "off": "L’interrupteur existant est déjà désactivé.",
-      "noneTitle": "Aucun interrupteur ici",
-      "noneOff": "Aucun interrupteur n’ouvre cette fonction ici : elle y est déjà fermée. Rien n’a été modifié.",
-      "noneOn": "Aucun interrupteur ne ferme cette fonction ici : elle y suit déjà les portées plus larges. Rien n’a été modifié.",
-      "aiNoneOff": "Aucun interrupteur n’active ce traitement : il est déjà désactivé pour tout Mon Bro. Rien n’a été modifié.",
-      "since": "Dernier changement"
-    },
-    "locked": {
-      "title": "Activation refusée",
-      "card": "Activation bloquée hors dev",
-      "body": "Les participations payantes restent désactivées. Aucun interrupteur n’a été créé ou modifié.",
-      "aiBody": "Ce traitement d’IA reste tel qu’il était. Aucun interrupteur n’a été créé ou modifié.",
-      "checks": "Contrôles requis",
-      "checksBody": "Partenaire contractuel et preuves du parcours financier à valider.",
-      "aiChecksBody": "Évaluation des modèles, avis juridique et accord pour la production à valider.",
-      "now": "État actuel"
-    },
-    "done": {
-      "on": "Fonction activée",
-      "onNarrow": "Interrupteur activé",
-      "off": "Fonction désactivée",
-      "bodyOn": "Elle est ouverte ici, sauf là où une portée plus étroite la ferme.",
-      "bodyOff": "Les nouvelles activités sont suspendues ici.",
-      "aiOn": "Traitement activé",
-      "aiOff": "Traitement désactivé",
-      "aiBodyOn": "Il est actif pour tout Mon Bro tant que le budget IA du mois n’est pas atteint.",
-      "aiBodyOff": "Le formulaire, la recherche par mots-clés et toutes les transactions continuent sans lui."
-    }
   },
   "support": {
     "phoneSpoken": "Numéro masqué, se terminant par {suffix}",
@@ -1927,6 +1772,7 @@
     },
     "upload": {
       "chooseFile": "Choisir un fichier",
+      "chooseFiles": "Choisir des photos",
       "noFile": "Aucun fichier choisi",
       "waiting": "Le bouton s’active une fois la page chargée.",
       "missingFile": "Choisissez un fichier.",
@@ -1937,7 +1783,7 @@
       "tooSmall": "Cette photo est trop petite : 320 pixels de côté au moins."
     },
     "revoke": {
-      "title": "Retirer la photo",
+      "title": "Retirer la photo de Mon Bro",
       "leaves": "Mon Bro ne montrera plus de photo de ce produit jusqu’à ce qu’une autre soit publiée.",
       "warning": "Un retrait ne s’annule pas, et un téléphone ou une messagerie peut garder une copie de la photo. Les offres et plans déjà convenus ne la montrent plus non plus ; leur produit et leur prix ne changent pas.",
       "reason": "Motif",
@@ -1969,15 +1815,11 @@
       "team": "L’équipe Mon Bro"
     },
     "fields": {
-      "chosen": "La photo choisie",
-      "file": "Fichier",
-      "fileHelp": "JPEG, PNG ou WebP, 10 Mo au plus. Une photo que Mon Bro a le droit de montrer, jamais copiée d’un site.",
+      "fileHelp": "De 1 à 5 photos, en JPEG, PNG ou WebP, de 10 Mo au plus chacune. Des photos que Mon Bro a le droit de montrer, jamais copiées d’un site.",
       "choose": "Choisir…",
-      "kind": "Je l’ai comparée au produit. Elle montre :",
+      "kind": "J’ai comparé chaque nouvelle photo au produit. On y voit :",
       "exact": "Exactement ce produit",
       "representative": "Un produit du même genre (Mon Bro le dira aux acheteurs)",
-      "kindFamily": "Ce qu’elle montre",
-      "family": "Je l’ai comparée au produit : elle montre un produit du même genre (Mon Bro le dira aux acheteurs)",
       "rights": "Pourquoi Mon Bro peut la montrer",
       "right": {
         "owned": "Mon Bro l’a prise",
@@ -1986,21 +1828,19 @@
       },
       "source": "Qui l’a faite, ou la licence",
       "alt": "Description",
-      "altHelp": "Lue à voix haute aux personnes qui ne voient pas la photo.",
-      "missingKind": "Dites ce que montre la photo.",
-      "missingFamily": "Cochez cette case une fois la photo comparée au produit.",
+      "altHelp": "La description est lue à voix haute aux personnes qui ne voient pas la photo.",
+      "missingKind": "Dites ce qu’on y voit.",
+      "missingFamily": "Cochez cette case une fois la comparaison faite.",
       "missingRights": "Choisissez une réponse.",
-      "missingSource": "Dites qui l’a faite, ou quelle est la licence.",
+      "missingSource": "Dites qui a fait la photo, ou quelle est la licence.",
       "missingAlt": "Décrivez la photo, en 160 caractères au plus.",
-      "addTitle": "Ajouter une photo",
-      "changeTitle": "Changer la photo",
-      "put": "Mettre cette photo",
-      "noteAdd": "Elle s’affiche aussitôt dans Mon Bro.",
-      "noteChange": "Elle remplace l’ancienne aussitôt dans Mon Bro. Les offres et plans déjà convenus gardent l’ancienne : si Mon Bro n’a pas le droit de la montrer, retirez-la plutôt.",
-      "noteDraft": "Elle s’affichera dans Mon Bro quand ce produit sera publié avec elle.",
-      "sending": "Envoi du fichier…",
-      "placing": "Mise en place de la photo…",
-      "approved": "Ou une photo déjà approuvée",
+      "addTitle": "Ajouter des photos",
+      "changeTitle": "Modifier les photos",
+      "put": "Enregistrer les photos",
+      "noteDraft": "Mon Bro montrera ces photos quand ce produit sera publié avec elles.",
+      "sending": "Envoi des photos…",
+      "placing": "Mise en place des photos…",
+      "approved": "Prendre une photo déjà approuvée",
       "shows": {
         "exact": "Exactement ce produit",
         "representative": "Un produit du même genre"
@@ -2009,29 +1849,57 @@
       "unmatched": "Aucune photo ne correspond.",
       "more": "Les 100 plus récentes.",
       "unread": "Les photos déjà approuvées ne répondent pas pour le moment.",
-      "withdraw": "Retirer cette photo",
-      "placeholder": "Sans photo, sur ce site d’essai seulement",
+      "withdraw": "Retirer de Mon Bro",
       "toProduct": "Voir le produit",
-      "stoppedTitle": "Photo pas encore en place",
+      "stoppedTitle": "Photos pas encore en place",
       "stop": {
-        "notSent": "L’envoi du fichier n’a pas abouti. Réessayez.",
-        "noAnswer": "Le service n’a pas répondu. Réessayez sans changer de fichier.",
+        "notSent": "L’envoi des photos n’a pas abouti. Réessayez.",
+        "noAnswer": "Le service n’a pas répondu. Réessayez sans rien changer.",
         "lost": "Le service n’a plus ce fichier. Réessayez : il sera renvoyé.",
-        "checking": "Le fichier est arrivé, et Mon Bro le prépare encore. Réessayez dans un instant.",
+        "checking": "Les photos sont arrivées, et Mon Bro les prépare encore. Réessayez dans un instant.",
         "unconfigured": "Aucun fichier ne peut être envoyé d’ici pour le moment.",
-        "unfit": "Cette photo ne peut pas aller sur ce produit. Choisissez-en une autre.",
-        "changed": "La photo de ce produit vient d’être changée par quelqu’un d’autre. La voici. Réessayez si la vôtre doit la remplacer.",
+        "unfit": "Cette photo ne peut pas aller sur ce produit. Enlevez-la.",
+        "changed": "Quelqu’un d’autre vient de changer les photos de ce produit. Les voici. Réessayez si les vôtres doivent les remplacer.",
         "moved": "Quelqu’un d’autre vient de modifier ce produit. Réessayez.",
         "unread": "Le service n’a pas répondu. Réessayez.",
-        "archived": "Ce produit est archivé : sa photo ne change plus.",
-        "gone": "Ce produit n’existe pas ou n’est plus accessible."
+        "archived": "Ce produit est archivé : ses photos ne changent plus.",
+        "gone": "Ce produit n’existe pas ou n’est plus accessible.",
+        "oneUnfit": "Une de ces photos ne peut plus aller sur ce produit. Rechargez la page pour voir celles qu’il montre."
       },
       "far": {
-        "approved": "Votre photo est enregistrée, mais ce produit ne la montre pas encore.",
-        "saved": "Votre photo est dans le brouillon du produit, pas encore publiée."
+        "approved": "Les nouvelles photos sont enregistrées, mais pas encore sur ce produit.",
+        "saved": "Ces changements sont dans le brouillon du produit, pas encore publiés.",
+        "some": "Une partie des nouvelles photos est enregistrée, mais pas encore sur ce produit.",
+        "earlier": "La liste d’avant est dans le brouillon du produit, pas encore publiée."
       },
       "maybeTitle": "Envoi sans réponse",
-      "maybe": "Le service n’a pas répondu. Réessayez : la photo ne sera mise qu’une fois."
+      "maybe": "Le service n’a pas répondu. Réessayez : chaque photo ne sera mise qu’une fois.",
+      "noteNow": "Mon Bro montre ces photos aussitôt. Les offres et plans déjà convenus gardent les leurs."
+    },
+    "list": {
+      "title": "Photos du produit, dans l’ordre",
+      "add": "Ajouter des photos",
+      "main": "Photo principale",
+      "lead": "Mettre en premier",
+      "remove": "Enlever",
+      "number": "photo {number}",
+      "nth": "{title}, photo {number}",
+      "chosen": "Photo {number}, choisie",
+      "full": "5 photos : c’est le maximum. Enlevez-en une pour en ajouter une autre.",
+      "over": "5 photos au plus : les dernières n’ont pas été ajoutées.",
+      "bare": "Ajoutez au moins une photo.",
+      "rights": "Pourquoi Mon Bro peut les montrer",
+      "right": {
+        "owned": "Mon Bro les a prises",
+        "licensed": "Mon Bro a une licence",
+        "permission": "Leur propriétaire l’a permis"
+      },
+      "source": "Qui les a faites, ou la licence",
+      "off": "Enlever ne change que ce produit. Une photo que Mon Bro n’a pas le droit de montrer se retire partout :",
+      "least": "Un produit garde au moins une photo. Une photo que Mon Bro n’a pas le droit de montrer se retire partout :",
+      "count": "Photos : {count} sur 5.",
+      "same": "Une photo déjà dans la liste n’est pas ajoutée une seconde fois.",
+      "apart": "Ces photos sont celles du brouillon, pas encore publiées."
     }
   },
   "vocabulary": {

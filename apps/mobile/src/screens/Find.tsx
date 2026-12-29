@@ -27,6 +27,7 @@ import { entryLine } from "../requests/termWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
+import { ProductPhotos, type ProductPhotosWords, type ShownPhoto } from "../ui/CatalogPhotos.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius, touch } from "../ui/theme.ts";
@@ -75,6 +76,48 @@ export function EntryPhoto({ entry, size, quiet = false }: { entry: BuyerEntry; 
   );
 }
 
+/** The words of a product's photos on its own page. */
+export const photosWords = (): ProductPhotosWords => ({
+  one: tb("find.photoOne"),
+  nth: (n, total) => tb("find.photoNth", { n, total }),
+  all: (total) => tb("find.photoAll", { total }),
+  next: tb("find.photoNext"),
+  hint: tb("compare.itemPhotoHint"),
+  larger: tb("compare.itemPhotoLarger"),
+  whole: tb("compare.itemPhotoWhole"),
+  loading: tb("prefs.loading"),
+  failed: tb("find.photoFailed"),
+  retry: tb("compare.retry"),
+  close: tb("compare.sortClose"),
+});
+
+/** All the photos a product's own page read (1 to 5, the main one first), or its main one alone. */
+const photosOf = (entry: BuyerEntry) => entry.photos ?? (entry.image ? [entry.image] : []);
+
+/** Whether its photos take a row of their own, under its words. */
+export const severalPhotos = (entry: BuyerEntry) => photosOf(entry).length > 1;
+
+/** They as the page and the sheet draw them: the small copy, but for one alone across the page, and a plan's first. */
+export const shownPhotos = (entry: BuyerEntry, size: PhotoSize): ShownPhoto[] =>
+  photosOf(entry).map((photo, index, { length }) => {
+    const kind = tb(`find.photoKind.${photo.kind}`);
+    const alone = length === 1 && size === "wide";
+    return {
+      small: alone ? photo.wide : index === 0 && size === "card" ? photo.card : photo.thumb,
+      large: photo.wide,
+      kind,
+      spoken: photoSpoken(photo.alt, kind),
+    };
+  });
+
+/** The same on the product's own page, where they open large: the one photo in its place, or several in a
+ * row (src/ui/CatalogPhotos.tsx). A line and a card keep `EntryPhoto`: they have their own press. */
+export function EntryPhotos({ entry, size }: { entry: BuyerEntry; size: PhotoSize }) {
+  const photos = shownPhotos(entry, size);
+  if (photos.length === 0) return <EntryPhoto entry={entry} size={size} />;
+  return <ProductPhotos photos={photos} size={size} words={photosWords()} testID={`find-photo-${entry.id}`} />;
+}
+
 /** Mes zones under the words, as F02 draws them. */
 export function FindZones({ zones }: { zones: readonly string[] }) {
   return (
@@ -90,20 +133,29 @@ export function FindZones({ zones }: { zones: readonly string[] }) {
 /** A catalog product's head, as every handoff 4 frame draws it (`.mediahead`): its title and lines
  * beside the photo's column, their tops aligned; the photo under them, across the card, when the
  * text is large for the screen. A badge or label over the product sits above the head, not in it.
- * `photoHidden`: a card read as one (B22's) doesn't read the photo again. */
+ * `photoHidden`: a card read as one (B22's) doesn't read the photo again. `opens`: the product's own page,
+ * with all its photos. */
 export function MediaHead({
   photo,
   photoHidden = false,
+  opens = false,
   testID,
   children,
 }: {
   photo: BuyerEntry;
   photoHidden?: boolean;
+  opens?: boolean;
   testID?: string | undefined;
   children: ReactNode;
 }) {
   return (
-    <HeadLayout testID={testID} photo={(size) => <EntryPhoto entry={photo} size={size} quiet={photoHidden} />}>
+    <HeadLayout
+      testID={testID}
+      several={opens && severalPhotos(photo)}
+      photo={(size) =>
+        opens ? <EntryPhotos entry={photo} size={size} /> : <EntryPhoto entry={photo} size={size} quiet={photoHidden} />
+      }
+    >
       {children}
     </HeadLayout>
   );
@@ -111,15 +163,17 @@ export function MediaHead({
 
 /** A product in two lines, each said once: its title, then its brand and what the catalog fixes of it,
  * or the shop that offers it (`line`), beside its photo when the catalog has one (T71). With none
- * there's no empty frame. */
+ * there's no empty frame. `opens`: the page is about this product alone, and shows all its photos. */
 export function ProductLines({
   entry,
   line,
+  opens = false,
   testID,
   children,
 }: {
   entry: BuyerEntry;
   line: string;
+  opens?: boolean;
   testID?: string | undefined;
   children?: ReactNode;
 }) {
@@ -131,7 +185,7 @@ export function ProductLines({
     </>
   );
   return entry.image ? (
-    <MediaHead photo={entry} testID={testID}>
+    <MediaHead photo={entry} opens={opens} testID={testID}>
       {words}
     </MediaHead>
   ) : (

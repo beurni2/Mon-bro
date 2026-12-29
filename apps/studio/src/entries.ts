@@ -244,22 +244,33 @@ export function attributesLine(attributes: readonly Attribute[]): string {
 
 const listed = (values: readonly string[]) => values.join(" · ");
 
-/** What a new version says of its photo when it isn't the published one's, or null. */
-function photoChange(before: EntryVersion, after: EntryVersion, withdrawn: boolean): string | null {
-  const photo = ({ image, placeholder }: EntryVersion) =>
-    `${image?.id ?? ""}/${image?.kind ?? ""}/${String(placeholder === true)}`;
-  if (photo(after) === photo(before)) return null;
-  if (after.image === undefined) return t("catalog.entries.change.photoNone");
-  return t(withdrawn ? "catalog.entries.change.photoWithdrawn" : "catalog.entries.change.photo");
+/** The photos a version shows, one to five, the first its main one (ADR-084): none before it's given one, or once they're
+ * all withdrawn. The version still names the main photo it had (`image`). */
+export const imagesOf = (version: EntryVersion): NonNullable<EntryVersion["images"]> => version.images ?? [];
+
+/** Whether it showed a photo, all withdrawn since (cat §4.3). */
+export const withdrawnIn = (version: EntryVersion): boolean =>
+  version.image !== undefined && imagesOf(version).length === 0;
+
+/** What a new version says of its photos when they aren't the published one's, or null. */
+function photoChange(before: EntryVersion, after: EntryVersion): string | null {
+  // Withdrawn, a version is told by the main photo it named.
+  const named = (version: EntryVersion) => (withdrawnIn(version) ? [version.image] : imagesOf(version));
+  const photos = (version: EntryVersion) =>
+    JSON.stringify([named(version).map((one) => [one?.id, one?.kind]), version.placeholder === true]);
+  if (photos(after) === photos(before)) return null;
+  if (withdrawnIn(after)) return t("catalog.entries.change.photoWithdrawn");
+  if (imagesOf(after).length === 0) return t("catalog.entries.change.photoNone");
+  return t("catalog.entries.change.photo");
 }
 
 /** What a new version changes from the published one, line by line, as Studio states it before and
  * after publishing (F21's "Changement publié"). After a first publication the contract lets only the
  * title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly
  * allowed condition change, and answers MATERIAL_CHANGE for the rest (T64; CAT-07). Studio still
- * compares every field of the content, so nothing it says is unchanged is assumed. A photo withdrawn
- * since the new version named it is said so (cat §4.3). */
-export function changesOf(before: EntryVersion, after: EntryVersion, imageWithdrawn = false): readonly string[] {
+ * compares every field of the content, so nothing it says is unchanged is assumed. Photos withdrawn
+ * since the new version named them are said so (cat §4.3). */
+export function changesOf(before: EntryVersion, after: EntryVersion): readonly string[] {
   const lines: string[] = [];
   if (after.title !== before.title) lines.push(t("catalog.entries.change.title", { value: after.title }));
   const field = (label: string, was: string | undefined, now: string | undefined) => {
@@ -281,7 +292,7 @@ export function changesOf(before: EntryVersion, after: EntryVersion, imageWithdr
   if (added.length > 0) lines.push(t("catalog.entries.change.aliasesAdded", { values: listed(added) }));
   const removed = before.aliases.filter((a) => !after.aliases.includes(a));
   if (removed.length > 0) lines.push(t("catalog.entries.change.aliasesRemoved", { values: listed(removed) }));
-  const photo = photoChange(before, after, imageWithdrawn);
+  const photo = photoChange(before, after);
   if (photo !== null) lines.push(photo);
   if (after.gtin !== before.gtin) {
     lines.push(
@@ -325,10 +336,10 @@ export function changesOf(before: EntryVersion, after: EntryVersion, imageWithdr
   return lines;
 }
 
-/** Whether its photo is all that a draft changes from the published version: such a draft is published as the photo is
- * put on the product (ADR-082). */
+/** Whether its photos are all that a draft changes from the published version: such a draft is published as they're put
+ * on the product (ADR-082). */
 export function photoAlone(published: EntryVersion, draft: EntryVersion): boolean {
-  const photo = photoChange(published, draft, false);
+  const photo = photoChange(published, draft);
   return changesOf(published, draft).every((line) => line === photo);
 }
 

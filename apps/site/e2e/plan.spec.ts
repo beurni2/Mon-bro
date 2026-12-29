@@ -164,6 +164,14 @@ test("W01 / Paiement intégral, avec des frais: what's paid now, the fees apart,
   await expect(page.getByText("Photo représentative")).toBeVisible();
 });
 
+test("W01 / Aucun acheteur: prices that start at the minimum (T31)", async ({ page }) => {
+  await open(page, "from_minimum");
+  expect(await shown(page)).toMatch(
+    /Prix collectif provisoire 13 500 F CFA 0\/30 paiements confirmés Encore 20 pour atteindre 12 000 F CFA 10 à 19 acheteurs 13 500 F CFA Maximum 20 à 29 12 000 F CFA 30 10 000 F CFA Objectif /u,
+  );
+  await accessible(page);
+});
+
 test("W01 / Aucun acheteur, Dernier palier atteint, Pas encore ouvert: what the price is before, at its lowest, and before the opening", async ({
   page,
 }) => {

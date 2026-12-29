@@ -1,13 +1,13 @@
-// The square of an approved photo offered as a choice (cat §4.1; T71), in a small size beside its words: its smallest
-// derivative from the storage origin alone, whole on the neutral ground, or an empty square. Its description is the
-// choice's own words, so the image says nothing more. A plain `img`, as a photo's own (./photo-square.tsx).
+// The square of an approved photo in a small size (cat §4.1; T71): its smallest derivative from the storage origin
+// alone, whole on the neutral ground, or an empty square. Beside its own words the image says nothing more; alone, it's
+// given its description (`alt`). A plain `img`, as a photo's own (./photo-square.tsx).
 import { Icon } from "../../icons.tsx";
 
 const SIDE = 64;
 
-export function ChoiceImage({ url }: { readonly url: string | null }) {
+export function ChoiceImage({ url, alt = "" }: { readonly url: string | null; readonly alt?: string }) {
   return url === null ? (
-    <span className="thumb" aria-hidden="true">
+    <span className="thumb" {...(alt === "" ? { "aria-hidden": true } : { role: "img", "aria-label": alt })}>
       <Icon name="photo" />
     </span>
   ) : (
@@ -15,7 +15,7 @@ export function ChoiceImage({ url }: { readonly url: string | null }) {
     <img
       className="choicethumb"
       src={url}
-      alt=""
+      alt={alt}
       width={SIDE}
       height={SIDE}
       loading="lazy"

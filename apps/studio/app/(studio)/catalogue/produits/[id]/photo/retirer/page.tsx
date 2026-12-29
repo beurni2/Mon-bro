@@ -1,16 +1,24 @@
 // S02 / Retirer la photo d'un produit (studio §12; cat §4.3; ADR-046, ADR-082; T6, T7, T9, T72): from its page's
-// « Retirer », for an administrator. It reads the product (getStudioCatalogEntry), then the photo named by its address
-// (`?photo=`), or else the one Mon Bro shows of it (getStudioCatalogImage), with every product that shows it, since a
-// photo withdrawn leaves each of them. The steps are in ./flow.tsx. A product the API doesn't show, or one with no photo, leads to its own page, which says so;
-// another role than an administrator's gets the refused state; a session the API no longer takes (401) is signed out at
-// /deconnexion.
+// « Retirer de Mon Bro », for an administrator. It reads the product (getStudioCatalogEntry), then the photo named by its
+// address (`?photo=`; the main one is named when none is) (getStudioCatalogImage), with every product that shows it,
+// since a photo withdrawn leaves each of them. The steps are in ./flow.tsx. A product the API doesn't show, or one with
+// no photo, leads to its own page, which says so; another role than an administrator's gets the refused state; a session
+// the API no longer takes (401) is signed out at /deconnexion.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type CatalogEntryBody } from "../../../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../../../src/cookies.ts";
-import { entryHref, entryIdOf, entryPlaceOf, latest, removalHref, titleOf } from "../../../../../../../src/entries.ts";
+import {
+  entryHref,
+  entryIdOf,
+  entryPlaceOf,
+  imagesOf,
+  latest,
+  removalHref,
+  titleOf,
+} from "../../../../../../../src/entries.ts";
 import { t } from "../../../../../../../src/page-strings.ts";
 import { photoIdOf, shownPhoto } from "../../../../../../../src/photos.ts";
 import { allows } from "../../../../../../../src/roles.ts";
@@ -24,6 +32,9 @@ import { RevokeFlow } from "./flow.tsx";
 import { unsent } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("photos.revoke.title") };
+
+/** Whether these are that photo alone. */
+const only = (ids: readonly string[] | undefined, id: string): boolean => ids?.length === 1 && ids[0] === id;
 
 export default async function RemovePhotoPage({
   params,
@@ -56,9 +67,12 @@ export default async function RemovePhotoPage({
   // Its own page says what's wrong: missing, not for this role, not answered, or without a photo.
   if (result?.ok !== true) redirect(back);
   const entry = result.data;
-  const now = (entry.published ?? latest(entry))?.image?.id;
-  const named = photoIdOf(query["photo"]) ?? now;
-  if (named === undefined) redirect(back);
+  const [now, last] = [entry.published ?? latest(entry), latest(entry)].map((version) =>
+    version === undefined ? [] : imagesOf(version).map((image) => image.id),
+  );
+  const named = photoIdOf(query["photo"]);
+  // Its address names the photo from now on: once that one is withdrawn, this page read again is still about it.
+  if (named === null) redirect(now?.[0] === undefined ? back : removalHref(id, place, now[0]));
   if (roles !== null && !allows(roles, "revokeCatalogImage")) {
     return (
       <>
@@ -99,8 +113,9 @@ export default async function RemovePhotoPage({
       product={{
         id: entry.id,
         title: titleOf(entry),
-        leaves: entry.published?.image?.id === photo.id,
-        needs: latest(entry)?.image?.id === photo.id,
+        shows: [...(now ?? []), ...(last ?? [])].includes(photo.id),
+        leaves: entry.published !== undefined && only(now, photo.id),
+        needs: only(last, photo.id),
       }}
       square={<ProductPhoto photo={shownPhoto(photo)} />}
       place={place}

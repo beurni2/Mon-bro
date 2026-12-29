@@ -19,7 +19,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { FeatureSwitchListBody, LocalityListBody, ShopPageBody, OverviewBody } from "../../../../src/api.ts";
 import { askedBy } from "../../../../src/live-search.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/switch-strings.ts";
 import {
   aiPick,
   aiSwitches,

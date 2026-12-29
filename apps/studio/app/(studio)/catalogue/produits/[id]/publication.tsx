@@ -35,6 +35,7 @@ import { ReasonField } from "../../../reason-field.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { StatusPanel } from "../../../status.tsx";
 import { OperatorLine } from "../../../viewer-access.tsx";
+import { ChoiceImage } from "../../photo-choice.tsx";
 import { CardPhoto } from "../card-photo.tsx";
 import { ChangesList, type Changes } from "./changes.tsx";
 import { Doubt, ProblemPanel } from "./problem.tsx";
@@ -77,6 +78,8 @@ export function ChecksView({ record, place, canEdit, state, act, pending }: Step
   const stop = duplicatesStop(preview, refusedNamed);
   const passed = CHECKS.filter((check) => preview.checks.some((c) => c.check === check && c.passed));
   const edit = entryHref(record.id, place, "modifier");
+  // One of its draft's photos was withdrawn since, and others are left: saved again, it keeps those (ADR-084).
+  const photosLeft = (preview.card.images ?? []).length > 0;
   return (
     <>
       <PageHead title={t("catalog.entries.preview.titleBlocked")}>
@@ -86,11 +89,11 @@ export function ChecksView({ record, place, canEdit, state, act, pending }: Step
         <div className="record-main">
           <ul className="checks" aria-label={t("catalog.entries.preview.titleBlocked")}>
             {blocking.map((check) => (
-              <ToCorrect key={check} check={check} stop={stop}>
+              <ToCorrect key={check} words={wordsFor(check, stop, photosLeft)}>
                 {check === "duplicates" ? <Duplicates preview={preview} record={record} /> : null}
                 {check === "image" && canEdit ? (
                   <Link className="link-button" href={entryHref(record.id, place, "photo")} prefetch={false}>
-                    {t("catalog.entries.entry.photoAdd")}
+                    {t(photosLeft ? "photos.fields.changeTitle" : "photos.fields.addTitle")}
                   </Link>
                 ) : null}
               </ToCorrect>
@@ -147,16 +150,11 @@ export function ChecksView({ record, place, canEdit, state, act, pending }: Step
   );
 }
 
-function ToCorrect({
-  check,
-  stop,
-  children,
-}: {
-  readonly check: BlockingCheck;
-  readonly stop: DuplicatesStop | null;
-  readonly children: ReactNode;
-}) {
-  const words = check === "duplicates" ? STOP_WORDS[stop ?? "unlisted"] : check;
+/** Which words say what a failed check asks. */
+const wordsFor = (check: BlockingCheck, stop: DuplicatesStop | null, photosLeft: boolean) =>
+  check === "duplicates" ? STOP_WORDS[stop ?? "unlisted"] : check === "image" && photosLeft ? "imageLeft" : check;
+
+function ToCorrect({ words, children }: { readonly words: ReturnType<typeof wordsFor>; readonly children: ReactNode }) {
   return (
     <li>
       <h2>{t(`catalog.entries.fix.${words}.title`)}</h2>
@@ -389,6 +387,19 @@ function CardPreviews({ card }: { readonly card: Card }) {
           </figure>
         ) : null}
       </div>
+      {/* A list shows the main one alone. */}
+      {card.images === undefined || card.images.length < 2 ? null : (
+        <div className="stack">
+          <p>{t("catalog.entries.preview.allPhotos")}</p>
+          <ul className="photo-thumbs">
+            {card.images.map(({ id, alt_text: alt, sizes }) => (
+              <li key={id}>
+                <ChoiceImage url={sizes[0]?.url ?? null} alt={alt} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

@@ -2,7 +2,7 @@
 
 The founder's request, 28 December 2026 (20:11 UTC, project chat): « in the studio i think the option phototeque there is useless and remove it, and on produits make it be so i can open a product change its photos, add it or remove it. and make sure the photo displaying does not take all the scree, make it look professionally. and also on recherche make it be i do not have to tap the button recherche before what looking for appears ».
 
-Three slices, each its own PR from `main`: the search first, because it stands alone and is quicker; then the photo; then adding a product, which the founder asked for half an hour later and which uses the photo's own steps.
+Three slices, each its own PR from `main`: the search first, because it stands alone and is quicker; then the photo; then adding a product, which the founder asked for half an hour later and which uses the photo's own steps. A fourth came with the third's approval: one to five photos per product (section 4).
 
 ## 1. Searches that answer by themselves (`web/st6-live-search`, ADR-081)
 
@@ -55,3 +55,21 @@ Before: a page for the category; one for the general product, or to create it; o
 The page's own code: each page of Studio downloads what it uses alone. The editor's form (`[id]/modifier/fields.tsx`), its second reading of an entry (`src/entry-rebase.ts`) and the comparing of phrases (`src/phrase.ts`) have their own files, and `package.json` says that a file nothing is taken from isn't needed (`sideEffects`). `e2e/whole.spec.ts` keeps each page under its budget.
 
 Tests: `src/new-product.test.ts`, `src/add-steps.test.ts` (against a small server kept in the test: every answer lost in turn), `src/photo-steps.test.ts`; `e2e/add-product.spec.ts`, `e2e/proposal-editor.spec.ts`.
+
+## 4. One to five photos per product (`web/st6-five-photos`, ADR-084)
+
+The founder, 29 December 2026 (00:41 UTC, the web thread): « also make it be a product can take 1-5 photos ». The server's part (the contract, the database, what each reader is given) is the api lane's, on `api/st6-product-photos`; the app shows them on the product's own head. This is Studio's part.
+
+- **One list** (`app/(studio)/catalogue/photo-list.tsx`), on « Modifier les photos » and on « Ajouter un produit »: up to five photos in the order buyers see them, the first « Photo principale »; « Mettre en premier » and « Enlever » on each; files, several at once, and photos already approved, together. Files past the fifth, or already in the list, are left out, and that's said on the line that counts them (« Photos : 3 sur 5. »). With five, the field goes.
+- **What T71 asks is said once** for all the new photos (this very product or one like it, why Mon Bro may show them, who made them), and each has its own description (cat §4.2), the product's name until another is typed, numbered so that no two photos have the same (`altsOf`, `src/photos.ts`). Files added later ask for the comparison again. Photos of the other kind go in with a second press.
+- **One press** (`produits/[id]/photo/steps.ts`): the files are sent one after the other, the new photos approved together, their public sizes waited for, then the whole list saved with `image_ids` and published when it's all that changes. An order or a removal alone sends and approves nothing. Unchanged, the press leads back to the product, unless it has a draft: those are then the draft's photos, which the page says, and the press saves and publishes them. What this page saved itself is never taken for someone else's change.
+- **One photo that stops** (a file the service refuses, one that no longer fits the product) is said at its line; the others keep what they reached, and the next press takes up from there (T54). A photo approved is listed as such, whatever a later look comes to: what was said of it no longer changes, and once taken off the list it's offered back.
+- **A product keeps at least one.** « Enlever » takes a photo off this product alone; « Retirer de Mon Bro » (cat §4.3) stays the way to stop showing one anywhere, from the product's « Ce que Mon Bro a noté », and is offered under the list for each photo taken off it. Withdrawing one of several leaves the others: the page no longer says that the product has none, nor asks for another.
+- **The product's page** shows the main one at a card's size and the others small under the title « Photos », what they show, and the draft's under them when they differ (`record.tsx`). It reads `images`, what a version shows now; a version that names a photo and shows none had them withdrawn. The preview before a publication shows them all under the cards, whose lists show the main one alone.
+- **A draft with a photo withdrawn since**, others left, fails the check `image`: « Une photo a été retirée », with the way to « Modifier les photos », where the press saves those left.
+- **« Ajouter un produit »** takes the same list. A new general product still shows the main photo alone, as one like it (cat §4.1): the same file a second time when it's exact.
+- **`dev`'s placeholder** is no longer offered there: the list is of photos. A product seeded with it keeps it until photos are put on it.
+- **The words of Réglages › Fonctions** move to a file of their own (`strings/studio.switches.json`, `src/switch-strings.ts`): every page downloads `studio.json` whole, and « Ajouter un produit » with the list went past its 206 KB of scripts (`e2e/whole.spec.ts`). Nothing else of it changes.
+- **Codes leave the sentences** they were still in (ADR-073): the exact product prepared for a proposal, and « Clé du Prix du Jour ».
+
+Tests: `src/photos.test.ts`, `src/photo-steps.test.ts`, `src/add-steps.test.ts`, `src/new-product.test.ts`, `src/entries.test.ts`; `e2e/photos.spec.ts`, `e2e/add-product.spec.ts`, `e2e/entries.spec.ts`, `e2e/editor.spec.ts`, `e2e/proposal-editor.spec.ts`. Then the whole path against the real server (the api lane's branch, on one machine): a product added with three photos, put in another order, two files and an approved one added, the main one withdrawn while a draft named it, its draft saved with those left and published.

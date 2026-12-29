@@ -13,6 +13,7 @@
 import { folded } from "../prefs/search.ts";
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
+import { sizeFor, WIDE_POINTS } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isBranchProductBatch,
@@ -56,8 +57,12 @@ export type OwnCard = {
   image?: OwnImage | undefined;
 };
 
-/** One variant read alone (F06): its card and the conditions a branch may register it in. */
-export type OwnVariant = OwnCard & { conditions: Condition[]; archived: boolean };
+/** One of a variant's photos on its own page, with the copy that opens large. */
+export type OwnPhoto = OwnImage & { large: string };
+
+/** One variant read alone (F06): its card, all its photos (1 to 5, the main one first; none in a copy an older app
+ * kept on the phone), and the conditions a branch may register it in. */
+export type OwnVariant = OwnCard & { photos?: OwnPhoto[]; conditions: Condition[]; archived: boolean };
 
 /** A registration, as Mes produits reads it. */
 export type OwnProduct = {
@@ -90,6 +95,12 @@ export function ownImage(image: NonNullable<Summary["image"]>): OwnImage {
   const size = sizes.find((one) => one.width >= PHOTO_PIXELS) ?? sizes.at(-1);
   return { kind: image.kind, alt: image.alt_text, url: size?.url ?? "" };
 }
+
+/** The large copy is the buyer's: as wide as a phone (T52). */
+const ownPhoto = (image: NonNullable<Summary["image"]>): OwnPhoto => ({
+  ...ownImage(image),
+  large: sizeFor(image.sizes, WIDE_POINTS),
+});
 
 export function ownCard(summary: Summary): OwnCard {
   return {
@@ -224,7 +235,12 @@ export const variantEntryQuery = (send: Send, entryId: string) => async (): Prom
   const entry = answer.data;
   if (entry.kind !== "variant" || entry.id !== entryId) throw new FailureError({ kind: "unavailable" });
   return {
-    data: { ...ownCard(entry), conditions: [...entry.conditions], archived: entry.status === "archived" },
+    data: {
+      ...ownCard(entry),
+      photos: (entry.images ?? (entry.image ? [entry.image] : [])).map(ownPhoto),
+      conditions: [...entry.conditions],
+      archived: entry.status === "archived",
+    },
     at: answer.at,
   };
 };

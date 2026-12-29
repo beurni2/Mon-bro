@@ -381,7 +381,6 @@ describe("one plan", () => {
       ["verifying", "being_paid", 1],
       ["verifying", "free", 1],
       ["verifying", "close.listed", 31],
-      ["running", "tiers.2.current", false],
       ["running", "if_cancelled.buyers", 23],
       ["verifying", "if_cancelled.buyers", 29],
       ["unsuccessful", "tiers.0.current", true],
@@ -409,6 +408,9 @@ describe("one plan", () => {
       const value = changed(answer(name), path, to);
       expect(pickPlan(value), `${name} ${path} ${JSON.stringify(to)}`).toBeNull();
     }
+    const { tiers: prices } = answer("running") as { tiers: readonly Body[] };
+    const none = prices.map((tier) => ({ ...tier, current: false }));
+    expect(pickPlan({ ...answer("running"), tiers: none }), "no price that holds").toBeNull();
     // The price that holds is the one for the payments confirmed (T36, T37), though the places add up.
     expect(
       pickPlan({ ...answer("running"), confirmed: 18, free: 9, if_cancelled: { buyers: 18, back_xof: 54_000 } }),
@@ -424,6 +426,32 @@ describe("one plan", () => {
     other["tiers"] = tiers.map((tier, index) => ({ ...tier, current: index === 0 }));
     other["final_xof"] = tiers[0]?.["unit_xof"];
     expect(pickPlan(other)).toBeNull();
+  });
+
+  it("is read with prices that start at its minimum, the first until that many have paid (T31)", () => {
+    const running = answer("running");
+    const { minimum, places } = running as { minimum: number; places: number };
+    const tiers = (current: boolean) => [
+      { from: minimum, to: places - 1, unit_xof: 13_500, current },
+      { from: places, to: places, unit_xof: 10_000, current: !current },
+    ];
+    const few = (confirmed: number, prices: readonly Body[]): Body => ({
+      ...running,
+      tiers: prices,
+      confirmed,
+      free: places - confirmed - Number(running["being_paid"]),
+      if_cancelled: { buyers: confirmed, back_xof: confirmed * 3_000 },
+    });
+    for (const confirmed of [0, minimum - 1, minimum]) {
+      expect(pickPlan(few(confirmed, tiers(true)))?.prices, String(confirmed)).toMatchObject([
+        { from: minimum, current: true },
+        { from: places, current: false },
+      ]);
+    }
+    const alone = [{ from: minimum, to: places, unit_xof: 13_500, current: true }];
+    expect(pickPlan(few(0, alone))?.prices).toHaveLength(1);
+    expect(pickPlan(few(3, tiers(false))), "a lower price before its number is there").toBeNull();
+    expect(pickPlan({ ...few(3, tiers(true)), minimum: minimum + 1 }), "another start").toBeNull();
   });
 
   it("is read with nobody in it, and once nothing is left that its stock could lack", () => {

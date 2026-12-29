@@ -1,7 +1,7 @@
 "use client";
-// The field of one file to send (S02's photo, S07's proof): the browser's own field lies, unseen, over a button in
-// French, so its picker, its focus and a file dropped on it stay the browser's. Under it, the file's name, what's
-// wrong with it, and what may be sent.
+// The field of a file to send (S07's proof), or of several (S02's photos): the browser's own field lies, unseen, over a
+// button in French, so its picker, its focus and a file dropped on it stay the browser's. Under it, one file's name,
+// what's wrong, and what may be sent.
 import type { ReactNode, Ref } from "react";
 
 import { t } from "../../src/strings.ts";
@@ -10,6 +10,7 @@ export function FileField({
   label,
   field,
   types,
+  multiple = false,
   fileName,
   held,
   problem,
@@ -21,6 +22,8 @@ export function FileField({
   readonly label: string;
   readonly field: Ref<HTMLInputElement>;
   readonly types: readonly string[];
+  /** Several at once: the page lists them itself. */
+  readonly multiple?: boolean;
   /** The name of the file in the field, as the page shows it. */
   readonly fileName: string | null;
   /** While a send is taken up again, the file stays in the field, named and not to be changed. */
@@ -29,7 +32,7 @@ export function FileField({
   readonly problem: string | null;
   readonly help: string;
   readonly disabled: boolean;
-  readonly onChoose: (file: File | null) => void;
+  readonly onChoose: (files: readonly File[]) => void;
   /** More to know before choosing, under the help. */
   readonly children?: ReactNode;
 }) {
@@ -47,21 +50,24 @@ export function FileField({
             name="file"
             type="file"
             accept={types.join(",")}
+            multiple={multiple}
             aria-labelledby="file-label file-button"
             aria-invalid={problem !== null}
-            aria-describedby="file-name file-error file-help"
+            aria-describedby={multiple ? "file-error file-help" : "file-name file-error file-help"}
             // Its label opens it even hidden.
             disabled={disabled || held}
             onChange={(event) => {
-              onChoose(event.target.files?.[0] ?? null);
+              onChoose(Array.from(event.target.files ?? []));
             }}
           />
           <span id="file-button" className="secondary-button" aria-hidden="true">
-            {t("photos.upload.chooseFile")}
+            {t(multiple ? "photos.upload.chooseFiles" : "photos.upload.chooseFile")}
           </span>
-          <span id="file-name" className="secondary code">
-            {fileName ?? t("photos.upload.noFile")}
-          </span>
+          {multiple ? null : (
+            <span id="file-name" className="secondary code">
+              {fileName ?? t("photos.upload.noFile")}
+            </span>
+          )}
         </div>
         <p id="file-error" className="field-error" role="alert">
           {problem}

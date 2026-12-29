@@ -29,7 +29,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
-import { EntryPhoto } from "./Find.tsx";
+import { EntryPhotos } from "./Find.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Outcome, OutcomeDock } from "./PlanOutcome.tsx";
 import {
@@ -405,7 +405,7 @@ export function PlanPage({
       {view && !outcome && !over ? (
         <>
           {view.simulated ? <Simulated /> : null}
-          <EntryPhoto entry={view.entry} size="card" />
+          <EntryPhotos entry={view.entry} size="card" />
           <View>
             <Txt variant="section">
               {view.entry.title}

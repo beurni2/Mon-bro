@@ -22,7 +22,7 @@ import {
 } from "../../../../../src/api.ts";
 import { idOf } from "../../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { entryIdOf, titleOf } from "../../../../../src/entries.ts";
+import { entryIdOf, imagesOf, titleOf } from "../../../../../src/entries.ts";
 import { proposalValues, schemaOf } from "../../../../../src/entry-form.ts";
 import type { OfferedFamily } from "../../../../../src/new-product.ts";
 import { t } from "../../../../../src/page-strings.ts";
@@ -200,7 +200,7 @@ export default async function NewProductPage({
         required: version?.required_attribute_keys ?? [],
         aliases: version?.aliases ?? [],
         draft: family.published === undefined ? family.version : null,
-        pictured: version?.image !== undefined,
+        pictured: version !== undefined && imagesOf(version).length > 0,
         ...(family.category_id === category ? {} : { schema: schemaOf(items, family.category_id) }),
       };
     });

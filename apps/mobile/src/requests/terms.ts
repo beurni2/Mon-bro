@@ -52,6 +52,8 @@ export type ComposeProduct = {
   /** A model's brand; none for a family or a generic entry. */
   brand?: string | undefined;
   image?: BuyerImage | undefined;
+  /** All its photos, the first the same as `image`. */
+  photos?: readonly BuyerImage[] | undefined;
   stated: readonly Stated[];
   /** A family's attributes that every request for it states (cat §2.1); none for a model. */
   required: readonly string[];

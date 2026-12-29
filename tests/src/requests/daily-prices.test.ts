@@ -10,6 +10,7 @@ import { Catalog, word } from "../catalog/published.ts";
 import { Counter, idOf, type Seller } from "../counter/counter.ts";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
+import { approvedImage, nextVersion } from "../pro/campaign-rows.ts";
 import { DailyPrices, HOUR_MS } from "../pro/daily-prices.ts";
 import { addBranch, checkApproved } from "../pro/shops.ts";
 
@@ -226,6 +227,25 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
     });
     expect(await compare(other, near.id, far.id)).toMatchObject({ shops: 1, range: { lowest_xof: 7_000 } });
     expect(await compare(oil, far.id)).toMatchObject({ shops: 1, range: { lowest_xof: 7_900, highest_xof: 7_900 } });
+  });
+
+  it("shows every photograph of the pack, and its first alone on the list's card (ADR-084)", async () => {
+    const pack = await daily.pack();
+    const at = await daily.shop([pack]);
+    await daily.confirm(at, pack, 2_000);
+    expect(await compare(pack, at.zoneId)).not.toHaveProperty("images");
+    const AT = "2026-12-02T08:45:00Z";
+    const photos = await kit.sql.begin(async (tx) => {
+      const made = [await approvedImage(tx, admin.id, AT), await approvedImage(tx, admin.id, AT)] as const;
+      await nextVersion(tx, pack, { by: admin.id, at: AT, imageId: made[0], moreImageIds: [made[1]] });
+      return made;
+    });
+    const shown = await compare(pack, at.zoneId);
+    expect(listOf(shown, "images").map(idOf)).toEqual(photos);
+    expect(listOf(shown, "images")[0]).toEqual((shown["variant"] as Json)["image"]);
+    const [listed] = listOf(await read("", [at.zoneId]), "items");
+    expect(idOf((listed?.["variant"] as Json)["image"] as Json)).toBe(photos[0]);
+    expect(JSON.stringify(listed)).not.toContain(photos[1]);
   });
 
   it("orders equal amounts by the latest confirmation, then by id", async () => {

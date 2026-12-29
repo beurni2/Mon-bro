@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
+import { formatAmount } from "@monbro/domain/format";
 import { ImageResponse } from "next/og";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -26,11 +27,14 @@ function imageOf(one: Plan): PlanImage {
 }
 /** What the image says, its spaces made plain. */
 const said = (one: Plan) => JSON.parse(JSON.stringify(imageOf(one)).replace(/\u00A0/gu, " ")) as PlanImage;
+/** An amount as the image writes it, for the contract's own examples. */
+const amount = (xof: number | undefined) => formatAmount(xof ?? 0).replace(/\s/gu, " ");
 const everyWord = (one: Plan): string => JSON.stringify(said(one));
 
 describe("planImage", () => {
   it("says the provisional price with the most a buyer can pay, what is paid now, the count and its hour", () => {
-    expect(said(plan("deposit"))).toEqual({
+    const fan = plan("deposit");
+    expect(said(fan)).toEqual({
       head: "Plan d’offre",
       product: "Ventilateur sur pied 16 pouces",
       facts: null,
@@ -40,7 +44,7 @@ describe("planImage", () => {
         label: "Prix collectif provisoire",
         main: "13 500 F CFA",
         amount: true,
-        lines: ["Maximum · 15 000 F CFA", "Acompte · 3 000 F CFA", "17/30 paiements confirmés"],
+        lines: [`Maximum · ${amount(fan.steps[0]?.priceXof)}`, "Acompte · 3 000 F CFA", "17/30 paiements confirmés"],
       },
       foot: "Simulation — aucun argent réel · 3 décembre à 10 h · Voir le prix actuel dans Mon Bro",
     });
@@ -69,7 +73,7 @@ describe("planImage", () => {
     expect(said(rice).facts).toBeNull();
     expect(said(unsaid).facts).toBe("sac de 25 kg");
     expect(said({ ...unsaid, condition: "used" }).facts).toBe("D’occasion · sac de 25 kg");
-    expect(said(rice).panel.lines[1]).toBe("Paiement intégral · 14 000 F CFA");
+    expect(said(rice).panel.lines[1]).toBe(`Paiement intégral · ${amount(rice.steps[0]?.priceXof)}`);
     const { payment } = rice;
     expect(said({ ...rice, payment: { ...payment, feesXof: 150, totalXof: 14_150 } }).panel.lines[1]).toBe(
       "Paiement et frais · 14 150 F CFA",
@@ -82,12 +86,13 @@ describe("planImage", () => {
   });
 
   it("says no price of the moment before the opening: when it opens, and the most it can be", () => {
-    const { panel, foot } = said(plan("scheduled"));
+    const solar = plan("scheduled");
+    const { panel, foot } = said(solar);
     expect(panel).toEqual({
       label: "Ouvre le",
       main: "2 décembre à 10 h",
       amount: false,
-      lines: ["Maximum · 85 000 F CFA", "Acompte · 15 000 F CFA"],
+      lines: [`Maximum · ${amount(solar.steps[0]?.priceXof)}`, "Acompte · 15 000 F CFA"],
     });
     expect(foot).toMatch(/ · Voir le plan dans Mon Bro$/u);
   });

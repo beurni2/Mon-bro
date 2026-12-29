@@ -2360,6 +2360,49 @@ test("the lowest a plan's price can go is an amount, no higher than its price, a
   expect([undefined, last, last - 1, last + 1].map(opened)).toEqual([true, true, false, false]);
 });
 
+test("a plan's steps start at one buyer, or at the fewest it needs, and may be a single one (T31, T36)", () => {
+  type Body = Record<string, unknown>;
+  type Step = { from: number; to: number; unit_xof: number; current: boolean };
+  const fan = (examples("getCampaign") as Body[]).find(
+    (one) => one.state === "open" && (one.upfront as Body).kind === "deposit",
+  ) as Body;
+  const { amount_xof: deposit } = fan.upfront as { amount_xof: number };
+  const step = (from: number, to: number, unit_xof: number, current = false): Step => ({ from, to, unit_xof, current });
+  /** The fan's plan, 10 buyers of 30 at the fewest, with these steps and this many who have paid. */
+  const plan = (tiers: Step[], confirmed: number, next?: Body): Body => {
+    const now = tiers.find((one) => one.current)?.unit_xof ?? 0;
+    const maximum = tiers[0]?.unit_xof ?? 0;
+    return {
+      ...fan,
+      minimum: 10,
+      places: 30,
+      confirmed,
+      tiers,
+      full_for_now: confirmed === 30,
+      maximum_xof: maximum,
+      lowest_xof: tiers.at(-1)?.unit_xof,
+      provisional_xof: now,
+      balance: { now_xof: now - deposit, most_xof: maximum - deposit },
+      next,
+    };
+  };
+  const six = { missing: 6, unit_xof: 13_500 };
+  const fourteen = { missing: 14, unit_xof: 12_000 };
+  expect(isCampaign(plan([step(1, 9, 15_000, true), step(10, 30, 13_500)], 4, six))).toBe(true);
+  // Until the fewest have paid, the first step is the price now, and the next is counted from those who have.
+  expect(isCampaign(plan([step(10, 17, 13_500, true), step(18, 30, 12_000)], 4, fourteen))).toBe(true);
+  expect(isCampaign(plan([step(10, 30, 13_500, true)], 4))).toBe(true);
+  expect(isCampaign(plan([step(10, 30, 13_500, true)], 30))).toBe(true);
+  // From any other number, with places after its last step, or with a next price it doesn't have.
+  expect(isCampaign(plan([step(5, 17, 13_500, true), step(18, 30, 12_000)], 4, fourteen))).toBe(false);
+  expect(isCampaign(plan([step(10, 29, 13_500, true)], 4))).toBe(false);
+  expect(isCampaign(plan([step(10, 30, 13_500, true)], 4, fourteen))).toBe(false);
+  expect(isCampaign(plan([step(10, 17, 13_500), step(18, 30, 12_000, true)], 4, fourteen))).toBe(false);
+  expect(isCampaign(plan([], 4))).toBe(false);
+  // One alone is for the fewest the plan needs, and never what a shop publishes.
+  expect(isCampaign(plan([step(1, 30, 13_500, true)], 4))).toBe(false);
+});
+
 test("every example of a Plan d'offre passes its guard, and one whose money doesn't hold together is refused (B15, B16)", async () => {
   type Body = Record<string, unknown>;
   const pages = examples("listCampaigns") as Body[];
@@ -2375,6 +2418,7 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
   const over = named((one) => one.state === "successful");
   const tiers = fan.tiers as Body[];
   const upfront = fan.upfront as Body;
+  const balance = fan.balance as { now_xof: number; most_xof: number };
   for (const bad of [
     // The price now is there, under the maximum, and final only once decided (T28, T37).
     { provisional_xof: undefined },
@@ -2399,7 +2443,7 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
     { upfront: { ...upfront, amount_xof: 10_001, total_xof: 10_001 }, balance: { now_xof: 3_499, most_xof: 4_999 } },
     { balance: undefined },
     { balance: { now_xof: 1, most_xof: 12_000 } },
-    { balance: { now_xof: 10_500, most_xof: 10_500 } },
+    { balance: { ...balance, most_xof: balance.most_xof + 1 } },
     // The ladder is whole, each step cheaper than the one before, one of them the price now (T31).
     { tiers: undefined },
     { tiers: tiers.slice(1) },
@@ -2407,7 +2451,7 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
     { tiers: [...tiers].reverse() },
     { tiers: tiers.map((one) => ({ ...one, current: false })) },
     { tiers: tiers.map((one) => ({ ...one, current: true })) },
-    { tiers: tiers.map((one, index) => ({ ...one, current: index === 0 })) },
+    { tiers: tiers.map((one, index) => ({ ...one, current: index === tiers.length - 1 })) },
     { confirmed: 20 },
     { next: { missing: 2, unit_xof: 12_000 } },
     { next: { missing: 3, unit_xof: 10_000 } },
@@ -2645,7 +2689,14 @@ test("every example of a shop's plan passes its guard, and one that doesn't hold
     free: 38,
     problems: [],
     deposit: { least: 2_000, most: 3_000, step: 500 },
-    edition: { places: 30, highest: 15_000, lowest: 10_000, online: 3_000, counter: 7_000 },
+    // The highest price is the server's to say: the preview's own.
+    edition: {
+      places: 30,
+      highest: (says.tiers as Body[])[0]?.unit_xof,
+      lowest: 10_000,
+      online: 3_000,
+      counter: 7_000,
+    },
   });
   // What the shop lacks is said by its own word; an address that waits, by another.
   const waits = await Promise.all(
@@ -2768,7 +2819,7 @@ test("every example of a quote and of joining passes its guard, and one whose su
     { due_now_xof: 0, total_now_xof: 0 },
     { due_now_xof: 13_501, total_now_xof: 13_501 },
     { maximum_xof: 13_499 },
-    { balance: { now_xof: 10_500, most_xof: 10_500 } },
+    { balance: { now_xof: 10_500, most_xof: 10_499 } },
     { balance: undefined },
     { networks: [] },
     { networks: [{ id: "net_a" }] },
@@ -2909,4 +2960,27 @@ test("a reservation a plan made: sums that don't hold are refused, and the phone
   // Without its payment, there's no way to its money; and nothing is paid online but through a plan.
   expect(isPurchase({ ...handed, payment_id: undefined })).toBe(false);
   expect(isPurchase({ ...handed, campaign: undefined })).toBe(false);
+});
+
+test("a product's photos, on what's read about it alone: 1 to 5 in order, the first the main one; one that isn't a photo is refused (T71)", () => {
+  type Read = { image?: unknown; variant?: { image?: unknown }; images?: { id: string }[] };
+  const photographed = (operation: string) =>
+    (examples(operation) as Read[]).filter((one) => (one.images?.length ?? 0) > 1);
+  const refusesOthers = (guard: (value: unknown) => boolean, one: Read) => {
+    expect(guard(one)).toBe(true);
+    expect(guard({ ...one, images: undefined })).toBe(true);
+    expect(guard({ ...one, images: "photos" })).toBe(false);
+    expect(guard({ ...one, images: [...(one.images ?? []), { id: "img_1" }] })).toBe(false);
+  };
+  const [entry] = photographed("getCatalogEntry");
+  const [prices] = photographed("compareDailyPrices");
+  if (!entry || !prices) throw new Error("no example");
+  expect(entry.images?.[0]).toEqual(entry.image);
+  expect(prices.images?.[0]).toEqual(prices.variant?.image);
+  refusesOthers(isCatalogEntry, entry);
+  refusesOthers(isDailyPriceComparison, prices);
+  // A plan's have no example of their own: the entry's, on each plan's.
+  const plans = examples("getCampaign") as Read[];
+  expect(plans.length).toBeGreaterThan(0);
+  for (const plan of plans) refusesOthers(isCampaign, { ...plan, images: entry.images ?? [] });
 });

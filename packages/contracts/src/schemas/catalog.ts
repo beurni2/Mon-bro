@@ -266,7 +266,7 @@ export const CatalogImageSize = named(
 
 export const CatalogImage = named(
   "CatalogImage",
-  "A Studio-approved photograph of a catalog entry (T71): exact for the entry itself, representative for a family or a look-alike, labelled so. It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
+  "A Studio-approved photograph of a catalog entry (T71), which has one to five (ADR-084): exact for the entry itself, representative for a family or a look-alike, labelled so. It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
   Type.Object({
     id: id(),
     kind: Type.Enum(["exact", "representative"]),
@@ -323,7 +323,21 @@ export const CatalogEntryStatus = named(
   Type.Enum(["published", "archived"]),
 );
 
+/** A product's photographs where it's read alone (ADR-084): `where` says which read, `main` where its main one is. */
+export const productImages = (where: string, main: string) =>
+  opt(
+    Type.Array(CatalogImage, {
+      minItems: 1,
+      maxItems: 5,
+      description: `${where} every photograph it shows, one to five, in Studio's order, the first the same as \`${main}\` (ADR-084). Absent when it shows none: the labelled placeholder.`,
+    }),
+  );
+
 const entryFields = {
+  images: productImages(
+    "Read alone (`getCatalogEntry`) and in a publication's preview; every other card, in a list or not, has `image` alone:",
+    "image",
+  ),
   status: CatalogEntryStatus,
   version: Type.Integer({ minimum: 1, description: "Its published version, which a snapshot names (T64)." }),
   category_id: id(),

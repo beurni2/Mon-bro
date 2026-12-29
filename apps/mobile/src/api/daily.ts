@@ -4,7 +4,7 @@
 // name, budget or account goes with them, only the zones: what's typed to find a pack shortens the
 // list on the phone. A field the server adds later stays out of the app (T9): what's kept is listed here.
 import { FailureError, fetched, type Fetched } from "./query.ts";
-import { buyerVariant, type BuyerEntry } from "./requests.ts";
+import { buyerVariant, withPhotos, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isDailyPriceComparison,
@@ -163,7 +163,7 @@ export const dayPricesQuery =
     if (data.variant.id !== variantId) throw new FailureError({ kind: "unavailable" });
     return {
       data: {
-        entry: buyerVariant(data.variant),
+        entry: withPhotos(buyerVariant(data.variant), data.images),
         followed: data.followed,
         mergedInto: data.merged_into?.id ?? null,
         shops: data.shops,

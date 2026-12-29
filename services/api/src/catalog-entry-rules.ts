@@ -44,7 +44,9 @@ export interface Content {
   readonly required_attribute_keys?: readonly string[];
   readonly conditions?: readonly Condition[];
   readonly aliases: readonly string[];
+  /** The main image it names, and those after it in order (ADR-084): one to five in all. */
   readonly image?: { readonly id: string; readonly kind: "exact" | "representative" };
+  readonly more_image_ids?: readonly string[];
   readonly placeholder: boolean;
   readonly ready_for_review: boolean;
 }

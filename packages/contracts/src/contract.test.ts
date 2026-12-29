@@ -346,6 +346,37 @@ describe("the answers", () => {
     expect(invited.length).toBeGreaterThan(0);
     for (const member of invited) expect(Object.keys(member as JsonObject)).toEqual(["phone_suffix"]);
   });
+  it("show every photograph of a product read alone, its main one first, or none at all (ADR-084)", () => {
+    const photographed = (id: string, of: (value: JsonObject) => [images: unknown, main: unknown][]) => {
+      let shown = 0;
+      for (const [name, { value }] of Object.entries(SUCCESS_EXAMPLES[id] ?? {}))
+        for (const [images, main] of of(value as JsonObject)) {
+          expect((images as unknown[] | undefined)?.[0], `${id}/${name}`).toEqual(main);
+          if (main !== undefined) shown += 1;
+        }
+      return shown;
+    };
+    const within = (value: unknown, ...path: string[]) =>
+      path.reduce<unknown>((at, key) => (isObject(at) ? at[key] : undefined), value);
+    expect(photographed("getCatalogEntry", (entry) => [[entry.images, entry.image]])).toBeGreaterThan(3);
+    expect(
+      photographed("previewCatalogPublish", ({ card }) => [[within(card, "images"), within(card, "image")]]),
+    ).toBeGreaterThan(0);
+    // No plan of the mock has a photograph (FQ19): the pages add theirs in their own tests.
+    expect(photographed("getCampaign", ({ images, product }) => [[images, within(product, "variant", "image")]])).toBe(
+      0,
+    );
+    expect(
+      photographed("compareDailyPrices", ({ images, variant }) => [[images, within(variant, "image")]]),
+    ).toBeGreaterThan(0);
+    for (const id of ["getStudioCatalogEntry", "saveCatalogVersion"])
+      expect(
+        photographed(id, (entry) =>
+          [entry.published, entry.draft].map((version) => [within(version, "images"), within(version, "image")]),
+        ),
+        id,
+      ).toBeGreaterThan(0);
+  });
   it("show an enrolment secret that never outlasts the second factor's token", () => {
     const secret = SUCCESS_EXAMPLES.enrollSecondFactor?.secret?.value as JsonObject;
     expect(secret).toBeDefined();
@@ -682,8 +713,8 @@ describe("the projection rules (T9, T13, T14)", () => {
     const entry = ["status", "version", "category_id", "schema_version"];
     const summary = of("CatalogVariantSummary", variantCard);
     const catalogEntry = [
-      ...of("CatalogFamilyEntry", ["kind", ...card, ...entry, "required_attribute_keys", "variants"]),
-      ...of("CatalogVariantEntry", ["kind", ...variantCard, ...entry, "family", "conditions", "merged_into"]),
+      ...of("CatalogFamilyEntry", ["kind", ...card, "images", ...entry, "required_attribute_keys", "variants"]),
+      ...of("CatalogVariantEntry", ["kind", ...variantCard, "images", ...entry, "family", "conditions", "merged_into"]),
       ...of("CatalogFamilyRef", ["id", "title"]),
       ...of("CatalogVariantRef", ["id", "title"]),
       ...summary,
@@ -812,6 +843,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       DailyPriceComparison: [
         ...of("DailyPriceComparison", [
           "variant",
+          "images",
           "variant_version",
           "followed",
           "merged_into",

@@ -645,20 +645,54 @@ const telesahelPublished = {
   version: 4,
   updated_at: SERVER_TIME,
 };
-/** The same with a photo; then with another, on a draft that changes nothing else, then published (ADR-082). */
-const pictured = (id: string) => ({ ...telesahelV2Bare, image: { id, kind: "exact" } });
+const exact = (id: string) => ({ id, kind: "exact" });
+const alike = (id: string) => ({ id, kind: "representative" });
+/** The photos a version shows, in order, the first its main one (ADR-084). */
+const showing = (...images: ReturnType<typeof exact>[]) => ({ image: images[0], images });
+const pictured = (...ids: string[]) => ({ ...telesahelV2Bare, ...showing(...ids.map(exact)) });
+/** The same with a photo; then with a second, on a draft that changes nothing else, then published (ADR-082). */
 const telesahelWithPhoto = {
   ...telesahelPublished,
   published: { ...pictured("img_telesahel_43ts"), published_at: SERVER_TIME, published_by: ben },
 };
+const twoPhotos = ["img_telesahel_43ts", "img_web_new"];
 const telesahelPhotoDraft = {
   ...telesahelWithPhoto,
-  draft: { ...pictured("img_web_new"), number: 3, ready_for_review: false, saved_at: SERVER_TIME },
+  draft: { ...pictured(...twoPhotos), number: 3, ready_for_review: false, saved_at: SERVER_TIME },
   version: 5,
 };
 const telesahelPhotoChanged = {
   ...telesahelWithPhoto,
-  published: { ...pictured("img_web_new"), number: 3, published_at: SERVER_TIME, published_by: ben },
+  published: { ...pictured(...twoPhotos), number: 3, published_at: SERVER_TIME, published_by: ben },
+  version: 6,
+};
+/** It shows three, one of them of one like it; then the five one press left it (ADR-084). */
+const telesahelThreePhotos = {
+  ...telesahelPublished,
+  published: {
+    ...telesahelV2Bare,
+    ...showing(exact("img_telesahel_43ts"), exact("img_telesahel_43ts_v2"), alike("img_smart_tv_43")),
+    published_at: SERVER_TIME,
+    published_by: ben,
+  },
+};
+const fivePhotos = {
+  ...telesahelV2Bare,
+  ...showing(
+    exact("img_telesahel_43ts_v2"),
+    exact("img_telesahel_43ts"),
+    alike("img_tv_43_a"),
+    exact("img_web_new"),
+    exact("img_web_second"),
+  ),
+  number: 3,
+  ready_for_review: false,
+  saved_at: SERVER_TIME,
+};
+const telesahelFiveDraft = { ...telesahelThreePhotos, draft: fivePhotos, version: 5 };
+const telesahelFivePhotos = {
+  ...telesahelThreePhotos,
+  published: { ...fivePhotos, published_at: SERVER_TIME, published_by: ben },
   version: 6,
 };
 const telesahelDiscarded = { ...telesahel, version: 4, updated_at: SERVER_TIME };
@@ -745,7 +779,7 @@ const telesahel32Pictured = {
   ...telesahel32,
   draft: {
     ...Object.fromEntries(Object.entries(telesahel32.draft).filter(([key]) => key !== "placeholder")),
-    image: { id: "img_web_new", kind: "exact" },
+    ...showing(exact("img_web_new")),
   },
   version: 2,
 };
@@ -782,7 +816,7 @@ const familyTv43 = {
     attributes: [screen43],
     required_attribute_keys: ["ecran_pouces"],
     aliases: ["télé 43", "tv 43"],
-    image: { id: "img_tv_43_representative", kind: "representative" },
+    ...showing(alike("img_tv_43_representative")),
     schema_version: 1,
     ready_for_review: false,
     saved_at: "2026-12-01T09:40:00Z",
@@ -866,7 +900,7 @@ const telesahelForProposal = {
 /** The same, added with its photo (ADR-083): saved with it, then published. */
 const telesahelAdded = {
   ...telesahelForProposal,
-  draft: { ...telesahelForProposal.draft, image: { id: "img_web_new", kind: "exact" } },
+  draft: { ...telesahelForProposal.draft, ...showing(exact("img_web_new")) },
   version: 2,
 };
 const telesahelAddedPublished = {
@@ -879,7 +913,7 @@ const telesahelAddedPublished = {
 /** Smart TV 32 pouces, created with its first product: the same file, a photo of one like it. */
 const familyTv32Pictured = {
   ...familyTv32,
-  draft: { ...familyTv32.draft, image: { id: "img_web_copy", kind: "representative" } },
+  draft: { ...familyTv32.draft, ...showing(alike("img_web_copy")) },
   version: 2,
 };
 const familyTv32Published = {
@@ -2264,12 +2298,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: { ...telesahelDraft, index_status: "suspended" },
     bodies: families,
   },
-  // Its draft naming its own exact photograph, withdrawn since (slice 3b; cat §4.3): a version keeps it.
+  // Its draft naming its own exact photograph, withdrawn since (slice 3b; cat §4.3): a version keeps it, and shows none.
   "web-entry-telesahel-withdrawn-image": {
     ...entry,
     body: {
       ...telesahelDraft,
-      draft: pictured("img_telesahel_43ts"),
+      draft: { ...telesahelV2Bare, image: exact("img_telesahel_43ts") },
     },
     bodies: families,
   },
@@ -2288,7 +2322,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ...telesahelPublished,
       published: {
         ...telesahelV2Bare,
-        image: { id: "img_smart_tv_43", kind: "representative" },
+        ...showing(alike("img_smart_tv_43")),
         published_at: SERVER_TIME,
         published_by: ben,
       },
@@ -2313,6 +2347,38 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     },
     bodies: families,
   },
+  // Its only photo withdrawn: the version still names it, and shows none.
+  "web-entry-telesahel-photo-withdrawn": {
+    ...entry,
+    body: {
+      ...telesahelWithPhoto,
+      published: {
+        ...telesahelV2Bare,
+        image: exact("img_telesahel_43ts"),
+        published_at: SERVER_TIME,
+        published_by: ben,
+      },
+    },
+    bodies: families,
+  },
+  // Both its photos' draft withdrawn: buyers keep the one they see.
+  "web-entry-telesahel-photo-next-withdrawn": {
+    ...entry,
+    body: {
+      ...telesahelPhotoDraft,
+      draft: { ...telesahelPhotoDraft.draft, image: exact("img_web_new"), images: undefined },
+    },
+    bodies: families,
+  },
+  "web-entry-telesahel-three-photos": { ...entry, body: telesahelThreePhotos, bodies: families },
+  "web-entry-telesahel-five-photos": {
+    ...entry,
+    body: telesahelFivePhotos,
+    bodies: families,
+    inTurn: [telesahelThreePhotos, telesahelFivePhotos],
+  },
+  "web-telesahel-five-photos-saved": { ...saveDraft, body: telesahelFiveDraft },
+  "web-telesahel-five-photos-published": { ...publication, body: telesahelFivePhotos },
   "web-telesahel-photo-saved": { ...saveDraft, body: telesahelPhotoDraft },
   "web-telesahel-photo-published": { ...publication, body: telesahelPhotoChanged },
   "web-entry-telesahel-32-photo": {
@@ -2415,7 +2481,23 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ...duplicatesPreview(),
       checks: allPassed,
       publishable: true,
-      card: { ...telesahelCard, image: PHOTO_ON_CARD },
+      card: {
+        ...telesahelCard,
+        image: PHOTO_ON_CARD,
+        images: [
+          PHOTO_ON_CARD,
+          { ...PHOTO_ON_CARD, id: "img_side", alt_text: "Téléviseur Télésahel 43TS, vu de côté" },
+        ],
+      },
+    },
+  },
+  // One of the draft's photos withdrawn since: the card shows the one left, and a save keeps it (ADR-084).
+  "web-preview-photo-left": {
+    ...publishPreview,
+    body: {
+      ...duplicatesPreview(),
+      checks: allPassed.map((c) => (c.check === "image" ? { ...c, passed: false } : c)),
+      card: { ...telesahelCard, image: PHOTO_ON_CARD, images: [PHOTO_ON_CARD] },
     },
   },
   // F19 with an entry the catalog already holds (FQ78) beside a probable duplicate: naming resolves
@@ -2545,6 +2627,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...saveDraft,
     status: 422,
     body: catalogError("INVALID_REQUEST", messageOf("INVALID_REQUEST"), "req_web_save_image", { param: "image" }),
+  },
+  // The same, of the list of its photos: which one isn't said (ADR-084).
+  "web-save-images": {
+    ...saveDraft,
+    status: 422,
+    body: catalogError("INVALID_REQUEST", messageOf("INVALID_REQUEST"), "req_web_save_images", { param: "image_ids" }),
   },
   // The entries a creation reads, by id: the family a variant is created in, and the new drafts.
   "web-entries-by-id": {

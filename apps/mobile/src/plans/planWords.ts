@@ -481,7 +481,7 @@ export function myPlanOf({ plan, place }: MyPlan, now: number, readAt: string): 
 
 export type TierView = {
   id: string;
-  /** « 3 à 6 acheteurs », « 10 acheteurs ». */
+  /** « 3 à 6 acheteurs », « 10 acheteurs », « 1 acheteur ». */
   buyers: string;
   amount: string;
   /** Where the price is now. */

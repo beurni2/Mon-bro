@@ -23,6 +23,7 @@ import {
   wayBack,
 } from "./helpers.ts";
 import { STORAGE } from "./photo-fixtures.ts";
+import { pictures } from "./storage.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const LIST = "/v1/studio/catalog-entries";
@@ -34,7 +35,7 @@ const NAME = "Télésahel 43TS · 43 pouces";
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const actions = (page: Page) => page.getByRole("region", { name: "Actions", exact: true });
-const photoOf = (page: Page) => page.getByRole("region", { name: "Photo", exact: true });
+const photoOf = (page: Page) => page.getByRole("region", { name: "Photos", exact: true });
 const publication = (page: Page) => page.getByRole("region", { name: "Publication", exact: true });
 const search = (page: Page) => page.getByRole("search", { name: "Chercher dans la liste" });
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
@@ -257,8 +258,9 @@ test("S02 / Variante is read first: each thing once, what its draft changes, and
   await expect(fact(versions, "Version publiée")).toHaveText(/^Version 1\s· 1er\s+décembre à 10:10$/u);
   await expect(fact(versions, "Brouillon")).toHaveText(/^Version 2\s· 2\s+décembre à 08:35$/u);
   await expect(fact(versions, "Mises en vente par les boutiques")).toHaveText("1");
-  await expect(fact(versions, "Clé du Prix du Jour")).toHaveText("televiseurs|telesahel|43ts|1");
-  // Its reference comes last, and nowhere at the top (ADR-073).
+  // The key Le Prix du Jour compares it by is the API's own: no page says it. Its reference comes last, and nowhere
+  // at the top (ADR-073).
+  await expect(page.locator("main")).not.toContainText("televiseurs|");
   await expect(versions.locator("dt").last()).toHaveText("Identifiant");
   await expect(fact(versions, "Identifiant")).toHaveText("var_telesahel_43ts");
   // One step first, then the others, a line each.
@@ -293,7 +295,7 @@ test("S02 / Famille reads its values and its variants, and offers the next one (
   await expect(fact(record, "Écran")).toHaveText(/^43\spouces$/u);
   await expect(fact(record, "Exigées dans une demande")).toHaveText("Écran");
   await expect(fact(record, "Autres noms")).toHaveText("télé 43, tv 43");
-  await expect(photoOf(page)).toContainText("Montre un produit du même genre");
+  await expect(photoOf(page)).toContainText("Un produit du même genre");
   const versions = page.getByRole("region", { name: "Versions et utilisation" });
   await expect(fact(versions, "Mises en vente de ses produits exacts")).toHaveText("3");
   await expect(fact(versions, "Identifiant")).toHaveText("prd_smart_tv_43");
@@ -318,6 +320,7 @@ test("the page that publishes a product shows its photo as the cards will (cat �
   page,
   context,
 }) => {
+  await pictures(page);
   await openEntry(page, context, { previewCatalogPublish: "example=web-preview-photo" });
   await check(page);
   for (const name of ["Aperçu : Résultat catalogue · acheteur", "Aperçu : Mes produits · aperçu boutique"]) {
@@ -329,8 +332,22 @@ test("the page that publishes a product shows its photo as the cards will (cat �
     await expect(card.getByText("Photo exacte", { exact: true })).toBeVisible();
     await expect(card.getByText("Pas de photo")).toHaveCount(0);
   }
+  // A list shows the main one; the product's own page all of them, in their order (ADR-084).
+  await expect(page.getByText("Sur la page du produit, toutes ses photos\u00a0:")).toBeVisible();
+  const all = page.getByRole("region", { name: "Sur le téléphone" }).getByRole("listitem").getByRole("img");
+  await expect(all).toHaveCount(2);
+  await expect(all.nth(1)).toHaveAccessibleName("Téléviseur Télésahel 43TS, vu de côté");
   await accessible(page);
   await shoot(page, "S02-apercu-mobile-photo", ["390", "390-200", "1280"]);
+
+  // One of the draft's photos withdrawn since, the others left: what there is to do is said, never that it has none.
+  await openEntry(page, context, { previewCatalogPublish: "example=web-preview-photo-left" });
+  await check(page, "À corriger avant de publier");
+  await expect(page.getByRole("heading", { name: "Une photo a été retirée" })).toBeVisible();
+  await expect(page.getByText(/^Une photo de ce brouillon a été retirée de Mon Bro\./u)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Modifier les photos" })).toHaveAttribute("href", /\/photo$/u);
+  await accessible(page);
+  await shoot(page, "S02-a-corriger-photo-retiree", ["390", "1280"]);
 });
 
 test("a draft is checked, read as buyers and shops will, and published once (T54)", async ({ page, context }) => {
@@ -402,7 +419,7 @@ test("a failed check stops the publication and says what to do, each once (FQ53)
   await expect(page.getByRole("list", { name: "À corriger avant de publier" }).locator(":scope > li")).toHaveCount(1);
   const image = toCorrect(page, "Pas de photo");
   await expect(image).toContainText("Donnez une photo à ce produit, ou remplacez celle qui a été retirée.");
-  await expect(image.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute("href", `${path}/photo`);
+  await expect(image.getByRole("link", { name: "Ajouter des photos" })).toHaveAttribute("href", `${path}/photo`);
   // A probable duplicate doesn't stop it by itself: it's to examine.
   const duplicate = page.getByRole("region", { name: "Doublons à examiner" });
   await expect(duplicate.getByRole("heading", { level: 3 })).toHaveText("Smart TV 32 pouces");

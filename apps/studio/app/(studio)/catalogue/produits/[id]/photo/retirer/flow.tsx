@@ -45,9 +45,11 @@ export interface RevokeImage {
 interface Product {
   readonly id: string;
   readonly title: string;
-  /** Mon Bro shows this photo of it, so none once it's withdrawn. */
+  /** It shows this photo, published or in its draft. */
+  readonly shows: boolean;
+  /** It's the only one Mon Bro shows of it, so none once it's withdrawn. */
   readonly leaves: boolean;
-  /** Its latest version names this photo, so it needs another. */
+  /** It's its latest version's only one, so it needs another. */
   readonly needs: boolean;
 }
 
@@ -76,15 +78,19 @@ export function RevokeFlow({
 }) {
   const [back, add] = [entryHref(product.id, place), entryHref(product.id, place, "photo")];
   const [state, act, pending] = useStep(revokeStep, initial);
+  // Once it's withdrawn the page is read again, and the product no longer shows it: what's said of the product stays what
+  // it was before (adjusting state during render, React's own pattern).
+  const [before, setBefore] = useState(product);
+  if (state.view !== "revoked" && before !== product) setBefore(product);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<string | null>(null);
   const step = stepOf(state, image);
   useEffect(() => {
     // The page's first state is announced by its own title; focus moves only after a step.
-    const before = shown.current;
+    const was = shown.current;
     shown.current = step;
-    if (before === null) return;
-    if (before !== step) {
+    if (was === null) return;
+    if (was !== step) {
       title.current?.focus();
       return;
     }
@@ -101,7 +107,7 @@ export function RevokeFlow({
   );
   if (state.view === "revoked") {
     return (
-      <RevokedView state={state} image={image} product={product} add={add} toProduct={toProduct} titleRef={title} />
+      <RevokedView state={state} image={image} product={before} add={add} toProduct={toProduct} titleRef={title} />
     );
   }
   if (state.view === "refused") {
@@ -239,14 +245,14 @@ function FormView({
   return (
     <>
       <PageHead title={t("photos.revoke.title")} titleRef={titleRef}>
-        {product.leaves || product.needs ? <p>{product.title}</p> : null}
+        {product.shows ? <p>{product.title}</p> : null}
       </PageHead>
       <form action={act} onSubmit={sendWith(act)} onKeyDown={noImplicitSend} className="edit-form" noValidate>
         <PressKey />
         <input type="hidden" name="image" value={image.id} />
         <input type="hidden" name="version" value={String(image.version)} />
         {result === undefined ? null : <ResultPanel result={result} doubt={state.unanswered !== undefined} />}
-        <div className="photo-pick photo-fields">
+        <div className="photo-pick">
           {square}
           <div className="stack">
             {image.others.length === 0 ? null : (
@@ -343,7 +349,7 @@ function RevokedView({
   return (
     <>
       <PageHead title={t("photos.revoke.doneTitle")} titleRef={titleRef}>
-        {product.leaves || product.needs ? <p>{product.title}</p> : null}
+        {product.shows ? <p>{product.title}</p> : null}
         {revocation === null || at === null ? null : (
           <p className="secondary">
             {t("photos.revoke.byWhen", { who: revocation.by ?? t("photos.revoke.team"), when: at })}

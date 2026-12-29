@@ -8,6 +8,7 @@
 // - no buyer, network or reference in anything read (T9, T10); another branch's plan never shown (T7, T20); nothing of
 //   it on the phone.
 import openapi from "@monbro/contracts/openapi.json";
+import { formatAmount } from "@monbro/domain/format";
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { AccessibilityInfo, Share } from "react-native";
@@ -338,7 +339,8 @@ describe("the plan's page", () => {
     for (const line of [
       "Prix collectif provisoire",
       "12 000 F CFA",
-      "Maximum · 15 000 F CFA",
+      // The contract's own figure: the highest price of a plan is the server's to say.
+      `Maximum · ${plain(formatAmount(Number(example("running").maximum_xof)))}`,
       "Acompte · 3 000 F CFA",
       "24/30 paiements confirmés",
       "3 paiements en cours",
@@ -864,6 +866,7 @@ describe("another plan", () => {
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/prix");
+    // The price from its minimum of buyers.
     expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe("13500");
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/publier");

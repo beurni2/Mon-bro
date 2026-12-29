@@ -1174,6 +1174,22 @@ export const labPhoto = {
   read: "2026-12-02T09:30:00.000Z",
 };
 
+/** A product with four photos, as its own page draws them: the main one, two others of it, one of its like (T71). */
+export const labPhotos = {
+  buyer: (["exact", "exact", "exact", "representative"] as const).map((kind) => ({
+    kind,
+    alt: "Ventilateur sur pied 16 pouces",
+    thumb: "",
+    wide: "",
+  })),
+  shop: (["exact", "exact", "exact", "representative"] as const).map((kind) => ({
+    kind,
+    alt: "TCL 43″ Smart TV Wi-Fi",
+    url: "",
+    large: "",
+  })),
+};
+
 export const labCompare = {
   now: "2026-12-02T10:20:00.000Z",
   budget: { amount: 150_000, quantity: 1 },

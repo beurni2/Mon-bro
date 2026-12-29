@@ -62,13 +62,14 @@ import { MediaHead, ProductLines } from "./Find.tsx";
 const WARRANTIES: readonly Warranty[] = ["not_needed", "preferred", "required"];
 
 /** The product as B05's photo and head draw it. */
-export const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image">): BuyerEntry => ({
+export const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image" | "photos">): BuyerEntry => ({
   kind: product.kind,
   id: product.id,
   title: product.title,
   attributes: [],
   required: [],
   ...(product.image ? { image: product.image } : {}),
+  ...(product.photos ? { photos: product.photos } : {}),
 });
 
 /** The product's head: its badge above, then its title and brand line beside its photo (part 3's
@@ -545,7 +546,7 @@ export function ComposeForm(props: ComposeFormProps) {
       </Txt>
       {edit ? <Txt variant="sub">{tb("edit.intro")}</Txt> : null}
       <Card testID="compose-product">
-        <ProductLines entry={entryOf(product)} line={productLine(product)} />
+        <ProductLines entry={entryOf(product)} line={productLine(product)} opens />
         {/* In the edit too (part 4g): B05 inside the edit, nothing of Trouve-moi ça's draft. */}
         <View>
           <Link label={tb("compose.change")} role="button" onPress={props.onChangeProduct} testID="compose-change" />

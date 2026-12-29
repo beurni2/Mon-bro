@@ -425,6 +425,18 @@ test("a minimum of one buyer, and a first step of one, are said in French", () =
   };
   const view = planViewOf(one, NOW);
   expect(view.tiers.map((tier) => tier.buyers)).toEqual(["1 acheteur", "2 à 30 acheteurs"]);
+  // One for the plan's minimum alone says how many that is.
+  const alone = {
+    ...one,
+    minimum: 3,
+    tiers: [
+      { ...one.tiers[0], from: 3, to: 3 },
+      { ...one.tiers[1], from: 4 },
+    ],
+  };
+  const steps = planViewOf(alone as TheirPlan, NOW).tiers;
+  expect(steps.map((tier) => tier.buyers)).toEqual(["3 acheteurs", "4 à 30 acheteurs"]);
+  expect(plain(steps[0]?.spoken)).toContain("3 acheteurs, ");
   expect(plain(view.tiers[0]?.spoken)).toBe("1 acheteur, 15000 francs CFA");
   expect(view.offer?.back).toEqual([]);
   expect(plain(planTermsOf(one, NOW)?.at(-1)?.text)).toBe(

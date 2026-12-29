@@ -32,7 +32,7 @@ import { color, hairline, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Ask, type AskAction } from "./Ask.tsx";
 import { DayMicButton, DayMicLine, Help, type DayHelp, type DayMic } from "./DayGuided.tsx";
-import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
+import { EntryPhoto, EntryPhotos, entryPhotoSpoken, severalPhotos } from "./Find.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
 
 /** What stands in place of the page. */
@@ -278,17 +278,19 @@ export function DayList(props: DayListProps) {
   );
 }
 
-/** The pack over its prices: its photo's place, then its title; the photo under it at large text. */
+/** The pack over its prices: its photo's place, then its title; the photo under it at large text, and
+ * several in a row under it. They open large. */
 export function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string }) {
-  const stacked = useStacked();
+  const large = useStacked();
+  const stacked = large || severalPhotos(entry);
   return (
     <View style={stacked ? styles.stack : styles.head} testID="day-head">
-      {stacked ? null : <EntryPhoto entry={entry} size="row" />}
+      {stacked ? null : <EntryPhotos entry={entry} size="row" />}
       <View style={stacked ? undefined : styles.words}>
         <Txt variant="section">{entry.title}</Txt>
         {detail === "" ? null : <Txt variant="sub">{detail}</Txt>}
       </View>
-      {stacked ? <EntryPhoto entry={entry} size="wide" /> : null}
+      {stacked ? <EntryPhotos entry={entry} size="wide" /> : null}
     </View>
   );
 }

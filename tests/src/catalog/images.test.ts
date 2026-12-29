@@ -447,6 +447,200 @@ describe("entries naming images", () => {
   });
 });
 
+describe("a product's one to five photographs (ADR-084)", () => {
+  const put = (entry: Json, payload: Json) =>
+    send("PUT", `/v1/studio/catalog-entries/${idOf(entry)}/draft`, {
+      payload,
+      headers: { "if-match": `"${String(entry["version"])}"` },
+    });
+  const idsOf = (images: unknown) => (images as Json[] | undefined)?.map(idOf);
+  /** The photographs `entry`'s draft, or published version, shows in Studio. */
+  const listOf = (entry: Json, version: "draft" | "published") => idsOf((entry[version] as Json)["images"]);
+  /** A published variant, its family, and `count` photographs: exact ones of it, then a representative one. */
+  async function photographed(count: number) {
+    const family = await catalog.family(screens, `Téléviseur ${word("t")} ${tag}`);
+    const variant = await catalog.variant(idOf(family), `Écranor ${word("t")} ${tag}`);
+    const photos: string[] = [];
+    for (let index = 1; index < count; index += 1)
+      photos.push(idOf(await approved({ kind: "exact", variant_id: idOf(variant) })));
+    photos.push(idOf(await approved()));
+    return { family: idOf(family), variant: idOf(variant), photos };
+  }
+  const saved = async (id: string, change: Json) => catalog.save(await studioEntry(id), change);
+
+  it("takes the whole list in order, shows it where the product is read alone, and its first on every card", async () => {
+    const { family, variant, photos } = await photographed(5);
+    const draft = await saved(variant, { image_ids: photos });
+    expect(listOf(draft, "draft")).toEqual(photos);
+    expect((draft["draft"] as Json)["image"]).toEqual({ id: photos[0], kind: "exact" });
+    const preview = (await send("GET", `/v1/studio/catalog-entries/${variant}/publish-preview`)).json<Json>();
+    expect(idsOf((preview["card"] as Json)["images"])).toEqual(photos);
+    await catalog.publish(draft);
+    const alone = await publicEntry(variant);
+    expect(idsOf(alone["images"])).toEqual(photos);
+    expect((alone["images"] as Json[])[0]).toEqual(alone["image"]);
+    expect((alone["images"] as Json[])[1]).toEqual({
+      id: photos[1],
+      kind: "exact",
+      alt_text: "Téléviseur Écranor, vu de face",
+      sizes: squaresOf(photos[1] ?? ""),
+    });
+    // A list's card, and a family's: the first alone.
+    const listed = ((await publicEntry(family))["variants"] as Json[]).find((each) => idOf(each) === variant);
+    const found = await kit.app.inject({ method: "GET", url: "/v1/catalog/entries", query: { family_id: family } });
+    const searched = found.json<{ items: Json[] }>().items.find((each) => idOf(each) === variant);
+    for (const card of [listed, searched]) {
+      expect(idOf(card?.["image"] as Json)).toBe(photos[0]);
+      expect(card).not.toHaveProperty("images");
+    }
+    // Each one says it's used here, whatever its place.
+    for (const photo of photos)
+      expect((await image(photo))["used_by"]).toEqual([expect.objectContaining({ id: variant })]);
+
+    // Another order, and one fewer: not a material change (T64); the one left out may come back.
+    const [first = "", second = "", , , last = ""] = photos;
+    const next = await saved(variant, { image_ids: [last, second, first] });
+    expect([listOf(next, "draft"), listOf(next, "published")]).toEqual([[last, second, first], photos]);
+    expect((next["draft"] as Json)["image"]).toEqual({ id: last, kind: "representative" });
+    expect(listOf(await saved(variant, { image_ids: photos }), "draft")).toEqual(photos);
+  });
+
+  it("keeps them through a save that names none, and `image` or the placeholder stands alone", async () => {
+    const { variant, photos } = await photographed(3);
+    await saved(variant, { image_ids: photos });
+    expect(listOf(await saved(variant, { aliases: ["télé"] }), "draft")).toEqual(photos);
+    const [first = ""] = photos;
+    const one = await saved(variant, { image: { source: "library", image_id: first } });
+    expect(listOf(one, "draft")).toEqual([first]);
+    await saved(variant, { image_ids: photos });
+    const none = await saved(variant, { image: { source: "placeholder" } });
+    expect(none["draft"]).toMatchObject({ placeholder: true });
+    expect(none["draft"]).not.toHaveProperty("images");
+    expect(none["draft"]).not.toHaveProperty("image");
+    // A list takes the placeholder's place.
+    const back = await saved(variant, { image_ids: [first] });
+    expect(back["draft"]).not.toHaveProperty("placeholder");
+    expect(listOf(back, "draft")).toEqual([first]);
+  });
+
+  it("refuses a list naming `image_ids`: with `image`, too long, empty, twice the same, or one it may not show", async () => {
+    const { family, variant, photos } = await photographed(2);
+    const [first = "", look = ""] = photos;
+    const pending = idOf(await toReview());
+    const entry = await studioEntry(variant);
+    const refused = async (subject: Json, payload: Json) => {
+      const answer = await put(subject, payload);
+      return [answer.statusCode, codeOf(answer), paramOf(answer)];
+    };
+    const no = [422, "INVALID_REQUEST", "image_ids"];
+    expect(await refused(entry, { image_ids: photos, image: { source: "library", image_id: first } })).toEqual(no);
+    expect(await refused(entry, { image_ids: Array.from({ length: 6 }, (_, n) => `img_${String(n)}`) })).toEqual(no);
+    expect(await refused(entry, { image_ids: [] })).toEqual(no);
+    expect(await refused(entry, { image_ids: [look, look] })).toEqual(no);
+    for (const wrong of [pending, `img_${word("x")}`])
+      expect(await refused(entry, { image_ids: [look, wrong] })).toEqual(no);
+    // Another product's own photograph: the family's, whose variant it shows.
+    expect(await refused(await studioEntry(family), { image_ids: [look, first] })).toEqual(no);
+    expect((await studioEntry(variant))["version"]).toBe(entry["version"]);
+  });
+
+  it("moves up when one is withdrawn, takes its replacement in its place, and shows the placeholder once none is left", async () => {
+    const { variant, photos } = await photographed(4);
+    const [first = "", second = "", third = "", look = ""] = photos;
+    await catalog.publish(await saved(variant, { image_ids: photos }));
+    const withdrawn = async (id: string, replacement?: string) => {
+      const answer = await revoke(await image(id), {
+        reason: "Mauvais angle",
+        ...(replacement === undefined ? {} : { replacement_image_id: replacement }),
+      });
+      expect(answer.statusCode).toBe(201);
+      const [entry, ...rest] = answer.json<{ entries: Json[] }>().entries;
+      expect([rest, (entry?.["entry"] as Json)["id"]]).toEqual([[], variant]);
+      return [entry?.["now_shows"], entry?.["image_id"]];
+    };
+    const now = async () => idsOf((await publicEntry(variant))["images"]);
+
+    // One after the first: the card keeps its main one.
+    const fresh = idOf(await approved({ kind: "exact", variant_id: variant }));
+    expect(await withdrawn(second, fresh)).toEqual(["image", first]);
+    expect(await now()).toEqual([first, fresh, third, look]);
+    expect((await image(fresh))["used_by"]).toEqual([expect.objectContaining({ id: variant })]);
+    // The first: the next is the main one. Studio's published version still names it, and shows the others (T64).
+    expect(await withdrawn(first)).toEqual(["image", fresh]);
+    expect(await now()).toEqual([fresh, third, look]);
+    expect(idOf((await publicEntry(variant))["image"] as Json)).toBe(fresh);
+    const studio = await studioEntry(variant);
+    expect(((studio["published"] as Json)["image"] as Json)["id"]).toBe(first);
+    expect(listOf(studio, "published")).toEqual([fresh, third, look]);
+    // Replaced by one that's there already: once, at its first place.
+    expect(await withdrawn(fresh, look)).toEqual(["image", look]);
+    expect(await now()).toEqual([look, third]);
+    // A save that names none keeps what's shown, and its publication passes.
+    const kept = await saved(variant, { aliases: ["télé"] });
+    expect(listOf(kept, "draft")).toEqual([look, third]);
+    await catalog.publish(kept);
+
+    expect(await withdrawn(third)).toEqual(["image", look]);
+    expect(await withdrawn(look)).toEqual(["placeholder", undefined]);
+    const bare = await publicEntry(variant);
+    expect(bare).not.toHaveProperty("image");
+    expect(bare).not.toHaveProperty("images");
+    const stuck = await put(await studioEntry(variant), { aliases: ["téloche"] });
+    expect([stuck.statusCode, paramOf(stuck)]).toEqual([422, "image"]);
+  });
+
+  it("stops a draft naming one withdrawn since, whatever its place, until it's saved again with those left", async () => {
+    const { variant, photos } = await photographed(3);
+    const [first = "", second = "", look = ""] = photos;
+    const draft = await saved(variant, { image_ids: photos });
+    expect((await revoke(await image(second), { reason: "Mauvais angle" })).statusCode).toBe(201);
+    const checked = async () => {
+      const answer = (await send("GET", `/v1/studio/catalog-entries/${variant}/publish-preview`)).json<Json>();
+      const failed = (answer["checks"] as Json[]).filter((each) => each["passed"] === false);
+      return [answer["publishable"], failed.map((each) => each["check"]), idsOf((answer["card"] as Json)["images"])];
+    };
+    expect(await checked()).toEqual([false, ["image"], [first, look]]);
+    const publish = await send("POST", `/v1/studio/catalog-entries/${variant}/publications`, {
+      payload: { draft_number: (draft["draft"] as Json)["number"] },
+      headers: { "idempotency-key": randomUUID(), "if-match": `"${String((await studioEntry(variant))["version"])}"` },
+    });
+    expect([publish.statusCode, publish.json<Json>()["failed_checks"]]).toEqual([409, ["image"]]);
+    // Any save keeps those left.
+    const again = await saved(variant, { aliases: ["télé"] });
+    expect(listOf(again, "draft")).toEqual([first, look]);
+    expect(await checked()).toEqual([true, [], [first, look]]);
+    await catalog.publish(again);
+    expect(idsOf((await publicEntry(variant))["images"])).toEqual([first, look]);
+  });
+
+  it("answers what the card shows, its published version's, for a photograph only its draft names", async () => {
+    const { variant, photos } = await photographed(2);
+    const [own = "", look = ""] = photos;
+    await catalog.publish(await saved(variant, { image_ids: [look] }));
+    await saved(variant, { image_ids: [own, look] });
+    const answer = await revoke(await image(own), { reason: "Mauvais angle" });
+    expect(answer.json<{ entries: Json[] }>().entries).toEqual([
+      expect.objectContaining({ now_shows: "image", image_id: look }),
+    ]);
+  });
+
+  it("shows each once its squares are made, the first of those as the main one meanwhile", async () => {
+    const { variant, photos } = await photographed(1);
+    const [look = ""] = photos;
+    const next = await toReview();
+    expect((await decide(next, approval({ kind: "representative" }))).statusCode).toBe(201);
+    // Approved, its derive job not run yet: Studio lists it, a buyer sees the other.
+    const draft = await saved(variant, { image_ids: [idOf(next), look] });
+    expect(listOf(draft, "draft")).toEqual([idOf(next), look]);
+    await catalog.publish(draft);
+    const before = await publicEntry(variant);
+    expect([idOf(before["image"] as Json), idsOf(before["images"])]).toEqual([look, [look]]);
+    await drain();
+    const after = await publicEntry(variant);
+    expect([idOf(after["image"] as Json), idsOf(after["images"])]).toEqual([idOf(next), [idOf(next), look]]);
+  });
+});
+
 describe("revocations", () => {
   it("shows every entry that showed the image the placeholder from the commit, its versions unchanged", async () => {
     const look = await approved();
@@ -606,6 +800,17 @@ describe("replays and a replacement still being made", () => {
 });
 
 describe("a revocation racing a write that names its image (ADR-054)", () => {
+  /** Once a request waits for another transaction, `what` it's waiting on. */
+  async function waited(what: string) {
+    for (let look = 0; ; look += 1) {
+      const [row] = await kit.sql<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_catalog.pg_locks WHERE locktype = 'transactionid' AND NOT granted`;
+      if ((row?.waiting ?? 0) > 0) return;
+      if (look === 250) throw new Error(`images: the request never waited on ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
   /**
    * Runs `request` while another transaction holds the image's lock and revokes it, as
    * revokeCatalogImage does: once the request waits on the lock (the database's trigger, after the
@@ -620,13 +825,7 @@ describe("a revocation racing a write that names its image (ADR-054)", () => {
                decided_at = now(), version = version + 1, updated_at = now()
         WHERE id = ${imageId}`;
       started.push(request());
-      for (let look = 0; ; look += 1) {
-        const [row] = await kit.sql<{ waiting: number }[]>`
-          SELECT count(*)::int AS waiting FROM pg_catalog.pg_locks WHERE locktype = 'transactionid' AND NOT granted`;
-        if ((row?.waiting ?? 0) > 0) break;
-        if (look === 250) throw new Error("images: the request never waited on the image");
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
+      await waited("the image");
     });
     const [answer] = await Promise.all(started);
     if (answer === undefined) throw new Error("images: no answer");
@@ -643,6 +842,15 @@ describe("a revocation racing a write that names its image (ADR-054)", () => {
       }),
     );
     expect([saved.statusCode, paramOf(saved)]).toEqual([422, "image"]);
+    // One of a list, whatever its place, names the list (ADR-084).
+    const [kept, gone] = [await approved(), await approved()];
+    const listed = await whileRevoking(idOf(gone), () =>
+      send("PUT", `/v1/studio/catalog-entries/${idOf(family)}/draft`, {
+        payload: { image_ids: [idOf(kept), idOf(gone)] },
+        headers: { "if-match": `"${String(family["version"])}"` },
+      }),
+    );
+    expect([listed.statusCode, paramOf(listed)]).toEqual([422, "image_ids"]);
 
     const next = await approved();
     const named = await catalog.save(await studioEntry(idOf(family)), {
@@ -656,5 +864,27 @@ describe("a revocation racing a write that names its image (ADR-054)", () => {
     );
     expect([published.statusCode, published.json<Json>()["failed_checks"]]).toEqual([409, ["image"]]);
     expect(((await studioEntry(idOf(family)))["published"] as Json | undefined) ?? null).toBeNull();
+  });
+
+  it("takes a list's locks in the order a withdrawal takes its two, whatever the list's, so neither waits for the other in a circle", async () => {
+    const [low = "", high = ""] = [idOf(await approved()), idOf(await approved())].sort((a, b) => (a < b ? -1 : 1));
+    const family = await catalog.familyDraft(screens, `Téléviseur ${word("t")} ${tag}`);
+    const started: Promise<LightMyRequestResponse>[] = [];
+    await kit.sql.begin(async (tx) => {
+      // As a withdrawal of either, replaced by the other (ADR-054): the first by its id, then the second.
+      await tx`SET LOCAL lock_timeout = '3s'`;
+      await tx`SELECT 1 FROM app.catalog_image WHERE id = ${low} FOR NO KEY UPDATE`;
+      started.push(
+        send("PUT", `/v1/studio/catalog-entries/${idOf(family)}/draft`, {
+          payload: { image_ids: [high, low] },
+          headers: { "if-match": `"${String(family["version"])}"` },
+        }),
+      );
+      await waited("the first image");
+      await tx`SELECT 1 FROM app.catalog_image WHERE id = ${high} FOR NO KEY UPDATE`;
+    });
+    const [answer] = await Promise.all(started);
+    expect(answer?.statusCode).toBe(200);
+    expect(((answer?.json<Json>()["draft"] as Json)["images"] as Json[]).map(idOf)).toEqual([high, low]);
   });
 });

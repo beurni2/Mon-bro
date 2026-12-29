@@ -102,14 +102,22 @@ function stepOf(value: unknown): PlanStep | null {
   return { from, to, priceXof, current };
 }
 
-/** The whole ladder, from one buyer to the last place, each price lower than the one before (T31), or null. */
-function stepsOf(value: unknown, places: number): readonly PlanStep[] | null {
+/** The whole ladder, from one buyer or from the plan's minimum to the last place, each price lower than the
+ * one before (T31), or null. */
+function stepsOf(value: unknown, places: number, minimum: number): readonly PlanStep[] | null {
   if (!Array.isArray(value)) return null;
   const steps = value.map(stepOf).filter((one): one is PlanStep => one !== null);
   const [first] = steps;
   const last = steps.at(-1);
-  if (first === undefined || last === undefined || steps.length !== value.length || steps.length < 2) return null;
-  if (first.from !== 1 || last.to !== places || steps.filter((one) => one.current).length > 1) return null;
+  if (first === undefined || last === undefined || steps.length !== value.length) return null;
+  // One price alone starts at the minimum: below it, there would be another.
+  if (steps.length === 1 && first.from !== minimum) return null;
+  if (
+    (first.from !== 1 && first.from !== minimum) ||
+    last.to !== places ||
+    steps.filter((one) => one.current).length > 1
+  )
+    return null;
   const follows = steps.every((one, index) => {
     const before = steps[index - 1];
     return (
@@ -179,12 +187,15 @@ function isTimely(state: PlanState, now: string, opensAt: string, closesAt: stri
   return state !== "verifying" || at >= closes;
 }
 
-/** Whether the buyers counted are those of the price said (T31), and of the outcome (T36). */
+/** Whether the buyers counted are those of the price said (T31), the first until its number is there, and of
+ * the outcome (T36). */
 function isCounted(state: PlanState, confirmed: number, minimum: number, steps: readonly PlanStep[]): boolean {
   if (state === "unsuccessful") return confirmed < minimum;
   if (state === "cancelled") return true;
   const current = steps.find((one) => one.current);
-  if (current === undefined || confirmed > current.to || Math.max(confirmed, 1) < current.from) return false;
+  const [first] = steps;
+  if (current === undefined || first === undefined) return false;
+  if (confirmed > current.to || Math.max(confirmed, first.from) < current.from) return false;
   return state !== "successful" || confirmed >= minimum;
 }
 
@@ -252,7 +263,7 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
   const product = productOf(read("product"), storage);
   const shop = shopOf(read("shop"));
   const pickup = pickupOf(read("pickup"));
-  const steps = stepsOf(read("tiers"), places);
+  const steps = stepsOf(read("tiers"), places, minimum);
   const maximumXof = steps?.[0]?.priceXof;
   if (product === null || shop === null || pickup === null || steps === null || maximumXof === undefined) return null;
   // A price never goes without its maximum (T28): the ladder's first says it, so it must be the plan's.

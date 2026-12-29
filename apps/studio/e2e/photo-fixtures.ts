@@ -214,7 +214,19 @@ const newRevoked = {
   decided_at: "2026-12-02T11:00:00Z",
   version: 4,
 };
-const theOthers = { img_telesahel_43ts: approvedExact, img_telesahel_43ts_v2: approvedTelesahelNew };
+const theOthers = {
+  img_telesahel_43ts: approvedExact,
+  img_telesahel_43ts_v2: approvedTelesahelNew,
+  img_smart_tv_43: approvedFamily,
+  ...Object.fromEntries(looks.map((look) => [look.id, look])),
+};
+// A second file of the same press (ADR-084), of the same very product.
+const secondOf = <T extends object>(photo: T) => ({ ...photo, id: "img_web_second", checksum: "9".repeat(64) });
+const secondShown = {
+  ...secondOf(newShown),
+  alt_text: "Télésahel 43TS · 43 pouces, photo 5",
+  sizes: sizes("img_web_second"),
+};
 
 const ticket = {
   image_id: "img_web_new",
@@ -230,6 +242,11 @@ const ticket = {
   },
 };
 
+const secondTicket = {
+  ...ticket,
+  image_id: "img_web_second",
+  upload: { ...ticket.upload, upload_id: "upl_studio_img_web_second" },
+};
 // The same file sent again, for a new general product (ADR-083).
 const copyTicket = {
   ...ticket,
@@ -248,7 +265,7 @@ const copyShown = {
 };
 
 export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
-  "web-photo-approved": { ...read, body: approvedExact },
+  "web-photo-approved": { ...read, body: approvedExact, bodies: theOthers },
   "web-photo-approved-shared": { ...read, body: approvedShared },
   "web-photo-revoked-telesahel": { ...read, body: revokedTelesahel },
   // The photo a file made, beside those the product may show: still being checked once, then checked; and, once
@@ -281,7 +298,24 @@ export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-photos-sent-checked": {
     ...read,
     body: newShown,
-    inTurnById: { img_web_new: [newToReview, newToReview, newShown], img_web_copy: [copyToReview, copyShown] },
+    inTurnById: {
+      img_web_new: [newToReview, newToReview, newShown],
+      img_web_second: [secondOf(newToReview), secondOf(newToReview), secondShown],
+      img_web_copy: [copyToReview, copyShown],
+    },
+  },
+  // Two files of one press: each checked, then its sizes made; the second refused by the worker.
+  "web-photos-two-checked": {
+    ...read,
+    body: newShown,
+    bodies: { ...theOthers, img_web_second: secondShown },
+    inTurnById: { img_web_new: [newToReview, newShown], img_web_second: [secondOf(newToReview), secondShown] },
+  },
+  "web-photos-two-one-refused": {
+    ...read,
+    body: newShown,
+    bodies: { ...theOthers, img_web_second: secondOf(newRefused) },
+    inTurnById: { img_web_new: [newToReview, newShown] },
   },
   "web-photo-approve": { ...decide, body: newApproved },
   "web-photo-approve-forbidden": { ...decide, status: 403, body: error("FORBIDDEN", "req_web_photo_approve") },
@@ -315,6 +349,9 @@ export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-photo-revoke-forbidden": { ...revoke, status: 403, body: error("FORBIDDEN", "req_web_revoke_forbidden") },
   "web-photo-ticket": { ...upload, body: ticket },
   "web-photo-ticket-twice": { ...upload, body: ticket, inTurn: [ticket, copyTicket] },
+  // Two photos and the main one's copy, in the order they're sent (ADR-084).
+  "web-photo-ticket-three": { ...upload, body: ticket, inTurn: [ticket, secondTicket, copyTicket] },
+  "web-photo-ticket-two": { ...upload, body: ticket, inTurn: [ticket, secondTicket] },
   // The same key once the file arrived.
   "web-photo-ticket-arrived": {
     ...upload,

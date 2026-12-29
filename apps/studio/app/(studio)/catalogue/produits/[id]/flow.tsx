@@ -314,7 +314,7 @@ function ForProposal({ record, proposal }: { readonly record: ProductRecord; rea
   return (
     <section className="stack" aria-labelledby="for-proposal">
       <h3 id="for-proposal">{t("catalog.entries.proposal.title")}</h3>
-      <p>{t(`catalog.entries.proposal.${words}`, { id: proposal })}</p>
+      <p>{t(`catalog.entries.proposal.${words}`)}</p>
       <Link
         className="secondary-button"
         href={`${proposalHref(proposal)}?approuver=${encodeURIComponent(record.id)}`}
