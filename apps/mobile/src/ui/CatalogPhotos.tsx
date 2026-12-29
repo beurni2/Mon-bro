@@ -1,9 +1,9 @@
 // A catalog product's photos on its own page, 1 to 5 of them, the main one first (ux §03: « tap-to-zoom »;
 // docs/plans/stage-6-app-product-photos.md): one stays where the page's frame has it; several are in a row
 // that slides sideways, small, so that the price stays in view and a slow connection loads little (T52), with
-// how many there are under it. On a Plan d'offre (`card`) they're large, as the founder's mockup of 29 December
-// 2026 draws the one, side by side: the edge of the next says there are more, and each is loaded as the row comes near
-// it (ADR-086). A press opens one large in the sheet the shops' own photos open in
+// how many there are under it. Where the photo leads the page (`card`: a Plan d'offre, a pack's prices, an offer) they're
+// large, as the founder's mockup of 29 December 2026 draws the one, side by side: the edge of the next says there are
+// more, and each is loaded as the row comes near it (ADR-086, ADR-088). A press opens one large in the sheet the shops' own photos open in
 // (src/ui/PrivatePhoto.tsx), where « Photo suivante » goes round them. Each keeps its kind on its pill, small and
 // large (T71). The words come from the screens: src/screens/Find.tsx in tu, src/screens/Products.tsx in vous.
 import { useRef, useState, type ComponentRef } from "react";

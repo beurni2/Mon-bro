@@ -4,7 +4,8 @@
 // - `CompareOffers` (handoff 0's F03, handoff 3's part 1 F31, handoff 4's part 3 F25 and F26): the
 //   request's product and quantity, the buyer's own budget (T8: theirs alone), then one short card per
 //   offer, the whole card its way in, with the same fields in the same order and no ranking (T73): the
-//   total in large, the branch and its zone, the product (on every card or none), and « Neuf · garantie 12 mois · en stock »;
+//   branch and its zone, the product with its photo (on every card, or once over them all), the total in large, and
+//   « Neuf · garantie 12 mois · en stock », in the look of the founder's mockups (ADR-088);
 //   a state's badge when it isn't active, « Alternative » when it is one (T28). The offers for an
 //   earlier version stand apart, after "Ta recherche a changé". From three offers, the order shown on
 //   an outlined button that opens « Trier les offres » in a sheet. Offline over the last answer, the
@@ -53,8 +54,8 @@ import { RadioRow } from "../ui/Choice.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { color } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
-import { ProductLines } from "./Find.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
+import { EntryPhoto, EntryPhotos, entryPhotoSpoken } from "./Find.tsx";
 import { DateLine, PrivateBudget } from "./Publish.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -68,6 +69,7 @@ export type CompareStale = { kind: "offline"; stale: Stale } | { kind: "failed";
 /** One of B09 / Comparer's cards: the whole card opens its offer. `held`: offline over the last answer,
  * an offer waits for a fresh read (F26), and its card has no way in. */
 function MatchCard({ view, onOpen, held }: { view: MatchCardView; onOpen: (id: string) => void; held: boolean }) {
+  const stacked = useStacked();
   return (
     <Pressable
       onPress={() => {
@@ -75,7 +77,7 @@ function MatchCard({ view, onOpen, held }: { view: MatchCardView; onOpen: (id: s
       }}
       disabled={held}
       accessibilityRole="link"
-      accessibilityLabel={view.spoken}
+      accessibilityLabel={[view.spoken, view.entry ? entryPhotoSpoken(view.entry) : null].filter(Boolean).join(". ")}
       testID={`compare-open-${view.id}`}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
     >
@@ -88,22 +90,28 @@ function MatchCard({ view, onOpen, held }: { view: MatchCardView; onOpen: (id: s
             ) : null}
           </View>
         ) : null}
-        <Txt variant="sub" style={styles.semibold}>
-          {view.totalLabel}
-        </Txt>
-        <Txt variant="amount" testID={`compare-total-${view.id}`}>
-          {view.total.text}
-        </Txt>
         <View style={styles.inline}>
-          <Txt variant="strong" style={styles.grow} testID={`compare-place-${view.id}`}>
-            {view.place}
-          </Txt>
+          {view.entry && !stacked ? <EntryPhoto entry={view.entry} size="row" quiet /> : null}
+          <View style={styles.grow}>
+            <Txt variant="strong" testID={`compare-place-${view.id}`}>
+              {view.place}
+              <Room />
+            </Txt>
+            {view.product ? <Txt testID={`compare-product-${view.id}`}>{view.product}</Txt> : null}
+          </View>
           {held ? null : <Icon name="forward" color={color.ink} />}
         </View>
-        {view.product ? <Txt testID={`compare-product-${view.id}`}>{view.product}</Txt> : null}
-        <Txt variant="sub" testID={`compare-facts-${view.id}`}>
-          {view.facts}
-        </Txt>
+        <View>
+          <Txt variant="sub">{view.totalLabel}</Txt>
+          {/* At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51). */}
+          <Txt variant={stacked ? "section" : "amount"} testID={`compare-total-${view.id}`}>
+            {view.total.text}
+            <Room />
+          </Txt>
+          <Txt variant="sub" testID={`compare-facts-${view.id}`}>
+            {view.facts}
+          </Txt>
+        </View>
       </Card>
     </Pressable>
   );
@@ -177,6 +185,7 @@ function SortChoice({ sort }: { sort: CompareProps["sort"] }) {
 /** B09 / Comparer (F03, F31; F25, F26). */
 export function CompareOffers(props: CompareProps) {
   const { view } = props;
+  const stacked = useStacked();
   const none = view !== null && view.current.length === 0 && view.older.length === 0;
   const held = props.stale?.kind === "offline";
   return (
@@ -203,9 +212,12 @@ export function CompareOffers(props: CompareProps) {
         </FailurePanel>
       ) : null}
       {view ? (
-        <Txt variant="sub" testID="compare-line">
-          {view.line}
-        </Txt>
+        <View style={styles.inline}>
+          {view.entry && !stacked ? <EntryPhoto entry={view.entry} size="row" /> : null}
+          <Txt variant={view.entry ? "strong" : "sub"} style={styles.grow} testID="compare-line">
+            {view.line}
+          </Txt>
+        </View>
       ) : null}
       <Waiting stopped={props.stopped} onRetry={props.onRetry} one={false} />
       {view?.changed ? (
@@ -501,6 +513,7 @@ function OfferBody(
   },
 ) {
   const { offer, request, state, history, now, openerRef, decline: declining, offline } = props;
+  const stacked = useStacked();
   const status = statusOf(offer, request, now);
   const alternative = alternativeOf(offer, request);
   const statusCard = status ? (
@@ -520,8 +533,9 @@ function OfferBody(
         <Txt variant="sub" style={styles.semibold}>
           {total}
         </Txt>
-        <Txt variant="amount" testID="offer-total-amount">
+        <Txt variant={stacked ? "section" : "amount"} testID="offer-total-amount">
           {formatAmount(offer.total)}
+          <Room />
         </Txt>
       </View>
       <Rows bare rows={priceRowsOf(offer)} testID="offer-price-rows" />
@@ -539,7 +553,14 @@ function OfferBody(
           <Txt>{alternative}</Txt>
         </StatusCard>
       ) : null}
-      <ProductLines entry={offer.variant} line={place(offer)} testID="offer-head" />
+      {offer.variant.image ? <EntryPhotos entry={offer.variant} size="card" /> : null}
+      <View testID="offer-head">
+        <Txt variant="section">
+          {offer.variant.title}
+          <Room />
+        </Txt>
+        <Txt variant="sub">{place(offer)}</Txt>
+      </View>
       {priced}
       <Rows
         rows={[...termsRowsOf(offer), { label: tb("compare.availability"), value: availabilityWord(state) }]}
@@ -617,8 +638,8 @@ const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start" },
   stack: { gap: 4 },
   grow: { flex: 1 },
-  inline: { flexDirection: "row", alignItems: "center", gap: 8 },
-  match: { gap: 4 },
+  inline: { flexDirection: "row", alignItems: "center", gap: 12 },
+  match: { gap: 8 },
   pressed: { opacity: 0.6 },
   semibold: { fontWeight: "600" },
   struck: { textDecorationLine: "line-through" },

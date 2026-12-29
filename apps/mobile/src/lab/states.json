@@ -695,6 +695,12 @@
     "reference": "design/reference/screens/B09-comparer.png"
   },
   {
+    "id": "B09-comparer-photo"
+  },
+  {
+    "id": "B09-comparer-photos"
+  },
+  {
     "id": "B09-trier",
     "reference": "design/reference/screens/B09-trier.png"
   },

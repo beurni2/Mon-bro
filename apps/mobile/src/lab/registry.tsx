@@ -107,7 +107,7 @@ import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
 import { PaymentPage, PaymentsPage, type PaymentPageProps, type PaymentsPageProps } from "../screens/Payments.tsx";
 import { askedRowOf, askedViewOf, askWordsOf } from "../daily/askWords.ts";
-import { findPacks, homePackViewOf, packViewOf, pricesViewOf, zonesText } from "../daily/dayWords.ts";
+import { findPacks, homePackViewOf, pricesViewOf, zonesText } from "../daily/dayWords.ts";
 import { receiptViewOf } from "../requests/receiptWords.ts";
 import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
 import {
@@ -1963,6 +1963,11 @@ const compare = (
     />
   </WithTabs>
 );
+/** An offer whose product has a photo: the Lab has none to show, so it says « Photo non disponible » (T71). */
+const pictured = (offer: TheirOffer): TheirOffer => ({
+  ...offer,
+  variant: { ...offer.variant, image: { kind: "exact", alt: offer.variant.title, thumb: "", card: "", wide: "" } },
+});
 /** B09 · Offre privée, as handoff 3's part 1 F29, F30 and F32 to F34 draw it; the declined offer,
  * the decline's question and an offer not there built from components. */
 const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps> = {}) => {
@@ -2538,7 +2543,7 @@ const dayList = (typed = "", more: Partial<DayListProps> = {}) => {
       words={typed}
       onWords={noop}
       onSubmit={noop}
-      packs={found.packs.map((one) => packViewOf(one, Date.parse(labDay.now)))}
+      packs={found.packs.map((one) => homePackViewOf(one, Date.parse(labDay.now)))}
       otherFormats={found.otherFormats}
       capped={null}
       followed
@@ -2557,7 +2562,8 @@ const dayList = (typed = "", more: Partial<DayListProps> = {}) => {
 /** B10 in the buyer's own words (slice 10): `typed` as they wrote it, `list` the packs it found. */
 const dayHelp = (typed: string, help: DayHelp, list = "") =>
   dayList(typed, {
-    packs: list === "" ? [] : findPacks(labDay.packs, list).packs.map((one) => packViewOf(one, Date.parse(labDay.now))),
+    packs:
+      list === "" ? [] : findPacks(labDay.packs, list).packs.map((one) => homePackViewOf(one, Date.parse(labDay.now))),
     missing: null,
     help,
   });
@@ -3571,6 +3577,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B09-comparer": () => compare(),
   "B09-comparer-trois": () => compare({}, { offers: labCompare.three, request: labCompare.exactRequest }),
   "B09-comparer-etats": () => compare({}, { offers: labCompare.mixed, request: labCompare.exactRequest }),
+  // The same two with a photo of each product (ADR-088): once over them all, then one a card.
+  "B09-comparer-photo": () => compare({}, { offers: labCompare.three.map(pictured), request: labCompare.exactRequest }),
+  "B09-comparer-photos": () =>
+    compare({}, { offers: labCompare.mixed.map(pictured), request: labCompare.exactRequest }),
   "B09-trier": () =>
     compare(
       { sort: { value: "received", open: true, onOpen: noop, onClose: noop, onChoose: noop } },

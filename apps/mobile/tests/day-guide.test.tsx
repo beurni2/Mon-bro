@@ -167,7 +167,7 @@ test("what's typed shortens the list on the phone; words nothing followed has go
   // One question, the app's; the packs found under it, open to a tap, with the shops' prices.
   expect(questions()).toHaveTextContent(tb("daily.whichBrand"), { exact: false });
   expect(packs()).toEqual([MARCHE.id, GRENIER.id, MARCHE_5.id]);
-  expect(screen.getByTestId(`day-pack-${MARCHE.id}-prices`)).toHaveTextContent("1 boutique · 14 000 F");
+  expect(screen.getByTestId(`day-pack-${MARCHE.id}-prices`)).toHaveTextContent(/^14 000 F.*1 boutique$/u);
   await press(`day-pack-${GRENIER.id}`);
   expect(screen).toHavePathname(`${LIST}/${GRENIER.id}`);
 });
@@ -1005,7 +1005,7 @@ test("a price the search found and the list hasn't leaves at its 24th hour too, 
   world.dayGuide.next.push(foundTurn(late));
   await type(WORDS);
   await press("day-ask");
-  expect(screen.getByTestId(`day-pack-${MARCHE.id}-prices`)).toHaveTextContent("1 boutique · 14 000 F");
+  expect(screen.getByTestId(`day-pack-${MARCHE.id}-prices`)).toHaveTextContent(/^14 000 F.*1 boutique$/u);
   const before = sent("GET", "/v1/daily-prices").length;
   world.priceTime = "2026-12-09T08:01:00.000Z";
   await settle(61_000);
@@ -1208,7 +1208,7 @@ test("a price that changed since the list was read is shown as it is now, there 
   world.dayGuide.next.push(foundTurn(all.marche));
   await open();
   const line = `day-pack-${MARCHE.id}-prices`;
-  expect(screen.getByTestId(line)).toHaveTextContent("1 boutique · 14 000 F");
+  expect(screen.getByTestId(line)).toHaveTextContent(/^14 000 F.*1 boutique$/u);
   const read = sent("GET", "/v1/daily-prices").length;
   const [shop] = all.marche.prices;
   if (!shop) throw new Error("no price");
@@ -1218,12 +1218,12 @@ test("a price that changed since the list was read is shown as it is now, there 
   reply("GET /v1/daily-prices", list.reply);
   await type(WORDS);
   await press("day-ask");
-  expect(screen.getByTestId(line)).toHaveTextContent("1 boutique · 15 500 F");
+  expect(screen.getByTestId(line)).toHaveTextContent(/^15 500 F.*1 boutique$/u);
   await list.release();
   await settle();
   expect(sent("GET", "/v1/daily-prices")).toHaveLength(read + 1);
   await type("riz marché 25");
-  expect(screen.getByTestId(line)).toHaveTextContent("1 boutique · 15 500 F");
+  expect(screen.getByTestId(line)).toHaveTextContent(/^15 500 F.*1 boutique$/u);
 });
 
 test("zones changed while the microphone waits behind a search: it starts nothing for the zones before", async () => {
