@@ -82,8 +82,20 @@ describe("a catalog photograph's squares (ADR-046)", () => {
       const found = await box(square.bytes);
       expect(Math.abs(found.top - margin), `${String(square.side)} top`).toBeLessThanOrEqual(1);
       expect(Math.abs(found.bottom - margin), `${String(square.side)} bottom`).toBeLessThanOrEqual(1);
+      // A quarter of the inner square wide, centred: the same space left and right.
+      const band = (square.side - (square.side - 2 * margin) / 4) / 2;
+      expect(Math.abs(found.left - band), `${String(square.side)} left`).toBeLessThanOrEqual(2);
       expect(Math.abs(found.left - found.right), `${String(square.side)} centred`).toBeLessThanOrEqual(1);
-      expect(found.left).toBeGreaterThan(margin);
+    }
+  });
+
+  it("contain a square picture whole, touching the margin on every side", async () => {
+    const made = await squares(await plantedPhoto(700, 700, "jpeg"));
+    for (const square of made) {
+      const margin = marginOf(square.side);
+      expect(margin).toBe(square.side / 20);
+      for (const [edge, space] of Object.entries(await box(square.bytes)))
+        expect(Math.abs(space - margin), `${String(square.side)} ${edge}`).toBeLessThanOrEqual(1);
     }
   });
 

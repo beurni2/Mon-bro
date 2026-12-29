@@ -551,6 +551,7 @@ Alternatives: **Serve catalog images through the API.** Costs bandwidth on weak 
 Consequences: ADR-006's photograph line and T50 are amended. The pilot's catalog needs real photographs the founder has the right to use (FQ56).
 Links: cat §4; ADR-006, ADR-010; T14, T50, T71, T72.
 Update 2026-12-12 (api lane, `api/st2-catalog-photos`): approved by the founder by decision card in the api thread (03:27 UTC); slice 2p builds it as `docs/plans/stage-2-catalog-photos.md` plans it.
+Update 2026-12-29 (api lane, `api/st6-photo-shape`, `docs/plans/stage-6-photo-shape.md`): a public image also answers its checked photograph's width and height, so that a card may draw the picture without the white of its squares. The picture's place in each square is therefore part of the contract: whole, centred, as large as fits inside a margin of a twentieth of the side.
 
 ## ADR-047 · The AI module inside the API · 2026-12-10 · approved
 Context: The AI spec names an orchestrator, language inference, embedding retrieval, a guidance renderer and a voice service (ai §2.1), and asks to "adapt to existing repository conventions rather than duplicate services" (ai §13). The API and the worker share one image (ADR-024).

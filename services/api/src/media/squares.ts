@@ -6,6 +6,8 @@
 // asked, and none is asked for. A transparent background (PNG or WebP) is laid on the same neutral
 // colour first. A picture smaller than a square is enlarged to fill it, so every card's margin is the
 // same; the library refuses one under 320 pixels on its shorter side (../catalog-image-jobs.ts).
+// Where the picture is in a square is part of the contract (`CatalogImage.width`): a card draws the picture
+// without its white from the photograph's shape. So the margin, the fit and the centring change only with it.
 //
 // The original is at most 4 096 pixels a side (./check.ts `MAX_SIDE`), so one decode costs at most
 // 4 096 × 4 096 × 4 bytes, well inside the worker's budget; sharp's time limit stops one that runs on.

@@ -1,9 +1,9 @@
 // An image's state and its public squares as the photo library reads them (./catalog-images.ts;
 // ADR-046): the state from the upload and Studio's decision, never stored twice; the squares smallest
-// first, at their versioned paths on the storage host. The operations are tested against Postgres
+// first, at their versioned paths on the storage host; and a public card's image, with its shape. The operations are tested against Postgres
 // (tests/src/catalog/images.test.ts).
 import { describe, expect, it } from "vitest";
-import { sizesOf, stateOf } from "./catalog-images.ts";
+import { catalogImageOf, sizesOf, stateOf } from "./catalog-images.ts";
 import { fakeStorage, FAKE_STORAGE_BASE } from "./storage/testing.ts";
 
 describe("stateOf", () => {
@@ -31,5 +31,19 @@ describe("sizesOf", () => {
         url: `${FAKE_STORAGE_BASE}/object/public/monbro-public/catalog/img_a/3/${String(side)}.jpg`,
       })),
     );
+  });
+});
+
+describe("catalogImageOf", () => {
+  const image = { id: "img_a", kind: "exact", alt_text: "Un ventilateur", derivatives: 1, sides: [160] } as const;
+  const shown = { ...image, sides: [...image.sides] };
+
+  it("answers the photograph's width and height together, or neither when they aren't known", () => {
+    expect(catalogImageOf(fakeStorage(), { ...shown, width: 1600, height: 900 })).toMatchObject({
+      width: 1600,
+      height: 900,
+    });
+    const unknown = catalogImageOf(fakeStorage(), { ...shown, width: null, height: null });
+    expect(Object.keys(unknown).sort()).toEqual(["alt_text", "id", "kind", "sizes"]);
   });
 });

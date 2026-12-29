@@ -136,8 +136,8 @@ const approval = (shows: Json, alt = "Téléviseur Écranor, vu de face"): Json 
 });
 
 /** An approved image, its squares made, as Studio reads it. */
-async function approved(shows: Json = { kind: "representative" }): Promise<Json> {
-  const subject = await toReview();
+async function approved(shows: Json = { kind: "representative" }, width?: number, height?: number): Promise<Json> {
+  const subject = await toReview(width, height);
   const answer = await decide(subject, approval(shows));
   expect(answer.statusCode).toBe(201);
   await drain();
@@ -352,7 +352,7 @@ describe("decisions", () => {
 
 describe("entries naming images", () => {
   it("takes an approved image, representative anywhere, exact on its own variant alone", async () => {
-    const look = await approved();
+    const look = await approved(undefined, 600, 900);
     const family = await catalog.familyDraft(screens, `Téléviseur ${word("t")} ${tag}`, {
       image: { source: "library", image_id: idOf(look) },
     });
@@ -405,6 +405,9 @@ describe("entries naming images", () => {
       id: idOf(own),
       kind: "exact",
       alt_text: "Téléviseur Écranor, vu de face",
+      // The photograph's own shape, with which the app draws it without the white of its squares.
+      width: 800,
+      height: 600,
       sizes: squaresOf(idOf(own)),
     };
     expect(previewed.card["image"]).toEqual(card);
@@ -415,6 +418,8 @@ describe("entries naming images", () => {
       ...card,
       id: idOf(look),
       kind: "representative",
+      width: 600,
+      height: 900,
       sizes: squaresOf(idOf(look)),
     });
     const listed = (familyCard["variants"] as Json[]).find((each) => idOf(each) === idOf(variant));
@@ -461,8 +466,9 @@ describe("a product's one to five photographs (ADR-084)", () => {
     const family = await catalog.family(screens, `Téléviseur ${word("t")} ${tag}`);
     const variant = await catalog.variant(idOf(family), `Écranor ${word("t")} ${tag}`);
     const photos: string[] = [];
+    // Each of its own shape: 800 by 601, 800 by 602, and so on.
     for (let index = 1; index < count; index += 1)
-      photos.push(idOf(await approved({ kind: "exact", variant_id: idOf(variant) })));
+      photos.push(idOf(await approved({ kind: "exact", variant_id: idOf(variant) }, 800, 600 + index)));
     photos.push(idOf(await approved()));
     return { family: idOf(family), variant: idOf(variant), photos };
   }
@@ -483,6 +489,8 @@ describe("a product's one to five photographs (ADR-084)", () => {
       id: photos[1],
       kind: "exact",
       alt_text: "Téléviseur Écranor, vu de face",
+      width: 800,
+      height: 602,
       sizes: squaresOf(photos[1] ?? ""),
     });
     // A list's card, and a family's: the first alone.
