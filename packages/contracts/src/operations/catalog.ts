@@ -143,7 +143,7 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
     path: "/v1/catalog/entries",
     summary: "Search the catalog",
     description:
-      "Published families and variants in their current version, in three steps (cat §3.3, ADR-041): an exact identifier (a model reference, spaces and dashes aside, or a verified barcode) first; then every word of the query starting a word of the title, Studio's aliases, the brand, the model or the grade; then the French words' stems; accents, case and punctuation aside. Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
+      "Published families and variants in their current version, in three steps (cat §3.3, ADR-041): an exact identifier (a model reference, spaces and dashes aside, or a verified barcode) first; then every word of the query starting a word of the title, Studio's aliases, the brand, the model or the grade; then the French words' stems; accents, case and punctuation aside. In a list of variants alone (`kind` `variant`, a `brand` or a `family_id`), a variant answers to its family's words too, while the family is in search: \"savon\" finds a soap whose own title doesn't say so. Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
     public: true,
     query: Type.Object({
       q: opt(
@@ -170,7 +170,7 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
     path: "/v1/catalog/brands",
     summary: "List the catalog's brands",
     description:
-      "The brands of the published variants matching `searchCatalog`'s filters (`kind` aside: only variants have a brand), each with its count, for M07 / Recherche's \"Marque\" picker (cat §5.2); \"Toutes\" is the app's own, sending no `brand`. Never a draft, a shop, a price or stock (FQ52). The query's text is never logged (T68). Public.",
+      'The brands of the published variants `searchCatalog` finds with these filters in a list of variants alone (`kind` `variant`: only variants have a brand), each with its count, for M07 / Recherche\'s "Marque" picker (cat §5.2); "Toutes" is the app\'s own, sending no `brand`. Never a draft, a shop, a price or stock (FQ52). The query\'s text is never logged (T68). Public.',
     public: true,
     query: Type.Object({
       q: opt(Type.String({ minLength: 1, maxLength: 100, description: "As `searchCatalog`'s." })),

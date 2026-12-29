@@ -7,8 +7,10 @@
 // the database's triggers at each publication and archive, so a draft never reaches it. Only
 // entries in an offered category are found (`app.category_offered`). With `q`, ADR-041's three steps
 // rank each entry by the first it meets: an exact identifier, then every word starting a word of
-// its folded text, then the French full-text configuration's stems. The query and the brand are
-// folded by `app.fold`, the function that folded the index (ADR-041: the same at write and at query).
+// its folded text, then the French full-text configuration's stems. A list of variants alone reads a
+// family's words for its variants too (« savon », for a soap named by its brand), since no family is
+// there to be found. The query and the brand are folded by `app.fold`, the function that folded the
+// index (ADR-041: the same at write and at query).
 // A result proposes and decides nothing (T65): no registration, price or stock is read here. A
 // search of the whole catalog, or of a category, that finds nothing is counted for Studio, as FQ94
 // lets it be (`countIfUnmet`). The query's text is never logged (T68): the API's log line names the
@@ -73,12 +75,18 @@ const ofShopType = (sql: Sql, shopTypeId: string) => sql`
 /** « Huile de maïs »: folded, the grain is « mais », which the French dictionary drops as an empty word. */
 const GRAIN = "mais";
 
+/** Whether `filters` find variants alone: only a variant has a family, or a brand. */
+const variantsAlone = ({ kind, family_id: family, brand }: Filters): boolean =>
+  kind === "variant" || family !== undefined || brand !== undefined;
+
 /**
  * The conditions on `s` (an `app.catalog_search` row) that `filters` set, and its rank: 0 for an
- * exact identifier, 1 for every word starting a word, 2 for the stems, with « maïs » among them; 0 for all without `q`. With `family`, a
- * word may be the family's too (« smartphone »), for a list of variants alone, where no family is there to be found.
+ * exact identifier, 1 for every word starting a word, 2 for the stems, with « maïs » among them; 0 for
+ * all without `q`. In a list of variants alone, where no family is there to be found, a word may be the
+ * family's too (« smartphone », « savon »); a family that left the index (archived) lends none.
  */
-export function matching(sql: Sql, filters: Filters, query: Query | undefined, family = false) {
+export function matching(sql: Sql, filters: Filters, query: Query | undefined) {
+  const family = variantsAlone(filters);
   const exact =
     query === undefined ? sql`false` : sql`s.identifiers OPERATOR(pg_catalog.@>) ARRAY[${query.identifier}]::text[]`;
   const words = family
@@ -176,7 +184,7 @@ function cursorOf(cursor: string): { rank: number; id: string; number: number } 
  * rank, id and the number of the published version its title came from: a published version never
  * changes, so the next page starts where the last one ended, whatever happened to that entry since
  * (archived, published again under another title: it may then show again at its new place, and only
- * it). A cursor naming no published version (a draft's, one that isn't there) is refused like one
+ * it; a family published again or archived may so move its variants, in a list of variants alone). A cursor naming no published version (a draft's, one that isn't there) is refused like one
  * that isn't a cursor. A family's card comes without its variants, which only `getCatalogEntry` lists.
  */
 export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -246,8 +254,9 @@ interface BrandQuery extends Omit<Filters, "brand" | "kind"> {
 }
 
 /**
- * The brands of the published variants `searchCatalog` would find with the same filters (the
- * contract's four, nothing else of the query; listCatalogBrands; public), grouped by their folded
+ * The brands of the published variants `searchCatalog` finds with the same filters in a list of
+ * variants alone (`kind` `variant`; the contract's four filters, nothing else of the query;
+ * listCatalogBrands; public), grouped by their folded
  * spelling, as the `brand` filter matches them,
  * each named by the spelling most of them use (on a tie, the first in code-point order), with their
  * count; by folded spelling, which the cursor names. A variant with no brand (generic) lists none.

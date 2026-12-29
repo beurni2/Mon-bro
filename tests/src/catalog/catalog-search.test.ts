@@ -190,6 +190,130 @@ describe("the three steps", () => {
   });
 });
 
+describe("a list of variants alone", () => {
+  let use: string;
+  let nick: string;
+  let brand: string;
+  let family: Json;
+  let named: Json;
+  let bare: Json;
+  let other: Json;
+  beforeAll(async () => {
+    use = word("savon");
+    nick = word("mousse");
+    brand = word("citec");
+    family = await catalog.family(televisions, `${use}s de ménage ${tag}`, {
+      aliases: [nick, `c${brand}`],
+      attributes: [],
+    });
+    // One variant says what it is, one only its brand and its model, as shops know them.
+    named = await catalog.variant(idOf(family), `Barre ${use} ${tag}`, { brand: word("autre"), model: word("mb") });
+    bare = await catalog.variant(idOf(family), `${brand} ${tag}`, { brand, model: `C-${brand}` });
+    const drinks = await catalog.family(televisions, `Boisson ${word("b")} ${tag}`, { attributes: [] });
+    other = await catalog.variant(idOf(drinks), `${brand} pétillante ${tag}`, { brand, model: word("mp") });
+  });
+
+  it("finds a variant by its family's title, its alias and its stem, and by both together", async () => {
+    const found = async (q: string) => ids((await search({ kind: "variant", q })).page).sort();
+    const both = [idOf(named), idOf(bare)].sort();
+    // Before, only the one whose own title says it.
+    expect(await found(use)).toEqual(both);
+    expect(await found(use.slice(0, -2).toUpperCase())).toEqual(both);
+    expect(await found(nick)).toEqual(both);
+    // By its stem: the family's title says « ménage », and « des » is a stop word.
+    expect(await found(`${use}s des ménages`)).toEqual(both);
+    // One word of the family's, one of the variant's: every word is required still.
+    expect(await found(`${use} ${brand}`)).toEqual([idOf(bare)]);
+    expect(await found(`${nick} pétillante`)).toEqual([]);
+    expect(await found(brand)).toEqual([idOf(bare), idOf(other)].sort());
+  });
+
+  it("does so with a brand or a family too, and counts and pages what it finds", async () => {
+    expect(ids((await search({ q: use, brand })).page)).toEqual([idOf(bare)]);
+    const inFamily = await search({ q: nick, family_id: idOf(family) });
+    expect(ids(inFamily.page).sort()).toEqual([idOf(named), idOf(bare)].sort());
+    const first = await search({ kind: "variant", q: use, limit: "1" });
+    expect(first.page.total).toBe(2);
+    const next = await search({ kind: "variant", q: use, limit: "1", cursor: first.page.next_cursor ?? "" });
+    expect(next.page.total).toBe(2);
+    // « Barre … » comes before « citec… » by title: a family's word ranks as the variant's own.
+    expect([...ids(first.page), ...ids(next.page)]).toEqual([idOf(named), idOf(bare)]);
+  });
+
+  it("puts a variant's exact model first, before those found by its family's words", async () => {
+    // The family's alias is that model's code: both answer to it, and « Barre … » is first by title.
+    const { page } = await search({ kind: "variant", q: `c${brand}` });
+    expect(ids(page)).toEqual([idOf(bare), idOf(named)]);
+  });
+
+  it("leaves a search with families in it as it was: the family answers for its variants", async () => {
+    expect(ids((await search({ q: use })).page).sort()).toEqual([idOf(family), idOf(named)].sort());
+    expect(ids((await search({ q: nick })).page)).toEqual([idOf(family)]);
+    expect(ids((await search({ kind: "family", q: nick })).page)).toEqual([idOf(family)]);
+    // A category or a shop type leaves its families in the list.
+    expect(ids((await search({ q: nick, category_id: televisions })).page)).toEqual([idOf(family)]);
+    const type = await kit.app.inject({
+      method: "POST",
+      url: "/v1/studio/shop-types",
+      headers: { authorization: `Bearer ${admin.access}`, "idempotency-key": randomUUID() },
+      payload: { name: `Type ${nick} ${tag}`, category_ids: [], family_ids: [idOf(family)] },
+    });
+    expect(type.statusCode).toBe(201);
+    const shown = { q: nick, shop_type_id: type.json<Json>()["id"] as string };
+    expect(ids((await search(shown)).page)).toEqual([idOf(family)]);
+    expect(ids((await search({ ...shown, kind: "variant" })).page)).toEqual([idOf(named), idOf(bare)]);
+  });
+
+  it("reads a family's published words, never its draft's", async () => {
+    const said = word("dit");
+    const draft = word("brouillon");
+    const published = await catalog.family(televisions, `Rayon ${said} ${tag}`, { attributes: [] });
+    const variant = await catalog.variant(idOf(published), `Sans nom ${tag}`, { brand: word("sn") });
+    const saved = await catalog.save(published, { title: `Rayon ${draft} ${tag}`, aliases: [`a${draft}`] });
+    for (const q of [draft, `a${draft}`]) {
+      expect((await search({ kind: "variant", q })).page).toEqual({ items: [], total: 0 });
+      expect((await brands({ q })).body).toEqual({ items: [] });
+    }
+    expect(ids((await search({ kind: "variant", q: said })).page)).toEqual([idOf(variant)]);
+    await catalog.publish(saved);
+    expect(ids((await search({ kind: "variant", q: draft })).page)).toEqual([idOf(variant)]);
+    expect(ids((await search({ kind: "variant", q: said })).page)).toEqual([]);
+  });
+
+  it("finds « maïs » in the family's words, which the stems alone would drop", async () => {
+    const field = word("champ");
+    const corn = await catalog.family(televisions, `Huile de maïs ${field} ${tag}`, { attributes: [] });
+    const nut = await catalog.family(televisions, `Huile d’arachide ${field} ${tag}`, { attributes: [] });
+    const ofCorn = await catalog.variant(idOf(corn), `Dorée A ${tag}`, { brand: word("da") });
+    const ofNut = await catalog.variant(idOf(nut), `Dorée B ${tag}`, { brand: word("db") });
+    const found = async (q: string) => ids((await search({ kind: "variant", q })).page).sort();
+    // « huiles » starts no word of the titles: by its stem.
+    expect(await found(`huiles de maïs ${field}`)).toEqual([idOf(ofCorn)]);
+    expect(await found(`huiles ${field}`)).toEqual([idOf(ofCorn), idOf(ofNut)].sort());
+  });
+
+  it("lists the brands of the variants it finds", async () => {
+    const { body } = await brands({ q: nick });
+    const listed = body["items"] as { name: string; entries: number }[];
+    expect(listed.map((item) => item.name)).toContain(brand);
+    expect(listed).toHaveLength(2);
+    for (const item of listed) {
+      expect((await search({ q: nick, brand: item.name })).page.total).toBe(item.entries);
+    }
+  });
+
+  it("takes no word from an archived family, whose variants answer to their own", async () => {
+    const gone = word("vieux");
+    const retired = await catalog.family(televisions, `Rayon ${gone} ${tag}`, { attributes: [] });
+    const own = word("reste");
+    const kept = await catalog.variant(idOf(retired), `Reste ${own} ${tag}`, { brand: word("r") });
+    expect(ids((await search({ kind: "variant", q: gone })).page)).toEqual([idOf(kept)]);
+    await catalog.archive(idOf(retired));
+    expect(ids((await search({ kind: "variant", q: gone })).page)).toEqual([]);
+    expect(ids((await search({ kind: "variant", q: own })).page)).toEqual([idOf(kept)]);
+  });
+});
+
 describe("the filters", () => {
   let term: string;
   let other: string;

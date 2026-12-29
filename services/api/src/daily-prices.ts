@@ -234,7 +234,7 @@ export async function listDailyProducts(
       return { packs: [], now, served: await searchServed(tx, now) };
     }
     const filters = { kind: "variant" as const, ...(categoryId === undefined ? {} : { category_id: categoryId }) };
-    const { where } = matching(tx, filters, query, true);
+    const { where } = matching(tx, filters, query);
     const page = { zoneIds, where, limit: limit + 1, ...(after === undefined ? {} : { after }) };
     const { answer, now } = await atOneTime(deps.clock, tx, await deps.clock.sample(tx), (at) =>
       pricedPacks(tx, at, page),
