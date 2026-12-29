@@ -38,7 +38,7 @@ const order = {
   state: "successful",
   for: products.ventilateur,
   campaign_id: FAN_PLAN,
-  maximum_price_xof: 15_000,
+  maximum_price_xof: 13_500,
   final_price_xof: 10_000,
   share: { amount_xof: 3_000, state: "waiting", reasons: [] as string[] },
 };

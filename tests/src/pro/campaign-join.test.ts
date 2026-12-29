@@ -12,7 +12,7 @@ import { makeKit, type Json } from "../identity/kit.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { confirmPlace, givePlace, payPlace, plantEnd } from "./campaign-rows.ts";
 import { ahead, Joining, joined, place } from "./joining.ts";
-import { answered, Planning, said, SIMULATED, type Ready } from "./planning.ts";
+import { answered, FOUNDERS, Planning, said, SIMULATED, type Ready } from "./planning.ts";
 import { verify } from "./shops.ts";
 
 /** The server's partner, whose networks and kind a test may change for itself. */
@@ -145,9 +145,9 @@ describe("what joining commits to (createCampaignQuote; B17; T33)", () => {
       due_now_xof: 3_000,
       fees_now_xof: 0,
       total_now_xof: 3_000,
-      provisional_xof: 15_000,
-      maximum_xof: 15_000,
-      balance: { now_xof: 12_000, most_xof: 12_000 },
+      provisional_xof: 13_000,
+      maximum_xof: 13_000,
+      balance: { now_xof: 10_000, most_xof: 10_000 },
       networks: [{ id: "reseau_a", name: "Réseau A" }],
       pickup: own["pickup"],
       outside_my_zones: false,
@@ -159,7 +159,7 @@ describe("what joining commits to (createCampaignQuote; B17; T33)", () => {
     expect(await written(planId)).toEqual([0, 0, 0]);
     // The whole price is paid online: nothing's left at pickup, whatever the final price (T32).
     const full = await joining.quoted(await joining.plan(at, { upfront: "full", deposit_xof: undefined }), awa());
-    expect(full).toMatchObject({ kind: "full", total_now_xof: 15_000, balance: { now_xof: 0, most_xof: 0 } });
+    expect(full).toMatchObject({ kind: "full", total_now_xof: 13_000, balance: { now_xof: 0, most_xof: 0 } });
   });
 
   it("lasts until the close when that's sooner, and is dropped a minute after it's over", async () => {
@@ -314,7 +314,7 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
     });
     expect(await numbers(planId)).toEqual([0, 1, 29]);
     // Everyone else reads the confirmed ones and nothing of those being paid (T10).
-    expect(await page(planId)).toMatchObject({ confirmed: 0, full_for_now: false, provisional_xof: 15_000 });
+    expect(await page(planId)).toMatchObject({ confirmed: 0, full_for_now: false, provisional_xof: 13_000 });
     expect(Object.keys(await page(planId))).not.toContain("being_paid");
 
     // The order keeps what they accepted (T59, T72), and its payment is the partner's to be asked for.
@@ -329,7 +329,7 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
       branch_id: at.branchId,
       variant_id: idOf(planning.fan),
       payment_model: "deposit",
-      maximum_xof: 15_000,
+      maximum_xof: 13_000,
       due_now_xof: 3_000,
       buyer_fees_xof: 0,
       quote_id: idOf(quote),
@@ -537,7 +537,7 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
     expect(quote["outside_my_zones"]).toBe(true);
     const cases: readonly (readonly [Json, string])[] = [
       [{ accepts_maximum_xof: 12_000 }, "accepts_maximum_xof"],
-      [{ accepts_maximum_xof: 15_001 }, "accepts_maximum_xof"],
+      [{ accepts_maximum_xof: 13_001 }, "accepts_maximum_xof"],
       [{ network_id: "reseau_b" }, "network_id"],
       [{ accepts_pickup_outside_my_zones: undefined }, "accepts_pickup_outside_my_zones"],
       [{ accepts_terms: undefined }, "accepts_terms"],
@@ -555,6 +555,28 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
     const zones = await kit.sql<{ zone_id: string }[]>`
       SELECT zone_id FROM app.buyer_zone WHERE user_id = ${stranger.id}`;
     expect(zones.map((zone) => zone.zone_id)).toEqual([far]);
+  });
+
+  it("orders at the highest price the buyer accepted, whatever a quote says since (ADR-085, T33)", async () => {
+    const planId = await planning.older(at, FOUNDERS);
+    const quote = await joining.quoted(planId, awa());
+    expect(quote).toMatchObject({ maximum_xof: 14_000, provisional_xof: 14_000 });
+    // Read a moment before the highest price became the one at the minimum: it named the first.
+    const older = uid("cqt");
+    await kit.sql`
+      INSERT INTO app.campaign_quote (id, campaign_id, user_id, terms_hash, maximum_xof, due_now_xof, buyer_fees_xof,
+                                      provisional_xof, networks, outside_zones, made_at, expires_at)
+      SELECT ${older}, campaign_id, user_id, terms_hash, 15000, due_now_xof, buyer_fees_xof,
+             15000, networks, outside_zones, made_at, expires_at
+      FROM app.campaign_quote WHERE id = ${idOf(quote)}`;
+    const refused = await joining.pay(planId, awa(), joining.accepts(quote, { quote_id: older }));
+    expect(said(refused)).toEqual([422, "INVALID_REQUEST", "accepts_maximum_xof"]);
+    const accepted = joining.accepts(quote, { quote_id: older, accepts_maximum_xof: 15_000 });
+    const own = place(joined(await joining.pay(planId, awa(), accepted)));
+    const [order] = await kit.sql`
+      SELECT o.maximum_xof::int, o.due_now_xof::int FROM app.participation r JOIN app.paid_order o ON o.id = r.order_id
+      WHERE r.id = ${idOf(own)}`;
+    expect(order).toEqual({ maximum_xof: 15_000, due_now_xof: 3_000 });
   });
 
   it("asks for another quote when this one isn't theirs, isn't the plan's, was used, is over or is no longer true", async () => {
@@ -704,7 +726,7 @@ describe("a place, as time passes (T35; FQ25)", () => {
 
 describe("the places that are paid (T28, T37)", () => {
   it("bring the price down for everyone, and each buyer reads what they paid", async () => {
-    const planId = await joining.plan(at, { ...PAIR, places: 3, minimum: 2 });
+    const planId = await joining.plan(at, { ...PAIR, places: 3 });
     const own = place(await joining.joins(planId, awa()));
     await joining.confirmed(idOf(own));
     expect(await numbers(planId)).toEqual([1, 0, 2]);

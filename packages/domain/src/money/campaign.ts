@@ -15,7 +15,7 @@ export interface Tier {
 
 /** The price schedule a campaign's terms fix (spec §10.1). */
 export interface Schedule {
-  /** Ordered by threshold; the first at one buyer, whose price is the maximum M. */
+  /** Ordered by threshold; the first at one buyer. A plan can end only at those its minimum reaches (`attainable`). */
   readonly tiers: readonly Tier[];
   /** The most places: the greatest number of confirmed buyers. */
   readonly capacity: number;
@@ -25,7 +25,7 @@ export interface Schedule {
   readonly allocated: number;
 }
 
-/** One payment model for every participant (T32): a deposit D, or the maximum price M upfront. */
+/** One payment model for every participant (T32): a deposit D, or the maximum price M (`maximumPrice`) upfront. */
 export type PaymentModel = { readonly kind: "deposit"; readonly deposit: number } | { readonly kind: "prepaid" };
 
 /** A close's result (T36): below the minimum it fails; otherwise one final price for everyone. */
@@ -143,29 +143,42 @@ function tierAt(schedule: Schedule, n: number): Tier {
   return found;
 }
 
-/** The maximum price M: the first tier's, what full prepayment collects (spec §10.2). */
+/**
+ * The prices a successful campaign can end at (ADR-085): the tier in force at the minimum, from the
+ * minimum, then those above it. A price for fewer buyers than the minimum is nobody's: a close there
+ * fails and gives the money back.
+ */
+export function attainable(schedule: Schedule): readonly [Tier, ...Tier[]] {
+  const { tiers, minimum } = valid(schedule);
+  return [
+    { threshold: minimum, price: tierAt(schedule, minimum).price },
+    ...tiers.filter((tier) => tier.threshold > minimum),
+  ];
+}
+
+/** The maximum price M: the most a buyer can pay, at the minimum of buyers (ADR-085). Full prepayment collects it. */
 export function maximumPrice(schedule: Schedule): number {
-  return tierAt(valid(schedule), 1).price;
+  return attainable(schedule)[0].price;
 }
 
 /**
- * The price shown while the campaign is open, at `confirmed` buyers: the tier in force, and at
- * zero the opening maximum (spec §10.3, §11). It can rise when a buyer leaves.
+ * The price shown while the campaign is open, at `confirmed` buyers: the tier in force, and the
+ * maximum while the minimum isn't reached (spec §10.3; ADR-085). It can rise when a buyer leaves.
  */
 export function provisionalPrice(schedule: Schedule, confirmed: number): number {
   valid(schedule);
-  return tierAt(schedule, Math.max(confirmedCount(schedule, confirmed), 1)).price;
+  return tierAt(schedule, Math.max(confirmedCount(schedule, confirmed), schedule.minimum)).price;
 }
 
 /**
- * The next tier above `confirmed` buyers, and how many more buyers unlock it ("Three more unlock
- * 12 000 F", spec §10.3); null at the lowest price.
+ * The next price below the one shown at `confirmed` buyers, and how many more buyers unlock it ("Three
+ * more unlock 12 000 F", spec §10.3); null at the lowest price.
  */
 export function nextTier(schedule: Schedule, confirmed: number): { readonly tier: Tier; readonly more: number } | null {
   valid(schedule);
   const n = confirmedCount(schedule, confirmed);
-  // At zero, the opening maximum shows, which the first buyer keeps: the next price is the second tier's.
-  const tier = schedule.tiers.find((t) => t.threshold > Math.max(n, 1));
+  // Below the minimum the maximum shows, and the minimum keeps it: the next price is the one above the minimum.
+  const tier = schedule.tiers.find((t) => t.threshold > Math.max(n, schedule.minimum));
   return tier === undefined ? null : { tier, more: tier.threshold - n };
 }
 

@@ -37,7 +37,7 @@ A plan that has ended leaves the lists and keeps its page: whoever has its link,
 
 It never says how many are paying now, how many units are left aside, the shop's own reasons, who published or cancelled it, the terms' hash, or anything about a buyer (T9, T10). « Combien paient » would tell a competitor how the plan is going from minute to minute, so `full_for_now` alone says that no place is free.
 
-- **A price now, and a price at most** (T28, T37): `provisional_xof` is the price if it closed now, `maximum_xof` the first tier's, and `lowest_xof` the last's. No current tier once it has ended without success.
+- **A price now, and a price at most** (T28, T37): `provisional_xof` is the price for those who have paid, and until the minimum of buyers have, the one at that minimum; `maximum_xof` is the price there too (both ADR-085; before it, the price of the first tier), and `lowest_xof` the last's. No current tier once it has ended without success.
 - **What's left at pickup** is given at the price now and at most, so nobody meets a sum at the counter that the page didn't say.
 - **`simulated`** is on each (T44): a plan paid with made-up money says so on every page.
 

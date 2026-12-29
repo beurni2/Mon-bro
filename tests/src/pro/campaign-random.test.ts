@@ -19,7 +19,7 @@ import { Paying } from "./paying.ts";
 import { answered, Planning, type Ready, SIMULATED } from "./planning.ts";
 import { MINUTE, SECOND, type Taken, Taking } from "./taking.ts";
 
-const [FROM = 1, TO = 8] = (process.env["PLAN_RUNS"] ?? "1-8").split("-").map(Number);
+const [FROM = 1, TO = 10] = (process.env["PLAN_RUNS"] ?? "1-10").split("-").map(Number);
 const UNITS = 20;
 const PRICES = [15_000, 12_000, 10_000, 9_000];
 
@@ -262,10 +262,14 @@ async function played(number: number): Promise<void> {
   const at = await planning.ready(UNITS);
   const buyers: Person[] = [];
   while (buyers.length < 5) buyers.push(await counter.shopper([planning.zone]));
-  const room = 2 + draw.upTo(2);
-  const tiers = PRICES.slice(0, 2 + draw.upTo(room - 2)).map((unit_xof, n) => ({ from: n + 1, unit_xof }));
+  const minimum = 1 + draw.upTo(1);
+  const room = minimum + 1 + draw.upTo(3 - minimum);
+  // The second price from more buyers than the minimum, which leaves room for one (ADR-085).
+  const tiers = PRICES.slice(0, 2 + draw.upTo(room - minimum - 1)).map((unit_xof, n) => ({
+    ...{ from: n === 0 ? 1 : minimum + n, unit_xof },
+  }));
   const planId = await joining.plan(at, {
-    ...{ places: room, minimum: 1 + draw.upTo(1), tiers },
+    ...{ places: room, minimum, tiers },
     ...(draw.chance(0.5) ? { upfront: "full", deposit_xof: undefined } : { deposit_xof: 2_500 }),
   });
   const run = new Run(draw, at, planId, buyers);
@@ -306,7 +310,11 @@ async function played(number: number): Promise<void> {
   if (end === undefined) throw new Error("campaign-random: the plan was never decided");
   const all = await outcomes(planId);
   const taken = await debits(planId);
-  const reversed = new Set(taken.filter((one) => one.pays && one.reversed).map(({ place }) => place));
+  const paidFor = new Set(taken.filter((one) => one.pays).map(({ place }) => place));
+  // Those whose payment the partner took back. When it said both at once, after the close, nothing had paid for the place.
+  const reversed = new Set(
+    taken.filter((one) => one.reversed && (one.pays || !paidFor.has(one.place))).map(({ place }) => place),
+  );
   const counted = all.filter((one) => one.counted === true);
   expect(counted.length).toBe(end.confirmed);
   expect(end.confirmed).toBeLessThanOrEqual(room);

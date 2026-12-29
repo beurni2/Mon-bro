@@ -169,7 +169,7 @@ class LookTest(unittest.TestCase):
         self.looks(world, TRIED, environ=trial)
         self.looks(world, environ=trial)
         self.assertEqual(world.asked, [])
-        # A schedule's run has no such box: GitHub writes nothing, and false when it isn't ticked.
+        # A run that nobody started by hand has no such box: GitHub writes nothing, and false when it isn't ticked.
         for unticked in ("", "false"):
             self.looks(world, *([] if unticked else ["closed"]), environ={**trial, "TRIAL": unticked})
 
@@ -201,7 +201,7 @@ class LookTest(unittest.TestCase):
             "silent": "The app, Studio and the public pages may not reach Mon Bro's server.\n\n"
                       f"If it lasts more than an hour, tell Claude in the project.\n\n{closes}",
             "trial": "This is how GitHub will tell you when Mon Bro falls behind. There is nothing to do.\n\n"
-                     "The next check closes this page, in about half an hour, and GitHub e-mails you that too. " + asks})
+                     "The next check closes this page, and GitHub e-mails you that too. " + asks})
 
     def test_github_s_trouble(self):
         # What can be asked twice without doing it twice is, after a lost connection or a server's error.
@@ -257,11 +257,12 @@ class WorkflowFileTest(unittest.TestCase):
                     "with": {"persist-credentials": "false", "sparse-checkout": "tools/ci"}}
         self.assertEqual(self.document, {
             "name": "watch",
-            "on": {"schedule": [{"cron": "11,41 * * * *"}], "workflow_dispatch": {"inputs": {"trial": {
+            "on": {"schedule": [{"cron": "11,41 * * * *"}],
+                   "workflow_run": {"workflows": ["ci"], "types": ["completed"]}, "workflow_dispatch": {"inputs": {"trial": {
                 "description": "Open the issue as a trial, to see that its e-mail comes. The next run closes it.",
                 "type": "boolean", "default": "false"}}}},
             "permissions": {},
-            "concurrency": {"group": "watch", "cancel-in-progress": "false"},
+            "concurrency": {"group": "watch", "queue": "max", "cancel-in-progress": "false"},
             "defaults": {"run": {"shell": "bash"}},
             "jobs": {"look": {
                 "name": "look", "if": "github.ref == 'refs/heads/main'", "runs-on": "ubuntu-24.04",
@@ -271,6 +272,12 @@ class WorkflowFileTest(unittest.TestCase):
                            "env": {"GITHUB_TOKEN": "${{ github.token }}", "TRIAL": "${{ inputs.trial }}"},
                            "run": "python3 tools/ci/watch_steps.py look"}]}}})
         self.assertEqual(re.findall(r"\$\{\{.*?\}\}", self.text), ["${{ github.token }}", "${{ inputs.trial }}"])
+
+    def test_the_run_it_follows_is_still_called_that(self):
+        # GitHub knows it by its name alone: another name, and this trigger stops without a word.
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            names = re.findall(r"^name: (.*)$", f.read(), flags=re.M)
+        self.assertEqual(names, self.document["on"]["workflow_run"]["workflows"])
 
     def test_the_look_fits_in_its_limit(self):
         w, d = watch_steps, deploy_dev_steps

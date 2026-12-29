@@ -17,14 +17,13 @@ const HOURS: OpeningPeriod[] = DAYS.flatMap((day, at) => {
 /** Tuesday 1 December 2026, 09:03. */
 const NOW = us("2026-12-01T09:03:00Z");
 const FACTS: Facts = { now: NOW, hours: HOURS, free: 38, product: "ready" };
-/** Spec §10.1's fan: 15 000, 13 000 from 10, 12 000 from 20, 10 000 at 30; 3 000 paid online. */
+/** Ten buyers at least: 13 000, 12 000 from 20, 10 000 at 30; 3 000 paid online (spec §10.1; ADR-085). */
 const FAN = {
   places: 30,
   minimum: 10,
   warranty_months: 12,
   tiers: [
-    { from: 1, unit_xof: 15_000 },
-    { from: 10, unit_xof: 13_000 },
+    { from: 1, unit_xof: 13_000 },
     { from: 20, unit_xof: 12_000 },
     { from: 30, unit_xof: 10_000 },
   ],
@@ -49,8 +48,7 @@ describe("the fan's terms", () => {
       minimum: 10,
       warrantyMonths: 12,
       tiers: [
-        { threshold: 1, price: 15_000 },
-        { threshold: 10, price: 13_000 },
+        { threshold: 1, price: 13_000 },
         { threshold: 20, price: 12_000 },
         { threshold: 30, price: 10_000 },
       ],
@@ -63,24 +61,34 @@ describe("the fan's terms", () => {
       pickupUntil: us("2026-12-11T18:00:00Z"),
     });
     expect(deposit).toEqual({ least_xof: 2_000, most_xof: 3_000, step_xof: 500 });
+    // From its ten buyers: it brings nothing with fewer (ADR-085).
     expect(yields).toEqual([
-      { from: 1, unit_xof: 15_000, online_xof: 3_000, counter_xof: 12_000 },
       { from: 10, unit_xof: 13_000, online_xof: 3_000, counter_xof: 10_000 },
       { from: 20, unit_xof: 12_000, online_xof: 3_000, counter_xof: 9_000 },
       { from: 30, unit_xof: 10_000, online_xof: 3_000, counter_xof: 7_000 },
     ]);
   });
 
-  it("paid in full bring the whole price online: what's above the final one goes back to the buyer", () => {
+  it("paid in full bring the highest price online: what's above the final one goes back to the buyer", () => {
     const { problems, terms, yields } = judged({ ...without("deposit_xof"), upfront: "full" }, FACTS);
     expect(problems).toEqual([]);
-    expect(terms).toMatchObject({ model: { kind: "prepaid" }, upfrontXof: 15_000 });
+    expect(terms).toMatchObject({ model: { kind: "prepaid" }, upfrontXof: 13_000 });
     expect(yields.map(({ online_xof, counter_xof }) => [online_xof, counter_xof])).toEqual([
-      [15_000, 0],
       [13_000, 0],
       [12_000, 0],
       [10_000, 0],
     ]);
+  });
+
+  it("say nothing of what a price brings until the minimum is right: it decides which one is the highest", () => {
+    for (const minimum of [undefined, 0, 31]) {
+      const { problems, yields } = judged(
+        { ...without("minimum"), ...(minimum === undefined ? {} : { minimum }) },
+        FACTS,
+      );
+      expect(problems.map(({ field }) => field)).toEqual(["minimum"]);
+      expect(yields).toEqual([]);
+    }
   });
 });
 
@@ -98,7 +106,7 @@ describe("a draft", () => {
       const { problems, terms, yields } = judged(FAN, { ...FACTS, product });
       expect(problems).toEqual([{ field: "product", problem: product }]);
       expect(terms).toBeUndefined();
-      expect(yields).toHaveLength(4);
+      expect(yields).toHaveLength(3);
     }
   });
 
@@ -116,7 +124,7 @@ describe("a draft", () => {
 
 describe("the places and the buyers (FQ141; A09)", () => {
   it("are 2 to 1 000 places, and never more than the branch has free", () => {
-    const small = { minimum: 1, tiers: [FAN.tiers[0], { from: 2, unit_xof: 13_000 }] } as Draft;
+    const small = { minimum: 1, tiers: [FAN.tiers[0], { from: 2, unit_xof: 12_000 }] } as Draft;
     expect(problemsOf({ ...small, places: 1 }).at(0)).toEqual({ field: "places", problem: "too_low", least: 2 });
     expect(problemsOf({ ...small, places: 2, deposit_xof: 3_000 })).toEqual([]);
     const many = { free: 5_000 };
@@ -127,14 +135,17 @@ describe("the places and the buyers (FQ141; A09)", () => {
     expect(problemsOf({}, { free: 0 })).toEqual([{ field: "places", problem: "not_enough_stock", most: 0 }]);
   });
 
-  it("ask for no more buyers than places, the smallest number as each price", () => {
-    expect(problemsOf({ minimum: 30 })).toEqual([]);
-    expect(problemsOf({ minimum: 31 })).toEqual([{ field: "minimum", problem: "too_high", most: 30 }]);
-    expect(problemsOf({ places: 29 })).toEqual([{ field: "tiers", row: 4, problem: "too_high", most: 29 }]);
+  it("ask for no more buyers than places, and the minimum for fewer, so that a second price is left (ADR-085)", () => {
+    const last = [FAN.tiers[0], FAN.tiers[2]] as unknown as NonNullable<Draft["tiers"]>;
+    expect(problemsOf({ minimum: 29, tiers: last })).toEqual([]);
+    for (const minimum of [30, 31])
+      expect(problemsOf({ minimum, tiers: last })).toEqual([{ field: "minimum", problem: "too_high", most: 29 }]);
+    expect(problemsOf({ places: 29 })).toEqual([{ field: "tiers", row: 3, problem: "too_high", most: 29 }]);
     // One place is too few, and two leave room for a second price.
-    const two = [FAN.tiers[0], { from: 2, unit_xof: 13_000 }] as Draft["tiers"];
-    expect(problemsOf({ places: 1, minimum: 2, ...(two === undefined ? {} : { tiers: two }) })).toEqual([
+    const two = [FAN.tiers[0], { from: 2, unit_xof: 12_000 }] as unknown as NonNullable<Draft["tiers"]>;
+    expect(problemsOf({ places: 1, minimum: 2, tiers: two })).toEqual([
       { field: "places", problem: "too_low", least: 2 },
+      { field: "minimum", problem: "too_high", most: 1 },
     ]);
     expect(problemsOf({ minimum: 1 })).toEqual([]);
     expect(problemsOf({ minimum: 0 })).toEqual([{ field: "minimum", problem: "too_low", least: 1 }]);
@@ -142,17 +153,22 @@ describe("the places and the buyers (FQ141; A09)", () => {
     // Judged from the places asked for, but said with the units there are: that's what the places will become.
     expect(problemsOf({ places: 39, minimum: 39 }, { free: 30 })).toEqual([
       { field: "places", problem: "not_enough_stock", most: 30 },
+      { field: "minimum", problem: "too_high", most: 29 },
+    ]);
+    // What a price must ask for after the minimum isn't said while that would pass the units: the minimum changes first.
+    expect(problemsOf({ places: 39, minimum: 30 }, { free: 30 })).toEqual([
+      { field: "places", problem: "not_enough_stock", most: 30 },
     ]);
     expect(problemsOf({ places: 29, minimum: 50 }, { free: 28 })).toEqual([
       { field: "places", problem: "not_enough_stock", most: 28 },
-      { field: "minimum", problem: "too_high", most: 28 },
-      { field: "tiers", row: 4, problem: "too_high", most: 28 },
+      { field: "minimum", problem: "too_high", most: 27 },
+      { field: "tiers", row: 3, problem: "too_high", most: 28 },
     ]);
     // Before the places are given, the most any plan may have.
     const { problems } = judged({ ...without("places"), minimum: 1_001 }, FACTS);
     expect(problems).toEqual([
       { field: "places", problem: "missing" },
-      { field: "minimum", problem: "too_high", most: 1_000 },
+      { field: "minimum", problem: "too_high", most: 999 },
     ]);
   });
 });
@@ -166,25 +182,52 @@ describe("the warranty", () => {
 
 describe("the prices (T31; FQ131)", () => {
   const tier = (from: number, unit_xof: number) => ({ from, unit_xof });
+  /** One buyer is enough, so each row is judged beside the others alone. */
+  const pricesOf = (draft: Draft) => problemsOf({ minimum: 1, ...draft });
 
   it("are two to four", () => {
-    expect(problemsOf({ tiers: [tier(1, 15_000)] })).toEqual([{ field: "tiers", problem: "too_low", least: 2 }]);
-    expect(problemsOf({ tiers: [tier(1, 15_000), tier(2, 10_000)] })).toEqual([]);
+    expect(pricesOf({ tiers: [tier(1, 15_000)] })).toEqual([{ field: "tiers", problem: "too_low", least: 2 }]);
+    expect(pricesOf({ tiers: [tier(1, 15_000), tier(2, 10_000)] })).toEqual([]);
     const five = [tier(1, 15_000), tier(5, 14_000), tier(10, 13_000), tier(20, 12_000), tier(30, 10_000)];
-    expect(problemsOf({ tiers: five })).toEqual([{ field: "tiers", problem: "too_high", most: 4 }]);
+    expect(pricesOf({ tiers: five })).toEqual([{ field: "tiers", problem: "too_high", most: 4 }]);
   });
 
   it("start at the first buyer, rise in buyers and fall in francs, each said on its own row", () => {
-    expect(problemsOf({ tiers: [tier(2, 15_000), tier(10, 10_000)] })).toEqual([
+    expect(pricesOf({ tiers: [tier(2, 15_000), tier(10, 10_000)] })).toEqual([
       { field: "tiers", row: 1, problem: "too_high", most: 1 },
     ]);
-    expect(problemsOf({ tiers: [tier(1, 15_000), tier(10, 13_000), tier(10, 12_000), tier(30, 12_000)] })).toEqual([
+    expect(pricesOf({ tiers: [tier(1, 15_000), tier(10, 13_000), tier(10, 12_000), tier(30, 12_000)] })).toEqual([
       { field: "tiers", row: 3, problem: "not_rising" },
       { field: "tiers", row: 4, problem: "not_falling" },
     ]);
-    expect(problemsOf({ tiers: [tier(1, 15_000), tier(1, 15_000)] })).toEqual([
+    expect(pricesOf({ tiers: [tier(1, 15_000), tier(1, 15_000)] })).toEqual([
       { field: "tiers", row: 2, problem: "not_rising" },
       { field: "tiers", row: 2, problem: "not_falling" },
+    ]);
+  });
+
+  it("ask, from the second, for more buyers than the minimum: with fewer the plan fails, so nobody pays one (ADR-085)", () => {
+    // The founder's own plan of 29 December 2026.
+    const tiers = [tier(1, 15_000), tier(3, 14_000), tier(7, 13_000), tier(10, 12_500)];
+    const draft = { places: 10, tiers };
+    const tooLow = (row: number, least: number) => ({ field: "tiers", row, problem: "too_low", least });
+    expect(pricesOf({ ...draft, minimum: 2 })).toEqual([]);
+    expect(pricesOf({ ...draft, minimum: 3 })).toEqual([tooLow(2, 4)]);
+    expect(pricesOf({ ...draft, minimum: 6 })).toEqual([tooLow(2, 7)]);
+    // Ten places leave two prices to a minimum of nine: its own, and the tenth buyer's.
+    const two = { field: "tiers", problem: "too_high", most: 2 };
+    expect(pricesOf({ ...draft, minimum: 9 })).toEqual([two, tooLow(2, 10), tooLow(3, 10)]);
+    expect(pricesOf({ ...draft, minimum: 9, tiers: [tier(1, 14_000), tier(10, 12_500)] })).toEqual([]);
+    expect(
+      pricesOf({ ...draft, minimum: 7, tiers: [tier(1, 14_000), tier(8, 13_000), tier(9, 12_500), tier(10, 12_000)] }),
+    ).toEqual([]);
+    // As the founder kept it: 14 000 is its first price, for three to six.
+    expect(pricesOf({ ...draft, minimum: 3, tiers: [tier(1, 14_000), ...tiers.slice(2)] })).toEqual([]);
+    // A minimum that's wrong itself, or missing, says nothing of the prices.
+    expect(pricesOf({ ...draft, minimum: 10 })).toEqual([{ field: "minimum", problem: "too_high", most: 9 }]);
+    expect(pricesOf({ ...draft, minimum: 0 })).toEqual([{ field: "minimum", problem: "too_low", least: 1 }]);
+    expect(judged({ ...without("minimum"), ...draft }, FACTS).problems).toEqual([
+      { field: "minimum", problem: "missing" },
     ]);
   });
 
@@ -197,42 +240,45 @@ describe("the prices (T31; FQ131)", () => {
       { from: 10, unit_xof: 0 },
       { from: 0, unit_xof: 13_000 },
     ])
-      expect(problemsOf({ tiers: [tier(1, 15_000), half, tier(20, 12_000)] }), JSON.stringify(half)).toEqual([
+      expect(pricesOf({ tiers: [tier(1, 15_000), half, tier(20, 12_000)] }), JSON.stringify(half)).toEqual([
         missing(2),
       ]);
     // A row with only its buyers still counts for the next one's, and so does one with only its price.
-    expect(problemsOf({ tiers: [tier(1, 15_000), { from: 20 }, tier(20, 12_000)] })).toEqual([
+    expect(pricesOf({ tiers: [tier(1, 15_000), { from: 20 }, tier(20, 12_000)] })).toEqual([
       missing(2),
       { field: "tiers", row: 3, problem: "not_rising" },
     ]);
-    expect(problemsOf({ tiers: [tier(1, 15_000), { unit_xof: 12_000 }, tier(20, 12_000)] })).toEqual([
+    expect(pricesOf({ tiers: [tier(1, 15_000), { unit_xof: 12_000 }, tier(20, 12_000)] })).toEqual([
       missing(2),
       { field: "tiers", row: 3, problem: "not_falling" },
     ]);
-    expect(problemsOf({ tiers: [{ unit_xof: 15_000 }, { from: 31 }] })).toEqual([
+    expect(pricesOf({ tiers: [{ unit_xof: 15_000 }, { from: 31 }] })).toEqual([
       missing(1),
       missing(2),
       { field: "tiers", row: 2, problem: "too_high", most: 30 },
     ]);
-    expect(problemsOf({ tiers: [tier(1, 15_000), { unit_xof: 13_000 }, tier(1, 12_000)] })).toEqual([
+    expect(pricesOf({ tiers: [tier(1, 15_000), { unit_xof: 13_000 }, tier(1, 12_000)] })).toEqual([
       missing(2),
       { field: "tiers", row: 3, problem: "not_rising" },
     ]);
     // The first is from one buyer, whatever it says.
-    expect(problemsOf({ tiers: [tier(5, 15_000), tier(3, 13_000)] })).toEqual([
+    expect(pricesOf({ tiers: [tier(5, 15_000), tier(3, 13_000)] })).toEqual([
       { field: "tiers", row: 1, problem: "too_high", most: 1 },
     ]);
-    expect(problemsOf({ tiers: [{ unit_xof: 15_000 }, tier(1, 13_000)] })).toEqual([
+    expect(pricesOf({ tiers: [{ unit_xof: 15_000 }, tier(1, 13_000)] })).toEqual([
       missing(1),
       { field: "tiers", row: 2, problem: "not_rising" },
     ]);
-    expect(problemsOf({ tiers: [{}] })).toEqual([{ field: "tiers", problem: "too_low", least: 2 }, missing(1)]);
-    const { yields, deposit, terms } = judged({ ...FAN, tiers: [tier(1, 15_000), { from: 10 }] }, FACTS);
+    expect(pricesOf({ tiers: [{}] })).toEqual([{ field: "tiers", problem: "too_low", least: 2 }, missing(1)]);
+    const { yields, deposit, terms } = judged({ ...FAN, minimum: 1, tiers: [tier(1, 15_000), { from: 10 }] }, FACTS);
     expect([yields, deposit, terms]).toEqual([[], undefined, undefined]);
   });
 
   it("with a problem give no lowest price, so no deposit is judged and nothing is said to be earned", () => {
-    const { problems, deposit, yields } = judged({ ...FAN, tiers: [tier(1, 15_000)], deposit_xof: 1 }, FACTS);
+    const { problems, deposit, yields } = judged(
+      { ...FAN, minimum: 1, tiers: [tier(1, 15_000)], deposit_xof: 1 },
+      FACTS,
+    );
     expect(problems).toHaveLength(1);
     expect([deposit, yields]).toEqual([undefined, []]);
   });
@@ -272,7 +318,7 @@ describe("the deposit (FQ132)", () => {
     const cheap = {
       tiers: [
         { from: 1, unit_xof: 2_000 },
-        { from: 10, unit_xof: 1_499 },
+        { from: 11, unit_xof: 1_499 },
       ],
     };
     const { problems, deposit, yields } = judged({ ...FAN, ...cheap }, FACTS);

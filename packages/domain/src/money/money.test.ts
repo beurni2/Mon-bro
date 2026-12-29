@@ -4,6 +4,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   afterSuccess,
+  attainable,
   closeOutcome,
   maximumPrice,
   nextTier,
@@ -32,6 +33,8 @@ const FAN: Schedule = {
   minimum: 10,
   allocated: 30,
 };
+/** The same with a minimum of nine: a success can end at 15 000 F, so that's what it costs at most (ADR-085). */
+const FAN_OF_NINE: Schedule = { ...FAN, minimum: 9 };
 const DEPOSIT: PaymentModel = { kind: "deposit", deposit: 3_000 };
 const PREPAID: PaymentModel = { kind: "prepaid" };
 
@@ -57,13 +60,16 @@ describe("the spec's figures", () => {
     expect(prices).toEqual([13_500, 13_500, 13_500, 12_000, 12_000, 10_000]);
   });
 
-  it("F09: at 30, a 3 000 F deposit leaves 7 000 F; prepaid returns 5 000 F and leaves 0; one final price", () => {
+  it("F09: at 30, a 3 000 F deposit leaves 7 000 F; prepaid returns 5 000 F of 15 000 and leaves 0; one final price", () => {
     const close = closeOutcome(FAN, 30);
     expect(close).toEqual({ outcome: "successful", confirmed: 30, finalPrice: 10_000 });
     expect(afterSuccess(FAN, DEPOSIT, succeeded(FAN, 30))).toEqual({ dueAtPickup: 7_000, returned: 0 });
-    expect(afterSuccess(FAN, PREPAID, succeeded(FAN, 30))).toEqual({ dueAtPickup: 0, returned: 5_000 });
+    expect(afterSuccess(FAN_OF_NINE, PREPAID, succeeded(FAN_OF_NINE, 30))).toEqual({ dueAtPickup: 0, returned: 5_000 });
     expect(upfront(FAN, DEPOSIT)).toBe(3_000);
-    expect(upfront(FAN, PREPAID)).toBe(15_000);
+    expect(upfront(FAN_OF_NINE, PREPAID)).toBe(15_000);
+    // With ten buyers at least, nobody pays 15 000 F: 13 500 F is collected, and 3 500 F of it returned (ADR-085).
+    expect(upfront(FAN, PREPAID)).toBe(13_500);
+    expect(afterSuccess(FAN, PREPAID, succeeded(FAN, 30))).toEqual({ dueAtPickup: 0, returned: 3_500 });
   });
 
   it("F12: with 5 000 F of 15 000 F in flight and no supply, 10 000 F more is due and nothing above it", () => {
@@ -100,20 +106,19 @@ describe("the spec's figures", () => {
     expect(overRecovered({ captured: 15_000, reversed: 10_000 }, [{ ...due, state: "resolved_unpaid" }])).toBe(0);
   });
 
-  it("spec §13: at 24, 9 000 F at pickup or 3 000 F back; at 7 of 10, all the upfront principal back", () => {
+  it("spec §13: at 24, 9 000 F at pickup or 3 000 F back of 15 000; at 7 of 10, all the upfront principal back", () => {
     expect(closeOutcome(FAN, 24)).toEqual({ outcome: "successful", confirmed: 24, finalPrice: 12_000 });
     expect(afterSuccess(FAN, DEPOSIT, succeeded(FAN, 24))).toEqual({ dueAtPickup: 9_000, returned: 0 });
-    expect(afterSuccess(FAN, PREPAID, succeeded(FAN, 24))).toEqual({ dueAtPickup: 0, returned: 3_000 });
-    // The failure at 7 returns all remaining principal: 3 000 F on a deposit, 15 000 F prepaid.
+    expect(afterSuccess(FAN_OF_NINE, PREPAID, succeeded(FAN_OF_NINE, 24))).toEqual({ dueAtPickup: 0, returned: 3_000 });
+    expect(afterSuccess(FAN, PREPAID, succeeded(FAN, 24))).toEqual({ dueAtPickup: 0, returned: 1_500 });
+    // The failure at 7 returns all remaining principal: 3 000 F on a deposit, 13 500 F prepaid.
     expect(refundable({ captured: upfront(FAN, DEPOSIT), reversed: 0 }, [])).toBe(3_000);
-    expect(refundable({ captured: upfront(FAN, PREPAID), reversed: 0 }, [])).toBe(15_000);
+    expect(refundable({ captured: upfront(FAN, PREPAID), reversed: 0 }, [])).toBe(13_500);
   });
 
   it("spec §10.3: with 17 of 30 the fan is 13 500 F, and three more unlock 12 000 F", () => {
     expect(provisionalPrice(FAN, 17)).toBe(13_500);
     expect(nextTier(FAN, 17)).toEqual({ tier: { threshold: 20, price: 12_000 }, more: 3 });
-    expect(provisionalPrice(FAN, 0)).toBe(15_000);
-    expect(nextTier(FAN, 0)).toEqual({ tier: { threshold: 10, price: 13_500 }, more: 10 });
     expect(nextTier(FAN, 30)).toBeNull();
   });
 
@@ -126,8 +131,35 @@ describe("the spec's figures", () => {
     expect(closeOutcome(FAN, 29)).toMatchObject({ outcome: "successful", finalPrice: 12_000 });
   });
 
-  it("the maximum is the first tier's price", () => {
-    expect(maximumPrice(FAN)).toBe(15_000);
+  it("ADR-085: a plan of three buyers at least never costs the price of one or two", () => {
+    // The founder's own plan, of 29 December 2026.
+    const tiers = [
+      { threshold: 1, price: 15_000 },
+      { threshold: 3, price: 14_000 },
+      { threshold: 7, price: 13_000 },
+      { threshold: 10, price: 12_500 },
+    ];
+    const plan: Schedule = { tiers, capacity: 10, minimum: 3, allocated: 10 };
+    expect(maximumPrice(plan)).toBe(14_000);
+    expect(attainable(plan)).toEqual(tiers.slice(1));
+    expect([0, 1, 2, 3, 6, 7, 9, 10].map((n) => provisionalPrice(plan, n))).toEqual([
+      14_000, 14_000, 14_000, 14_000, 14_000, 13_000, 13_000, 12_500,
+    ]);
+    // With nobody in, the next price is 13 000 F, seven buyers away: 14 000 F is what it already costs at most.
+    expect(nextTier(plan, 0)).toEqual({ tier: { threshold: 7, price: 13_000 }, more: 7 });
+    expect(nextTier(plan, 3)).toEqual({ tier: { threshold: 7, price: 13_000 }, more: 4 });
+    // A minimum inside a band starts it; one in the last band leaves a single price.
+    expect(attainable({ ...plan, minimum: 5 })).toEqual([{ threshold: 5, price: 14_000 }, ...tiers.slice(2)]);
+    expect(attainable({ ...plan, minimum: 10 })).toEqual([{ threshold: 10, price: 12_500 }]);
+    expect(nextTier({ ...plan, minimum: 10 }, 0)).toBeNull();
+    expect(attainable({ ...plan, minimum: 1 })).toEqual(tiers);
+  });
+
+  it("the maximum is the price at the minimum of buyers", () => {
+    expect(maximumPrice(FAN)).toBe(13_500);
+    expect(maximumPrice(FAN_OF_NINE)).toBe(15_000);
+    expect(provisionalPrice(FAN, 0)).toBe(13_500);
+    expect(nextTier(FAN, 0)).toEqual({ tier: { threshold: 20, price: 12_000 }, more: 20 });
   });
 });
 
@@ -169,6 +201,7 @@ describe("refusals", () => {
         expect(() => provisionalPrice(schedule, 1)).toThrow(/invalid/u);
         expect(() => nextTier(schedule, 1)).toThrow(/invalid/u);
         expect(() => maximumPrice(schedule)).toThrow(/invalid/u);
+        expect(() => attainable(schedule)).toThrow(/invalid/u);
       }
     }
     expect(scheduleProblems(FAN, { kind: "deposit", deposit: 10_000 })).toEqual([]);
@@ -238,14 +271,31 @@ describe("properties over random valid schedules", () => {
     );
   });
 
-  it("each tier's own threshold gets that tier's price, and the count before it the price before", () => {
+  it("each price a success can reach starts at its own threshold, and the count before it has the price before", () => {
     fc.assert(
       fc.property(scheduleAndModel, ({ schedule }) => {
-        schedule.tiers.forEach((tier, i) => {
+        const tiers = attainable(schedule);
+        expect(tiers[0].threshold).toBe(schedule.minimum);
+        expect(tiers[0].price).toBe(maximumPrice(schedule));
+        tiers.forEach((tier, i) => {
           expect(provisionalPrice(schedule, tier.threshold)).toBe(tier.price);
-          const before = schedule.tiers[i - 1];
+          const before = tiers[i - 1];
           if (before !== undefined) expect(provisionalPrice(schedule, tier.threshold - 1)).toBe(before.price);
         });
+      }),
+    );
+  });
+
+  it("ADR-085: the maximum is the highest price a success ends at, whatever its count, and is one it does end at", () => {
+    fc.assert(
+      fc.property(scheduleAndModel, ({ schedule }) => {
+        const finals = [];
+        for (let n = 0; n <= schedule.capacity; n += 1) {
+          const close = closeOutcome(schedule, n);
+          if (close.outcome === "successful") finals.push(close.finalPrice);
+        }
+        expect(Math.max(...finals)).toBe(maximumPrice(schedule));
+        expect([...new Set(finals)]).toEqual(attainable(schedule).map((tier) => tier.price));
       }),
     );
   });

@@ -274,6 +274,7 @@ const PLAN_LINE_FIELDS = [
   "minimum",
   "provisional_xof",
   "maximum_xof",
+  "lowest_xof",
   // Once it's successful: the one price of all (T36).
   "final_xof",
   "upfront:CampaignUpfront",
@@ -292,7 +293,6 @@ const PLAN_PAGE = {
     ...PLAN_LINE_FIELDS,
     "images:CatalogImage[]",
     "warranty_months",
-    "lowest_xof",
     "tiers:CampaignTier[]",
     "next:CampaignNext",
     "balance:CampaignBalance",

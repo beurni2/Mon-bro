@@ -368,7 +368,7 @@ const planHeard = {
   step: step("confirm_values", "confirm_values"),
   heard: {
     places: 30,
-    minimum: 10,
+    minimum: 5,
     warranty_months: 6,
     tiers: [
       { from: 1, unit_xof: 15_000 },
@@ -642,7 +642,7 @@ export const AI_EXAMPLES: Record<string, Examples> = {
   sendCampaignGuidanceMessage: {
     heard: {
       summary:
-        "« 30 pièces, au moins 10 acheteurs, 15 000 au début, 13 500 à partir de 10, 12 000 à partir de 20, acompte 3 000, garantie 6 mois, ça finit vendredi à 18 h, retrait du 5 au 11 décembre »",
+        "« 30 pièces, au moins 5 acheteurs, 15 000 au début, 13 500 à partir de 10, 12 000 à partir de 20, acompte 3 000, garantie 6 mois, ça finit vendredi à 18 h, retrait du 5 au 11 décembre »",
       value: planHeard,
     },
     added: { summary: "« Et 10 000 à partir de 30 »: one more price, beside those on the page", value: planAdded },

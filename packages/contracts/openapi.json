@@ -1696,7 +1696,7 @@
                       },
                       "heard": {
                         "places": 30,
-                        "minimum": 10,
+                        "minimum": 5,
                         "warranty_months": 6,
                         "tiers": [
                           {
@@ -2103,7 +2103,7 @@
                 },
                 "examples": {
                   "heard": {
-                    "summary": "« 30 pièces, au moins 10 acheteurs, 15 000 au début, 13 500 à partir de 10, 12 000 à partir de 20, acompte 3 000, garantie 6 mois, ça finit vendredi à 18 h, retrait du 5 au 11 décembre »",
+                    "summary": "« 30 pièces, au moins 5 acheteurs, 15 000 au début, 13 500 à partir de 10, 12 000 à partir de 20, acompte 3 000, garantie 6 mois, ça finit vendredi à 18 h, retrait du 5 au 11 décembre »",
                     "value": {
                       "id": "aig_boutique_a_plan",
                       "mode": "merchant_offering_plan_creation",
@@ -2127,7 +2127,7 @@
                       },
                       "heard": {
                         "places": 30,
-                        "minimum": 10,
+                        "minimum": 5,
                         "warranty_months": 6,
                         "tiers": [
                           {
@@ -2468,12 +2468,6 @@
                       },
                       "yields": [
                         {
-                          "from": 1,
-                          "unit_xof": 15000,
-                          "online_xof": 3000,
-                          "counter_xof": 12000
-                        },
-                        {
                           "from": 10,
                           "unit_xof": 13500,
                           "online_xof": 3000,
@@ -2498,16 +2492,10 @@
                         "warranty_months": 6,
                         "tiers": [
                           {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": true
-                          },
-                          {
                             "from": 10,
                             "to": 19,
                             "unit_xof": 13500,
-                            "current": false
+                            "current": true
                           },
                           {
                             "from": 20,
@@ -2719,12 +2707,6 @@
                       },
                       "yields": [
                         {
-                          "from": 1,
-                          "unit_xof": 15000,
-                          "online_xof": 3000,
-                          "counter_xof": 12000
-                        },
-                        {
                           "from": 10,
                           "unit_xof": 13500,
                           "online_xof": 3000,
@@ -2775,6 +2757,37 @@
                           "field": "tiers",
                           "row": 4,
                           "problem": "not_falling"
+                        }
+                      ],
+                      "yields": []
+                    }
+                  },
+                  "below_minimum": {
+                    "summary": "15 000, then 13 500 from 10 when ten buyers at least must join: 13 500 is the first price (ADR-085)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "tiers",
+                          "row": 2,
+                          "problem": "too_low",
+                          "least": 11
                         }
                       ],
                       "yields": []
@@ -2913,12 +2926,6 @@
                       },
                       "yields": [
                         {
-                          "from": 1,
-                          "unit_xof": 15000,
-                          "online_xof": 3000,
-                          "counter_xof": 12000
-                        },
-                        {
                           "from": 10,
                           "unit_xof": 13500,
                           "online_xof": 3000,
@@ -2977,12 +2984,6 @@
                       },
                       "yields": [
                         {
-                          "from": 1,
-                          "unit_xof": 15000,
-                          "online_xof": 3000,
-                          "counter_xof": 12000
-                        },
-                        {
                           "from": 10,
                           "unit_xof": 13500,
                           "online_xof": 3000,
@@ -3035,12 +3036,6 @@
                         "step_xof": 500
                       },
                       "yields": [
-                        {
-                          "from": 1,
-                          "unit_xof": 15000,
-                          "online_xof": 3000,
-                          "counter_xof": 12000
-                        },
                         {
                           "from": 10,
                           "unit_xof": 13500,
@@ -3531,8 +3526,8 @@
                       "free": 30,
                       "places": 30,
                       "minimum": 10,
-                      "provisional_xof": 15000,
-                      "maximum_xof": 15000,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -3540,16 +3535,10 @@
                       "warranty_months": 6,
                       "tiers": [
                         {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": true
-                        },
-                        {
                           "from": 10,
                           "to": 19,
                           "unit_xof": 13500,
-                          "current": false
+                          "current": true
                         },
                         {
                           "from": 20,
@@ -3612,8 +3601,8 @@
                         "until": "2026-12-11T18:00:00Z"
                       },
                       "next": {
-                        "missing": 10,
-                        "unit_xof": 13500
+                        "missing": 20,
+                        "unit_xof": 12000
                       },
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "if_cancelled": {
@@ -3854,7 +3843,7 @@
                           "places": 30,
                           "minimum": 10,
                           "provisional_xof": 12000,
-                          "maximum_xof": 15000,
+                          "maximum_xof": 13500,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z"
@@ -3932,8 +3921,8 @@
                           "free": 10,
                           "places": 10,
                           "minimum": 4,
-                          "provisional_xof": 165000,
-                          "maximum_xof": 165000,
+                          "provisional_xof": 155000,
+                          "maximum_xof": 155000,
                           "opens_at": "2026-12-05T08:00:00Z",
                           "stops": [],
                           "closes_at": "2026-12-11T18:00:00Z"
@@ -3966,7 +3955,7 @@
                           "free": 0,
                           "places": 40,
                           "minimum": 20,
-                          "maximum_xof": 6000,
+                          "maximum_xof": 5400,
                           "opens_at": "2026-12-01T11:00:00Z",
                           "stops": [],
                           "closes_at": "2026-12-02T18:00:00Z"
@@ -4003,7 +3992,7 @@
                           "places": 30,
                           "minimum": 10,
                           "provisional_xof": 12000,
-                          "maximum_xof": 15000,
+                          "maximum_xof": 13500,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z"
@@ -4081,8 +4070,8 @@
                           "free": 10,
                           "places": 10,
                           "minimum": 4,
-                          "provisional_xof": 165000,
-                          "maximum_xof": 165000,
+                          "provisional_xof": 155000,
+                          "maximum_xof": 155000,
                           "opens_at": "2026-12-05T08:00:00Z",
                           "stops": [],
                           "closes_at": "2026-12-11T18:00:00Z"
@@ -4273,19 +4262,13 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -4439,8 +4422,8 @@
                       "free": 10,
                       "places": 10,
                       "minimum": 4,
-                      "provisional_xof": 165000,
-                      "maximum_xof": 165000,
+                      "provisional_xof": 155000,
+                      "maximum_xof": 155000,
                       "opens_at": "2026-12-05T08:00:00Z",
                       "stops": [],
                       "closes_at": "2026-12-11T18:00:00Z",
@@ -4448,16 +4431,10 @@
                       "warranty_months": 12,
                       "tiers": [
                         {
-                          "from": 1,
-                          "to": 3,
-                          "unit_xof": 165000,
-                          "current": true
-                        },
-                        {
                           "from": 4,
                           "to": 9,
                           "unit_xof": 155000,
-                          "current": false
+                          "current": true
                         },
                         {
                           "from": 10,
@@ -4514,8 +4491,8 @@
                         "until": "2026-12-18T18:00:00Z"
                       },
                       "next": {
-                        "missing": 4,
-                        "unit_xof": 155000
+                        "missing": 10,
+                        "unit_xof": 140000
                       },
                       "result_expected_at": "2026-12-11T18:10:00Z",
                       "if_cancelled": {
@@ -4551,7 +4528,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "units_missing"
@@ -4560,12 +4537,6 @@
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -4670,7 +4641,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "stopped"
@@ -4679,12 +4650,6 @@
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -4793,19 +4758,13 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -4919,7 +4878,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "shop_restricted",
@@ -4929,12 +4888,6 @@
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -5039,19 +4992,13 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -5152,19 +5099,13 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -5274,19 +5215,13 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -5396,19 +5331,13 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -5516,7 +5445,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
-                      "minimum": 10,
+                      "minimum": 5,
                       "final_xof": 10000,
                       "maximum_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
@@ -5526,7 +5455,7 @@
                       "warranty_months": 6,
                       "tiers": [
                         {
-                          "from": 1,
+                          "from": 5,
                           "to": 9,
                           "unit_xof": 15000,
                           "current": false
@@ -5644,19 +5573,13 @@
                       "free": 0,
                       "places": 40,
                       "minimum": 20,
-                      "maximum_xof": 6000,
+                      "maximum_xof": 5400,
                       "opens_at": "2026-12-01T11:00:00Z",
                       "stops": [],
                       "closes_at": "2026-12-02T18:00:00Z",
                       "registration_id": "bpr_boutique_a_huile",
                       "warranty_months": 0,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 19,
-                          "unit_xof": 6000,
-                          "current": false
-                        },
                         {
                           "from": 20,
                           "to": 39,
@@ -5672,9 +5595,9 @@
                       ],
                       "upfront": {
                         "kind": "full",
-                        "amount_xof": 6000,
+                        "amount_xof": 5400,
                         "fees_xof": 0,
-                        "total_xof": 6000
+                        "total_xof": 5400
                       },
                       "cancel_before": "2026-12-02T18:00:00Z",
                       "pickup": {
@@ -5719,7 +5642,7 @@
                       },
                       "result_expected_at": "2026-12-02T18:10:00Z",
                       "decided_at": "2026-12-02T18:04:00Z",
-                      "back_xof": 72000,
+                      "back_xof": 64800,
                       "server_time": "2026-12-04T11:00:00Z"
                     }
                   },
@@ -5748,19 +5671,13 @@
                       "free": 0,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -5861,19 +5778,13 @@
                       "free": 0,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -6127,19 +6038,13 @@
                       "free": 0,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
                       "registration_id": "bpr_boutique_a_ventilateur",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -21635,7 +21540,8 @@
                           "places": 30,
                           "minimum": 10,
                           "provisional_xof": 13500,
-                          "maximum_xof": 15000,
+                          "maximum_xof": 13500,
+                          "lowest_xof": 10000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 3000,
@@ -21684,12 +21590,13 @@
                           "places": 75,
                           "minimum": 30,
                           "provisional_xof": 12500,
-                          "maximum_xof": 14000,
+                          "maximum_xof": 12500,
+                          "lowest_xof": 12000,
                           "upfront": {
                             "kind": "full",
-                            "amount_xof": 14000,
+                            "amount_xof": 12500,
                             "fees_xof": 0,
-                            "total_xof": 14000
+                            "total_xof": 12500
                           },
                           "opens_at": "2026-12-01T08:00:00Z",
                           "closes_at": "2026-12-05T18:00:00Z"
@@ -21726,7 +21633,8 @@
                           "places": 25,
                           "minimum": 15,
                           "provisional_xof": 75000,
-                          "maximum_xof": 85000,
+                          "maximum_xof": 75000,
+                          "lowest_xof": 70000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 15000,
@@ -21775,8 +21683,9 @@
                           "confirmed": 2,
                           "places": 30,
                           "minimum": 10,
-                          "provisional_xof": 15000,
-                          "maximum_xof": 15000,
+                          "provisional_xof": 13500,
+                          "maximum_xof": 13500,
+                          "lowest_xof": 10000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 3000,
@@ -21824,13 +21733,14 @@
                           "confirmed": 5,
                           "places": 75,
                           "minimum": 30,
-                          "provisional_xof": 14000,
-                          "maximum_xof": 14000,
+                          "provisional_xof": 12500,
+                          "maximum_xof": 12500,
+                          "lowest_xof": 12000,
                           "upfront": {
                             "kind": "full",
-                            "amount_xof": 14000,
+                            "amount_xof": 12500,
                             "fees_xof": 0,
-                            "total_xof": 14000
+                            "total_xof": 12500
                           },
                           "opens_at": "2026-12-01T08:00:00Z",
                           "closes_at": "2026-12-05T18:00:00Z"
@@ -21866,8 +21776,9 @@
                           "confirmed": 0,
                           "places": 25,
                           "minimum": 15,
-                          "provisional_xof": 85000,
-                          "maximum_xof": 85000,
+                          "provisional_xof": 75000,
+                          "maximum_xof": 75000,
+                          "lowest_xof": 70000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 15000,
@@ -22003,7 +21914,8 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 13500,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -22013,14 +21925,7 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -22046,7 +21951,7 @@
                       },
                       "balance": {
                         "now_xof": 10500,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "cancel_before": "2026-12-04T18:00:00Z",
                       "pickup": {
@@ -22134,24 +22039,18 @@
                       "places": 75,
                       "minimum": 30,
                       "provisional_xof": 12500,
-                      "maximum_xof": 14000,
+                      "maximum_xof": 12500,
+                      "lowest_xof": 12000,
                       "upfront": {
                         "kind": "full",
-                        "amount_xof": 14000,
+                        "amount_xof": 12500,
                         "fees_xof": 0,
-                        "total_xof": 14000
+                        "total_xof": 12500
                       },
                       "opens_at": "2026-12-01T08:00:00Z",
                       "closes_at": "2026-12-05T18:00:00Z",
                       "warranty_months": 0,
-                      "lowest_xof": 12000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 29,
-                          "unit_xof": 14000,
-                          "current": false
-                        },
                         {
                           "from": 30,
                           "to": 74,
@@ -22251,7 +22150,8 @@
                       "places": 25,
                       "minimum": 15,
                       "provisional_xof": 75000,
-                      "maximum_xof": 85000,
+                      "maximum_xof": 75000,
+                      "lowest_xof": 70000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 15000,
@@ -22261,14 +22161,7 @@
                       "opens_at": "2026-12-02T10:00:00Z",
                       "closes_at": "2026-12-08T18:00:00Z",
                       "warranty_months": 12,
-                      "lowest_xof": 70000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 14,
-                          "unit_xof": 85000,
-                          "current": false
-                        },
                         {
                           "from": 15,
                           "to": 24,
@@ -22288,7 +22181,7 @@
                       },
                       "balance": {
                         "now_xof": 60000,
-                        "most_xof": 70000
+                        "most_xof": 60000
                       },
                       "cancel_before": "2026-12-07T18:00:00Z",
                       "pickup": {
@@ -22367,8 +22260,9 @@
                       "confirmed": 4,
                       "places": 30,
                       "minimum": 10,
-                      "provisional_xof": 15000,
-                      "maximum_xof": 15000,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -22378,19 +22272,12 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": true
-                        },
                         {
                           "from": 10,
                           "to": 19,
                           "unit_xof": 13500,
-                          "current": false
+                          "current": true
                         },
                         {
                           "from": 20,
@@ -22406,12 +22293,12 @@
                         }
                       ],
                       "next": {
-                        "missing": 6,
-                        "unit_xof": 13500
+                        "missing": 16,
+                        "unit_xof": 12000
                       },
                       "balance": {
-                        "now_xof": 12000,
-                        "most_xof": 12000
+                        "now_xof": 10500,
+                        "most_xof": 10500
                       },
                       "cancel_before": "2026-12-04T18:00:00Z",
                       "pickup": {
@@ -22492,7 +22379,8 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -22502,14 +22390,7 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -22535,7 +22416,7 @@
                       },
                       "balance": {
                         "now_xof": 9000,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "cancel_before": "2026-12-04T18:00:00Z",
                       "pickup": {
@@ -22616,7 +22497,8 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -22626,14 +22508,7 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -22655,7 +22530,7 @@
                       ],
                       "balance": {
                         "now_xof": 7000,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "cancel_before": "2026-12-04T18:00:00Z",
                       "pickup": {
@@ -22736,7 +22611,8 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 13500,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -22746,14 +22622,7 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -22779,7 +22648,7 @@
                       },
                       "balance": {
                         "now_xof": 10500,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "cancel_before": "2026-12-04T18:00:00Z",
                       "pickup": {
@@ -22859,8 +22728,9 @@
                       "confirmed": 0,
                       "places": 25,
                       "minimum": 15,
-                      "provisional_xof": 85000,
-                      "maximum_xof": 85000,
+                      "provisional_xof": 75000,
+                      "maximum_xof": 75000,
+                      "lowest_xof": 70000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 15000,
@@ -22870,19 +22740,12 @@
                       "opens_at": "2026-12-02T10:00:00Z",
                       "closes_at": "2026-12-08T18:00:00Z",
                       "warranty_months": 12,
-                      "lowest_xof": 70000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 14,
-                          "unit_xof": 85000,
-                          "current": true
-                        },
                         {
                           "from": 15,
                           "to": 24,
                           "unit_xof": 75000,
-                          "current": false
+                          "current": true
                         },
                         {
                           "from": 25,
@@ -22892,12 +22755,12 @@
                         }
                       ],
                       "next": {
-                        "missing": 15,
-                        "unit_xof": 75000
+                        "missing": 25,
+                        "unit_xof": 70000
                       },
                       "balance": {
-                        "now_xof": 70000,
-                        "most_xof": 70000
+                        "now_xof": 60000,
+                        "most_xof": 60000
                       },
                       "cancel_before": "2026-12-07T18:00:00Z",
                       "pickup": {
@@ -22977,7 +22840,8 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -22987,14 +22851,7 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -23016,7 +22873,7 @@
                       ],
                       "balance": {
                         "now_xof": 9000,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "cancel_before": "2026-12-04T18:00:00Z",
                       "pickup": {
@@ -23096,7 +22953,8 @@
                       "confirmed": 30,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "final_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
@@ -23107,14 +22965,7 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -23213,7 +23064,8 @@
                       "confirmed": 7,
                       "places": 20,
                       "minimum": 10,
-                      "maximum_xof": 11000,
+                      "maximum_xof": 9500,
+                      "lowest_xof": 8500,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 2000,
@@ -23223,14 +23075,7 @@
                       "opens_at": "2026-12-01T09:00:00Z",
                       "closes_at": "2026-12-02T18:00:00Z",
                       "warranty_months": 3,
-                      "lowest_xof": 8500,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 11000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -23322,7 +23167,8 @@
                       "confirmed": 17,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -23332,14 +23178,7 @@
                       "opens_at": "2026-12-01T09:05:00Z",
                       "closes_at": "2026-12-04T18:00:00Z",
                       "warranty_months": 6,
-                      "lowest_xof": 10000,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -23730,10 +23569,10 @@
                       "fees_now_xof": 0,
                       "total_now_xof": 3000,
                       "provisional_xof": 13500,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "balance": {
                         "now_xof": 10500,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "networks": [
                         {
@@ -23808,11 +23647,11 @@
                       "simulated": true,
                       "currency": "XOF",
                       "kind": "full",
-                      "due_now_xof": 14000,
+                      "due_now_xof": 12500,
                       "fees_now_xof": 0,
-                      "total_now_xof": 14000,
+                      "total_now_xof": 12500,
                       "provisional_xof": 12500,
-                      "maximum_xof": 14000,
+                      "maximum_xof": 12500,
                       "balance": {
                         "now_xof": 0,
                         "most_xof": 0
@@ -23893,10 +23732,10 @@
                       "fees_now_xof": 100,
                       "total_now_xof": 3100,
                       "provisional_xof": 13500,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "balance": {
                         "now_xof": 10500,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "networks": [
                         {
@@ -23975,10 +23814,10 @@
                       "fees_now_xof": 0,
                       "total_now_xof": 3000,
                       "provisional_xof": 13500,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "balance": {
                         "now_xof": 10500,
-                        "most_xof": 12000
+                        "most_xof": 10500
                       },
                       "networks": [
                         {
@@ -36899,7 +36738,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -36909,14 +36749,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -36942,7 +36775,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37026,7 +36859,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -37036,14 +36870,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -37069,7 +36896,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37153,7 +36980,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -37163,14 +36991,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -37196,7 +37017,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37293,7 +37114,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -37303,14 +37125,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -37336,7 +37151,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37432,7 +37247,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -37442,14 +37258,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -37475,7 +37284,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37572,7 +37381,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -37582,14 +37392,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -37615,7 +37418,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37713,7 +37516,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -37723,14 +37527,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -37756,7 +37553,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37853,7 +37650,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -37863,14 +37661,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -37896,7 +37687,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -37993,7 +37784,8 @@
                         "places": 25,
                         "minimum": 15,
                         "provisional_xof": 75000,
-                        "maximum_xof": 85000,
+                        "maximum_xof": 75000,
+                        "lowest_xof": 70000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 15000,
@@ -38003,14 +37795,7 @@
                         "opens_at": "2026-12-02T10:00:00Z",
                         "closes_at": "2026-12-08T18:00:00Z",
                         "warranty_months": 12,
-                        "lowest_xof": 70000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 14,
-                            "unit_xof": 85000,
-                            "current": false
-                          },
                           {
                             "from": 15,
                             "to": 24,
@@ -38030,7 +37815,7 @@
                         },
                         "balance": {
                           "now_xof": 60000,
-                          "most_xof": 70000
+                          "most_xof": 60000
                         },
                         "cancel_before": "2026-12-07T18:00:00Z",
                         "pickup": {
@@ -38125,7 +37910,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -38135,14 +37921,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -38168,7 +37947,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -38266,7 +38045,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -38276,14 +38056,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -38309,7 +38082,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -38406,7 +38179,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -38416,14 +38190,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -38449,7 +38216,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -38546,7 +38313,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 10000,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -38556,14 +38324,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -38585,7 +38346,7 @@
                         ],
                         "balance": {
                           "now_xof": 7000,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -38683,7 +38444,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -38693,14 +38455,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -38726,7 +38481,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -38824,7 +38579,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 13500,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -38834,14 +38590,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -38867,7 +38616,7 @@
                         },
                         "balance": {
                           "now_xof": 10500,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -38964,7 +38713,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 12000,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -38974,14 +38724,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -39003,7 +38746,7 @@
                         ],
                         "balance": {
                           "now_xof": 9000,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -39099,7 +38842,8 @@
                         "places": 30,
                         "minimum": 10,
                         "provisional_xof": 12000,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -39109,14 +38853,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -39138,7 +38875,7 @@
                         ],
                         "balance": {
                           "now_xof": 9000,
-                          "most_xof": 12000
+                          "most_xof": 10500
                         },
                         "cancel_before": "2026-12-04T18:00:00Z",
                         "pickup": {
@@ -39233,7 +38970,8 @@
                         "confirmed": 30,
                         "places": 30,
                         "minimum": 10,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -39244,14 +38982,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -39365,8 +39096,9 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
-                        "minimum": 10,
+                        "minimum": 5,
                         "maximum_xof": 15000,
+                        "lowest_xof": 10000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "full",
@@ -39377,10 +39109,9 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
                           {
-                            "from": 1,
+                            "from": 5,
                             "to": 9,
                             "unit_xof": 15000,
                             "current": false
@@ -39500,7 +39231,8 @@
                         "confirmed": 30,
                         "places": 30,
                         "minimum": 10,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -39511,14 +39243,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -39634,7 +39359,8 @@
                         "confirmed": 30,
                         "places": 30,
                         "minimum": 10,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -39645,14 +39371,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -39769,7 +39488,8 @@
                         "confirmed": 30,
                         "places": 30,
                         "minimum": 10,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -39780,14 +39500,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -39902,7 +39615,8 @@
                         "confirmed": 30,
                         "places": 30,
                         "minimum": 10,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -39913,14 +39627,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -40003,7 +39710,7 @@
                     }
                   },
                   "counted_full": {
-                    "summary": "The rice at 12 000, paid 14 000: 2 000 on their way back, nothing left at the shop",
+                    "summary": "The rice at 12 000, paid 12 500: 500 on their way back, nothing left at the shop",
                     "value": {
                       "campaign": {
                         "id": "pl_riz_alimentation_wend",
@@ -40043,25 +39750,19 @@
                         "confirmed": 75,
                         "places": 75,
                         "minimum": 30,
-                        "maximum_xof": 14000,
+                        "maximum_xof": 12500,
+                        "lowest_xof": 12000,
                         "final_xof": 12000,
                         "upfront": {
                           "kind": "full",
-                          "amount_xof": 14000,
+                          "amount_xof": 12500,
                           "fees_xof": 0,
-                          "total_xof": 14000
+                          "total_xof": 12500
                         },
                         "opens_at": "2026-12-01T08:00:00Z",
                         "closes_at": "2026-12-05T18:00:00Z",
                         "warranty_months": 0,
-                        "lowest_xof": 12000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 29,
-                            "unit_xof": 14000,
-                            "current": false
-                          },
                           {
                             "from": 30,
                             "to": 74,
@@ -40125,10 +39826,10 @@
                         "state": "counted",
                         "payment_id": "pay_debby_riz_plan",
                         "payment_state": "confirmed",
-                        "paid_xof": 14000,
+                        "paid_xof": 12500,
                         "fees_xof": 0,
                         "can_cancel": false,
-                        "refund_owed_xof": 2000,
+                        "refund_owed_xof": 500,
                         "refunded_xof": 0,
                         "pickup_balance_xof": 0,
                         "reservation_id": "res_debby_riz_plan",
@@ -40172,7 +39873,8 @@
                         "confirmed": 7,
                         "places": 20,
                         "minimum": 10,
-                        "maximum_xof": 11000,
+                        "maximum_xof": 9500,
+                        "lowest_xof": 8500,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 2000,
@@ -40182,14 +39884,7 @@
                         "opens_at": "2026-12-01T09:00:00Z",
                         "closes_at": "2026-12-02T18:00:00Z",
                         "warranty_months": 3,
-                        "lowest_xof": 8500,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 11000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -40298,7 +39993,8 @@
                         "confirmed": 17,
                         "places": 30,
                         "minimum": 10,
-                        "maximum_xof": 15000,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -40308,14 +40004,7 @@
                         "opens_at": "2026-12-01T09:05:00Z",
                         "closes_at": "2026-12-04T18:00:00Z",
                         "warranty_months": 6,
-                        "lowest_xof": 10000,
                         "tiers": [
-                          {
-                            "from": 1,
-                            "to": 9,
-                            "unit_xof": 15000,
-                            "current": false
-                          },
                           {
                             "from": 10,
                             "to": 19,
@@ -41551,7 +41240,8 @@
                             "places": 30,
                             "minimum": 10,
                             "provisional_xof": 13500,
-                            "maximum_xof": 15000,
+                            "maximum_xof": 13500,
+                            "lowest_xof": 10000,
                             "upfront": {
                               "kind": "deposit",
                               "amount_xof": 3000,
@@ -56324,7 +56014,8 @@
                           "places": 30,
                           "minimum": 10,
                           "provisional_xof": 13500,
-                          "maximum_xof": 15000,
+                          "maximum_xof": 13500,
+                          "lowest_xof": 10000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 3000,
@@ -61043,7 +60734,7 @@
                           "places": 30,
                           "minimum": 10,
                           "provisional_xof": 12000,
-                          "maximum_xof": 15000,
+                          "maximum_xof": 13500,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z",
@@ -61131,8 +60822,8 @@
                           "free": 10,
                           "places": 10,
                           "minimum": 4,
-                          "provisional_xof": 165000,
-                          "maximum_xof": 165000,
+                          "provisional_xof": 155000,
+                          "maximum_xof": 155000,
                           "opens_at": "2026-12-05T08:00:00Z",
                           "stops": [],
                           "closes_at": "2026-12-11T18:00:00Z",
@@ -61179,7 +60870,7 @@
                           "places": 30,
                           "minimum": 10,
                           "provisional_xof": 12000,
-                          "maximum_xof": 15000,
+                          "maximum_xof": 13500,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z",
@@ -61267,8 +60958,8 @@
                           "free": 10,
                           "places": 10,
                           "minimum": 4,
-                          "provisional_xof": 165000,
-                          "maximum_xof": 165000,
+                          "provisional_xof": 155000,
+                          "maximum_xof": 155000,
                           "opens_at": "2026-12-05T08:00:00Z",
                           "stops": [],
                           "closes_at": "2026-12-11T18:00:00Z",
@@ -61319,7 +61010,7 @@
                           "free": 0,
                           "places": 40,
                           "minimum": 20,
-                          "maximum_xof": 6000,
+                          "maximum_xof": 5400,
                           "opens_at": "2026-12-01T11:00:00Z",
                           "stops": [],
                           "closes_at": "2026-12-02T18:00:00Z",
@@ -61496,7 +61187,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -61513,12 +61204,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -61679,8 +61364,8 @@
                       "free": 10,
                       "places": 10,
                       "minimum": 4,
-                      "provisional_xof": 165000,
-                      "maximum_xof": 165000,
+                      "provisional_xof": 155000,
+                      "maximum_xof": 155000,
                       "opens_at": "2026-12-05T08:00:00Z",
                       "stops": [],
                       "closes_at": "2026-12-11T18:00:00Z",
@@ -61698,16 +61383,10 @@
                       "warranty_months": 12,
                       "tiers": [
                         {
-                          "from": 1,
-                          "to": 3,
-                          "unit_xof": 165000,
-                          "current": true
-                        },
-                        {
                           "from": 4,
                           "to": 9,
                           "unit_xof": 155000,
-                          "current": false
+                          "current": true
                         },
                         {
                           "from": 10,
@@ -61764,8 +61443,8 @@
                         "until": "2026-12-18T18:00:00Z"
                       },
                       "next": {
-                        "missing": 4,
-                        "unit_xof": 155000
+                        "missing": 10,
+                        "unit_xof": 140000
                       },
                       "result_expected_at": "2026-12-11T18:10:00Z",
                       "stock": {
@@ -61808,7 +61487,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -61825,12 +61504,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -61938,7 +61611,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "units_missing"
@@ -61957,12 +61630,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -62074,7 +61741,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -62091,12 +61758,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -62209,7 +61870,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "stopped"
@@ -62228,12 +61889,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -62355,7 +62010,7 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -62372,12 +62027,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -62506,7 +62155,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -62523,12 +62172,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -62659,7 +62302,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -62676,12 +62319,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -62794,7 +62431,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -62811,12 +62448,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -62934,7 +62565,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -62951,12 +62582,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -63074,7 +62699,7 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -63091,12 +62716,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -63215,7 +62834,7 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -63232,12 +62851,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -63356,7 +62969,7 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 10000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -63373,12 +62986,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -63497,7 +63104,7 @@
                       "places": 30,
                       "minimum": 10,
                       "final_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -63514,12 +63121,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -63651,7 +63252,7 @@
                       "free": 0,
                       "places": 40,
                       "minimum": 20,
-                      "maximum_xof": 6000,
+                      "maximum_xof": 5400,
                       "opens_at": "2026-12-01T11:00:00Z",
                       "stops": [],
                       "closes_at": "2026-12-02T18:00:00Z",
@@ -63669,12 +63270,6 @@
                       "warranty_months": 0,
                       "tiers": [
                         {
-                          "from": 1,
-                          "to": 19,
-                          "unit_xof": 6000,
-                          "current": false
-                        },
-                        {
                           "from": 20,
                           "to": 39,
                           "unit_xof": 5400,
@@ -63689,9 +63284,9 @@
                       ],
                       "upfront": {
                         "kind": "full",
-                        "amount_xof": 6000,
+                        "amount_xof": 5400,
                         "fees_xof": 0,
-                        "total_xof": 6000
+                        "total_xof": 5400
                       },
                       "cancel_before": "2026-12-02T18:00:00Z",
                       "pickup": {
@@ -63751,7 +63346,7 @@
                           }
                         ]
                       },
-                      "back_xof": 72000,
+                      "back_xof": 64800,
                       "unsettled": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
@@ -63782,7 +63377,7 @@
                       "free": 0,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -63800,12 +63395,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -63923,7 +63512,7 @@
                       "free": 0,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -63941,12 +63530,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -64054,7 +63637,7 @@
                       "free": 0,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -64072,12 +63655,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -64366,7 +63943,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "stopped"
@@ -64385,12 +63962,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -64512,7 +64083,7 @@
                       "places": 30,
                       "minimum": 10,
                       "provisional_xof": 12000,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -64529,12 +64100,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -64664,7 +64229,7 @@
                       "free": 0,
                       "places": 30,
                       "minimum": 10,
-                      "maximum_xof": 15000,
+                      "maximum_xof": 13500,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -64682,12 +64247,6 @@
                       "published_at": "2026-12-01T09:05:00Z",
                       "warranty_months": 6,
                       "tiers": [
-                        {
-                          "from": 1,
-                          "to": 9,
-                          "unit_xof": 15000,
-                          "current": false
-                        },
                         {
                           "from": 10,
                           "to": 19,
@@ -95017,7 +94576,7 @@
                             }
                           },
                           "campaign_id": "pl_ventilateur_boutique_a",
-                          "maximum_price_xof": 15000,
+                          "maximum_price_xof": 13500,
                           "final_price_xof": 10000,
                           "share": {
                             "amount_xof": 3000,
@@ -95105,7 +94664,7 @@
                             }
                           },
                           "campaign_id": "pl_ventilateur_boutique_a",
-                          "maximum_price_xof": 15000,
+                          "maximum_price_xof": 13500,
                           "final_price_xof": 10000,
                           "share": {
                             "amount_xof": 3000,
@@ -95233,7 +94792,7 @@
                             }
                           },
                           "campaign_id": "pl_ventilateur_boutique_a",
-                          "maximum_price_xof": 15000,
+                          "maximum_price_xof": 13500,
                           "final_price_xof": 10000,
                           "share": {
                             "amount_xof": 0,
@@ -97123,7 +96682,7 @@
                             }
                           },
                           "campaign_id": "pl_ventilateur_boutique_a",
-                          "maximum_price_xof": 15000,
+                          "maximum_price_xof": 13500,
                           "final_price_xof": 10000,
                           "share": {
                             "amount_xof": 0,
@@ -98522,7 +98081,7 @@
                             }
                           },
                           "campaign_id": "pl_ventilateur_boutique_a",
-                          "maximum_price_xof": 15000,
+                          "maximum_price_xof": 13500,
                           "final_price_xof": 10000,
                           "share": {
                             "amount_xof": 0,
@@ -103841,7 +103400,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the highest price, always beside the other (T28). In whole F CFA."
+            "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -103884,9 +103443,9 @@
             "items": {
               "$ref": "#/components/schemas/CampaignTier"
             },
-            "minItems": 2,
+            "minItems": 1,
             "maxItems": 10,
-            "description": "From the highest price to the lowest."
+            "description": "The prices it can end at, from the highest to the lowest."
           },
           "upfront": {
             "$ref": "#/components/schemas/CampaignUpfront"
@@ -104086,7 +103645,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the highest price, always beside the other (T28). In whole F CFA."
+            "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -107364,11 +106923,11 @@
           "places",
           "minimum",
           "maximum_xof",
+          "lowest_xof",
           "upfront",
           "opens_at",
           "closes_at",
           "warranty_months",
-          "lowest_xof",
           "tiers",
           "cancel_before",
           "pickup",
@@ -107426,13 +106985,19 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix collectif provisoire »: the price for the payments confirmed now; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
+            "description": "« Prix collectif provisoire »: the price for the payments confirmed now, and the maximum until `minimum` buyers have paid; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
           },
           "maximum_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the most anyone pays for the product. Always shown beside the price (T28). In whole F CFA."
+            "description": "« Maximum »: the most anyone pays for the product: the price at `minimum` buyers, since the plan brings nothing with fewer (ADR-085); for a plan paid in full, what's paid online. Always shown beside the price (T28). In whole F CFA."
+          },
+          "lowest_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Peut baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -107469,20 +107034,14 @@
             "minimum": 0,
             "description": "0 for none."
           },
-          "lowest_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "The lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
-          },
           "tiers": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CampaignTier"
             },
-            "minItems": 2,
+            "minItems": 1,
             "maxItems": 10,
-            "description": "From the highest price to the lowest: four at most for now (FQ131), a limit of the server's."
+            "description": "The prices it can end at, from the highest, `maximum_xof`, to the lowest: four at most for now (FQ131), a limit of the server's."
           },
           "next": {
             "$ref": "#/components/schemas/CampaignNext"
@@ -107804,7 +107363,7 @@
           "tiers_min": {
             "type": "integer",
             "minimum": 2,
-            "description": "The fewest prices, the first buyer's included."
+            "description": "The fewest prices, the highest included."
           },
           "tiers_max": {
             "type": "integer",
@@ -107849,7 +107408,7 @@
         }
       },
       "CampaignNext": {
-        "description": "« Encore 3 pour atteindre 12 000 F CFA » (ux §11). Only before the close, and never at the lowest price.",
+        "description": "« Encore 3 pour atteindre 12 000 F CFA » (ux §11). Only before the close, and never at the lowest price. Until `minimum` buyers have paid, it's the first price under the maximum.",
         "type": "object",
         "required": [
           "missing",
@@ -107968,7 +107527,7 @@
             "items": {
               "$ref": "#/components/schemas/CampaignYield"
             },
-            "description": "For each price, from the highest to the lowest. Empty while the prices or the payment have a problem."
+            "description": "For each price the plan can end at, from the highest to the lowest. Empty while the prices, the minimum or the payment have a problem."
           },
           "will_say": {
             "$ref": "#/components/schemas/CampaignWillSay"
@@ -108419,13 +107978,19 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix collectif provisoire »: the price for the payments confirmed now; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
+            "description": "« Prix collectif provisoire »: the price for the payments confirmed now, and the maximum until `minimum` buyers have paid; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
           },
           "maximum_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the most anyone pays for the product. Always shown beside the price (T28). In whole F CFA."
+            "description": "« Maximum »: the most anyone pays for the product: the price at `minimum` buyers, since the plan brings nothing with fewer (ADR-085); for a plan paid in full, what's paid online. Always shown beside the price (T28). In whole F CFA."
+          },
+          "lowest_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "« Peut baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -108464,7 +108029,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100000,
-            "description": "« Nombre minimum d’acheteurs »."
+            "description": "« Nombre minimum d’acheteurs »: fewer than `places`."
           },
           "warranty_months": {
             "type": "integer",
@@ -108481,7 +108046,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 100000,
-                  "description": "From how many buyers: 1 for the first price."
+                  "description": "From how many buyers: 1 for the first price, then more than `minimum`."
                 },
                 "unit_xof": {
                   "type": "integer",
@@ -108493,7 +108058,7 @@
               "additionalProperties": false
             },
             "maxItems": 10,
-            "description": "In the order typed: buyers rise, prices fall."
+            "description": "In the order typed: buyers rise, prices fall. The first price holds from `minimum` buyers, since the plan brings nothing with fewer, until the second, which asks for more than `minimum` (ADR-085)."
           },
           "upfront": {
             "$ref": "#/components/schemas/PaymentKind"
@@ -108650,7 +108215,7 @@
         ]
       },
       "CampaignTermsProblem": {
-        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its buyers or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of buyers. too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more buyers than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its buyers or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of buyers. too_low with a `row` says one thing: this price is for no more buyers than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more buyers than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
         "type": "object",
         "required": [
           "field",
@@ -108708,7 +108273,7 @@
         }
       },
       "CampaignTier": {
-        "description": "One price of the plan: what everyone pays when that many buyers paid at the close (spec §10.1).",
+        "description": "One price the plan can end at: what everyone pays when that many buyers paid at the close (spec §10.1). A price for fewer buyers than the plan's `minimum` is nobody's, and isn't here (ADR-085; `from` says the one exception).",
         "type": "object",
         "required": [
           "from",
@@ -108720,7 +108285,7 @@
           "from": {
             "type": "integer",
             "minimum": 1,
-            "description": "From how many buyers: 1 for the first."
+            "description": "From how many buyers: the plan's `minimum` for the first. Or 1, for a plan paid in full that was published before ADR-085 with a dearer price for fewer buyers: it keeps its terms."
           },
           "to": {
             "type": "integer",
@@ -108735,7 +108300,7 @@
           },
           "current": {
             "type": "boolean",
-            "description": "Whether it's the price for the payments confirmed now: the first one while there are none. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled."
+            "description": "Whether it's the price for the payments confirmed now: the first one until `minimum` buyers have paid. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled."
           }
         }
       },
@@ -108806,9 +108371,9 @@
             "items": {
               "$ref": "#/components/schemas/CampaignTier"
             },
-            "minItems": 2,
+            "minItems": 1,
             "maxItems": 10,
-            "description": "From the highest price to the lowest."
+            "description": "The prices it can end at, from the highest to the lowest."
           },
           "upfront": {
             "$ref": "#/components/schemas/CampaignUpfront"
@@ -108849,7 +108414,7 @@
           "from": {
             "type": "integer",
             "minimum": 1,
-            "description": "That price's first buyer."
+            "description": "That price's first buyer: the plan's minimum for the highest."
           },
           "unit_xof": {
             "type": "integer",
@@ -123456,7 +123021,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the highest price, always beside the other (T28). In whole F CFA."
+            "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -123513,9 +123078,9 @@
             "items": {
               "$ref": "#/components/schemas/CampaignTier"
             },
-            "minItems": 2,
+            "minItems": 1,
             "maxItems": 10,
-            "description": "From the highest price to the lowest."
+            "description": "The prices it can end at, from the highest to the lowest."
           },
           "upfront": {
             "$ref": "#/components/schemas/CampaignUpfront"
@@ -123953,7 +123518,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the highest price, always beside the other (T28). In whole F CFA."
+            "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
           },
           "final_xof": {
             "type": "integer",

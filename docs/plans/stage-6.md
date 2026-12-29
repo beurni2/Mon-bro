@@ -41,7 +41,7 @@ The app and web lanes build on the contract's mock from the api lane's slices 2a
 
 ## 4. What the founder tries on `dev`, at the end
 
-The fan's example (spec §10): 30 places, a minimum of 10, 15 000, 13 500, 12 000 and 10 000 F CFA, a deposit of 3 000 F CFA.
+The fan's example (spec §10, with ADR-085): 30 places, a minimum of 10, 13 500, 12 000 from 20 and 10 000 F CFA at 30, a deposit of 3 000 F CFA.
 
 | Try | Test |
 |---|---|
@@ -50,7 +50,7 @@ The fan's example (spec §10): 30 places, a minimum of 10, 15 000, 13 500, 12 00
 | Leave the page without answering; come back to « Paiement en cours de vérification » | T35, F05 |
 | Watch the price step down as sample buyers join, then up when one leaves | F06, F08 |
 | The close: about ten minutes at most, one final price, never changed | F07, F15 |
-| A deposit leaves 7 000 F CFA at the counter; a full payment gives 5 000 back and leaves 0 | F09 |
+| A deposit leaves 7 000 F CFA at the counter; a full payment gives 3 500 back and leaves 0 | F09 |
 | A plan that doesn't reach 10: everyone's money goes back | F07 |
 | The shop says it can't supply one buyer | F12 |
 | Studio reads the close, and can't change the price | S06 |

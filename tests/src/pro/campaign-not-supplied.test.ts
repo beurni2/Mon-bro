@@ -21,13 +21,20 @@ const THREE: Json = {
   places: 3,
   minimum: 2,
   tiers: [
+    { from: 1, unit_xof: 12_000 },
+    { from: 3, unit_xof: 10_000 },
+  ],
+};
+/** One buyer is enough, at 15 000, all of it paid in advance; the same prices from two. */
+const FULL: Json = {
+  ...THREE,
+  ...{ minimum: 1, upfront: "full", deposit_xof: undefined },
+  tiers: [
     { from: 1, unit_xof: 15_000 },
     { from: 2, unit_xof: 12_000 },
     { from: 3, unit_xof: 10_000 },
   ],
 };
-/** The same, all of the highest price paid in advance. */
-const FULL: Json = { ...THREE, upfront: "full", deposit_xof: undefined };
 const REASON = "Le dernier ventilateur est tombé, son pied est cassé.";
 const kit = makeKit({ partner: SIMULATED });
 const paying = new Paying(kit, SIMULATED);
