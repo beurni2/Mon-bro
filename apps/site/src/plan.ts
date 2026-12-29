@@ -352,7 +352,7 @@ export interface PriceSaid {
 /** A plan's « Prix de départ »: null where the answer has none, undefined when it isn't above the most anyone pays,
  * since a price struck out beside a dearer one would be false. */
 function startingOf(plan: Fields, maximumXof: number): number | null | undefined {
-  const starting = field(plan, "starting_xof") ?? null;
+  const starting = field(plan, "starting_xof" satisfies keyof PlanBody & keyof SummaryBody) ?? null;
   if (starting === null) return null;
   return isSize(starting) && starting > maximumXof ? starting : undefined;
 }
