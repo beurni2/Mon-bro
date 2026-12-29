@@ -6,7 +6,8 @@
 // order:
 //   - `schema`: the draft follows its category's latest published schema version;
 //   - `required_attributes`: a variant states every attribute its schema version requires, and every
-//     key its family's published version requires of its variants (a family passes);
+//     key its family's published version, or its draft while it has none, requires of its variants (a
+//     family passes);
 //   - `image`: an approved image of the library allowed on the entry (representative, or exact for
 //     the entry itself: ADR-046; T71), or `dev`'s labelled placeholder (FQ19, FQ56);
 //   - `duplicates`: every probable duplicate named by the operator as checked and different, and
@@ -57,16 +58,20 @@ export interface CheckResult {
   readonly passed: boolean;
 }
 
-/** A variant's family as the checks read it: its latest published version (null for none), and its archive. */
+/**
+ * A variant's family as the checks read it: its latest published version (null for none), its archive, and its draft,
+ * read only while it has no published version, for what it will require of its variants once published.
+ */
 export interface FamilyFacts {
   readonly published: Content | null;
+  readonly draft?: Content | null;
   readonly archived: boolean;
 }
 
-/** Whether a variant states every key its family's published version requires of its variants. */
+/** Whether a variant states every key its family requires of its variants: its published version, else its draft. */
 export function familyKeysStated(variant: Content, family: FamilyFacts | null): boolean {
   const stated = new Set(variant.attributes.map((value) => value.key));
-  return (family?.published?.required_attribute_keys ?? []).every((key) => stated.has(key));
+  return ((family?.published ?? family?.draft)?.required_attribute_keys ?? []).every((key) => stated.has(key));
 }
 
 /**
