@@ -52,6 +52,7 @@ export async function getStudioOverview(
         intent_reports: number;
         review_reports: number;
         message_reports: number;
+        details_reports: number;
       }[]
     >`
       SELECT count(*) FILTER (WHERE active)::int AS active, count(*) FILTER (WHERE NOT active)::int AS inactive,
@@ -64,7 +65,8 @@ export async function getStudioOverview(
              (SELECT count(*)::int FROM app.support_case c WHERE c.state <> 'resolved' OR ${shopAppeals(tx)}) AS cases,
              (SELECT count(DISTINCT intent_id)::int FROM app.intent_report WHERE decision_id IS NULL) AS intent_reports,
              (SELECT count(*)::int FROM app.review_report WHERE decided_at IS NULL) AS review_reports,
-             (SELECT count(*)::int FROM app.thread_message_report WHERE decided_at IS NULL) AS message_reports
+             (SELECT count(*)::int FROM app.thread_message_report WHERE decided_at IS NULL) AS message_reports,
+             (SELECT count(*)::int FROM app.product_details_report WHERE decided_at IS NULL) AS details_reports
       FROM app.locality
     `;
     const [viewer] = await tx<{ display_name: string | null }[]>`
@@ -90,6 +92,8 @@ export async function getStudioOverview(
         decided(list).allowed && (queue !== "support_cases" || everyCase) ? [{ queue, open: open ?? 0 }] : [],
       ),
       aiSpending: await spendingLine(tx, actor, now),
+      // Beside the queues, for who lists them.
+      detailsReports: decided("listStudioDetailsReports").allowed ? (counts?.details_reports ?? 0) : undefined,
       finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps, now, !everyCase) : undefined,
       lateSince: decided("getStudioServiceHealth").allowed ? await lateSince(tx, now) : undefined,
       now,
@@ -103,6 +107,7 @@ export async function getStudioOverview(
     active_branches: answer.branches,
     queues: answer.queues,
     environment: deps.environment,
+    details_reports: answer.detailsReports,
     ai_spending: answer.aiSpending,
     finance: answer.finance,
     late_since: answer.lateSince === undefined ? undefined : contractInstant(answer.lateSince),

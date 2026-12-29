@@ -53,6 +53,7 @@ import {
   type VersionRow,
 } from "./offer-states.ts";
 import { photoList, signPrivatePhotos } from "./photos.ts";
+import { detailsSentWith, detailsToSend, withoutHiddenDetails } from "./product-details.ts";
 import { lapsedFreeOn } from "./reservation-holds.ts";
 import { stateAt } from "./request-state.ts";
 import { allowed, type Refused } from "./pro.ts";
@@ -121,8 +122,16 @@ const productOf = (
 
 const feesOf = (fees: readonly FeeInput[]) => fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof }));
 
+/** The shop's own details an offer's current version was sent with, unless Studio took them off since (ADR-092). */
+type Details = Record<string, unknown> | undefined;
+
 /** The fields both sides read (the contract's offerFields): no thread before part 2. */
-function offerFields(row: OfferRow, deps: Pick<Deps, "storage">, now: ServerNow): Record<string, unknown> {
+function offerFields(
+  row: OfferRow,
+  details: Details,
+  deps: Pick<Deps, "storage">,
+  now: ServerNow,
+): Record<string, unknown> {
   return {
     id: row.id,
     version: row.version,
@@ -137,6 +146,7 @@ function offerFields(row: OfferRow, deps: Pick<Deps, "storage">, now: ServerNow)
     valid_until: instant(row.valid_until_us),
     warranty_months: row.warranty_months,
     ...(row.note === null ? {} : { note: row.note }),
+    ...(details === undefined ? {} : { details }),
     ...(row.thread_id === null ? {} : { thread_id: row.thread_id }),
     server_time: contractInstant(now.epochMicroseconds),
   };
@@ -170,9 +180,10 @@ async function branchOfferOf(
 ): Promise<Record<string, unknown>> {
   const photos = (await photosOf(tx, [row])).get(row.id) ?? [];
   const previous = (await previousVersions(tx, [row])).get(row.id);
+  const details = (await detailsSentWith(tx, [row])).get(row.id);
   const state = branchState(row, now, (await standings(tx, [row])).get(row.id));
   return {
-    ...offerFields(row, deps, now),
+    ...offerFields(row, details, deps, now),
     photo_ids: [...photos],
     state,
     sent_at: instant(row.sent_us),
@@ -208,11 +219,12 @@ function buyerOfferOf(
   state: BuyerState,
   photoIds: readonly string[],
   previous: VersionRow | undefined,
+  details: Details,
   deps: Pick<Deps, "storage">,
   now: ServerNow,
 ): Record<string, unknown> {
   return {
-    ...offerFields(row, deps, now),
+    ...offerFields(row, details, deps, now),
     photos: photoIds.map((id) => ({ id })),
     state,
     received_at: instant(row.created_us),
@@ -224,13 +236,14 @@ function buyerOfferOf(
 /**
  * `runCommand`'s finish for a BuyerOffer: its photos' URLs signed, never kept in the receipt (T14); and,
  * since it runs for a replay too, the version before left out once its total is above the budget now (T8),
- * as a fresh read leaves it out (`comparablePrevious`).
+ * as a fresh read leaves it out (`comparablePrevious`); so are the shop's details, once Studio took them off.
  */
 function finishBuyerOffer(deps: Deps): Finish {
   return async (answer) => {
     const out = structuredClone(answer) as Record<string, unknown>;
     if (out["previous"] !== undefined && !(await previousWithin(deps, String(out["id"]), out["previous"])))
       delete out["previous"];
+    await withoutHiddenDetails(deps, out);
     await signPrivatePhotos(deps, photoList(out["photos"]));
     return out;
   };
@@ -457,13 +470,26 @@ async function publishedNumber(tx: postgres.TransactionSql, variantId: string): 
   return row?.number;
 }
 
-/** Writes a version and its photos, the offer already at that version (the deferred key checks both at commit). */
+/**
+ * `runCommand`'s finish for a BranchOffer: on a replay, the shop's details left out once Studio took them off, as
+ * getBranchOffer leaves them out.
+ */
+const finishBranchOffer =
+  (deps: Deps): Finish =>
+  async (answer) => {
+    const out = structuredClone(answer) as Record<string, unknown>;
+    await withoutHiddenDetails(deps, out);
+    return out;
+  };
+
+/** Writes a version, the product's own details with it as they are now (T72), and its photos, the offer already at that version (the deferred key checks both at commit). */
 async function writeVersion(
   tx: postgres.TransactionSql,
   version: {
     readonly offerId: string;
     readonly number: number;
     readonly row: IntentRow;
+    readonly registrationId: string;
     readonly registration: Registration;
     readonly alternative: boolean;
     readonly catalogVersion: number;
@@ -476,14 +502,15 @@ async function writeVersion(
   await tx`
     INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
                                    catalog_version, condition, alternative, quantity, unit_price_xof, fees,
-                                   total_xof, valid_until, warranty_months, note, photo_count, sent_by, sent_at)
+                                   total_xof, valid_until, warranty_months, note, details_id, photo_count, sent_by,
+                                   sent_at)
     VALUES (${version.offerId}, ${version.number}, ${version.row.id}, ${version.row.revision},
             ${pgInstant(fromMicros(version.row.expires_us) ?? 0n)}, ${version.registration.variant_id},
             ${version.catalogVersion}, ${version.registration.condition}, ${version.alternative}, ${body.quantity},
             ${body.unit_price_xof},
             ${tx.json(feesOf(body.fees))}, ${totalOf(body)},
             ${pgInstant(requestedInstant(body.valid_until) ?? 0n)}, ${body.warranty_months}, ${body.note ?? null},
-            ${(body.photo_upload_ids ?? []).length}, ${version.sentBy}, ${pgInstant(version.now.epochMicroseconds)})
+            ${await detailsToSend(tx, version.registrationId)}, ${(body.photo_upload_ids ?? []).length}, ${version.sentBy}, ${pgInstant(version.now.epochMicroseconds)})
   `;
   for (const [position, uploadId] of (body.photo_upload_ids ?? []).entries()) {
     await tx`
@@ -550,7 +577,7 @@ export async function createOffer(deps: Deps, request: FastifyRequest, reply: Fa
     hash: requestHash(request.method, request.url, request.body),
     mayReplay: mayRead,
   };
-  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+  const act = async (tx: postgres.TransactionSql): Promise<Outcome> => {
     const policy = await mayAnswer(deps, tx, request, branchId, true);
     if ("refusal" in policy) return policy;
     const first = await standing(tx, branchId, intentId, policy.now);
@@ -606,6 +633,7 @@ export async function createOffer(deps: Deps, request: FastifyRequest, reply: Fa
       offerId,
       number: 1,
       row,
+      registrationId: body.registration_id,
       registration,
       alternative,
       catalogVersion,
@@ -623,7 +651,8 @@ export async function createOffer(deps: Deps, request: FastifyRequest, reply: Fa
       payload: { offer_id: offerId, intent_id: intentId, branch_id: branchId },
     });
     return branchAnswer(tx, deps, offerId, now, 201);
-  });
+  };
+  return runCommand(deps, reply, receipt, act, finishBranchOffer(deps));
 }
 
 /** The branch's own offer named by the path, read without a lock: NOT_FOUND for another's (T7, T10). */
@@ -677,11 +706,17 @@ function branchCommand(
       return "refusal" in found ? found : undefined;
     },
   };
-  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const found = await may(tx, true);
-    if ("refusal" in found) return found;
-    return act(tx, found.who, found.owned);
-  });
+  return runCommand(
+    deps,
+    reply,
+    receipt,
+    async (tx): Promise<Outcome> => {
+      const found = await may(tx, true);
+      if ("refusal" in found) return found;
+      return act(tx, found.who, found.owned);
+    },
+    finishBranchOffer(deps),
+  );
 }
 
 /** `If-Match` against the offer's version: missing INVALID_REQUEST, stale VERSION_CONFLICT. */
@@ -750,6 +785,7 @@ export async function reviseOffer(deps: Deps, request: FastifyRequest, reply: Fa
       offerId,
       number: version,
       row,
+      registrationId: owned.registration_id,
       registration,
       alternative,
       catalogVersion,
@@ -916,7 +952,8 @@ async function buyerRead(
   const answering = buyerAsks(row, now) && (await stillAnswering(tx, [row])).has(row.id);
   const photos = (await photosOf(tx, [row])).get(row.id) ?? [];
   const previous = comparablePrevious(row, (await previousVersions(tx, [row])).get(row.id));
-  return buyerOfferOf(row, buyerState(row, now, answering), photos, previous, deps, now);
+  const details = (await detailsSentWith(tx, [row])).get(row.id);
+  return buyerOfferOf(row, buyerState(row, now, answering), photos, previous, details, deps, now);
 }
 
 /**
@@ -1068,6 +1105,7 @@ export async function listIntentMatches(
     const rows = shown.map((one) => one.row);
     const photos = await photosOf(tx, rows);
     const previous = await previousVersions(tx, rows);
+    const details = await detailsSentWith(tx, rows);
     return {
       now: who.now,
       page: {
@@ -1077,6 +1115,7 @@ export async function listIntentMatches(
             one.state,
             photos.get(one.row.id) ?? [],
             comparablePrevious(one.row, previous.get(one.row.id)),
+            details.get(one.row.id),
             deps,
             who.now,
           ),

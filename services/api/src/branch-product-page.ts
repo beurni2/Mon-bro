@@ -4,9 +4,9 @@
 // it has, and saves it all once.
 //
 // Nothing here has a rule of its own. The registration is ./branch-products.ts's, the price ./branch-prices.ts's, the
-// count the ledger's (./stock.ts), whether a price counts ./authz/prices.ts's, and what a first price starts
-// ./daily-packs.ts's. What this adds is one answer that says all three, and one command that writes them together or not
-// at all.
+// count the ledger's (./stock.ts), whether a price counts ./authz/prices.ts's, what a first price starts
+// ./daily-packs.ts's, and what the shop says of the product in its own words ./product-details.ts's (ADR-092). What this
+// adds is one answer that says it all, and one command that writes it together or not at all.
 //
 // A price is in an answer exactly when its reader may give one there: they hold `confirm_prices`, the branch's prices
 // can reach buyers, and the product, sold new, neither paused nor archived, is one Le Prix du Jour compares or will from
@@ -14,8 +14,10 @@
 //
 // Locks, in T24's order: the variant, shared, or whole when this price may start following it, so that two first prices
 // don't both, and when a product is listed with a price or a count, so that no count or delivery passes beside it; the
-// pack, shared; the registration, made or whole; the count's line; the price; then the staff's grants, and the clock after
-// them all (T1), by which all is judged and written. A registration made here keeps the time it was made at, just before.
+// pack, shared; the registration, made or whole; the count's line; the price; a new recording's upload; then the staff's
+// grants, and the clock after them all (T1), by which all is judged and written. What the shop says of the product is
+// held by its registration, and its row last, as it ends. A registration made here keeps the time it was made at, just
+// before.
 // What the shop is told of (requests, then prices asked for) comes in one order, as after every other command.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -45,6 +47,14 @@ import { idempotencyKey, requestHash, runCommand, type Outcome } from "./command
 import { dailyPack, openDailyPack, priceOpenings, type PriceOpening } from "./daily-packs.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import {
+  askedDetails,
+  branchDetails,
+  changeDetails,
+  judgeDetails,
+  ownDetails,
+  type DetailsSave,
+} from "./product-details.ts";
 import type { Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -52,6 +62,7 @@ import { countLine, lineKey, stockSaid, type StockSaid } from "./stock.ts";
 import { lockLine, lockVariants, type Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros } from "./time/instants.ts";
+import { lockUploads } from "./uploads.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -137,6 +148,10 @@ function noPriceOf({ prices }: Said, { variantId, condition }: Product): { no_pr
   return opening === "stopped" || opening === "not_exact" ? { no_price_reason: opening } : {};
 }
 
+/** The shop's own details on the product, when it has some. */
+const detailsField = (own: Parameters<typeof branchDetails>[0] | undefined) =>
+  own === undefined ? {} : { details: branchDetails(own) };
+
 const hiddenReason = ({ prices }: Said) =>
   prices === null || prices.hidden === null ? {} : { prices_hidden_reason: prices.hidden };
 
@@ -216,6 +231,10 @@ export async function getBranchProduct(
       tx,
       tx`p.branch_id = ${branchId} AND p.variant_id = ${variantId} AND p.state <> 'removed'`,
     );
+    const own = await ownDetails(
+      tx,
+      rows.map((row) => row.id),
+    );
     const { answer: said, now } = await atOneTime(deps.clock, tx, who.now, (at) =>
       saidOf(tx, branchId, [variantId], mayPrice, at),
     );
@@ -231,6 +250,7 @@ export async function getBranchProduct(
             ? {}
             : { registration: { id: row.id, version: row.version, state: row.state, availability: row.availability } }),
           ...priceAndStock(said, product),
+          ...detailsField(row === undefined ? undefined : own.get(row.id)),
           ...(archived ? {} : noPriceOf(said, product)),
         },
       ];
@@ -258,7 +278,7 @@ interface Save {
   readonly price?: { readonly amount_xof: number; readonly expected_version: number };
   readonly count?: { readonly counted_on_hand: number; readonly expected_version: number };
   readonly availability?: "available" | "unavailable";
-  readonly details?: unknown;
+  readonly details?: DetailsSave;
 }
 
 /**
@@ -288,9 +308,7 @@ const moved = (param: "expected_version" | "price", version: number | undefined)
   refuse("VERSION_CONFLICT", { param, ...(version === undefined ? {} : { current_version: version }) });
 
 /** What a save says against itself, before anything is looked up. */
-function contradiction({ price, count, availability, details }: Save): "price" | "availability" | "details" | null {
-  // Not kept yet (docs/plans/stage-6-shop-details.md): refused, so no shop is told that its words were saved.
-  if (details !== undefined) return "details";
+function contradiction({ price, count, availability }: Save): "price" | "availability" | null {
   if (count !== undefined && availability !== undefined) return "availability";
   const none = count?.counted_on_hand === 0 || availability === "unavailable";
   return price !== undefined && none ? "price" : null;
@@ -355,6 +373,8 @@ export async function saveBranchProduct(
     if ("refusal" in first) return first;
     const against = contradiction(save);
     if (against !== null) return refuse("INVALID_REQUEST", { param: against });
+    const words = save.details === undefined ? undefined : askedDetails(save.details);
+    if (words === null) return refuse("INVALID_REQUEST", { param: "details.note" });
     const { variant_id: variantId, condition, price, count } = save;
     // One followed since this read is locked whole for nothing; one stopped since is found stopped below.
     const mayOpen = price !== undefined && condition === "new" && (await dailyPack(tx, variantId)) === null;
@@ -383,9 +403,17 @@ export async function saveBranchProduct(
     }
     const stock = count === undefined ? null : await lockLine(tx, line);
     const [quote] = price === undefined ? [] : await lockQuotes(tx, branchId, [variantId]);
+    await lockUploads(tx, first.merchantId, typeof words?.uploadId === "string" ? [words.uploadId] : []);
     const who = await maySave(deps, tx, request, branchId, save, true);
     if ("refusal" in who) return who;
     const by = { personId: who.person.userId, requestId: request.id, now: who.now };
+
+    const id = made ?? registered?.id ?? "";
+    const judged =
+      words === undefined
+        ? undefined
+        : await judgeDetails(tx, words, (await ownDetails(tx, [id])).get(id), { personId: by.personId, branchId });
+    if (judged !== undefined && "refusal" in judged) return judged;
 
     let opens = false;
     if (price !== undefined) {
@@ -404,6 +432,7 @@ export async function saveBranchProduct(
       const next = { state: registered.state, availability, confirm: true };
       if (await changeRegistration(tx, registered, next, "branch_product.confirm", by)) admits = true;
     }
+    if (words !== undefined && judged?.change === true) await changeDetails(tx, id, words, by);
     if (count !== undefined && stock !== null) {
       const counted = await countLine(
         tx,
@@ -424,7 +453,6 @@ export async function saveBranchProduct(
       await say(tx, branchId, [{ change, before: quote, catalogVersion }], by);
     }
 
-    const id = made ?? registered?.id ?? "";
     const [row] = await registrationRows(tx, tx`p.id = ${id}`);
     if (row === undefined) throw new Error("branch-product-page: the product just saved went missing");
     const mayPrice = holds(who.person, who.branch, "confirm_prices", who.now);
@@ -436,6 +464,7 @@ export async function saveBranchProduct(
         schema: "BranchProductSaved",
         value: {
           product: listedOf(deps, row, said),
+          ...detailsField((await ownDetails(tx, [id])).get(id)),
           ...hiddenReason(said),
           server_time: contractInstant(who.now.epochMicroseconds),
         },

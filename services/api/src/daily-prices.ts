@@ -21,6 +21,7 @@ import { atOneTime, packCompared, pricesAhead, pricesCounted, type Lines } from 
 import { imagesField, mergedInto, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { matching, queryOf } from "./catalog-search.ts";
 import type { Deps } from "./deps.ts";
+import { detailsBeside } from "./product-details.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -309,9 +310,13 @@ export async function compareDailyPrices(
       `;
       return { row, ahead: row?.ahead === true };
     });
-    return { row: answer.row, now };
+    const said = await detailsBeside(
+      tx,
+      (answer.row?.prices ?? []).map((price) => price.id),
+    );
+    return { row: answer.row, said, now };
   });
-  const { row, now } = found;
+  const { row, said, now } = found;
   if (row === undefined) return problem(reply, "NOT_FOUND");
   return send(reply, 200, "everyone", "DailyPriceComparison", {
     variant: variantCard(variantId, row.published, deps.storage),
@@ -323,7 +328,11 @@ export async function compareDailyPrices(
       : { merged_into: { id: row.merged_id, title: row.merged_title } }),
     shops: row.shops,
     ...(row.lowest_xof === null ? {} : { range: { lowest_xof: row.lowest_xof, highest_xof: row.highest_xof } }),
-    prices: (row.prices ?? []).map(dailyPrice),
+    // Each with what its shop says of the pack in its own words (ADR-092).
+    prices: (row.prices ?? []).map((price) => {
+      const details = said.get(price.id);
+      return { ...dailyPrice(price), ...(details === undefined ? {} : { details }) };
+    }),
     ...countedUntil(row.oldest),
     server_time: contractInstant(now.epochMicroseconds),
   });

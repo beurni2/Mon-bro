@@ -1,7 +1,9 @@
 // Studio's reported reviews and messages, slice 8's part 3 (the contract's listStudioReviewReports,
 // getStudioReviewReport, decideStudioReviewReport, listStudioMessageReports and decideStudioMessageReport;
 // S04; spec §19, §20; FQ44, FQ71, FQ91; T7, T9, T13, T46, T54; docs/plans/stage-2-support.md section 4), and
-// part 4's getStudioMessageReport, which the web lane asked for so a reported message has a page of its own.
+// part 4's getStudioMessageReport, which the web lane asked for so a reported message has a page of its own; and
+// the reported details of a shop's own on a product (listStudioDetailsReports, getStudioDetailsReport,
+// getStudioDetailsRecording and decideStudioDetailsReport; ADR-092; docs/plans/stage-6-shop-details.md).
 //
 // Support and admin read what a branch reported of a review (its ratings, text, month and response, never its
 // buyer, its purchase or its instant: FQ44) and what a thread's side reported of the other's message (the
@@ -9,21 +11,29 @@
 // of the thread), with the reporter's note and the decision once made. Only an admin decides (FQ71): keep it,
 // or hide it, with a reason. A hidden review leaves every public read (./storefront.ts reads only those shown)
 // and its branch's read loses its text (./review-reads.ts `branchReviewOf`, FQ91); a hidden message reads empty
-// for both sides (./threads.ts `messageOf`), and its send's receipt keeps it no more. Finance has nothing here
+// for both sides (./threads.ts `messageOf`), and its send's receipt keeps it no more; a shop's hidden details leave
+// its price, its offers and its recording's address (./product-details.ts, ./authz/shop-details.ts), with every other
+// set of that product there that has the same recording or the same note. Finance has nothing here
 // (spec §32's least privilege): `decide`'s `studio.call` refuses it before anything is looked up.
 //
 // Locks (T24, ADR-059): a review's decision takes the review's purchase first, as every write on a review does
 // (ADR-042's purchase; ./reviews.ts), then the report; a message's decision takes the message (new in T24's
 // order, after the offer), which a report takes `FOR SHARE` (./threads.ts `reportThreadMessage`), then its
-// reports. A hiding then rewrites another caller's committed receipt, last of all. The clock after them (T1).
+// reports; the decision on a shop's details takes the product as its save does, the variant shared, then the branch's
+// registrations of it whole, by id, then the details, by id, which a report of them takes too (./shop-details.ts), then
+// their reports. A hiding then rewrites another caller's committed receipt, last of all. The clock after them (T1).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
+import { versionOf } from "./catalog-entries.ts";
+import { secondsOf } from "./product-details.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { sendRecording } from "./shop-details.ts";
+import { lockVariants } from "./stock-ledger.ts";
 import { studioActor } from "./studio-verification.ts";
 import { operatorOf } from "./operators.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -87,6 +97,16 @@ const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
 const cursorOf = (row: { readonly id: string; readonly decided_us: string | null }) =>
   `${row.decided_us === null ? "o" : "d"}.${row.id}`;
 
+/** What a report is of: a review, a message, or a shop's details. */
+type ReportTable = "review_report" | "thread_message_report" | "product_details_report";
+
+const reportsIn = (tx: postgres.TransactionSql, table: ReportTable) =>
+  table === "review_report"
+    ? tx`app.review_report`
+    : table === "thread_message_report"
+      ? tx`app.thread_message_report`
+      : tx`app.product_details_report`;
+
 /**
  * The reports after `cursor` in `table`'s queue (QUEUE_ORDER, on the report `x`), as a fragment in an object
  * (a fragment is a query, which an async function's return would run), or `invalid` for a cursor that isn't
@@ -94,16 +114,15 @@ const cursorOf = (row: { readonly id: string; readonly decided_us: string | null
  */
 async function afterCursor(
   tx: postgres.TransactionSql,
-  table: "review_report" | "thread_message_report",
+  table: ReportTable,
   cursor: string | undefined,
 ): Promise<{ readonly after: postgres.PendingQuery<postgres.Row[]> } | { readonly invalid: "cursor" }> {
   if (cursor === undefined) return { after: tx`true` };
   const parsed = /^([od])\.(.+)$/u.exec(cursor);
   const id = parsed?.[2];
   if (parsed === null || id === undefined || !ID.test(id)) return { invalid: "cursor" };
-  const reports = table === "review_report" ? tx`app.review_report` : tx`app.thread_message_report`;
   const [from] = await tx<{ received_us: string }[]>`
-    SELECT ${us(tx, tx`created_at`)} AS received_us FROM ${reports} WHERE id = ${id}
+    SELECT ${us(tx, tx`created_at`)} AS received_us FROM ${reportsIn(tx, table)} WHERE id = ${id}
   `;
   if (from === undefined) return { invalid: "cursor" };
   return {
@@ -248,16 +267,13 @@ function decisionRefusal(
   deps: Deps,
   request: FastifyRequest,
   operationId: string,
-  table: "review_report" | "thread_message_report",
+  table: ReportTable,
   reportId: string,
 ) {
   return async (tx: postgres.TransactionSql): Promise<Refusing> => {
     const operator = studioActor(request, operationId, await deps.clock.sample(tx));
     if ("refusal" in operator) return operator;
-    const [found] =
-      table === "review_report"
-        ? await tx`SELECT 1 FROM app.review_report WHERE id = ${reportId}`
-        : await tx`SELECT 1 FROM app.thread_message_report WHERE id = ${reportId}`;
+    const [found] = await tx`SELECT 1 FROM ${reportsIn(tx, table)} WHERE id = ${reportId}`;
     return found === undefined ? { refusal: "NOT_FOUND" } : undefined;
   };
 }
@@ -268,7 +284,7 @@ async function decisionReceipt(
   request: FastifyRequest,
   reply: FastifyReply,
   operationId: string,
-  table: "review_report" | "thread_message_report",
+  table: ReportTable,
   reportId: string,
 ) {
   const refusal = decisionRefusal(deps, request, operationId, table, reportId);
@@ -614,6 +630,284 @@ export async function decideStudioMessageReport(
     if (row === undefined) throw new Error("studio-moderation: a report went missing in its own transaction");
     return {
       ok: { status: 201, audience: "studio", schema: "StudioMessageReport", value: messageReportOf(row), now },
+    };
+  });
+}
+
+// ---- A shop's own details on a product.
+
+interface DetailsReportRow extends Decided, Branched {
+  readonly id: string;
+  readonly details_id: string;
+  readonly variant_id: string;
+  readonly title: string;
+  readonly shop_note: string | null;
+  readonly sound_ms: number | null;
+  readonly saved_us: string;
+  readonly shown: boolean;
+  readonly hidden: boolean;
+  readonly reason: string;
+  readonly note: string | null;
+  readonly received_us: string;
+}
+
+/** The reports of shops' details `rest` selects (a fragment after `WHERE`, on the report `x`, with order and limit). */
+function detailsReportRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
+  return tx<DetailsReportRow[]>`
+    SELECT x.id, x.details_id, p.variant_id, published.version OPERATOR(pg_catalog.->>) 'title' AS title,
+           d.note AS shop_note, u.sound_ms, ${us(tx, tx`d.saved_at`)} AS saved_us, d.ended_at IS NULL AS shown,
+           d.hidden_at IS NOT NULL AS hidden, x.reason, x.note, ${us(tx, tx`x.created_at`)} AS received_us,
+           ${decidedColumns(tx)},
+           b.id AS branch_id, b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name
+    FROM app.product_details_report x
+    JOIN app.product_details d ON d.id = x.details_id
+    JOIN app.branch_product p ON p.id = d.registration_id
+    CROSS JOIN LATERAL (${versionOf(tx, tx`p.variant_id`, "published")}) published
+    JOIN app.branch b ON b.id = p.branch_id
+    JOIN app.zone z ON z.id = b.zone_id
+    LEFT JOIN app.upload u ON u.id = d.upload_id
+    LEFT JOIN app.app_user o ON o.id = x.decided_by
+    WHERE ${rest}
+  `;
+}
+
+/** The contract's StudioDetailsReport: never who reported, nor who at the shop saved them (T13). */
+function detailsReportOf(row: DetailsReportRow): Record<string, unknown> {
+  const { state, decision } = decisionOf(row);
+  return {
+    id: row.id,
+    state,
+    details_id: row.details_id,
+    branch: branchOf(row),
+    variant: { id: row.variant_id, title: row.title },
+    ...(row.shop_note === null ? {} : { shop_note: row.shop_note }),
+    ...(row.sound_ms === null ? {} : { voice: { seconds: secondsOf(row.sound_ms) } }),
+    saved_at: instant(row.saved_us),
+    shown: row.shown,
+    hidden: row.hidden,
+    reason: row.reason,
+    ...(row.note === null ? {} : { note: row.note }),
+    received_at: instant(row.received_us),
+    ...(decision === undefined ? {} : { decision }),
+  };
+}
+
+/**
+ * Reported details (listStudioDetailsReports; S04), for support and admin, in the reviews' and messages' order; one
+ * state's when asked. The cursor is a report.
+ */
+export async function listStudioDetailsReports(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const query = request.query as { state?: string; cursor?: string; limit?: number };
+  const limit = query.limit ?? 20;
+  const answer = await deps.sql.begin(async (tx) => {
+    const now = await deps.clock.sample(tx);
+    const operator = studioActor(request, "listStudioDetailsReports", now);
+    if ("refusal" in operator) return operator;
+    const order = QUEUE_ORDER(tx);
+    const cursor = await afterCursor(tx, "product_details_report", query.cursor);
+    if ("invalid" in cursor) return cursor;
+    const { after } = cursor;
+    const rows = await detailsReportRows(
+      tx,
+      tx`${stateIs(tx, query.state)} AND ${after} ORDER BY ${order} LIMIT ${limit + 1}`,
+    );
+    const shown = rows.slice(0, limit);
+    const last = rows.length > limit ? shown.at(-1) : undefined;
+    return {
+      page: {
+        items: shown.map(detailsReportOf),
+        ...(last === undefined ? {} : { next_cursor: cursorOf(last) }),
+        server_time: contractInstant(now.epochMicroseconds),
+      },
+    };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal);
+  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
+  return send(reply, 200, "studio", "StudioDetailsReportPage", answer.page);
+}
+
+/** One report of a shop's details (getStudioDetailsReport), for support and admin; a guessed one NOT_FOUND (T7). */
+export async function getStudioDetailsReport(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { report_id: reportId } = request.params as { report_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const now = await deps.clock.sample(tx);
+    const operator = studioActor(request, "getStudioDetailsReport", now);
+    if ("refusal" in operator) return operator;
+    const [row] = await detailsReportRows(tx, tx`x.id = ${reportId}`);
+    return row === undefined ? { refusal: "NOT_FOUND" as const } : { value: detailsReportOf(row) };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal);
+  return send(reply, 200, "studio", "StudioDetailsReport", answer.value);
+}
+
+/**
+ * The address of the reported details' recording, for support and admin (getStudioDetailsRecording; T14), hidden ones
+ * included: what was reported is judged on what was heard. Without a recording, or a report, NOT_FOUND.
+ */
+export async function getStudioDetailsRecording(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { report_id: reportId } = request.params as { report_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const now = await deps.clock.sample(tx);
+    const operator = studioActor(request, "getStudioDetailsRecording", now);
+    if ("refusal" in operator) return operator;
+    const [row] = await tx<{ upload_id: string; sound_ms: number }[]>`
+      SELECT u.id AS upload_id, u.sound_ms FROM app.product_details_report x
+      JOIN app.product_details d ON d.id = x.details_id
+      JOIN app.upload u ON u.id = d.upload_id
+      WHERE x.id = ${reportId}
+    `;
+    return row === undefined
+      ? { refusal: "NOT_FOUND" as const }
+      : { sound: { uploadId: row.upload_id, ms: row.sound_ms }, now };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal);
+  return sendRecording(deps, reply, "studio", answer.sound, answer.now);
+}
+
+/** What a decision on a report of a shop's details is about: the product at the branch, and what they say. */
+interface Reported {
+  readonly details_id: string;
+  readonly branch_id: string;
+  readonly variant_id: string;
+  readonly note: string | null;
+  readonly upload_id: string | null;
+}
+
+/**
+ * Hides the reported details with every other set of that product at that branch that has the same recording, or the
+ * same note word for word: the shop may have changed the rest since, and an offer may have been sent with either. A
+ * recording Studio didn't judge, in a set hidden for its words, stays where another set has it. A product whose own set
+ * is among them moves on a version, so a page read before can't save over it; one Studio archived takes no save, and
+ * keeps its version. The registrations are held (every save takes them), so none is missed.
+ */
+async function hideDetails(
+  tx: postgres.TransactionSql,
+  reported: Reported,
+  at: string,
+): Promise<{ readonly id: string; readonly registration_id: string }[]> {
+  const rows = await tx<{ id: string; registration_id: string; current: boolean }[]>`
+    SELECT d.id, d.registration_id, d.ended_at IS NULL AS current
+    FROM app.product_details d JOIN app.branch_product p ON p.id = d.registration_id
+    WHERE p.branch_id = ${reported.branch_id} AND p.variant_id = ${reported.variant_id} AND d.hidden_at IS NULL
+      AND (d.id = ${reported.details_id} OR d.upload_id = ${reported.upload_id} OR d.note = ${reported.note})
+    ORDER BY d.id COLLATE "C"
+    FOR NO KEY UPDATE OF d
+  `;
+  const ids = rows.map((row) => row.id);
+  if (!ids.includes(reported.details_id)) throw new Error("studio-moderation: reported details were hidden already");
+  await tx`UPDATE app.product_details SET hidden_at = GREATEST(${at}::timestamptz, saved_at) WHERE id = ANY(${ids})`;
+  await tx`
+    UPDATE app.branch_product p SET version = p.version + 1, updated_at = GREATEST(${at}::timestamptz, p.updated_at)
+    WHERE p.id = ANY(${rows.filter((row) => row.current).map((row) => row.registration_id)}) AND p.state <> 'removed'
+      AND EXISTS (SELECT 1 FROM app.variant v WHERE v.id = p.variant_id AND v.status = 'active')
+      AND EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = p.variant_id AND e.archived_at IS NULL)
+  `;
+  return rows;
+}
+
+/**
+ * Keeps or hides a shop's reported details (decideStudioDetailsReport; ADR-092; spec §19), an admin's, as one command
+ * (T54): the receipt; the policy before anything is looked up; the product's variant shared, the branch's registrations
+ * of it, then every set of details this may hide, held, so that a report of one of them came before or comes after; the
+ * clock and the policy after them (T1); a report already decided STATE_CONFLICT.
+ * Hidden: `hideDetails`, with `product_details.hidden` for each set, ids alone (T46). Every report not decided of what
+ * this decides is decided with it, the same way, each with an audit row and the reason. A retry with the key answers the
+ * decision it made, to an admin.
+ */
+export async function decideStudioDetailsReport(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { report_id: reportId } = request.params as { report_id: string };
+  const body = request.body as { outcome: Verdict; reason: string };
+  const operationId = "decideStudioDetailsReport";
+  const prepared = await decisionReceipt(deps, request, reply, operationId, "product_details_report", reportId);
+  if ("answered" in prepared) return prepared.answered;
+  return runCommand(deps, reply, prepared.receipt, async (tx): Promise<Outcome> => {
+    const first = studioActor(request, operationId, await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
+    const named = async () => {
+      const [row] = await tx<(Reported & { decided: boolean })[]>`
+        SELECT d.id AS details_id, p.branch_id, p.variant_id, d.note, d.upload_id, x.decided_at IS NOT NULL AS decided
+        FROM app.product_details_report x
+        JOIN app.product_details d ON d.id = x.details_id
+        JOIN app.branch_product p ON p.id = d.registration_id
+        WHERE x.id = ${reportId}
+      `;
+      return row;
+    };
+    const seen = await named();
+    if (seen === undefined) return { refusal: "NOT_FOUND" };
+    await lockVariants(tx, [seen.variant_id], "share");
+    // By the details' own registration, so one a merge moved while this waited is held too.
+    await tx`
+      SELECT 1 FROM app.branch_product p
+      WHERE p.branch_id = ${seen.branch_id}
+        AND p.variant_id = (SELECT q.variant_id FROM app.branch_product q JOIN app.product_details d ON d.registration_id = q.id
+                            WHERE d.id = ${seen.details_id})
+      ORDER BY p.id COLLATE "C" FOR NO KEY UPDATE OF p
+    `;
+    await tx`
+      SELECT 1 FROM app.product_details d JOIN app.branch_product p ON p.id = d.registration_id
+      JOIN (SELECT q.branch_id, q.variant_id FROM app.branch_product q JOIN app.product_details r ON r.registration_id = q.id
+            WHERE r.id = ${seen.details_id}) at ON at.branch_id = p.branch_id AND at.variant_id = p.variant_id
+      WHERE d.id = ${seen.details_id} OR d.upload_id = ${seen.upload_id} OR d.note = ${seen.note}
+      ORDER BY d.id COLLATE "C" FOR NO KEY UPDATE OF d
+    `;
+    const now = await deps.clock.sample(tx);
+    const operator = studioActor(request, operationId, now);
+    if ("refusal" in operator) return operator;
+    const reported = await named();
+    if (reported === undefined) throw new Error("studio-moderation: a report went missing under its details' lock");
+    if (reported.decided) return { refusal: "STATE_CONFLICT" };
+    const at = pgInstant(now.epochMicroseconds);
+    const hidden = body.outcome === "hidden" ? await hideDetails(tx, reported, at) : [];
+    const [one, ...others] = hidden.map((row) => ({
+      type: "product_details.hidden" as const,
+      aggregateType: "product_details" as const,
+      aggregateId: row.id,
+      aggregateVersion: 1,
+      requestId: request.id,
+      now,
+      payload: { details_id: row.id, registration_id: row.registration_id, branch_id: reported.branch_id },
+    }));
+    if (one !== undefined) await outbox(tx, one, ...others);
+    const about = body.outcome === "hidden" ? hidden.map((row) => row.id) : [reported.details_id];
+    const decided = await tx<{ id: string }[]>`
+      UPDATE app.product_details_report
+      SET decided_at = ${at}, outcome = ${body.outcome}, decision_reason = ${body.reason},
+          decided_by = ${operator.userId}
+      WHERE details_id = ANY(${about}) AND decided_at IS NULL
+      RETURNING id
+    `;
+    for (const { id } of [...decided].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      await audit(tx, {
+        actorId: operator.userId,
+        action: body.outcome === "hidden" ? "details_report.hide" : "details_report.keep",
+        targetType: "product_details_report",
+        targetId: id,
+        reason: body.reason,
+        requestId: request.id,
+        now,
+      });
+    }
+    const [row] = await detailsReportRows(tx, tx`x.id = ${reportId}`);
+    if (row === undefined) throw new Error("studio-moderation: a report went missing in its own transaction");
+    return {
+      ok: { status: 201, audience: "studio", schema: "StudioDetailsReport", value: detailsReportOf(row), now },
     };
   });
 }

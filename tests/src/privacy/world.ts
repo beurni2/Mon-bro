@@ -494,7 +494,8 @@ export interface PlantedWorld extends World {
       | "pickup_reissues"
       | "intent_reports"
       | "guidance_sessions"
-      | "price_inquiries",
+      | "price_inquiries"
+      | "details_reports",
   ): Promise<void>;
   /**
    * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it
@@ -682,6 +683,22 @@ export interface PlantedWorld extends World {
    * merchant's first branch and at the competitor's branch, each id its branch's staff's alone.
    */
   readonly registrations: Readonly<Record<"first" | "competitor", string>>;
+  /**
+   * What shops say of their products (M07, B09, B11, S04; ADR-092; 0108), each a note and a recording that's ready:
+   * `counted`, the requests place's on the pack whose price counts, everyone's beside it; `offered`, the place's of its
+   * registration of the catalog's variant, sent with its offer `within` and taken away since, so its clerk's and that
+   * offer's buyer's; `own`, the first branch's, without a price that counts, so its staff's alone; and `hidden`, the
+   * rival's, sent with its offer `rivals`, then taken off by Studio, so its clerk's alone. Reported: `open`, the owning
+   * buyer's report of `counted`, undecided; `decided`, the other buyer's of `hidden`. And recordings no product took, at
+   * the first branch: the manager's `waiting`, not checked yet, and the revoked manager's, `revoked`.
+   */
+  readonly details: Readonly<Record<DetailsOf, { readonly id: string; readonly recording: string }>> & {
+    readonly reports: { readonly open: string; readonly decided: string };
+    readonly waiting: string;
+    readonly revoked: string;
+    /** A new recording of the role's at the branch, checked, that no product took; its id, planted for `readers`. */
+    recorded(role: PersonRole, branchId: string, readers: readonly Role[]): Promise<Sentinel & { readonly id: string }>;
+  };
   /**
    * The shops' Plans d'offre (B15, B16, M14, M18; T7, T9, T16, T20; db/migrations/0080): one published at the merchant's
    * first branch and one at the competitor's, each by its keeper, a place for each of eight pieces. Neither shop is
@@ -1435,6 +1452,9 @@ export interface Requests {
   };
 }
 
+/** What a shop says of a product (`PlantedWorld["details"]`). */
+export type DetailsOf = "counted" | "offered" | "own" | "hidden";
+
 /** The reservations of `Requests["reservations"]`. */
 export type ReservationOf = "held" | "lapsed" | "counter" | "handed";
 
@@ -1600,6 +1620,16 @@ export const STUDIO_MODERATION_READS: readonly string[] = [
 export const STUDIO_MODERATION: Reading = {
   roles: ["studio.support", "studio.admin"],
   onlyIn: STUDIO_MODERATION_READS,
+};
+
+/**
+ * Where Studio's support and admin read what a shop said of its product, reported (S04; spec §19; ADR-092): the details'
+ * id and note, the report with its note, and the decision with its reason. Never the recording's id, who saved them, or
+ * the reporter's account.
+ */
+export const STUDIO_DETAILS: Reading = {
+  roles: ["studio.support", "studio.admin"],
+  onlyIn: ["listStudioDetailsReports", "getStudioDetailsReport", "decideStudioDetailsReport"],
 };
 
 /**
@@ -2037,6 +2067,15 @@ const PUBLIC_STOREFRONT = {
 const PRICES_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
   onlyIn: ["listDailyProducts", "compareDailyPrices", "getPublicStorefront"],
+} as const satisfies Sentinel["alsoTo"];
+
+/** Where Studio's support and admin hear a reported recording, by the address signed for them at the press (S04; T14). */
+const HEARD_BY_STUDIO: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: ["getStudioDetailsRecording"] };
+
+/** Everyone, beside a price that counts in its product's comparison: what its shop says of the product (B11; ADR-092). */
+const DETAILS_IN_PUBLIC = {
+  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
+  onlyIn: ["compareDailyPrices"],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Where Studio's three roles read the shops' plans (S06): all of them, one, and one an admin decided of. */
@@ -3117,6 +3156,15 @@ export async function plantWorld(
     alsoTo: [ONE_PAYMENT, REFUNDS, MONEY_CASES, DIFFERENCES, CORRECTIONS, ONE_PLAN_IN_S06],
   });
 
+  const said = {
+    counted: { id: random("pdt"), recording: random("upl") },
+    offered: { id: random("pdt"), recording: random("upl") },
+    own: { id: random("pdt"), recording: random("upl") },
+    hidden: { id: random("pdt"), recording: random("upl") },
+    reports: { open: random("drp"), decided: random("drp") },
+    waiting: random("upl"),
+    revoked: random("upl"),
+  };
   const catalog = await plantCatalog();
   const indexing = await plantIndexing(catalog.variant);
   const vocabulary = await plantVocabulary();
@@ -3235,6 +3283,82 @@ export async function plantWorld(
       VALUES (${id}, ${merchant}, ${uploader}, ${purpose}, 'image/jpeg', 120000, 'ready', 54321, 1200, 900, true, ${AT},
               ${DAY_BEFORE}, ${AT}, ${AT})`;
     privateCopies(id);
+  }
+
+  /** A recording sent for a branch, as the worker leaves it (0108): ready, its sound alone in the fake Storage; or waiting. */
+  async function plantRecording(
+    tx: TransactionSql,
+    id: string,
+    at: string,
+    uploader: string,
+    ready = true,
+  ): Promise<void> {
+    await tx`
+      INSERT INTO app.upload (id, merchant_id, branch_id, uploader_id, purpose, content_type, byte_size, status,
+                              ready_byte_size, sound_ms, url_expires_at, created_at, ready_at, updated_at)
+      SELECT ${id}, merchant_id, id, ${uploader}, 'product_voice', 'audio/mp4', 48000, ${ready ? "ready" : "pending"},
+             ${ready ? CHECKED_SIZE : null}, ${ready ? 12_400 : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT}
+      FROM app.branch WHERE id = ${at}`;
+    if (ready) {
+      storage.objects.set(`monbro-private/checked/${id}`, {
+        bytes: new Uint8Array([1, 2, 3]),
+        contentType: "audio/mp4",
+        cacheControl: "no-store",
+      });
+    }
+  }
+
+  /**
+   * What a shop says of a product (`PlantedWorld["details"]`), as saveBranchProduct writes it: its id and its note for
+   * `readers`, and for `alsoTo`; its recording's id, for its branch's staff alone (`keepers`), who send it back, and
+   * within its address for whoever hears it (`hearers`: its readers, unless named).
+   */
+  async function plantDetails(
+    tx: TransactionSql,
+    which: DetailsOf,
+    at: { readonly branch: string; readonly registration: string; readonly by: string },
+    keepers: readonly Role[],
+    readers: readonly Role[] = keepers,
+    alsoTo: readonly Reading[] = [],
+    hearers: readonly Role[] = readers,
+  ): Promise<void> {
+    const { id, recording } = said[which];
+    const label = `what a shop says of a product (${which})`;
+    const note = { ...nameSentinel(`${label}, its note`, readers), alsoTo };
+    sentinels.push(
+      note,
+      { ...shopSentinel(`${label}, its id`, [id], [...readers]), alsoTo },
+      {
+        ...shopSentinel(`${label}, its recording's id`, [recording], [...keepers]),
+        // In the address signed at the press, for whoever may hear it now (`hearers`), and for Studio once it's reported.
+        alsoTo: [
+          { roles: hearers, onlyIn: ["getShopRecording"] },
+          ...(alsoTo.includes(STUDIO_DETAILS) ? [HEARD_BY_STUDIO] : []),
+        ],
+      },
+    );
+    await plantRecording(tx, recording, at.branch, at.by);
+    await tx`INSERT INTO app.product_details (id, registration_id, note, upload_id, saved_by, saved_at)
+             VALUES (${id}, ${at.registration}, ${note.name}, ${recording}, ${at.by}, ${AT})`;
+  }
+
+  /** A buyer's report of what a shop says, as reportShopDetails writes it: its id and its note, Studio's (S04; T13). */
+  async function reportDetails(
+    tx: TransactionSql,
+    which: DetailsOf,
+    report: "open" | "decided",
+    by: { readonly user: string; readonly role: Role },
+  ): Promise<void> {
+    const label = `a buyer's report of what a shop says (${report})`;
+    const note = { ...nameSentinel(`${label}, its note`, []), alsoTo: STUDIO_DETAILS };
+    sentinels.push(note, {
+      ...shopSentinel(`${label}, its id`, [said.reports[report]], []),
+      // Its reporter is answered the same receipt again while it waits.
+      alsoTo: [STUDIO_DETAILS, { roles: [by.role], onlyIn: ["reportShopDetails"] }],
+    });
+    await tx`
+      INSERT INTO app.product_details_report (id, details_id, user_id, reason, note, created_at)
+      VALUES (${said.reports[report]}, ${said[which].id}, ${by.user}, 'contact_details', ${note.name}, ${AT})`;
   }
 
   /**
@@ -3832,6 +3956,8 @@ export async function plantWorld(
         readonly above?: boolean;
         readonly validUntil?: string;
         readonly photo?: string;
+        /** What its shop says of the product, sent with it (ADR-092). */
+        readonly details?: string;
         readonly state?: "withdrawn" | "declined";
         /** On a reported request: its id and total Studio's support and admin's too, in S05 (never its note). */
         readonly reported?: true;
@@ -3852,10 +3978,11 @@ export async function plantWorld(
           INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
                                          catalog_version, condition, alternative, quantity, unit_price_xof, fees,
                                          total_xof, valid_until, warranty_months, note, sent_by, sent_at,
-                                         photo_count)
+                                         photo_count, details_id)
           SELECT ${o.id}, 1, i.id, 1, i.expires_at, ${catalog.variant}, ${version}, 'new', false, 1, ${price.amount},
                  '[]'::jsonb, ${price.amount}, COALESCE(${o.validUntil ?? null}::timestamptz, i.expires_at), 12,
-                 ${note.name}, ${staffUsers[o.shop.clerk]}, ${AT}, ${o.photo === undefined ? 0 : 1}
+                 ${note.name}, ${staffUsers[o.shop.clerk]}, ${AT}, ${o.photo === undefined ? 0 : 1},
+                 ${o.details ?? null}
           FROM app.intent i WHERE i.id = ${intentId}`;
         if (o.photo !== undefined) {
           await tx`INSERT INTO app.offer_photo (offer_id, version, upload_id, position)
@@ -3870,6 +3997,25 @@ export async function plantWorld(
                    WHERE id = ${o.id}`;
         }
       };
+      // What the place and the rival say of the variant when they offer it, and the place of the pack whose price
+      // counts (`PlantedWorld["details"]`; ADR-092).
+      const saying = (shop: ReturnType<typeof approved>, registration = shop.registration) => ({
+        branch: shop.branch,
+        registration,
+        by: staffUsers[shop.clerk],
+      });
+      await plantDetails(tx, "offered", saying(own), [], [own.clerk, "buyer.owner"]);
+      await plantDetails(tx, "hidden", saying(rival), [rival.clerk], [rival.clerk], [STUDIO_DETAILS], []);
+      await plantDetails(
+        tx,
+        "counted",
+        saying(own, fitsAtPlace),
+        [own.clerk],
+        [own.clerk],
+        [DETAILS_IN_PUBLIC, STUDIO_DETAILS],
+        DETAILS_IN_PUBLIC.roles,
+      );
+      await reportDetails(tx, "counted", "open", { user: owner, role: "buyer.owner" });
       const placed = { shop: own, buyer: "buyer.owner" } as const;
       await offer({
         ...placed,
@@ -3877,6 +4023,7 @@ export async function plantWorld(
         label: "the place's offer on read",
         intent: "read",
         photo: offerPhoto,
+        details: said.offered.id,
       });
       await offer({
         id: offers.above,
@@ -3892,7 +4039,21 @@ export async function plantWorld(
         shop: rival,
         intent: "other",
         buyer: "buyer.other",
+        details: said.hidden.id,
       });
+      // Since then, the place took its words off the variant, and Studio took the rival's off, on the buyer's report.
+      await tx`UPDATE app.product_details SET ended_at = ${AT} WHERE id = ${said.offered.id}`;
+      await reportDetails(tx, "hidden", "decided", { user: other, role: "buyer.other" });
+      {
+        const reason = { ...nameSentinel("Studio's reason for taking a shop's words off", []), alsoTo: STUDIO_DETAILS };
+        sentinels.push(reason);
+        await tx`UPDATE app.product_details SET hidden_at = ${AT} WHERE id = ${said.hidden.id}`;
+        await tx`
+          UPDATE app.product_details_report
+          SET decided_at = ${AT}, outcome = 'hidden', decision_reason = ${reason.name},
+              decided_by = ${studioUsers["studio.admin"]}
+          WHERE id = ${said.reports.decided}`;
+      }
       await offer({ ...placed, id: offers.reconfirm, label: "the place's offer to reconfirm", intent: "reconfirm" });
       await offer({
         ...placed,
@@ -5245,6 +5406,14 @@ export async function plantWorld(
                                           registered_at, updated_at, version)
           VALUES (${id}, ${at}, ${catalog.variant}, 'new', 'active', 'available', ${when}, ${when}, ${when}, 1)`;
       }
+      const by = staffUsers["staff.owner"];
+      await plantDetails(tx, "own", { branch, registration: ids.first, by }, FIRST_BRANCH_STAFF);
+      sentinels.push(
+        shopSentinel("the manager's recording not checked yet's id", [said.waiting], ["staff.manager"]),
+        shopSentinel("the revoked manager's recording's id", [said.revoked], []),
+      );
+      await plantRecording(tx, said.waiting, branch, staffUsers["staff.manager"], false);
+      await plantRecording(tx, said.revoked, branch, staffUsers["staff.revoked"]);
     });
     return ids;
   }
@@ -8601,6 +8770,13 @@ export async function plantWorld(
   const searchedName = nameSentinel("a person's name searched in vain", []);
   const searchedPhone = phoneSentinel("a phone searched in vain");
   sentinels.push(searchedName, searchedPhone);
+  // S01's count of the shops' words reported (ADR-092), for those who may list them: a field of its own beside the queues.
+  sentinels.push({
+    label: "the overview's count of the shops' words reported",
+    forms: [`"details_reports":`],
+    visibleTo: ["studio.admin", "studio.support"],
+    onlyIn: ["getStudioOverview"],
+  });
   // S01's counts (getStudioOverview): a queue's name, where its count is, reaches only the roles that may list it
   // (spec §32). Written out here, not read from the contract's roles.
   for (const [queue, readers] of OVERVIEW_QUEUES) {
@@ -8784,6 +8960,14 @@ export async function plantWorld(
       return row?.version ?? 0;
     },
     registrations,
+    details: {
+      ...said,
+      async recorded(role, branchId, readers) {
+        const id = random("upl");
+        await sql.begin((tx) => plantRecording(tx, id, branchId, personId(role)));
+        return { ...shopSentinel(`a recording of ${role}'s for a branch`, [id], [...readers]), id };
+      },
+    },
     campaigns,
     async registrationVersion(id) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch_product WHERE id = ${id}`;

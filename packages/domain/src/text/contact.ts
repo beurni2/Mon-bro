@@ -39,6 +39,25 @@ export function holdsContactAddress(text: string): boolean {
   return EMAIL.test(read) || MESSAGING.test(read);
 }
 
+// Any address on the web, in what a shop writes for everyone (ADR-092; FQ157). A scheme or "www." says it by itself.
+// Without either, a name with a letter in it and an ending do ("5000.fr" and "30.cm/40.cm" are a price and sizes):
+// any of the usual endings when a path follows, and without a path only those few French sentences begin with, since
+// a full stop is often typed without its space ("propre.Net", "bien.Ca marche", "neuf.Ci dessous les tailles").
+const SCHEME = /(?<![\p{L}\p{N}])(?:[a-z][a-z0-9+.-]{1,12}:\/\/|www\.)[\p{L}\p{N}]/iu;
+const WITH_PATH =
+  /(?<![\p{L}\p{N}._%+-])(?:[\p{L}\p{N}-]+\.)*(?=[\p{N}-]*\p{L})[\p{L}\p{N}-]+\.(?:com|net|org|info|biz|bf|ci|sn|ml|ne|tg|bj|gh|ng|cm|fr|be|ch|ca|uk|us|eu|io|co|me|ly|gl|gd|cc|ee|to|tv|app|dev|page|site|web|shop|store|online|link|click|live|africa|xyz)\/\S/iu;
+const BARE =
+  /(?<![\p{L}\p{N}._%+-])(?:[\p{L}\p{N}-]+\.)*(?=[\p{N}-]*\p{L})[\p{L}\p{N}-]+\.(?:com|org|bf|ci(?!\s+(?:joint|dessous|dessus|apr[eè]s|contre|inclus))|tg|bj|fr|shop|online|africa|app|xyz)(?![\p{L}\p{N}-])/iu;
+
+/**
+ * True when `text` holds an address on the web, or anything `holdsContactAddress` finds: what a shop's own words on
+ * a product may not carry (ADR-092). A link spelled out in words, or broken by a space, isn't caught: people report it.
+ */
+export function holdsLink(text: string): boolean {
+  const read = plain(text);
+  return SCHEME.test(read) || WITH_PATH.test(read) || BARE.test(read) || holdsContactAddress(text);
+}
+
 /** True when `text` holds a phone number, an email address or a messaging link: what the app warns about. */
 export function holdsContactDetails(text: string): boolean {
   return holdsPhoneNumber(text) || holdsContactAddress(text);

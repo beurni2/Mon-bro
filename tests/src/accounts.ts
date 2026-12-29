@@ -54,6 +54,14 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
   for (const table of tables) await tx`ALTER TABLE app.${tx(table)} ENABLE TRIGGER USER`;
 }
 
+/** Removes the shops' own details on their products `which` selects, with their reports (0108), once no offer has them. */
+async function removeDetails(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await unkept(tx, ["product_details_report", "product_details"], async () => {
+    await tx`DELETE FROM app.product_details_report WHERE details_id IN (${which})`;
+    await tx`DELETE FROM app.product_details WHERE id IN (${which})`;
+  });
+}
+
 /** Removes the differences with the partner `which` selects, with their corrections, their proofs and their history. */
 export async function removeDifferences(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   const aboutThem = ["correction", "difference_proof", "difference_event", "statement_difference"] as const;
@@ -218,6 +226,18 @@ export async function removeMerchants(
              WHERE m.sent_by = ANY(${users})
        UNION SELECT t.intent_id FROM app.thread_message_report r JOIN app.thread t ON t.id = r.thread_id
              WHERE r.user_id = ANY(${users})`,
+  );
+  // What 0108 keeps: what the merchants' branches say of their products, and these accounts' reports.
+  await removeDetails(
+    tx,
+    tx`SELECT d.id FROM app.product_details d JOIN app.branch_product p ON p.id = d.registration_id
+         JOIN app.branch b ON b.id = p.branch_id
+       WHERE b.merchant_id = ANY(${merchants}) OR d.saved_by = ANY(${users})`,
+  );
+  await unkept(
+    tx,
+    ["product_details_report"],
+    () => tx`DELETE FROM app.product_details_report WHERE user_id = ANY(${users}) OR decided_by = ANY(${users})`,
   );
   // What 0052 keeps: the reservations made at a price of the merchants' branches, or by these accounts.
   await removeReservations(
@@ -557,6 +577,11 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   await tx`DELETE FROM app.price_inquiry_notice WHERE variant_id IN (${variants})`;
   await removeQuotes(tx, tx`SELECT id FROM app.retail_quote WHERE variant_id IN (${variants})`);
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
+  await removeDetails(
+    tx,
+    tx`SELECT d.id FROM app.product_details d JOIN app.branch_product p ON p.id = d.registration_id
+       WHERE p.variant_id IN (${variants})`,
+  );
   await tx`DELETE FROM app.branch_product WHERE variant_id IN (${variants})`;
   await tx`ALTER TABLE app.branch_product ENABLE TRIGGER branch_product_not_deleted`;
   const merges = tx`

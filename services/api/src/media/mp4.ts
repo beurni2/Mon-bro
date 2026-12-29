@@ -11,6 +11,7 @@
 // So a file can't pass a longer recording as shorter by understating one of them: a decoder reads the
 // frames `stsz` lists, and those are counted. Any box that runs past its parent, a box too small for its
 // header, two of a box read here, or anything else above missing: not one (`null`). Nothing reads the audio.
+// `recordingIn` gives the track itself with its length, for the copy that keeps the sound alone (./sound.ts).
 
 /** More boxes than this, among those read (eight levels at most: `moov` > … > `esds`), aren't a recording's. */
 const BOX_LIMIT = 10_000;
@@ -29,7 +30,7 @@ const AAC_TYPES = new Set([2, 5, 29]);
 /** MPEG-4 audio in an `esds`'s DecoderConfigDescriptor (ISO/IEC 14496-1, `objectTypeIndication`). */
 const MPEG4_AUDIO = 0x40;
 
-interface Box {
+export interface Box {
   readonly type: string;
   /** The payload's first byte and the box's end, in the file. */
   readonly start: number;
@@ -63,8 +64,28 @@ function boxesIn(bytes: Uint8Array, view: DataView, start: number, end: number, 
   return boxes;
 }
 
+/** An AAC track as its file describes it: what a decoder needs to play it, and where its frames are listed. */
+export interface AacTrack {
+  /** The rate its frames play at, 1 024 samples each. */
+  readonly rate: number;
+  /** Its AudioSpecificConfig, as the file has it. */
+  readonly config: Uint8Array;
+  /** Its frames, as `stsz` counts them. */
+  readonly frames: number;
+  /** What `stbl` holds: `stsz`, and where the frames are. */
+  readonly inStbl: readonly Box[];
+}
+
+export interface Recording {
+  /** Its length in milliseconds, as above; at most the largest safe number. */
+  readonly ms: number;
+  /** The file's own boxes. */
+  readonly top: readonly Box[];
+  readonly track: AacTrack;
+}
+
 /** The one box of `type` among `boxes`; null when there's none or more than one. */
-function one(boxes: readonly Box[], type: string): Box | null {
+export function one(boxes: readonly Box[], type: string): Box | null {
   const found = boxes.filter((box) => box.type === type);
   return found.length === 1 ? (found[0] ?? null) : null;
 }
@@ -120,11 +141,14 @@ function descriptorIn(view: DataView, tag: number, at: number, end: number) {
   return null;
 }
 
+/** How a decoder is told to play an AAC track: its rate, and its AudioSpecificConfig, where the rate is said. */
+type Decoding = Pick<AacTrack, "rate" | "config">;
+
 /**
- * The sampling rate a decoder plays an `esds`'s AAC frames at: its ES_Descriptor > DecoderConfigDescriptor
- * (MPEG-4 audio) > DecoderSpecificInfo, the AudioSpecificConfig's object type (2, 5 or 29) and first rate.
+ * How a decoder plays an `esds`'s AAC frames: its ES_Descriptor > DecoderConfigDescriptor (MPEG-4 audio) >
+ * DecoderSpecificInfo, the AudioSpecificConfig's object type (2, 5 or 29) and first rate.
  */
-function aacRate(view: DataView, esds: Box): bigint | null {
+function aacDecoding(bytes: Uint8Array, view: DataView, esds: Box): Decoding | null {
   // A full box: version and flags, then the ES_Descriptor.
   const es = descriptorAt(view, esds.start + 4, esds.end);
   if (es?.tag !== 0x03 || es.end - es.start < 3) return null;
@@ -161,7 +185,8 @@ function aacRate(view: DataView, esds: Box): bigint | null {
   if (type === null || !AAC_TYPES.has(type)) return null;
   const index = bits(4);
   const rate = index === 15 ? bits(24) : index === null ? null : (RATES[index] ?? null);
-  return rate === null || rate < LOWEST_RATE || rate > HIGHEST_RATE ? null : BigInt(rate);
+  if (rate === null || rate < LOWEST_RATE || rate > HIGHEST_RATE) return null;
+  return { rate, config: bytes.subarray(specific.start, specific.end) };
 }
 
 /** An `mp4a` sample entry's child boxes: after its 8 bytes, then a sound description of version 0, 1 or 2. */
@@ -172,8 +197,8 @@ function mp4aChildren(bytes: Uint8Array, view: DataView, mp4a: Box, count: { n: 
   return boxesIn(bytes, view, mp4a.start + skip, mp4a.end, count);
 }
 
-/** The audio track's AAC rate, from `stsd`'s one entry, `mp4a` > `esds` (or > `wave` > `esds`, QuickTime's). */
-function rateOf(bytes: Uint8Array, view: DataView, stsd: Box, count: { n: number }): bigint | null {
+/** How the audio track plays, from `stsd`'s one entry, `mp4a` > `esds` (or > `wave` > `esds`, QuickTime's). */
+function decodingOf(bytes: Uint8Array, view: DataView, stsd: Box, count: { n: number }): Decoding | null {
   // A full box: version and flags, then the number of entries, then the entries as boxes.
   if (stsd.end - stsd.start < 8 || view.getUint32(stsd.start + 4) !== 1) return null;
   const entries = boxesIn(bytes, view, stsd.start + 8, stsd.end, count);
@@ -187,7 +212,7 @@ function rateOf(bytes: Uint8Array, view: DataView, stsd: Box, count: { n: number
     const inWave = boxesIn(bytes, view, wave.start, wave.end, count);
     esds = inWave === null ? null : one(inWave, "esds");
   }
-  return esds === null ? null : aacRate(view, esds);
+  return esds === null ? null : aacDecoding(bytes, view, esds);
 }
 
 /** `stts`'s samples and their total time in the track's units; null when its entries don't fit. */
@@ -215,13 +240,13 @@ function sampleCount(view: DataView, stsz: Box): bigint | null {
   return BigInt(samples);
 }
 
-/** The audio track's lengths in milliseconds, as above, or null when it isn't one AAC track's. */
-function trackLengths(
+/** The audio track and its lengths in milliseconds, as above, or null when it isn't one AAC track's. */
+function trackOf(
   bytes: Uint8Array,
   view: DataView,
   inMdia: readonly Box[],
   count: { n: number },
-): bigint[] | null {
+): { readonly lengths: readonly bigint[]; readonly track: AacTrack } | null {
   const mdhd = one(inMdia, "mdhd");
   const minf = one(inMdia, "minf");
   if (mdhd === null || minf === null) return null;
@@ -234,17 +259,22 @@ function trackLengths(
   const stts = one(inStbl, "stts");
   const stsz = one(inStbl, "stsz");
   if (stsd === null || stts === null || stsz === null) return null;
-  const rate = rateOf(bytes, view, stsd, count);
+  const decoding = decodingOf(bytes, view, stsd, count);
   const timed = sampleTimes(view, stts);
   const frames = sampleCount(view, stsz);
-  if (rate === null || timed === null || frames === null || frames === 0n || timed.samples !== frames) return null;
-  const lengths = [msOf(timed.units, times.timescale), msOf(frames * FRAME_SAMPLES, rate)];
+  if (decoding === null || timed === null || frames === null || frames === 0n || timed.samples !== frames) return null;
+  const lengths = [msOf(timed.units, times.timescale), msOf(frames * FRAME_SAMPLES, BigInt(decoding.rate))];
   if (times.duration !== null) lengths.push(msOf(times.duration, times.timescale));
-  return lengths;
+  return { lengths, track: { ...decoding, frames: Number(frames), inStbl } };
 }
 
 /** The recording's length in milliseconds, or null when it isn't one (above); at most the largest safe number. */
 export function mp4LengthMs(bytes: Uint8Array): number | null {
+  return recordingIn(bytes)?.ms ?? null;
+}
+
+/** The recording a file holds, or null when it isn't one (above). */
+export function recordingIn(bytes: Uint8Array): Recording | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = { n: 0 };
   const top = boxesIn(bytes, view, 0, bytes.length, count);
@@ -259,7 +289,7 @@ export function mp4LengthMs(bytes: Uint8Array): number | null {
     if (movie === null) return null;
     if (movie.duration !== null) lengths.push(msOf(movie.duration, movie.timescale));
   }
-  let tracks = 0;
+  let found: AacTrack | null = null;
   for (const trak of inMoov.filter((box) => box.type === "trak")) {
     const inTrak = boxesIn(bytes, view, trak.start, trak.end, count);
     if (inTrak === null) return null;
@@ -270,11 +300,13 @@ export function mp4LengthMs(bytes: Uint8Array): number | null {
     // `hdlr`: version and flags, then a word, then the handler's type.
     if (hdlr === null || hdlr.end - hdlr.start < 12) return null;
     if (typeAt(bytes, hdlr.start + 8) !== "soun") continue;
-    const track = trackLengths(bytes, view, inMdia, count);
-    if (track === null || ++tracks > 1) return null;
-    lengths.push(...track);
+    const sound = trackOf(bytes, view, inMdia, count);
+    if (sound === null || found !== null) return null;
+    found = sound.track;
+    lengths.push(...sound.lengths);
   }
-  if (tracks !== 1) return null;
+  if (found === null) return null;
   const longest = lengths.reduce((a, b) => (a > b ? a : b));
-  return longest > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(longest);
+  const ms = longest > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(longest);
+  return { ms, top, track: found };
 }
