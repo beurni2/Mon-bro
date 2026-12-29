@@ -252,7 +252,7 @@ export const CategorySchema = named(
 
 export const CatalogImageSize = named(
   "CatalogImageSize",
-  "One square public derivative of an approved image (cat §4.2; FQ56).",
+  "One square public derivative of an approved image, the whole picture on white (cat §4.2; FQ56).",
   Type.Object({
     width: Type.Enum([160, 320, 640, 1200], { description: "Its side, in pixels." }),
     url: Type.String({
@@ -271,6 +271,17 @@ export const CatalogImage = named(
     id: id(),
     kind: Type.Enum(["exact", "representative"]),
     alt_text: Type.String({ description: "Its French alternative text, written in Studio." }),
+    width: opt(
+      Type.Integer({
+        minimum: 1,
+        maximum: 4096,
+        description:
+          "The checked photograph's width, upright, in pixels, before its squares were made: with `height`, its shape. In each square of `sizes` the whole picture is centred on white, as large as fits inside a margin of a twentieth of the side, so a card can draw the picture without the white around it, to within a pixel or two. The two come together, or neither when they aren't known.",
+      }),
+    ),
+    height: opt(
+      Type.Integer({ minimum: 1, maximum: 4096, description: "Its height, upright, in pixels; see `width`." }),
+    ),
     sizes: Type.Array(CatalogImageSize, { minItems: 1, description: "Smallest first." }),
   }),
 );

@@ -75,7 +75,7 @@ const VARIANT_CARD: Readonly<Record<string, readonly string[]>> = {
     "generic",
     "pack:Pack",
   ],
-  CatalogImage: ["id", "kind", "alt_text", "sizes:CatalogImageSize[]"],
+  CatalogImage: ["id", "kind", "alt_text", "width", "height", "sizes:CatalogImageSize[]"],
   CatalogImageSize: ["width", "url"],
 };
 
@@ -3277,7 +3277,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "image:CatalogImage",
       "archived",
     ],
-    CatalogImage: ["id", "kind", "alt_text", "sizes:CatalogImageSize[]"],
+    CatalogImage: ["id", "kind", "alt_text", "width", "height", "sizes:CatalogImageSize[]"],
     CatalogImageSize: ["width", "url"],
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
