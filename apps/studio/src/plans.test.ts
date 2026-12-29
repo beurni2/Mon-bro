@@ -339,6 +339,7 @@ describe("one plan", () => {
 
   it("reads the shop's price without the plan, above every price of the plan, and none where there's none (ADR-087)", () => {
     expect(pickPlan(answer("running"))?.startingXof).toBeNull();
+    expect(pickPlan({ ...answer("running"), starting_xof: null })?.startingXof).toBeNull();
     expect(pickPlan({ ...answer("running"), starting_xof: 20_000 })?.startingXof).toBe(20_000);
     const { prices } = pickPlan(answer("running")) ?? {};
     for (const starting_xof of [prices?.[0]?.priceXof, 1_000, 20_000.5])

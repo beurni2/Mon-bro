@@ -44,7 +44,7 @@ Not open yet, full, stopped and being checked each say so above the price, never
 - **The picture** keeps its template. Its price's label says the maximum too (« Prix maximum, dès 10 acheteurs », then « Prix provisoire »): it has no « jamais plus cher » under it. Below the minimum its lines are « Peut baisser à … », what is paid now and « 0 sur 10 acheteurs confirmés »; from the minimum on, the maximum takes the first line's place (T28). It still says the hour it was read.
 - **A plan's line on W03** is the app's card: the photo, the name, « 14 000 F dès 3 acheteurs » and « Peut baisser à 12 500 F » while the price is still the most anyone pays, before the minimum and after it; « 13 000 F prix provisoire » and « Tu ne paieras jamais plus de 14 000 F. » once it has come down (T28); how many have paid, until when. What is paid now isn't there: the founder put it on the plan's own page (ADR-086). The whole line opens the plan. For a plan paid in full the list can’t tell whether its maximum is the price at the minimum (one kept from before ADR-085 may have a higher one), so its line says « 14 000 F maximum ».
 
-**In Studio** (S06), « Conditions du plan » says « Prix de départ », « 15 000 F CFA, barré pour les acheteurs », and that nobody pays it: the shop types it, and Studio is where a false one is noticed (ADR-087). `apps/studio/src/plans.ts` refuses one that isn't above every price of the plan.
+**In Studio** (S06), « Conditions du plan » says « Prix de départ », « 15 000 F CFA », what that price is and, while the plan runs, that buyers see it struck out: the shop types it, and Studio is where a false one is noticed (ADR-087). `apps/studio/src/plans.ts` refuses one that isn't above every price of the plan.
 
 ## 4. States and tests
 

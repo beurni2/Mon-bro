@@ -259,8 +259,10 @@ function Terms({ plan, when }: PartProps) {
                 value: (
                   <Lines
                     lines={[
-                      t("plans.page.startingShown", { amount: formatAmount(plan.startingXof) }),
+                      formatAmount(plan.startingXof),
                       t("plans.page.startingWhat"),
+                      // Its page says no price once the plan is over.
+                      ...(isRunning(state) ? [t("plans.page.startingShown")] : []),
                     ]}
                   />
                 ),

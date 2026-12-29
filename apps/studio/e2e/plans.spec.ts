@@ -235,10 +235,15 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
   await mock(context, { getStudioCampaign: "example=web-plan-starting" });
   await page.goto(PLAN);
   expect(await facts(page, "Conditions du plan")).toContain(
-    `Prix de départ: ${figures(2 * example("running").maximum_xof)} F CFA, barré pour les acheteurs C’est le prix de la boutique sans le plan : personne ne le paie.`,
+    `Prix de départ: ${figures(2 * example("running").maximum_xof)} F CFA Le prix de la boutique pour un article seul, sans le plan. Les acheteurs le voient barré.`,
   );
   await accessible(page);
   await shoot(page, "S06-prix-de-depart");
+  // A plan that's over shows buyers no price struck out.
+  await mock(context, { getStudioCampaign: "example=web-plan-starting-over" });
+  await page.goto(PLAN);
+  await expect(part(page, "Conditions du plan")).toContainText("Le prix de la boutique pour un article seul");
+  await expect(part(page, "Conditions du plan")).not.toContainText("barré");
 
   await mock(context, { getStudioCampaign: "example=web-plan-full" });
   await page.goto(PLAN);

@@ -334,8 +334,8 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
 /** The price a plan says in large before its decision, with what goes with it (T28). */
 export interface PriceSaid {
   readonly xof: number;
-  /** « dès 3 acheteurs »: how many buyers bring the price. Null when one is enough, or where it isn't known: the price
-   * is then said « maximum ». */
+  /** The plan's minimum, for « dès 3 acheteurs »: said while the price is the one it brings. Null when one buyer is
+   * enough, or where it isn't known: the price is then said « maximum ». */
   readonly from: number | null;
   /** Whether that many have paid: the price is the one of the moment, « prix provisoire ». */
   readonly provisional: boolean;

@@ -331,6 +331,7 @@ test("W03 / Plans d'offre: each open plan's photograph, its price with its maxim
   expect((await response?.text()) ?? "").not.toContain(SENTINEL);
   await expect(rows.nth(3)).toContainText(/13\s500\sF.*maximum/u);
   await expect(rows.nth(3)).not.toContainText(/dès|provisoire/u);
+  await shoot(page, "W03-plans-offre-tous");
   // The whole line opens the plan, its price too: the link lies over it, which a plain click would refuse.
   await fan.locator(".amount").click({ force: true });
   await expect(page).toHaveURL(/\/plan-offre\/pl_ventilateur$/u);

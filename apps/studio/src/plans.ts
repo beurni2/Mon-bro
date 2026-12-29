@@ -365,7 +365,7 @@ export const pickPlan = (value: unknown): Plan | null =>
     // May be more than its places: a payment without an answer gave its seat to another.
     agree((unsettled === null) === isRunning(state));
     const prices = pickPrices(plan["tiers"], line);
-    const startingXof = may(plan["starting_xof"], price);
+    const startingXof = may(plan["starting_xof"] ?? undefined, price);
     agree(startingXof === null || prices.every(({ priceXof }) => priceXof < startingXof));
     return {
       ...line,
