@@ -502,7 +502,13 @@ const blank = (width: number, height: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"/>`;
 
 /** The photos sf_photos serves, by file, with their sizes (e2e/fixtures.ts). */
-const SIZES = { "front.webp": [1200, 800], "inside.webp": [900, 1200], "shelves.webp": [1200, 900] } as const;
+const SIZES = {
+  "front.webp": [1200, 800],
+  "front-small.webp": [640, 427],
+  "inside.webp": [900, 1200],
+  "inside-small.webp": [480, 640],
+  "shelves.webp": [1200, 900],
+} as const;
 
 /** Answers the Storage prefix's photos with blanks of their sizes; gives the addresses asked for. */
 async function servePhotos(page: Page): Promise<string[]> {
@@ -515,6 +521,35 @@ async function servePhotos(page: Page): Promise<string[]> {
   });
   return asked;
 }
+
+test("W03 / Photos: a phone of two pixels a point or fewer loads each small copy, a sharper one or a wide screen the large (T52)", async ({
+  browser,
+}) => {
+  const large = ["front.webp", "inside.webp", "shelves.webp"];
+  // The third photo has no small copy yet.
+  const small = ["front-small.webp", "inside-small.webp", "shelves.webp"];
+  for (const [width, deviceScaleFactor, expected] of [
+    [240, 1, small],
+    [320, 1.5, small],
+    [360, 2, small],
+    [390, 3, large],
+    [480, 2, large],
+    [1280, 1, large],
+  ] as const) {
+    const context = await browser.newContext({ viewport: { width, height: 740 }, deviceScaleFactor });
+    const page = await context.newPage();
+    const asked = await servePhotos(page);
+    await page.goto("/boutique/sf_photos");
+    const photos = page.getByRole("img", { name: /^Photo \d sur 3 de Maison Awa$/u });
+    for (const index of [0, 1, 2]) {
+      await photos.nth(index).scrollIntoViewIfNeeded();
+      await expect.poll(() => photos.nth(index).evaluate((img) => (img as HTMLImageElement).naturalWidth)).not.toBe(0);
+    }
+    // One copy of each, never both.
+    expect(asked.map((url) => new URL(url).pathname.split("/").at(-1)).sort()).toEqual([...expected].sort());
+    await context.close();
+  }
+});
 
 test("W03 / Photos: one under the other, each whole in its own proportions, from the Storage prefix alone", async ({
   page,

@@ -54,9 +54,10 @@ export function Standing({ standing }: { readonly standing: StandingKind }) {
 
 /** The branch's photos, public copies under the Storage prefix (T14, ADR-056), one under the other,
  * each whole in its own proportions with its caption (F45 to F47): the first loaded at once, the
- * others when they near the screen. None: the labelled missing-photo state (FQ19), its words once and
- * no taller than they need, since F20 goes straight to the address. A caption says what its photo's
- * `alt` says, so it's read once. */
+ * others when they near the screen. A phone whose screen shows two pixels a point or fewer gets each
+ * photo's small copy, a sharper phone and a wider screen the large one (T52). None: the labelled
+ * missing-photo state (FQ19), its words once and no taller than they need, since F20 goes straight to
+ * the address. A caption says what its photo's `alt` says, so it's read once. */
 export function Photos({ photos, name }: { readonly photos: readonly Photo[]; readonly name: string }) {
   if (photos.length === 0) {
     return (
@@ -75,18 +76,24 @@ export function Photos({ photos, name }: { readonly photos: readonly Photo[]; re
             : t("storefront.photoAltOf", { n: index + 1, count: photos.length, name });
         return (
           <figure key={index} className="branch-photo">
-            {/* A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              className="photo shown"
-              src={photo.url}
-              width={photo.width}
-              height={photo.height}
-              alt={words}
-              loading={index === 0 ? "eager" : "lazy"}
-              decoding="async"
-              referrerPolicy="no-referrer"
-            />
+            <picture>
+              {photo.smallUrl === null ? null : <source media="(min-width: 480px)" srcSet={photo.url} />}
+              {/* A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site. */}
+              <img
+                className="photo shown"
+                src={photo.url}
+                // At 1x too: without it a browser counts `src`, the large one, as the copy for that screen.
+                srcSet={
+                  photo.smallUrl === null ? undefined : `${photo.smallUrl} 1x, ${photo.smallUrl} 2x, ${photo.url} 3x`
+                }
+                width={photo.width}
+                height={photo.height}
+                alt={words}
+                loading={index === 0 ? "eager" : "lazy"}
+                decoding="async"
+                referrerPolicy="no-referrer"
+              />
+            </picture>
             <figcaption className="fine" aria-hidden="true">
               {words}
             </figcaption>

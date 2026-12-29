@@ -98,7 +98,7 @@ describe("pickedStorefront", () => {
       address: "Avenue Kwamé N’Krumah",
       landmark: "Face à la pharmacie",
       hours: WEEK,
-      photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, width: 1200, height: 900 }],
+      photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, smallUrl: null, width: 1200, height: 900 }],
       standing: "verified",
       prices: { items: [], more: false },
       plans: "unsaid",
@@ -179,10 +179,26 @@ describe("pickedStorefront", () => {
       { url: `${STORAGE}public/./f.jpg`, width: 800, height: 600 },
     ];
     expect(pickedStorefront(view({ photos }), STORAGE)?.photos).toEqual([
-      { url: `${STORAGE}public/a.jpg`, width: 800, height: 600 },
-      { url: `${STORAGE}public/f.jpg`, width: 800, height: 600 },
+      { url: `${STORAGE}public/a.jpg`, smallUrl: null, width: 800, height: 600 },
+      { url: `${STORAGE}public/f.jpg`, smallUrl: null, width: 800, height: 600 },
     ]);
     expect(pickedStorefront(view({ photos }), null)?.photos).toEqual([]);
+  });
+
+  it("keeps a photo's small copy where it's at that prefix too, and the photo without it otherwise (T52)", () => {
+    const photo = { url: `${STORAGE}public/a/1.jpg`, width: 1200, height: 900 };
+    const small = `${STORAGE}public/a/2.jpg`;
+    const read = (small_url: unknown, size = {}) =>
+      pickedStorefront(view({ photos: [{ ...photo, ...size, small_url }] }), STORAGE)?.photos.map(
+        (one) => one.smallUrl,
+      );
+    expect(read(small)).toEqual([small]);
+    // 3:4 upright, 480 pixels wide at 640 high; a taller one's would be blurred across a phone.
+    expect(read(small, { width: 900, height: 1200 })).toEqual([small]);
+    expect(read(small, { width: 555, height: 1200 })).toEqual([null]);
+    for (const refused of ["https://elsewhere.example/a.jpg", `${STORAGE}../../auth/v1/x.jpg`, "", 2, null]) {
+      expect(read(refused), String(refused)).toEqual([null]);
+    }
   });
 });
 
