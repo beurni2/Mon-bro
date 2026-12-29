@@ -87,7 +87,7 @@ test("what a place commits to, with nothing chosen for the buyer (T28, T33, T38)
   expect(quotes(fan)).toHaveLength(1);
   expect(quotes(fan)[0]?.key).toBeTruthy();
   expect(spoken("join-total")).toBe("À payer maintenant, 3000 francs CFA");
-  expect(spoken("join-most")).toBe("Prix maximum si le plan réussit, 13500 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum, 13500 francs CFA");
   expect(spoken("join-left")).toBe("Reste à payer au maximum, 10500 francs CFA");
   expect(screen.getByText(tb("join.price.final.rest"))).toBeTruthy();
   expect(spoken("join-pickup")).toBe(
@@ -157,7 +157,7 @@ test("at its last instant it's asked for again: the same figures keep the box, o
   expect(quotes(fan)).toHaveLength(3);
   expect(screen.getByTestId("join-changed")).toHaveTextContent(/Un montant a changé/u);
   expect(spoken("join-total")).toBe("À payer maintenant, 3100 francs CFA, Avant · 3000 francs CFA");
-  expect(spoken("join-most")).toBe("Prix maximum si le plan réussit, 13500 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum, 13500 francs CFA");
   expect(said.mock.calls.map(([text]) => plain(text))).toEqual([
     "Un montant a changé. Vérifie-le, puis coche de nouveau la case.",
   ]);
@@ -468,7 +468,7 @@ test("what changed is said by the button too, with what each amount was, until i
   await pass(610_000);
   expect(spoken("join-total")).toBe("À payer maintenant, 3150 francs CFA, Avant · 3100 francs CFA");
   expect(spoken("join-fees")).toBe("Frais, 150 francs CFA, Avant · 100 francs CFA");
-  expect(spoken("join-most")).toBe("Prix maximum si le plan réussit, 14500 francs CFA, Avant · 13500 francs CFA");
+  expect(spoken("join-most")).toBe("Prix maximum, 14500 francs CFA, Avant · 13500 francs CFA");
   expect(spoken("join-left")).toBe("Reste à payer au maximum, 11500 francs CFA, Avant · 10500 francs CFA");
   expect(spoken("join-accept")).toMatch(/14500 francs CFA au maximum.*Avant · 13500 francs CFA$/u);
   expect(waits()).toHaveTextContent(toCheck("amount"));

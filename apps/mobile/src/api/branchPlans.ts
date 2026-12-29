@@ -247,7 +247,7 @@ export type ShopPlanCard = {
   free: number;
   places: number;
   minimum: number;
-  /** « Prix collectif provisoire »; null once it's decided or cancelled. */
+  /** « Prix provisoire »; null once it's decided or cancelled. */
   price: number | null;
   maximum: number;
   /** « Prix final »: of a plan that succeeded, alone (T36). */

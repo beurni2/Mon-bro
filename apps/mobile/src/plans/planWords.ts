@@ -105,64 +105,81 @@ function progressOf({ confirmed, places }: Pick<PlanCard, "confirmed" | "places"
   };
 }
 
-/** The price a buyer reads first. */
+/** A plan's price, each amount with one plain meaning (the founder, 29 December 2026): what one costs without the plan,
+ * crossed out; the price, with what it is; then the most this buyer can pay, or how low it can go. */
 export type PriceView = {
-  /** « Prix max. si le plan réussit », « Prix collectif provisoire », « Prix final »; « maximum » in full by ear. */
-  label: Said;
-  /** The same beside the amount, on a card. */
-  short: string;
+  /** « Prix de départ : 15 000 F »: the shop's own price, which nobody pays here; null when it gave none, and once the
+   * price is final. */
+  start: Said | null;
+  /** « Prix maximum, dès 3 acheteurs », « Prix provisoire », « Prix final »: what the amount is, by ear (T28). */
+  label: string;
+  /** The same in few words, beside the amount: « dès 3 acheteurs », « prix provisoire »; null for « Prix final », which
+   * stands over it. */
+  beside: string | null;
   amount: Said;
-  /** « 14 000 F au maximum », once the price is under it, or that it's the maximum itself (T28); null when the label says
-   * so. */
+  /** « Tu ne paieras jamais plus. », with the maximum itself once the price is under it. A card says it then alone;
+   * null once the price is final. */
   most: Said | null;
-  /** The price is under its maximum: a card then says both. */
-  under: boolean;
-  /** « Peut baisser à 12 500 F »; null at its lowest. */
+  /** « Peut baisser à 12 500 F », on a card whose price hasn't come down yet: the plan's page has its steps. */
   lower: Said | null;
 };
 
-/** « Prix max. si le plan réussit ». A plan published before the highest price became the one at its minimum
- * (ADR-085) may have a higher one, which nobody pays in the end: it's the maximum, and no more is said of it. */
-export const mostSaid = (plan: Pick<PlanCard, "maximum" | "minimum"> & Partial<Pick<TheirPlan, "tiers">>): Said => {
-  const first = plan.tiers?.find((one) => one.to >= plan.minimum);
-  return first && first.price < plan.maximum
-    ? same(tb("plan.mostPlain"))
-    : { text: tb("plan.most"), spoken: tb("plan.mostSpoken") };
-};
+/** What the price of the fewest buyers a plan needs is: its highest one, but in a plan published before ADR-085. A plan
+ * that needs one alone says no number. */
+const fromWords = (minimum: number, under: boolean): Pick<PriceView, "label" | "beside"> =>
+  minimum === 1
+    ? { label: tb("plan.most"), beside: tb("plan.mostShort") }
+    : {
+        label: tb(under ? "plan.fromSpoken" : "plan.mostFrom", { count: minimum }),
+        beside: tb("plan.from", { count: minimum }),
+      };
 
 /** Whether its price may still fall for who joins, or has: not once the last payments alone are checked, nor in a plan
  * that takes nobody new. */
 const mayFall = (stage: PlanStage) => stage === "scheduled" || stage === "running" || stage === "full";
 
-/** The highest price of a plan that succeeds, until its fewest buyers have paid; then the price now. */
+/** The price of the fewest buyers the plan needs, until they have paid; then the price now. A card has no steps under
+ * it: it says how low the price can go until it has come down, then the most anyone pays, so never more than three
+ * amounts. */
 function priceOf(
-  plan: Pick<PlanCard, "maximum" | "lowest" | "confirmed" | "minimum"> & Partial<Pick<TheirPlan, "tiers">>,
+  plan: Pick<PlanCard, "start" | "maximum" | "lowest" | "confirmed" | "minimum" | "upfront"> &
+    Partial<Pick<TheirPlan, "tiers">>,
   now: number,
   stage: PlanStage,
+  inCard: boolean,
 ): PriceView {
-  const { maximum, lowest } = plan;
-  const reached = plan.confirmed >= plan.minimum;
-  const shown = reached ? now : maximum;
+  const { start, maximum, lowest, minimum } = plan;
+  const reached = plan.confirmed >= minimum;
+  const shown = reached ? now : (plan.tiers?.find((one) => one.to >= minimum)?.price ?? maximum);
   const under = shown < maximum;
+  // The partner's fees, when there are any, come on top (T38).
+  const fees = plan.upfront.fees > 0 ? "Fees" : "";
   return {
-    label: reached ? same(tb("plan.price.provisional")) : mostSaid(plan),
-    short: tb(under ? "plan.price.short" : "plan.mostShort"),
+    start: start === null ? null : priceSaid(start),
+    ...((inCard ? under : reached)
+      ? { label: tb("plan.price.provisional"), beside: tb("plan.price.short") }
+      : fromWords(minimum, under)),
     amount: priceSaid(shown),
     most: under
       ? {
-          text: tb("plan.atMost", { amount: formatAmountShort(maximum) }),
-          spoken: tb("plan.atMost", { amount: spokenAmount(maximum) }),
+          text: tb(`plan.atMost${fees}`, { amount: formatAmountShort(maximum) }),
+          spoken: tb(`plan.atMost${fees}`, { amount: spokenAmount(maximum) }),
         }
-      : reached
-        ? same(tb("plan.isMost"))
-        : null,
-    under,
-    lower: mayFall(stage) && lowest !== null && lowest < shown ? priceSaid(lowest) : null,
+      : inCard
+        ? null
+        : same(tb(`plan.isMost${fees}`)),
+    lower: inCard && !under && mayFall(stage) && lowest !== null && lowest < shown ? priceSaid(lowest) : null,
   };
 }
 
-export const priceSpoken = ({ label, amount, most, lower }: PriceView) =>
-  [`${label.spoken}, ${amount.spoken}`, most?.spoken, lower ? `${tb("plan.lower")} ${lower.spoken}` : null]
+/** The same, as a screen reader hears it. */
+export const priceSpoken = ({ start, label, amount, most, lower }: PriceView) =>
+  [
+    start && tb("plan.startSpoken", { amount: start.spoken }),
+    `${label}, ${amount.spoken}`,
+    most?.spoken.replace(/\.$/u, ""),
+    lower && `${tb("plan.lower")} ${lower.spoken}`,
+  ]
     .filter(Boolean)
     .join(". ");
 
@@ -415,7 +432,7 @@ export type PlanLineView = {
 export function planLineOf(plan: PlanCard, now: number, readAt: string, named = true): PlanLineView | null {
   const stage = stageAt(plan, now, readAt);
   if (!isLive(stage) || plan.price === null) return null;
-  const price = priceOf(plan, plan.price, stage);
+  const price = priceOf(plan, plan.price, stage, true);
   const progress = progressOf(plan);
   const when = stage === "scheduled" ? opensSaid(plan, now) : endSaid(plan.closesAt, false);
   const held = stage === "full" ? tb("plan.fullShort") : stage === "suspended" ? tb("plan.suspended") : null;
@@ -530,7 +547,7 @@ export type PlanStatus = { icon: "info" | "clock"; title: string; spoken?: strin
 
 /** What a plan that hasn't ended shows, whoever it takes. */
 export type PlanOffer = {
-  /** « Encore 3 acheteurs pour débloquer le plan. », « Encore 2 acheteurs pour atteindre 13 000 F. », as long as someone
+  /** « Encore 3 acheteurs pour débloquer le plan. », « Encore 2 acheteurs pour passer à 13 000 F. », as long as someone
    * may join; then that its best price is reached. */
   next: Said | null;
   /** « Minimum atteint »: enough have paid for the plan to succeed as things stand. */
@@ -811,15 +828,15 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
     price:
       plan.finalPrice !== null
         ? {
-            label: same(tb("plan.price.final")),
-            short: tb("plan.price.final"),
+            start: null,
+            label: tb("plan.price.final"),
+            beside: null,
             amount: priceSaid(plan.finalPrice),
             most: null,
-            under: false,
             lower: null,
           }
         : provisional !== null
-          ? priceOf(plan, provisional, stage)
+          ? priceOf(plan, provisional, stage, false)
           : null,
     final: plan.finalPrice !== null,
     fixed:
@@ -850,16 +867,12 @@ function joinSaid(plan: TheirPlan): Said {
 /** What a page left open says by ear when its plan changes: where it stands now, with its price once it's final. */
 export const planNews = ({ status, price, final }: PlanView) =>
   status
-    ? [
-        status.spoken ?? status.title,
-        status.body,
-        price && final ? `${price.label.spoken}, ${price.amount.spoken}` : null,
-      ]
+    ? [status.spoken ?? status.title, status.body, price && final ? priceSpoken(price) : null]
         .filter(Boolean)
         .join(". ")
     : tb("plan.takes");
 
-/** « Les conditions du plan »: seven short answers from the plan's own terms (ai §10.3; T73). */
+/** « Les conditions du plan »: short answers from the plan's own terms (ai §10.3; T73). */
 export type PlanTerm = { id: string; title: string; text: string; spoken: string };
 
 /** None once the plan has ended: they say what joining it does. */
@@ -881,13 +894,24 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
   const canLeave = now < Date.parse(plan.cancelBefore);
   // What comes back is the product's money; fees, when there are any, aren't promised (spec §13).
   const back = tb(upfront.fees > 0 ? "plan.terms.productBack" : "plan.terms.paidBack");
+  const { start } = plan;
+  const reached = plan.confirmed >= plan.minimum;
   return [
+    ...(start === null
+      ? []
+      : [
+          term("start", tb("plan.terms.start.title"), (amount) =>
+            tb("plan.terms.start.body", { amount: amount(start) }),
+          ),
+        ]),
     term("maximum", tb("plan.terms.maximum.title"), (amount) =>
       tb("plan.terms.maximum.body", { amount: amount(plan.maximum) }),
     ),
-    term("price", tb("plan.terms.price.title"), (amount) =>
+    term("price", tb(reached ? "plan.terms.price.provisional" : "plan.terms.price.title"), (amount) =>
       [
-        tb("plan.terms.price.body", { amount: amount(price), count: progressOf(plan).spoken }),
+        reached || plan.minimum === 1
+          ? tb("plan.terms.price.body", { amount: amount(price), count: progressOf(plan).spoken })
+          : tb("plan.terms.price.from", { amount: amount(price), count: plan.minimum }),
         ...(plan.next && mayFall(stage) ? [tb("plan.terms.price.falls")] : []),
         ...(canLeave && price < plan.maximum ? [tb("plan.terms.price.rises")] : []),
       ].join(" "),

@@ -18,7 +18,7 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { entryLine } from "../requests/termWords.ts";
-import { mostSaid, pickupDays } from "./planWords.ts";
+import { pickupDays } from "./planWords.ts";
 
 export type AmountRow = {
   id: "due" | "fees" | "most" | "left";
@@ -37,7 +37,7 @@ export type JoinView = {
   /** What it was when the buyer last agreed; null when it hasn't changed. So is `mostWas`. */
   totalWas: Said | null;
   parts: AmountRow[];
-  /** « Prix max. si le plan réussit », « Reste à payer au maximum »; none when it's all paid online. */
+  /** « Prix maximum », « Reste à payer au maximum »; none when it's all paid online. */
   rows: AmountRow[];
   /** « Le reste dépend du prix final. »; null when it's all paid online. */
   rest: string | null;
@@ -140,7 +140,10 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
           ]
         : [],
     rows: deposit
-      ? [row("most", mostSaid(plan), (one) => one.maximum), row("left", tb("join.leftMost"), (one) => one.balance.most)]
+      ? [
+          row("most", tb("plan.most"), (one) => one.maximum),
+          row("left", tb("join.leftMost"), (one) => one.balance.most),
+        ]
       : [],
     rest: deposit ? tb("join.price.final.rest") : null,
     assured: assuredOf(quote, plan.minimum),

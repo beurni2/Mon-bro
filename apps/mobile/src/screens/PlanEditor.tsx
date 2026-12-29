@@ -264,7 +264,7 @@ export type PlanPricesProps = Page & {
   /** Another price may be added, or the last taken away. */
   canAdd: boolean;
   canRemove: boolean;
-  /** The first price, beside « Le prix maximum », once it's typed. */
+  /** The first price, beside « Tout le prix », once it's typed. */
   highest: Said | null;
   /** What a deposit may be, once the lowest price allows one (FQ132). */
   depositHint: string | null;
@@ -358,7 +358,10 @@ export function PlanPrices(props: PlanPricesProps) {
   return (
     <Screen testID="plan-prices" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
       {props.simulated ? <Simulated /> : null}
-      <Txt variant="title">{tp("plans.prices.title")}</Txt>
+      <View>
+        <Txt variant="title">{tp("plans.prices.title")}</Txt>
+        <Txt>{tp("plans.prices.why")}</Txt>
+      </View>
       <FromWords said={props.said} />
       <View style={styles.stack}>
         {stacked ? null : (

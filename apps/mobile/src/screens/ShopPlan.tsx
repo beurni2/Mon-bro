@@ -1,8 +1,8 @@
 // M14 and M15 · A shop's own Plan d'offre, and its line in Offres (Stage 6, slice 8; ux §16, §17; spec §10, §12, §18;
 // docs/plans/stage-6-app-shop-plan.md), as handoff 8's F15 and F16 draw them, their differences in
 // docs/design/handoff-8/check.md:
-// - While it runs: the price now on sunshine with its maximum, then the three figures apart (T37), what brings the next
-//   price, until when. Decided: « Prix final », its buyers, what was paid online, what's left to collect, the pickup.
+// - While it runs: the price now with its maximum, on no ground (the founder's design rules of 29 December 2026,
+//   ADR-086), then the three figures apart (T37), what brings the next price, until when. Decided: « Prix final », its buyers, what was paid online, what's left to collect, the pickup.
 // - What stops it, and what became of it, is said first. No buyer is named, nor their network (T9, T10).
 // - « Annuler le plan », quietly, last; asked in a sheet with what goes back, as an offer's withdrawal is.
 // - Its button is « Partager le plan » while buyers can join it; « Voir les réservations à remettre » is the counter's.
@@ -19,7 +19,6 @@ import { Link } from "../ui/Link.tsx";
 import { News } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
-import { color } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
@@ -172,12 +171,10 @@ function Plan({ view, onStock }: { view: ShopPlanView; onStock: () => void }) {
         <View style={styles.lines}>
           <View accessible accessibilityLabel={`${price.label}, ${price.amount.spoken}`} testID="shop-plan-price">
             <Txt>{price.label}</Txt>
-            <View style={price.now ? styles.sun : undefined}>
-              <Txt variant="amount">
-                {price.amount.text}
-                <Room />
-              </Txt>
-            </View>
+            <Txt variant="amount">
+              {price.amount.text}
+              <Room />
+            </Txt>
           </View>
           {view.beside.map((one) => (
             <Line key={one.text} said={one} />
@@ -310,12 +307,4 @@ export function ShopPlans({ items, simulated, onOlder, onOpen }: ShopPlansProps)
 const styles = StyleSheet.create({
   lines: { gap: 4 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  // F15: the price's ground is as wide as its words. « Prix final » has none (F16).
-  sun: {
-    alignSelf: "flex-start",
-    backgroundColor: color.sunshine,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    marginVertical: 4,
-  },
 });

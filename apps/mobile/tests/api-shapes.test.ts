@@ -2360,6 +2360,22 @@ test("the lowest a plan's price can go is an amount, no higher than its price, a
   expect([undefined, last, last - 1, last + 1].map(opened)).toEqual([true, true, false, false]);
 });
 
+test("what one costs without the plan is an amount above the most anyone pays in it (ADR-086)", () => {
+  type Body = Record<string, unknown>;
+  const [page] = examples("listCampaigns") as Body[];
+  const line = (page?.items as Body[]).find((one) => one.state === "open") as Body;
+  const plan = (examples("getCampaign") as Body[]).find((one) => one.state === "open") as Body;
+  const listed = (starting_xof: unknown) => isCampaignPage({ ...page, items: [{ ...line, starting_xof }] });
+  const opened = (starting_xof: unknown) => isCampaign({ ...plan, starting_xof });
+  for (const [reads, most] of [
+    [listed, line.maximum_xof as number],
+    [opened, plan.maximum_xof as number],
+  ] as const) {
+    expect([undefined, most + 1, most * 2].map(reads)).toEqual([true, true, true]);
+    expect([most, most - 1, 0, null, String(most * 2), most + 0.5].map(reads)).toEqual(Array(6).fill(false));
+  }
+});
+
 test("a plan's steps start at one buyer, or at the fewest it needs, and may be a single one (T31, T36)", () => {
   type Body = Record<string, unknown>;
   type Step = { from: number; to: number; unit_xof: number; current: boolean };

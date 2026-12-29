@@ -23,7 +23,7 @@ export const Panel = ({ children, testID }: { children: ReactNode; testID?: stri
   </View>
 );
 
-/** « Peut baisser à 12 500 F », its amount in forest. */
+/** « Peut baisser à 12 500 F », its amount in forest: on a card alone, since the page has its steps. */
 const Lower = ({ lower }: { lower: Said }) => (
   <Txt>
     {tb("plan.lower")}{" "}
@@ -34,7 +34,37 @@ const Lower = ({ lower }: { lower: Said }) => (
   </Txt>
 );
 
-/** The page's one price: its name, the amount, and how low it can go. */
+/** « Prix de départ : 15 000 F », the amount alone crossed out: its name says what it is, never the line through it
+ * (T49). */
+const Start = ({ start }: { start: Said }) => (
+  <Txt variant="sub">
+    {tb("plan.start")}{" "}
+    <Txt variant="sub" style={styles.crossed} testID="plan-start">
+      {start.text}
+    </Txt>
+    <Room />
+  </Txt>
+);
+
+/** The amount, large, and what it is beside it: « 14 000 F dès 3 acheteurs ». */
+const Amount = ({ price, large }: { price: PriceView; large: boolean }) => (
+  <View style={styles.amount}>
+    <Gently of={price.amount.text}>
+      <Txt variant={large ? "price" : "amount"}>
+        {price.amount.text}
+        <Room />
+      </Txt>
+    </Gently>
+    {price.beside === null ? null : (
+      <Txt style={styles.beside}>
+        {price.beside}
+        <Room />
+      </Txt>
+    )}
+  </View>
+);
+
+/** The page's one price: what it starts from, the amount, and the most the buyer can pay. */
 export function PagePrice({ price, children }: { price: PriceView; children?: ReactNode }) {
   const stacked = useStacked();
   return (
@@ -42,19 +72,10 @@ export function PagePrice({ price, children }: { price: PriceView; children?: Re
       <View style={styles.mark} />
       <View style={styles.priceWords}>
         <View accessible accessibilityLabel={priceSpoken(price)} style={styles.lines}>
-          <Txt>{price.label.text}</Txt>
-          <Gently of={price.amount.text}>
-            <Txt variant={stacked ? "amount" : "price"}>
-              {price.amount.text}
-              <Room />
-            </Txt>
-          </Gently>
-          {price.most ? <Txt variant="sub">{price.most.text}</Txt> : null}
-          {price.lower ? (
-            <View style={styles.chip}>
-              <Lower lower={price.lower} />
-            </View>
-          ) : null}
+          {price.start ? <Start start={price.start} /> : null}
+          {price.beside === null ? <Txt>{price.label}</Txt> : null}
+          <Amount price={price} large={!stacked} />
+          {price.most ? <Txt>{price.most.text}</Txt> : null}
         </View>
         {children}
       </View>
@@ -62,25 +83,15 @@ export function PagePrice({ price, children }: { price: PriceView; children?: Re
   );
 }
 
-/** The same on a card: the amount, then what it is, on one line. */
-export function CardPrice({ price }: { price: PriceView }) {
-  return (
-    <View style={styles.panel}>
-      <View style={styles.cardPrice}>
-        <Txt variant="amount">
-          {price.amount.text}
-          <Room />
-        </Txt>
-        <Txt variant="sub" style={styles.beside}>
-          {price.short}
-          <Room />
-        </Txt>
-      </View>
-      {price.under && price.most ? <Txt variant="sub">{price.most.text}</Txt> : null}
-      {price.lower ? <Lower lower={price.lower} /> : null}
-    </View>
-  );
-}
+/** The same on a card, with how low it can go. */
+export const CardPrice = ({ price }: { price: PriceView }) => (
+  <View style={styles.panel}>
+    {price.start ? <Start start={price.start} /> : null}
+    <Amount price={price} large={false} />
+    {price.most ? <Txt>{price.most.text}</Txt> : null}
+    {price.lower ? <Lower lower={price.lower} /> : null}
+  </View>
+);
 
 /** « 5 sur 10 acheteurs confirmés », and its bar. `inCard`: a card is read as one, its count with the rest. */
 export function Progress({
@@ -302,15 +313,8 @@ const styles = StyleSheet.create({
   // The mockups' bar beside the price: sunshine marks the opportunity, and no price stands on it.
   mark: { width: 5, borderRadius: 3, backgroundColor: color.sunshine },
   priceWords: { flex: 1, gap: 8 },
-  chip: {
-    alignSelf: "flex-start",
-    backgroundColor: color.surface,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginTop: 4,
-  },
-  cardPrice: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 },
+  crossed: { textDecorationLine: "line-through" },
+  amount: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 },
   beside: { flexShrink: 1 },
   progress: { gap: 6 },
   steps: { borderWidth: 1, borderColor: hairline.card, borderRadius: radius.control, overflow: "hidden" },

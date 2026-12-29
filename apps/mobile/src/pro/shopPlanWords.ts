@@ -81,7 +81,7 @@ export type ShopPlanLine = {
   card: CardView;
   /** « En cours », « Réussi »: words, never a colour alone (T49). */
   state: string;
-  /** « Prix collectif provisoire » with its maximum (T28), or « Prix final » alone. */
+  /** « Prix provisoire » with its maximum (T28), or « Prix final » alone. */
   prices: { label: string; amount: Said }[];
   /** Null once its end has passed without a word from the server: those still paying aren't counted yet. */
   count: Said | null;

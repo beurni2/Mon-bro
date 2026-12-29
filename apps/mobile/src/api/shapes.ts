@@ -2654,6 +2654,9 @@ export const isCampaignCard = (value: unknown): value is Record<string, unknown>
     isWhole(upfront.amount_xof, 1) &&
     isWhole(upfront.fees_xof, 0) &&
     upfront.total_xof === (upfront.amount_xof as number) + (upfront.fees_xof as number) &&
+    // What one costs without the plan: more than anyone pays in it, or it says two things at once.
+    (value.starting_xof === undefined ||
+      (isWhole(value.starting_xof, 1) && (value.starting_xof as number) > (value.maximum_xof as number))) &&
     // The lowest its price can go, from a server that says it on a card.
     (value.lowest_xof === undefined ||
       (isWhole(value.lowest_xof, 1) &&

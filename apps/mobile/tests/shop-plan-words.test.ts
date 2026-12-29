@@ -17,11 +17,11 @@ const { running, full, reopened, early, soon, short, halted, verifying, sold, ex
 test("M14 / En cours: three figures apart, the price with its maximum, the next one, its end by its day (T28, T37, T48)", () => {
   const view = viewOf(running);
   expect(view.status).toBeNull();
-  expect(view.price?.label).toBe("Prix collectif provisoire");
+  expect(view.price?.label).toBe("Prix provisoire");
   expect(texts(view.beside)).toEqual(["Maximum · 15 000 F CFA", "Acompte · 3 000 F CFA"]);
   expect(texts(view.counts)).toEqual(["24/30 paiements confirmés", "3 paiements en cours", "3 places libres"]);
   expect(view.counts[0]?.spoken).toBe("24 paiements confirmés sur 30");
-  expect(plain(view.next?.text ?? "")).toBe("Encore 6 pour atteindre 10 000 F CFA");
+  expect(plain(view.next?.text ?? "")).toBe("Encore 6 pour passer à 10 000 F CFA");
   expect(texts(view.dates)).toEqual([
     "Jusqu’au vendredi 4 décembre à 18 h",
     "Retrait du 5 décembre au 11 décembre à 18 h",
@@ -100,7 +100,7 @@ test("the last payments are checked: when the price should be known, never a pro
   );
   expect(all({ ...verifying, resultAt: "2026-12-05T00:08:00Z" })).toContain("le 5 décembre vers 00:08");
   // Its price can still move, and no place is offered any more.
-  expect(view.price?.label).toBe("Prix collectif provisoire");
+  expect(view.price?.label).toBe("Prix provisoire");
   expect(texts(view.beside)[0]).toContain("Maximum");
   expect(all(verifying)).not.toContain("place libre");
   expect(all(verifying)).not.toContain("places libres");
@@ -214,7 +214,7 @@ test("a line in Offres: where it stands, its price with its maximum while it can
   const line = shopPlanLineOf(running, at(running), running.serverTime);
   expect(line.state).toBe("En cours");
   expect(line.prices.map(({ label, amount }) => [label, plain(amount.text)])).toEqual([
-    ["Prix collectif provisoire", "12 000 F CFA"],
+    ["Prix provisoire", "12 000 F CFA"],
     ["Maximum", "15 000 F CFA"],
   ]);
   expect(plain(line.when?.text ?? "")).toBe("Jusqu’au vendredi 4 décembre à 18 h");

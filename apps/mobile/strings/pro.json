@@ -1458,7 +1458,7 @@
       "open": "Dire mes conditions avec mes mots",
       "title": "Dites vos conditions",
       "field": "Vos conditions, avec vos mots",
-      "hint": "Par exemple : 30 pièces, {first} au début, {lower} à partir de 10 acheteurs, acompte de {deposit}, fin vendredi à 18 h.",
+      "hint": "Par exemple : 30 pièces, au moins 5 acheteurs, {first} à partir de 5, {lower} à partir de 10, acompte de {deposit}, fin vendredi à 18 h.",
       "fill": "Remplir le plan",
       "manual": "Remplir moi-même",
       "reading": "Mon Bro lit vos conditions…",
@@ -1498,7 +1498,8 @@
     "checking": "Vérification…",
     "failed": "Le plan n’a pas pu être vérifié. Réessayez.",
     "prices": {
-      "title": "Le prix",
+      "title": "Les prix du plan",
+      "why": "Plus il y a d’acheteurs, moins chacun paie.",
       "buyers": "Acheteurs",
       "price": "Prix",
       "first": "À partir de {count}",
@@ -1513,7 +1514,7 @@
       "remove": "Retirer ce prix",
       "upfront": "L’acheteur paie maintenant",
       "deposit": "Un acompte",
-      "full": "Le prix maximum",
+      "full": "Tout le prix",
       "amount": "Montant de l’acompte"
     },
     "depositRange": "De {least} à {most}, de {step} en {step}.",
@@ -1590,7 +1591,7 @@
       "notFalling": "Il doit être plus bas que {amount}.",
       "table": "Vérifiez les prix.",
       "upfront": "Choisissez ce que l’acheteur paie maintenant.",
-      "fullOnly": "À un prix aussi bas, l’acompte n’est pas possible. Choisissez le prix maximum.",
+      "fullOnly": "À un prix aussi bas, l’acompte n’est pas possible. Choisissez « Tout le prix ».",
       "deposit": "Indiquez le montant de l’acompte.",
       "endDay": "Choisissez le jour de fin.",
       "endTime": "Indiquez l’heure de fin, par exemple 18 h.",
@@ -1623,7 +1624,7 @@
         "cancelled": "Annulé"
       },
       "price": {
-        "provisional": "Prix collectif provisoire",
+        "provisional": "Prix provisoire",
         "final": "Prix final"
       },
       "maximum": "Maximum",
@@ -1640,9 +1641,9 @@
       "free": "{count} places libres",
       "freeOne": "{count} place libre",
       "freeNone": "Aucune place libre",
-      "next": "Encore {count} pour atteindre {amount}",
-      "nextSpoken": "Encore {count} acheteurs pour atteindre {amount}",
-      "nextOneSpoken": "Encore {count} acheteur pour atteindre {amount}",
+      "next": "Encore {count} pour passer à {amount}",
+      "nextSpoken": "Encore {count} acheteurs pour passer à {amount}",
+      "nextOneSpoken": "Encore {count} acheteur pour passer à {amount}",
       "minimum": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent leur revient.",
       "until": "Jusqu’au {when}",
       "opens": "Ouvre le {when}",
