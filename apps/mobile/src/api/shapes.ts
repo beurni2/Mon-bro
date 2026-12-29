@@ -2679,29 +2679,34 @@ const isCampaignTier = (value: unknown) =>
   isWhole(value.unit_xof, 1) &&
   typeof value.current === "boolean";
 
-/** The ladder (T31, T36): from one buyer to the last place without a gap, each price lower than the one before, the
- * first the maximum, none under the deposit; the price now, or the final one, marked on the step its confirmed
- * payments reach, and on none once there's neither; the next price that of the step after it, as long as someone may
- * still join. */
+/** A plan's steps (T31): up to its last place without a gap, each price lower than the one before. They start at one
+ * buyer, or at the fewest the plan needs, since below that nobody buys (T36). */
+const areSteps = (tiers: CampaignBody["tiers"], minimum: number, places: number) =>
+  tiers.length > 0 &&
+  tiers.every((one, index) => {
+    const before = tiers[index - 1];
+    return before === undefined
+      ? one.from === 1 || one.from === minimum
+      : one.from === before.to + 1 && one.unit_xof < before.unit_xof;
+  }) &&
+  tiers.at(-1)?.to === places;
+
+/** The ladder (T31, T36): its first price the maximum, none under the deposit; the price now, or the final one, marked
+ * on the step its confirmed payments reach, the first one until then, and on none once there's neither; the next price
+ * that of the step after it, as long as someone may still join. */
 function isLadder(plan: Record<string, unknown>): boolean {
   if (!isListOf(plan.tiers, isCampaignTier)) return false;
   const tiers = plan.tiers as CampaignBody["tiers"];
-  const { confirmed, next, provisional_xof, final_xof, upfront } = plan as unknown as CampaignBody;
+  const { confirmed, minimum, places, next, provisional_xof, final_xof, upfront } = plan as unknown as CampaignBody;
   const now = provisional_xof ?? final_xof;
-  const reached = Math.max(1, confirmed);
+  const reached = Math.max(tiers[0]?.from ?? 1, confirmed);
   const marked = tiers.filter((one) => one.current);
   const [current] = marked;
   const after =
     plan.state === "scheduled" || plan.state === "open" ? tiers.find((one) => one.from > reached) : undefined;
   return (
-    tiers.length > 1 &&
-    tiers.every((one, index) => {
-      const before = tiers[index - 1];
-      return before === undefined
-        ? one.from === 1 && one.unit_xof === plan.maximum_xof
-        : one.from === before.to + 1 && one.unit_xof < before.unit_xof;
-    }) &&
-    tiers.at(-1)?.to === plan.places &&
+    areSteps(tiers, minimum, places) &&
+    tiers[0]?.unit_xof === plan.maximum_xof &&
     (upfront.kind === "full" || tiers.every((one) => one.unit_xof >= upfront.amount_xof)) &&
     (now === undefined
       ? marked.length === 0
@@ -2917,8 +2922,8 @@ const isYield = (value: unknown) =>
   isWhole(value.counter_xof, 0) &&
   value.unit_xof === (value.online_xof as number) + (value.counter_xof as number);
 
-/** The terms as they'd be published: a ladder from one buyer to the last place, each price lower than the one before,
- * none under the deposit (T31); one payment for everyone (T32); the collection after the end. */
+/** The terms as they'd be published: their steps, none under the deposit (T31); one payment for everyone (T32); the
+ * collection after the end. */
 function isWillSay(value: unknown): boolean {
   if (!isObject(value) || !isListOf(value.tiers, isCampaignTier) || !isObject(value.upfront)) return false;
   const { places, minimum, tiers, upfront, closes_at, cancel_before, pickup } = value as NonNullable<
@@ -2930,12 +2935,7 @@ function isWillSay(value: unknown): boolean {
     isWhole(minimum, 1) &&
     minimum <= places &&
     isWhole(value.warranty_months, 0) &&
-    tiers.length > 1 &&
-    tiers.every((one, index) => {
-      const before = tiers[index - 1];
-      return before === undefined ? one.from === 1 : one.from === before.to + 1 && one.unit_xof < before.unit_xof;
-    }) &&
-    tiers.at(-1)?.to === places &&
+    areSteps(tiers, minimum, places) &&
     oneOf("deposit", "full")(upfront.kind) &&
     isWhole(upfront.amount_xof, 1) &&
     isWhole(upfront.fees_xof, 0) &&
