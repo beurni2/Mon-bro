@@ -40,7 +40,7 @@ The founder, 28 December 2026 (20:40 UTC, project chat): « and also the process
 Before: a page for the category; one for the general product, or to create it; one for the exact product; its photo; its general product's photo; and the publication of each. Now `catalogue/produits/nouveau/`, one page:
 
 - **« De quoi s’agit-il ? »** The category, then the general product: one of the category's, or « Un autre, à créer… » with its name. The page says what all its products are (« Tous ses produits : Écran 43 pouces. »), and asks it no more.
-- **« Le produit »**: the brand and the reference, or « Sans marque ni référence » (FQ53); what the category or the general product requires; « Vendu », by the piece or in a pack, which one then: a 25 kg bag isn't a piece, and a published pack no longer changes (T64); the name, written from what's typed until another is given; new or used. The rest is folded under « Autres précisions (facultatif) »: the other attributes, the grade, the barcode, the other names.
+- **« Le produit »**: the brand and the reference, or « Sans marque ni référence » (FQ53); what the category or the general product requires; « Vendu », by the piece or in a pack, which one then: a 25 kg bag isn't a piece, and a published pack no longer changes (T64); the name, written from what's typed until another is given (its order since: section 5); new or used. The rest is folded under « Autres précisions (facultatif) »: the other attributes, the grade, the barcode, the other names.
 - **« Sa photo »**: the same fields as on the product's photo page (`../photo-fields.tsx`).
 - **« Publier ce produit »** does all of it (`steps.ts`): the file is sent and checked first, so nothing is made for a photo the service refuses; the general product is created when it's new, then the product; the photo is approved and put on each; then the product's checks are read (`previewCatalogPublish`), and each is published, the general product first, only if nothing else stops the product: one the catalog has already, or a general product changed since the product was made in it, leaves both in draft. One case stays: while a general product isn't published, the API's checks don't look for a product with the same displayed name (`services/api/src/catalog-publish.ts` `stageOne`), so such a name is refused only once the general product is public. The api lane is asked for it. **« Garder pour plus tard »** makes the drafts and publishes nothing; a photo may wait too.
 - **A new general product** takes what the category requires, as typed for its first product, and shows the same file as a photo of one like it. An exact photo fits its product alone (cat §4.1), so the same file is sent a second time for the general product.
@@ -73,3 +73,14 @@ The founder, 29 December 2026 (00:41 UTC, the web thread): « also make it be a 
 - **Codes leave the sentences** they were still in (ADR-073): the exact product prepared for a proposal, and « Clé du Prix du Jour ».
 
 Tests: `src/photos.test.ts`, `src/photo-steps.test.ts`, `src/add-steps.test.ts`, `src/new-product.test.ts`, `src/entries.test.ts`; `e2e/photos.spec.ts`, `e2e/add-product.spec.ts`, `e2e/entries.spec.ts`, `e2e/editor.spec.ts`, `e2e/proposal-editor.spec.ts`. Then the whole path against the real server (the api lane's branch, on one machine): a product added with three photos, put in another order, two files and an approved one added, the main one withdrawn while a draft named it, its draft saved with those left and published.
+
+## 5. Names that say what the product is (`web/st6-clear-names`, ADR-093)
+
+Found on `dev` on 29 December 2026, on the founder's first groceries: « SN Citec citec » and « sossuco sossuco » don't say that one is a soap and the other a sugar.
+
+- **`nameOf` (`apps/studio/src/new-product.ts`)** starts with the general product's name, then the brand and reference, what the category requires, the pack, and says little twice. A photo's proposed description takes the new name; the page's other fields don't change. A shop's proposal opened in the page gets its name the same way.
+- **The names already published** are the founder's to change, on each product's « Modifier ».
+- **The app** shows the general product's name under a product's own in a shop's search, unless the name says it already (its own branch).
+- **A brand without a reference** (FQ158, answered yes by the founder on the same day): most groceries have none, and FQ53 made both required. The server first (the api lane), then Studio stops asking, in its own branch.
+
+Tests: `src/new-product.test.ts`; `e2e/add-product.spec.ts`, `e2e/proposal-editor.spec.ts`.

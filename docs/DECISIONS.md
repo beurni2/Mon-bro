@@ -1280,3 +1280,17 @@ Alternatives:
 - **No label at all:** a photo of another model would pass for the product.
 Consequences: the app, the public pages and Studio's preview of a buyer's card follow, each in its own pull request; T71's « labelled exact or representative » is then rewritten in the rulebook's. The frames of the older handoffs still draw « Photo exacte ». To undo: the words come back in the string files.
 Links: ADR-046, ADR-086, ADR-088; T50, T71; cat §4.2, §4.3; ux §03; FQ156; `docs/plans/stage-6-app-bigger-photos.md`.
+
+## ADR-093 · A product's proposed name starts with what it is · 2026-12-29 · approved with its PR
+Context: Studio writes a new product's name until another is typed (ADR-083): its brand and reference, then what its category requires. The founder's first groceries came out as « SN Citec citec », a soap, and « sossuco sossuco », a sugar: the general product, « savon » or « sucre », was in neither name, so neither a shop's search nor a buyer's card said what they were.
+Decision:
+- **The name is written in this order:** the general product's name, the brand and reference, what the category requires, the pack. « Savon · SN Citec », « Smart TV 43 pouces · Télésahel 43TS », « Riz brisé · Grain d'Or · sac de 25 kg ».
+- **Little is said twice.** A required value the general product's name states isn't written again after it, compared as written: « 5 L » isn't in « 0,5 L ». A reference that repeats the brand, or a brand its reference holds, is written once; a brand and reference that already name the general product stand alone (« Apple iPhone 13 », « Sossuco sucre roux »): whole words, without accents or case. The pack is always written, as its own part.
+- **The general product's name and the brand start with a capital,** except a first word that has one of its own (« iPhone »).
+- **Without a brand, the same order,** so what the category requires is in the name when the general product's name doesn't say it (« Télécommande · 32 pouces »). Before, it was left out when all its products had it.
+- **It's a proposal:** the operator may type another. The names already published stay as they are until someone changes them on « Modifier ».
+Alternatives:
+- **The general product under the name, on every card:** the name is what a search, a push, a share card and a request carry; a second line would have to follow it everywhere. The app adds it in a shop's search for the names already published.
+- **The server writes the name:** the founder keeps the last word on it, and it already has checks of its own.
+Consequences: names are longer, so a price's card two to a row may take three lines. To undo: `nameOf` in `apps/studio/src/new-product.ts`.
+Links: ADR-073, ADR-083; T4, T47, T64; cat §2.1, §2.2; `docs/plans/studio-photos-and-search.md`, section 5.

@@ -98,12 +98,51 @@ describe("what the page asks", () => {
 });
 
 describe("the name made from what's typed", () => {
-  it("is the brand and the reference, then what the category requires, whoever says it", () => {
-    expect(nameOf(typed({ attributes: { ecran_pouces: "43", wifi: "true" } }), SCHEMA, NOTHING)).toBe(
-      `Télésahel 43TS · 43${NBSP}pouces`,
+  it("says what the product is, then its brand and reference, then what the category requires (ADR-093)", () => {
+    const tv = typed({ attributes: { ecran_pouces: "43", wifi: "true" } });
+    expect(nameOf(tv, SCHEMA, { title: "Téléviseur", stated: {} })).toBe(
+      `Téléviseur · Télésahel 43TS · 43${NBSP}pouces`,
     );
-    expect(nameOf(typed(), SCHEMA, generalOf(TV))).toBe(`Télésahel 43TS · 43${NBSP}pouces`);
-    expect(nameOf(typed({ model: " " }), SCHEMA, NOTHING)).toBe("Télésahel");
+    // Before the general product has its name, or the product its brand, what there is.
+    expect(nameOf(tv, SCHEMA, NOTHING)).toBe(`Télésahel 43TS · 43${NBSP}pouces`);
+    expect(nameOf(typed({ brand: "", model: "" }), [], { title: "Savon", stated: {} })).toBe("Savon");
+  });
+
+  it("says each thing once", () => {
+    // What the general product's name says already, and what it states of all its products without naming it.
+    expect(nameOf(typed(), SCHEMA, generalOf(TV))).toBe("Smart TV 43 pouces · Télésahel 43TS");
+    expect(nameOf(typed(), SCHEMA, { title: "Téléviseur", stated: { ecran_pouces: "43" } })).toBe(
+      `Téléviseur · Télésahel 43TS · 43${NBSP}pouces`,
+    );
+    const name = (title: string, brand: string, model: string) =>
+      nameOf(typed({ brand, model }), [], { title, stated: {} });
+    expect(name("savon", "SN Citec", "citec")).toBe("Savon · SN Citec");
+    expect(name("sucre", "sossuco", "sossuco")).toBe("Sucre · Sossuco");
+    expect(name("Smartphone", "Samsung", "samsung galaxy A15")).toBe("Smartphone · Samsung galaxy A15");
+    expect(name("iPhone 13", "Apple", "iPhone 13")).toBe("Apple iPhone 13");
+    expect(name("Savon de Marseille Citec", "citec", " ")).toBe("Savon de Marseille Citec");
+    expect(name("Sucre", "Sossuco", "sucre roux")).toBe("Sossuco sucre roux");
+    // Whole words only: « TV » isn't in « TV43 ».
+    expect(name("TV", "Écranor", "TV43")).toBe("TV · Écranor TV43");
+  });
+
+  it("never leaves out what the category requires for a word that looks like it", () => {
+    const sized = (title: string, size: string, brand = "", model = "") =>
+      nameOf(
+        typed({ brand, model, generic: brand === "", attributes: { taille: "one" } }),
+        [{ ...RESOLUTION, key: "taille", required: true, choices: [{ value: "one", label: size }] }],
+        { title, stated: {} },
+      );
+    expect(sized("Jean", "S", "Levi's", "501")).toBe("Jean · Levi's 501 · S");
+    expect(sized("T-shirt", "M", "H&M", "Basic")).toBe("T-shirt · H&M Basic · M");
+    expect(sized("Téléphone", "8", "Tecno", "Pop 8")).toBe("Téléphone · Tecno Pop 8 · 8");
+    expect(sized("Bouteille isotherme 0,5 L", "5 L")).toBe("Bouteille isotherme 0,5 L · 5 L");
+    expect(sized("Bouteille isotherme 0,5 l", `0,5${NBSP}L`)).toBe("Bouteille isotherme 0,5 l");
+  });
+
+  it("starts each part with a capital, and leaves a name its own letters", () => {
+    const name = (title: string, brand: string) => nameOf(typed({ brand, model: "13" }), [], { title, stated: {} });
+    expect(name("écouteurs", "iPhone")).toBe("Écouteurs · iPhone 13");
   });
 
   it("is the general product's without a brand, then what that one doesn't say", () => {

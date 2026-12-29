@@ -141,11 +141,11 @@ test("S02 / Ajouter un produit: from the category to the photo on one page, then
 
   // Its name is written from what's typed.
   await named(page);
-  await expect(text(page, "Nom affiché")).toHaveValue("Télésahel 43TS · 43\u00a0pouces");
+  await expect(text(page, "Nom affiché")).toHaveValue("Smart TV 43 pouces · Télésahel 43TS");
   await more(page).click();
   await select(page, "Wi-Fi").selectOption("true");
   await pictured(page);
-  await expect(text(page, "Description · photo 1")).toHaveValue(/^Télésahel 43TS/u);
+  await expect(text(page, "Description · photo 1")).toHaveValue(/^Smart TV 43 pouces · Télésahel 43TS/u);
   await accessible(page);
   await shoot(page, "S02-nouveau-produit-rempli");
 
@@ -171,7 +171,7 @@ test("S02 / Ajouter un produit: from the category to the photo on one page, then
   expect(created?.idempotencyKey).toMatch(UUID);
   expect(created?.body).toEqual({
     family_id: "prd_smart_tv_43",
-    title: "Télésahel 43TS · 43\u00a0pouces",
+    title: "Smart TV 43 pouces · Télésahel 43TS",
     brand: "Télésahel",
     model: "43TS",
     generic: false,
@@ -242,7 +242,7 @@ test("a general product is created with its first product, says what the categor
     title: "Téléviseur 32 pouces",
     attributes: [{ type: "number", key: "ecran_pouces", value: 32 }],
   });
-  expect(product?.body).toMatchObject({ family_id: "prd_smart_tv_32", title: "Télésahel 32TS · 32\u00a0pouces" });
+  expect(product?.body).toMatchObject({ family_id: "prd_smart_tv_32", title: "Téléviseur 32 pouces · Télésahel 32TS" });
   expect(general?.idempotencyKey).toMatch(UUID);
   expect(product?.idempotencyKey).toMatch(UUID);
   expect(product?.idempotencyKey).not.toBe(general?.idempotencyKey);
@@ -340,7 +340,7 @@ test("what the form lacks is said at each field and nothing is sent; without a b
   await expect(text(page, "Écran")).toHaveAccessibleDescription(/À renseigner\./u);
   expect(await commands()).toEqual([]);
   await text(page, "Écran").fill("32");
-  await expect(name).toHaveValue("Télécommande");
+  await expect(name).toHaveValue("Télécommande · 32\u00a0pouces");
 
   // Folded, a field refused opens its fold and takes the focus.
   await more(page).click();
@@ -370,7 +370,7 @@ test("what the form lacks is said at each field and nothing is sent; without a b
     title: "Télécommande",
     attributes: [{ type: "number", key: "ecran_pouces", value: 32 }],
   });
-  expect((await sent(VARIANTS))[0]?.body).toMatchObject({ generic: true, title: "Télécommande" });
+  expect((await sent(VARIANTS))[0]?.body).toMatchObject({ generic: true, title: "Télécommande · 32\u00a0pouces" });
   await accessible(page);
   await shoot(page, "S02-produit-garde", ["1280", "390"]);
 });
@@ -394,11 +394,11 @@ test("a product sold in a pack says which one, beside what it is: its name says 
   await text(page, "Nombre d’unités").fill("2");
   await expect(text(page, "Contenant")).toHaveAttribute("aria-invalid", "false");
   await text(page, "Contenant").fill("carton");
-  await expect(text(page, "Nom affiché")).toHaveValue(/43TS · 43\spouces · .*carton/iu);
+  await expect(text(page, "Nom affiché")).toHaveValue(/^Smart TV 43 pouces · Télésahel 43TS · .*carton/iu);
   await accessible(page);
   await shoot(page, "S02-nouveau-produit-lot");
   await piece.check();
-  await expect(text(page, "Nom affiché")).toHaveValue("Télésahel 43TS · 43\u00a0pouces");
+  await expect(text(page, "Nom affiché")).toHaveValue("Smart TV 43 pouces · Télésahel 43TS");
   await page.getByRole("radio", { name: "En sac, bidon, carton ou lot", exact: true }).check();
   // What it was said to be sold in is gone, not hidden.
   await expect(text(page, "Contenant")).toHaveValue("");
