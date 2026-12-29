@@ -2938,7 +2938,7 @@ function isWillSay(value: unknown): boolean {
   const { places, minimum, tiers, upfront, closes_at, cancel_before, pickup } = value as NonNullable<
     CampaignPreviewBody["will_say"]
   >;
-  const most = tiers[0]?.unit_xof;
+  const most = tiers[0]?.unit_xof ?? 0;
   return (
     isWhole(places, 2) &&
     isWhole(minimum, 1) &&
@@ -2946,6 +2946,7 @@ function isWillSay(value: unknown): boolean {
     isWhole(value.warranty_months, 0) &&
     tiers.length > 1 &&
     areSteps(tiers, minimum, places) &&
+    isOptional(value.starting_xof, (one) => isWhole(one, 1) && (one as number) > most) &&
     oneOf("deposit", "full")(upfront.kind) &&
     isWhole(upfront.amount_xof, 1) &&
     isWhole(upfront.fees_xof, 0) &&
@@ -3020,6 +3021,8 @@ const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
     (state !== "successful" || (confirmed as number) >= (minimum as number)) &&
     (state !== "unsuccessful" || (confirmed as number) < (minimum as number)) &&
     isWhole(most, 1) &&
+    // Nobody pays it: it's only above what anyone may (ADR-087).
+    isOptional(value.starting_xof, (one) => isWhole(one, 1) && (one as number) > (most as number)) &&
     (undecided ? price(value.provisional_xof) : value.provisional_xof === undefined) &&
     (state === "successful" ? price(value.final_xof) : value.final_xof === undefined) &&
     isListOf(value.stops, isText) &&

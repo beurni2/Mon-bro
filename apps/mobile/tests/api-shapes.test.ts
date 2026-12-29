@@ -2684,6 +2684,8 @@ test("every example of a shop's plan passes its guard, and one that doesn't hold
     say({ places: 31 }),
     say({ tiers: [first] }),
     say({ minimum: 31 }),
+    // A starting price that isn't above the first (ADR-087).
+    say({ starting_xof: first.unit_xof }),
     // A deposit above the lowest price, or fees that aren't counted (T38).
     say({ upfront: { ...(says.upfront as Body), amount_xof: 10_001, total_xof: 10_001 } }),
     say({ upfront: { ...(says.upfront as Body), fees_xof: 100 } }),
@@ -2692,6 +2694,7 @@ test("every example of a shop's plan passes its guard, and one that doesn't hold
     say({ cancel_before: "2027-01-01T00:00:00Z" }),
   ] as Body[])
     expect([bad, isCampaignPreview({ ...good, ...bad })]).toEqual([bad, false]);
+  expect(isCampaignPreview({ ...good, ...say({ starting_xof: (first.unit_xof as number) + 1 }) })).toBe(true);
   // A reason of a later version still reads: the page says it in general words.
   const later = checks.find((one) => (one.problems as unknown[]).length > 0) as Body;
   expect(isCampaignPreview({ ...later, problems: [{ field: "opens_at", problem: "on_a_holiday" }] })).toBe(true);
@@ -2749,6 +2752,7 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { provisional_xof: undefined },
     { provisional_xof: 13_500 },
     { maximum_xof: undefined },
+    { starting_xof: open.maximum_xof },
     { if_cancelled: undefined },
     { if_cancelled: { buyers: 23, back_xof: 69_000 } },
     { back_xof: 72_000 },

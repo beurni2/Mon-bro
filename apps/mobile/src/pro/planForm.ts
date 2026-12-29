@@ -23,6 +23,8 @@ export type PlanFields = {
   /** From the highest price down. The first is the one from the plan's minimum of buyers, since below that nobody buys
    * (T36, ADR-085): the contract takes it as « from 1 », and its row's `from` stays empty. */
   rows: PlanRow[];
+  /** « Prix de départ (facultatif) »: the shop's price for one piece without the plan, which nobody pays (ADR-087). */
+  starting: string;
   upfront: "" | "deposit" | "full";
   deposit: string;
   /** "2026-12-04", in branch time. */
@@ -41,6 +43,7 @@ export const NEW_PLAN: PlanFields = {
     { from: "", price: "" },
     { from: "", price: "" },
   ],
+  starting: "",
   upfront: "",
   deposit: "",
   endDay: "",
@@ -147,6 +150,7 @@ export function termsOf(fields: PlanFields, pickup: { from: string; until: strin
       ...given("from", index === 0 ? 1 : wholeOf(row.from)),
       ...given("unit_xof", francsOf(row.price)),
     })),
+    ...given("starting_xof", francsOf(fields.starting)),
     ...given("upfront", fields.upfront),
     ...(fields.upfront === "deposit" ? given("deposit_xof", francsOf(fields.deposit)) : {}),
     ...given("closes_at", fields.endDay === "" || time === null ? null : `${fields.endDay}T${time}:00Z`),
@@ -164,6 +168,7 @@ const PAGES: Record<string, PlanPage> = {
   minimum: "pieces",
   warranty_months: "pieces",
   tiers: "prices",
+  starting_xof: "prices",
   upfront: "prices",
   deposit_xof: "prices",
 };
@@ -175,13 +180,15 @@ const heldBy = (problem: PlanProblem, { tiers, upfront, ...terms }: PlanTerms): 
   problem.field === "tiers"
     ? // One for no more buyers than the minimum goes with the minimum too.
       [tiers, problem.problem === "too_low" ? terms.minimum : null]
-    : problem.field === "upfront" || problem.field === "deposit_xof"
-      ? [upfront, terms.deposit_xof, tiers]
-      : problem.field === "minimum"
-        ? [terms.minimum, terms.places]
-        : problem.field === "product"
-          ? null
-          : (terms as Record<string, unknown>)[problem.field];
+    : problem.field === "starting_xof"
+      ? [terms.starting_xof, tiers?.[0]?.unit_xof]
+      : problem.field === "upfront" || problem.field === "deposit_xof"
+        ? [upfront, terms.deposit_xof, tiers]
+        : problem.field === "minimum"
+          ? [terms.minimum, terms.places]
+          : problem.field === "product"
+            ? null
+            : (terms as Record<string, unknown>)[problem.field];
 
 /** The problems still true of what's typed now. */
 export const standing = (check: PlanCheck, terms: PlanTerms): PlanProblem[] =>
@@ -194,6 +201,7 @@ export type PlanErrors = Partial<
     | "minimum"
     | "warranty"
     | "table"
+    | "starting"
     | "upfront"
     | "deposit"
     | "endDay"
@@ -280,6 +288,13 @@ function tableWords({ problem, least, most }: PlanProblem): string {
   return tp("plans.errors.table");
 }
 
+/** Above the first price, which it's compared with, and at most twice it (ADR-087; FQ154). */
+function startingWords({ problem, most }: PlanProblem, highest: number | null): string {
+  if (problem === "too_low" && highest !== null) return tp("plans.errors.startLow", { amount: formatAmount(highest) });
+  if (problem === "too_high" && most !== null) return tp("plans.errors.startHigh", { amount: formatAmount(most) });
+  return tp("plans.errors.other");
+}
+
 function depositErrors({ problem }: PlanProblem, { deposit }: Around): string {
   if (problem === "missing") return tp("plans.errors.deposit");
   return deposit ? depositWords(deposit) : tp("plans.errors.other");
@@ -329,6 +344,7 @@ export function errorsOf(problems: readonly PlanProblem[], around: Around): Plan
       const index = one.row - 1;
       errors.rows[index] = { ...rowErrors(one, fields), ...errors.rows[index] };
     } else if (one.field === "tiers") say("table", tableWords(one));
+    else if (one.field === "starting_xof") say("starting", startingWords(one, francsOf(fields.rows[0]?.price ?? "")));
     else if (one.field === "upfront")
       say("upfront", tp(one.problem === "full_only" ? "plans.errors.fullOnly" : "plans.errors.upfront"));
     else if (one.field === "deposit_xof") say("deposit", depositErrors(one, around));

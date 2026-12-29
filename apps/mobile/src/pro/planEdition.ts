@@ -19,6 +19,8 @@ export type EditionView = {
   title: string;
   exact: string;
   condition: string;
+  /** « Prix de départ »: crossed out, as buyers see it. */
+  start: Said | null;
   range: Said;
   upfront: { label: string; amount: Said };
   fees: { label: string; amount: Said } | null;
@@ -56,7 +58,7 @@ export function editionView(
   edition: PlanEdition,
   { card, condition, account, now }: Pick<PlanCheck, "card" | "condition"> & { account: Said | null; now: string },
 ): EditionView {
-  const { highest, lowest, upfront, minimum, places, warrantyMonths, online, counter } = edition;
+  const { start, highest, lowest, upfront, minimum, places, warrantyMonths, online, counter } = edition;
   const word = conditionWord(condition);
   const to = (way: keyof Said) =>
     account === null ? tp("plans.publish.toShop") : tp("plans.publish.toAccount", { account: account[way] });
@@ -72,6 +74,7 @@ export function editionView(
       warrantyMonths > 0
         ? tp("plans.publish.warranty", { condition: word, months: tp("leads.months", { count: warrantyMonths }) })
         : tp("plans.publish.noWarranty", { condition: word }),
+    start: start === null ? null : sum(start),
     range: pricesSaid(minimum, highest, lowest),
     upfront: {
       label: tp(upfront.kind === "deposit" ? "plans.publish.deposit" : "plans.publish.full"),

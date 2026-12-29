@@ -179,6 +179,8 @@ test("from Offres: the product, three pages, and the plan is published as it was
   expect(screen.queryByTestId("plan-edition")).toBeNull();
   await days();
   // What buyers will read, in the server's figures.
+  // No starting price given: none is said.
+  expect(screen.queryByTestId("plan-start")).toBeNull();
   expect(spoken("plan-range")).toBe("15000 francs CFA dès 5 acheteurs. Peut baisser à 10000 francs CFA.");
   expect(spoken("plan-upfront")).toBe("Acompte, 3000 francs CFA");
   expect(screen.queryByTestId("plan-fees")).toBeNull();
@@ -205,6 +207,33 @@ test("from Offres: the product, three pages, and the plan is published as it was
   await pressBack();
   await settle();
   expect(screen).toHavePathname("/pro/offres");
+});
+
+test("a starting price is asked for, never required: what isn't above the first price or is over twice it is said there, and buyers' reading has it crossed out (ADR-087)", async () => {
+  boutique();
+  await open(from("pieces"));
+  await pieces();
+  expect(says(tp("plans.prices.startingHint"))).toBe(1);
+  await type("plan-price-1", "15000");
+  await type("plan-from-2", "10");
+  await type("plan-price-2", "13500");
+  await type("plan-starting", "15000");
+  await press("plan-deposit-choice");
+  await type("plan-deposit", "3000");
+  await press("plan-next");
+  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(says(tp("plans.errors.startLow", { amount: formatAmount(15_000) }))).toBe(1);
+  await type("plan-starting", "31000");
+  await press("plan-next");
+  expect(says(tp("plans.errors.startHigh", { amount: formatAmount(30_000) }))).toBe(1);
+  await type("plan-starting", "18000");
+  await press("plan-next");
+  expect(screen).toHavePathname("/pro/offres/creer/publier");
+  await days();
+  expect(spoken("plan-start")).toBe("Prix de départ, 18000 francs CFA");
+  expect(screen.getByText(formatAmount(18_000))).toHaveStyle({ textDecorationLine: "line-through" });
+  await press("plan-send");
+  expect(sent("POST", PLANS)[0]?.body).toMatchObject({ terms: { starting_xof: 18_000, deposit_xof: 3_000 } });
 });
 
 test("from Mes produits, the product is known, and its tab keeps the way through", async () => {
@@ -777,6 +806,14 @@ describe("who may, and why not yet (T20; spec §18)", () => {
     expect(screen.getByTestId("plan-waits-sold")).toBeTruthy();
     await press("plan-to-products");
     expect(screen).toHavePathname("/pro/boutique/produits");
+  });
+
+  test("a refusal of another field never says the product is gone: it's tried again", async () => {
+    boutique();
+    reply(`POST ${CHECKS}`, ...Array.from({ length: 6 }, () => refusal(422, "INVALID_REQUEST", { param: "terms" })));
+    await open(from("pieces"));
+    expect(screen.queryByTestId("plan-waits-sold")).toBeNull();
+    expect(screen.getByTestId("plan-waiting")).toBeTruthy();
   });
 
   test("a branch with no product says where to add one", async () => {

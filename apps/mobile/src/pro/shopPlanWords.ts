@@ -130,6 +130,8 @@ export type ShopPlanView = {
   /** The branch promised pieces that its stock lacks: the way to it, for whoever counts them (T20). */
   short: boolean;
   price: ShopPrice | null;
+  /** « Prix de départ », its amount crossed out as buyers see it, while the price can still move: nobody pays it (ADR-087). */
+  start: { label: string; amount: Said } | null;
   /** Beside a price that can still move: the maximum, and what each buyer pays now (T28, T38). */
   beside: Said[];
   /** « 24/30 paiements confirmés », « 3 paiements en cours », « 3 places libres »; « 30 acheteurs » once it's decided. */
@@ -333,6 +335,10 @@ export function shopPlanViewOf(
     status: statusOf(plan, stage, now, short),
     short,
     price,
+    start:
+      plan.start !== null && price && price.kind !== "final"
+        ? { label: tp("plans.own.start"), amount: sum(plan.start) }
+        : null,
     beside:
       price && price.kind !== "final"
         ? [
@@ -409,7 +415,7 @@ export const shopPlanNews = ({ status, price, counts }: ShopPlanView) =>
     .join(". ");
 
 /** « Refaire un plan avec ces prix »: its terms as M13's fields hold them, but for its days, which are over. */
-export function fieldsOfPlan({ warrantyMonths, places, minimum, tiers, upfront }: ShopPlan): PlanFields {
+export function fieldsOfPlan({ warrantyMonths, places, minimum, tiers, start, upfront }: ShopPlan): PlanFields {
   // An older plan may have a price for fewer buyers than its minimum: nobody could pay it, and a new plan can't have one
   // (ADR-085). The first left is from the minimum: its field isn't typed.
   const rows = tiers
@@ -422,6 +428,7 @@ export function fieldsOfPlan({ warrantyMonths, places, minimum, tiers, upfront }
     minimum: String(minimum),
     // As many as the form opens with: the one that's missing is there to type.
     rows: [...rows, ...NEW_PLAN.rows.slice(rows.length)],
+    starting: start === null ? "" : String(start),
     upfront: upfront.kind,
     deposit: upfront.kind === "deposit" ? String(upfront.amount) : "",
   };

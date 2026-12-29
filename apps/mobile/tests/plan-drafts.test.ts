@@ -111,6 +111,17 @@ test("one draft the app didn't write goes, and those beside it stay", async () =
   expect(planDraft("brn_1", "bpr_a").sent).toEqual(sent(1));
 });
 
+test("a draft kept before the form asked for a starting price isn't lost: it has none yet (ADR-087)", async () => {
+  await holdSent(TAG, "brn_1", "bpr_a", typed("30"), sent(1));
+  const note = JSON.parse(SecureStore.__items.get(NOTE) ?? "") as {
+    drafts: Record<string, { fields: Record<string, unknown> }>;
+  };
+  delete note.drafts["brn_1 bpr_a"]?.fields.starting;
+  SecureStore.__items.set(NOTE, JSON.stringify(note));
+  await again();
+  expect(planDraft("brn_1", "bpr_a")).toEqual({ fields: typed("30"), sent: sent(1) });
+});
+
 test("a key the phone can't keep leaves the draft as it was, and the plan unsent", async () => {
   changePlan(TAG, "brn_1", "bpr_a", { places: "12" });
   SecureStore.setItemAsync.mockRejectedValueOnce(new Error("full"));

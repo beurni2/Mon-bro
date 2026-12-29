@@ -6375,6 +6375,7 @@ type SentPlan = {
   minimum?: number;
   warranty_months?: number;
   tiers?: { from?: number; unit_xof?: number }[];
+  starting_xof?: number;
   upfront?: "deposit" | "full";
   deposit_xof?: number;
   closes_at?: string;
@@ -6408,6 +6409,11 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
       say("tiers", "too_low", { row, least: minimum + 1 });
     if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
   });
+  const highest = tiers[0]?.unit_xof;
+  if (highest && terms.starting_xof !== undefined) {
+    if (terms.starting_xof <= highest) say("starting_xof", "too_low", { least: highest + 1 });
+    else if (terms.starting_xof > 2 * highest) say("starting_xof", "too_high", { most: 2 * highest });
+  }
   const lowest = tiers.at(-1)?.unit_xof ?? 0;
   const deposit = {
     least_xof: Math.ceil((lowest * 0.2) / 500) * 500,
@@ -6491,6 +6497,7 @@ function planPreview(branchId: string, registrationId: string, terms: SentPlan) 
             places: terms.places,
             minimum: terms.minimum,
             warranty_months: terms.warranty_months,
+            ...(terms.starting_xof === undefined ? {} : { starting_xof: terms.starting_xof }),
             tiers: steps.map((one, index) => ({
               ...one,
               to: (steps[index + 1]?.from ?? (terms.places ?? 0) + 1) - 1,

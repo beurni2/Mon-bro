@@ -63,6 +63,8 @@ function hold(next: ReadonlyMap<string, PlanDraft>) {
 function fieldsOf(value: unknown): PlanFields | null {
   if (!isObject(value) || !Array.isArray(value.rows)) return null;
   const { warranty, places, minimum, upfront, deposit, endDay, endTime, pickupFrom, pickupUntil } = value;
+  // A draft kept before the form had this field (ADR-087) isn't lost.
+  const { starting = "" } = value;
   const rows = value.rows.flatMap((row: unknown) =>
     isObject(row) && fits(row.from, COUNT) && fits(row.price, AMOUNT) ? [{ from: row.from, price: row.price }] : [],
   );
@@ -73,12 +75,13 @@ function fieldsOf(value: unknown): PlanFields | null {
     rows.length >= NEW_PLAN.rows.length &&
     rows.length <= MOST_ROWS &&
     (upfront === "" || upfront === "deposit" || upfront === "full") &&
+    fits(starting, AMOUNT) &&
     fits(deposit, AMOUNT) &&
     isDayOrNone(endDay) &&
     fits(endTime, TIME) &&
     isDayOrNone(pickupFrom) &&
     isDayOrNone(pickupUntil)
-    ? { warranty, places, minimum, rows, upfront, deposit, endDay, endTime, pickupFrom, pickupUntil }
+    ? { warranty, places, minimum, rows, starting, upfront, deposit, endDay, endTime, pickupFrom, pickupUntil }
     : null;
 }
 

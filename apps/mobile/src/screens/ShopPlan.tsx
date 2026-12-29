@@ -176,6 +176,12 @@ function Plan({ view, onStock }: { view: ShopPlanView; onStock: () => void }) {
               <Room />
             </Txt>
           </View>
+          {view.start ? (
+            <Txt accessibilityLabel={`${view.start.label}, ${view.start.amount.spoken}`} testID="shop-plan-start">
+              {view.start.label} · <Txt style={styles.struck}>{view.start.amount.text}</Txt>
+              <Room />
+            </Txt>
+          ) : null}
           {view.beside.map((one) => (
             <Line key={one.text} said={one} />
           ))}
@@ -305,6 +311,7 @@ export function ShopPlans({ items, simulated, onOlder, onOpen }: ShopPlansProps)
 }
 
 const styles = StyleSheet.create({
+  struck: { textDecorationLine: "line-through" },
   lines: { gap: 4 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

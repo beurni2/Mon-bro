@@ -3748,6 +3748,7 @@ const editorFields: PlanFields = {
     { from: "20", price: "12 000" },
     { from: "30", price: "10 000" },
   ],
+  starting: "18 000",
   upfront: "deposit",
   deposit: "3 000",
   endDay: "2026-12-04",
@@ -3770,6 +3771,7 @@ const editorEdition: PlanEdition = {
   places: 30,
   minimum: 5,
   warrantyMonths: 6,
+  start: 18_000,
   highest: 15_000,
   lowest: 10_000,
   upfront: { kind: "deposit", amount: 3_000, fees: 0 },
@@ -3785,7 +3787,8 @@ export const labEditor = {
   free: "38",
   limits: editorLimits,
   fields: editorFields,
-  /** A second price that isn't lower, a third for no more buyers, and a deposit outside its sums. */
+  /** A second price that isn't lower, a third for no more buyers, a starting price that isn't above the first, and a
+   * deposit outside its sums. */
   wrong: {
     ...editorFields,
     rows: [
@@ -3793,11 +3796,13 @@ export const labEditor = {
       { from: "10", price: "15 500" },
       { from: "10", price: "12 000" },
     ],
+    starting: "15 000",
     deposit: "5 000",
   } satisfies PlanFields,
   problems: [
     editorProblem("tiers", "not_falling", { row: 2 }),
     editorProblem("tiers", "not_rising", { row: 3 }),
+    editorProblem("starting_xof", "too_low", { least: 15_001 }),
     editorProblem("deposit_xof", "too_high", { most: 3_500 }),
   ],
   short: [editorProblem("places", "not_enough_stock", { most: 22 })],
@@ -3858,6 +3863,7 @@ const fanPlan: ShopPlan = {
   stops: [],
   registration: "bpr_ventilateur",
   warrantyMonths: 6,
+  start: 18_000,
   tiers: [
     { from: 5, price: 15_000 },
     { from: 10, price: 13_500 },

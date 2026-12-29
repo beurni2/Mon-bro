@@ -21,6 +21,10 @@ test("M14 / En cours: three figures apart, the price with its maximum, the next 
   expect(view.status).toBeNull();
   expect(view.price?.label).toBe("Prix provisoire");
   expect(texts(view.beside)).toEqual(["Maximum · 15 000 F CFA", "Acompte · 3 000 F CFA"]);
+  // Its starting price while the price can move, never beside the final one; one that gave none says none (ADR-087).
+  expect(plain(view.start?.amount.text ?? "")).toBe("18 000 F CFA");
+  expect(viewOf(sold).start).toBeNull();
+  expect(viewOf({ ...running, start: null }).start).toBeNull();
   expect(texts(view.counts)).toEqual(["24/30 paiements confirmés", "3 paiements en cours", "3 places libres"]);
   expect(view.counts[0]?.spoken).toBe("24 paiements confirmés sur 30");
   expect(plain(view.next?.text ?? "")).toBe("Encore 6 pour passer à 10 000 F CFA");
@@ -274,6 +278,7 @@ test("another plan from its prices: its terms as the editor types them, and none
       { from: "20", price: "12000" },
       { from: "30", price: "10000" },
     ],
+    starting: "18000",
     upfront: "deposit",
     deposit: "3000",
     endDay: "",

@@ -81,11 +81,21 @@ function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], mi
 /** `gone`: the fields these words emptied, which earlier ones may have filled. */
 export type PlanFill = { patch: Partial<PlanFields>; said: PlanSaid; gone: readonly SaidField[] };
 
-/** The fields to write for what was heard, beside those the pages hold, and what there is to say of it. */
+/** « Prix de départ » names the price nobody pays (ADR-087), and the words never fill it. */
+const STARTING = /prix\s+de\s+d[ée]part/iu;
+
+/** The fields to write for what was heard, beside those the pages hold, and what there is to say of it. `words`: what the
+ * shop wrote. When they name the starting price, one of the prices heard may be that one: they're left for the shop to
+ * write, never taken for what a buyer pays. */
 export function fillOf(
-  { heard, unsure }: Pick<CampaignGuidanceBody, "heard" | "unsure">,
+  session: Pick<CampaignGuidanceBody, "heard" | "unsure">,
   fields: PlanFields,
+  words = "",
 ): PlanFill {
+  const { tiers: prices, ...others } = session.heard;
+  const mixed = prices !== undefined && STARTING.test(words.normalize("NFC"));
+  const heard: Heard = mixed ? others : session.heard;
+  const unsure = mixed ? [...session.unsure, "tiers" as const] : session.unsure;
   const patch: Partial<PlanFields> = {};
   const filled = new Set<SaidField>();
   // Everything is paid now: no deposit stays behind, and its field isn't there to write one in.
